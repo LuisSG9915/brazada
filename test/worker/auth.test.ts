@@ -1,0 +1,102 @@
+import { SELF, env } from 'cloudflare:test';
+import { it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { resetDb } from './helpers';
+
+const EMAIL = 'nadador@example.com';
+let logSpy: ReturnType<typeof vi.spyOn>;
+
+beforeEach(async () => {
+  await resetDb();
+  logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => logSpy.mockRestore());
+
+const post = (path: string, body: unknown, cookie?: string) =>
+  SELF.fetch(`https://x${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+/** Pide un código y lo recupera del log de desarrollo (DEV_LOG_OTP=1). */
+async function requestCode(email = EMAIL): Promise<string> {
+  const res = await post('/api/auth/request', { email });
+  expect(res.status).toBe(204);
+  const line = logSpy.mock.calls.map((c) => String(c[0])).reverse().find((l) => l.startsWith(`[otp] ${email}`));
+  return line!.split(' ').pop()!;
+}
+
+it('flujo completo crea usuario y sesión', async () => {
+  const code = await requestCode();
+  expect(code).toMatch(/^\d{6}$/);
+  const res = await post('/api/auth/verify', { email: EMAIL, code });
+  expect(res.status).toBe(200);
+  const { userId } = await res.json<{ userId: string }>();
+  const cookie = res.headers.get('set-cookie')!;
+  expect(cookie).toMatch(/sid=/);
+  expect(cookie).toMatch(/HttpOnly/i);
+  expect(cookie).toMatch(/SameSite=Lax/i);
+  const me = await SELF.fetch('https://x/api/me', { headers: { cookie: cookie.split(';')[0] } });
+  expect(me.status).toBe(200);
+  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City' });
+  const profile = await env.DB.prepare('SELECT user_id FROM profiles WHERE user_id = ?').bind(userId).first();
+  expect(profile).not.toBeNull();
+});
+
+it('el email se normaliza: mayúsculas y espacios llegan a la misma cuenta', async () => {
+  const code = await requestCode();
+  const res = await post('/api/auth/verify', { email: '  Nadador@Example.com ', code });
+  expect(res.status).toBe(200);
+});
+
+it('segundo login reutiliza el mismo usuario', async () => {
+  const a = await (await post('/api/auth/verify', { email: EMAIL, code: await requestCode() })).json<any>();
+  const b = await (await post('/api/auth/verify', { email: EMAIL, code: await requestCode() })).json<any>();
+  expect(b.userId).toBe(a.userId);
+});
+
+it('código incorrecto 5 veces invalida el código', async () => {
+  const code = await requestCode();
+  const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) expect((await post('/api/auth/verify', { email: EMAIL, code: wrong })).status).toBe(401);
+  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
+});
+
+it('código expirado → 401', async () => {
+  const code = await requestCode();
+  await env.DB.prepare("UPDATE auth_codes SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
+});
+
+it('código usado no sirve dos veces', async () => {
+  const code = await requestCode();
+  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(200);
+  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
+});
+
+it('4ª solicitud en 15 min → 429', async () => {
+  for (let i = 0; i < 3; i++) await requestCode();
+  expect((await post('/api/auth/request', { email: EMAIL })).status).toBe(429);
+});
+
+it('email inválido → 400', async () => {
+  expect((await post('/api/auth/request', { email: 'no-es-email' })).status).toBe(400);
+});
+
+it('sin cookie /api/me → 401', async () => {
+  expect((await SELF.fetch('https://x/api/me')).status).toBe(401);
+});
+
+it('logout invalida la sesión', async () => {
+  const res = await post('/api/auth/verify', { email: EMAIL, code: await requestCode() });
+  const cookie = res.headers.get('set-cookie')!.split(';')[0];
+  expect((await post('/api/auth/logout', {}, cookie)).status).toBe(204);
+  expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(401);
+});
+
+it('sesión expirada → 401', async () => {
+  const res = await post('/api/auth/verify', { email: EMAIL, code: await requestCode() });
+  const cookie = res.headers.get('set-cookie')!.split(';')[0];
+  await env.DB.prepare("UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+  expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(401);
+});
