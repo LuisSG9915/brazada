@@ -6,6 +6,8 @@ import {
   SWIM_TEMPLATES,
   buildDeterministicSuggestion,
   filterGymTemplates,
+  isExerciseAllowed,
+  resolveGymTemplate,
   scaleSwimTemplate,
   validateSuggestedWorkout,
   type CatalogExercise,
@@ -183,4 +185,76 @@ it('validateSuggestedWorkout rechaza violaciones a las restricciones duras', () 
     { poolLengthM: 25, constraints, allowedExerciseIds: new Set(['ex_plancha']), maxSwimVolumeM: 0 },
   );
   expect(badRpe).toEqual({ ok: false, reason: 'rpe_excede_limite' });
+});
+
+const FIXTURE: CatalogExercise[] = [
+  { id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] },
+  { id: 'ex_bird_dog', name: 'Bird dog', muscle_groups: ['core'], place: 'casa', images: [] },
+  { id: 'fx_Dead_Bug', name: 'Dead bug', muscle_groups: ['core'], place: 'casa', images: [] },
+  { id: 'ex_ligas_streamline', name: 'Streamline con ligas', muscle_groups: ['espalda'], place: 'ligas', images: [] },
+  { id: 'ex_rot_externa', name: 'Rotación externa', muscle_groups: ['hombro'], place: 'ligas', images: [] },
+  { id: 'fx_Band_Pull_Apart', name: 'Band pull apart', muscle_groups: ['espalda'], place: 'ligas', images: [] },
+  { id: 'fx_Hip_Lift_with_Band', name: 'Hip lift con liga', muscle_groups: ['gluteo'], place: 'ligas', images: [] },
+  { id: 'ex_remo_barra', name: 'Remo con barra', muscle_groups: ['espalda'], place: 'barra', images: [] },
+  { id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', muscle_groups: ['pierna'], place: 'mancuernas', images: [] },
+  { id: 'ex_jalon_pecho', name: 'Jalón al pecho', muscle_groups: ['espalda'], place: 'poleas', images: [] },
+];
+
+const calm = () =>
+  deriveReadinessAndConstraints({
+    date: '2026-12-10',
+    wellness: { sleep_h: 8 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  }).constraints;
+
+it('con allowedPlaces {casa, ligas} no aparece ningún ejercicio de mancuernas ni barra', () => {
+  const opts = filterGymTemplates(calm(), { mode: 'gym', duration_min: 45, allowedPlaces: new Set(['casa', 'ligas']) }, FIXTURE);
+  expect(opts.length).toBeGreaterThan(0);
+  const byId = new Map(FIXTURE.map((e) => [e.id, e]));
+  const places = opts.flatMap((o) => o.resolved.gym_exercises!.map((e) => byId.get(e.exercise_id)!.place));
+  expect(places.length).toBeGreaterThan(0);
+  expect(places.every((p) => p === 'casa' || p === 'ligas')).toBe(true);
+});
+
+it('allowedPlaces manda sobre place en isExerciseAllowed', () => {
+  const c = calm();
+  const barra = FIXTURE.find((e) => e.id === 'ex_remo_barra')!;
+  expect(isExerciseAllowed(barra, c, 'gimnasio', false, new Set(['casa']))).toBe(false);
+  expect(isExerciseAllowed(barra, c, 'casa', false, new Set(['barra']))).toBe(true);
+});
+
+it('sin allowedPlaces, place gimnasio legado incluye barra, maquinas y poleas', () => {
+  const c = calm();
+  for (const p of ['barra', 'maquinas', 'poleas']) {
+    expect(isExerciseAllowed({ id: 'x', name: 'x', muscle_groups: [], place: p, images: [] }, c, 'gimnasio')).toBe(true);
+  }
+  const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, place: 'gimnasio' }, FIXTURE);
+  const ids = opts.flatMap((o) => o.resolved.gym_exercises!.map((e) => e.exercise_id));
+  expect(ids).toContain('ex_remo_barra');
+  expect(ids).toContain('ex_jalon_pecho');
+});
+
+it('duración 90 suma una serie y 15 deja mínimo 2 series', () => {
+  const tpl = GYM_TEMPLATES.find((t) => t.id === 'gym_hombro_core')!;
+  const c = calm();
+  const run = (durationMin: number) =>
+    resolveGymTemplate(tpl, { durationMin, constraints: c, place: 'cualquiera', catalog: FIXTURE })!;
+  const base = run(45);
+  const long = run(90);
+  const short = run(15);
+  expect(long.gym_exercises![0].sets).toBe(base.gym_exercises![0].sets + 1);
+  expect(short.gym_exercises!.every((e) => e.sets >= 2)).toBe(true);
+  expect(short.gym_exercises![0].sets).toBe(Math.max(2, base.gym_exercises![0].sets - 1));
+});
+
+it('scaleSwimTemplate con equipo sin aletas no deja aletas en ningún bloque', () => {
+  const s = scaleSwimTemplate(SWIM_TEMPLATES[0], {
+    poolLengthM: 25,
+    durationMin: 45,
+    constraints: calm(),
+    medianSwimM: 1500,
+    equipment: ['paletas', 'pull_buoy', 'snorkel', 'tabla'],
+  });
+  expect(s.swim_blocks!.some((b) => b.equipment.includes('aletas'))).toBe(false);
 });

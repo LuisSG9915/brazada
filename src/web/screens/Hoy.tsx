@@ -35,7 +35,7 @@ type Day = {
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality?: number | null } | null;
   meals?: MealSummary[];
   workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
-  workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest'; title: string; summary: string; accepted: number | null } | null;
+  workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };

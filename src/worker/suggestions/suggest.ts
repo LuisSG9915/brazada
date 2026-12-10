@@ -30,7 +30,7 @@ import {
 } from '../../shared/workout-templates';
 
 const DEFAULT_TZ = 'America/Mexico_City';
-const SWIM_EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel'] as const;
+const SWIM_EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel', 'tabla'] as const;
 const SWIM_FOCUSES = ['auto', 'tecnica', 'aerobico', 'umbral', 'velocidad', 'recuperacion'] as const;
 const GYM_PLACES = ['cualquiera', 'casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota', 'gimnasio'] as const;
 
@@ -588,7 +588,7 @@ export function summarizeWorkoutSuggestion(row: {
   id: string;
   output: string;
   accepted: number | null;
-}): { id: string; kind: 'swim' | 'gym' | 'rest'; title: string; summary: string; accepted: number | null } | null {
+}): { id: string; kind: SuggestedWorkout['kind']; title: string; summary: string; accepted: number | null } | null {
   try {
     const parsed = JSON.parse(row.output) as { workout?: SuggestedWorkout };
     const w = parsed?.workout;

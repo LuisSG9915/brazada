@@ -9,7 +9,8 @@ export type GymPlace = 'cualquiera' | 'casa' | 'ligas' | 'mancuernas' | 'kettleb
 
 export type SuggestPrefs = {
   mode: 'auto' | 'swim' | 'gym';
-  duration_min: 30 | 45 | 60;
+  duration_min: number;
+  allowedPlaces?: Set<string>;
   focus?: SwimFocus;
   equipment?: string[];
   place?: GymPlace;
@@ -45,10 +46,13 @@ export type SuggestedGymExercise = {
   rir: number;
   rest_s: number;
   notes?: string;
+  weight_kg?: number | null;
+  progression_note?: string | null;
+  place?: string | null;
 };
 
 export type SuggestedWorkout = {
-  kind: 'swim' | 'gym' | 'rest';
+  kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach';
   template_id: string;
   title: string;
   focus: string;
@@ -59,6 +63,10 @@ export type SuggestedWorkout = {
   swim_blocks?: SuggestedSwimBlock[];
   gym_exercises?: SuggestedGymExercise[];
   rest_activities?: string[];
+  walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };
+  coach?: { activity: 'natacion' | 'gimnasio'; focus_es: string };
+  tomorrow_note?: string;
+  activity?: 'natacion' | 'gimnasio' | 'casa' | 'caminata';
 };
 
 export type SwimTemplate = {
@@ -405,8 +413,16 @@ export function isExerciseAllowed(
   constraints: DerivedConstraints,
   place: GymPlace = 'cualquiera',
   allowCasaFallback = false,
+  allowed?: Set<string>,
 ): boolean {
-  if (place !== 'cualquiera') {
+  if (allowed) {
+    if (!allowed.has(ex.place ?? 'casa')) return false;
+  } else if (place === 'gimnasio') {
+    // Compatibilidad sin perfil: 'gimnasio' abarca los lugares que lo reemplazaron.
+    const gymPlaces = ['gimnasio', 'barra', 'maquinas', 'poleas'];
+    const matches = gymPlaces.includes(ex.place ?? '') || (allowCasaFallback && ex.place === 'casa');
+    if (!matches) return false;
+  } else if (place !== 'cualquiera') {
     const matchesPlace = ex.place === place || (allowCasaFallback && ex.place === 'casa');
     if (!matchesPlace) return false;
   }
@@ -443,7 +459,7 @@ export function scaleSwimTemplate(
   tpl: SwimTemplate,
   opts: {
     poolLengthM: number;
-    durationMin: 30 | 45 | 60;
+    durationMin: number;
     constraints: DerivedConstraints;
     medianSwimM: number | null;
     equipment?: string[];
@@ -473,7 +489,7 @@ export function scaleSwimTemplate(
     let reps = b.reps;
     if (b.block === 'principal') {
       reps = Math.max(2, Math.round(b.reps * scale));
-    } else if (opts.durationMin === 30 || opts.constraints.volume_factor < 0.85) {
+    } else if (opts.durationMin <= 30 || opts.constraints.volume_factor < 0.85) {
       reps = Math.max(2, Math.round(b.reps * Math.min(1, scale)));
     }
     if (b.distance_m === 25 && pool === 50 && reps > 2) {
@@ -559,9 +575,10 @@ export function filterSwimTemplates(constraints: DerivedConstraints, prefs: Sugg
 export function resolveGymTemplate(
   tpl: GymTemplate,
   opts: {
-    durationMin: 30 | 45 | 60;
+    durationMin: number;
     constraints: DerivedConstraints;
     place: GymPlace;
+    allowedPlaces?: Set<string>;
     catalog: CatalogExercise[];
   },
 ): SuggestedWorkout | null {
@@ -577,7 +594,7 @@ export function resolveGymTemplate(
       for (const cid of slot.candidates) {
         if (pickedIds.has(cid)) continue;
         const ex = byId.get(cid);
-        if (ex && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback)) {
+        if (ex && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces)) {
           chosen = ex;
           break;
         }
@@ -586,8 +603,8 @@ export function resolveGymTemplate(
       pickedIds.add(chosen.id);
 
       let sets = slot.sets;
-      if (opts.durationMin === 30) sets = Math.max(2, sets - 1);
-      else if (opts.durationMin === 60) sets = Math.min(5, sets + 1);
+      if (opts.durationMin <= 30) sets = Math.max(2, sets - 1);
+      else if (opts.durationMin >= 60) sets = Math.min(5, sets + 1);
       if (opts.constraints.volume_factor < 0.85) {
         sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
       }
@@ -603,8 +620,30 @@ export function resolveGymTemplate(
         reps: slot.reps,
         rir,
         rest_s: slot.rest_s,
+        place: chosen.place,
         ...(slot.notes ? { notes: slot.notes } : {}),
       });
+    }
+    if (opts.durationMin >= 90) {
+      // Duración larga: un ejercicio más si algún hueco de la plantilla tiene candidato permitido.
+      for (const slot of tpl.slots) {
+        const extra = slot.candidates
+          .map((cid) => byId.get(cid))
+          .find((ex) => ex && !pickedIds.has(ex.id) && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces));
+        if (!extra) continue;
+        pickedIds.add(extra.id);
+        out.push({
+          exercise_id: extra.id,
+          name: extra.name,
+          images: extra.images,
+          sets: Math.min(5, Math.max(2, slot.sets)),
+          reps: slot.reps,
+          rir: Math.max(slot.rir, codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1),
+          rest_s: slot.rest_s,
+          place: extra.place,
+        });
+        break;
+      }
     }
     return out;
   };
@@ -617,14 +656,14 @@ export function resolveGymTemplate(
 
   const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
   const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
-  const estMin = Math.max(15, Math.min(75, Math.round(totalSets * 2.2)));
+  const estMin = Math.max(15, Math.min(120, Math.round(totalSets * 2.2)));
 
   return {
     kind: 'gym',
     template_id: tpl.id,
     title: tpl.title,
     focus: tpl.focus,
-    estimated_duration_min: opts.durationMin === 30 ? Math.min(35, estMin) : estMin,
+    estimated_duration_min: opts.durationMin <= 30 ? Math.min(35, estMin) : estMin,
     target_rpe: targetRpe,
     rationale_es: '',
     gym_exercises: exercises,
@@ -671,6 +710,7 @@ export function filterGymTemplates(
         durationMin: prefs.duration_min,
         constraints,
         place,
+        allowedPlaces: prefs.allowedPlaces,
         catalog,
       }),
     }))
@@ -683,6 +723,7 @@ export function filterGymTemplates(
         durationMin: prefs.duration_min,
         constraints,
         place: 'cualquiera',
+        allowedPlaces: prefs.allowedPlaces,
         catalog,
       });
       if (resolved) resolvedList.push({ template, resolved });
