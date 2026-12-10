@@ -22,7 +22,7 @@ const post = (path: string, body: unknown, cookie?: string) =>
 async function requestCode(email = EMAIL): Promise<string> {
   const res = await post('/api/auth/request', { email });
   expect(res.status).toBe(204);
-  const line = logSpy.mock.calls.map((c) => String(c[0])).reverse().find((l) => l.startsWith(`[otp] ${email}`));
+  const line = logSpy.mock.calls.map((c: any[]) => String(c[0])).reverse().find((l: string) => l.startsWith(`[otp] ${email}`));
   return line!.split(' ').pop()!;
 }
 

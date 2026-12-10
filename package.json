@@ -18,6 +18,8 @@
   "type": "module",
   "private": "true",
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "dexie": "^4.4.7",
     "hono": "^5.0.0",
     "preact": "^11.3.0",
