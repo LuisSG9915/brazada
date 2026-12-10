@@ -134,3 +134,15 @@ it('incluye las comidas del día con photo_key, kcal y proteína', async () => {
     expect.objectContaining({ id: 'mp1', slot: 'comida', photo_key: 'u1/foto1.webp', kcal: 143, protein_g: 12.6, items: ['Huevo entero crudo'] }),
   ]);
 });
+
+it('devuelve water_logs ordenados y excluye los borrados', async () => {
+  const h = await login('u1');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO water_logs (id,user_id,local_date,ml,logged_at,updated_at) VALUES ('w2','u1',?,500,'2026-12-09T14:00:00Z',?)").bind(D, NOW),
+    env.DB.prepare("INSERT INTO water_logs (id,user_id,local_date,ml,logged_at,updated_at) VALUES ('w1','u1',?,250,'2026-12-09T09:00:00Z',?)").bind(D, NOW),
+    env.DB.prepare("INSERT INTO water_logs (id,user_id,local_date,ml,logged_at,updated_at,deleted_at) VALUES ('w3','u1',?,300,'2026-12-09T15:00:00Z',?,?)").bind(D, NOW, NOW),
+  ]);
+  const j: any = await (await get(`/api/day/${D}`, h)).json();
+  expect(j.water_ml).toBe(750);
+  expect(j.water_logs.map((x: any) => x.id)).toEqual(['w1', 'w2']);
+});

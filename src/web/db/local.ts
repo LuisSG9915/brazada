@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { EntityName } from '../../shared/entities';
+import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
   'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
@@ -15,15 +16,17 @@ class LocalDb extends Dexie {
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<MetaEntry, string>;
   foods!: Table<Row, string>;
+  exercises!: Table<Row, string>;
   constructor() {
     super('brazada');
-    const stores: Record<string, string> = {
+    const v1Stores: Record<string, string> = {
       outbox: '++seq, id',
       meta: 'key',
       foods: 'id, name_es',
     };
-    for (const e of ENTITIES) stores[e] = 'id, local_date, updated_at';
-    this.version(1).stores(stores);
+    for (const e of ENTITIES) v1Stores[e] = 'id, local_date, updated_at';
+    this.version(1).stores(v1Stores);
+    this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
   }
 }
 
@@ -74,4 +77,9 @@ export async function getRejected(): Promise<RejectedEntry[]> {
 
 export async function clearRejected(): Promise<void> {
   await localDb.meta.delete('rejected');
+}
+
+export async function clearLocalData(): Promise<void> {
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+  setUserTz(null);
 }

@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
-import { todayLocal } from '../today';
+import { queryDate, todayLocal } from '../today';
 import { sleepHours, formatHours } from '../../shared/sleep';
 
 const SCALES: [key: 'sleep_quality' | 'fatigue' | 'stress' | 'soreness', label: string][] = [
@@ -24,7 +24,7 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
 
   async function submit(e: Event) {
     e.preventDefault();
-    const date = todayLocal();
+    const date = queryDate() ?? todayLocal();
     const regions = REGIONS.map(([r]) => ({ region: r, level: Number(pain[r] || 0) })).filter((p) => p.level > 0);
     await save('wellness', {
       local_date: date, ...scores, sleep_h: sleep ? Number(sleep) : computed,

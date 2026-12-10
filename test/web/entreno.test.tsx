@@ -14,7 +14,16 @@ vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (exApi as any)(.
 import { NuevoEntreno } from '../../src/web/screens/NuevoEntreno';
 import { CheckIn } from '../../src/web/screens/CheckIn';
 
-beforeEach(() => save.mockClear());
+import { localDb } from '../../src/web/db/local';
+
+beforeEach(async () => {
+  save.mockClear();
+  exApi.mockReset();
+  exApi.mockResolvedValue([
+    { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['cardio'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+  ]);
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+});
 
 it('metros de una serie = reps × largos × largo de alberca', () => {
   expect(seriesMeters(6, 4, 25)).toBe(600);
@@ -145,4 +154,21 @@ it('ejercicios: filtra por lugar, muestra fotos y guarda las series', async () =
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Rope_Jumping', reps: 100, ord: 1 })));
+});
+
+it('ejercicios sin conexión usa la caché local filtrando por texto y lugar', async () => {
+  await localDb.exercises.bulkPut([
+    { id: 'e1', name: 'Remo con liga', muscle_groups: ['espalda'], place: 'ligas', images: [] },
+    { id: 'e2', name: 'Press con mancuerna', muscle_groups: ['pecho'], place: 'mancuernas', images: [] },
+  ]);
+  exApi.mockRejectedValue(new TypeError('offline'));
+
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Ejercicios' }));
+  expect(await screen.findByText(/Sin conexión: mostrando ejercicios guardados/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Remo con liga/ })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Mancuernas' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Remo con liga/ })).toBeNull());
+  expect(screen.getByRole('button', { name: /Press con mancuerna/ })).toBeTruthy();
 });

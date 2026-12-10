@@ -1,29 +1,57 @@
 import 'fake-indexeddb/auto';
-import { it, expect, vi } from 'vitest';
+import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async () => {});
+const apiFetch = vi.fn(async () => new Response(null, { status: 204 }));
+vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: vi.fn() }));
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { Perfil } from '../../src/web/screens/Perfil';
+import { localDb } from '../../src/web/db/local';
 
-it('guarda perfil y, si se captura, el peso', async () => {
+beforeEach(() => {
+  save.mockClear();
+  apiFetch.mockClear();
+});
+
+it('guarda perfil con diámetro de plato y, si se captura, el peso', async () => {
   render(<Perfil />);
   fireEvent.click(screen.getByLabelText('Hombre'));
   fireEvent.input(screen.getByLabelText('Fecha de nacimiento'), { target: { value: '1991-03-02' } });
   fireEvent.input(screen.getByLabelText('Estatura (cm)'), { target: { value: '178' } });
   fireEvent.input(screen.getByLabelText('Peso de hoy (kg)'), { target: { value: '80.5' } });
+  fireEvent.input(screen.getByLabelText(/Diámetro de tu plato/), { target: { value: '26' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({ sex: 'M', birth_date: '1991-03-02', height_cm: 178, goal: 'mantener', protein_g_per_kg: 1.8, pool_length_m: 25 })));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
+    sex: 'M', birth_date: '1991-03-02', height_cm: 178, goal: 'mantener', protein_g_per_kg: 1.8, pool_length_m: 25, plate_diameter_cm: 26,
+  })));
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }));
 });
 
 it('proteína fuera de 1.6–2.2 no se guarda', async () => {
-  save.mockClear();
   render(<Perfil />);
   fireEvent.input(screen.getByLabelText('Proteína (g por kg)'), { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
   expect(await screen.findByText('La proteína va de 1.6 a 2.2 g por kg.')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
+});
+
+it('diámetro de plato fuera de 10–45 cm no se guarda', async () => {
+  render(<Perfil />);
+  fireEvent.input(screen.getByLabelText(/Diámetro de tu plato/), { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  expect(await screen.findByText('El diámetro del plato va de 10 a 45 cm.')).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('cerrar sesión llama POST /api/auth/logout con JSON, limpia Dexie y redirige', async () => {
+  await localDb.table('meal').put({ id: 'm_tmp', local_date: '2026-12-09' });
+  const onLogout = vi.fn();
+  render(<Perfil onLogout={onLogout} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+  await waitFor(() => expect(onLogout).toHaveBeenCalled());
+  expect(apiFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', body: '{}' });
+  expect(await localDb.table('meal').count()).toBe(0);
 });

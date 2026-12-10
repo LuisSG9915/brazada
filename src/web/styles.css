@@ -41,6 +41,7 @@ a { color: var(--lane); }
 .lane.small .lane-rope { height: .7rem; }
 
 .banner { display: block; padding: .8rem 1rem; background: var(--foam); border-left: 6px solid var(--float); text-decoration: none; color: var(--ink); margin: 1rem 0; }
+.sw-banner { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .offline { border-left-color: var(--muted); }
 
 .dock { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 34rem; border-radius: .9rem .9rem 0 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem;
@@ -97,11 +98,19 @@ input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; bord
 .scale .num { font-size: 1.3rem; }
 
 .top { display: flex; justify-content: space-between; align-items: baseline; }
+.date-nav { display: flex; align-items: baseline; gap: .35rem; }
+.date-nav button { font-size: 1.5rem; text-decoration: none; min-width: 2.2rem; padding: .2rem .4rem; }
+.date-nav button:disabled { opacity: .35; cursor: not-allowed; }
 .meals { list-style: none; padding: 0; margin: .25rem 0 1rem; display: grid; gap: .6rem; }
 .meal-row { display: flex; gap: .75rem; align-items: center; background: var(--foam); padding: .55rem .7rem; border-radius: .6rem; }
+.meal-body { flex: 1; min-width: 0; }
+.meal-actions { display: flex; gap: .6rem; margin-top: .2rem; }
 .meal-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: .45rem; flex: none; }
+.recipe-row { display: flex; align-items: center; gap: .4rem; background: var(--foam); border-bottom: 1px solid var(--tile); }
+.recipe-row .hit { border-bottom: 0; }
 .workouts { list-style: none; padding: 0; margin: .25rem 0 1rem; }
 .workouts li { padding: .35rem 0; }
+.workout-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .new-food { background: var(--foam); padding: 1rem; border-radius: .6rem; margin: .75rem 0; }
 .effort-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .4rem; }
 .effort-options label { margin: 0; font-weight: 400; background: var(--foam); border: 2px solid var(--lane); border-radius: .6rem; padding: .55rem .6rem; cursor: pointer; display: flex; flex-direction: column; }

@@ -1,31 +1,101 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
-import { localDb, save } from '../db/local';
+import { localDb, remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
-import { addDays } from '../../shared/dates';
-import type { Nutrients } from '../../shared/nutrition';
-import { ItemEditor, fromFood, itemNutrients, per100From, type EditItem } from '../components/ItemEditor';
+import { addDays, isoForLocalDate } from '../../shared/dates';
+import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
+import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
-import { todayLocal } from '../today';
+import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
 
 type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
+type MealDetail = {
+  id: string; local_date: string; eaten_at: string; slot: Slot;
+  input_mode: 'text' | 'photo' | 'favorite' | 'manual';
+  raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
+  items: {
+    id: string; food_id: string | null; recipe_id: string | null; name_es: string;
+    grams: number; ai_grams: number | null; ai_confidence: number | null; nutrients: Nutrients;
+  }[];
+};
 type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
 const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
 const fromParsed = (p: Parsed): EditItem => ({
-  key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, grams: p.grams, base_grams: p.grams,
+  key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
   ai_grams: p.ai_grams, ai_confidence: p.confidence, per100: per100From(p.nutrients, p.grams), flag: p.flag,
 });
 
-export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
+async function loadLocalRecipes(): Promise<RecipeLite[]> {
+  const recipes = (await localDb.table('recipe').toArray()).filter((r) => !r.deleted_at);
+  if (recipes.length === 0) return [];
+  const recipeItems = (await localDb.table('recipe_item').toArray()).filter((ri) => !ri.deleted_at);
+  const foodMap = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
+  return recipes.map((r) => {
+    const rows = recipeItems.filter((ri) => ri.recipe_id === r.id);
+    const resolved = rows.map((ri) => ({ ri, food: foodMap.get(String(ri.food_id)) }));
+    const yieldG = Number(r.yield_g);
+    const valid = resolved.every((x) => !!x.food);
+    const per100 = yieldG > 0 && rows.length > 0 && valid
+      ? recipePer100(resolved.map((x) => ({ per100: x.food!, grams: Number(x.ri.grams) })), yieldG)
+      : zeroNutrients();
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      yield_g: yieldG,
+      per100,
+      items: resolved.map((x) => ({
+        id: String(x.ri.id),
+        food_id: String(x.ri.food_id),
+        name_es: x.food?.name_es ?? 'Alimento',
+        grams: Number(x.ri.grams),
+      })),
+    };
+  });
+}
+
+async function loadLocalMeal(editId: string): Promise<MealDetail | null> {
+  const meal = await localDb.table('meal').get(editId);
+  if (!meal || meal.deleted_at) return null;
+  const rawItems = (await localDb.table('meal_item').toArray()).filter((i) => i.meal_id === editId && !i.deleted_at);
+  const foodMap = new Map((await localDb.foods.toArray()).map((f) => [f.id, f]));
+  const recMap = new Map((await localDb.table('recipe').toArray()).map((r) => [r.id, r]));
+  return {
+    id: String(meal.id),
+    local_date: String(meal.local_date),
+    eaten_at: String(meal.eaten_at),
+    slot: meal.slot as Slot,
+    input_mode: (meal.input_mode as MealDetail['input_mode']) ?? 'manual',
+    raw_input: (meal.raw_input as string | null) ?? null,
+    photo_key: (meal.photo_key as string | null) ?? null,
+    cooking_method: (meal.cooking_method as string | null) ?? null,
+    ai_run_id: (meal.ai_run_id as string | null) ?? null,
+    items: rawItems.map((r) => {
+      const f = r.food_id ? foodMap.get(String(r.food_id)) : undefined;
+      const rec = r.recipe_id ? recMap.get(String(r.recipe_id)) : undefined;
+      return {
+        id: String(r.id),
+        food_id: (r.food_id as string | null) ?? null,
+        recipe_id: (r.recipe_id as string | null) ?? null,
+        name_es: String(f?.name_es ?? rec?.name ?? 'Alimento'),
+        grams: Number(r.grams),
+        ai_grams: (r.ai_grams as number | null) ?? null,
+        ai_confidence: (r.ai_confidence as number | null) ?? null,
+        nutrients: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, Number(r[k] ?? 0)])) as Nutrients,
+      };
+    }),
+  };
+}
+
+export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
   const now = new Date();
   const [slot, setSlot] = useState<Slot>(slotForTime(now.getHours(), now.getMinutes()));
-  const [tab, setTab] = useState<Tab>('texto');
+  const [tab, setTab] = useState<Tab>(editId ? 'buscar' : 'texto');
   const [text, setText] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState('');
@@ -41,12 +111,86 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
   const [recipeName, setRecipeName] = useState('');
   const [frequent, setFrequent] = useState<FoodLite[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [recipes, setRecipes] = useState<RecipeLite[]>([]);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [originalItemIds, setOriginalItemIds] = useState<string[]>([]);
+  const [editMeta, setEditMeta] = useState<{ local_date: string; eaten_at: string; raw_input: string | null } | null>(null);
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
+  const [editError, setEditError] = useState('');
+
+  useEffect(() => {
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
 
   useEffect(() => {
     apiJson<FoodLite[]>('/api/foods/frequent').then(async (f) => { setFrequent(f); await cacheFoods(f); })
       .catch(async () => setFrequent((await localDb.foods.limit(30).toArray()) as unknown as FoodLite[]));
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const local = await loadLocalRecipes();
+      try {
+        const remote = await apiJson<RecipeLite[]>('/api/recipes');
+        if (!active) return;
+        const remoteIds = new Set(remote.map((r) => r.id));
+        setRecipes([...remote, ...local.filter((r) => !remoteIds.has(r.id))]);
+      } catch {
+        if (active) setRecipes(local);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => { apiJson<Template[]>(`/api/meals/templates?slot=${slot}`).then(setTemplates).catch(() => setTemplates([])); }, [slot]);
+
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    setLoadingEdit(true); setEditError('');
+    (async () => {
+      let detail: MealDetail | null = null;
+      try {
+        detail = await apiJson<MealDetail>(`/api/meals/${editId}`);
+      } catch {
+        detail = await loadLocalMeal(editId);
+      }
+      if (!active) return;
+      if (!detail) {
+        setEditError('No encontramos esa comida.');
+        setLoadingEdit(false);
+        return;
+      }
+      setSlot(detail.slot);
+      setMethod((METHODS.includes(detail.cooking_method as (typeof METHODS)[number]) ? detail.cooking_method : 'ninguno') as (typeof METHODS)[number]);
+      setMode(detail.input_mode || 'manual');
+      setPhotoKey(detail.photo_key);
+      setAiRunId(detail.ai_run_id);
+      if (detail.input_mode === 'text' && detail.raw_input) setText(detail.raw_input);
+      if (detail.input_mode === 'photo' && detail.raw_input) setPhotoNote(detail.raw_input);
+      setEditMeta({ local_date: detail.local_date, eaten_at: detail.eaten_at, raw_input: detail.raw_input });
+      setOriginalItemIds(detail.items.map((i) => i.id));
+      setItems(detail.items.map((it) => ({
+        key: it.id,
+        mealItemId: it.id,
+        name_es: it.name_es,
+        food_id: it.food_id,
+        recipe_id: it.recipe_id,
+        grams: it.grams,
+        base_grams: it.grams,
+        ai_grams: it.ai_grams,
+        ai_confidence: it.ai_confidence,
+        per100: per100From(it.nutrients, it.grams),
+      })));
+      setLoadingEdit(false);
+    })();
+    return () => { active = false; };
+  }, [editId]);
 
   async function runParse(body: Record<string, unknown>, targetMode: 'text' | 'photo', notUnderstoodMsg: string) {
     setBusy(true); setNote('');
@@ -105,9 +249,14 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
   }
 
   async function sameAsYesterday() {
-    const today = todayLocal();
+    const targetDate = queryDate() ?? todayLocal();
+    const isToday = targetDate === todayLocal();
+    const eatenAt = isToday ? new Date().toISOString() : isoForLocalDate(targetDate, getUserTz());
     try {
-      await apiJson('/api/meals/repeat', { method: 'POST', body: JSON.stringify({ from_date: addDays(today, -1), slot, to_date: today, eaten_at: new Date().toISOString() }) });
+      await apiJson('/api/meals/repeat', {
+        method: 'POST',
+        body: JSON.stringify({ from_date: addDays(targetDate, -1), slot, to_date: targetDate, eaten_at: eatenAt }),
+      });
       await syncNow().catch(() => undefined);
       onDone();
     } catch (err) {
@@ -117,46 +266,82 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
 
   async function useTemplate(t: Template) {
     const cached = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
+    const recMap = new Map(recipes.map((r) => [r.id, r]));
     setItems(t.items.map((ti) => {
+      if (ti.recipe_id) {
+        const rec = recMap.get(ti.recipe_id);
+        if (rec) return fromRecipe(rec, ti.grams);
+      }
       const f = ti.food_id ? cached.get(ti.food_id) : undefined;
       return f ? fromFood(f, ti.grams)
-        : { key: crypto.randomUUID(), name_es: 'Ingrediente de receta', food_id: null, grams: ti.grams, base_grams: ti.grams, ai_grams: null, ai_confidence: null, per100: null, flag: 'sin_coincidencia' };
+        : { key: crypto.randomUUID(), name_es: 'Ingrediente de receta', food_id: null, recipe_id: null, grams: ti.grams, base_grams: ti.grams, ai_grams: null, ai_confidence: null, per100: null, flag: 'sin_coincidencia' };
     }));
     setMode('favorite');
   }
 
-  const add = (f: FoodLite) => { setItems([...items, fromFood(f)]); if (mode !== 'text') setMode('manual'); };
-  const blocked = items.length === 0 || items.some((i) => i.flag === 'sin_coincidencia' || !i.food_id);
+  function addRecipe(r: RecipeLite) {
+    setItems([...items, fromRecipe(r)]);
+    if (mode !== 'text' && mode !== 'photo') setMode('favorite');
+  }
+
+  async function deleteRecipe(r: RecipeLite) {
+    await remove('recipe', r.id);
+    setRecipes((cur) => cur.filter((x) => x.id !== r.id));
+    await syncNow().catch(() => undefined);
+  }
+
+  const add = (f: FoodLite) => { setItems([...items, fromFood(f)]); if (mode !== 'text' && mode !== 'photo') setMode('manual'); };
+  const hasRecipeItem = items.some((i) => !!i.recipe_id);
+  const blocked = items.length === 0 || items.some((i) => i.flag === 'sin_coincidencia' || (!i.food_id && !i.recipe_id));
 
   async function submit() {
-    const eatenAt = new Date().toISOString();
-    const mealId = newId();
-    const local_date = todayLocal();
+    const targetDate = editMeta ? editMeta.local_date : (queryDate() ?? todayLocal());
+    const isToday = targetDate === todayLocal();
+    const eatenAt = editMeta ? editMeta.eaten_at : (isToday ? new Date().toISOString() : isoForLocalDate(targetDate, getUserTz()));
+    const mealId = editId ?? newId();
+    const rawInput = mode === 'text'
+      ? (text || editMeta?.raw_input || null)
+      : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : editMeta?.raw_input ?? null);
+
     await save('meal', {
-      id: mealId, local_date, eaten_at: eatenAt, slot, input_mode: mode,
-      raw_input: mode === 'text' ? text : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : null),
+      id: mealId, local_date: targetDate, eaten_at: eatenAt, slot, input_mode: mode,
+      raw_input: rawInput,
       cooking_method: method !== 'ninguno' ? method : null,
-      ...(mode === 'photo' && photoKey ? { photo_key: photoKey } : {}),
+      ...(photoKey ? { photo_key: photoKey } : {}),
       ...(aiRunId ? { ai_run_id: aiRunId } : {}),
     });
+
+    if (editId) {
+      const keptIds = new Set(items.map((i) => i.mealItemId).filter((x): x is string => Boolean(x)));
+      for (const oldId of originalItemIds) {
+        if (!keptIds.has(oldId)) await remove('meal_item', oldId);
+      }
+    }
+
     for (const i of items) {
       await save('meal_item', {
-        id: newId(), meal_id: mealId, food_id: i.food_id, grams: i.grams,
-        ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, ...itemNutrients(i),
+        id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
+        grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, ...itemNutrients(i),
       });
     }
-    if (asRecipe && recipeName.trim()) {
+
+    if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
       const recipeId = newId();
       await save('recipe', { id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0) });
-      for (const i of items) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+      for (const i of items) {
+        if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+      }
     }
     await syncNow().catch(() => undefined);
     onDone();
   }
 
+  if (loadingEdit) return <main><p class="muted">Cargando comida…</p></main>;
+  if (editError) return <main><h1>Editar comida</h1><p class="error">{editError}</p><p><a href="/">Volver</a></p></main>;
+
   return (
     <main>
-      <h1>Nueva comida</h1>
+      <h1>{editId ? 'Editar comida' : 'Nueva comida'}</h1>
       <label for="slot">Horario</label>
       <select id="slot" value={slot} onChange={(e) => setSlot((e.target as HTMLSelectElement).value as Slot)}>
         {(Object.keys(SLOT_LABEL) as Slot[]).map((s) => <option value={s}>{SLOT_LABEL[s]}</option>)}
@@ -170,6 +355,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
 
       {tab === 'texto' && (
         <form onSubmit={interpret}>
+          {!isOnline && <p class="banner offline">Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</p>}
           <label for="meal-text">¿Qué comiste?</label>
           <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
             onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
@@ -177,11 +363,12 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
           <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
             {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
           </select>
-          <p><button class="btn primary" disabled={busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button></p>
+          <p><button class="btn primary" disabled={!isOnline || busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button></p>
         </form>
       )}
       {tab === 'foto' && (
         <form onSubmit={analyzePhoto}>
+          {!isOnline && <p class="banner offline">Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</p>}
           <label for="meal-photo">Foto de tu comida</label>
           <input id="meal-photo" type="file" accept="image/*" onChange={onPickPhoto} />
           {photoDataUrl && (
@@ -197,17 +384,27 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
           <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
             {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
           </select>
-          <p><button class="btn primary" disabled={busy || compressing || !photoDataUrl}>
+          <p><button class="btn primary" disabled={!isOnline || busy || compressing || !photoDataUrl}>
             {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : 'Analizar foto'}
           </button></p>
         </form>
       )}
       {tab === 'repetir' && (
         <div>
-          <p><button type="button" class="btn primary" onClick={sameAsYesterday}>Igual que ayer</button></p>
+          {!editId && <p><button type="button" class="btn primary" onClick={sameAsYesterday}>Igual que ayer</button></p>}
           {templates.length === 0 && <p class="muted">Aquí aparecerán las combinaciones que más repites en este horario.</p>}
           <ul class="hits">{templates.map((t) => (
             <li><button type="button" class="hit" onClick={() => useTemplate(t)}>{t.label} <span class="muted">({t.times} veces)</span></button></li>
+          ))}</ul>
+          <h2>Mis recetas</h2>
+          {recipes.length === 0 && <p class="muted">Guarda una comida como receta para repetirla en un toque.</p>}
+          <ul class="hits">{recipes.map((r) => (
+            <li class="recipe-row">
+              <button type="button" class="hit" onClick={() => addRecipe(r)}>
+                {r.name} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
+              </button>
+              <button type="button" class="link alert" aria-label={`Eliminar receta ${r.name}`} onClick={() => void deleteRecipe(r)}>Eliminar</button>
+            </li>
           ))}</ul>
         </div>
       )}
@@ -223,10 +420,14 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
       {items.length > 0 && <ItemEditor items={items} onChange={setItems} />}
       {items.length > 0 && (
         <div>
-          <div class="choices"><label><input type="checkbox" checked={asRecipe} onChange={(e) => setAsRecipe((e.target as HTMLInputElement).checked)} />Guardar también como receta</label></div>
-          {asRecipe && <><label for="recipe-name">Nombre de la receta</label>
-            <input id="recipe-name" value={recipeName} onInput={(e) => setRecipeName((e.target as HTMLInputElement).value)} /></>}
-          <p><button type="button" class="btn primary" disabled={blocked} onClick={submit}>Guardar comida</button></p>
+          {!editId && !hasRecipeItem && (
+            <>
+              <div class="choices"><label><input type="checkbox" checked={asRecipe} onChange={(e) => setAsRecipe((e.target as HTMLInputElement).checked)} />Guardar también como receta</label></div>
+              {asRecipe && <><label for="recipe-name">Nombre de la receta</label>
+                <input id="recipe-name" value={recipeName} onInput={(e) => setRecipeName((e.target as HTMLInputElement).value)} /></>}
+            </>
+          )}
+          <p><button type="button" class="btn primary" disabled={blocked} onClick={submit}>{editId ? 'Guardar cambios' : 'Guardar comida'}</button></p>
         </div>
       )}
     </main>

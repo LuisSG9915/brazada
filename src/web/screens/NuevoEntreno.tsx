@@ -5,7 +5,7 @@ import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
 import { EffortPicker } from '../components/EffortPicker';
 import { ExerciseImages } from '../components/ExerciseImages';
-import { todayLocal } from '../today';
+import { queryDate, todayLocal } from '../today';
 
 type Kind = 'rapida' | 'series' | 'gym';
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
@@ -35,6 +35,16 @@ function seconds(v: string): number | null {
   return s === undefined ? Number(m) : Number(m) * 60 + Number(s);
 }
 
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+async function searchLocalExercises(q: string, place: string): Promise<Exercise[]> {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const rows = (await localDb.exercises.toArray()) as unknown as Exercise[];
+  return rows
+    .filter((r) => (!place || r.place === place) && words.every((w) => fold(r.name).includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
 export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [kind, setKind] = useState<Kind>('rapida');
   const [pool, setPool] = useState(25);
@@ -45,6 +55,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [exQ, setExQ] = useState('');
   const [place, setPlace] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [exOffline, setExOffline] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -52,7 +63,17 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   }, []);
   useEffect(() => {
     if (kind !== 'gym') return;
-    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${place ? `&place=${place}` : ''}`).then(setExercises).catch(() => setExercises([]));
+    let active = true;
+    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${place ? `&place=${place}` : ''}`)
+      .then(async (list) => {
+        if (list.length) await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
+        if (active) { setExercises(list); setExOffline(false); }
+      })
+      .catch(async () => {
+        const local = await searchLocalExercises(exQ, place);
+        if (active) { setExercises(local); setExOffline(true); }
+      });
+    return () => { active = false; };
   }, [kind, exQ, place]);
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
@@ -72,7 +93,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     const swim = kind !== 'gym';
     const distance = kind === 'series' ? (setsDistance || null) : n(f.meters);
     await save('workout', {
-      id, local_date: todayLocal(), started_at: null, kind: swim ? 'swim' : 'gym',
+      id, local_date: queryDate() ?? todayLocal(), started_at: null, kind: swim ? 'swim' : 'gym',
       stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? n(f.moving) : null,
       distance_m: swim ? distance : null, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
       kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: 'manual',
@@ -198,6 +219,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             </div>
             <label for="exq">Buscar ejercicio</label>
             <input id="exq" value={exQ} onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="cuerda, lagartijas, remo…" />
+            {exOffline && <p class="muted">Sin conexión: mostrando ejercicios guardados en el teléfono.</p>}
             <ul class="ex-list">{exercises.slice(0, 24).map((x) => (
               <li><button type="button" class="ex-pick" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '' }])}>
                 {x.images?.[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}

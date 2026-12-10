@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { localDb, save } from '../db/local';
+import { apiFetch } from '../api';
+import { clearLocalData, localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
@@ -10,11 +11,15 @@ const GOALS: [Goal, string][] = [
   ['ganar', 'Ganar músculo'], ['rendimiento', 'Rendir en el agua'],
 ];
 
-export function Perfil() {
-  const [p, setP] = useState({ sex: '', birth_date: '', height_cm: '', goal: 'mantener' as Goal, protein_g_per_kg: '1.8', pool_length_m: '25' });
+export function Perfil({ onLogout = () => location.assign('/login') }: { onLogout?: () => void } = {}) {
+  const [p, setP] = useState({
+    sex: '', birth_date: '', height_cm: '', goal: 'mantener' as Goal,
+    protein_g_per_kg: '1.8', pool_length_m: '25', plate_diameter_cm: '',
+  });
   const [weight, setWeight] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row) => {
@@ -28,20 +33,37 @@ export function Perfil() {
     e.preventDefault(); setError(''); setMsg('');
     const protein = Number(p.protein_g_per_kg);
     if (!(protein >= 1.6 && protein <= 2.2)) { setError('La proteína va de 1.6 a 2.2 g por kg.'); return; }
+    if (p.plate_diameter_cm) {
+      const plate = Number(p.plate_diameter_cm);
+      if (!(plate >= 10 && plate <= 45)) { setError('El diámetro del plato va de 10 a 45 cm.'); return; }
+    }
     await save('profile', {
       sex: p.sex || null, birth_date: p.birth_date || null, height_cm: p.height_cm ? Number(p.height_cm) : null,
       goal: p.goal, protein_g_per_kg: protein, pool_length_m: Number(p.pool_length_m),
+      plate_diameter_cm: p.plate_diameter_cm ? Number(p.plate_diameter_cm) : null,
     });
     if (weight) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(weight), source: 'manual' });
     await syncNow().catch(() => undefined);
     setMsg('Perfil guardado.');
   }
 
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await syncNow().catch(() => undefined);
+      await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
+      await clearLocalData();
+      onLogout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <main>
       <h1>Tu perfil</h1>
       <p class="muted">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>
-      <form onSubmit={submit}>
+      <form noValidate onSubmit={submit}>
         <fieldset>
           <legend>Sexo</legend>
           <div class="choices">
@@ -66,10 +88,18 @@ export function Perfil() {
         <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
           <option value="25">25 m</option><option value="50">50 m</option>
         </select>
+        <label for="plate">Diámetro de tu plato habitual (cm, opcional)</label>
+        <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
+          onInput={set('plate_diameter_cm')} />
+        <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
         <p><button class="btn primary">Guardar perfil</button></p>
       </form>
       {error && <p class="error" role="alert">{error}</p>}
       {msg && <p role="status">{msg} <a href="/">Ver mi día</a></p>}
+      <hr />
+      <p><button type="button" class="link alert" disabled={loggingOut} onClick={logout}>
+        {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+      </button></p>
     </main>
   );
 }

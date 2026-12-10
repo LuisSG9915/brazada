@@ -123,3 +123,40 @@ mealRoutes.get('/photo/:uid/:file', async (c) => {
     },
   });
 });
+
+mealRoutes.get('/:id', async (c) => {
+  const id = c.req.param('id');
+  const db = scoped(c.env.DB, c.var.userId);
+  const meal = await db.first<{
+    id: string; local_date: string; eaten_at: string; slot: string; input_mode: string;
+    raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
+  }>(
+    `SELECT id, local_date, eaten_at, slot, input_mode, raw_input, photo_key, cooking_method, ai_run_id
+       FROM meals WHERE id = ? AND user_id = :uid AND deleted_at IS NULL`, id,
+  );
+  if (!meal) return c.json({ error: 'no_encontrado' }, 404);
+
+  const itemCols = NUTRIENT_KEYS.map((k) => `mi.${k} AS ${k}`).join(', ');
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT mi.id, mi.food_id, mi.recipe_id, COALESCE(f.name_es, r.name) AS name_es,
+            mi.grams, mi.ai_grams, mi.ai_confidence, ${itemCols}
+       FROM meal_items mi
+       LEFT JOIN foods f ON f.id = mi.food_id
+       LEFT JOIN recipes r ON r.id = mi.recipe_id
+      WHERE mi.meal_id = ? AND mi.user_id = :uid AND mi.deleted_at IS NULL
+      ORDER BY mi.id`, id,
+  );
+
+  const items = rows.map((r) => ({
+    id: String(r.id),
+    food_id: (r.food_id as string | null) ?? null,
+    recipe_id: (r.recipe_id as string | null) ?? null,
+    name_es: (r.name_es as string | null) ?? 'Alimento',
+    grams: Number(r.grams),
+    ai_grams: (r.ai_grams as number | null) ?? null,
+    ai_confidence: (r.ai_confidence as number | null) ?? null,
+    nutrients: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, Number(r[k] ?? 0)])),
+  }));
+
+  return c.json({ ...meal, items });
+});

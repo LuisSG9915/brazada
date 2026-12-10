@@ -1,10 +1,16 @@
-import { NUTRIENT_KEYS, nutrientsFor, sumNutrients, clampGrams, type Nutrients } from '../../shared/nutrition';
+import { NUTRIENT_KEYS, clampGrams, nutrientsFor, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { FoodSearch, type FoodLite } from './FoodSearch';
 import { useState } from 'preact/hooks';
 
 export type EditItem = {
-  key: string; name_es: string; food_id: string | null; grams: number; base_grams: number;
-  ai_grams: number | null; ai_confidence: number | null; per100: Partial<Nutrients> | null; flag?: string;
+  key: string; mealItemId?: string; name_es: string; food_id: string | null; recipe_id?: string | null;
+  grams: number; base_grams: number; ai_grams: number | null; ai_confidence: number | null;
+  per100: Partial<Nutrients> | null; flag?: string;
+};
+
+export type RecipeLite = {
+  id: string; name: string; yield_g: number; per100: Nutrients;
+  items?: { id?: string; food_id: string; name_es: string; grams: number }[];
 };
 
 export function per100From(nutrients: Nutrients | null, grams: number): Partial<Nutrients> | null {
@@ -16,7 +22,18 @@ export const itemNutrients = (i: EditItem): Nutrients | null => (i.per100 ? nutr
 export const totalOf = (items: EditItem[]) => sumNutrients(items.map(itemNutrients).filter((n): n is Nutrients => !!n));
 
 export function fromFood(f: FoodLite, grams = f.default_portion_g ?? 100): EditItem {
-  return { key: crypto.randomUUID(), name_es: f.name_es, food_id: f.id, grams, base_grams: grams, ai_grams: null, ai_confidence: null, per100: f };
+  return {
+    key: crypto.randomUUID(), name_es: f.name_es, food_id: f.id, recipe_id: null,
+    grams, base_grams: grams, ai_grams: null, ai_confidence: null, per100: f,
+  };
+}
+
+export function fromRecipe(r: RecipeLite, grams = r.yield_g): EditItem {
+  const g = clampGrams(grams).grams;
+  return {
+    key: crypto.randomUUID(), name_es: r.name, food_id: null, recipe_id: r.id,
+    grams: g, base_grams: g, ai_grams: null, ai_confidence: null, per100: r.per100,
+  };
 }
 
 type Props = { items: EditItem[]; onChange: (items: EditItem[]) => void };
@@ -67,7 +84,7 @@ export function ItemEditor({ items, onChange }: Props) {
             </div>
             {picking === i.key && (
               <FoodSearch initial={i.name_es} onPick={(f) => {
-                update(i.key, { name_es: f.name_es, food_id: f.id, per100: f, flag: undefined });
+                update(i.key, { name_es: f.name_es, food_id: f.id, recipe_id: null, per100: f, flag: undefined });
                 setPicking(null);
               }} />
             )}

@@ -7,6 +7,7 @@ export type DaySummary = {
   date: string;
   consumed: Nutrients;
   water_ml: number;
+  water_logs: { id: string; ml: number; logged_at: string }[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   reason?: 'perfil_incompleto';
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
@@ -46,9 +47,10 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       }
     : { kcal: 0, protein_g: 0 };
 
-  const water = await q.first<{ ml: number }>(
-    'SELECT COALESCE(SUM(ml),0) AS ml FROM water_logs WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
+  const waterLogs = await q.all<{ id: string; ml: number; logged_at: string }>(
+    'SELECT id, ml, logged_at FROM water_logs WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY logged_at, id', date,
   );
+  const waterMl = waterLogs.reduce((s, r) => s + r.ml, 0);
   const mealRows = await q.all<MealRow>(
     `SELECT m.id, m.slot, m.eaten_at, m.photo_key,
             mi.kcal, mi.protein_g, COALESCE(f.name_es, r.name) AS item_name
@@ -89,7 +91,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const out: DaySummary = {
     date,
     consumed,
-    water_ml: water?.ml ?? 0,
+    water_ml: waterMl,
+    water_logs: waterLogs,
     targets: null,
     remaining: null,
     avg7,

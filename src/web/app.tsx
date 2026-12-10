@@ -1,10 +1,18 @@
-import { LocationProvider, Router, Route, useLocation } from 'preact-iso';
+import { useEffect, useState } from 'preact/hooks';
+import { LocationProvider, Router, Route, useLocation, useRoute } from 'preact-iso';
 import { Hoy } from './screens/Hoy';
 import { Login } from './screens/Login';
 import { Perfil } from './screens/Perfil';
 import { NuevaComida } from './screens/NuevaComida';
 import { NuevoEntreno } from './screens/NuevoEntreno';
 import { CheckIn } from './screens/CheckIn';
+import { watchSwUpdates } from './sw-update';
+import { queryDate } from './today';
+
+const backUrl = () => {
+  const d = queryDate();
+  return d ? `/?date=${d}` : '/';
+};
 
 function LoginRoute() {
   const { route } = useLocation();
@@ -13,17 +21,23 @@ function LoginRoute() {
 
 function NuevaComidaRoute() {
   const { route } = useLocation();
-  return <NuevaComida onDone={() => route('/')} />;
+  return <NuevaComida onDone={() => route(backUrl())} />;
+}
+
+function EditarComidaRoute(props: { id?: string }) {
+  const { route } = useLocation();
+  const { params } = useRoute();
+  return <NuevaComida editId={props.id ?? params.id} onDone={() => route(backUrl())} />;
 }
 
 function NuevoEntrenoRoute() {
   const { route } = useLocation();
-  return <NuevoEntreno onDone={() => route('/')} />;
+  return <NuevoEntreno onDone={() => route(backUrl())} />;
 }
 
 function CheckInRoute() {
   const { route } = useLocation();
-  return <CheckIn onDone={() => route('/')} />;
+  return <CheckIn onDone={() => route(backUrl())} />;
 }
 
 function NotFound() {
@@ -31,13 +45,29 @@ function NotFound() {
 }
 
 export function App() {
+  const [activateSw, setActivateSw] = useState<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    let cleanup: (() => void) | undefined;
+    void watchSwUpdates((fn) => setActivateSw(() => fn)).then((c) => { cleanup = c; }).catch(() => undefined);
+    return () => cleanup?.();
+  }, []);
+
   return (
     <LocationProvider>
+      {activateSw && (
+        <div class="banner sw-banner" role="status">
+          <span>Hay una versión nueva de Brazada.</span>
+          <button type="button" class="btn primary" onClick={() => activateSw()}>Actualizar</button>
+        </div>
+      )}
       <Router>
         <Route path="/" component={Hoy} />
         <Route path="/login" component={LoginRoute} />
         <Route path="/perfil" component={Perfil} />
         <Route path="/comida/nueva" component={NuevaComidaRoute} />
+        <Route path="/comida/editar/:id" component={EditarComidaRoute} />
         <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
         <Route path="/checkin" component={CheckInRoute} />
         <Route default component={NotFound} />

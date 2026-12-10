@@ -21,3 +21,19 @@ export function isLocalDate(s: string): boolean {
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+
+/** Instante UTC ISO cuyo día en la zona `tz` coincide exactamente con `targetDate`. */
+export function isoForLocalDate(targetDate: string, tz: string): string {
+  const base = Date.parse(`${targetDate}T12:00:00.000Z`);
+  for (const offsetH of [0, 12, -12]) {
+    const iso = new Date(base + offsetH * 3600_000).toISOString();
+    if (localDate(iso, tz) === targetDate) return iso;
+  }
+  return `${targetDate}T12:00:00.000Z`;
+}
+
+export function formatShortDateEs(date: string): string {
+  return new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', day: 'numeric', month: 'short' })
+    .format(new Date(`${date}T00:00:00Z`))
+    .replace(/\.$/, '');
+}

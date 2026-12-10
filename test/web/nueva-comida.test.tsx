@@ -8,25 +8,40 @@ const tortilla = { name_es: 'Tortilla de maíz', food_id: 'usda_2707823', grams:
 const misterio = { name_es: 'salsa misteriosa', food_id: null, grams: 30, ai_grams: 30, confidence: 0.4, nutrients: null, flag: 'sin_coincidencia' };
 
 let parseResult: any;
+let recipesResult: any[] = [];
+let mealDetailResult: any = null;
 const apiJson = vi.fn(async (path: string, _init?: RequestInit): Promise<any> => {
   if (path === '/api/meals/parse') return parseResult;
+  if (path === '/api/recipes') return recipesResult;
+  if (path === '/api/meals/m_edit') return mealDetailResult;
   return [];
 });
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+const remove = vi.fn(async () => {});
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+  remove: (...a: any[]) => (remove as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 const compressMealPhoto = vi.fn(async () => 'data:image/webp;base64,AAAA');
 vi.mock('../../src/web/image', () => ({ compressMealPhoto: (...a: any[]) => (compressMealPhoto as any)(...a) }));
 
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
+import { localDb } from '../../src/web/db/local';
 
-beforeEach(() => {
+beforeEach(async () => {
   save.mockClear();
+  remove.mockClear();
   apiJson.mockClear();
   compressMealPhoto.mockReset();
   compressMealPhoto.mockResolvedValue('data:image/webp;base64,AAAA');
   parseResult = { items: [tortilla], hidden_additions: [], question: null };
+  recipesResult = [];
+  mealDetailResult = null;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  await Promise.all(localDb.tables.map((t) => t.clear()));
 });
 const total = () => document.querySelector('.total')!.textContent!;
 
@@ -152,4 +167,63 @@ it('error al comprimir foto muestra mensaje en pantalla', async () => {
   const badFile = new File(['txt'], 'nota.txt', { type: 'text/plain' });
   fireEvent.change(screen.getByLabelText('Foto de tu comida'), { target: { files: [badFile] } });
   expect(await screen.findByText('Selecciona una imagen válida.')).toBeTruthy();
+});
+
+it('pestaña Repetir lista Mis recetas, agrega una con recipe_id y permite eliminarla', async () => {
+  recipesResult = [{
+    id: 'rec_1',
+    name: 'Avena nocturna',
+    yield_g: 250,
+    per100: { kcal: 140, protein_g: 8, carbs_g: 20, fat_g: 3, fiber_g: 3, sodium_mg: 40, potassium_mg: 150, magnesium_mg: 30, calcium_mg: 90, iron_mg: 1 },
+  }];
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
+  const btn = await screen.findByRole('button', { name: /^Avena nocturna/ });
+  fireEvent.click(btn);
+  expect(screen.getByLabelText('Gramos de Avena nocturna')).toBeTruthy();
+  expect(screen.queryByLabelText('Guardar también como receta')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({
+    recipe_id: 'rec_1', food_id: null, grams: 250, kcal: 350,
+  })));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar receta Avena nocturna' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('recipe', 'rec_1'));
+});
+
+it('modo edición carga comida existente, modifica gramos, quita un ítem y guarda cambios', async () => {
+  mealDetailResult = {
+    id: 'm_edit',
+    local_date: '2026-12-08',
+    eaten_at: '2026-12-08T14:00:00Z',
+    slot: 'comida',
+    input_mode: 'text',
+    raw_input: '2 tortillas y huevo',
+    photo_key: null,
+    cooking_method: 'asado',
+    ai_run_id: null,
+    items: [
+      { id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 60, ai_grams: 60, ai_confidence: 0.9, nutrients: tortilla.nutrients },
+      { id: 'mi_2', food_id: 'usda_171287', recipe_id: null, name_es: 'Huevo entero crudo', grams: 100, ai_grams: null, ai_confidence: null, nutrients: { ...tortilla.nutrients, kcal: 143, protein_g: 12.6 } },
+    ],
+  };
+  const onDone = vi.fn();
+  render(<NuevaComida editId="m_edit" onDone={onDone} />);
+  expect(await screen.findByRole('heading', { name: 'Editar comida' })).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Gramos de Tortilla de maíz'), { target: { value: '90' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Huevo entero crudo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z' }));
+  expect(remove).toHaveBeenCalledWith('meal_item', 'mi_2');
+  expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ id: 'mi_1', meal_id: 'm_edit', grams: 90 }));
+});
+
+it('sin conexión muestra banner preventivo en pestañas de IA y deshabilita Interpretar', async () => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  render(<NuevaComida />);
+  expect(await screen.findByText(/Sin conexión\. La IA necesita red/)).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: '2 huevos' } });
+  expect((screen.getByRole('button', { name: 'Interpretar' }) as HTMLButtonElement).disabled).toBe(true);
 });

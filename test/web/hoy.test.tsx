@@ -1,11 +1,14 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import { addDays } from '../../src/shared/dates';
+import { todayLocal } from '../../src/web/today';
 
 const day = {
   date: '2026-12-09',
   consumed: { kcal: 1500, protein_g: 106, carbs_g: 200, fat_g: 40, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, magnesium_mg: 0, calcium_mg: 0, iron_mg: 0 },
   water_ml: 750,
+  water_logs: [{ id: 'wl1', ml: 250, logged_at: '2026-12-09T10:00:00Z' }],
   targets: { kcal: 2406, protein_g: 144, carbs_g: 314, fat_g: 64, water_ml: 3342 },
   remaining: { kcal: 906, protein_g: 38, carbs_g: 114, fat_g: 24 },
   avg7: { kcal: 2210, protein_g: 131.5 },
@@ -15,19 +18,30 @@ const day = {
 const apiJson = vi.fn();
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a), apiFetch: vi.fn() }));
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+const remove = vi.fn(async () => {});
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+  remove: (...a: any[]) => (remove as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { Hoy } from '../../src/web/screens/Hoy';
+import { localDb } from '../../src/web/db/local';
 
-beforeEach(() => { apiJson.mockReset(); save.mockClear(); });
+beforeEach(async () => {
+  apiJson.mockReset();
+  save.mockClear();
+  remove.mockClear();
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+});
 
 it('muestra lo que falta de proteína y kcal', async () => {
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   expect(await screen.findByText('Faltan 38 g de proteína')).toBeTruthy();
   expect(screen.getByText('Faltan 906 kcal')).toBeTruthy();
-  expect(screen.getByText(/131\.5 g/)).toBeTruthy(); // promedio 7 días
+  expect(screen.getByText(/131\.5 g/)).toBeTruthy();
 });
 
 it('meta superada se dice en positivo', async () => {
@@ -43,11 +57,13 @@ it('sin metas pide completar el perfil', async () => {
   expect(link.getAttribute('href')).toBe('/perfil');
 });
 
-it('+250 ml guarda un water_log', async () => {
+it('+250 ml guarda un water_log y permite deshacer el último vaso', async () => {
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   fireEvent.click(await screen.findByRole('button', { name: '+250 ml de agua' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, local_date: expect.any(String), id: expect.any(String) })));
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar último vaso de agua' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', expect.any(String)));
 });
 
 it('sin check-in de hoy muestra el aviso', async () => {
@@ -56,20 +72,31 @@ it('sin check-in de hoy muestra el aviso', async () => {
   expect((await screen.findByRole('link', { name: /Check-in matutino/ })).getAttribute('href')).toBe('/checkin');
 });
 
-it('sin conexión muestra lo guardado en el teléfono', async () => {
+it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono', async () => {
+  const d = todayLocal();
+  await localDb.foods.put({ id: 'f1', name_es: 'Huevo cocido' });
+  await localDb.table('meal').put({ id: 'm_loc', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
+  await localDb.table('meal_item').put({ id: 'mi_loc', meal_id: 'm_loc', food_id: 'f1', grams: 100, kcal: 155, protein_g: 13, carbs_g: 1.1, fat_g: 11 });
+  await localDb.table('workout').put({ id: 'w_loc', local_date: d, kind: 'swim', duration_min: 40, rpe: 6, kcal_net: 250 });
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7.5, sleep_quality: 2, hooper: 10 });
   apiJson.mockRejectedValue(new TypeError('offline'));
+
   render(<Hoy />);
   expect(await screen.findByText(/Sin conexión/)).toBeTruthy();
+  expect(screen.getByText(/Huevo cocido/)).toBeTruthy();
+  expect(screen.getByText(/Natación/)).toBeTruthy();
+  expect(screen.getByText(/7 h 30 min/)).toBeTruthy();
 });
 
-it('lista los entrenos del día', async () => {
+it('lista los entrenos del día y permite eliminar uno', async () => {
   apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 315.3 }] });
   render(<Hoy />);
   expect((await screen.findByText(/Natación/)).textContent).toMatch(/52 min.*RPE 6.*315 kcal/);
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('workout', 'w1'));
 });
 
 it('avisa cuando hay registros que el servidor rechazó', async () => {
-  const { localDb } = await import('../../src/web/db/local');
   await localDb.meta.put({ key: 'rejected', value: [{ id: 'x', entity: 'meal_item', reason: 'datos_invalidos', at: 'now' }] });
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
@@ -84,7 +111,7 @@ it('muestra el sueño de anoche', async () => {
   expect((await screen.findByText(/Anoche dormiste/)).textContent).toMatch(/7 h 15 min/);
 });
 
-it('lista las comidas del día con miniatura cuando tienen photo_key', async () => {
+it('lista las comidas del día con miniatura, enlace Editar y botón Quitar', async () => {
   apiJson.mockResolvedValue({
     ...day,
     meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-09T14:00:00Z', photo_key: 'u1/abc.webp', kcal: 420, protein_g: 32, items: ['Pollo', 'Arroz'] }],
@@ -93,4 +120,20 @@ it('lista las comidas del día con miniatura cuando tienen photo_key', async () 
   const img = (await screen.findByAltText('Comida')) as HTMLImageElement;
   expect(img.getAttribute('src')).toBe('/api/meals/photo/u1/abc.webp');
   expect(screen.getByText(/Pollo, Arroz/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/comida/editar/m1');
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar comida Comida' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
+});
+
+it('navega al día anterior y bloquea avanzar al futuro desde Hoy', async () => {
+  const today = todayLocal();
+  const yesterday = addDays(today, -1);
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  const nextBtn = (await screen.findByRole('button', { name: 'Día siguiente' })) as HTMLButtonElement;
+  expect(nextBtn.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
+  await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${yesterday}`));
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ayer');
+  expect(nextBtn.disabled).toBe(false);
 });

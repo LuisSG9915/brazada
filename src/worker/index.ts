@@ -6,6 +6,7 @@ import { foodRoutes } from './foods/routes';
 import { exerciseRoutes } from './exercises/routes';
 import { syncRoutes } from './sync/routes';
 import { mealRoutes } from './meals/routes';
+import { recipeRoutes } from './recipes/routes';
 import { dayRoutes } from './day/routes';
 
 const app = new Hono<AppEnv>();
@@ -24,6 +25,7 @@ app.route('/api/foods', foodRoutes);
 app.route('/api/exercises', exerciseRoutes);
 app.route('/api/sync', syncRoutes);
 app.route('/api/meals', mealRoutes);
+app.route('/api/recipes', recipeRoutes);
 app.route('/api/day', dayRoutes);
 
 app.get('/api/me', async (c) => {
