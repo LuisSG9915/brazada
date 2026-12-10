@@ -4,17 +4,19 @@ import { syncNow } from '../db/sync';
 import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
 import { EffortPicker } from '../components/EffortPicker';
+import { ExerciseImages } from '../components/ExerciseImages';
 import { todayLocal } from '../today';
 
 type Kind = 'rapida' | 'series' | 'gym';
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
-type GymSet = { exercise_id: string; name: string; reps: string; weight_kg: string; rir: string };
-type Exercise = { id: string; name: string; muscle_groups: string[] };
+type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
+type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string };
 
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
 const EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel'];
 const RESTS = [10, 15, 20, 30, 60];
+const PLACES: [string, string][] = [['', 'Todos'], ['casa', 'Casa'], ['ligas', 'Ligas'], ['mancuernas', 'Mancuernas'], ['kettlebell', 'Kettlebell'], ['pelota', 'Pelota'], ['gimnasio', 'Gimnasio']];
 /** Series comunes en metros: [reps, metros por repetición]. */
 const PRESETS: [number, number][] = [[8, 25], [4, 50], [8, 50], [6, 100], [10, 100], [4, 200]];
 
@@ -41,6 +43,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
   const [exQ, setExQ] = useState('');
+  const [place, setPlace] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [error, setError] = useState('');
 
@@ -49,8 +52,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   }, []);
   useEffect(() => {
     if (kind !== 'gym') return;
-    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}`).then(setExercises).catch(() => setExercises([]));
-  }, [kind, exQ]);
+    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${place ? `&place=${place}` : ''}`).then(setExercises).catch(() => setExercises([]));
+  }, [kind, exQ, place]);
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
   const setLaps = (v: string) => setF({ ...f, laps: v, meters: v.trim() === '' ? '' : String(Number(v) * pool) });
@@ -99,7 +102,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     <main>
       <h1>Nuevo entreno</h1>
       <div class="tabs" role="tablist">
-        {([['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Gimnasio']] as [Kind, string][]).map(([k, l]) => (
+        {([['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios']] as [Kind, string][]).map(([k, l]) => (
           <button type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'} onClick={() => setKind(k)}>{l}</button>
         ))}
       </div>
@@ -186,20 +189,32 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
 
         {kind === 'gym' && (
           <section aria-label="Ejercicios">
+            <div class="chips" role="radiogroup" aria-label="Dónde">
+              {PLACES.map(([v, l]) => (
+                <label class={place === v ? 'chip on' : 'chip'}>
+                  <input type="radio" class="sr" name="place" checked={place === v} aria-label={l} onChange={() => setPlace(v)} />{l}
+                </label>
+              ))}
+            </div>
             <label for="exq">Buscar ejercicio</label>
-            <input id="exq" value={exQ} onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="press, remo, sentadilla…" />
-            <div class="chips">{exercises.slice(0, 12).map((x) => (
-              <button type="button" class="chip" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, reps: '', weight_kg: '', rir: '' }])}>{x.name}</button>
-            ))}</div>
+            <input id="exq" value={exQ} onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="cuerda, lagartijas, remo…" />
+            <ul class="ex-list">{exercises.slice(0, 24).map((x) => (
+              <li><button type="button" class="ex-pick" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '' }])}>
+                {x.images?.[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
+                <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small></span>
+              </button></li>
+            ))}</ul>
             {gym.map((g, i) => (
               <fieldset class="set">
                 <legend>{g.name}</legend>
+                {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
                 <div class="grid3">
                   <input aria-label={`Reps ${g.name} ${i + 1}`} placeholder="reps" type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
-                  <input aria-label={`Kg ${g.name} ${i + 1}`} placeholder="kg" type="number" inputMode="decimal" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
+                  <input aria-label={`Kg ${g.name} ${i + 1}`} placeholder="kg" type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>
                 <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
+                <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>
               </fieldset>
             ))}
           </section>

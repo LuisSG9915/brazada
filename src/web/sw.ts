@@ -10,6 +10,20 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }));
 
+// Fotos de ejercicios: no se precargan (≈19 MB); se guardan la primera vez que se ven (cache-first).
+const EX_CACHE = 'brazada-ex-v1';
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex/')) return;
+  event.respondWith(caches.open(EX_CACHE).then(async (cache) => {
+    const hit = await cache.match(event.request);
+    if (hit) return hit;
+    const res = await fetch(event.request);
+    if (res.ok) void cache.put(event.request, res.clone());
+    return res;
+  }));
+});
+
 // Background Sync (Chrome Android): vacía la cola aunque la app esté cerrada.
 self.addEventListener('sync', (event) => {
   const e = event as Event & { tag: string; waitUntil(p: Promise<unknown>): void };

@@ -17,7 +17,7 @@ type Day = {
   workouts?: { id: string; kind: string; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null }[];
 };
 
-const KIND: Record<string, string> = { swim: 'Natación', gym: 'Gimnasio', other: 'Entreno' };
+const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
 
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
 async function localDay(date: string): Promise<Day> {

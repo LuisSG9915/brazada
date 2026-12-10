@@ -37,3 +37,26 @@ it('sin q lista todos los globales (para elegir)', async () => {
   const h = await login('u1');
   expect((await (await SELF.fetch('https://x/api/exercises', { headers: h })).json<any[]>()).length).toBeGreaterThanOrEqual(40);
 });
+
+it('salto con cuerda: se encuentra por "cuerda", es de casa y trae dos fotos', async () => {
+  const h = await login('u1');
+  const hits = await (await SELF.fetch('https://x/api/exercises?q=cuerda', { headers: h })).json<any[]>();
+  expect(hits[0]).toMatchObject({ id: 'fx_Rope_Jumping', name: 'Salto con cuerda', place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] });
+});
+
+it('filtra por lugar y conserva los ejercicios previos con sus fotos', async () => {
+  const h = await login('u1');
+  const ligas = await (await SELF.fetch('https://x/api/exercises?place=ligas', { headers: h })).json<any[]>();
+  expect(ligas.length).toBeGreaterThanOrEqual(14);
+  expect(ligas.every((x) => x.place === 'ligas')).toBe(true);
+  const banca = await (await SELF.fetch('https://x/api/exercises?q=press%20de%20banca', { headers: h })).json<any[]>();
+  expect(banca[0]).toMatchObject({ id: 'ex_press_banca', place: 'gimnasio', images: ['/ex/Barbell_Bench_Press_-_Medium_Grip/0.jpg', '/ex/Barbell_Bench_Press_-_Medium_Grip/1.jpg'] });
+  const total = await (await SELF.fetch('https://x/api/exercises', { headers: h })).json<any[]>();
+  expect(total.length).toBeGreaterThanOrEqual(150);
+});
+
+it('ejercicios sin foto devuelven images vacío', async () => {
+  const h = await login('u1');
+  const hits = await (await SELF.fetch('https://x/api/exercises?q=bird%20dog', { headers: h })).json<any[]>();
+  expect(hits[0]).toMatchObject({ id: 'ex_bird_dog', images: [], place: 'casa' });
+});

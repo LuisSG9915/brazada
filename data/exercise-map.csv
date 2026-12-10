@@ -1,0 +1,155 @@
+fedb_id,id,name_es,place
+Barbell_Bench_Press_-_Medium_Grip,ex_press_banca,Press de banca,gimnasio
+Incline_Dumbbell_Press,ex_press_inclinado,Press inclinado con mancuernas,mancuernas
+Dumbbell_Flyes,ex_aperturas,Aperturas con mancuernas,mancuernas
+Pushups,ex_lagartijas,Lagartijas,casa
+Dips_-_Chest_Version,ex_fondos,Fondos en paralelas,gimnasio
+Standing_Military_Press,ex_press_militar,Press militar,gimnasio
+Side_Lateral_Raise,ex_elev_laterales,Elevaciones laterales,mancuernas
+Seated_Bent-Over_Rear_Delt_Raise,ex_pajaros,Pájaros (deltoide posterior),mancuernas
+Face_Pull,ex_face_pull,Face pull,gimnasio
+External_Rotation_with_Band,ex_rot_externa,Rotación externa con liga,ligas
+Pullups,ex_dominadas,Dominadas,gimnasio
+Wide-Grip_Lat_Pulldown,ex_jalon_pecho,Jalón al pecho,gimnasio
+Bent_Over_Barbell_Row,ex_remo_barra,Remo con barra,gimnasio
+One-Arm_Dumbbell_Row,ex_remo_mancuerna,Remo con mancuerna,mancuernas
+Seated_Cable_Rows,ex_remo_sentado,Remo sentado en polea,gimnasio
+Rope_Straight-Arm_Pulldown,ex_pullover,Pullover en polea,gimnasio
+Barbell_Deadlift,ex_peso_muerto,Peso muerto,gimnasio
+Romanian_Deadlift,ex_peso_muerto_rumano,Peso muerto rumano,gimnasio
+Barbell_Squat,ex_sentadilla,Sentadilla con barra,gimnasio
+Goblet_Squat,ex_sentadilla_goblet,Sentadilla goblet,kettlebell
+Split_Squat_with_Dumbbells,ex_sentadilla_bulgara,Sentadilla búlgara,mancuernas
+Bodyweight_Walking_Lunge,ex_zancadas,Zancadas,casa
+Leg_Press,ex_prensa,Prensa de piernas,gimnasio
+Leg_Extensions,ex_ext_cuadriceps,Extensión de cuádriceps,gimnasio
+Lying_Leg_Curls,ex_curl_femoral,Curl femoral,gimnasio
+Barbell_Hip_Thrust,ex_hip_thrust,Hip thrust,gimnasio
+Standing_Calf_Raises,ex_pantorrilla,Elevación de pantorrilla,gimnasio
+Barbell_Curl,ex_curl_biceps,Curl de bíceps con barra,gimnasio
+Hammer_Curls,ex_curl_martillo,Curl martillo,mancuernas
+Triceps_Pushdown,ex_ext_triceps,Extensión de tríceps en polea,gimnasio
+Lying_Dumbbell_Tricep_Extension,ex_press_frances,Press francés,mancuernas
+Plank,ex_plancha,Plancha,casa
+Side_Bridge,ex_plancha_lateral,Plancha lateral,casa
+Crunches,ex_crunch,Abdominales crunch,casa
+Hanging_Leg_Raise,ex_elev_piernas,Elevación de piernas colgado,gimnasio
+Ab_Roller,ex_rueda,Rueda abdominal,casa
+Pallof_Press,ex_pallof,Press Pallof,gimnasio
+Superman,ex_superman,Superman,casa
+Front_Box_Jump,ex_salto_cajon,Salto al cajón,casa
+One-Arm_Kettlebell_Swings,ex_kettlebell_swing,Swing con kettlebell,kettlebell
+Rope_Jumping,,Salto con cuerda,casa
+Bodyweight_Squat,,Sentadilla sin peso,casa
+Freehand_Jump_Squat,,Sentadilla con salto,casa
+Mountain_Climbers,,Escaladores,casa
+Push-Up_Wide,,Lagartijas abiertas,casa
+Push-Ups_-_Close_Triceps_Position,,Lagartijas cerradas,casa
+Incline_Push-Up,,Lagartijas inclinadas,casa
+Push-Ups_With_Feet_Elevated,,Lagartijas con pies elevados,casa
+Push_Up_to_Side_Plank,,Lagartija a plancha lateral,casa
+Plyo_Push-up,,Lagartija con despegue,casa
+Handstand_Push-Ups,,Lagartijas en parada de manos,casa
+Bench_Dips,,Fondos en banco o silla,casa
+Butt_Lift_Bridge,,Puente de glúteo,casa
+Single_Leg_Glute_Bridge,,Puente de glúteo a una pierna,casa
+Bottoms_Up,,Elevación de cadera acostado,casa
+Glute_Kickback,,Patada de glúteo,casa
+Step-up_with_Knee_Raise,,Subida a escalón con rodilla,casa
+Natural_Glute_Ham_Raise,,Curl nórdico,casa
+Hyperextensions_With_No_Hyperextension_Bench,,Extensión de espalda en el piso,casa
+Dead_Bug,,Bicho muerto,casa
+Russian_Twist,,Giro ruso,casa
+Flutter_Kicks,,Patada de nado en el piso,casa
+Scissor_Kick,,Tijeras,casa
+Reverse_Crunch,,Crunch inverso,casa
+Oblique_Crunches_-_On_The_Floor,,Crunch oblicuo,casa
+Sit-Up,,Abdominales completos,casa
+Leg_Lift,,Elevación de piernas acostado,casa
+Air_Bike,,Bicicleta abdominal,casa
+Elbow_to_Knee,,Codo a rodilla,casa
+Jackknife_Sit-Up,,Navaja,casa
+Frog_Sit-Ups,,Abdominales de rana,casa
+Isometric_Wipers,,Limpiaparabrisas en plancha,casa
+Inchworm,,Gusano (inchworm),casa
+Spider_Crawl,,Gateo de araña,casa
+Hip_Circles_prone,,Círculos de cadera en cuatro puntos,casa
+Star_Jump,,Salto de estrella,casa
+Split_Jump,,Zancada con salto,casa
+Knee_Tuck_Jump,,Salto con rodillas al pecho,casa
+Standing_Long_Jump,,Salto largo,casa
+Lateral_Bound,,Salto lateral,casa
+Fast_Skipping,,Skipping rápido,casa
+Double_Leg_Butt_Kick,,Talones al glúteo con salto,casa
+Wind_Sprints,,Sprints,casa
+Bicycling,,Bicicleta al aire libre,casa
+Trail_Running_Walking,,Correr o caminar al aire libre,casa
+Chin-Up,,Dominadas supinas,gimnasio
+Dips_-_Triceps_Version,,Fondos para tríceps,gimnasio
+Hanging_Pike,,Pike colgado,gimnasio
+Straight-Arm_Pulldown,,Jalón con brazos rectos,gimnasio
+Cable_Internal_Rotation,,Rotación interna en polea,gimnasio
+Cable_Crossover,,Cruce en polea,gimnasio
+Smith_Machine_Squat,,Sentadilla en Smith,gimnasio
+Barbell_Glute_Bridge,,Puente de glúteo con barra,gimnasio
+Running_Treadmill,,Correr en caminadora,gimnasio
+Walking_Treadmill,,Caminar en caminadora,gimnasio
+Elliptical_Trainer,,Elíptica,gimnasio
+Bicycling_Stationary,,Bicicleta fija,gimnasio
+Rowing_Stationary,,Remo en máquina,gimnasio
+Stairmaster,,Escaladora,gimnasio
+Band_Pull_Apart,,Separación con liga,ligas
+Internal_Rotation_with_Band,,Rotación interna con liga,ligas
+Lateral_Raise_-_With_Bands,,Elevación lateral con liga,ligas
+Shoulder_Press_-_With_Bands,,Press de hombro con liga,ligas
+Upright_Row_-_With_Bands,,Remo al mentón con liga,ligas
+Back_Flyes_-_With_Bands,,Aperturas posteriores con liga,ligas
+Cross_Over_-_With_Bands,,Cruce de pecho con liga,ligas
+Squats_-_With_Bands,,Sentadilla con liga,ligas
+Monster_Walk,,Caminata lateral con liga,ligas
+Hip_Lift_with_Band,,Puente de cadera con liga,ligas
+Band_Good_Morning,,Buenos días con liga,ligas
+Band_Hip_Adductions,,Aducción de cadera con liga,ligas
+Speed_Band_Overhead_Triceps,,Tríceps sobre la cabeza con liga,ligas
+Calf_Raises_-_With_Bands,,Pantorrilla con liga,ligas
+Dumbbell_Bench_Press,,Press de pecho con mancuernas,mancuernas
+Dumbbell_Floor_Press,,Press de pecho en el piso,mancuernas
+Dumbbell_Shoulder_Press,,Press de hombro con mancuernas,mancuernas
+Arnold_Dumbbell_Press,,Press Arnold,mancuernas
+Front_Dumbbell_Raise,,Elevación frontal,mancuernas
+Reverse_Flyes,,Aperturas invertidas,mancuernas
+Reverse_Flyes_With_External_Rotation,,Aperturas invertidas con rotación externa,mancuernas
+Dumbbell_Scaption,,Elevación en Y (scaption),mancuernas
+Cuban_Press,,Press cubano,mancuernas
+External_Rotation,,Rotación externa con mancuerna,mancuernas
+Dumbbell_Bicep_Curl,,Curl de bíceps con mancuernas,mancuernas
+Concentration_Curls,,Curl concentrado,mancuernas
+Tricep_Dumbbell_Kickback,,Patada de tríceps,mancuernas
+Standing_Dumbbell_Triceps_Extension,,Extensión de tríceps sobre la cabeza,mancuernas
+Bent_Over_Two-Dumbbell_Row,,Remo inclinado con dos mancuernas,mancuernas
+Dumbbell_Incline_Row,,Remo con pecho apoyado,mancuernas
+Straight-Arm_Dumbbell_Pullover,,Pullover con mancuerna,mancuernas
+Dumbbell_Lunges,,Zancadas con mancuernas,mancuernas
+Dumbbell_Rear_Lunge,,Zancada hacia atrás con mancuernas,mancuernas
+Dumbbell_Step_Ups,,Subida a escalón con mancuernas,mancuernas
+Dumbbell_Squat,,Sentadilla con mancuernas,mancuernas
+Plie_Dumbbell_Squat,,Sentadilla sumo con mancuerna,mancuernas
+Stiff-Legged_Dumbbell_Deadlift,,Peso muerto rumano con mancuernas,mancuernas
+Standing_Dumbbell_Calf_Raise,,Pantorrilla con mancuernas,mancuernas
+Dumbbell_Shrug,,Encogimiento de hombros,mancuernas
+Dumbbell_Side_Bend,,Inclinación lateral con mancuerna,mancuernas
+Kettlebell_Turkish_Get-Up_Squat_style,,Levantamiento turco,kettlebell
+Kettlebell_Windmill,,Molino con kettlebell,kettlebell
+Two-Arm_Kettlebell_Row,,Remo con kettlebell,kettlebell
+Kettlebell_Thruster,,Thruster con kettlebell,kettlebell
+Kettlebell_One-Legged_Deadlift,,Peso muerto a una pierna con kettlebell,kettlebell
+Kettlebell_Figure_8,,Ochos con kettlebell,kettlebell
+Two-Arm_Kettlebell_Military_Press,,Press militar con kettlebells,kettlebell
+Alternating_Renegade_Row,,Remo renegado,kettlebell
+Medicine_Ball_Chest_Pass,,Pase de pecho con balón medicinal,pelota
+Overhead_Slam,,Azote de balón medicinal,pelota
+Medicine_Ball_Full_Twist,,Giro con balón medicinal,pelota
+Exercise_Ball_Crunch,,Crunch en pelota,pelota
+Ball_Leg_Curl,,Curl femoral en pelota,pelota
+Exercise_Ball_Pull-In,,Rodillas al pecho en pelota,pelota
+Physioball_Hip_Bridge,,Puente en pelota,pelota

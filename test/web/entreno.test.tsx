@@ -6,7 +6,10 @@ import { totalDistance, seriesMeters } from '../../src/web/screens/NuevoEntreno'
 const save = vi.fn(async () => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
-vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => [{ id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'] }]), apiFetch: vi.fn() }));
+const exApi = vi.fn(async (_path: string) => [
+  { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['cardio'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+]);
+vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (exApi as any)(...a), apiFetch: vi.fn() }));
 
 import { NuevoEntreno } from '../../src/web/screens/NuevoEntreno';
 import { CheckIn } from '../../src/web/screens/CheckIn';
@@ -125,4 +128,21 @@ it('check-in: las horas que marca el reloj mandan sobre el cálculo', async () =
   fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '6.8' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 6.8, bed_time: '23:30' })));
+});
+
+it('ejercicios: filtra por lugar, muestra fotos y guarda las series', async () => {
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Ejercicios' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Casa' }));
+  await waitFor(() => expect(exApi).toHaveBeenCalledWith('/api/exercises?q=&place=casa'));
+  const pick = await screen.findByRole('button', { name: /Salto con cuerda/ });
+  expect(pick.querySelector('img')!.getAttribute('src')).toBe('/ex/Rope_Jumping/0.jpg');
+  fireEvent.click(pick);
+  const fotos = screen.getAllByAltText(/Salto con cuerda/);
+  expect(fotos.map((i) => i.getAttribute('src'))).toEqual(expect.arrayContaining(['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg']));
+  setVal('Duración (min)', '20');
+  fireEvent.input(screen.getByLabelText('Reps Salto con cuerda 1'), { target: { value: '100' } });
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Rope_Jumping', reps: 100, ord: 1 })));
 });

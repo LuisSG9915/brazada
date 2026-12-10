@@ -112,3 +112,13 @@ label.chip { margin: 0; font-weight: 500; display: inline-block; }
 details.more { margin: .6rem 0; }
 details.more summary { cursor: pointer; color: var(--lane); font-weight: 700; }
 .sleep-total { font-size: 1.5rem; margin: .5rem 0; } .sleep-line { font-size: 1.1rem; } .sleep-line .num { font-size: 1.4rem; }
+.ex-list { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .4rem; }
+.ex-pick { display: flex; gap: .7rem; align-items: center; width: 100%; text-align: left; background: var(--foam); border: 0; border-radius: .6rem; padding: .4rem; font: inherit; color: var(--ink); cursor: pointer; }
+.ex-pick img, .ex-noimg { width: 96px; height: 64px; object-fit: cover; border-radius: .4rem; flex: none; background: var(--tile); }
+.ex-images { position: relative; aspect-ratio: 850 / 569; margin: .5rem 0; border-radius: .6rem; overflow: hidden; background: var(--foam); }
+.ex-images img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.ex-images img.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .ex-images { aspect-ratio: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .ex-images img { position: static; opacity: 1; }
+}
