@@ -3,6 +3,7 @@ import { save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
+import { sleepHours, formatHours } from '../../shared/sleep';
 
 const SCALES: [key: 'sleep_quality' | 'fatigue' | 'stress' | 'soreness', label: string][] = [
   ['sleep_quality', 'Calidad del sueño'], ['fatigue', 'Fatiga'], ['stress', 'Estrés'], ['soreness', 'Dolor muscular'],
@@ -15,6 +16,9 @@ const REGIONS: [string, string][] = [
 export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
   const [scores, setScores] = useState<Record<string, number | null>>({ sleep_quality: null, fatigue: null, stress: null, soreness: null });
   const [sleep, setSleep] = useState('');
+  const [bed, setBed] = useState('');
+  const [wake, setWake] = useState('');
+  const computed = sleepHours(bed, wake);
   const [pain, setPain] = useState<Record<string, string>>({});
   const [weight, setWeight] = useState('');
 
@@ -23,7 +27,8 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
     const date = todayLocal();
     const regions = REGIONS.map(([r]) => ({ region: r, level: Number(pain[r] || 0) })).filter((p) => p.level > 0);
     await save('wellness', {
-      local_date: date, ...scores, sleep_h: sleep ? Number(sleep) : null,
+      local_date: date, ...scores, sleep_h: sleep ? Number(sleep) : computed,
+      bed_time: bed || null, wake_time: wake || null,
       pain_regions: regions.length ? JSON.stringify(regions) : null, source: 'manual',
     });
     if (weight) await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
@@ -34,8 +39,20 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
   return (
     <main>
       <h1>Check-in</h1>
-      <p class="muted">1 es muy bien, 7 es muy mal.</p>
       <form onSubmit={submit}>
+        <h2>Sueño</h2>
+        <div class="grid2">
+          <div><label for="bed">Me dormí a las</label>
+            <input id="bed" type="time" value={bed} onInput={(e) => setBed((e.target as HTMLInputElement).value)} /></div>
+          <div><label for="wake">Desperté a las</label>
+            <input id="wake" type="time" value={wake} onInput={(e) => setWake((e.target as HTMLInputElement).value)} /></div>
+        </div>
+        {computed != null && <p class="num sleep-total">Dormiste {formatHours(computed)}</p>}
+        <label for="sleep">Horas que marca mi reloj (opcional)</label>
+        <input id="sleep" type="number" inputMode="decimal" step="any" min="0" max="16" value={sleep} placeholder="7.2"
+          onInput={(e) => setSleep((e.target as HTMLInputElement).value)} />
+        <h2>Cómo amaneciste</h2>
+        <p class="muted">1 es muy bien, 7 es muy mal.</p>
         {SCALES.map(([key, label]) => (
           <fieldset>
             <legend>{label}</legend>
@@ -50,8 +67,6 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
             </div>
           </fieldset>
         ))}
-        <label for="sleep">Horas de sueño</label>
-        <input id="sleep" type="number" inputMode="decimal" step="0.25" min="0" max="16" value={sleep} onInput={(e) => setSleep((e.target as HTMLInputElement).value)} />
         <h2>Dolor (0 a 10)</h2>
         <div class="grid2">
           {REGIONS.map(([r, label]) => (
@@ -61,7 +76,7 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
           ))}
         </div>
         <label for="w">Peso (kg, opcional)</label>
-        <input id="w" type="number" inputMode="decimal" step="0.1" value={weight} onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
+        <input id="w" type="number" inputMode="decimal" step="any" value={weight} onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
         <p><button class="btn primary">Guardar check-in</button></p>
       </form>
     </main>

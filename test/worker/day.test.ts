@@ -47,7 +47,7 @@ it('perfil completo con natación: metas de T6', async () => {
   await swim('u1');
   await meal('u1', D, 600, 30);
   await env.DB.prepare("INSERT INTO water_logs (id,user_id,local_date,ml,logged_at,updated_at) VALUES ('wl1','u1',?,500,?,?)").bind(D, NOW, NOW).run();
-  await env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,hooper,updated_at) VALUES ('u1',?,7.5,12,?)").bind(D, NOW).run();
+  await env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,hooper,updated_at) VALUES ('u1',?,7.5,3,12,?)").bind(D, NOW).run();
   const r = await get(`/api/day/${D}`, h);
   expect(r.status).toBe(200);
   const j: any = await r.json();
@@ -56,7 +56,7 @@ it('perfil completo con natación: metas de T6', async () => {
   expect(j.remaining).toEqual({ kcal: 1806, protein_g: 114, carbs_g: 304, fat_g: 59 });
   expect(j.water_ml).toBe(500);
   expect(j.weight_kg).toBe(80);
-  expect(j.wellness).toEqual({ hooper: 12, sleep_h: 7.5 });
+  expect(j.wellness).toEqual({ hooper: 12, sleep_h: 7.5, sleep_quality: 3 });
   expect(j.workouts).toEqual([{ id: 'w1', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 500 }]);
   const row = await env.DB.prepare('SELECT kcal, basis FROM daily_targets WHERE user_id=? AND local_date=?').bind('u1', D).first<any>();
   expect(row.kcal).toBe(2406);

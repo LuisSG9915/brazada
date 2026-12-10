@@ -301,3 +301,15 @@ it('grams fuera de 1–2000 se rechaza; 1 y 2000 se aceptan', async () => {
   expect(r.applied).toEqual(['m1', 'i1', 'i2']);
   expect(r.rejected).toEqual([{ id: 'i0', reason: 'datos_invalidos' }, { id: 'i3', reason: 'datos_invalidos' }]);
 });
+
+it('wellness acepta hora de dormir y despertar HH:MM; rechaza horas imposibles', async () => {
+  const T = '2026-12-09T13:00:00.000Z';
+  const ok = await applyMutations(env.DB, 'u1', [{ id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T,
+    data: { local_date: '2026-12-09', bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25, updated_at: T } }] as any);
+  expect(ok.rejected).toEqual([]);
+  const row = await env.DB.prepare("SELECT bed_time, wake_time, sleep_h FROM wellness WHERE user_id='u1'").first<any>();
+  expect(row).toEqual({ bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25 });
+  const bad = await applyMutations(env.DB, 'u1', [{ id: '2026-12-08', entity: 'wellness', op: 'upsert', updated_at: T,
+    data: { local_date: '2026-12-08', bed_time: '25:00', updated_at: T } }] as any);
+  expect(bad.rejected).toEqual([{ id: '2026-12-08', reason: 'datos_invalidos' }]);
+});

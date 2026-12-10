@@ -72,7 +72,7 @@ export function NuevoAlimento({ initialName = '', onCreated, onCancel }: Props) 
       <div class="grid2">
         {FIELDS.map(([k, label]) => (
           <div><label for={`nf-${k}`}>{label}</label>
-            <input id={`nf-${k}`} type="number" inputMode="decimal" step="0.1" value={vals[k] ?? ''}
+            <input id={`nf-${k}`} type="number" inputMode="decimal" step="any" value={vals[k] ?? ''}
               onInput={(e) => setVals({ ...vals, [k]: (e.target as HTMLInputElement).value })} /></div>
         ))}
       </div>

@@ -9,6 +9,7 @@ const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}T/);
 const num = z.number().finite();
 const opt = <T extends z.ZodType>(s: T) => s.nullish();
 const scale7 = z.number().int().min(1).max(7);
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 const nutrients = {
   kcal: opt(num), protein_g: opt(num), carbs_g: opt(num), fat_g: opt(num), fiber_g: opt(num),
@@ -123,7 +124,9 @@ export const gymSetSchema = z.object({
 
 export const wellnessSchema = z.object({
   local_date: date,
-  sleep_h: opt(num),
+  sleep_h: opt(num.min(0).max(24)),
+  bed_time: opt(hhmm),
+  wake_time: opt(hhmm),
   sleep_quality: opt(scale7),
   fatigue: opt(scale7),
   stress: opt(scale7),

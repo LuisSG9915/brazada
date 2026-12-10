@@ -87,7 +87,7 @@ it('check-in con peso guarda wellness y body_metric', async () => {
   for (const [name, v] of [['Calidad del sueño', '3'], ['Fatiga', '4'], ['Estrés', '2'], ['Dolor muscular', '5']]) {
     fireEvent.click(screen.getByRole('radio', { name: `${name}: ${v}` }));
   }
-  fireEvent.input(screen.getByLabelText('Horas de sueño'), { target: { value: '7.25' } });
+  fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '7.25' } });
   fireEvent.input(screen.getByLabelText('Peso (kg, opcional)'), { target: { value: '79.8' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_quality: 3, fatigue: 4, stress: 2, soreness: 5, sleep_h: 7.25, local_date: expect.any(String) })));
@@ -107,4 +107,22 @@ it('check-in guarda dolor por región', async () => {
   fireEvent.input(screen.getByLabelText('Hombro derecho'), { target: { value: '4' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ pain_regions: JSON.stringify([{ region: 'hombro_der', level: 4 }]) })));
+});
+
+it('check-in: hora de dormir y despertar calculan las horas de sueño', async () => {
+  render(<CheckIn />);
+  fireEvent.input(screen.getByLabelText('Me dormí a las'), { target: { value: '23:30' } });
+  fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
+  expect(screen.getByText('Dormiste 7 h 15 min')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25 })));
+});
+
+it('check-in: las horas que marca el reloj mandan sobre el cálculo', async () => {
+  render(<CheckIn />);
+  fireEvent.input(screen.getByLabelText('Me dormí a las'), { target: { value: '23:30' } });
+  fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
+  fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '6.8' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 6.8, bed_time: '23:30' })));
 });

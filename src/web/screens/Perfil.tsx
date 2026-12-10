@@ -54,14 +54,14 @@ export function Perfil() {
         <label for="height">Estatura (cm)</label>
         <input id="height" type="number" inputMode="numeric" min="120" max="230" value={p.height_cm} onInput={set('height_cm')} />
         <label for="weight">Peso de hoy (kg)</label>
-        <input id="weight" type="number" inputMode="decimal" step="0.1" min="30" max="250" value={weight}
+        <input id="weight" type="number" inputMode="decimal" step="any" min="30" max="250" value={weight}
           onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
         <label for="goal">Objetivo</label>
         <select id="goal" value={p.goal} onChange={set('goal')}>
           {GOALS.map(([v, l]) => <option value={v}>{l}</option>)}
         </select>
         <label for="protein">Proteína (g por kg)</label>
-        <input id="protein" type="number" inputMode="decimal" step="0.1" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
+        <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
         <label for="pool">Largo de tu alberca (m)</label>
         <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
           <option value="25">25 m</option><option value="50">50 m</option>

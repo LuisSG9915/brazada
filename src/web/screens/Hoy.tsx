@@ -6,13 +6,14 @@ import { MacroBar } from '../components/MacroBar';
 import { newId } from '../../shared/ids';
 import { sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { todayLocal } from '../today';
+import { formatHours } from '../../shared/sleep';
 
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   reason?: string; avg7: { kcal: number; protein_g: number };
-  wellness: { hooper: number | null; sleep_h: number | null } | null;
+  wellness: { hooper: number | null; sleep_h: number | null; sleep_quality?: number | null } | null;
   workouts?: { id: string; kind: string; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null }[];
 };
 
@@ -80,6 +81,10 @@ export function Hoy() {
         </div>
       )}
       {!day.wellness && <a class="banner" href="/checkin">Check-in matutino: sueño, fatiga y dolor en 20 segundos</a>}
+      {day.wellness?.sleep_h != null && (
+        <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
+          {day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
+      )}
       {!t && <a class="banner" href="/perfil">Completa tu perfil para calcular tus metas</a>}
 
       <MacroBar label="Calorías" unit="kcal" consumed={day.consumed.kcal} target={t?.kcal ?? null} />

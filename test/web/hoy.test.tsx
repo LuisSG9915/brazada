@@ -77,3 +77,9 @@ it('avisa cuando hay registros que el servidor rechazó', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
   await waitFor(async () => expect(await localDb.meta.get('rejected')).toBeUndefined());
 });
+
+it('muestra el sueño de anoche', async () => {
+  apiJson.mockResolvedValue({ ...day, wellness: { hooper: 12, sleep_h: 7.25, sleep_quality: 2 } });
+  render(<Hoy />);
+  expect((await screen.findByText(/Anoche dormiste/)).textContent).toMatch(/7 h 15 min/);
+});

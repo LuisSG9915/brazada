@@ -12,7 +12,7 @@ export type DaySummary = {
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   avg7: { kcal: number; protein_g: number };
   workouts: { id: string; kind: WorkoutKind; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null }[];
-  wellness: { hooper: number | null; sleep_h: number | null } | null;
+  wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
 };
 
@@ -52,8 +52,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     `SELECT id, kind, stroke, duration_min, moving_min, rpe, load_srpe, kcal_net FROM workouts
       WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY started_at, id`, date,
   );
-  const wellness = await q.first<{ hooper: number | null; sleep_h: number | null }>(
-    'SELECT hooper, sleep_h FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
+  const wellness = await q.first<{ hooper: number | null; sleep_h: number | null; sleep_quality: number | null }>(
+    'SELECT hooper, sleep_h, sleep_quality FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
   );
   const w = await q.first<{ weight_kg: number }>(
     `SELECT weight_kg FROM body_metrics WHERE user_id = :uid AND local_date <= ? AND deleted_at IS NULL AND weight_kg IS NOT NULL
@@ -73,7 +73,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     workouts: workouts.map((x) => ({
       id: x.id, kind: x.kind, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe, kcal_net: x.kcal_net,
     })),
-    wellness: wellness ? { hooper: wellness.hooper, sleep_h: wellness.sleep_h } : null,
+    wellness: wellness ? { hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality } : null,
     weight_kg: w?.weight_kg ?? null,
   };
 
