@@ -1,0 +1,63 @@
+import Dexie, { type Table } from 'dexie';
+import type { EntityName } from '../../shared/entities';
+
+export const ENTITIES: EntityName[] = [
+  'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
+  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile',
+];
+
+export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
+export type OutboxEntry = { seq?: number; id: string; entity: EntityName; op: 'upsert' | 'delete'; data: Record<string, unknown>; updated_at: string };
+export type MetaEntry = { key: string; value: unknown };
+export type RejectedEntry = { id: string; entity: EntityName; reason: string; at: string };
+
+class LocalDb extends Dexie {
+  outbox!: Table<OutboxEntry, number>;
+  meta!: Table<MetaEntry, string>;
+  foods!: Table<Row, string>;
+  constructor() {
+    super('brazada');
+    const stores: Record<string, string> = {
+      outbox: '++seq, id',
+      meta: 'key',
+      foods: 'id, name_es',
+    };
+    for (const e of ENTITIES) stores[e] = 'id, local_date, updated_at';
+    this.version(1).stores(stores);
+  }
+}
+
+export const localDb = new LocalDb();
+
+/** Clave local de una fila: wellness se identifica por fecha y profile es único por usuario. */
+export function localKey(entity: EntityName, data: Record<string, unknown>): string {
+  if (entity === 'wellness') return String(data.local_date);
+  if (entity === 'profile') return 'profile';
+  return String(data.id);
+}
+
+const nowIso = () => new Date().toISOString();
+
+/** Escribe local y encola la mutación. `data.id` es obligatorio (ULID; wellness = fecha; profile = 'profile'). */
+export async function save(entity: EntityName, data: Record<string, unknown>): Promise<void> {
+  if (entity === 'wellness' && data.local_date) data = { ...data, id: data.local_date };
+  if (entity === 'profile') data = { ...data, id: 'profile' };
+  if (typeof data.id !== 'string' || !data.id) throw new Error('save: falta id');
+  const row = { ...data, updated_at: nowIso() } as Row;
+  await localDb.transaction('rw', localDb.table(entity), localDb.outbox, async () => {
+    await localDb.table(entity).put(row);
+    await localDb.outbox.add({ id: row.id, entity, op: 'upsert', data: row, updated_at: row.updated_at! });
+  });
+}
+
+export async function remove(entity: EntityName, id: string): Promise<void> {
+  const at = nowIso();
+  await localDb.transaction('rw', localDb.table(entity), localDb.outbox, async () => {
+    await localDb.table(entity).update(id, { deleted_at: at, updated_at: at });
+    await localDb.outbox.add({ id, entity, op: 'delete', data: {}, updated_at: at });
+  });
+}
+
+export async function getRejected(): Promise<RejectedEntry[]> {
+  return ((await localDb.meta.get('rejected'))?.value as RejectedEntry[] | undefined) ?? [];
+}
