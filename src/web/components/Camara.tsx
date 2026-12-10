@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { getDetector } from '../barcode';
 import { isValidBarcode } from '../../shared/barcode';
 import { compressMealPhoto } from '../image';
@@ -36,12 +37,13 @@ export function Camara(props: Props) {
         video.srcObject = stream;
         await video.play();
       } catch {
+        stopCamera();
         if (alive) setFallback(true);
         return;
       }
       if (props.mode !== 'scan') return;
       const detector = await getDetector().catch(() => null);
-      if (!detector) { if (alive) setFallback(true); return; }
+      if (!detector) { stopCamera(); if (alive) setFallback(true); return; }
       let last = '';
       let scanning = false;
       let done = false;
@@ -97,7 +99,7 @@ export function Camara(props: Props) {
     if (props.mode === 'scan') props.onCode(code);
   }
 
-  return (
+  return createPortal(
     <div class="camara" role="dialog" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'}>
       {!fallback && <video ref={videoRef} class="camara-video" playsInline muted autoPlay />}
       {!fallback && props.mode === 'scan' && <div class="camara-guia" aria-hidden="true" />}
@@ -124,6 +126,7 @@ export function Camara(props: Props) {
         {error && <p class="error" role="alert">{error}</p>}
         <button type="button" class="btn full" onClick={close}>Cerrar</button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

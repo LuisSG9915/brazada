@@ -77,9 +77,9 @@ it('permiso negado en scan: permite escribir el código a mano', async () => {
 it('permiso negado en photo: muestra selector de archivo y elegir llama onPhoto', async () => {
   mockCamera(async () => { throw new DOMException('no', 'NotAllowedError'); });
   const onPhoto = vi.fn();
-  const { container } = render(<Camara mode="photo" onPhoto={onPhoto} onClose={vi.fn()} />);
-  await waitFor(() => expect(container.querySelector('input[type=file]')).not.toBeNull());
-  const input = container.querySelector('input[type=file]') as HTMLInputElement;
+  render(<Camara mode="photo" onPhoto={onPhoto} onClose={vi.fn()} />);
+  await waitFor(() => expect(document.body.querySelector('input[type=file]')).not.toBeNull());
+  const input = document.body.querySelector('input[type=file]') as HTMLInputElement;
   const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
   Object.defineProperty(input, 'files', { value: [file] });
   fireEvent.change(input);
@@ -96,4 +96,21 @@ it('cerrar detiene la cámara y llama onClose', async () => {
   fireEvent.click(screen.getByText('Cerrar'));
   expect(stop).toHaveBeenCalled();
   expect(onClose).toHaveBeenCalled();
+});
+
+it('se monta en document.body (portal), no dentro del contenedor', () => {
+  mockCamera(async () => stream);
+  const { container } = render(<div class="tab-panel"><Camara mode="scan" onCode={vi.fn()} onClose={vi.fn()} /></div>);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.parentElement).toBe(document.body);
+  expect(container.contains(dialog)).toBe(false);
+});
+
+it('si play() falla muestra el respaldo y apaga la cámara', async () => {
+  const ownStop = vi.fn();
+  mockCamera(async () => ({ getTracks: () => [{ stop: ownStop }] }) as unknown as MediaStream);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('x'));
+  render(<Camara mode="scan" onCode={vi.fn()} onClose={vi.fn()} />);
+  expect(await screen.findByLabelText('Código de barras')).toBeTruthy();
+  expect(ownStop).toHaveBeenCalled();
 });

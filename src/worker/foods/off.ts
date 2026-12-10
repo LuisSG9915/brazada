@@ -21,6 +21,7 @@ const num = (v: unknown): number | undefined => {
   const n = typeof v === 'string' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 };
+const cut = (v: string | undefined, max: number) => v?.slice(0, max).trim() || undefined;
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /** Consulta Open Food Facts por código. Nunca lanza: cualquier falla o demora es `missing`. */
@@ -45,15 +46,15 @@ export async function fetchOffProduct(code: string, fetcher: Fetcher = fetch): P
 
   const n = p.nutriments ?? {};
   const sodiumG = num(n.sodium_100g);
-  const brand = text(p.brands?.split(',')[0]);
+  const brand = cut(text(p.brands?.split(',')[0]), 60);
   const portionG = num(p.serving_quantity);
   const draft: FoodDraft = {
-    name_es: text(p.product_name_es) ?? text(p.product_name),
+    name_es: cut(text(p.product_name_es) ?? text(p.product_name), 80),
     brand, barcode: code,
     kcal: num(n['energy-kcal_100g']), protein_g: num(n.proteins_100g), carbs_g: num(n.carbohydrates_100g),
     fat_g: num(n.fat_100g), fiber_g: num(n.fiber_100g),
     sodium_mg: sodiumG === undefined ? undefined : Math.round(sodiumG * 1000),
-    ...(portionG ? { default_portion_g: portionG, portion_label: text(p.serving_size), portion_source: 'off' as const } : {}),
+    ...(portionG ? { default_portion_g: portionG, portion_label: (label => (label && label.length <= 40 ? label : undefined))(text(p.serving_size)), portion_source: 'off' as const } : {}),
   };
   for (const k of Object.keys(draft) as (keyof FoodDraft)[]) if (draft[k] === undefined) delete draft[k];
 

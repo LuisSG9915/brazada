@@ -69,3 +69,24 @@ it('pide la URL exacta con User-Agent genérico', async () => {
   expect(url).toBe(URL_OFF);
   expect(new Headers(init.headers).get('user-agent')).toBe('Brazada/1.0');
 });
+
+it('nombre de 100 caracteres → complete con nombre de 80', async () => {
+  const r = await fetchOffProduct(CODE, json(product({ product_name_es: 'a'.repeat(100) })));
+  expect(r.kind).toBe('complete');
+  if (r.kind === 'complete') expect(r.food.name_es).toHaveLength(80);
+});
+
+it('marca de 70 caracteres → complete con marca de 60', async () => {
+  const r = await fetchOffProduct(CODE, json(product({ brands: 'b'.repeat(70) })));
+  expect(r.kind).toBe('complete');
+  if (r.kind === 'complete') expect(r.food.brand).toHaveLength(60);
+});
+
+it('serving_size de 50 caracteres → complete sin portion_label pero con default_portion_g', async () => {
+  const r = await fetchOffProduct(CODE, json(product({ serving_size: 'c'.repeat(50) })));
+  expect(r.kind).toBe('complete');
+  if (r.kind === 'complete') {
+    expect(r.food.portion_label).toBeFalsy();
+    expect(r.food.default_portion_g).toBe(10);
+  }
+});

@@ -138,6 +138,23 @@ it('foto de etiqueta llena campos y guarda con source ai y label_photo_key', asy
   expect(savedBody()).toMatchObject({ source: 'ai', label_photo_key: 'labels/u/1.jpg' });
 });
 
+it('foto de etiqueta y luego escaneo con draft: no manda label_photo_key ni source ai', async () => {
+  apiJson.mockResolvedValueOnce({ draft: { name_es: 'Atún', kcal: 120, protein_g: 25, carbs_g: 0, fat_g: 2 }, label_photo_key: 'labels/u/1.jpg' });
+  apiJson.mockResolvedValueOnce({ status: 'draft', draft });
+  render(<NuevoAlimento onCreated={vi.fn()} onCancel={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Foto de la etiqueta' }));
+  fireEvent.click(screen.getByText('fake-photo'));
+  expect(await screen.findByText('Revisa los valores antes de guardar')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Escanear código' }));
+  fireEvent.click(screen.getByText('fake-scan'));
+  await waitFor(() => expect((screen.getByLabelText('Nombre') as HTMLInputElement).value).toBe('Galleta'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }));
+  await waitFor(() => expect(apiJson.mock.calls.some((c) => c[0] === '/api/foods')).toBe(true));
+  const body = savedBody();
+  expect(body.label_photo_key).toBeUndefined();
+  expect(body.source).not.toBe('ai');
+});
+
 it('foto de etiqueta con cuota agotada explica', async () => {
   apiJson.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 429, body: { error: 'cuota_ia' } }));
   render(<NuevoAlimento onCreated={vi.fn()} onCancel={vi.fn()} />);

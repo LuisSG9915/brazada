@@ -51,6 +51,7 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
   const [busy, setBusy] = useState(false);
 
   function applyDraft(d: FoodDraft) {
+    setFromLabel(false); setLabelKey(null);
     if (d.name_es) setName(d.name_es);
     if (d.brand) setBrand(d.brand);
     if (d.barcode) setBarcode(d.barcode);
@@ -62,6 +63,7 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
   }
 
   async function onScanned(code: string) {
+    setFromLabel(false); setLabelKey(null);
     setCamera(null); setError(''); setNotice(''); setWorking(true);
     try {
       const r = await apiJson<BarcodeLookup<FoodLite>>(`/api/foods/barcode/${encodeURIComponent(code)}`);
