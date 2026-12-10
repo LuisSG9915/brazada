@@ -43,7 +43,7 @@ a { color: var(--lane); }
 .banner { display: block; padding: .8rem 1rem; background: var(--foam); border-left: 6px solid var(--float); text-decoration: none; color: var(--ink); margin: 1rem 0; }
 .offline { border-left-color: var(--muted); }
 
-.dock { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem;
+.dock { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 34rem; border-radius: .9rem .9rem 0 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem;
   padding: .75rem max(1rem, env(safe-area-inset-left)) calc(.75rem + env(safe-area-inset-bottom)); background: var(--ink); }
 .dock a, .dock button, .btn { font: 700 1.15rem var(--num); letter-spacing: .02em; border: 0; border-radius: .6rem; padding: .9rem .5rem;
   text-align: center; text-decoration: none; background: var(--foam); color: var(--ink); cursor: pointer; min-height: 3.2rem; }
@@ -51,7 +51,7 @@ a { color: var(--lane); }
 .btn { display: inline-block; padding: .85rem 1.4rem; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 
-form label, fieldset legend { display: block; font-weight: 700; margin: 1rem 0 .3rem; }
+label, fieldset legend { display: block; font-weight: 700; margin: 1rem 0 .3rem; }
 fieldset { border: 0; padding: 0; margin: 0; }
 input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; border: 2px solid var(--lane); border-radius: .5rem; background: var(--foam); color: var(--ink); }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -93,3 +93,7 @@ input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; bord
 .scale input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .scale label:focus-within { outline: 3px solid var(--float); outline-offset: 2px; }
 .scale .num { font-size: 1.3rem; }
+
+.top { display: flex; justify-content: space-between; align-items: baseline; }
+.workouts { list-style: none; padding: 0; margin: .25rem 0 1rem; }
+.workouts li { padding: .35rem 0; }

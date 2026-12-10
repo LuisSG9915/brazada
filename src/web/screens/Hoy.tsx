@@ -13,7 +13,10 @@ type Day = {
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   reason?: string; avg7: { kcal: number; protein_g: number };
   wellness: { hooper: number | null; sleep_h: number | null } | null;
+  workouts?: { id: string; kind: string; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null }[];
 };
+
+const KIND: Record<string, string> = { swim: 'Natación', gym: 'Gimnasio', other: 'Entreno' };
 
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
 async function localDay(date: string): Promise<Day> {
@@ -65,7 +68,7 @@ export function Hoy() {
   const t = day.targets;
   return (
     <main>
-      <h1>Hoy</h1>
+      <header class="top"><h1>Hoy</h1><a href="/perfil">Perfil</a></header>
       {offline && <p class="banner offline">Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.</p>}
       {!day.wellness && <a class="banner" href="/checkin">Check-in matutino: sueño, fatiga y dolor en 20 segundos</a>}
       {!t && <a class="banner" href="/perfil">Completa tu perfil para calcular tus metas</a>}
@@ -78,6 +81,18 @@ export function Hoy() {
       <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
       <MacroBar small label="Agua" unit="ml" consumed={day.water_ml} target={t?.water_ml ?? null} />
 
+      {!!day.workouts?.length && (
+        <>
+          <h2>Entrenos</h2>
+          <ul class="workouts">
+            {day.workouts.map((w) => (
+              <li key={w.id}>{KIND[w.kind] ?? 'Entreno'}: <span class="num">{w.duration_min} min</span>
+                {w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
+                {w.kcal_net ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <p class="muted">Promedio de 7 días: <span class="num">{day.avg7.kcal}</span> kcal y <span class="num">{day.avg7.protein_g} g</span> de proteína</p>
 
       <nav class="dock" aria-label="Registrar">

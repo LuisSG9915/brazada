@@ -61,3 +61,9 @@ it('sin conexión muestra lo guardado en el teléfono', async () => {
   render(<Hoy />);
   expect(await screen.findByText(/Sin conexión/)).toBeTruthy();
 });
+
+it('lista los entrenos del día', async () => {
+  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 315.3 }] });
+  render(<Hoy />);
+  expect((await screen.findByText(/Natación/)).textContent).toMatch(/52 min.*RPE 6.*315 kcal/);
+});
