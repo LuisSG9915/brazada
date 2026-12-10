@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import type { SyncTable } from '../worker/db/scoped';
 
 // Solo tipos de worker: este archivo también lo importa el navegador.
@@ -33,7 +34,7 @@ export const mealItemSchema = z.object({
   meal_id: id,
   food_id: opt(id),
   recipe_id: opt(id),
-  grams: num.min(0),
+  grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
   ai_grams: opt(num),
   ai_confidence: opt(num),
   ...nutrients, // derivados en servidor
@@ -54,7 +55,7 @@ export const recipeItemSchema = z.object({
   id,
   recipe_id: id,
   food_id: id,
-  grams: num.min(0),
+  grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
   updated_at: iso,
   deleted_at: opt(iso),
 });

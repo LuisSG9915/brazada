@@ -34,10 +34,9 @@ export async function applyMutations(
 ): Promise<{ applied: string[]; rejected: Rejection[] }> {
   const applied: string[] = [];
   const rejected: Rejection[] = [];
-  const now = new Date().toISOString();
   for (const m of muts) {
     try {
-      await applyOne(db, userId, m, now);
+      await applyOne(db, userId, m);
       applied.push(m.id);
     } catch (e) {
       rejected.push({ id: m.id, reason: e instanceof Reject ? e.reason : 'error_interno' });
@@ -46,7 +45,7 @@ export async function applyMutations(
   return { applied, rejected };
 }
 
-async function applyOne(db: D1Database, userId: string, m: Mutation, now: string) {
+async function applyOne(db: D1Database, userId: string, m: Mutation) {
   const entity = m.entity as string;
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
   const name = entity as EntityName;
@@ -67,8 +66,9 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, now: string
   if (m.op === 'delete') {
     if (!existing || m.updated_at <= existing.updated_at) return;
     await db_.run(
-      `UPDATE ${table} SET deleted_at = ?, updated_at = ?, synced_at = ? WHERE ${key.where} AND user_id = :uid`,
-      now, m.updated_at, now, ...key.params,
+      `UPDATE ${table} SET deleted_at = ${SQL_NOW}, updated_at = ?, synced_at = ${SQL_NOW}
+       WHERE ${key.where} AND user_id = :uid AND updated_at < ?`,
+      m.updated_at, ...key.params, m.updated_at,
     );
     return;
   }
@@ -101,20 +101,37 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, now: string
 
   await derive(db, userId, name, data);
 
+  await upsertRow(db, userId, name, data);
+}
+
+/** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */
+const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
+/**
+ * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:
+ * el DO UPDATE solo actúa si la fila es del mismo usuario y su updated_at es menor.
+ */
+export async function upsertRow(db: D1Database, userId: string, name: EntityName, data: Row) {
+  const table = ENTITY_TABLE[name];
+  const schema = ENTITY_SCHEMAS[name] as unknown as import('zod').ZodObject;
   const cols = Object.keys(schema.shape).filter((k) => k !== 'deleted_at');
-  const values: unknown[] = cols.map((k) => data[k] ?? null);
   const hasDeleted = name !== 'profile';
   const allCols = [...cols, ...(hasDeleted ? ['deleted_at'] : []), 'user_id', 'synced_at'];
-  const allVals = [...values, ...(hasDeleted ? [null] : []), userId, now];
+  const placeholders = allCols.map((c) => (c === 'synced_at' ? SQL_NOW : '?'));
+  const vals = [...cols.map((k) => data[k] ?? null), ...(hasDeleted ? [null] : []), userId];
   const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : 'id';
-  const pkCols = pk.split(', ');
-  const updates = allCols.filter((c) => !pkCols.includes(c)).map((c) => `${c} = excluded.${c}`).join(', ');
-  const insertCols = allCols;
-  const insertVals = allVals;
-  await db.prepare(
-    `INSERT INTO ${table} (${insertCols.join(', ')}) VALUES (${insertCols.map(() => '?').join(', ')})
-     ON CONFLICT(${pk}) DO UPDATE SET ${updates}`,
-  ).bind(...insertVals).run();
+  const noUpdate = [...pk.split(', '), 'user_id'];
+  const updates = allCols.filter((c) => !noUpdate.includes(c)).map((c) => `${c} = excluded.${c}`).join(', ');
+  const res = await db.prepare(
+    `INSERT INTO ${table} (${allCols.join(', ')}) VALUES (${placeholders.join(', ')})
+     ON CONFLICT(${pk}) DO UPDATE SET ${updates}
+     WHERE ${table}.user_id = excluded.user_id AND ${table}.updated_at < excluded.updated_at`,
+  ).bind(...vals).run();
+  if (res.meta.changes === 0 && name !== 'wellness' && name !== 'profile') {
+    // Sin cambios: o perdió LWW (válido) o la fila es de otro usuario (carrera tras la lectura previa).
+    const cur = await db.prepare(`SELECT user_id FROM ${table} WHERE id = ?`).bind(data.id).first<{ user_id: string }>();
+    if (cur && cur.user_id !== userId) throw new Reject('id_ajeno');
+  }
 }
 
 const FOOD_COLS = NUTRIENT_KEYS.join(', ');

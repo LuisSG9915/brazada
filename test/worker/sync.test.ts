@@ -253,3 +253,51 @@ it('POST /api/sync aplica y devuelve cambios; 201 mutaciones → 413', async () 
   expect((await post(h, { cursor: null, mutations: many })).status).toBe(413);
   expect((await SELF.fetch('https://x/api/sync', { method: 'POST', body: '{}' })).status).toBe(401);
 });
+
+// --- Fix round 1 ---
+import { upsertRow } from '../../src/worker/sync/apply';
+
+it('upsertRow no transfiere una fila de otro usuario aunque se salte la lectura previa', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u2', [meal('m1', T1, { slot: 'cena' })]);
+  await expect(upsertRow(env.DB, 'u1', 'meal', { ...meal('m1', T2, { slot: 'desayuno' }).data, local_date: '2026-12-09' }))
+    .rejects.toThrow('id_ajeno');
+  expect(await row('SELECT user_id, slot, updated_at FROM meals WHERE id=?', 'm1'))
+    .toEqual({ user_id: 'u2', slot: 'cena', updated_at: T1 });
+});
+
+it('upsertRow no pisa una fila más nueva aunque se salte la lectura previa', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1', T2, { slot: 'cena' })]);
+  await upsertRow(env.DB, 'u1', 'meal', { ...meal('m1', T1, { slot: 'desayuno' }).data, local_date: '2026-12-09' });
+  expect(await row('SELECT slot, updated_at FROM meals WHERE id=?', 'm1')).toEqual({ slot: 'cena', updated_at: T2 });
+});
+
+it('delete no actúa sobre fila más nueva ni ajena (guarda en SQL)', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u1', [meal('m1', T2)]);
+  await applyMutations(env.DB, 'u1', [{ id: 'm1', entity: 'meal', op: 'delete', data: {}, updated_at: T1 }]);
+  await applyMutations(env.DB, 'u2', [{ id: 'm1', entity: 'meal', op: 'delete', data: {}, updated_at: '2030-01-01T00:00:00.000Z' }]);
+  expect(await row('SELECT deleted_at, updated_at FROM meals WHERE id=?', 'm1')).toEqual({ deleted_at: null, updated_at: T2 });
+});
+
+it('synced_at lo fija SQL por escritura: dentro de un lote no es una sola marca', async () => {
+  await mkUser('u1');
+  const muts = Array.from({ length: 80 }, (_, i) => meal(`m${String(i).padStart(2, '0')}`));
+  await applyMutations(env.DB, 'u1', muts);
+  const r = await row('SELECT count(DISTINCT synced_at) n, min(synced_at) lo, max(synced_at) hi FROM meals');
+  expect(r.n).toBeGreaterThan(1);
+  expect(r.lo).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  expect(r.hi >= r.lo).toBe(true);
+});
+
+it('grams fuera de 1–2000 se rechaza; 1 y 2000 se aceptan', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    meal('m1'),
+    mealItem('i0', 'm1', { grams: 0 }), mealItem('i1', 'm1', { grams: 1 }),
+    mealItem('i2', 'm1', { grams: 2000 }), mealItem('i3', 'm1', { grams: 2001 }),
+  ]);
+  expect(r.applied).toEqual(['m1', 'i1', 'i2']);
+  expect(r.rejected).toEqual([{ id: 'i0', reason: 'datos_invalidos' }, { id: 'i3', reason: 'datos_invalidos' }]);
+});
