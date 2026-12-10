@@ -20,6 +20,7 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
+    "barcode-detector": "^3.2.5",
     "dexie": "^4.4.7",
     "hono": "^5.0.0",
     "preact": "^11.3.0",

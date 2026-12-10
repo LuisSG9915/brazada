@@ -1,5 +1,5 @@
 /** Comprime y redimensiona una foto en el navegador mediante canvas, eliminando metadatos EXIF. */
-export async function compressMealPhoto(file: File, maxDim = 1024, quality = 0.8): Promise<string> {
+export async function compressMealPhoto(file: Blob, maxDim = 1024, quality = 0.8): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Selecciona una imagen válida.');
 
   let bitmap: ImageBitmap | null = null;
