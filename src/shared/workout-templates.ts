@@ -586,6 +586,17 @@ export function resolveGymTemplate(
   const codes = new Set(opts.constraints.codes);
   const pickedIds = new Set<string>();
 
+  const slotLoad = (slot: GymSlot): { sets: number; rir: number } => {
+    let sets = slot.sets;
+    if (opts.durationMin <= 30) sets = Math.max(2, sets - 1);
+    else if (opts.durationMin >= 60) sets = Math.min(5, sets + 1);
+    if (opts.constraints.volume_factor < 0.85) {
+      sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
+    }
+    const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
+    return { sets, rir: Math.max(slot.rir, minRir) };
+  };
+
   const pickExercises = (allowCasaFallback: boolean): SuggestedGymExercise[] => {
     pickedIds.clear();
     const out: SuggestedGymExercise[] = [];
@@ -602,15 +613,7 @@ export function resolveGymTemplate(
       if (!chosen) continue;
       pickedIds.add(chosen.id);
 
-      let sets = slot.sets;
-      if (opts.durationMin <= 30) sets = Math.max(2, sets - 1);
-      else if (opts.durationMin >= 60) sets = Math.min(5, sets + 1);
-      if (opts.constraints.volume_factor < 0.85) {
-        sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
-      }
-
-      const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
-      const rir = Math.max(slot.rir, minRir);
+      const { sets, rir } = slotLoad(slot);
 
       out.push({
         exercise_id: chosen.id,
@@ -636,9 +639,8 @@ export function resolveGymTemplate(
           exercise_id: extra.id,
           name: extra.name,
           images: extra.images,
-          sets: Math.min(5, Math.max(2, slot.sets)),
+          ...slotLoad(slot),
           reps: slot.reps,
-          rir: Math.max(slot.rir, codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1),
           rest_s: slot.rest_s,
           place: extra.place,
         });

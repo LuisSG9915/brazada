@@ -258,3 +258,20 @@ it('scaleSwimTemplate con equipo sin aletas no deja aletas en ningún bloque', (
   });
   expect(s.swim_blocks!.some((b) => b.equipment.includes('aletas'))).toBe(false);
 });
+
+it('90 min suma un ejercicio y con volume_factor 0.7 el extra también reduce series', () => {
+  const tpl = GYM_TEMPLATES.find((t) => t.id === 'gym_hombro_core')!;
+  const c = calm();
+  const run = (durationMin: number, volume_factor = 1) =>
+    resolveGymTemplate(tpl, { durationMin, constraints: { ...c, volume_factor }, place: 'cualquiera', catalog: FIXTURE })!.gym_exercises!;
+  const e45 = run(45);
+  const e90 = run(90);
+  expect(e90.length).toBe(e45.length + 1);
+  const tired = run(90, 0.7);
+  expect(tired.length).toBe(e90.length);
+  const extra = e90[e90.length - 1];
+  const extraTired = tired[tired.length - 1];
+  expect(extraTired.exercise_id).toBe(extra.exercise_id);
+  expect(extraTired.sets).toBe(Math.max(2, Math.round(extra.sets * 0.7)));
+  expect(extraTired.sets).toBeLessThan(extra.sets);
+});
