@@ -1,7 +1,21 @@
 import { defineConfig } from 'vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import preact from '@preact/preset-vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { manifest } from './src/web/pwa-manifest.ts';
 
 export default defineConfig({
-  plugins: [preact(), cloudflare()],
+  plugins: [
+    preact(),
+    cloudflare(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src/web',
+      filename: 'sw.ts',
+      registerType: 'prompt',
+      injectRegister: false,
+      manifest,
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,woff2,svg}'] },
+    }),
+  ],
 });

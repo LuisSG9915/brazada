@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 declare module '*.css';
 
 // El `env` de cloudflare:test (pruebas del Worker) usa los mismos bindings que la app.

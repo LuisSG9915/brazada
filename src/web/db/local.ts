@@ -48,6 +48,15 @@ export async function save(entity: EntityName, data: Record<string, unknown>): P
     await localDb.table(entity).put(row);
     await localDb.outbox.add({ id: row.id, entity, op: 'upsert', data: row, updated_at: row.updated_at! });
   });
+  requestBackgroundSync();
+}
+
+/** Pide al service worker sincronizar cuando haya red (Background Sync; no existe en iOS). */
+function requestBackgroundSync() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
+  void navigator.serviceWorker.ready
+    .then((reg) => (reg as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register('brazada-sync'))
+    .catch(() => undefined);
 }
 
 export async function remove(entity: EntityName, id: string): Promise<void> {
@@ -56,6 +65,7 @@ export async function remove(entity: EntityName, id: string): Promise<void> {
     await localDb.table(entity).update(id, { deleted_at: at, updated_at: at });
     await localDb.outbox.add({ id, entity, op: 'delete', data: {}, updated_at: at });
   });
+  requestBackgroundSync();
 }
 
 export async function getRejected(): Promise<RejectedEntry[]> {
