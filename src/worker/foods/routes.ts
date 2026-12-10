@@ -84,6 +84,12 @@ foodRoutes.put('/:id', async (c) => {
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const id = c.req.param('id');
   const { data } = body;
+  const cur = await scoped(c.env.DB, c.var.userId).first<{ owner_user_id: string | null; barcode: string | null }>(
+    'SELECT owner_user_id, barcode FROM foods WHERE id = ? AND :uid IS NOT NULL', id);
+  // En un compartido el código es la clave única: no se edita.
+  if (cur && cur.owner_user_id === null && (data.barcode ?? null) !== cur.barcode) {
+    return c.json({ error: 'codigo_no_editable' }, 400);
+  }
   const r = await scoped(c.env.DB, c.var.userId).run(
     `UPDATE foods SET ${FOOD_COLS_LIST.map((k) => `${k} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
      WHERE id = ? AND (owner_user_id = :uid

@@ -52,7 +52,7 @@ export async function insertFood(
       ${opts.shared ? "'pendiente'" : 'NULL'}, ?, ${COLS.map(() => '?').join(', ')})
     ${opts.shared ? 'ON CONFLICT DO NOTHING' : ''}`;
   const r = await scoped(env.DB, userId).run(
-    sql, id, opts.source, opts.shared ? data.label_photo_key ?? null : null, ...foodValues(data));
+    sql, id, opts.source, opts.shared && data.label_photo_key?.startsWith(`labels/${userId}/`) ? data.label_photo_key : null, ...foodValues(data));
   return { id, existed: opts.shared && !r.meta.changes };
 }
 

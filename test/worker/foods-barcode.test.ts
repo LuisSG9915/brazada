@@ -199,3 +199,28 @@ it('PUT: u1 edita su compartido pendiente; aprobado 404; u2 no edita el de u1', 
   await env.DB.prepare("UPDATE foods SET review_status = 'aprobado' WHERE id = ?").bind(f.id).run();
   expect((await send(c1, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: CODE })).status).toBe(404);
 });
+
+it('PUT sobre compartido pendiente: el código es inmutable', async () => {
+  const c1 = await login('u1');
+  const f = await (await send(c1, 'POST', '/api/foods', { ...base, barcode: CODE })).json<any>();
+  await shared('other', 'u2', 'aprobado', '4006381333931');
+  const diff = await send(c1, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: '4006381333931' });
+  expect(diff.status).toBe(400);
+  expect(await diff.json()).toEqual({ error: 'codigo_no_editable' });
+  const omit = await send(c1, 'PUT', `/api/foods/${f.id}`, { ...base });
+  expect(omit.status).toBe(400);
+  expect(await omit.json()).toEqual({ error: 'codigo_no_editable' });
+  const same = await send(c1, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: CODE, kcal: 123 });
+  expect(same.status).toBe(200);
+  const row = await env.DB.prepare('SELECT kcal, barcode FROM foods WHERE id = ?').bind(f.id).first<any>();
+  expect(row).toEqual({ kcal: 123, barcode: CODE });
+});
+
+it('POST compartido solo acepta label_photo_key con el prefijo del usuario', async () => {
+  const c = await login('u1');
+  const bad = await (await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/otro/x.webp' })).json<any>();
+  expect((await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(bad.id).first<any>()).k).toBeNull();
+  await env.DB.prepare('DELETE FROM foods WHERE id = ?').bind(bad.id).run();
+  const ok = await (await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/u1/x.webp' })).json<any>();
+  expect((await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(ok.id).first<any>()).k).toBe('labels/u1/x.webp');
+});
