@@ -1,7 +1,8 @@
 import type { EntityName } from '../../shared/entities';
 import { localDb, localKey, getRejected, type OutboxEntry, type Row } from './local';
 
-export const SYNC_BATCH = 200;
+// 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
+export const SYNC_BATCH = 50;
 type SyncResponse = {
   applied: string[];
   rejected: { id: string; reason: string }[];
@@ -24,13 +25,21 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
   return res.json();
 }
 
-/** Aplica cambios del servidor: gana el updated_at mayor. */
+/**
+ * Aplica cambios del servidor. Con updated_at igual gana el servidor (trae valores derivados:
+ * nutrientes, carga, Hooper…), salvo que haya una edición local aún en cola para esa fila.
+ */
 async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
   for (const { entity, data } of changes) {
     const table = localDb.table(entity);
     const id = localKey(entity, data);
     const current = (await table.get(id)) as Row | undefined;
-    if (current?.updated_at && String(current.updated_at) >= String(data.updated_at ?? '')) continue;
+    const incoming = String(data.updated_at ?? '');
+    if (current?.updated_at) {
+      const local = String(current.updated_at);
+      if (local > incoming) continue;
+      if (local === incoming && (await localDb.outbox.where('id').equals(id).count()) > 0) continue;
+    }
     await table.put({ ...data, id });
   }
 }
@@ -52,9 +61,10 @@ export async function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: nu
           .map((m) => ({ id: m.id, entity: m.entity, reason: rejectedIds.get(m.id)!, at }));
         await localDb.meta.put({ key: 'rejected', value: [...prev, ...added] });
       }
-      if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
     });
+    // El cursor avanza solo después de aplicar: si la app muere a la mitad, el siguiente pull lo repite.
     await applyChanges(res.changes);
+    if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
     sent += batch.length;
     received += res.changes.length;
   } while ((await localDb.outbox.count()) > 0);

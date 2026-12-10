@@ -71,3 +71,7 @@ export async function remove(entity: EntityName, id: string): Promise<void> {
 export async function getRejected(): Promise<RejectedEntry[]> {
   return ((await localDb.meta.get('rejected'))?.value as RejectedEntry[] | undefined) ?? [];
 }
+
+export async function clearRejected(): Promise<void> {
+  await localDb.meta.delete('rejected');
+}

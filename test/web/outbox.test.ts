@@ -82,12 +82,12 @@ it('wellness y profile reciben su clave local (local_date / "profile")', async (
   expect(localKey('wellness', { local_date: 'x' })).toBe('x');
 });
 
-it('450 pendientes → 3 peticiones de ≤200', async () => {
-  for (let i = 0; i < 450; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+it('120 pendientes → lotes de ≤50', async () => {
+  for (let i = 0; i < 120; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   const { fn, calls } = fakeServer();
   const r = await syncNow(fn as any);
-  expect(calls.map((c) => c.mutations.length)).toEqual([200, 200, 50]);
-  expect(r.sent).toBe(450);
+  expect(calls.map((c) => c.mutations.length)).toEqual([50, 50, 20]);
+  expect(r.sent).toBe(120);
 });
 
 it('remove marca deleted_at local y encola delete', async () => {
@@ -100,4 +100,35 @@ it('remove marca deleted_at local y encola delete', async () => {
 
 it('save sin id lanza', async () => {
   await expect(save('meal', { slot: 'comida' } as any)).rejects.toThrow(/id/);
+});
+
+it('valores derivados del servidor con el mismo updated_at reemplazan la fila local si no hay pendientes', async () => {
+  await localDb.table('workout').put({ id: 'w1', rpe: 6, load_srpe: null, updated_at: '2026-12-09T10:00:00.000Z' });
+  await syncNow(fakeServer({ changes: [
+    { entity: 'workout', data: { id: 'w1', rpe: 6, load_srpe: 312, updated_at: '2026-12-09T10:00:00.000Z' } },
+  ] }).fn as any);
+  expect((await localDb.table('workout').get('w1')).load_srpe).toBe(312);
+});
+
+it('no pisa una fila cuya edición sigue en cola (va en el lote siguiente)', async () => {
+  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await save('meal', { id: 'm1', slot: 'cena', eaten_at: '2026-12-09T20:00:00.000Z', input_mode: 'manual', local_date: '2026-12-09' });
+  const pendingAt = (await localDb.table('meal').get('m1')).updated_at;
+  const seenSlots: string[] = [];
+  const { fn } = fakeServer({ changes: [{ entity: 'meal', data: { id: 'm1', slot: 'comida', updated_at: pendingAt } }] });
+  const wrapped = vi.fn(async (u: string, i: RequestInit) => {
+    seenSlots.push((await localDb.table('meal').get('m1')).slot);
+    return fn(u, i);
+  });
+  await syncNow(wrapped as any);
+  expect(seenSlots).toEqual(['cena', 'cena']); // tras el lote 1 (m1 aún en cola) no se pisó
+});
+
+it('si aplicar cambios falla, el cursor no avanza', async () => {
+  const spy = vi.spyOn(localDb.table('meal'), 'put').mockRejectedValueOnce(new Error('disco lleno'));
+  await expect(syncNow(fakeServer({ cursor: 'c9', changes: [
+    { entity: 'meal', data: { id: 'mx', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
+  ] }).fn as any)).rejects.toThrow('disco lleno');
+  spy.mockRestore();
+  expect(await localDb.meta.get('cursor')).toBeUndefined();
 });

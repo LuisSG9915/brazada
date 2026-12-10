@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
-import { localDb, save } from '../db/local';
+import { localDb, save, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
 import { newId } from '../../shared/ids';
@@ -46,6 +46,7 @@ export function Hoy() {
   const date = todayLocal();
   const [day, setDay] = useState<Day | null>(null);
   const [offline, setOffline] = useState(false);
+  const [rejected, setRejected] = useState<RejectedEntry[]>([]);
 
   async function load() {
     try {
@@ -56,6 +57,7 @@ export function Hoy() {
     } catch {
       setDay(await localDay(date)); setOffline(true);
     }
+    setRejected(await getRejected());
   }
   useEffect(() => { void load(); }, []);
 
@@ -70,6 +72,13 @@ export function Hoy() {
     <main>
       <header class="top"><h1>Hoy</h1><a href="/perfil">Perfil</a></header>
       {offline && <p class="banner offline">Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.</p>}
+      {rejected.length > 0 && (
+        <div class="banner offline" role="alert">
+          <p>{rejected.length === 1 ? '1 registro no se pudo guardar' : `${rejected.length} registros no se pudieron guardar`} en el servidor
+            ({[...new Set(rejected.map((r) => r.reason))].join(', ')}). Revisa los datos y vuelve a capturarlos.</p>
+          <button type="button" class="btn" onClick={async () => { await clearRejected(); setRejected([]); }}>Entendido</button>
+        </div>
+      )}
       {!day.wellness && <a class="banner" href="/checkin">Check-in matutino: sueño, fatiga y dolor en 20 segundos</a>}
       {!t && <a class="banner" href="/perfil">Completa tu perfil para calcular tus metas</a>}
 

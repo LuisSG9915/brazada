@@ -67,3 +67,13 @@ it('lista los entrenos del día', async () => {
   render(<Hoy />);
   expect((await screen.findByText(/Natación/)).textContent).toMatch(/52 min.*RPE 6.*315 kcal/);
 });
+
+it('avisa cuando hay registros que el servidor rechazó', async () => {
+  const { localDb } = await import('../../src/web/db/local');
+  await localDb.meta.put({ key: 'rejected', value: [{ id: 'x', entity: 'meal_item', reason: 'datos_invalidos', at: 'now' }] });
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  expect(await screen.findByText(/1 registro no se pudo guardar/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+  await waitFor(async () => expect(await localDb.meta.get('rejected')).toBeUndefined());
+});

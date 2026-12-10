@@ -39,11 +39,21 @@ export async function applyMutations(
       await applyOne(db, userId, m);
       applied.push(m.id);
     } catch (e) {
-      rejected.push({ id: m.id, reason: e instanceof Reject ? e.reason : 'error_interno' });
+      if (e instanceof Reject) rejected.push({ id: m.id, reason: e.reason });
+      else if (isConstraintError(e)) rejected.push({ id: m.id, reason: 'conflicto' });
+      else {
+        // Transitorio (red, límites de D1…): falla la petición entera para que el cliente conserve
+        // la cola y reintente; reintentar es seguro porque LWW hace no-op lo ya aplicado.
+        console.error('sync: error no clasificado', m.entity, m.id, e);
+        throw e;
+      }
     }
   }
   return { applied, rejected };
 }
+
+/** Violación de restricción de SQLite: determinista, reintentar no ayuda. */
+const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAINT|constraint failed/i.test(e.message);
 
 async function applyOne(db: D1Database, userId: string, m: Mutation) {
   const entity = m.entity as string;
