@@ -18,7 +18,7 @@ suggestionRoutes.get('/workout', async (c) => {
     return c.json({ error: 'fecha_invalida' }, 400);
   }
   const date = qDate ?? (await userToday(c.env.DB, c.var.userId));
-  return c.json(await getTodayWorkoutSuggestion(c.env.DB, c.var.userId, date));
+  return c.json(await getTodayWorkoutSuggestion({ env: c.env, userId: c.var.userId }, date));
 });
 
 suggestionRoutes.post('/workout', async (c) => {

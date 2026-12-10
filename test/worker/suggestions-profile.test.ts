@@ -1,0 +1,195 @@
+import { SELF, env } from 'cloudflare:test';
+import { it, expect, beforeEach } from 'vitest';
+import { resetDb } from './helpers';
+import { generateWorkoutSuggestion, getTodayWorkoutSuggestion } from '../../src/worker/suggestions/suggest';
+import type { AiProvider } from '../../src/worker/ai/provider';
+import { defaultTrainingProfile, type DayPlanEntry, type TrainingProfile } from '../../src/shared/training-profile';
+
+const NOW = '2026-12-10T12:00:00Z';
+const MON = '2026-12-07'; // lunes
+
+const failing: AiProvider = {
+  name: 'fake',
+  model: 'm',
+  async complete() {
+    throw new Error('upstream_down');
+  },
+};
+
+async function login(userId: string) {
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(userId, `${userId}@x.com`, NOW),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+  ]);
+  return { cookie: `sid=s_${userId}` };
+}
+
+async function saveTraining(
+  over: Partial<Omit<TrainingProfile, 'updated_at' | 'week'>> & { days?: Record<number, DayPlanEntry> },
+  updatedAt = '2026-12-01T00:00:00.000Z',
+) {
+  const base = defaultTrainingProfile();
+  const week = base.week.map((d, i) => over.days?.[i] ?? d);
+  const p = {
+    ...base,
+    onboarding_state: 'done' as const,
+    ...over,
+    week,
+  };
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  ).bind('u1', JSON.stringify(p.activities), JSON.stringify(p.equipment), JSON.stringify(week), p.onboarding_state, updatedAt).run();
+}
+
+const gen = (input: Record<string, unknown>, provider: AiProvider = failing) =>
+  generateWorkoutSuggestion(
+    { env, userId: 'u1', provider },
+    { date: MON, mode: 'auto', focus: 'auto', place: 'cualquiera', ...input } as any,
+  );
+
+beforeEach(async () => {
+  await resetDb();
+  await login('u1');
+});
+
+it('lunes de natación con entrenador → kind coach, sin bloques', async () => {
+  await saveTraining({ activities: ['natacion'], days: { 0: { activity: 'natacion', minutes: 60, coach: true } } });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('coach');
+  expect(res.workout.swim_blocks).toBeUndefined();
+  expect(res.workout.coach?.activity).toBe('natacion');
+  expect(res.workout.estimated_duration_min).toBe(60);
+  expect(res.today_plan).toEqual({ activity: 'natacion', minutes: 60, coach: true });
+  expect(res.training_configured).toBe(true);
+
+  const h = { cookie: 'sid=s_u1' };
+  const got = await (await SELF.fetch(`https://x/api/suggestions/workout?date=${MON}`, { headers: h })).json<any>();
+  expect(got.today_plan).toEqual({ activity: 'natacion', minutes: 60, coach: true });
+  expect(got.training_configured).toBe(true);
+  expect(got.suggestion.workout.kind).toBe('coach');
+});
+
+it('lunes de caminata → kind walk con minutos ≤ minutos del día', async () => {
+  await saveTraining({ activities: ['caminata'], days: { 0: { activity: 'caminata', minutes: 30, coach: false } } });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('walk');
+  expect(res.workout.activity).toBe('caminata');
+  expect(res.workout.walk!.minutes).toBeGreaterThan(0);
+  expect(res.workout.walk!.minutes).toBeLessThanOrEqual(30);
+  expect(res.source).toBe('deterministic');
+});
+
+it('lunes de casa con solo ligas → todos los ejercicios con place casa o ligas, y tomorrow_note si martes es natación', async () => {
+  const base = defaultTrainingProfile();
+  await saveTraining({
+    activities: ['casa', 'natacion'],
+    equipment: { ...base.equipment, casa: ['ligas'] },
+    days: {
+      0: { activity: 'casa', minutes: 45, coach: false },
+      1: { activity: 'natacion', minutes: 60, coach: false },
+    },
+  });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('gym');
+  expect(res.workout.activity).toBe('casa');
+  const exs = res.workout.gym_exercises!;
+  expect(exs.length).toBeGreaterThanOrEqual(3);
+  for (const e of exs) expect(['casa', 'ligas']).toContain(e.place);
+  expect(res.workout.tomorrow_note).toBe('Mañana nadas: hoy mejor piernas y core.');
+});
+
+it('lunes de natación sin entrenador y sin aletas en el perfil → ningún bloque con aletas', async () => {
+  const base = defaultTrainingProfile();
+  await saveTraining({
+    activities: ['natacion'],
+    equipment: { ...base.equipment, natacion: ['paletas', 'pull_buoy'] },
+    days: { 0: { activity: 'natacion', minutes: 45, coach: false } },
+  });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('swim');
+  expect(res.workout.activity).toBe('natacion');
+  expect(res.workout.swim_blocks!.length).toBeGreaterThan(0);
+  for (const b of res.workout.swim_blocks!) expect(b.equipment).not.toContain('aletas');
+  // También en modo explícito
+  const explicit = await gen({ mode: 'swim', focus: 'velocidad' });
+  for (const b of explicit.workout.swim_blocks!) expect(b.equipment).not.toContain('aletas');
+});
+
+it('gimnasio con historial 3×12 @ 8 kg RIR 3 en ex_press_inclinado → weight_kg 10 y progression_note', async () => {
+  await saveTraining({ activities: ['gimnasio'], days: { 0: { activity: 'gimnasio', minutes: 60, coach: false } } });
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',45,'fuerza',?)",
+  ).bind(NOW).run();
+  await env.DB.batch([1, 2, 3].map((ord) =>
+    env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_press_inclinado',12,8,3,?)",
+    ).bind(`gs${ord}`, ord, NOW)));
+
+  // La IA fija la plantilla de empuje para que salga ex_press_inclinado.
+  const ai: AiProvider = {
+    name: 'fake',
+    model: 'm',
+    async complete() {
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_empuje_tren_sup',
+          title: 'Empuje',
+          target_rpe: 6,
+          rationale_es: 'Buen estado.',
+          exercises: [
+            { exercise_id: 'ex_press_banca', sets: 4, reps: 10, rir: 2, rest_s: 75, notes: null },
+            { exercise_id: 'ex_press_inclinado', sets: 3, reps: 12, rir: 2, rest_s: 60, notes: null },
+            { exercise_id: 'ex_plancha', sets: 3, reps: 35, rir: 2, rest_s: 45, notes: null },
+          ],
+        }),
+        inputTokens: 1,
+        outputTokens: 1,
+      };
+    },
+  };
+  const res = await gen({}, ai);
+  expect(res.source).toBe('ai');
+  expect(res.workout.activity).toBe('gimnasio');
+  const ex = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_press_inclinado')!;
+  expect(ex.place).toBe('mancuernas');
+  expect(ex.weight_kg).toBe(10);
+  expect(ex.reps).toBe(8); // vuelve al inicio del rango de 'mantener'
+  expect(ex.progression_note).toContain('→ 10 kg');
+  const fresh = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_press_banca')!;
+  expect(fresh.weight_kg).toBeNull();
+  expect(fresh.progression_note).toBeNull();
+});
+
+it('sin perfil de entrenamiento se comporta como antes (mode auto → swim/gym/rest por chooseAutoKind)', async () => {
+  const res = await gen({ duration_min: 45 });
+  expect(res.workout.kind).toBe('swim');
+  expect(res.workout.activity).toBeUndefined();
+  expect(res.workout.tomorrow_note).toBeUndefined();
+  expect(res.today_plan).toBeNull();
+  expect(res.training_configured).toBe(false);
+  // Equipo por defecto de las plantillas (sin filtro del perfil)
+  expect(res.workout.swim_blocks!.some((b) => b.equipment.includes('aletas'))).toBe(true);
+
+  const got = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(got.today_plan).toBeNull();
+  expect(got.training_configured).toBe(false);
+  expect(got.suggestion!.id).toBe(res.id);
+});
+
+it('GET regenera si la sugerencia del día no está aceptada y el perfil es más nuevo; no si está aceptada', async () => {
+  await saveTraining({ activities: ['natacion'], days: { 0: { activity: 'natacion', minutes: 45, coach: false } } });
+  const first = await gen({});
+  // Perfil sin cambios: no regenera.
+  const same = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(same.suggestion!.id).toBe(first.id);
+
+  await env.DB.prepare("UPDATE training_profiles SET updated_at = '2999-01-01T00:00:00.000Z'").run();
+  const regen = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(regen.suggestion!.id).not.toBe(first.id);
+  expect(regen.suggestion!.workout.kind).toBe('swim');
+
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1 WHERE id = ?').bind(regen.suggestion!.id).run();
+  const kept = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(kept.suggestion!.id).toBe(regen.suggestion!.id);
+  expect(kept.suggestion!.accepted).toBe(1);
+});

@@ -8,7 +8,7 @@ export type SwimBlockType = 'calentamiento' | 'tecnica' | 'principal' | 'afloje'
 export type GymPlace = 'cualquiera' | 'casa' | 'ligas' | 'mancuernas' | 'kettlebell' | 'pelota' | 'gimnasio';
 
 export type SuggestPrefs = {
-  mode: 'auto' | 'swim' | 'gym';
+  mode: 'auto' | 'swim' | 'gym' | 'casa' | 'walk' | 'rest';
   duration_min: number;
   allowedPlaces?: Set<string>;
   focus?: SwimFocus;
@@ -797,7 +797,7 @@ export function buildDeterministicSuggestion(opts: {
     };
   }
 
-  if (kind === 'gym') {
+  if (kind === 'gym' || kind === 'casa') {
     const options = filterGymTemplates(opts.constraints, opts.prefs, opts.catalog);
     const chosen = options[0]?.resolved;
     if (chosen) {
