@@ -50,7 +50,7 @@ it('filtra por lugar y conserva los ejercicios previos con sus fotos', async () 
   expect(ligas.length).toBeGreaterThanOrEqual(14);
   expect(ligas.every((x) => x.place === 'ligas')).toBe(true);
   const banca = await (await SELF.fetch('https://x/api/exercises?q=press%20de%20banca', { headers: h })).json<any[]>();
-  expect(banca[0]).toMatchObject({ id: 'ex_press_banca', place: 'gimnasio', images: ['/ex/Barbell_Bench_Press_-_Medium_Grip/0.jpg', '/ex/Barbell_Bench_Press_-_Medium_Grip/1.jpg'] });
+  expect(banca[0]).toMatchObject({ id: 'ex_press_banca', place: 'barra', images: ['/ex/Barbell_Bench_Press_-_Medium_Grip/0.jpg', '/ex/Barbell_Bench_Press_-_Medium_Grip/1.jpg'] });
   const total = await (await SELF.fetch('https://x/api/exercises', { headers: h })).json<any[]>();
   expect(total.length).toBeGreaterThanOrEqual(150);
 });

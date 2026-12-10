@@ -13,6 +13,7 @@ import { wellnessRoutes } from './wellness/routes';
 import { workoutRoutes } from './workouts/routes';
 import { pushRoutes, runMealReminders } from './push/routes';
 import { suggestionRoutes } from './suggestions/routes';
+import { trainingRoutes } from './training/routes';
 import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
@@ -38,6 +39,7 @@ app.route('/api/wellness', wellnessRoutes);
 app.route('/api/workouts', workoutRoutes);
 app.route('/api/push', pushRoutes);
 app.route('/api/suggestions', suggestionRoutes);
+app.route('/api/training-profile', trainingRoutes);
 
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')
