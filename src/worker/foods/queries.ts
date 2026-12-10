@@ -1,0 +1,23 @@
+import { scoped } from '../db/scoped';
+import { visibleFood } from './visibility';
+import type { PortionSource, ReviewStatus } from '../../shared/foods-api';
+
+export type FoodHit = {
+  id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
+  fiber_g: number | null; sodium_mg: number | null; potassium_mg: number | null; magnesium_mg: number | null;
+  calcium_mg: number | null; iron_mg: number | null;
+  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio';
+  brand: string | null; barcode: string | null; review_status: ReviewStatus | null; portion_source: PortionSource | null;
+};
+
+/** Requiere `:uid` (usar con `scoped`). Un compartido pendiente u oculto visible solo lo ve su creador: es 'mio'. */
+export const FOOD_COLS = `f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.potassium_mg,
+  f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label,
+  f.brand, f.barcode, f.review_status, f.portion_source,
+  CASE WHEN f.owner_user_id IS NULL AND (f.review_status IS NULL OR f.review_status = 'aprobado')
+       THEN 'global' ELSE 'mio' END AS owner`;
+
+export async function foodById(db: D1Database, userId: string, id: string) {
+  return scoped(db, userId).first<FoodHit>(
+    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND ${visibleFood('f')}`, id);
+}

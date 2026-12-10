@@ -2,21 +2,13 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
-import { newId } from '../../shared/ids';
-import { z } from 'zod';
 import { visibleFood } from './visibility';
 import { personalFoodSchema } from './schema';
+import { FOOD_COLS, foodById, type FoodHit } from './queries';
+import { foodValues, insertFood, resolveBarcode, FOOD_COLS_LIST } from './barcode';
+import { isValidBarcode } from '../../shared/barcode';
 
-export type FoodHit = {
-  id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
-  fiber_g: number | null; sodium_mg: number | null; potassium_mg: number | null; magnesium_mg: number | null;
-  calcium_mg: number | null; iron_mg: number | null;
-  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio';
-};
-
-const FOOD_COLS = `f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.potassium_mg,
-  f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label,
-  CASE WHEN f.owner_user_id IS NULL THEN 'global' ELSE 'mio' END AS owner`;
+export type { FoodHit };
 
 /** Convierte texto libre en una consulta FTS5 segura: cada palabra como prefijo, todas requeridas. */
 export function ftsQuery(q: string): string | null {
@@ -66,35 +58,37 @@ foodRoutes.get('/frequent', async (c) => {
 
 export { personalFoodSchema };
 
-const COLS = ['name_es', 'aliases', 'brand', 'barcode', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'sodium_mg',
-  'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_mg', 'default_portion_g', 'portion_label'] as const;
-const values = (f: z.infer<typeof personalFoodSchema>) => COLS.map((k) => f[k] ?? null);
-
-async function foodById(db: D1Database, userId: string, id: string) {
-  return scoped(db, userId).first<FoodHit>(
-    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND ${visibleFood('f')}`, id);
-}
+foodRoutes.get('/barcode/:code', async (c) => {
+  const code = c.req.param('code');
+  if (!isValidBarcode(code)) return c.json({ error: 'codigo_invalido' }, 400);
+  return c.json(await resolveBarcode({ env: c.env, userId: c.var.userId }, code));
+});
 
 foodRoutes.post('/', async (c) => {
   const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
-  const id = newId();
-  await scoped(c.env.DB, c.var.userId).run(
-    `INSERT INTO foods (id, owner_user_id, source, verified, updated_at, ${COLS.join(', ')})
-     VALUES (?, :uid, 'user', 0, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ${COLS.map(() => '?').join(', ')})`,
-    id, ...values(body.data),
-  );
-  return c.json(await foodById(c.env.DB, c.var.userId, id), 201);
+  const userId = c.var.userId;
+  const { data } = body;
+  const key = data.label_photo_key;
+  let r = data.barcode ? await insertFood(c.env, userId, data, { shared: true, source: data.source }) : null;
+  if (!r || r.existed) {
+    // Sin código o con código ya compartido: queda privado y la foto de etiqueta no se conserva.
+    if (key?.startsWith(`labels/${userId}/`)) await c.env.PHOTOS.delete(key);
+    r = await insertFood(c.env, userId, { ...data, label_photo_key: null }, { shared: false, source: data.source });
+  }
+  return c.json(await foodById(c.env.DB, userId, r.id), 201);
 });
 
 foodRoutes.put('/:id', async (c) => {
   const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const id = c.req.param('id');
+  const { data } = body;
   const r = await scoped(c.env.DB, c.var.userId).run(
-    `UPDATE foods SET ${COLS.map((k) => `${k} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-     WHERE id = ? AND owner_user_id = :uid`,
-    ...values(body.data), id,
+    `UPDATE foods SET ${FOOD_COLS_LIST.map((k) => `${k} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE id = ? AND (owner_user_id = :uid
+       OR (owner_user_id IS NULL AND created_by = :uid AND review_status = 'pendiente'))`,
+    ...foodValues(data), id,
   );
   if (!r.meta.changes) return c.json({ error: 'no_encontrado' }, 404);
   return c.json(await foodById(c.env.DB, c.var.userId, id));
