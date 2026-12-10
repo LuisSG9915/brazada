@@ -25,7 +25,7 @@ export type DeviceMetrics = {
 };
 
 export const ACTIVITY_LABEL: Record<string, string> = {
-  natacion: 'Natación', fuerza: 'Ejercicios', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', otro: 'Entreno',
+  natacion: 'Natación', fuerza: 'Ejercicios', casa: 'En casa', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', otro: 'Entreno',
 };
 
 export const ZONE_LABELS = ['Aeróbica básica', 'Aeróbica avanzada', 'Umbral láctico', 'Anaeróbica básica', 'Anaeróbica avanzada'];

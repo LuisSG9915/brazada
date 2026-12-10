@@ -227,3 +227,14 @@ it('ejercicios sin conexión usa la caché local filtrando por texto y lugar', a
   await waitFor(() => expect(screen.queryByRole('button', { name: /Remo con liga/ })).toBeNull());
   expect(screen.getByRole('button', { name: /Press con mancuerna/ })).toBeTruthy();
 });
+
+it('Nuevo entreno permite elegir "En casa" y guarda activity casa con kind gym', async () => {
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'En casa' }));
+  const pick = await screen.findByRole('button', { name: /Salto con cuerda/ });
+  fireEvent.click(pick);
+  setVal('Duración (min)', '20');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })));
+});

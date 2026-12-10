@@ -13,7 +13,7 @@ import { ACTIVITY_LABEL, deviceMetricItems, rpeFromTe, type DeviceMetrics } from
 import { formatShortDateEs } from '../../shared/dates';
 import { queryDate, todayLocal } from '../today';
 
-type Kind = 'rapida' | 'series' | 'gym' | 'otro';
+type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
 type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'otro';
 /** Respuesta de /api/workouts/parse-screenshot. */
 type ParsedWorkout = {
@@ -157,7 +157,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     })();
   }, []);
   useEffect(() => {
-    if (kind !== 'gym') return;
+    if (kind !== 'gym' && kind !== 'casa') return;
     let active = true;
     apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${place ? `&place=${place}` : ''}`)
       .then(async (list) => {
@@ -204,6 +204,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       : null;
   const updSet = (i: number, patch: Partial<SwimSet>) => setSets(sets.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const updGym = (i: number, patch: Partial<GymSet>) => setGym(gym.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const isGym = kind === 'gym' || kind === 'casa';
   const presets = PRESETS.filter(([, m]) => m % pool === 0);
 
   async function submit(e: Event) {
@@ -229,10 +230,10 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     const kmNum = n(km);
     const distance = kind === 'series' ? (setsDistance || null) : kind === 'otro' ? (kmNum ? Math.round(kmNum * 1000) : null) : n(f.meters);
     await save('workout', {
-      id, local_date: date, started_at: null, kind: swim ? 'swim' : kind === 'gym' ? 'gym' : 'other',
-      activity: swim ? 'natacion' : kind === 'gym' ? 'fuerza' : activity,
+      id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym ? 'gym' : 'other',
+      activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
       stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
-      distance_m: kind === 'gym' ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
+      distance_m: isGym ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
       kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: watch ? 'screenshot' : 'manual',
       ...(watch ? { ...watch, hr_zones: watch.hr_zones ? JSON.stringify(watch.hr_zones) : null } : {}),
     });
@@ -247,7 +248,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         });
       }
     }
-    if (kind === 'gym') {
+    if (isGym) {
       let ord = 0;
       for (const g of gym) {
         await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(g.weight_kg), rir: n(g.rir) });
@@ -324,7 +325,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     setWatch(null);
   }
 
-  const tabs: [Kind, string][] = [['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios'], ['otro', 'Otro']];
+  const tabs: [Kind, string][] = [['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios'], ['casa', 'En casa'], ['otro', 'Otro']];
   const tabIndex = Math.max(0, tabs.findIndex(([k]) => k === kind));
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
@@ -515,7 +516,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
           </section>
         )}
 
-        {kind === 'gym' && (
+        {isGym && (
           <section key="gym" class="card tab-panel" aria-label="Ejercicios">
             <div class="chips" role="radiogroup" aria-label="Dónde">
               {PLACES.map(([v, l]) => (

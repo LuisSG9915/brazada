@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
-import { fetchFreshTrainingProfile } from '../training-profile';
+import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
+import { planForDate, type TrainingProfile } from '../../shared/training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
@@ -41,6 +42,8 @@ type Day = {
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
+const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata' };
+const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata' };
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
@@ -124,6 +127,7 @@ export function Hoy() {
   const [date, setDate] = useState(() => queryDate() ?? today);
   const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
   const [day, setDay] = useState<Day | null>(null);
+  const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
   const [waterPulse, setWaterPulse] = useState(false);
@@ -144,7 +148,10 @@ export function Hoy() {
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile().then((p) => {
-      if (!off && p?.onboarding_state === 'pending') route?.('/bienvenida', true);
+      if (off) return;
+      if (p?.onboarding_state === 'pending') route?.('/bienvenida', true);
+      else if (p) setTp(p);
+      else void fetchTrainingProfile().then((c) => { if (!off && c) setTp(c); }).catch(() => undefined);
     }).catch(() => undefined);
     return () => { off = true; };
   }, []);
@@ -203,6 +210,14 @@ export function Hoy() {
     );
   }
   const t = day.targets;
+  const plan = tp && tp.activities.length > 0 ? planForDate(tp, date) : null;
+  const planDone = !!plan && plan.activity !== 'descanso'
+    && !!day.workouts?.some((w) => w.activity === PLAN_WORKOUT[plan.activity]);
+  const planText = plan
+    ? plan.activity === 'descanso'
+      ? 'Hoy: descanso'
+      : `Hoy: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
+    : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';
 
@@ -300,6 +315,12 @@ export function Hoy() {
             </div>
           )}
         </section>
+
+        {plan && (
+          plan.activity === 'descanso'
+            ? <p class="card plan-line">{planText}</p>
+            : <a class="card plan-line" href={`/entreno/sugerido${suffix}`}>{planText}{planDone ? ' · ✓ hecho' : ''}</a>
+        )}
 
         {!day.workouts?.length && (
           <a class="banner banner-cta sugg-cta" href={`/entreno/sugerido${suffix}`}>

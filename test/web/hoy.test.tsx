@@ -140,3 +140,34 @@ it('navega al día anterior y bloquea avanzar al futuro desde Hoy', async () => 
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ayer');
   expect(nextBtn.disabled).toBe(false);
 });
+
+const planProfile = (activities: string[], entry: Record<string, unknown>) => ({
+  activities, equipment: { natacion: [], gimnasio: [], casa: [] }, onboarding_state: 'done', updated_at: 'x',
+  week: Array.from({ length: 7 }, () => entry),
+});
+const withProfile = (p: unknown, d: unknown = day) => apiJson.mockImplementation(async (path: string) => (path === '/api/training-profile' ? p : d));
+
+it('Hoy muestra "Hoy: natación · con entrenador · 60 min" según el horario', async () => {
+  localStorage.clear();
+  withProfile(planProfile(['natacion'], { activity: 'natacion', minutes: 60, coach: true }));
+  render(<Hoy />);
+  const link = await screen.findByRole('link', { name: 'Hoy: natación · con entrenador · 60 min' });
+  expect(link.getAttribute('href')).toContain('/entreno/sugerido');
+});
+
+it('Hoy muestra "Hoy: descanso" y nada de alberca para un usuario solo de caminata y casa en día de descanso', async () => {
+  localStorage.clear();
+  withProfile(planProfile(['caminata', 'casa'], { activity: 'descanso', minutes: 30, coach: false }));
+  render(<Hoy />);
+  expect(await screen.findByText('Hoy: descanso')).toBeTruthy();
+  expect(screen.queryByText(/natación/i)).toBeNull();
+  expect(screen.queryByText(/alberca/i)).toBeNull();
+});
+
+it('Hoy marca el plan como hecho si hay un entreno de esa actividad en el día', async () => {
+  localStorage.clear();
+  withProfile(planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 45, coach: false }),
+    { ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }] });
+  render(<Hoy />);
+  expect(await screen.findByText('Hoy: gimnasio · 45 min · ✓ hecho')).toBeTruthy();
+});
