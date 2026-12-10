@@ -1,11 +1,15 @@
 import { useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
+import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../../shared/foods-api';
+import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
-  default_portion_g: number | null; portion_label: string | null; [k: string]: unknown;
+  default_portion_g: number | null; portion_label: string | null;
+  brand?: string | null; barcode?: string | null; review_status?: ReviewStatus | null; portion_source?: PortionSource | null;
+  [k: string]: unknown;
 };
 
 /** Guarda alimentos vistos para poder buscarlos sin conexión. */
@@ -25,6 +29,26 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   const [hits, setHits] = useState<FoodLite[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [draft, setDraft] = useState<FoodDraft | null>(null);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [inReview, setInReview] = useState<string | null>(null);
+
+  async function onCode(code: string) {
+    setScanning(false); setScanMsg(null); setInReview(null);
+    try {
+      const r = await apiJson<BarcodeLookup<FoodLite>>(`/api/foods/barcode/${encodeURIComponent(code)}`);
+      if (r.status === 'found') { await cacheFoods([r.food]); onPick(r.food); }
+      else if (r.status === 'draft') { setDraft({ ...r.draft, barcode: code }); setCreating(true); }
+      else if (r.status === 'not_found') { setDraft({ barcode: code }); setCreating(true); }
+      else setInReview(code);
+    } catch (err) {
+      if ((err as { status?: number }).status != null) { setScanMsg('No se pudo leer ese código'); return; }
+      const local = await localDb.foods.where('barcode').equals(code).first();
+      if (local) onPick(local as unknown as FoodLite);
+      else setScanMsg('Escanear necesita conexión la primera vez');
+    }
+  }
 
   async function run(e?: Event) {
     e?.preventDefault();
@@ -38,7 +62,8 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
     }
   }
 
-  if (creating) return <NuevoAlimento initialName={q.trim()} onCreated={(f) => { setCreating(false); onPick(f); }} onCancel={() => setCreating(false)} />;
+  if (scanning) return <Camara mode="scan" onCode={(c) => void onCode(c)} onClose={() => setScanning(false)} />;
+  if (creating) return <NuevoAlimento initialName={q.trim()} initialDraft={draft ?? undefined} onCreated={(f) => { setCreating(false); setDraft(null); onPick(f); }} onCancel={() => { setCreating(false); setDraft(null); }} />;
 
   return (
     <form class="search" onSubmit={run} role="search">
@@ -46,14 +71,22 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
       <div class="item-row">
         <input id="food-q" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="tortilla, pechuga, avena…" />
         <button class="btn">Buscar</button>
+        <button type="button" class="btn" onClick={() => setScanning(true)}>Escanear</button>
       </div>
+      {scanMsg && <p class="muted" role="status">{scanMsg}</p>}
+      {inReview && (
+        <div role="status">
+          <p class="muted">Este producto está en revisión. Puedes capturar el tuyo mientras.</p>
+          <button type="button" class="btn" onClick={() => { setDraft({ barcode: inReview }); setInReview(null); setCreating(true); }}>Crear alimento</button>
+        </div>
+      )}
       {offline && <p class="muted">Sin conexión: solo alimentos que ya usaste en este teléfono.</p>}
       {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>}
       {hits && (
         <ul class="hits">
           {hits.map((f) => (
             <li><button type="button" class="hit" onClick={() => onPick(f)}>
-              {f.name_es} <span class="muted num">{Math.round(f.kcal)} kcal/100 g{f.portion_label ? ` · ${f.portion_label}` : ''}</span>
+              {f.brand ? `${f.name_es} · ${f.brand}` : f.name_es}{f.review_status === 'pendiente' && <> <span class="muted">en revisión</span></>} <span class="muted num">{Math.round(f.kcal)} kcal/100 g{f.portion_label ? ` · ${f.portion_label}` : ''}</span>
             </button></li>
           ))}
         </ul>

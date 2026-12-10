@@ -1,0 +1,99 @@
+import 'fake-indexeddb/auto';
+import { it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+
+const apiJson = vi.fn(async (_p: string, _i?: RequestInit): Promise<any> => []);
+vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
+vi.mock('../../src/web/components/Camara', () => ({
+  Camara: (p: any) => (
+    <div>
+      <button onClick={() => p.onCode('7501055300075')}>fake-scan</button>
+      <button onClick={p.onClose}>Cerrar</button>
+    </div>
+  ),
+}));
+vi.mock('../../src/web/components/NuevoAlimento', () => ({
+  NuevoAlimento: (p: any) => <div data-testid="nuevo">{JSON.stringify({ d: p.initialDraft, n: p.initialName })}</div>,
+}));
+
+import { FoodSearch } from '../../src/web/components/FoodSearch';
+import { localDb } from '../../src/web/db/local';
+
+const pan = { id: 'p1', name_es: 'Pan tostado clásico', brand: 'Bimbo', barcode: '7501055300075', kcal: 380, protein_g: 10, carbs_g: 70, fat_g: 5, default_portion_g: null, portion_label: null };
+
+beforeEach(async () => { apiJson.mockReset(); await localDb.foods.clear(); });
+
+async function scan() {
+  fireEvent.click(screen.getByRole('button', { name: 'Escanear' }));
+  fireEvent.click(await screen.findByText('fake-scan'));
+}
+
+it('found llama onPick y cachea', async () => {
+  apiJson.mockResolvedValue({ status: 'found', food: pan });
+  const onPick = vi.fn();
+  render(<FoodSearch onPick={onPick} />);
+  await scan();
+  await waitFor(() => expect(onPick).toHaveBeenCalledWith(pan));
+  expect(apiJson).toHaveBeenCalledWith('/api/foods/barcode/7501055300075');
+  expect(await localDb.foods.get('p1')).toMatchObject({ barcode: '7501055300075' });
+});
+
+it('draft abre Nuevo alimento con el borrador y el código', async () => {
+  apiJson.mockResolvedValue({ status: 'draft', draft: { name_es: 'Galleta', kcal: 400 } });
+  render(<FoodSearch onPick={vi.fn()} />);
+  await scan();
+  const t = await screen.findByTestId('nuevo');
+  expect(JSON.parse(t.textContent!).d).toEqual({ name_es: 'Galleta', kcal: 400, barcode: '7501055300075' });
+});
+
+it('not_found abre Nuevo alimento con código y nombre buscado', async () => {
+  apiJson.mockResolvedValue({ status: 'not_found', barcode: '7501055300075' });
+  render(<FoodSearch initial="galleta" onPick={vi.fn()} />);
+  await scan();
+  const j = JSON.parse((await screen.findByTestId('nuevo')).textContent!);
+  expect(j).toEqual({ d: { barcode: '7501055300075' }, n: 'galleta' });
+});
+
+it('in_review muestra aviso y botón Crear alimento', async () => {
+  apiJson.mockResolvedValue({ status: 'in_review' });
+  render(<FoodSearch onPick={vi.fn()} />);
+  await scan();
+  expect(await screen.findByText('Este producto está en revisión. Puedes capturar el tuyo mientras.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear alimento' }));
+  expect(JSON.parse((await screen.findByTestId('nuevo')).textContent!).d).toEqual({ barcode: '7501055300075' });
+});
+
+it('sin red usa el caché local por código', async () => {
+  await localDb.foods.put({ ...pan });
+  apiJson.mockRejectedValue(new TypeError('fail'));
+  const onPick = vi.fn();
+  render(<FoodSearch onPick={onPick} />);
+  await scan();
+  await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' })));
+});
+
+it('sin red y sin caché avisa', async () => {
+  apiJson.mockRejectedValue(new TypeError('fail'));
+  render(<FoodSearch onPick={vi.fn()} />);
+  await scan();
+  expect(await screen.findByText('Escanear necesita conexión la primera vez')).toBeTruthy();
+});
+
+it('error HTTP no se trata como sin red', async () => {
+  apiJson.mockRejectedValue(Object.assign(new Error('x'), { status: 400 }));
+  await localDb.foods.put({ ...pan });
+  const onPick = vi.fn();
+  render(<FoodSearch onPick={onPick} />);
+  await scan();
+  expect(await screen.findByText('No se pudo leer ese código')).toBeTruthy();
+  expect(onPick).not.toHaveBeenCalled();
+});
+
+it('resultados muestran marca y en revisión', async () => {
+  apiJson.mockResolvedValue([pan, { ...pan, id: 'p2', name_es: 'Otro', brand: null, review_status: 'pendiente' }]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  expect(await screen.findByText(/Pan tostado clásico · Bimbo/)).toBeTruthy();
+  expect(screen.getByText('en revisión')).toBeTruthy();
+});

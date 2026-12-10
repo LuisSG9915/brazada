@@ -27,6 +27,7 @@ class LocalDb extends Dexie {
     for (const e of ENTITIES) v1Stores[e] = 'id, local_date, updated_at';
     this.version(1).stores(v1Stores);
     this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
+    this.version(3).stores({ ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' });
   }
 }
 
