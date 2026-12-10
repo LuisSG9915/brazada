@@ -1,0 +1,152 @@
+import { z } from 'zod';
+import type { Env } from '../env';
+import type { AiProvider } from '../ai/provider';
+import { runAi } from '../ai/run';
+import { scoped } from '../db/scoped';
+import { addDays, localDate } from '../../shared/dates';
+import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
+import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
+
+export const SLOTS = ['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno'] as const;
+export const COOKING_METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
+
+export const parseMealInput = z.object({
+  text: z.string().trim().min(1).max(500),
+  slot: z.enum(SLOTS),
+  cooking_method: z.enum(COOKING_METHODS).optional(),
+});
+export type ParseMealInput = z.infer<typeof parseMealInput>;
+
+/** Contrato de salida del modelo (spec §5.1). */
+export const modelOutput = z.object({
+  items: z.array(z.object({
+    name_es: z.string(),
+    match_id: z.string().nullable(),
+    grams: z.number(),
+    confidence: z.number().min(0).max(1),
+    visible: z.boolean(),
+  })),
+  hidden_additions: z.array(z.object({ name_es: z.string(), grams: z.number(), reason: z.string() })),
+  question: z.string().nullable(),
+});
+
+export const modelJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items', 'hidden_additions', 'question'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name_es', 'match_id', 'grams', 'confidence', 'visible'],
+        properties: {
+          name_es: { type: 'string' },
+          match_id: { type: ['string', 'null'] },
+          grams: { type: 'number' },
+          confidence: { type: 'number', minimum: 0, maximum: 1 },
+          visible: { type: 'boolean' },
+        },
+      },
+    },
+    hidden_additions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name_es', 'grams', 'reason'],
+        properties: { name_es: { type: 'string' }, grams: { type: 'number' }, reason: { type: 'string' } },
+      },
+    },
+    question: { type: ['string', 'null'] },
+  },
+};
+
+export type ParsedItem = {
+  name_es: string;
+  food_id: string | null;
+  grams: number;
+  ai_grams: number;
+  confidence: number;
+  nutrients: Nutrients | null;
+  flag?: 'gramos_fuera_de_rango' | 'sin_coincidencia';
+};
+export type ParseMealResult = {
+  items: ParsedItem[];
+  hidden_additions: ParsedItem[];
+  question: string | null;
+  error?: 'no_entendido';
+};
+
+const SYSTEM = `Eres un asistente de nutrición para usuarios en México. Interpretas lo que la persona comió.
+Responde SOLO con JSON válido con esta forma, sin texto adicional ni markdown:
+{"items":[{"name_es":string,"match_id":string|null,"grams":number,"confidence":0..1,"visible":boolean}],
+ "hidden_additions":[{"name_es":string,"grams":number,"reason":string}],
+ "question":string|null}
+Reglas:
+- Contexto: comida casera mexicana (tortillas de maíz, frijoles, huevo, guisados, antojitos).
+- Estima los gramos de lo descrito, en gramos de alimento tal como se come. Una tortilla pesa unos 30 g salvo que se indique otra cosa.
+- "match_id" solo puede ser un id de la lista "alimentos_frecuentes" que recibes; si ninguno corresponde, usa null. Nunca inventes ids.
+- "name_es" es el nombre del alimento en español, simple y buscable.
+- "confidence" es tu certeza de 0 a 1; "visible" es true para lo que la persona mencionó.
+- Si el método de cocción es frito, guisado o asado, propón en "hidden_additions" el aceite o grasa usada (name_es "Aceite", gramos típicos, reason breve).
+- Si el texto es demasiado ambiguo para estimar, haz UNA pregunta corta en "question"; en otro caso "question" es null.
+- Si no hay adiciones ocultas, "hidden_additions" es [].`;
+
+type FoodRow = Pick<FoodHit, 'id' | 'name_es' | 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g'
+  | 'sodium_mg' | 'potassium_mg' | 'magnesium_mg' | 'calcium_mg' | 'iron_mg'>;
+
+export async function parseMeal(
+  deps: { env: Env; userId: string; provider?: AiProvider },
+  input: ParseMealInput,
+): Promise<ParseMealResult | { error: 'cuota_ia' }> {
+  const { env, userId } = deps;
+  const db = env.DB;
+  const user = await db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
+  const today = localDate(new Date().toISOString(), user?.tz ?? 'America/Mexico_City');
+  const frequent = await frequentFoods(db, userId, addDays(today, -90), 50);
+  const freqIds = new Set(frequent.map((f) => f.id));
+
+  const userMsg = JSON.stringify({
+    texto: input.text,
+    momento: input.slot,
+    metodo_coccion: input.cooking_method ?? null,
+    alimentos_frecuentes: frequent.map((f) => ({ id: f.id, name: f.name_es })),
+  });
+
+  const res = await runAi(
+    { env, userId, kind: 'parse_meal', provider: deps.provider },
+    { system: SYSTEM, user: userMsg, jsonSchema: { name: 'parse_meal', schema: modelJsonSchema } },
+    modelOutput,
+  );
+  if (!res.ok) {
+    if (res.error === 'cuota_ia') return { error: 'cuota_ia' };
+    return { items: [], hidden_additions: [], question: null, error: 'no_entendido' };
+  }
+
+  const sc = scoped(db, userId);
+  const COLS = 'id, name_es, kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, potassium_mg, magnesium_mg, calcium_mg, iron_mg';
+
+  async function resolve(name: string, matchId: string | null, rawGrams: number, confidence: number): Promise<ParsedItem> {
+    let food: FoodRow | null = null;
+    if (matchId) {
+      food = freqIds.has(matchId)
+        ? frequent.find((f) => f.id === matchId)!
+        : await sc.first<FoodRow>(
+          `SELECT ${COLS} FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)`, matchId);
+    }
+    if (!food) food = (await searchFoods(db, userId, name, 1))[0] ?? null;
+    const { grams, flag: clampFlag } = clampGrams(rawGrams);
+    const base = { name_es: name, grams, ai_grams: rawGrams, confidence };
+    if (!food) return { ...base, food_id: null, nutrients: null, flag: 'sin_coincidencia' };
+    return {
+      ...base, food_id: food.id, nutrients: nutrientsFor(food, grams),
+      ...(clampFlag ? { flag: clampFlag } : {}),
+    };
+  }
+
+  const items = await Promise.all(res.data.items.map((i) => resolve(i.name_es, i.match_id, i.grams, i.confidence)));
+  const hidden = await Promise.all(res.data.hidden_additions.map((h) => resolve(h.name_es, null, h.grams, 0.5)));
+  return { items, hidden_additions: hidden, question: res.data.question };
+}
