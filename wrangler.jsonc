@@ -8,6 +8,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "brazada", "database_id": "aca1c5cb-72b1-4e41-89c2-bbb07fe9f88a", "migrations_dir": "migrations" }
   ],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "brazada-fotos" }
+  ],
   "ai": { "binding": "AI" },
   "vars": {
     "AI_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",

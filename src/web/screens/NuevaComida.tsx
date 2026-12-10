@@ -9,11 +9,12 @@ import { ItemEditor, fromFood, itemNutrients, per100From, type EditItem } from '
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
 import { todayLocal } from '../today';
+import { compressMealPhoto } from '../image';
 
 type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string };
-type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; error?: string };
+type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
-type Tab = 'texto' | 'repetir' | 'frecuentes' | 'buscar';
+type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
 const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
 const fromParsed = (p: Parsed): EditItem => ({
@@ -26,9 +27,13 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
   const [slot, setSlot] = useState<Slot>(slotForTime(now.getHours(), now.getMinutes()));
   const [tab, setTab] = useState<Tab>('texto');
   const [text, setText] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoNote, setPhotoNote] = useState('');
+  const [compressing, setCompressing] = useState(false);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
-  const [mode, setMode] = useState<'text' | 'favorite' | 'manual'>('manual');
+  const [mode, setMode] = useState<'text' | 'photo' | 'favorite' | 'manual'>('manual');
+  const [aiRunId, setAiRunId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [asRecipe, setAsRecipe] = useState(false);
@@ -42,21 +47,59 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
   }, []);
   useEffect(() => { apiJson<Template[]>(`/api/meals/templates?slot=${slot}`).then(setTemplates).catch(() => setTemplates([])); }, [slot]);
 
-  async function interpret(e: Event) {
-    e.preventDefault(); setBusy(true); setNote('');
+  async function runParse(body: Record<string, unknown>, targetMode: 'text' | 'photo', notUnderstoodMsg: string) {
+    setBusy(true); setNote('');
     try {
-      const r = await apiJson<ParseRes>('/api/meals/parse', {
-        method: 'POST', body: JSON.stringify({ text, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) }),
-      });
-      if (r.error === 'no_entendido') setNote('No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.');
+      const r = await apiJson<ParseRes>('/api/meals/parse', { method: 'POST', body: JSON.stringify(body) });
+      if (r.error === 'no_entendido') setNote(notUnderstoodMsg);
       setItems([...r.items, ...r.hidden_additions].map(fromParsed));
       if (r.question) setNote(r.question);
-      setMode('text');
+      setMode(targetMode);
+      setAiRunId(r.ai_run_id ?? null);
     } catch (err) {
       const status = (err as { status?: number }).status;
       setNote(status === 429 ? 'Llegaste al límite de interpretaciones de hoy. Usa Frecuentes o Buscar.'
         : 'La interpretación necesita conexión. Usa Frecuentes o Buscar.');
     } finally { setBusy(false); }
+  }
+
+  async function interpret(e: Event) {
+    e.preventDefault();
+    await runParse(
+      { text, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) },
+      'text',
+      'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.',
+    );
+  }
+
+  async function onPickPhoto(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    setCompressing(true); setNote('');
+    try {
+      setPhotoDataUrl(await compressMealPhoto(file));
+    } catch (err) {
+      setPhotoDataUrl(null);
+      setNote(err instanceof Error && err.message ? err.message : 'No pudimos preparar la imagen.');
+    } finally {
+      setCompressing(false);
+    }
+  }
+
+  async function analyzePhoto(e: Event) {
+    e.preventDefault();
+    if (!photoDataUrl) return;
+    await runParse(
+      {
+        image: photoDataUrl,
+        ...(photoNote.trim() ? { text: photoNote.trim() } : {}),
+        slot,
+        ...(method !== 'ninguno' ? { cooking_method: method } : {}),
+      },
+      'photo',
+      'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.',
+    );
   }
 
   async function sameAsYesterday() {
@@ -89,7 +132,9 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
     const local_date = todayLocal();
     await save('meal', {
       id: mealId, local_date, eaten_at: eatenAt, slot, input_mode: mode,
-      raw_input: mode === 'text' ? text : null, cooking_method: method !== 'ninguno' ? method : null,
+      raw_input: mode === 'text' ? text : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : null),
+      cooking_method: method !== 'ninguno' ? method : null,
+      ...(aiRunId ? { ai_run_id: aiRunId } : {}),
     });
     for (const i of items) {
       await save('meal_item', {
@@ -115,7 +160,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
       </select>
 
       <div class="tabs" role="tablist">
-        {([['texto', 'Escribir'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']] as [Tab, string][]).map(([t, l]) => (
+        {([['texto', 'Escribir'], ['foto', 'Foto'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']] as [Tab, string][]).map(([t, l]) => (
           <button type="button" role="tab" aria-selected={tab === t} class={tab === t ? 'tab on' : 'tab'} onClick={() => setTab(t)}>{l}</button>
         ))}
       </div>
@@ -130,6 +175,28 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
             {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
           </select>
           <p><button class="btn primary" disabled={busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button></p>
+        </form>
+      )}
+      {tab === 'foto' && (
+        <form onSubmit={analyzePhoto}>
+          <label for="meal-photo">Foto de tu comida</label>
+          <input id="meal-photo" type="file" accept="image/*" onChange={onPickPhoto} />
+          {photoDataUrl && (
+            <div class="photo-preview">
+              <img src={photoDataUrl} alt="Vista previa de la comida" />
+              <button type="button" class="link alert" onClick={() => setPhotoDataUrl(null)}>Quitar foto</button>
+            </div>
+          )}
+          <label for="photo-note">Nota opcional</label>
+          <input id="photo-note" maxLength={500} value={photoNote} placeholder="Ej. sin aceite, 2 tortillas"
+            onInput={(e) => setPhotoNote((e.target as HTMLInputElement).value)} />
+          <label for="photo-method">Cómo se cocinó</label>
+          <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
+            {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
+          </select>
+          <p><button class="btn primary" disabled={busy || compressing || !photoDataUrl}>
+            {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : 'Analizar foto'}
+          </button></p>
         </form>
       )}
       {tab === 'repetir' && (

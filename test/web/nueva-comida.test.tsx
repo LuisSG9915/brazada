@@ -16,10 +16,18 @@ vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)
 const save = vi.fn(async () => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+const compressMealPhoto = vi.fn(async () => 'data:image/webp;base64,AAAA');
+vi.mock('../../src/web/image', () => ({ compressMealPhoto: (...a: any[]) => (compressMealPhoto as any)(...a) }));
 
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
 
-beforeEach(() => { save.mockClear(); parseResult = { items: [tortilla], hidden_additions: [], question: null }; });
+beforeEach(() => {
+  save.mockClear();
+  apiJson.mockClear();
+  compressMealPhoto.mockReset();
+  compressMealPhoto.mockResolvedValue('data:image/webp;base64,AAAA');
+  parseResult = { items: [tortilla], hidden_additions: [], question: null };
+});
 const total = () => document.querySelector('.total')!.textContent!;
 
 it('slot por hora local', () => {
@@ -105,4 +113,42 @@ it('gramos vacíos al salir del campo vuelven a 1 y 5000 se limita a 2000', asyn
   fireEvent.input(input, { target: { value: '5000' } });
   fireEvent.blur(input);
   expect(input.value).toBe('2000');
+});
+
+it('pestaña Foto comprime la imagen, la analiza y guarda la comida en modo photo', async () => {
+  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_1' };
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  const file = new File(['abc'], 'plato.jpg', { type: 'image/jpeg' });
+  const fileInput = screen.getByLabelText('Foto de tu comida') as HTMLInputElement;
+  fireEvent.change(fileInput, { target: { files: [file] } });
+
+  expect(await screen.findByAltText('Vista previa de la comida')).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Nota opcional'), { target: { value: 'sin aceite' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
+
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  const parseCall = apiJson.mock.calls.find(([path]) => path === '/api/meals/parse');
+  expect(parseCall).toBeTruthy();
+  expect(JSON.parse(parseCall![1]!.body as string)).toMatchObject({
+    image: 'data:image/webp;base64,AAAA',
+    text: 'sin aceite',
+    slot: expect.any(String),
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({
+    input_mode: 'photo',
+    raw_input: 'sin aceite',
+    ai_run_id: 'run_1',
+  })));
+});
+
+it('error al comprimir foto muestra mensaje en pantalla', async () => {
+  compressMealPhoto.mockRejectedValueOnce(new Error('Selecciona una imagen válida.'));
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  const badFile = new File(['txt'], 'nota.txt', { type: 'text/plain' });
+  fireEvent.change(screen.getByLabelText('Foto de tu comida'), { target: { files: [badFile] } });
+  expect(await screen.findByText('Selecciona una imagen válida.')).toBeTruthy();
 });

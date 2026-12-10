@@ -101,3 +101,57 @@ it('cuota → 429', async () => {
   expect(res.status).toBe(429);
   expect(await res.json()).toEqual({ error: 'cuota_ia' });
 });
+
+it('foto + plate_diameter_cm envía images al proveedor, incluye referencia y devuelve ai_run_id', async () => {
+  await login('u1');
+  await env.DB.prepare('INSERT INTO profiles (user_id, plate_diameter_cm, updated_at) VALUES (?, ?, ?)')
+    .bind('u1', 26, NOW).run();
+  let capturedReq: any;
+  const p: AiProvider = {
+    name: 'fake', model: 'fake',
+    async complete(req) {
+      capturedReq = req;
+      return {
+        text: out([
+          item({ name_es: 'Tortilla de maíz', match_id: 'usda_2707823', grams: 60 }),
+          item({ name_es: 'Huevo entero', match_id: 'usda_171287', grams: 100 }),
+        ]),
+      };
+    },
+  };
+  const dataUrl = 'data:image/webp;base64,AAAA';
+  const r: any = await parseMeal(
+    { env, userId: 'u1', provider: p },
+    { image: dataUrl, text: 'sin aceite', slot: 'comida', cooking_method: 'asado' },
+  );
+  expect(capturedReq.images).toEqual([dataUrl]);
+  expect(JSON.parse(capturedReq.user)).toMatchObject({
+    modo: 'photo',
+    texto: 'sin aceite',
+    momento: 'comida',
+    metodo_coccion: 'asado',
+    referencia: { diametro_plato_cm: 26 },
+  });
+  expect(r.items).toHaveLength(2);
+  expect(r.ai_run_id).toBeTypeOf('string');
+});
+
+it('ruta: imagen inválida → 400 y foto válida sin texto pasa validación', async () => {
+  const h = await login('u1');
+  const bad = await SELF.fetch('https://x/api/meals/parse', {
+    method: 'POST', headers: { ...h, 'content-type': 'application/json' },
+    body: JSON.stringify({ image: 'https://evil.example/a.jpg', slot: 'comida' }),
+  });
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toEqual({ error: 'datos_invalidos' });
+
+  const today = localDate(new Date().toISOString(), 'America/Mexico_City');
+  await env.DB.batch(Array.from({ length: 60 }, () =>
+    env.DB.prepare("INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-09T00:00:00Z')").bind(newId(), today)));
+  const okShape = await SELF.fetch('https://x/api/meals/parse', {
+    method: 'POST', headers: { ...h, 'content-type': 'application/json' },
+    body: JSON.stringify({ image: 'data:image/webp;base64,AAAA', slot: 'comida' }),
+  });
+  // Llega hasta parseMeal (429 por cuota) en lugar de fallar validación (400)
+  expect(okShape.status).toBe(429);
+});

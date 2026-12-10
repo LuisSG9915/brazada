@@ -11,10 +11,11 @@ export const SLOTS = ['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena'
 export const COOKING_METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
 export const parseMealInput = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().max(500).optional(),
+  image: z.string().regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).max(2_000_000).optional(),
   slot: z.enum(SLOTS),
   cooking_method: z.enum(COOKING_METHODS).optional(),
-});
+}).refine((d) => Boolean(d.text?.length || d.image), { message: 'text_o_imagen_requerido' });
 export type ParseMealInput = z.infer<typeof parseMealInput>;
 
 /** Contrato de salida del modelo (spec §5.1). */
@@ -76,22 +77,24 @@ export type ParseMealResult = {
   items: ParsedItem[];
   hidden_additions: ParsedItem[];
   question: string | null;
+  ai_run_id?: string;
   error?: 'no_entendido';
 };
 
-const SYSTEM = `Eres un asistente de nutrición para usuarios en México. Interpretas lo que la persona comió.
+const SYSTEM = `Eres un asistente de nutrición para usuarios en México. Interpretas lo que la persona comió a partir de texto, de una foto del plato o de ambos.
 Responde SOLO con JSON válido con esta forma, sin texto adicional ni markdown:
 {"items":[{"name_es":string,"match_id":string|null,"grams":number,"confidence":0..1,"visible":boolean}],
  "hidden_additions":[{"name_es":string,"grams":number,"reason":string}],
  "question":string|null}
 Reglas:
 - Contexto: comida casera mexicana (tortillas de maíz, frijoles, huevo, guisados, antojitos).
-- Estima los gramos de lo descrito, en gramos de alimento tal como se come. Una tortilla pesa unos 30 g salvo que se indique otra cosa.
+- Si recibes una foto, identifica todos los alimentos visibles en ella y estima los gramos usando referencias visuales del plato (y "referencia.diametro_plato_cm" si viene). Si además hay "texto", úsalo como aclaración o contexto del usuario.
+- Estima los gramos de lo descrito o visto, en gramos de alimento tal como se come. Una tortilla pesa unos 30 g salvo que se indique otra cosa.
 - "match_id" solo puede ser un id de la lista "alimentos_frecuentes" que recibes; si ninguno corresponde, usa null. Nunca inventes ids.
 - "name_es" es el nombre del alimento en español, simple y buscable.
-- "confidence" es tu certeza de 0 a 1; "visible" es true para lo que la persona mencionó.
-- Si el método de cocción es frito, guisado o asado, propón en "hidden_additions" el aceite o grasa usada (name_es "Aceite", gramos típicos, reason breve).
-- Si el texto es demasiado ambiguo para estimar, haz UNA pregunta corta en "question"; en otro caso "question" es null.
+- "confidence" es tu certeza de 0 a 1; "visible" es true para lo que la persona mencionó o se ve en la foto.
+- Si el método de cocción es frito, guisado o asado (o se aprecia en la foto), propón en "hidden_additions" el aceite o grasa usada (name_es "Aceite", gramos típicos, reason breve).
+- Si la foto o el texto son demasiado ambiguos para estimar, haz UNA pregunta corta en "question"; en otro caso "question" es null.
 - Si no hay adiciones ocultas, "hidden_additions" es [].`;
 
 type FoodRow = Pick<FoodHit, 'id' | 'name_es' | 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g'
@@ -104,20 +107,29 @@ export async function parseMeal(
   const { env, userId } = deps;
   const db = env.DB;
   const user = await db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
+  const profile = await db.prepare('SELECT plate_diameter_cm FROM profiles WHERE user_id = ?')
+    .bind(userId).first<{ plate_diameter_cm: number | null }>();
   const today = localDate(new Date().toISOString(), user?.tz ?? 'America/Mexico_City');
   const frequent = await frequentFoods(db, userId, addDays(today, -90), 50);
   const freqIds = new Set(frequent.map((f) => f.id));
 
   const userMsg = JSON.stringify({
-    texto: input.text,
+    modo: input.image ? 'photo' : 'text',
+    texto: input.text || null,
     momento: input.slot,
     metodo_coccion: input.cooking_method ?? null,
+    ...(profile?.plate_diameter_cm ? { referencia: { diametro_plato_cm: profile.plate_diameter_cm } } : {}),
     alimentos_frecuentes: frequent.map((f) => ({ id: f.id, name: f.name_es })),
   });
 
   const res = await runAi(
     { env, userId, kind: 'parse_meal', provider: deps.provider },
-    { system: SYSTEM, user: userMsg, jsonSchema: { name: 'parse_meal', schema: modelJsonSchema } },
+    {
+      system: SYSTEM,
+      user: userMsg,
+      jsonSchema: { name: 'parse_meal', schema: modelJsonSchema },
+      ...(input.image ? { images: [input.image] } : {}),
+    },
     modelOutput,
   );
   if (!res.ok) {
@@ -148,5 +160,5 @@ export async function parseMeal(
 
   const items = await Promise.all(res.data.items.map((i) => resolve(i.name_es, i.match_id, i.grams, i.confidence)));
   const hidden = await Promise.all(res.data.hidden_additions.map((h) => resolve(h.name_es, null, h.grams, 0.5)));
-  return { items, hidden_additions: hidden, question: res.data.question };
+  return { items, hidden_additions: hidden, question: res.data.question, ai_run_id: res.runId };
 }
