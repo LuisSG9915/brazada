@@ -5,7 +5,10 @@ import {
   GYM_TEMPLATES,
   SWIM_TEMPLATES,
   buildDeterministicSuggestion,
+  estimateGymMinutes,
   filterGymTemplates,
+  minRirFor,
+  scaleGymSets,
   isExerciseAllowed,
   resolveGymTemplate,
   scaleSwimTemplate,
@@ -274,4 +277,22 @@ it('90 min suma un ejercicio y con volume_factor 0.7 el extra también reduce se
   expect(extraTired.exercise_id).toBe(extra.exercise_id);
   expect(extraTired.sets).toBe(Math.max(2, Math.round(extra.sets * 0.7)));
   expect(extraTired.sets).toBeLessThan(extra.sets);
+});
+
+it('helpers de carga de gimnasio: series por duración y estado, RIR mínimo y minutos estimados', () => {
+  const ok = { codes: [], volume_factor: 1 } as any;
+  const tired = { codes: ['acwr_alto'], volume_factor: 0.7 } as any;
+  expect(scaleGymSets(3, 30, ok)).toBe(2);
+  expect(scaleGymSets(3, 45, ok)).toBe(3);
+  expect(scaleGymSets(5, 60, ok)).toBe(5);
+  expect(scaleGymSets(3, 60, ok)).toBe(4);
+  expect(scaleGymSets(4, 45, tired)).toBe(3);
+  expect(minRirFor(ok)).toBe(1);
+  expect(minRirFor(tired)).toBe(3);
+  expect(minRirFor({ codes: ['solo_recuperacion'], volume_factor: 1 } as any)).toBe(3);
+  const exs = Array(5).fill({ sets: 4 });
+  expect(estimateGymMinutes(exs, 45)).toBe(44);
+  expect(estimateGymMinutes(exs, 30)).toBe(35);
+  expect(estimateGymMinutes([{ sets: 2 }], 45)).toBe(15);
+  expect(estimateGymMinutes(Array(20).fill({ sets: 5 }), 120)).toBe(120);
 });

@@ -449,6 +449,30 @@ export function isExerciseAllowed(
   return true;
 }
 
+/** Series de un ejercicio ajustadas a la duración y al estado del día. */
+export function scaleGymSets(baseSets: number, durationMin: number, constraints: DerivedConstraints): number {
+  let sets = baseSets;
+  if (durationMin <= 30) sets = Math.max(2, sets - 1);
+  else if (durationMin >= 60) sets = Math.min(5, sets + 1);
+  if (constraints.volume_factor < 0.85) {
+    sets = Math.max(2, Math.round(sets * constraints.volume_factor));
+  }
+  return sets;
+}
+
+/** RIR mínimo permitido según el estado del día. */
+export function minRirFor(constraints: DerivedConstraints): number {
+  const codes = new Set(constraints.codes);
+  return codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
+}
+
+/** Minutos estimados de una rutina de ejercicios según el total de series. */
+export function estimateGymMinutes(exercises: { sets: number }[], durationMin: number): number {
+  const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
+  const estMin = Math.max(15, Math.min(120, Math.round(totalSets * 2.2)));
+  return durationMin <= 30 ? Math.min(35, estMin) : estMin;
+}
+
 export function roundToPoolMultiple(distanceM: number, poolLengthM: number): number {
   const pool = poolLengthM === 50 ? 50 : 25;
   const rounded = Math.round(distanceM / pool) * pool;
@@ -583,19 +607,12 @@ export function resolveGymTemplate(
   },
 ): SuggestedWorkout | null {
   const byId = new Map(opts.catalog.map((e) => [e.id, e]));
-  const codes = new Set(opts.constraints.codes);
   const pickedIds = new Set<string>();
 
-  const slotLoad = (slot: GymSlot): { sets: number; rir: number } => {
-    let sets = slot.sets;
-    if (opts.durationMin <= 30) sets = Math.max(2, sets - 1);
-    else if (opts.durationMin >= 60) sets = Math.min(5, sets + 1);
-    if (opts.constraints.volume_factor < 0.85) {
-      sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
-    }
-    const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
-    return { sets, rir: Math.max(slot.rir, minRir) };
-  };
+  const slotLoad = (slot: GymSlot): { sets: number; rir: number } => ({
+    sets: scaleGymSets(slot.sets, opts.durationMin, opts.constraints),
+    rir: Math.max(slot.rir, minRirFor(opts.constraints)),
+  });
 
   const pickExercises = (allowCasaFallback: boolean): SuggestedGymExercise[] => {
     pickedIds.clear();
@@ -657,15 +674,13 @@ export function resolveGymTemplate(
   if (exercises.length === 0) return null;
 
   const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
-  const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
-  const estMin = Math.max(15, Math.min(120, Math.round(totalSets * 2.2)));
 
   return {
     kind: 'gym',
     template_id: tpl.id,
     title: tpl.title,
     focus: tpl.focus,
-    estimated_duration_min: opts.durationMin <= 30 ? Math.min(35, estMin) : estMin,
+    estimated_duration_min: estimateGymMinutes(exercises, opts.durationMin),
     target_rpe: targetRpe,
     rationale_es: '',
     gym_exercises: exercises,

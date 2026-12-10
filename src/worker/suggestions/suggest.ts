@@ -33,9 +33,12 @@ import {
 import { buildCoachFocus, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
 import {
   buildDeterministicSuggestion,
+  estimateGymMinutes,
   filterGymTemplates,
   filterSwimTemplates,
   isExerciseAllowed,
+  minRirFor,
+  scaleGymSets,
   scaleSwimTemplate,
   validateSuggestedWorkout,
   type CatalogExercise,
@@ -428,8 +431,7 @@ function applyGymProgression(
     holdProgress: boolean;
   },
 ): SuggestedWorkout {
-  const codes = opts.constraints.codes as string[];
-  const minRir = codes.includes('acwr_alto') || codes.includes('solo_recuperacion') ? 3 : 0;
+  const minRir = minRirFor(opts.constraints);
   const exercises = (workout.gym_exercises ?? []).map((ex): SuggestedGymExercise => {
     const cat = opts.catalog.get(ex.exercise_id);
     const place = cat?.place ?? ex.place ?? 'casa';
@@ -443,17 +445,11 @@ function applyGymProgression(
       last: opts.history.get(ex.exercise_id) ?? null,
       holdProgress: opts.holdProgress,
     });
-    // Misma escala por duración y estado del día que las plantillas.
-    let sets = rx.sets;
-    if (opts.durationMin <= 30) sets = Math.max(2, sets - 1);
-    else if (opts.durationMin >= 60) sets = Math.min(5, sets + 1);
-    if (opts.constraints.volume_factor < 0.85) {
-      sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
-    }
     return {
       ...ex,
       place,
-      sets,
+      // Misma escala por duración y estado del día que las plantillas.
+      sets: scaleGymSets(rx.sets, opts.durationMin, opts.constraints),
       reps: rx.reps,
       rir: Math.max(rx.rir, minRir),
       rest_s: rx.rest_s,
@@ -461,11 +457,9 @@ function applyGymProgression(
       progression_note: rx.progression_note,
     };
   });
-  const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
-  const estMin = Math.max(15, Math.min(120, Math.round(totalSets * 2.2)));
   return {
     ...workout,
-    estimated_duration_min: opts.durationMin <= 30 ? Math.min(35, estMin) : estMin,
+    estimated_duration_min: estimateGymMinutes(exercises, opts.durationMin),
     gym_exercises: exercises,
   };
 }
