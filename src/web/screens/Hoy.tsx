@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
+import { fetchTrainingProfile } from '../training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
@@ -117,6 +119,7 @@ function gap(rem: number, unit: string, what: string) {
 }
 
 export function Hoy() {
+  const { route } = useLocation();
   const today = todayLocal();
   const [date, setDate] = useState(() => queryDate() ?? today);
   const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
@@ -138,6 +141,13 @@ export function Hoy() {
     setRejected(await getRejected());
   }
   useEffect(() => { void load(date); }, [date]);
+  useEffect(() => {
+    let off = false;
+    void fetchTrainingProfile().then((p) => {
+      if (!off && p?.onboarding_state === 'pending') route?.('/bienvenida');
+    }).catch(() => undefined);
+    return () => { off = true; };
+  }, []);
   useEffect(() => () => { if (pulseTimer.current) clearTimeout(pulseTimer.current); }, []);
 
   function stepDate(delta: -1 | 1) {

@@ -5,6 +5,9 @@ import { syncNow } from '../db/sync';
 import { IconBack, IconCheck } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
+import { TrainingProfileForm } from '../components/TrainingProfileForm';
+import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
+import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 
 type PushSettings = {
   configured: boolean;
@@ -65,6 +68,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [pushMsg, setPushMsg] = useState('');
   const [pushError, setPushError] = useState('');
   const [isReviewer, setIsReviewer] = useState(false);
+  const [tp, setTp] = useState<Omit<TrainingProfile, 'updated_at'> | null>(null);
+  const [tpBusy, setTpBusy] = useState(false);
+  const [tpMsg, setTpMsg] = useState('');
+  const [tpError, setTpError] = useState('');
 
   const pushSupported = typeof window !== 'undefined'
     && 'Notification' in window
@@ -74,6 +81,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row) => {
       if (row) setP((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) }) as typeof cur);
+    });
+    void fetchTrainingProfile().then((t) => {
+      if (t) { const { updated_at: _u, ...rest } = t; setTp(rest); }
     });
     void (async () => {
       try {
@@ -206,6 +216,23 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     }
   }
 
+  async function saveTraining() {
+    if (!tp) return;
+    setTpMsg(''); setTpError('');
+    const body = { ...tp, onboarding_state: 'done' as const };
+    if (!trainingProfileInput.safeParse(body).success) { setTpError('Revisa tu semana: hay datos que no son válidos.'); return; }
+    setTpBusy(true);
+    try {
+      await saveTrainingProfile(body);
+      setTp(body);
+      setTpMsg('Entrenamiento guardado.');
+    } catch {
+      setTpError('No se pudo guardar. Revisa tu conexión.');
+    } finally {
+      setTpBusy(false);
+    }
+  }
+
   async function logout() {
     setLoggingOut(true);
     try {
@@ -281,6 +308,22 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
         <button class="btn primary full">Guardar perfil</button>
       </form>
+
+      <section class="card" aria-label="Entrenamiento">
+        <h2>Entrenamiento</h2>
+        {!tp && <p class="muted field-hint">Conéctate a internet para ver y editar tu entrenamiento.</p>}
+        {tp && (
+          <>
+            <TrainingProfileForm value={tp} onChange={setTp} />
+            {!tp.week.some((d) => d.activity === 'descanso') && (
+              <p class="muted field-hint" role="note">Tu semana no tiene ningún día de descanso. Descansar también es parte de entrenar.</p>
+            )}
+            {tpError && <p class="error" role="alert">{tpError}</p>}
+            {tpMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{tpMsg}</span></p>}
+            <button type="button" class="btn primary full" disabled={tpBusy} onClick={() => void saveTraining()}>Guardar entrenamiento</button>
+          </>
+        )}
+      </section>
 
       <section class="card" aria-label="Recordatorios de comidas">
         <h2>Recordatorios de comidas</h2>

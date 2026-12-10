@@ -7,6 +7,7 @@ import { NuevaComida } from './screens/NuevaComida';
 import { NuevoEntreno } from './screens/NuevoEntreno';
 import { SugerenciaEntreno } from './screens/SugerenciaEntreno';
 import { CheckIn } from './screens/CheckIn';
+import { Bienvenida } from './screens/Bienvenida';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -47,6 +48,11 @@ function CheckInRoute() {
   return <CheckIn onDone={() => route(backUrl())} />;
 }
 
+function BienvenidaRoute() {
+  const { route } = useLocation();
+  return <Bienvenida onDone={() => route('/', true)} />;
+}
+
 function NotFound() {
   return <main><h1>No encontramos esa pantalla</h1><p><a href="/">Volver a hoy</a></p></main>;
 }
@@ -78,6 +84,7 @@ export function App() {
         <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
         <Route path="/entreno/sugerido" component={SugerenciaEntrenoRoute} />
         <Route path="/checkin" component={CheckInRoute} />
+        <Route path="/bienvenida" component={BienvenidaRoute} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
