@@ -28,6 +28,15 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 const compressMealPhoto = vi.fn(async () => 'data:image/webp;base64,AAAA');
 vi.mock('../../src/web/image', () => ({ compressMealPhoto: (...a: any[]) => (compressMealPhoto as any)(...a) }));
 
+vi.mock('../../src/web/components/Camara', () => ({
+  Camara: (p: any) => (
+    <div data-testid="camara">
+      <button onClick={() => p.onPhoto('data:image/webp;base64,CAM1')}>mock-foto</button>
+      <button onClick={p.onClose}>mock-cerrar</button>
+    </div>
+  ),
+}));
+
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
 import { localDb } from '../../src/web/db/local';
 
@@ -226,4 +235,28 @@ it('sin conexión muestra banner preventivo en pestañas de IA y deshabilita Int
   expect(await screen.findByText(/Sin conexión\. La IA necesita red/)).toBeTruthy();
   fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: '2 huevos' } });
   expect((screen.getByRole('button', { name: 'Interpretar' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('pestaña Foto ofrece Tomar foto y Elegir de galería (input#meal-photo)', () => {
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  expect(screen.getByRole('button', { name: 'Tomar foto' })).toBeTruthy();
+  const input = screen.getByLabelText('Elegir de galería') as HTMLInputElement;
+  expect(input.id).toBe('meal-photo');
+});
+
+it('Tomar foto abre la cámara, muestra la vista previa y el análisis manda esa imagen', async () => {
+  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_2', photo_key: 'u1/cam.webp' };
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  expect(screen.queryByTestId('camara')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Tomar foto' }));
+  fireEvent.click(screen.getByText('mock-foto'));
+  expect(screen.queryByTestId('camara')).toBeNull();
+  const img = await screen.findByAltText('Vista previa de la comida') as HTMLImageElement;
+  expect(img.src).toBe('data:image/webp;base64,CAM1');
+  fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  const call = [...apiJson.mock.calls].reverse().find(([path]) => path === '/api/meals/parse');
+  expect(JSON.parse(call![1]!.body as string)).toMatchObject({ image: 'data:image/webp;base64,CAM1' });
 });

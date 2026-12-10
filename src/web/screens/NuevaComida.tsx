@@ -10,6 +10,7 @@ import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch'
 import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
+import { Camara } from '../components/Camara';
 
 type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
@@ -99,6 +100,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [text, setText] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
@@ -216,6 +218,10 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       'text',
       'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.',
     );
+  }
+
+  function onCameraPhoto(dataUrl: string) {
+    setNote(''); setPhotoKey(null); setPhotoDataUrl(dataUrl); setCameraOpen(false);
   }
 
   async function onPickPhoto(e: Event) {
@@ -369,8 +375,10 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       {tab === 'foto' && (
         <form onSubmit={analyzePhoto}>
           {!isOnline && <p class="banner offline">Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</p>}
-          <label for="meal-photo">Foto de tu comida</label>
-          <input id="meal-photo" type="file" accept="image/*" onChange={onPickPhoto} />
+          <button type="button" class="btn full" onClick={() => setCameraOpen(true)}>Tomar foto</button>
+          <label for="meal-photo">Elegir de galería</label>
+          <input id="meal-photo" aria-label="Foto de tu comida" type="file" accept="image/*" onChange={onPickPhoto} />
+          {cameraOpen && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraOpen(false)} />}
           {photoDataUrl && (
             <div class="photo-preview">
               <img src={photoDataUrl} alt="Vista previa de la comida" />
