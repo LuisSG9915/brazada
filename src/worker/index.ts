@@ -5,6 +5,7 @@ import { requireUser } from './auth/session';
 import { foodRoutes } from './foods/routes';
 import { syncRoutes } from './sync/routes';
 import { mealRoutes } from './meals/routes';
+import { dayRoutes } from './day/routes';
 
 const app = new Hono<AppEnv>();
 
@@ -14,6 +15,7 @@ app.route('/api/auth', authRoutes);
 app.route('/api/foods', foodRoutes);
 app.route('/api/sync', syncRoutes);
 app.route('/api/meals', mealRoutes);
+app.route('/api/day', dayRoutes);
 
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')

@@ -1,0 +1,108 @@
+import { scoped } from '../db/scoped';
+import { addDays, ageOn } from '../../shared/dates';
+import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
+import { dailyTargets, type Goal, type Sex, type WorkoutKind } from '../../shared/targets';
+
+export type DaySummary = {
+  date: string;
+  consumed: Nutrients;
+  water_ml: number;
+  targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
+  reason?: 'perfil_incompleto';
+  remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
+  avg7: { kcal: number; protein_g: number };
+  workouts: { id: string; kind: WorkoutKind; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null }[];
+  wellness: { hooper: number | null; sleep_h: number | null } | null;
+  weight_kg: number | null;
+};
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}`).join(', ');
+
+type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number };
+type WorkoutRow = {
+  id: string; kind: WorkoutKind; stroke: string | null; duration_min: number; moving_min: number | null;
+  rpe: number | null; load_srpe: number | null; kcal_net: number | null;
+};
+
+export async function daySummary(db: D1Database, userId: string, date: string): Promise<DaySummary> {
+  const q = scoped(db, userId);
+
+  const perDay = await q.all<Nutrients & { local_date: string }>(
+    `SELECT m.local_date, ${NUTRIENT_SUMS}
+       FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
+      WHERE mi.user_id = :uid AND m.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
+        AND m.local_date BETWEEN ? AND ?
+      GROUP BY m.local_date`,
+    addDays(date, -6), date,
+  );
+  const today = perDay.find((d) => d.local_date === date);
+  const consumed = sumNutrients(today ? [today] : []);
+  const avg7 = perDay.length
+    ? {
+        kcal: Math.round(perDay.reduce((s, d) => s + d.kcal, 0) / perDay.length),
+        protein_g: round1(perDay.reduce((s, d) => s + d.protein_g, 0) / perDay.length),
+      }
+    : { kcal: 0, protein_g: 0 };
+
+  const water = await q.first<{ ml: number }>(
+    'SELECT COALESCE(SUM(ml),0) AS ml FROM water_logs WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
+  );
+  const workouts = await q.all<WorkoutRow>(
+    `SELECT id, kind, stroke, duration_min, moving_min, rpe, load_srpe, kcal_net FROM workouts
+      WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY started_at, id`, date,
+  );
+  const wellness = await q.first<{ hooper: number | null; sleep_h: number | null }>(
+    'SELECT hooper, sleep_h FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
+  );
+  const w = await q.first<{ weight_kg: number }>(
+    `SELECT weight_kg FROM body_metrics WHERE user_id = :uid AND local_date <= ? AND deleted_at IS NULL AND weight_kg IS NOT NULL
+      ORDER BY local_date DESC, updated_at DESC LIMIT 1`, date,
+  );
+  const profile = await q.first<ProfileRow>(
+    'SELECT sex, birth_date, height_cm, goal, protein_g_per_kg FROM profiles WHERE user_id = :uid',
+  );
+
+  const out: DaySummary = {
+    date,
+    consumed,
+    water_ml: water?.ml ?? 0,
+    targets: null,
+    remaining: null,
+    avg7,
+    workouts: workouts.map((x) => ({
+      id: x.id, kind: x.kind, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe, kcal_net: x.kcal_net,
+    })),
+    wellness: wellness ? { hooper: wellness.hooper, sleep_h: wellness.sleep_h } : null,
+    weight_kg: w?.weight_kg ?? null,
+  };
+
+  if (!profile?.sex || !profile.height_cm || !profile.birth_date || w == null) {
+    out.reason = 'perfil_incompleto';
+    return out;
+  }
+
+  const t = dailyTargets({
+    profile: { sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener', protein_g_per_kg: profile.protein_g_per_kg },
+    weightKg: w.weight_kg,
+    age: ageOn(profile.birth_date, date),
+    workouts: workouts.map((x) => ({
+      kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, srpe: x.load_srpe ?? 0,
+    })),
+  });
+  await q.run(
+    `INSERT INTO daily_targets (user_id, local_date, kcal, protein_g, carbs_g, fat_g, water_ml, basis)
+     VALUES (:uid, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, local_date) DO UPDATE SET kcal=excluded.kcal, protein_g=excluded.protein_g,
+       carbs_g=excluded.carbs_g, fat_g=excluded.fat_g, water_ml=excluded.water_ml, basis=excluded.basis`,
+    date, t.kcal, t.protein_g, t.carbs_g, t.fat_g, t.water_ml, JSON.stringify(t.basis),
+  );
+  out.targets = { kcal: t.kcal, protein_g: t.protein_g, carbs_g: t.carbs_g, fat_g: t.fat_g, water_ml: t.water_ml };
+  out.remaining = {
+    kcal: round1(t.kcal - consumed.kcal),
+    protein_g: round1(t.protein_g - consumed.protein_g),
+    carbs_g: round1(t.carbs_g - consumed.carbs_g),
+    fat_g: round1(t.fat_g - consumed.fat_g),
+  };
+  return out;
+}
