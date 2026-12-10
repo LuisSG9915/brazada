@@ -22,9 +22,10 @@ el cuerpo y progresar con base en lo que realmente registró. No todas las perso
 1. **Perfil de entrenamiento** por usuario:
    - **Actividades que hace** (cada una opcional): natación, gimnasio, ejercicios en casa, caminata.
    - **Por actividad**:
-     - natación: equipo disponible en la alberca (aletas, paletas, pull buoy, snorkel, tabla);
-     - gimnasio: equipo disponible (ver "Decisiones tras la revisión");
-     - casa: equipo disponible (ligas, mancuernas, kettlebell, pelota, tapete; el peso corporal siempre cuenta);
+     - natación: **se asume que la alberca tiene todo** (aletas, paletas, pull buoy, snorkel, tabla); no se pregunta;
+     - gimnasio: **se asume que tiene todo** (ver "Decisiones tras la revisión"); no se pregunta;
+     - casa: **sí se pregunta**, con chips grandes de un toque: ligas, mancuernas, kettlebell, pelota, tapete,
+       "nada, solo mi cuerpo" (el peso corporal siempre cuenta);
      - caminata: sin equipo.
    - **Semana**: cada día (lun–dom) tiene una actividad de las marcadas o "descanso", los minutos disponibles y,
      si es natación o gimnasio, si ese día hay entrenador (p. ej. lun y mié con entrenador, vie sin).
@@ -32,12 +33,17 @@ el cuerpo y progresar con base en lo que realmente registró. No todas las perso
    - **Objetivo**: el `goal` que ya existe en `profiles` (perder, mantener, recomposición, ganar, rendimiento).
      No se crea un objetivo nuevo.
 2. **Bienvenida en 3 pasos** tras el login cuando el usuario no tiene perfil de entrenamiento:
-   (1) actividades, (2) equipo, (3) semana (con entrenador por día). Se puede saltar. Aparece también una vez a los
+   (1) actividades, (2) equipo de casa (solo si marcó casa), (3) semana (con entrenador por día). Debe poder
+   llenarse en menos de un minuto. Para alberca y gimnasio solo se muestra una línea tocable
+   "Suponemos que tu alberca tiene aletas, paletas, pull buoy, snorkel y tabla. ¿Falta algo?" que despliega los
+   chips ya marcados para quitar lo que falte. Se puede saltar. Aparece también una vez a los
    usuarios existentes. El mismo formulario vive en Perfil, en una sección "Entrenamiento", para editarlo.
 3. **Las sugerencias usan el perfil**:
    - el tipo del día sale del horario (natación, gimnasio, casa, caminata, descanso), no solo de "ayer";
      el estado del día (sueño, Hooper, dolor) puede seguir mandando a descanso como hoy;
    - el equipo sale del perfil: no se proponen bloques ni ejercicios con equipo que no tiene;
+   - **"No tengo esto"**: junto al equipo de cada bloque o ejercicio sugerido hay un botón que lo quita del perfil
+     (del lugar correspondiente) y rehace la sugerencia al momento. Así el perfil se afina con el uso;
      desaparecen los chips de equipo y lugar de la pantalla de sugerencia
      (si no hay perfil, la pantalla se comporta como hoy);
    - la duración sale de los minutos del día;
@@ -87,6 +93,8 @@ Los rangos exactos son del constructor; lo acordado es que el objetivo del perfi
 - Un objetivo de entrenamiento separado del objetivo del perfil.
 
 ## Anti-metas (sería un fracaso aunque funcione)
+
+- Pedir que llene listas de equipo de lugares que no controla (alberca, gimnasio).
 
 - Que siga sugiriendo equipo que la persona dijo no tener, o actividades que no marcó.
 - Que la progresión invente subidas sin datos o suba aunque la persona no completó lo anterior.
