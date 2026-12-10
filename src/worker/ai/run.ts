@@ -37,7 +37,7 @@ export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>)
       inTok = out.inputTokens;
       outTok = out.outputTokens;
       try {
-        const parsed = schema.safeParse(JSON.parse(out.text));
+        const parsed = schema.safeParse(JSON.parse(extractJson(out.text)));
         if (parsed.success) { status = 'ok'; data = parsed.data; }
         else error = parsed.error.message;
       } catch (e) {
@@ -58,4 +58,12 @@ export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>)
     if (status === 'ok') return { ok: true, data: data as T, runId: id };
   }
   return { ok: false, error: 'no_entendido', runId: lastRunId };
+}
+
+/** Quita cercas ```json y texto alrededor: toma desde la primera { o [ hasta la última } o ]. */
+export function extractJson(text: string): string {
+  const t = text.replace(/```(?:json)?/gi, '').trim();
+  const start = t.search(/[[{]/);
+  const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  return start >= 0 && end > start ? t.slice(start, end + 1) : t;
 }

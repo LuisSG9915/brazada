@@ -129,3 +129,13 @@ it('workersAi: con imágenes manda content como partes text + image_url', async 
     { type: 'image_url', image_url: { url: 'data:image/webp;base64,AAA', detail: 'auto' } },
   ]);
 });
+
+it('JSON envuelto en ```json o con texto antes se acepta sin gastar el reintento', async () => {
+  for (const text of ['```json\n{"a":1}\n```', 'Aquí está:\n{"a":1}', '```\n{"a":1}\n```']) {
+    await resetDb();
+    const { provider, tiers } = fake([text]);
+    const r = await runAi(ctx(provider), req, schema);
+    expect(r.ok).toBe(true);
+    expect(tiers).toEqual(['standard']);
+  }
+});

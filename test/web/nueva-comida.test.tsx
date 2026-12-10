@@ -84,3 +84,25 @@ it('no entendido muestra cómo seguir', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }));
   expect(await screen.findByText(/No pudimos interpretarlo/)).toBeTruthy();
 });
+
+it('el campo de gramos se puede vaciar y reescribir (60 → 150)', async () => {
+  await parse();
+  const input = screen.getByLabelText('Gramos de Tortilla de maíz') as HTMLInputElement;
+  fireEvent.input(input, { target: { value: '' } });
+  expect(input.value).toBe('');
+  fireEvent.input(input, { target: { value: '150' } });
+  fireEvent.blur(input);
+  expect(input.value).toBe('150');
+  expect(total()).toMatch(/327 kcal/);
+});
+
+it('gramos vacíos al salir del campo vuelven a 1 y 5000 se limita a 2000', async () => {
+  await parse();
+  const input = screen.getByLabelText('Gramos de Tortilla de maíz') as HTMLInputElement;
+  fireEvent.input(input, { target: { value: '' } });
+  fireEvent.blur(input);
+  expect(input.value).toBe('1');
+  fireEvent.input(input, { target: { value: '5000' } });
+  fireEvent.blur(input);
+  expect(input.value).toBe('2000');
+});

@@ -28,3 +28,11 @@ it('código incorrecto muestra cómo seguir', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
   expect(await screen.findByText('Código incorrecto o vencido. Revisa el correo o pide uno nuevo.')).toBeTruthy();
 });
+
+it('si el servidor no puede enviar el correo, lo dice sin culpar al correo', async () => {
+  apiFetch.mockImplementation(async () => new Response(null, { status: 503 }));
+  render(<Login onDone={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Correo'), { target: { value: 'a@b.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
+  expect(await screen.findByText('No pudimos enviar el correo. Inténtalo en unos minutos.')).toBeTruthy();
+});

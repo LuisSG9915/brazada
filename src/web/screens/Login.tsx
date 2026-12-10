@@ -14,7 +14,8 @@ export function Login({ onDone }: { onDone: () => void }) {
     setBusy(false);
     if (res.status === 204) setStep('code');
     else if (res.status === 429) setError('Ya pediste 3 códigos. Espera 15 minutos e inténtalo otra vez.');
-    else setError('Ese correo no es válido. Revísalo.');
+    else if (res.status === 400) setError('Ese correo no es válido. Revísalo.');
+    else setError('No pudimos enviar el correo. Inténtalo en unos minutos.');
   }
 
   async function verify(e: Event) {

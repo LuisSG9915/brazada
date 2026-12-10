@@ -14,7 +14,14 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.post('/request', async (c) => {
   const body = EmailBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'email_invalido' }, 400);
-  if (!(await requestCode(c.env, body.data.email))) return c.json({ error: 'demasiadas_solicitudes' }, 429);
+  let ok: boolean;
+  try {
+    ok = await requestCode(c.env, body.data.email);
+  } catch (e) {
+    console.error('otp: no se pudo enviar el correo', e);
+    return c.json({ error: 'correo_no_enviado' }, 503);
+  }
+  if (!ok) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   return c.body(null, 204);
 });
 
@@ -27,7 +34,10 @@ authRoutes.post('/verify', async (c) => {
   const now = new Date().toISOString();
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)').bind(newId(), email, now),
-    c.env.DB.prepare('INSERT OR IGNORE INTO profiles (user_id, updated_at) SELECT id, ? FROM users WHERE email = ?').bind(now, email),
+    // updated_at en época: la primera edición del teléfono siempre gana por LWW; synced_at para que se descargue.
+    c.env.DB.prepare(
+      "INSERT OR IGNORE INTO profiles (user_id, updated_at, synced_at) SELECT id, '1970-01-01T00:00:00.000Z', strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM users WHERE email = ?",
+    ).bind(email),
   ]);
   const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
   const sid = await createSession(c.env.DB, user!.id, c.req.header('user-agent') ?? null);

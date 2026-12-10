@@ -251,7 +251,7 @@ it('POST /api/sync aplica y devuelve cambios; 201 mutaciones → 413', async () 
 
   const many = Array.from({ length: 201 }, (_, i) => meal(`m${i}`));
   expect((await post(h, { cursor: null, mutations: many })).status).toBe(413);
-  expect((await SELF.fetch('https://x/api/sync', { method: 'POST', body: '{}' })).status).toBe(401);
+  expect((await SELF.fetch('https://x/api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
 });
 
 // --- Fix round 1 ---

@@ -100,3 +100,42 @@ it('sesión expirada → 401', async () => {
   await env.DB.prepare("UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z'").run();
   expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(401);
 });
+
+it('tope diario: con 10 códigos en 24 h la solicitud da 429 aunque pasen los 15 min', async () => {
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  for (let i = 0; i < 10; i++) {
+    await env.DB.prepare("INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 0, ?)").bind(EMAIL, old, old).run();
+  }
+  expect((await post('/api/auth/request', { email: EMAIL })).status).toBe(429);
+});
+
+it('tope diario de intentos fallidos: con 20 fallos en 24 h ni el código correcto entra', async () => {
+  const old = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  for (let i = 0; i < 4; i++) {
+    await env.DB.prepare("INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 5, ?)").bind(EMAIL, old, old).run();
+  }
+  const code = await requestCode();
+  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
+});
+
+it('si el envío del correo falla no queda código guardado y responde 503', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('fail', { status: 500 }));
+  const { requestCode: rc } = await import('../../src/worker/auth/otp');
+  await expect(rc({ ...env, DEV_LOG_OTP: undefined } as any, EMAIL)).rejects.toThrow(/resend/);
+  fetchSpy.mockRestore();
+  const n = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+  expect(n!.n).toBe(0);
+});
+
+it('POST a la API sin content-type JSON → 415 (protección CSRF)', async () => {
+  const res = await SELF.fetch('https://x/api/auth/request', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ email: EMAIL }) });
+  expect(res.status).toBe(415);
+});
+
+it('el perfil creado al entrar se puede sincronizar y no le gana a la primera edición del teléfono', async () => {
+  const res = await post('/api/auth/verify', { email: EMAIL, code: await requestCode() });
+  const { userId } = await res.json<{ userId: string }>();
+  const p = await env.DB.prepare('SELECT updated_at, synced_at FROM profiles WHERE user_id = ?').bind(userId).first<any>();
+  expect(p.updated_at).toBe('1970-01-01T00:00:00.000Z');
+  expect(p.synced_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+});

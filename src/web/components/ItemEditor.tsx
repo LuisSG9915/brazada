@@ -23,6 +23,9 @@ type Props = { items: EditItem[]; onChange: (items: EditItem[]) => void };
 
 export function ItemEditor({ items, onChange }: Props) {
   const [picking, setPicking] = useState<string | null>(null);
+  // Texto en edición por ítem: permite vaciar y reescribir; se limita a 1–2000 al salir del campo.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const dropDraft = (key: string) => setDrafts(({ [key]: _, ...rest }) => rest);
   const update = (key: string, patch: Partial<EditItem>) => onChange(items.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   const total = totalOf(items);
 
@@ -36,12 +39,22 @@ export function ItemEditor({ items, onChange }: Props) {
             {i.flag === 'gramos_fuera_de_rango' && <p class="alert">Revisa los gramos: la estimación salió del rango normal.</p>}
             <div class="item-row">
               <label class="sr" for={`g-${i.key}`}>Gramos de {i.name_es}</label>
-              <input id={`g-${i.key}`} type="number" inputMode="numeric" min="1" max="2000" value={String(i.grams)}
-                onInput={(e) => update(i.key, { grams: clampGrams(Number((e.target as HTMLInputElement).value) || 1).grams })} />
+              <input id={`g-${i.key}`} type="number" inputMode="numeric" min="1" max="2000" value={drafts[i.key] ?? String(i.grams)}
+                onInput={(e) => {
+                  const raw = (e.target as HTMLInputElement).value;
+                  setDrafts((d) => ({ ...d, [i.key]: raw }));
+                  const n = Number(raw);
+                  if (raw !== '' && n > 0) update(i.key, { grams: clampGrams(n).grams });
+                }}
+                onBlur={() => {
+                  const raw = drafts[i.key];
+                  if (raw !== undefined) update(i.key, { grams: clampGrams(Number(raw) || 1).grams });
+                  dropDraft(i.key);
+                }} />
               <span class="muted">g</span>
               {[0.5, 1, 1.5].map((f) => (
                 <button type="button" class="chip" aria-label={`×${f} ${i.name_es}`}
-                  onClick={() => update(i.key, { grams: clampGrams(Math.round(i.base_grams * f)).grams })}>×{f}</button>
+                  onClick={() => { dropDraft(i.key); update(i.key, { grams: clampGrams(Math.round(i.base_grams * f)).grams }); }}>×{f}</button>
               ))}
             </div>
             <div class="item-row">

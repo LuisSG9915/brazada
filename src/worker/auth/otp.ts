@@ -4,6 +4,9 @@ export const OTP_TTL_MS = 10 * 60 * 1000;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_MAX_REQUESTS = 3;
 export const OTP_WINDOW_MS = 15 * 60 * 1000;
+export const OTP_MAX_REQUESTS_DAY = 10;
+export const OTP_MAX_FAILED_DAY = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -23,12 +26,16 @@ export async function requestCode(env: Env, email: string, now = new Date()): Pr
   const recent = await env.DB.prepare('SELECT count(*) AS n FROM auth_codes WHERE email = ? AND created_at > ?')
     .bind(email, since).first<{ n: number }>();
   if ((recent?.n ?? 0) >= OTP_MAX_REQUESTS) return false;
+  const daily = await env.DB.prepare('SELECT count(*) AS n FROM auth_codes WHERE email = ? AND created_at > ?')
+    .bind(email, new Date(now.getTime() - DAY_MS).toISOString()).first<{ n: number }>();
+  if ((daily?.n ?? 0) >= OTP_MAX_REQUESTS_DAY) return false;
 
   const code = generateCode();
+  // Primero se envía: si el correo falla no queda un código que cuente para el límite.
+  await sendCode(env, email, code);
   await env.DB.prepare('INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)')
     .bind(email, await hashCode(email, code), new Date(now.getTime() + OTP_TTL_MS).toISOString(), now.toISOString())
     .run();
-  await sendCode(env, email, code);
   return true;
 }
 
@@ -52,6 +59,9 @@ async function sendCode(env: Env, email: string, code: string) {
 
 /** Verifica el código más reciente vigente; lo consume si coincide. */
 export async function verifyCode(env: Env, email: string, code: string, now = new Date()): Promise<boolean> {
+  const failed = await env.DB.prepare('SELECT coalesce(sum(attempts), 0) AS n FROM auth_codes WHERE email = ? AND created_at > ?')
+    .bind(email, new Date(now.getTime() - DAY_MS).toISOString()).first<{ n: number }>();
+  if ((failed?.n ?? 0) >= OTP_MAX_FAILED_DAY) return false;
   const row = await env.DB.prepare(
     'SELECT rowid, code_hash, attempts FROM auth_codes WHERE email = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1',
   ).bind(email, now.toISOString()).first<{ rowid: number; code_hash: string; attempts: number }>();

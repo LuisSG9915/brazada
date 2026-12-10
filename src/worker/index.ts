@@ -10,6 +10,13 @@ import { dayRoutes } from './day/routes';
 
 const app = new Hono<AppEnv>();
 
+// CSRF: un formulario de otro sitio no puede mandar application/json sin preflight.
+app.use('/api/*', async (c, next) => {
+  if (c.req.method === 'POST' && !(c.req.header('content-type') ?? '').toLowerCase().startsWith('application/json')) {
+    return c.json({ error: 'se_requiere_json' }, 415);
+  }
+  await next();
+});
 app.use('/api/*', requireUser);
 app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
