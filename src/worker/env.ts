@@ -8,6 +8,7 @@ export type Env = {
   RESEND_API_KEY: string;
   MAIL_FROM: string;
   DEV_LOG_OTP?: string;
+  REVIEWER_EMAILS?: string;
 };
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };

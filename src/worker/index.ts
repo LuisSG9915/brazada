@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './env';
 import { authRoutes } from './auth/routes';
 import { requireUser } from './auth/session';
+import { isReviewer, reviewRoutes } from './foods/review';
 import { foodRoutes } from './foods/routes';
 import { exerciseRoutes } from './exercises/routes';
 import { syncRoutes } from './sync/routes';
@@ -21,6 +22,7 @@ app.use('/api/*', async (c, next) => {
 app.use('/api/*', requireUser);
 app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
+app.route('/api/foods/review', reviewRoutes);
 app.route('/api/foods', foodRoutes);
 app.route('/api/exercises', exerciseRoutes);
 app.route('/api/sync', syncRoutes);
@@ -31,7 +33,7 @@ app.route('/api/day', dayRoutes);
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')
     .bind(c.var.userId).first();
-  return user ? c.json(user) : c.json({ error: 'no_autenticado' }, 401);
+  return user ? c.json({ ...user, is_reviewer: await isReviewer(c.env, c.var.userId) }) : c.json({ error: 'no_autenticado' }, 401);
 });
 
 export default app;

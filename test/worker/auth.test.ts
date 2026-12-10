@@ -38,7 +38,7 @@ it('flujo completo crea usuario y sesión', async () => {
   expect(cookie).toMatch(/SameSite=Lax/i);
   const me = await SELF.fetch('https://x/api/me', { headers: { cookie: cookie.split(';')[0] } });
   expect(me.status).toBe(200);
-  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City' });
+  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City', is_reviewer: false });
   const profile = await env.DB.prepare('SELECT user_id FROM profiles WHERE user_id = ?').bind(userId).first();
   expect(profile).not.toBeNull();
 });
