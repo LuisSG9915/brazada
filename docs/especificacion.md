@@ -22,7 +22,7 @@
 | API | Un Cloudflare Worker con Hono, validación con zod |
 | Datos | D1 con Drizzle ORM y FTS5 para buscar alimentos |
 | Archivos | R2 privado; fotos en WebP comprimidas en el cliente y sin EXIF |
-| IA | **Workers AI** por defecto: visión (modelo configurable, p. ej. Llama 4 Scout o Mistral Small 3.1), texto y Whisper para voz. **DeepSeek `V4.1-Flash-1017`** como nivel "fuerte" solo para texto (razonamiento, sugerencias, reintentos de parseo). Todo detrás de **AI Gateway** |
+| IA | **Workers AI** (plan Workers Paid) vía AI Gateway: **DeepSeek V4.1 Flash** (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) para texto y visión, con nivel normal (`reasoning_effort: none`) y fuerte (`high`); Whisper para voz. Sin API keys externas |
 | Tareas programadas | Cron Triggers: metas diarias, TDEE semanal, revisión dominical |
 | Push | Web Push (VAPID), con las suscripciones guardadas en D1 |
 | Auth | Código por email (OTP) + cookie de sesión. Passkeys en una fase posterior |
@@ -437,9 +437,9 @@ La operación es idempotente por `(user_id, source, external_id)`.
 
 ## 10. Decisiones tomadas (2026-12-09)
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
-- Visión: Workers AI. DeepSeek `V4.1-Flash-1017` solo para texto. Los IDs de modelo van en variables de entorno.
+- IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, para texto y visión; su ID va en la variable `AI_MODEL`.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
 
 ## 11. Pendientes
 - Nombre definitivo de la app.
-- Elegir el modelo de visión de Workers AI con el conjunto de prueba de la fase 1b.
+- Validar con el conjunto de prueba de la fase 1b que la visión de DeepSeek V4.1 Flash da un error ≤ 20 %; si no, probar otro modelo de visión de Workers AI cambiando `AI_MODEL`.
