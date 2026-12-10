@@ -116,7 +116,7 @@ it('Perfil muestra Entrenamiento y avisa si no hay día de descanso', async () =
 
 it('Hoy redirige a /bienvenida cuando el perfil está pending, y no sin red', async () => {
   render(<Hoy />);
-  await waitFor(() => expect(route).toHaveBeenCalledWith('/bienvenida'));
+  await waitFor(() => expect(route).toHaveBeenCalledWith('/bienvenida', true));
 });
 
 it('Hoy no redirige sin red', async () => {
@@ -125,4 +125,54 @@ it('Hoy no redirige sin red', async () => {
   await waitFor(() => expect(apiJson).toHaveBeenCalled());
   await new Promise((r) => setTimeout(r, 30));
   expect(route).not.toHaveBeenCalled();
+});
+
+it('Hoy no redirige con caché pending si la red falla', async () => {
+  const { TP_CACHE_KEY } = await import('../../src/web/training-profile');
+  localStorage.setItem(TP_CACHE_KEY, JSON.stringify(pending));
+  apiJson.mockRejectedValue(new Error('api 500'));
+  render(<Hoy />);
+  await waitFor(() => expect(apiJson).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(route).not.toHaveBeenCalled();
+});
+
+it('Hoy redirige con replace', async () => {
+  render(<Hoy />);
+  await waitFor(() => expect(route).toHaveBeenCalledWith('/bienvenida', true));
+});
+
+it('desmarcar una actividad pasa sus días a descanso', async () => {
+  render(<Bienvenida onDone={vi.fn()} />);
+  fireEvent.click(chip('Caminata')); fireEvent.click(chip('En casa'));
+  next(); next();
+  fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'caminata' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
+  fireEvent.click(chip('Caminata'));
+  next(); next();
+  expect((screen.getByLabelText('Lunes: actividad') as unknown as HTMLSelectElement).value).toBe('descanso');
+});
+
+it('"Nada, solo mi cuerpo" no aparece marcado al inicio y limpia los demás chips', () => {
+  render(<Bienvenida onDone={vi.fn()} />);
+  fireEvent.click(chip('En casa'));
+  next();
+  expect((chip('Nada, solo mi cuerpo') as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(chip('Ligas')); fireEvent.click(chip('Tapete'));
+  fireEvent.click(chip('Nada, solo mi cuerpo'));
+  expect((chip('Nada, solo mi cuerpo') as HTMLInputElement).checked).toBe(true);
+  expect((chip('Ligas') as HTMLInputElement).checked).toBe(false);
+  expect((chip('Tapete') as HTMLInputElement).checked).toBe(false);
+});
+
+it('el perfil que llega tarde no pisa lo que la persona ya marcó', async () => {
+  let resolve!: (v: unknown) => void;
+  apiJson.mockImplementation(() => new Promise((r) => { resolve = r; }));
+  render(<Bienvenida onDone={vi.fn()} />);
+  fireEvent.click(chip('Caminata'));
+  resolve({ ...pending, activities: ['natacion'] });
+  await new Promise((r) => setTimeout(r, 20));
+  expect((chip('Caminata') as HTMLInputElement).checked).toBe(true);
+  expect((chip('Natación') as HTMLInputElement).checked).toBe(false);
 });

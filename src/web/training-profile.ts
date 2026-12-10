@@ -33,6 +33,16 @@ export async function fetchTrainingProfile(): Promise<TrainingProfile | null> {
   }
 }
 
+/** Solo con respuesta fresca de la red; null si falla (no usa la copia guardada). */
+export async function fetchFreshTrainingProfile(): Promise<TrainingProfile | null> {
+  try {
+    const p = await apiJson<TrainingProfile>('/api/training-profile');
+    return looksLikeProfile(p) ? remember(p) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function saveTrainingProfile(p: Input): Promise<TrainingProfile> {
   const saved = await apiJson<TrainingProfile>('/api/training-profile', { method: 'PUT', body: JSON.stringify(p) });
   return looksLikeProfile(saved) ? remember(saved) : saved;

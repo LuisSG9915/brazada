@@ -52,6 +52,8 @@ function AssumedEquipment({ line, items, selected, onToggle }: {
 export function TrainingProfileForm({ value, onChange, step }: {
   value: Value; onChange: (v: Value) => void; step?: 1 | 2 | 3;
 }) {
+  // "Nada, solo mi cuerpo" solo se ve marcado tras elegirlo o en un perfil ya guardado con casa.
+  const [nothing, setNothing] = useState(() => value.onboarding_state !== 'pending' && value.activities.includes('casa') && value.equipment.casa.length === 0);
   const show = (n: 1 | 2 | 3) => step === undefined || step === n;
 
   function toggleActivity(a: Activity) {
@@ -103,9 +105,9 @@ export function TrainingProfileForm({ value, onChange, step }: {
               <div class="chips">
                 {HOME_EQUIPMENT.map((i) => (
                   <Chip key={i} label={EQUIP_LABEL[i]} on={value.equipment.casa.includes(i)}
-                    onToggle={() => setEquip('casa', toggle(value.equipment.casa, i))} />
+                    onToggle={() => { setNothing(false); setEquip('casa', toggle(value.equipment.casa, i)); }} />
                 ))}
-                <Chip label="Nada, solo mi cuerpo" on={value.equipment.casa.length === 0} onToggle={() => setEquip('casa', [])} />
+                <Chip label="Nada, solo mi cuerpo" on={nothing && value.equipment.casa.length === 0} onToggle={() => { setNothing(true); setEquip('casa', []); }} />
               </div>
             </>
           )}

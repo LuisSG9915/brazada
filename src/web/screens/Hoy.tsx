@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
-import { fetchTrainingProfile } from '../training-profile';
+import { fetchFreshTrainingProfile } from '../training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
@@ -143,8 +143,8 @@ export function Hoy() {
   useEffect(() => { void load(date); }, [date]);
   useEffect(() => {
     let off = false;
-    void fetchTrainingProfile().then((p) => {
-      if (!off && p?.onboarding_state === 'pending') route?.('/bienvenida');
+    void fetchFreshTrainingProfile().then((p) => {
+      if (!off && p?.onboarding_state === 'pending') route?.('/bienvenida', true);
     }).catch(() => undefined);
     return () => { off = true; };
   }, []);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { defaultTrainingProfile, trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
@@ -10,11 +10,13 @@ export function Bienvenida({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const touched = useRef(false);
+  const edit = (v: Value) => { touched.current = true; setValue(v); };
 
   useEffect(() => {
     let off = false;
     void fetchTrainingProfile().then((p) => {
-      if (off || !p) return;
+      if (off || !p || touched.current) return;
       const { updated_at: _u, ...rest } = p;
       setValue(rest);
     });
@@ -54,7 +56,7 @@ export function Bienvenida({ onDone }: { onDone: () => void }) {
         </div>
       </header>
       <section class="card">
-        <TrainingProfileForm value={value} onChange={setValue} step={step} />
+        <TrainingProfileForm value={value} onChange={edit} step={step} />
         {error && <p class="error" role="alert">{error}</p>}
         <div class="item-row">
           {step > 1 && <button type="button" class="btn" disabled={busy} onClick={back}>Atrás</button>}
