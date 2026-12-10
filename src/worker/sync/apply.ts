@@ -1,0 +1,194 @@
+import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
+import { ENTITY_SCHEMAS, ENTITY_TABLE, type EntityName, type Mutation } from '../../shared/entities';
+import { localDate } from '../../shared/dates';
+import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
+import { srpe, hooper } from '../../shared/load';
+import { exerciseKcalNet } from '../../shared/targets';
+
+export type Rejection = { id: string; reason: string };
+type Row = Record<string, unknown>;
+
+class Reject extends Error {
+  constructor(public reason: string) { super(reason); }
+}
+
+/** Tabla padre de cada entidad hija: [columna, tabla]. */
+const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
+  meal_item: [['meal_id', 'meals'], ['recipe_id', 'recipes']],
+  recipe_item: [['recipe_id', 'recipes']],
+  swim_set: [['workout_id', 'workouts']],
+  gym_set: [['workout_id', 'workouts']],
+};
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
+
+/** Clave de la fila: (tabla, condición SQL sobre la clave, parámetros). */
+function keyOf(entity: EntityName, id: string) {
+  if (entity === 'wellness') return { where: 'user_id = :uid AND local_date = ?', params: [id] };
+  if (entity === 'profile') return { where: 'user_id = :uid', params: [] as unknown[] };
+  return { where: 'id = ?', params: [id] };
+}
+
+export async function applyMutations(
+  db: D1Database, userId: string, muts: Mutation[],
+): Promise<{ applied: string[]; rejected: Rejection[] }> {
+  const applied: string[] = [];
+  const rejected: Rejection[] = [];
+  const now = new Date().toISOString();
+  for (const m of muts) {
+    try {
+      await applyOne(db, userId, m, now);
+      applied.push(m.id);
+    } catch (e) {
+      rejected.push({ id: m.id, reason: e instanceof Reject ? e.reason : 'error_interno' });
+    }
+  }
+  return { applied, rejected };
+}
+
+async function applyOne(db: D1Database, userId: string, m: Mutation, now: string) {
+  const entity = m.entity as string;
+  if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
+  const name = entity as EntityName;
+  const table = ENTITY_TABLE[name];
+  if (typeof m.id !== 'string' || m.id === '' || !ISO_RE.test(String(m.updated_at))
+    || (m.op !== 'upsert' && m.op !== 'delete')) throw new Reject('datos_invalidos');
+  if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
+  const db_ = scoped(db, userId);
+
+  // Existencia, propiedad y last-write-wins
+  const key = keyOf(name, m.id);
+  const sel = `SELECT updated_at, user_id FROM ${table} WHERE ${key.where.replace(':uid', '?')}`;
+  const existing = await db.prepare(sel)
+    .bind(...(key.where.includes(':uid') ? [userId, ...key.params] : key.params))
+    .first<{ updated_at: string; user_id: string }>();
+  if (existing && existing.user_id !== userId) throw new Reject('id_ajeno');
+
+  if (m.op === 'delete') {
+    if (!existing || m.updated_at <= existing.updated_at) return;
+    await db_.run(
+      `UPDATE ${table} SET deleted_at = ?, updated_at = ?, synced_at = ? WHERE ${key.where} AND user_id = :uid`,
+      now, m.updated_at, now, ...key.params,
+    );
+    return;
+  }
+
+  const schema = ENTITY_SCHEMAS[name] as unknown as import('zod').ZodObject;
+  const parsed = schema.safeParse({ ...m.data, updated_at: m.updated_at });
+  if (!parsed.success) throw new Reject('datos_invalidos');
+  const data = parsed.data as Row;
+  if (name === 'wellness' && data.local_date !== m.id) throw new Reject('datos_invalidos');
+  if (name !== 'wellness' && name !== 'profile' && data.id !== m.id) throw new Reject('datos_invalidos');
+
+  if (existing && m.updated_at <= existing.updated_at) return;
+
+  // Padres y referencias a catálogos
+  for (const [col, ptable] of PARENTS[name] ?? []) {
+    const pid = data[col];
+    if (pid == null) continue;
+    const p = await db.prepare(`SELECT user_id FROM ${ptable} WHERE id = ?`).bind(pid).first<{ user_id: string }>();
+    if (!p) throw new Reject('padre_inexistente');
+    if (p.user_id !== userId) throw new Reject('padre_ajeno');
+  }
+  if ((name === 'meal_item' || name === 'recipe_item') && data.food_id != null) {
+    const f = await db_.first('SELECT id FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)', data.food_id);
+    if (!f) throw new Reject('alimento_inexistente');
+  }
+  if (name === 'gym_set') {
+    const x = await db_.first('SELECT id FROM exercises WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)', data.exercise_id);
+    if (!x) throw new Reject('ejercicio_inexistente');
+  }
+
+  await derive(db, userId, name, data);
+
+  const cols = Object.keys(schema.shape).filter((k) => k !== 'deleted_at');
+  const values: unknown[] = cols.map((k) => data[k] ?? null);
+  const hasDeleted = name !== 'profile';
+  const allCols = [...cols, ...(hasDeleted ? ['deleted_at'] : []), 'user_id', 'synced_at'];
+  const allVals = [...values, ...(hasDeleted ? [null] : []), userId, now];
+  const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : 'id';
+  const pkCols = pk.split(', ');
+  const updates = allCols.filter((c) => !pkCols.includes(c)).map((c) => `${c} = excluded.${c}`).join(', ');
+  const insertCols = allCols;
+  const insertVals = allVals;
+  await db.prepare(
+    `INSERT INTO ${table} (${insertCols.join(', ')}) VALUES (${insertCols.map(() => '?').join(', ')})
+     ON CONFLICT(${pk}) DO UPDATE SET ${updates}`,
+  ).bind(...insertVals).run();
+}
+
+const FOOD_COLS = NUTRIENT_KEYS.join(', ');
+
+async function derive(db: D1Database, userId: string, name: EntityName, data: Row) {
+  const s = scoped(db, userId);
+  if (name === 'meal') {
+    const u = await s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+    data.local_date = localDate(String(data.eaten_at), u?.tz ?? 'America/Mexico_City');
+  } else if (name === 'meal_item') {
+    const grams = Number(data.grams);
+    let n: Record<NutrientKey, number>;
+    if (data.recipe_id != null) {
+      const rec = await s.first<{ yield_g: number }>('SELECT yield_g FROM recipes WHERE id = ? AND user_id = :uid', data.recipe_id);
+      if (!rec) throw new Reject('padre_inexistente');
+      const items = await s.all<Row>(
+        `SELECT ri.grams AS ri_grams, ${NUTRIENT_KEYS.map((k) => `f.${k} AS ${k}`).join(', ')}
+         FROM recipe_items ri JOIN foods f ON f.id = ri.food_id
+         WHERE ri.recipe_id = ? AND ri.user_id = :uid AND ri.deleted_at IS NULL`, data.recipe_id);
+      const per100 = recipePer100(items.map((r) => ({ per100: r as Partial<Record<NutrientKey, number | null>>, grams: Number(r.ri_grams) })), rec.yield_g);
+      n = nutrientsFor(per100, grams);
+    } else {
+      const f = await s.first<Row>(`SELECT ${FOOD_COLS} FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)`, data.food_id);
+      if (!f) throw new Reject('alimento_inexistente');
+      n = nutrientsFor(f as Partial<Record<NutrientKey, number | null>>, grams);
+    }
+    Object.assign(data, n);
+  } else if (name === 'workout') {
+    const rpe = data.rpe as number | null | undefined;
+    if (rpe == null) {
+      data.load_srpe = null;
+      data.kcal_net = null;
+      return;
+    }
+    data.load_srpe = srpe(rpe, Number(data.duration_min));
+    const w = await s.first<{ weight_kg: number }>(
+      `SELECT weight_kg FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL
+       AND local_date <= ? ORDER BY local_date DESC, updated_at DESC LIMIT 1`, data.local_date);
+    data.kcal_net = w
+      ? exerciseKcalNet({
+        kind: data.kind as 'swim' | 'gym' | 'other', rpe, durationMin: Number(data.duration_min),
+        movingMin: data.moving_min as number | null | undefined, stroke: data.stroke as string | null | undefined,
+      }, w.weight_kg)
+      : null;
+  } else if (name === 'wellness') {
+    try {
+      data.hooper = hooper(data as Parameters<typeof hooper>[0]);
+    } catch (e) {
+      if (e instanceof RangeError) throw new Reject('datos_invalidos');
+      throw e;
+    }
+  }
+}
+
+const NAME_BY_TABLE = Object.fromEntries(
+  (Object.entries(ENTITY_TABLE) as [EntityName, SyncTable][]).map(([e, t]) => [t, e]),
+) as Record<SyncTable, EntityName>;
+
+export async function changesSince(
+  db: D1Database, userId: string, cursor: string | null,
+): Promise<{ changes: { entity: EntityName; data: Row }[]; cursor: string }> {
+  const s = scoped(db, userId);
+  const changes: { entity: EntityName; data: Row; at: string }[] = [];
+  let max = cursor;
+  for (const table of SYNC_TABLES) {
+    const rows = cursor === null
+      ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at`)
+      : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at > ? ORDER BY synced_at`, cursor);
+    for (const r of rows) {
+      const at = String(r.synced_at);
+      const { user_id: _u, synced_at: _s, ...data } = r;
+      changes.push({ entity: NAME_BY_TABLE[table], data, at });
+      if (max === null || at > max) max = at;
+    }
+  }
+  return { changes: changes.map(({ entity, data }) => ({ entity, data })), cursor: max ?? '' };
+}

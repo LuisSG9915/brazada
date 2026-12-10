@@ -1,0 +1,23 @@
+-- Cursor de sincronización por tiempo de servidor: synced_at se fija en cada escritura aplicada.
+ALTER TABLE meals ADD COLUMN synced_at TEXT;
+CREATE INDEX meals_sync ON meals(user_id, synced_at);
+ALTER TABLE meal_items ADD COLUMN synced_at TEXT;
+CREATE INDEX meal_items_sync ON meal_items(user_id, synced_at);
+ALTER TABLE recipes ADD COLUMN synced_at TEXT;
+CREATE INDEX recipes_sync ON recipes(user_id, synced_at);
+ALTER TABLE recipe_items ADD COLUMN synced_at TEXT;
+CREATE INDEX recipe_items_sync ON recipe_items(user_id, synced_at);
+ALTER TABLE water_logs ADD COLUMN synced_at TEXT;
+CREATE INDEX water_logs_sync ON water_logs(user_id, synced_at);
+ALTER TABLE workouts ADD COLUMN synced_at TEXT;
+CREATE INDEX workouts_sync ON workouts(user_id, synced_at);
+ALTER TABLE swim_sets ADD COLUMN synced_at TEXT;
+CREATE INDEX swim_sets_sync ON swim_sets(user_id, synced_at);
+ALTER TABLE gym_sets ADD COLUMN synced_at TEXT;
+CREATE INDEX gym_sets_sync ON gym_sets(user_id, synced_at);
+ALTER TABLE wellness ADD COLUMN synced_at TEXT;
+CREATE INDEX wellness_sync ON wellness(user_id, synced_at);
+ALTER TABLE body_metrics ADD COLUMN synced_at TEXT;
+CREATE INDEX body_metrics_sync ON body_metrics(user_id, synced_at);
+ALTER TABLE profiles ADD COLUMN synced_at TEXT;
+CREATE INDEX profiles_sync ON profiles(user_id, synced_at);

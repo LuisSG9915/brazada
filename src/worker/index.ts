@@ -3,6 +3,7 @@ import type { AppEnv } from './env';
 import { authRoutes } from './auth/routes';
 import { requireUser } from './auth/session';
 import { foodRoutes } from './foods/routes';
+import { syncRoutes } from './sync/routes';
 
 const app = new Hono<AppEnv>();
 
@@ -10,6 +11,7 @@ app.use('/api/*', requireUser);
 app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
 app.route('/api/foods', foodRoutes);
+app.route('/api/sync', syncRoutes);
 
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')

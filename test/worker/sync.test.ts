@@ -1,0 +1,242 @@
+import { SELF, env } from 'cloudflare:test';
+import { it, expect, beforeEach } from 'vitest';
+import { resetDb } from './helpers';
+import { applyMutations, changesSince } from '../../src/worker/sync/apply';
+import type { Mutation } from '../../src/shared/entities';
+
+const NOW = '2026-12-09T12:00:00Z';
+const T1 = '2026-12-09T10:00:00.000Z';
+const T2 = '2026-12-09T11:00:00.000Z';
+const TORTILLA = 'usda_2707823';
+
+async function mkUser(userId: string, tz = 'America/Mexico_City') {
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(userId, `${userId}@x.com`, tz, NOW),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+  ]);
+  return { cookie: `sid=s_${userId}`, 'content-type': 'application/json' };
+}
+const post = (h: Record<string, string>, body: unknown) =>
+  SELF.fetch('https://x/api/sync', { method: 'POST', headers: h, body: JSON.stringify(body) });
+
+const meal = (id: string, updated_at = T1, extra: Record<string, unknown> = {}): Mutation => ({
+  id, entity: 'meal', op: 'upsert', updated_at,
+  data: { id, eaten_at: '2026-12-09T18:00:00Z', slot: 'comida', input_mode: 'manual', updated_at, ...extra } as any,
+});
+const mealItem = (id: string, meal_id: string, extra: Record<string, unknown> = {}, updated_at = T1): Mutation => ({
+  id, entity: 'meal_item', op: 'upsert', updated_at,
+  data: { id, meal_id, food_id: TORTILLA, grams: 60, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, updated_at, ...extra } as any,
+});
+const row = <T = any>(sql: string, ...p: unknown[]) => env.DB.prepare(sql).bind(...p).first<T>();
+
+beforeEach(resetDb);
+
+it('meal con eaten_at 2026-12-10T05:30Z queda en local_date 2026-12-09', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [meal('m1', T1, { eaten_at: '2026-12-10T05:30:00Z' })]);
+  expect(r.applied).toEqual(['m1']);
+  expect((await row('SELECT local_date FROM meals WHERE id=?', 'm1')).local_date).toBe('2026-12-09');
+});
+
+it('misma mutación dos veces → una sola fila, ambas en applied', async () => {
+  await mkUser('u1');
+  const m = meal('m1');
+  const a = await applyMutations(env.DB, 'u1', [m]);
+  const b = await applyMutations(env.DB, 'u1', [m]);
+  expect(a.applied).toEqual(['m1']);
+  expect(b.applied).toEqual(['m1']);
+  expect((await row('SELECT count(*) n FROM meals')).n).toBe(1);
+});
+
+it('updated_at más viejo no pisa', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1', T2, { slot: 'cena' })]);
+  const r = await applyMutations(env.DB, 'u1', [meal('m1', T1, { slot: 'desayuno' })]);
+  expect(r.applied).toEqual(['m1']);
+  const m = await row('SELECT slot, updated_at FROM meals WHERE id=?', 'm1');
+  expect(m.slot).toBe('cena');
+  expect(m.updated_at).toBe(T2);
+});
+
+it('id de otro usuario → rejected id_ajeno, fila intacta', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u1', [meal('m1', T1, { slot: 'cena' })]);
+  const r = await applyMutations(env.DB, 'u2', [meal('m1', T2, { slot: 'desayuno' })]);
+  expect(r.rejected).toEqual([{ id: 'm1', reason: 'id_ajeno' }]);
+  const m = await row('SELECT user_id, slot FROM meals WHERE id=?', 'm1');
+  expect(m).toMatchObject({ user_id: 'u1', slot: 'cena' });
+});
+
+it('meal_item con meal_id ajeno → rejected padre_ajeno', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u1', [meal('m1')]);
+  const r = await applyMutations(env.DB, 'u2', [mealItem('i1', 'm1')]);
+  expect(r.rejected).toEqual([{ id: 'i1', reason: 'padre_ajeno' }]);
+  expect((await row('SELECT count(*) n FROM meal_items')).n).toBe(0);
+});
+
+it('meal_item con meal_id inexistente → rejected padre_inexistente', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [mealItem('i1', 'nope')]);
+  expect(r.rejected).toEqual([{ id: 'i1', reason: 'padre_inexistente' }]);
+});
+
+it('meal_item: kcal enviado 9999 se ignora; se guarda 130.8 para 60 g de tortilla', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1', { kcal: 9999 })]);
+  expect(r.rejected).toEqual([]);
+  expect(r.applied).toEqual(['m1', 'i1']);
+  expect((await row('SELECT kcal FROM meal_items WHERE id=?', 'i1')).kcal).toBe(130.8);
+});
+
+it('meal_item con alimento inexistente o ajeno → alimento_inexistente', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await env.DB.prepare("INSERT INTO foods (id,owner_user_id,source,name_es,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES ('f_u2','u2','user','Privado',100,1,1,1,?)").bind(NOW).run();
+  const r = await applyMutations(env.DB, 'u1', [
+    meal('m1'), mealItem('i1', 'm1', { food_id: 'nope' }), mealItem('i2', 'm1', { food_id: 'f_u2' }),
+  ]);
+  expect(r.rejected).toEqual([
+    { id: 'i1', reason: 'alimento_inexistente' }, { id: 'i2', reason: 'alimento_inexistente' },
+  ]);
+});
+
+it('meal_item con recipe_id usa los nutrientes de la receta del usuario', async () => {
+  await mkUser('u1');
+  const recipe: Mutation = { id: 'r1', entity: 'recipe', op: 'upsert', updated_at: T1, data: { id: 'r1', name: 'Tortillas', yield_g: 200, updated_at: T1 } as any };
+  const ri: Mutation = { id: 'ri1', entity: 'recipe_item', op: 'upsert', updated_at: T1, data: { id: 'ri1', recipe_id: 'r1', food_id: TORTILLA, grams: 200, updated_at: T1 } as any };
+  const item = mealItem('i1', 'm1', { food_id: null, recipe_id: 'r1', grams: 100, kcal: 9999 });
+  const r = await applyMutations(env.DB, 'u1', [recipe, ri, meal('m1'), item]);
+  expect(r.rejected).toEqual([]);
+  // 200 g de tortilla (218/100 g) en 200 g cocinados → 218 kcal/100 g
+  expect((await row('SELECT kcal FROM meal_items WHERE id=?', 'i1')).kcal).toBe(218);
+});
+
+it('workout: load_srpe 312 y kcal_net calculado con último body_metric', async () => {
+  await mkUser('u1');
+  const bm = (id: string, local_date: string, w: number): Mutation => ({
+    id, entity: 'body_metric', op: 'upsert', updated_at: T1, data: { id, local_date, weight_kg: w, updated_at: T1 } as any,
+  });
+  const wo: Mutation = {
+    id: 'w1', entity: 'workout', op: 'upsert', updated_at: T1,
+    data: { id: 'w1', local_date: '2026-12-09', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 1, kcal_net: 1, updated_at: T1 } as any,
+  };
+  const r = await applyMutations(env.DB, 'u1', [bm('b1', '2026-12-01', 80), bm('b2', '2026-12-08', 70), bm('b3', '2026-12-20', 60), wo]);
+  expect(r.rejected).toEqual([]);
+  const w = await row('SELECT load_srpe, kcal_net FROM workouts WHERE id=?', 'w1');
+  expect(w.load_srpe).toBe(312);
+  // (6.5-1) * 70 kg * (52*0.75/60 h)
+  expect(w.kcal_net).toBeCloseTo(250.25, 2);
+});
+
+it('workout sin body_metric previo: kcal_net null', async () => {
+  await mkUser('u1');
+  const wo: Mutation = {
+    id: 'w1', entity: 'workout', op: 'upsert', updated_at: T1,
+    data: { id: 'w1', local_date: '2026-12-09', kind: 'gym', duration_min: 40, rpe: 7, updated_at: T1 } as any,
+  };
+  await applyMutations(env.DB, 'u1', [wo]);
+  expect((await row('SELECT kcal_net, load_srpe FROM workouts WHERE id=?', 'w1'))).toEqual({ kcal_net: null, load_srpe: 280 });
+});
+
+it('gym_set con ejercicio inexistente → ejercicio_inexistente', async () => {
+  await mkUser('u1');
+  const wo: Mutation = { id: 'w1', entity: 'workout', op: 'upsert', updated_at: T1, data: { id: 'w1', local_date: '2026-12-09', kind: 'gym', duration_min: 40, updated_at: T1 } as any };
+  const gs: Mutation = { id: 'g1', entity: 'gym_set', op: 'upsert', updated_at: T1, data: { id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'nope', reps: 8, updated_at: T1 } as any };
+  const r = await applyMutations(env.DB, 'u1', [wo, gs]);
+  expect(r.rejected).toEqual([{ id: 'g1', reason: 'ejercicio_inexistente' }]);
+});
+
+it('wellness: hooper calculado y clave por local_date', async () => {
+  await mkUser('u1');
+  const wl: Mutation = {
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1,
+    data: { local_date: '2026-12-09', sleep_quality: 5, fatigue: 4, stress: 3, soreness: 2, hooper: 99, updated_at: T1 } as any,
+  };
+  const r = await applyMutations(env.DB, 'u1', [wl]);
+  expect(r.applied).toEqual(['2026-12-09']);
+  expect((await row('SELECT hooper FROM wellness WHERE user_id=? AND local_date=?', 'u1', '2026-12-09')).hooper).toBe(14);
+  // segunda escritura más nueva actualiza la misma fila
+  const r2 = await applyMutations(env.DB, 'u1', [{ ...wl, updated_at: T2, data: { ...wl.data, fatigue: 7, updated_at: T2 } as any }]);
+  expect(r2.applied).toEqual(['2026-12-09']);
+  expect((await row('SELECT count(*) n, max(hooper) h FROM wellness'))).toEqual({ n: 1, h: 17 });
+});
+
+it('wellness con id distinto de data.local_date → datos_invalidos', async () => {
+  await mkUser('u1');
+  const wl: Mutation = { id: '2026-12-08', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-09', updated_at: T1 } as any };
+  const r = await applyMutations(env.DB, 'u1', [wl]);
+  expect(r.rejected).toEqual([{ id: '2026-12-08', reason: 'datos_invalidos' }]);
+});
+
+it('profile: upsert de la fila única del usuario', async () => {
+  await mkUser('u1');
+  const pf = (updated_at: string, height_cm: number): Mutation => ({
+    id: 'profile', entity: 'profile', op: 'upsert', updated_at,
+    data: { sex: 'M', height_cm, goal: 'mantener', updated_at } as any,
+  });
+  expect((await applyMutations(env.DB, 'u1', [pf(T1, 180)])).applied).toEqual(['profile']);
+  expect((await applyMutations(env.DB, 'u1', [pf(T2, 181)])).applied).toEqual(['profile']);
+  const rows = await env.DB.prepare('SELECT height_cm, protein_g_per_kg, pool_length_m FROM profiles').all<any>();
+  expect(rows.results).toEqual([{ height_cm: 181, protein_g_per_kg: 1.8, pool_length_m: 25 }]);
+});
+
+it('delete pone deleted_at y updated_at; delete de id inexistente cuenta como applied', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1')]);
+  const r = await applyMutations(env.DB, 'u1', [
+    { id: 'm1', entity: 'meal', op: 'delete', data: {} as any, updated_at: T2 },
+    { id: 'nada', entity: 'meal', op: 'delete', data: {} as any, updated_at: T2 },
+  ]);
+  expect(r.applied).toEqual(['m1', 'nada']);
+  expect(await row('SELECT deleted_at, updated_at FROM meals WHERE id=?', 'm1')).toMatchObject({ updated_at: T2 });
+  expect((await row('SELECT deleted_at FROM meals WHERE id=?', 'm1')).deleted_at).not.toBeNull();
+});
+
+it('datos inválidos y entidad desconocida se rechazan', async () => {
+  await mkUser('u1');
+  const bad = meal('m1', T1, { slot: 'merienda' });
+  const unk = { id: 'x', entity: 'cosa', op: 'upsert', data: {}, updated_at: T1 } as unknown as Mutation;
+  const r = await applyMutations(env.DB, 'u1', [bad, unk]);
+  expect(r.rejected).toEqual([{ id: 'm1', reason: 'datos_invalidos' }, { id: 'x', reason: 'entidad_desconocida' }]);
+});
+
+it('changesSince devuelve solo lo del usuario y avanza el cursor', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1')]);
+  await applyMutations(env.DB, 'u2', [meal('m2')]);
+  const a = await changesSince(env.DB, 'u1', null);
+  expect(a.changes.map((c) => c.entity)).toEqual(['meal', 'meal_item']);
+  expect(a.changes[0].data).toMatchObject({ id: 'm1', local_date: '2026-12-09' });
+  expect(a.changes[0].data).not.toHaveProperty('user_id');
+  expect(a.changes[0].data).not.toHaveProperty('synced_at');
+  expect(a.cursor > '2026-12-09T12:00:00Z').toBe(true);
+  const b = await changesSince(env.DB, 'u1', a.cursor);
+  expect(b.changes).toEqual([]);
+  expect(b.cursor).toBe(a.cursor);
+});
+
+it('changesSince devuelve una edición offline con updated_at del cliente anterior al cursor', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1', T2)]);
+  const a = await changesSince(env.DB, 'u1', null);
+  await new Promise((r) => setTimeout(r, 5));
+  await applyMutations(env.DB, 'u1', [meal('m2', '2020-01-01T00:00:00.000Z')]);
+  const b = await changesSince(env.DB, 'u1', a.cursor);
+  expect(b.changes.map((c) => (c.data as any).id)).toEqual(['m2']);
+  expect(b.cursor > a.cursor).toBe(true);
+});
+
+it('POST /api/sync aplica y devuelve cambios; 201 mutaciones → 413', async () => {
+  const h = await mkUser('u1');
+  const res = await post(h, { cursor: null, mutations: [meal('m1')] });
+  expect(res.status).toBe(200);
+  const body = await res.json<any>();
+  expect(body.applied).toEqual(['m1']);
+  expect(body.rejected).toEqual([]);
+  expect(body.changes).toHaveLength(1);
+  expect(typeof body.cursor).toBe('string');
+
+  const many = Array.from({ length: 201 }, (_, i) => meal(`m${i}`));
+  expect((await post(h, { cursor: null, mutations: many })).status).toBe(413);
+  expect((await SELF.fetch('https://x/api/sync', { method: 'POST', body: '{}' })).status).toBe(401);
+});
