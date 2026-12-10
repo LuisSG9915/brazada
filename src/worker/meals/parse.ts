@@ -7,6 +7,7 @@ import { addDays, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
+import { visibleFood } from '../foods/visibility';
 
 export const SLOTS = ['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno'] as const;
 export const COOKING_METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
@@ -158,7 +159,7 @@ export async function parseMeal(
       food = freqIds.has(matchId)
         ? frequent.find((f) => f.id === matchId)!
         : await sc.first<FoodRow>(
-          `SELECT ${COLS} FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)`, matchId);
+          `SELECT ${COLS} FROM foods WHERE id = ? AND ${visibleFood()}`, matchId);
     }
     if (!food) food = (await searchFoods(db, userId, name, 1))[0] ?? null;
     const { grams, flag: clampFlag } = clampGrams(rawGrams);

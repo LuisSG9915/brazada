@@ -4,6 +4,7 @@ import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { z } from 'zod';
+import { visibleFood } from './visibility';
 
 export type FoodHit = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
@@ -28,7 +29,7 @@ export async function searchFoods(db: D1Database, userId: string, q: string, lim
   if (!match) return [];
   return scoped(db, userId).all<FoodHit>(
     `SELECT ${FOOD_COLS} FROM foods_fts JOIN foods f ON f.rowid = foods_fts.rowid
-     WHERE foods_fts MATCH ? AND (f.owner_user_id IS NULL OR f.owner_user_id = :uid)
+     WHERE foods_fts MATCH ? AND ${visibleFood('f')}
      ORDER BY (f.owner_user_id IS NULL), bm25(foods_fts) LIMIT ?`,
     match, limit,
   );
@@ -84,7 +85,7 @@ const values = (f: z.infer<typeof personalFoodSchema>) => COLS.map((k) => f[k] ?
 
 async function foodById(db: D1Database, userId: string, id: string) {
   return scoped(db, userId).first<FoodHit>(
-    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND (f.owner_user_id IS NULL OR f.owner_user_id = :uid)`, id);
+    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND ${visibleFood('f')}`, id);
 }
 
 foodRoutes.post('/', async (c) => {

@@ -1,4 +1,5 @@
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
+import { visibleFood } from '../foods/visibility';
 import { ENTITY_SCHEMAS, ENTITY_TABLE, type EntityName, type Mutation } from '../../shared/entities';
 import { localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
@@ -101,7 +102,7 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
     if (p.user_id !== userId) throw new Reject('padre_ajeno');
   }
   if ((name === 'meal_item' || name === 'recipe_item') && data.food_id != null) {
-    const f = await db_.first('SELECT id FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)', data.food_id);
+    const f = await db_.first(`SELECT id FROM foods WHERE id = ? AND ${visibleFood()}`, data.food_id);
     if (!f) throw new Reject('alimento_inexistente');
   }
   if (name === 'gym_set') {
@@ -164,7 +165,7 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
       const per100 = recipePer100(items.map((r) => ({ per100: r as Partial<Record<NutrientKey, number | null>>, grams: Number(r.ri_grams) })), rec.yield_g);
       n = nutrientsFor(per100, grams);
     } else {
-      const f = await s.first<Row>(`SELECT ${FOOD_COLS} FROM foods WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)`, data.food_id);
+      const f = await s.first<Row>(`SELECT ${FOOD_COLS} FROM foods WHERE id = ? AND ${visibleFood()}`, data.food_id);
       if (!f) throw new Reject('alimento_inexistente');
       n = nutrientsFor(f as Partial<Record<NutrientKey, number | null>>, grams);
     }
