@@ -18,6 +18,13 @@ export type GymPrescription = {
 const WEIGHT_STEP: Record<string, number> = { barra: 2.5, mancuernas: 2, kettlebell: 2 };
 const MAX_BODYWEIGHT_REPS = 25;
 
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Isométricos por tiempo (planchas): sus "reps" son segundos y no siguen la doble progresión. */
+export function isTimedExercise(ex: { id: string; name: string }): boolean {
+  return fold(ex.name).includes('plancha');
+}
+
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
 export function nextGymPrescription(args: {

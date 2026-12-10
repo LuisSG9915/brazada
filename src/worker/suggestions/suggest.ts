@@ -24,6 +24,7 @@ import {
 } from '../../shared/training-profile';
 import {
   GOAL_RANGES,
+  isTimedExercise,
   nextGymPrescription,
   swimVolumeFactor,
   type Goal,
@@ -430,7 +431,12 @@ function applyGymProgression(
   const codes = opts.constraints.codes as string[];
   const minRir = codes.includes('acwr_alto') || codes.includes('solo_recuperacion') ? 3 : 0;
   const exercises = (workout.gym_exercises ?? []).map((ex): SuggestedGymExercise => {
-    const place = opts.catalog.get(ex.exercise_id)?.place ?? ex.place ?? 'casa';
+    const cat = opts.catalog.get(ex.exercise_id);
+    const place = cat?.place ?? ex.place ?? 'casa';
+    // Planchas: las "reps" son segundos; se conserva la prescripción de la plantilla o de la IA.
+    if (isTimedExercise({ id: ex.exercise_id, name: cat?.name ?? ex.name })) {
+      return { ...ex, place, weight_kg: null, progression_note: null };
+    }
     const rx = nextGymPrescription({
       goal: opts.goal,
       place,
@@ -897,6 +903,10 @@ export function summarizeWorkoutSuggestion(row: {
     } else if (w.kind === 'gym') {
       const count = w.gym_exercises?.length ?? 0;
       summary = `${count} ejercicios · ~${w.estimated_duration_min} min`;
+    } else if (w.kind === 'walk') {
+      summary = `Caminata · ${w.walk?.minutes ?? w.estimated_duration_min} min`;
+    } else if (w.kind === 'coach') {
+      summary = 'Clase con entrenador';
     }
     return {
       id: row.id,

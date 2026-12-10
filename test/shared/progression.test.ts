@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { nextGymPrescription, nextWalkMinutes, swimVolumeFactor } from '../../src/shared/progression';
+import { isTimedExercise, nextGymPrescription, nextWalkMinutes, swimVolumeFactor } from '../../src/shared/progression';
 
 it('sin historial: inicio del rango, sin peso, sin nota', () => {
   expect(nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: null, holdProgress: false }))
@@ -51,4 +51,12 @@ it('natación: 1.05 si la última se completó con RPE ≤ objetivo; 1 si no hay
   expect(swimVolumeFactor({ last: { distance_m: 1500, rpe: 8, target_rpe: 6 }, holdProgress: false })).toBe(1);
   expect(swimVolumeFactor({ last: null, holdProgress: false })).toBe(1);
   expect(swimVolumeFactor({ last: { distance_m: 1500, rpe: 5, target_rpe: 6 }, holdProgress: true })).toBe(1);
+});
+
+it('isTimedExercise: planchas (isométricos por tiempo) sí; el resto no', () => {
+  expect(isTimedExercise({ id: 'ex_plancha', name: 'Plancha' })).toBe(true);
+  expect(isTimedExercise({ id: 'ex_plancha_lateral', name: 'Plancha lateral' })).toBe(true);
+  expect(isTimedExercise({ id: 'x', name: 'PLANCHA con apoyo' })).toBe(true);
+  expect(isTimedExercise({ id: 'ex_lagartijas', name: 'Lagartijas' })).toBe(false);
+  expect(isTimedExercise({ id: 'ex_press_inclinado', name: 'Press inclinado con mancuernas' })).toBe(false);
 });

@@ -1,7 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
-import { generateWorkoutSuggestion, getTodayWorkoutSuggestion } from '../../src/worker/suggestions/suggest';
+import { generateWorkoutSuggestion, getTodayWorkoutSuggestion, summarizeWorkoutSuggestion } from '../../src/worker/suggestions/suggest';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { defaultTrainingProfile, type DayPlanEntry, type TrainingProfile } from '../../src/shared/training-profile';
 
@@ -192,4 +192,51 @@ it('GET regenera si la sugerencia del día no está aceptada y el perfil es más
   const kept = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
   expect(kept.suggestion!.id).toBe(regen.suggestion!.id);
   expect(kept.suggestion!.accepted).toBe(1);
+});
+
+it('casa con ex_plancha sin historial conserva la plantilla (segundos), sin peso ni nota', async () => {
+  await saveTraining({ activities: ['casa'], days: { 0: { activity: 'casa', minutes: 45, coach: false } } });
+  const ai: AiProvider = {
+    name: 'fake',
+    model: 'm',
+    async complete() {
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_casa_fuerza_core',
+          title: 'Casa',
+          target_rpe: 5,
+          rationale_es: 'Buen estado.',
+          exercises: [
+            { exercise_id: 'ex_lagartijas', sets: 3, reps: 12, rir: 2, rest_s: 60, notes: null },
+            { exercise_id: 'ex_plancha', sets: 3, reps: 40, rir: 2, rest_s: 45, notes: null },
+            { exercise_id: 'fx_Dead_Bug', sets: 3, reps: 12, rir: 3, rest_s: 45, notes: null },
+          ],
+        }),
+        inputTokens: 1,
+        outputTokens: 1,
+      };
+    },
+  };
+  const res = await gen({}, ai);
+  expect(res.source).toBe('ai');
+  const plank = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_plancha')!;
+  expect(plank.reps).toBeGreaterThanOrEqual(25);
+  expect(plank).toMatchObject({ sets: 3, reps: 40, rir: 2, rest_s: 45, weight_kg: null, progression_note: null });
+  // Los demás sí pasan por la progresión (mantener: inicio del rango 8).
+  expect(res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_lagartijas')!.reps).toBe(8);
+});
+
+it('summarizeWorkoutSuggestion: caminata con minutos y clase con entrenador', () => {
+  const walk = summarizeWorkoutSuggestion({
+    id: 's1',
+    accepted: null,
+    output: JSON.stringify({ workout: { kind: 'walk', title: 'Caminata', estimated_duration_min: 40, walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' } } }),
+  });
+  expect(walk!.summary).toBe('Caminata · 40 min');
+  const coach = summarizeWorkoutSuggestion({
+    id: 's2',
+    accepted: null,
+    output: JSON.stringify({ workout: { kind: 'coach', title: 'Clase con entrenador', estimated_duration_min: 60 } }),
+  });
+  expect(coach!.summary).toBe('Clase con entrenador');
 });
