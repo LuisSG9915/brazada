@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
+import { newId } from '../../shared/ids';
+import { z } from 'zod';
 
 export type FoodHit = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
@@ -58,4 +60,54 @@ foodRoutes.get('/frequent', async (c) => {
   const user = await c.env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(c.var.userId).first<{ tz: string }>();
   const since = addDays(localDate(new Date().toISOString(), user?.tz ?? 'America/Mexico_City'), -30);
   return c.json(await frequentFoods(c.env.DB, c.var.userId, since, clampLimit(c.req.query('limit'), 30, 100)));
+});
+
+const g100 = z.number().finite().min(0).max(100);
+const mg = z.number().finite().min(0).max(50_000).nullish();
+/** Alimento personal, valores por 100 g (el cliente convierte desde la etiqueta). */
+export const personalFoodSchema = z.object({
+  name_es: z.string().trim().min(2).max(80),
+  aliases: z.string().trim().max(200).default(''),
+  brand: z.string().trim().max(60).nullish(),
+  barcode: z.string().trim().max(32).nullish(),
+  kcal: z.number().finite().min(0).max(900),
+  protein_g: g100, carbs_g: g100, fat_g: g100,
+  fiber_g: g100.nullish(),
+  sodium_mg: mg, potassium_mg: mg, magnesium_mg: mg, calcium_mg: mg, iron_mg: mg,
+  default_portion_g: z.number().finite().min(1).max(2000).nullish(),
+  portion_label: z.string().trim().max(40).nullish(),
+}).refine((f) => f.protein_g + f.carbs_g + f.fat_g <= 102, { message: 'macros > 100 g' });
+
+const COLS = ['name_es', 'aliases', 'brand', 'barcode', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'sodium_mg',
+  'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_mg', 'default_portion_g', 'portion_label'] as const;
+const values = (f: z.infer<typeof personalFoodSchema>) => COLS.map((k) => f[k] ?? null);
+
+async function foodById(db: D1Database, userId: string, id: string) {
+  return scoped(db, userId).first<FoodHit>(
+    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND (f.owner_user_id IS NULL OR f.owner_user_id = :uid)`, id);
+}
+
+foodRoutes.post('/', async (c) => {
+  const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const id = newId();
+  await scoped(c.env.DB, c.var.userId).run(
+    `INSERT INTO foods (id, owner_user_id, source, verified, updated_at, ${COLS.join(', ')})
+     VALUES (?, :uid, 'user', 0, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ${COLS.map(() => '?').join(', ')})`,
+    id, ...values(body.data),
+  );
+  return c.json(await foodById(c.env.DB, c.var.userId, id), 201);
+});
+
+foodRoutes.put('/:id', async (c) => {
+  const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const id = c.req.param('id');
+  const r = await scoped(c.env.DB, c.var.userId).run(
+    `UPDATE foods SET ${COLS.map((k) => `${k} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE id = ? AND owner_user_id = :uid`,
+    ...values(body.data), id,
+  );
+  if (!r.meta.changes) return c.json({ error: 'no_encontrado' }, 404);
+  return c.json(await foodById(c.env.DB, c.var.userId, id));
 });

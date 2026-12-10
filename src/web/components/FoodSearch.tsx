@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
+import { NuevoAlimento } from './NuevoAlimento';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
@@ -23,6 +24,7 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<FoodLite[] | null>(null);
   const [offline, setOffline] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   async function run(e?: Event) {
     e?.preventDefault();
@@ -36,6 +38,8 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
     }
   }
 
+  if (creating) return <NuevoAlimento initialName={q.trim()} onCreated={(f) => { setCreating(false); onPick(f); }} onCancel={() => setCreating(false)} />;
+
   return (
     <form class="search" onSubmit={run} role="search">
       <label for="food-q">Buscar alimento</label>
@@ -44,7 +48,7 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
         <button class="btn">Buscar</button>
       </div>
       {offline && <p class="muted">Sin conexión: solo alimentos que ya usaste en este teléfono.</p>}
-      {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta.</p>}
+      {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>}
       {hits && (
         <ul class="hits">
           {hits.map((f) => (
@@ -53,6 +57,9 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
             </button></li>
           ))}
         </ul>
+      )}
+      {hits && q.trim() && (
+        <p><button type="button" class="btn" onClick={() => setCreating(true)}>Crear alimento «{q.trim()}»</button></p>
       )}
     </form>
   );
