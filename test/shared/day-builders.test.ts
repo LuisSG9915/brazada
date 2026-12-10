@@ -1,0 +1,42 @@
+import { it, expect } from 'vitest';
+import { buildWalkSuggestion, buildCoachFocus, tomorrowNote, availableModes } from '../../src/shared/day-builders';
+import type { DerivedConstraints, ReadinessSummary } from '../../src/shared/readiness';
+
+const none = { codes: [], labels_es: [], volume_factor: 1, rpe_max: 8 } as unknown as DerivedConstraints;
+const ok = {} as unknown as ReadinessSummary;
+
+it('caminata: distancia = minutos × 5 km/h ligero, 1 decimal', () => {
+  const w = buildWalkSuggestion({ goal: 'perder', dayMinutes: 60, lastWalks: [], constraints: none });
+  expect(w).toMatchObject({ kind: 'walk', template_id: 'walk_auto', walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' } });
+});
+it('caminata: sin_impacto_pierna fuerza ritmo suave', () => {
+  const w = buildWalkSuggestion({ goal: 'perder', dayMinutes: 60, lastWalks: [], constraints: { ...none, codes: ['sin_impacto_pierna'] } as DerivedConstraints });
+  expect(w.walk).toMatchObject({ pace: 'suave', distance_km: 2.7 });
+});
+it('caminata: estado malo no sube y respeta rpe_max', () => {
+  const lw = [{ duration_min: 30, rpe: 3 }, { duration_min: 30, rpe: 3 }];
+  const w = buildWalkSuggestion({ goal: 'mantener', dayMinutes: 60, lastWalks: lw, constraints: { ...none, volume_factor: 0.7, rpe_max: 3 } as DerivedConstraints });
+  expect(w.walk!.minutes).toBe(30);
+  expect(w.target_rpe).toBe(3);
+});
+it('caminata: la nota de progresión va en rationale_es', () => {
+  const w = buildWalkSuggestion({ goal: 'mantener', dayMinutes: 60, lastWalks: [{ duration_min: 30, rpe: 6 }], constraints: none });
+  expect(w.rationale_es).toContain('Subimos de 30 a 35 min');
+});
+it('enfoque con entrenador según estado', () => {
+  expect(buildCoachFocus({ activity: 'natacion', minutes: 60, readiness: ok, constraints: { ...none, codes: ['sin_paletas'] } as DerivedConstraints }).coach!.focus_es).toBe('Hoy cuida el hombro: avísale a tu entrenador.');
+  expect(buildCoachFocus({ activity: 'natacion', minutes: 60, readiness: ok, constraints: { ...none, codes: ['solo_recuperacion'] } as DerivedConstraints }).coach!.focus_es).toBe('Hoy suave: pide una sesión ligera.');
+  expect(buildCoachFocus({ activity: 'gimnasio', minutes: 60, readiness: ok, constraints: none }).coach!.focus_es).toBe('Hoy puedes apretar.');
+  const m = buildCoachFocus({ activity: 'gimnasio', minutes: 45, readiness: ok, constraints: { ...none, volume_factor: 0.9, labels_es: ['Algo'] } as DerivedConstraints });
+  expect(m).toMatchObject({ kind: 'coach', template_id: 'coach_focus', estimated_duration_min: 45, target_rpe: 7, title: 'Clase con entrenador' });
+  expect(m.coach!.focus_es).toBe('Hoy a ritmo moderado.');
+  expect(m.rationale_es).toContain('Algo');
+});
+it('mañana natación y hoy casa/gimnasio → nota', () => {
+  expect(tomorrowNote({ activity: 'natacion', minutes: 60, coach: true }, 'casa')).toBe('Mañana nadas: hoy mejor piernas y core.');
+  expect(tomorrowNote({ activity: 'natacion', minutes: 60, coach: true }, 'caminata')).toBeNull();
+  expect(tomorrowNote({ activity: 'descanso', minutes: 30, coach: false }, 'casa')).toBeNull();
+});
+it('availableModes solo ofrece lo marcado más descanso', () => {
+  expect(availableModes(['caminata', 'casa'])).toEqual(['casa', 'caminata', 'descanso']);
+});

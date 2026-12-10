@@ -1,0 +1,77 @@
+import type { Activity, DayActivity, DayPlanEntry } from './training-profile';
+import { nextWalkMinutes, type Goal } from './progression';
+import type { DerivedConstraints, ReadinessSummary } from './readiness';
+import type { SuggestedWorkout } from './workout-templates';
+
+const SPEED_KMH = { suave: 4, ligero: 5, rapido: 6 } as const;
+const PACE_RPE = { suave: 3, ligero: 4, rapido: 5 } as const;
+
+export function buildWalkSuggestion(args: {
+  goal: Goal; dayMinutes: number;
+  lastWalks: { duration_min: number; rpe: number | null }[];
+  constraints: DerivedConstraints;
+}): SuggestedWorkout {
+  const { constraints } = args;
+  const codes = constraints.codes as string[];
+  const holdProgress = constraints.volume_factor < 0.85
+    || codes.includes('solo_recuperacion') || codes.includes('acwr_alto');
+  const next = nextWalkMinutes({
+    goal: args.goal, dayMinutes: args.dayMinutes, lastWalks: args.lastWalks, holdProgress,
+  });
+  const pace = codes.includes('sin_impacto_pierna') ? 'suave' : next.pace;
+  const distance_km = Math.round((next.minutes * SPEED_KMH[pace]) / 60 * 10) / 10;
+  const base = 'Caminata continua a un ritmo que te deje platicar.';
+  return {
+    kind: 'walk',
+    template_id: 'walk_auto',
+    title: 'Caminata',
+    focus: 'Caminata',
+    estimated_duration_min: next.minutes,
+    target_rpe: Math.min(PACE_RPE[pace], constraints.rpe_max),
+    rationale_es: next.note ? `${base} ${next.note}.` : base,
+    walk: { minutes: next.minutes, distance_km, pace },
+    activity: 'caminata',
+  };
+}
+
+export function buildCoachFocus(args: {
+  activity: 'natacion' | 'gimnasio'; minutes: number;
+  readiness: ReadinessSummary; constraints: DerivedConstraints;
+}): SuggestedWorkout {
+  const { constraints } = args;
+  const codes = constraints.codes as string[];
+  let focus_es: string;
+  if (codes.includes('solo_recuperacion') || codes.includes('sugerir_descanso')) {
+    focus_es = 'Hoy suave: pide una sesión ligera.';
+  } else if (['sin_paletas', 'sin_empuje_hombro', 'evitar_pecho_hombro'].some((c) => codes.includes(c))) {
+    focus_es = 'Hoy cuida el hombro: avísale a tu entrenador.';
+  } else if (constraints.volume_factor < 1) {
+    focus_es = 'Hoy a ritmo moderado.';
+  } else {
+    focus_es = 'Hoy puedes apretar.';
+  }
+  const labels = constraints.labels_es.length ? ` ${constraints.labels_es.join('. ')}.` : '';
+  return {
+    kind: 'coach',
+    template_id: 'coach_focus',
+    title: 'Clase con entrenador',
+    focus: focus_es,
+    estimated_duration_min: args.minutes,
+    target_rpe: Math.min(7, constraints.rpe_max),
+    rationale_es: `${focus_es}${labels}`,
+    coach: { activity: args.activity, focus_es },
+    activity: args.activity,
+  };
+}
+
+export function tomorrowNote(tomorrow: DayPlanEntry, todayActivity: DayActivity): string | null {
+  if (tomorrow.activity === 'natacion' && (todayActivity === 'gimnasio' || todayActivity === 'casa')) {
+    return 'Mañana nadas: hoy mejor piernas y core.';
+  }
+  return null;
+}
+
+export function availableModes(activities: Activity[]): ('natacion' | 'gimnasio' | 'casa' | 'caminata' | 'descanso')[] {
+  const order = ['natacion', 'gimnasio', 'casa', 'caminata'] as const;
+  return [...order.filter((a) => activities.includes(a)), 'descanso'];
+}
