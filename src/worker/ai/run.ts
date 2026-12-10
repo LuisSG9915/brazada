@@ -1,0 +1,61 @@
+import type { z } from 'zod';
+import type { Env } from '../env';
+import { newId } from '../../shared/ids';
+import { localDate } from '../../shared/dates';
+import type { AiProvider, AiRequest, AiTier } from './provider';
+import { workersAi } from './workers-ai';
+
+export type AiCtx = { env: Env; userId: string; kind: string; provider?: AiProvider };
+export type AiResult<T> =
+  | { ok: true; data: T; runId: string }
+  | { ok: false; error: 'no_entendido' | 'cuota_ia'; runId?: string };
+
+export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>): Promise<AiResult<T>> {
+  const { env, userId, kind } = ctx;
+  const user = await env.DB.prepare('SELECT tz, ai_daily_quota FROM users WHERE id = ?')
+    .bind(userId).first<{ tz: string; ai_daily_quota: number }>();
+  const tz = user?.tz ?? 'America/Mexico_City';
+  const quota = user?.ai_daily_quota ?? 60;
+  const today = localDate(new Date().toISOString(), tz);
+
+  const used = await env.DB.prepare('SELECT count(*) n FROM ai_runs WHERE user_id = ? AND local_date = ?')
+    .bind(userId, today).first<{ n: number }>();
+  if ((used?.n ?? 0) >= quota) return { ok: false, error: 'cuota_ia' };
+
+  const provider = ctx.provider ?? workersAi(env);
+  let lastRunId: string | undefined;
+
+  for (const tier of ['standard', 'strong'] as AiTier[]) {
+    const t0 = Date.now();
+    let status: 'ok' | 'invalid' | 'error' = 'invalid';
+    let error: string | null = null;
+    let inTok: number | undefined;
+    let outTok: number | undefined;
+    let data: T | undefined;
+    try {
+      const out = await provider.complete(req, tier);
+      inTok = out.inputTokens;
+      outTok = out.outputTokens;
+      try {
+        const parsed = schema.safeParse(JSON.parse(out.text));
+        if (parsed.success) { status = 'ok'; data = parsed.data; }
+        else error = parsed.error.message;
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      }
+    } catch (e) {
+      status = 'error';
+      error = e instanceof Error ? e.message : String(e);
+    }
+    const id = newId();
+    const cost = inTok != null || outTok != null ? ((inTok ?? 0) * 0.3 + (outTok ?? 0) * 1.2) / 1e6 : null;
+    await env.DB.prepare(
+      `INSERT INTO ai_runs (id,user_id,kind,provider,model,input_tokens,output_tokens,cost_usd,latency_ms,status,error,local_date,created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(id, userId, kind, provider.name, provider.model, inTok ?? null, outTok ?? null, cost,
+      Date.now() - t0, status, error ? error.slice(0, 500) : null, today, new Date().toISOString()).run();
+    lastRunId = id;
+    if (status === 'ok') return { ok: true, data: data as T, runId: id };
+  }
+  return { ok: false, error: 'no_entendido', runId: lastRunId };
+}
