@@ -105,7 +105,7 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
 }
 
 /** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */
-const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 /**
  * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:

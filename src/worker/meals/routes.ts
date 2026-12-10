@@ -1,6 +1,12 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { parseMeal, parseMealInput } from './parse';
+import { z } from 'zod';
+import { scoped } from '../db/scoped';
+import { SQL_NOW } from '../sync/apply';
+import { newId } from '../../shared/ids';
+import { addDays, isLocalDate, localDate } from '../../shared/dates';
+import { NUTRIENT_KEYS } from '../../shared/nutrition';
 
 export const mealRoutes = new Hono<AppEnv>();
 
@@ -11,4 +17,93 @@ mealRoutes.post('/parse', async (c) => {
   const r = await parseMeal({ env: c.env, userId: c.var.userId }, input.data);
   if ('error' in r && r.error === 'cuota_ia') return c.json({ error: 'cuota_ia' }, 429);
   return c.json(r);
+});
+
+const SLOTS = ['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno'] as const;
+const DEFAULT_TZ = 'America/Mexico_City';
+
+const repeatInput = z.object({
+  from_date: z.string().refine(isLocalDate),
+  slot: z.enum(SLOTS),
+  to_date: z.string().refine(isLocalDate),
+  eaten_at: z.iso.datetime({ offset: true }),
+});
+
+mealRoutes.post('/repeat', async (c) => {
+  const input = repeatInput.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const { from_date, slot, to_date, eaten_at } = input.data;
+  const db = scoped(c.env.DB, c.var.userId);
+  const u = await db.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+  if (localDate(eaten_at, u?.tz ?? DEFAULT_TZ) !== to_date) return c.json({ error: 'fecha_inconsistente' }, 400);
+
+  const src = await db.all<Record<string, unknown>>(
+    `SELECT mi.food_id, mi.recipe_id, mi.grams, ${NUTRIENT_KEYS.map((k) => `mi.${k} AS ${k}`).join(', ')}
+     FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
+     WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date = ? AND m.slot = ?
+       AND mi.user_id = :uid AND mi.deleted_at IS NULL
+     ORDER BY m.eaten_at, mi.id`, from_date, slot);
+  const exists = src.length > 0 || await db.first(
+    'SELECT id FROM meals WHERE user_id = :uid AND deleted_at IS NULL AND local_date = ? AND slot = ? LIMIT 1', from_date, slot);
+  if (!exists) return c.json({ error: 'sin_origen' }, 404);
+
+  const mealId = newId();
+  const now = new Date().toISOString();
+  const cols = ['id', 'meal_id', 'user_id', 'food_id', 'recipe_id', 'grams', ...NUTRIENT_KEYS, 'updated_at', 'synced_at'];
+  const stmts = [
+    db.stmt(
+      `INSERT INTO meals (id, user_id, local_date, eaten_at, slot, input_mode, updated_at, synced_at)
+       VALUES (?, :uid, ?, ?, ?, 'repeat', ?, ${SQL_NOW})`, mealId, to_date, eaten_at, slot, now),
+    ...src.map((r) => db.stmt(
+      `INSERT INTO meal_items (${cols.join(', ')}) VALUES (?, ?, :uid, ${cols.slice(3).map((k) => (k === 'synced_at' ? SQL_NOW : '?')).join(', ')})`,
+      newId(), mealId, r.food_id, r.recipe_id, r.grams, ...NUTRIENT_KEYS.map((k) => r[k]), now)),
+  ];
+  await c.env.DB.batch(stmts);
+  return c.json({ meal_id: mealId }, 201);
+});
+
+mealRoutes.get('/templates', async (c) => {
+  const slot = z.enum(SLOTS).safeParse(c.req.query('slot'));
+  if (!slot.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const db = scoped(c.env.DB, c.var.userId);
+  const u = await db.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+  const since = addDays(localDate(new Date().toISOString(), u?.tz ?? DEFAULT_TZ), -14);
+  const rows = await db.all<{ meal_id: string; eaten_at: string; food_id: string | null; recipe_id: string | null; grams: number; name: string | null }>(
+    `SELECT m.id AS meal_id, m.eaten_at, mi.food_id, mi.recipe_id, mi.grams,
+            COALESCE(f.name_es, r.name) AS name
+     FROM meals m
+     JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
+     LEFT JOIN foods f ON f.id = mi.food_id
+     LEFT JOIN recipes r ON r.id = mi.recipe_id
+     WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.slot = ? AND m.local_date >= ?
+     ORDER BY m.eaten_at DESC, m.id DESC, mi.id`, slot.data, since);
+
+  type Item = { food_id: string | null; recipe_id: string | null; grams: number; name: string | null };
+  const meals = new Map<string, { eaten_at: string; items: Item[] }>();
+  for (const r of rows) {
+    const m = meals.get(r.meal_id) ?? { eaten_at: r.eaten_at, items: [] };
+    m.items.push({ food_id: r.food_id, recipe_id: r.recipe_id, grams: r.grams, name: r.name });
+    meals.set(r.meal_id, m);
+  }
+  // `meals` ya viene de la más reciente a la más antigua
+  const groups = new Map<string, { eaten_at: string; items: Item[]; times: number }>();
+  for (const m of meals.values()) {
+    const key = m.items
+      .map((i) => `${i.food_id ?? `r:${i.recipe_id}`}:${Math.round(i.grams / 10) * 10}`).sort().join('|');
+    const g = groups.get(key);
+    if (g) g.times++;
+    else groups.set(key, { eaten_at: m.eaten_at, items: m.items, times: 1 });
+  }
+  const out = [...groups.values()]
+    .sort((a, b) => b.times - a.times || (a.eaten_at < b.eaten_at ? 1 : a.eaten_at > b.eaten_at ? -1 : 0))
+    .slice(0, 5)
+    .map((g) => {
+      const names = g.items.slice(0, 3).map((i) => i.name ?? '?').join(', ');
+      return {
+        label: g.items.length > 3 ? `${names} +${g.items.length - 3}` : names,
+        items: g.items.map((i) => ({ food_id: i.food_id, recipe_id: i.recipe_id, grams: i.grams })),
+        times: g.times,
+      };
+    });
+  return c.json(out);
 });
