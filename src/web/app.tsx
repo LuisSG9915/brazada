@@ -6,6 +6,7 @@ import { Perfil } from './screens/Perfil';
 import { NuevaComida } from './screens/NuevaComida';
 import { NuevoEntreno } from './screens/NuevoEntreno';
 import { CheckIn } from './screens/CheckIn';
+import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
 
@@ -70,6 +71,7 @@ export function App() {
         <Route path="/comida/editar/:id" component={EditarComidaRoute} />
         <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
         <Route path="/checkin" component={CheckInRoute} />
+        <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

@@ -16,7 +16,7 @@ export function toPer100(values: Record<string, number>, portionG: number): Reco
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, round1((v * 100) / portionG)]));
 }
 
-type Props = { initialName?: string; initialDraft?: FoodDraft; onCreated: (f: FoodLite) => void; onCancel: () => void };
+type Props = { initialName?: string; initialDraft?: FoodDraft; onSubmitValues?: (values: Record<string, unknown>) => Promise<FoodLite>; onCreated: (f: FoodLite) => void; onCancel: () => void };
 
 const str = (n: number | undefined) => (n == null ? '' : String(n));
 
@@ -33,7 +33,7 @@ function draftVals(d: FoodDraft): Record<string, string> {
   return out;
 }
 
-export function NuevoAlimento({ initialName = '', initialDraft, onCreated, onCancel }: Props) {
+export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, onCreated, onCancel }: Props) {
   const [name, setName] = useState(initialDraft?.name_es ?? initialName);
   const [brand, setBrand] = useState(initialDraft?.brand ?? '');
   const [barcode, setBarcode] = useState(initialDraft?.barcode ?? '');
@@ -108,15 +108,15 @@ export function NuevoAlimento({ initialName = '', initialDraft, onCreated, onCan
     const per100 = basis === 'porcion' ? toPer100(raw, portion!) : raw;
     setBusy(true);
     try {
-      const food = await apiJson<FoodLite>('/api/foods', {
-        method: 'POST',
-        body: JSON.stringify({ name_es: name.trim(), ...per100, default_portion_g: portion, portion_label: portionLabel.trim() || null,
-          ...(brand.trim() ? { brand: brand.trim() } : {}),
-          ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
-          ...(portion && portionSource ? { portion_source: portionSource } : {}),
-          ...(fromLabel ? { source: 'ai', ...(labelKey ? { label_photo_key: labelKey } : {}) } : {}),
-        }),
-      });
+      const body = { name_es: name.trim(), ...per100, default_portion_g: portion, portion_label: portionLabel.trim() || null,
+        ...(brand.trim() ? { brand: brand.trim() } : {}),
+        ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
+        ...(portion && portionSource ? { portion_source: portionSource } : {}),
+        ...(fromLabel ? { source: 'ai', ...(labelKey ? { label_photo_key: labelKey } : {}) } : {}),
+      };
+      const food = onSubmitValues
+        ? await onSubmitValues(body)
+        : await apiJson<FoodLite>('/api/foods', { method: 'POST', body: JSON.stringify(body) });
       await cacheFoods([food]);
       onCreated(food);
     } catch (err) {

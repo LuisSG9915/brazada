@@ -4,7 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async () => {});
 const apiFetch = vi.fn(async () => new Response(null, { status: 204 }));
-vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: vi.fn() }));
+const apiJson = vi.fn();
+vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: (...a: any[]) => (apiJson as any)(...a) }));
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
@@ -14,6 +15,7 @@ import { localDb } from '../../src/web/db/local';
 beforeEach(() => {
   save.mockClear();
   apiFetch.mockClear();
+  apiJson.mockReset();
 });
 
 it('guarda perfil con diámetro de plato y, si se captura, el peso', async () => {
@@ -54,4 +56,16 @@ it('cerrar sesión llama POST /api/auth/logout con JSON, limpia Dexie y redirige
   await waitFor(() => expect(onLogout).toHaveBeenCalled());
   expect(apiFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', body: '{}' });
   expect(await localDb.table('meal').count()).toBe(0);
+});
+
+it('muestra el enlace Revisar alimentos solo si es revisor', async () => {
+  apiJson.mockImplementation(async (path: string) => (path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'America/Mexico_City', is_reviewer: true } : undefined));
+  const { unmount } = render(<Perfil />);
+  const link = await screen.findByRole('link', { name: 'Revisar alimentos' });
+  expect(link.getAttribute('href')).toBe('/revisar');
+  unmount();
+  apiJson.mockImplementation(async (path: string) => (path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'x', is_reviewer: false } : undefined));
+  render(<Perfil />);
+  await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/me'));
+  expect(screen.queryByRole('link', { name: 'Revisar alimentos' })).toBeNull();
 });

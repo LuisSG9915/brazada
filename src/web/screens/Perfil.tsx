@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { apiFetch } from '../api';
+import { apiFetch, apiJson } from '../api';
 import { clearLocalData, localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
@@ -20,11 +20,20 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [isReviewer, setIsReviewer] = useState(false);
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row) => {
       if (row) setP((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) }) as typeof cur);
     });
+    void (async () => {
+      try {
+        const me = await apiJson<{ is_reviewer?: boolean }>('/api/me');
+        setIsReviewer(me?.is_reviewer === true);
+      } catch {
+        // Sin conexión: el enlace de revisión simplemente no aparece.
+      }
+    })();
   }, []);
 
   const set = (k: keyof typeof p) => (e: Event) => setP({ ...p, [k]: (e.target as HTMLInputElement).value });
@@ -96,6 +105,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       </form>
       {error && <p class="error" role="alert">{error}</p>}
       {msg && <p role="status">{msg} <a href="/">Ver mi día</a></p>}
+      {isReviewer && <p><a href="/revisar">Revisar alimentos</a></p>}
       <hr />
       <p><button type="button" class="link alert" disabled={loggingOut} onClick={logout}>
         {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
