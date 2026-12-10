@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
@@ -7,6 +8,7 @@ import { personalFoodSchema } from './schema';
 import { FOOD_COLS, foodById, type FoodHit } from './queries';
 import { foodValues, insertFood, resolveBarcode, FOOD_COLS_LIST } from './barcode';
 import { isValidBarcode } from '../../shared/barcode';
+import { estimatePortion, imageSchema, portionInput, readLabel } from './ai';
 
 export type { FoodHit };
 
@@ -62,6 +64,22 @@ foodRoutes.get('/barcode/:code', async (c) => {
   const code = c.req.param('code');
   if (!isValidBarcode(code)) return c.json({ error: 'codigo_invalido' }, 400);
   return c.json(await resolveBarcode({ env: c.env, userId: c.var.userId }, code));
+});
+
+foodRoutes.post('/label', async (c) => {
+  const body = z.object({ image: imageSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const r = await readLabel({ env: c.env, userId: c.var.userId, kind: 'food_label' }, body.data.image);
+  if (!r.ok) return c.json({ error: r.error }, r.error === 'cuota_ia' ? 429 : 422);
+  return c.json(r.read);
+});
+
+foodRoutes.post('/portion-estimate', async (c) => {
+  const body = portionInput.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const r = await estimatePortion({ env: c.env, userId: c.var.userId, kind: 'portion_estimate' }, body.data);
+  if (!r.ok) return c.json({ error: r.error }, r.error === 'cuota_ia' ? 429 : 422);
+  return c.json({ grams: r.grams });
 });
 
 foodRoutes.post('/', async (c) => {

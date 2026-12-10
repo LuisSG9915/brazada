@@ -84,7 +84,7 @@ export type ParseMealResult = {
   error?: 'no_entendido';
 };
 
-function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; contentType: string; ext: 'webp' | 'jpg' | 'png' } {
+export function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; contentType: string; ext: 'webp' | 'jpg' | 'png' } {
   const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) throw new Error('imagen_invalida');
   const raw = atob(m[2]);
