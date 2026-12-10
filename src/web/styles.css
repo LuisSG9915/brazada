@@ -98,3 +98,16 @@ input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; bord
 .workouts { list-style: none; padding: 0; margin: .25rem 0 1rem; }
 .workouts li { padding: .35rem 0; }
 .new-food { background: var(--foam); padding: 1rem; border-radius: .6rem; margin: .75rem 0; }
+.effort-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .4rem; }
+.effort-options label { margin: 0; font-weight: 400; background: var(--foam); border: 2px solid var(--lane); border-radius: .6rem; padding: .55rem .6rem; cursor: pointer; display: flex; flex-direction: column; }
+.effort-options label strong { font: 700 1.15rem var(--num); }
+.effort-options label span { font-size: .85rem; color: var(--muted); }
+.effort-options label.on { background: var(--float); border-color: var(--float); }
+.effort-options label.on span { color: var(--ink); }
+.effort-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.effort-options label:focus-within, .chip:focus-within { outline: 3px solid var(--float); outline-offset: 2px; }
+.chip.on { background: var(--float); border-color: var(--float); }
+label.chip { margin: 0; font-weight: 500; display: inline-block; }
+.sublabel { font-weight: 700; margin: .75rem 0 .3rem; }
+details.more { margin: .6rem 0; }
+details.more summary { cursor: pointer; color: var(--lane); font-weight: 700; }

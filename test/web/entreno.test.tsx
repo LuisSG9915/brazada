@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
-import { totalDistance } from '../../src/web/screens/NuevoEntreno';
+import { totalDistance, seriesMeters } from '../../src/web/screens/NuevoEntreno';
 
 const save = vi.fn(async () => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
@@ -13,38 +13,73 @@ import { CheckIn } from '../../src/web/screens/CheckIn';
 
 beforeEach(() => save.mockClear());
 
-it('6 × 100 m + 4 × 50 m → 800 m', () => {
+it('metros de una serie = reps × largos × largo de alberca', () => {
+  expect(seriesMeters(6, 4, 25)).toBe(600);
+  expect(seriesMeters(4, 1, 50)).toBe(200);
   expect(totalDistance([{ reps: 6, distance_m: 100 }, { reps: 4, distance_m: 50 }])).toBe(800);
 });
 
-it('natación rápida guarda el workout con tiempo en movimiento', async () => {
+const setVal = (label: string, v: string) => fireEvent.input(screen.getByLabelText(label), { target: { value: v } });
+
+it('natación rápida: largos → metros con alberca de 25 m y esfuerzo por botones', async () => {
   render(<NuevoEntreno />);
-  const set = (label: string, v: string) => fireEvent.input(screen.getByLabelText(label), { target: { value: v } });
-  set('Duración (min)', '52');
-  set('Tiempo nadando (min)', '43');
-  set('Distancia (m)', '2000');
-  set('SWOLF', '41');
-  fireEvent.input(screen.getByLabelText('Esfuerzo (RPE)'), { target: { value: '6' } });
+  setVal('Duración (min)', '52');
+  setVal('Tiempo nadando (min)', '43');
+  setVal('Largos', '80');
+  expect((screen.getByLabelText('Metros') as HTMLInputElement).value).toBe('2000');
+  setVal('SWOLF', '41');
+  fireEvent.click(screen.getByRole('radio', { name: /Duro/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'swim', duration_min: 52, moving_min: 43, distance_m: 2000, swolf: 41, rpe: 6, stroke: 'crol', local_date: expect.any(String), id: expect.any(String),
+    kind: 'swim', duration_min: 52, moving_min: 43, distance_m: 2000, swolf: 41, rpe: 7, stroke: 'crol', local_date: expect.any(String), id: expect.any(String),
   })));
 });
 
-it('natación detallada: la distancia sale de las series y se guardan los sets', async () => {
+it('si escribes metros (del reloj) se calculan los largos', () => {
+  render(<NuevoEntreno />);
+  setVal('Metros', '1500');
+  expect((screen.getByLabelText('Largos') as HTMLInputElement).value).toBe('60');
+});
+
+it('sin elegir esfuerzo no guarda y lo explica', async () => {
+  render(<NuevoEntreno />);
+  setVal('Duración (min)', '30');
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  expect(await screen.findByText('Elige qué tan duro fue.')).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('series: botón 6×100 y serie propia en largos, con descanso por botones', async () => {
   render(<NuevoEntreno />);
   fireEvent.click(screen.getByRole('tab', { name: 'Series' }));
-  fireEvent.input(screen.getByLabelText('Duración (min)'), { target: { value: '45' } });
-  fireEvent.input(screen.getByLabelText('Repeticiones serie 1'), { target: { value: '6' } });
-  fireEvent.input(screen.getByLabelText('Metros serie 1'), { target: { value: '100' } });
+  setVal('Duración (min)', '45');
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar 6×100' }));
+  expect((screen.getByLabelText('Largos por repetición, serie 1') as HTMLInputElement).value).toBe('4');
+  fireEvent.click(screen.getByRole('radio', { name: 'Descanso 20 s, serie 1' }));
   fireEvent.click(screen.getByRole('button', { name: 'Agregar serie' }));
-  fireEvent.input(screen.getByLabelText('Repeticiones serie 2'), { target: { value: '4' } });
-  fireEvent.input(screen.getByLabelText('Metros serie 2'), { target: { value: '50' } });
-  expect(screen.getByText(/800 m/)).toBeTruthy();
+  setVal('Repeticiones, serie 2', '4');
+  setVal('Largos por repetición, serie 2', '2');
+  expect(document.querySelector('.total')!.textContent).toMatch(/Total: 800 m/);
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ distance_m: 800 })));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ distance_m: 800, rpe: 5 })));
   const sets = save.mock.calls.filter((c: any[]) => c[0] === 'swim_set').map((c: any[]) => c[1]);
-  expect(sets).toEqual([expect.objectContaining({ ord: 1, reps: 6, distance_m: 100 }), expect.objectContaining({ ord: 2, reps: 4, distance_m: 50 })]);
+  expect(sets).toEqual([
+    expect.objectContaining({ ord: 1, reps: 6, distance_m: 100, rest_s: 20 }),
+    expect.objectContaining({ ord: 2, reps: 4, distance_m: 50, rest_s: null }),
+  ]);
+});
+
+it('con alberca de 50 m los botones se ajustan y 8×25 no se ofrece', async () => {
+  const { localDb } = await import('../../src/web/db/local');
+  await localDb.table('profile').put({ id: 'profile', pool_length_m: 50 });
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Series' }));
+  expect(await screen.findByText(/Alberca de 50 m/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar 4×50' }));
+  expect((screen.getByLabelText('Largos por repetición, serie 1') as HTMLInputElement).value).toBe('1');
+  expect(screen.queryByRole('button', { name: 'Agregar 8×25' })).toBeNull();
+  await localDb.table('profile').delete('profile');
 });
 
 it('check-in con peso guarda wellness y body_metric', async () => {

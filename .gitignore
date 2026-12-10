@@ -5,3 +5,4 @@ dist/
 .superpowers/
 *.log
 data/usda/
+data/fedb/
