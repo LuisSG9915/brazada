@@ -1,0 +1,67 @@
+import { NUTRIENT_KEYS, nutrientsFor, sumNutrients, clampGrams, type Nutrients } from '../../shared/nutrition';
+import { FoodSearch, type FoodLite } from './FoodSearch';
+import { useState } from 'preact/hooks';
+
+export type EditItem = {
+  key: string; name_es: string; food_id: string | null; grams: number; base_grams: number;
+  ai_grams: number | null; ai_confidence: number | null; per100: Partial<Nutrients> | null; flag?: string;
+};
+
+export function per100From(nutrients: Nutrients | null, grams: number): Partial<Nutrients> | null {
+  if (!nutrients || !grams) return null;
+  return Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, (nutrients[k] * 100) / grams])) as Partial<Nutrients>;
+}
+
+export const itemNutrients = (i: EditItem): Nutrients | null => (i.per100 ? nutrientsFor(i.per100, i.grams) : null);
+export const totalOf = (items: EditItem[]) => sumNutrients(items.map(itemNutrients).filter((n): n is Nutrients => !!n));
+
+export function fromFood(f: FoodLite, grams = f.default_portion_g ?? 100): EditItem {
+  return { key: crypto.randomUUID(), name_es: f.name_es, food_id: f.id, grams, base_grams: grams, ai_grams: null, ai_confidence: null, per100: f };
+}
+
+type Props = { items: EditItem[]; onChange: (items: EditItem[]) => void };
+
+export function ItemEditor({ items, onChange }: Props) {
+  const [picking, setPicking] = useState<string | null>(null);
+  const update = (key: string, patch: Partial<EditItem>) => onChange(items.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+  const total = totalOf(items);
+
+  return (
+    <section aria-label="Ingredientes">
+      <ul class="items">
+        {items.map((i) => (
+          <li key={i.key} class={i.flag === 'sin_coincidencia' ? 'item unmatched' : 'item'}>
+            <div class="item-name">{i.name_es}</div>
+            {i.flag === 'sin_coincidencia' && <p class="alert">No está en el catálogo. Elige el alimento más parecido.</p>}
+            {i.flag === 'gramos_fuera_de_rango' && <p class="alert">Revisa los gramos: la estimación salió del rango normal.</p>}
+            <div class="item-row">
+              <label class="sr" for={`g-${i.key}`}>Gramos de {i.name_es}</label>
+              <input id={`g-${i.key}`} type="number" inputMode="numeric" min="1" max="2000" value={String(i.grams)}
+                onInput={(e) => update(i.key, { grams: clampGrams(Number((e.target as HTMLInputElement).value) || 1).grams })} />
+              <span class="muted">g</span>
+              {[0.5, 1, 1.5].map((f) => (
+                <button type="button" class="chip" aria-label={`×${f} ${i.name_es}`}
+                  onClick={() => update(i.key, { grams: clampGrams(Math.round(i.base_grams * f)).grams })}>×{f}</button>
+              ))}
+            </div>
+            <div class="item-row">
+              <span class="num muted">{itemNutrients(i) ? `${Math.round(itemNutrients(i)!.kcal)} kcal · ${itemNutrients(i)!.protein_g} g prot.` : 'Sin datos'}</span>
+              <button type="button" class="link" onClick={() => setPicking(i.key)}>
+                {i.flag === 'sin_coincidencia' ? 'Elegir alimento' : 'Cambiar alimento'}
+              </button>
+              <button type="button" class="link alert" aria-label={`Quitar ${i.name_es}`}
+                onClick={() => onChange(items.filter((x) => x.key !== i.key))}>Quitar</button>
+            </div>
+            {picking === i.key && (
+              <FoodSearch initial={i.name_es} onPick={(f) => {
+                update(i.key, { name_es: f.name_es, food_id: f.id, per100: f, flag: undefined });
+                setPicking(null);
+              }} />
+            )}
+          </li>
+        ))}
+      </ul>
+      <p class="total"><span class="num">{Math.round(total.kcal)} kcal</span> · <span class="num">{total.protein_g} g</span> de proteína</p>
+    </section>
+  );
+}
