@@ -1,0 +1,61 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import { scoped } from '../db/scoped';
+import { addDays, localDate } from '../../shared/dates';
+
+export type FoodHit = {
+  id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
+  fiber_g: number | null; sodium_mg: number | null; potassium_mg: number | null; magnesium_mg: number | null;
+  calcium_mg: number | null; iron_mg: number | null;
+  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio';
+};
+
+const FOOD_COLS = `f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.potassium_mg,
+  f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label,
+  CASE WHEN f.owner_user_id IS NULL THEN 'global' ELSE 'mio' END AS owner`;
+
+/** Convierte texto libre en una consulta FTS5 segura: cada palabra como prefijo, todas requeridas. */
+export function ftsQuery(q: string): string | null {
+  const tokens = q.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return tokens.length ? tokens.map((t) => `"${t}"*`).join(' ') : null;
+}
+
+/** Busca en el catálogo visible para el usuario: propios primero, luego por relevancia. */
+export async function searchFoods(db: D1Database, userId: string, q: string, limit = 20): Promise<FoodHit[]> {
+  const match = ftsQuery(q);
+  if (!match) return [];
+  return scoped(db, userId).all<FoodHit>(
+    `SELECT ${FOOD_COLS} FROM foods_fts JOIN foods f ON f.rowid = foods_fts.rowid
+     WHERE foods_fts MATCH ? AND (f.owner_user_id IS NULL OR f.owner_user_id = :uid)
+     ORDER BY (f.owner_user_id IS NULL), bm25(foods_fts) LIMIT ?`,
+    match, limit,
+  );
+}
+
+export async function frequentFoods(db: D1Database, userId: string, sinceDate: string, limit = 30): Promise<FoodHit[]> {
+  return scoped(db, userId).all<FoodHit>(
+    `SELECT ${FOOD_COLS}, count(*) AS uses FROM meal_items mi
+     JOIN meals m ON m.id = mi.meal_id AND m.user_id = :uid
+     JOIN foods f ON f.id = mi.food_id
+     WHERE mi.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL AND m.local_date >= ?
+     GROUP BY f.id ORDER BY uses DESC, f.name_es LIMIT ?`,
+    sinceDate, limit,
+  );
+}
+
+const clampLimit = (v: string | undefined, def: number, max: number) =>
+  Math.min(max, Math.max(1, Number.parseInt(v ?? '', 10) || def));
+
+export const foodRoutes = new Hono<AppEnv>();
+
+foodRoutes.get('/', async (c) => {
+  const q = (c.req.query('q') ?? '').trim();
+  if (!ftsQuery(q)) return c.json({ error: 'q_requerido' }, 400);
+  return c.json(await searchFoods(c.env.DB, c.var.userId, q, clampLimit(c.req.query('limit'), 20, 50)));
+});
+
+foodRoutes.get('/frequent', async (c) => {
+  const user = await c.env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(c.var.userId).first<{ tz: string }>();
+  const since = addDays(localDate(new Date().toISOString(), user?.tz ?? 'America/Mexico_City'), -30);
+  return c.json(await frequentFoods(c.env.DB, c.var.userId, since, clampLimit(c.req.query('limit'), 30, 100)));
+});

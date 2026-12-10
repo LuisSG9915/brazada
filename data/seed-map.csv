@@ -1,0 +1,169 @@
+fdc_id,name_es,aliases,default_portion_g,portion_label
+2707823,Tortilla de maíz,tortilla|tortillas,30,1 tortilla
+2707824,Tortilla de harina,tortilla de trigo|harina,45,1 tortilla
+175036,Tortilla de maíz comercial (paquete),tortilla de paquete|tortilla industrial,26,1 tortilla
+173735,Frijoles negros cocidos,frijol negro|frijoles de olla negros,170,1 taza
+175200,Frijoles pintos cocidos,frijol pinto|frijoles de olla|frijol bayo,170,1 taza
+2707396,Frijoles refritos,refritos|frijol refrito,120,1/2 taza
+172438,Frijoles refritos de lata,refritos enlatados,120,1/2 taza
+168878,Arroz blanco cocido,arroz|arroz blanco,160,1 taza
+2709085,Arroz rojo (a la mexicana),arroz rojo|arroz mexicano|arroz a la mexicana,160,1 taza
+171287,Huevo entero crudo,huevo|blanquillo,50,1 pieza
+172187,Huevo revuelto,huevos revueltos|huevo estrellado,61,1 huevo
+173424,Huevo cocido,huevo duro|huevo hervido,50,1 pieza
+172183,Clara de huevo cruda,claras|clara,33,1 clara
+2707191,Huevos rancheros,rancheros,250,1 plato
+171477,Pechuga de pollo asada,pollo|pechuga|pollo a la plancha,120,1 pieza mediana
+172388,Muslo de pollo asado,pierna de pollo|muslo|pollo,100,1 muslo
+172389,Muslo de pollo guisado,pollo guisado|pollo en salsa,100,1 muslo
+168634,Bistec de res asado (sirloin),bistec|carne asada|res,120,1 bistec
+168745,Arrachera asada,arrachera|falda|carne asada,120,1 porción
+174034,Carne molida de res 85/15 cocida,carne molida|picadillo|molida,100,1/2 taza
+167820,Lomo de cerdo asado,cerdo|puerco|lomo,120,1 porción
+2705864,Carnitas,carnitas de cerdo,100,1 porción
+173859,Chorizo de cerdo crudo,chorizo,50,1 porción
+168322,Tocino frito,tocino|bacon,16,2 rebanadas
+173864,Jamón de pierna rebanado,jamón|jamon,30,2 rebanadas
+172941,Pechuga de pavo rebanada,pavo|jamón de pavo,30,2 rebanadas
+173709,Atún en agua drenado,atún|atun|atún en lata,100,1 lata drenada
+2706828,Ensalada de atún con mayonesa,atún con mayonesa,100,1/2 taza
+175177,Tilapia cocida,tilapia|pescado|mojarra,120,1 filete
+175168,Salmón cocido,salmón|salmon,120,1 filete
+175180,Camarón cocido,camarones|camarón,100,1 porción
+175140,Sardina en tomate,sardinas,100,1/2 lata
+2706463,Ceviche,ceviche de pescado,150,1 tostada de ceviche
+171706,Aguacate,aguacate hass|palta,50,1/4 pieza
+2709307,Guacamole,guacamol,60,1/4 taza
+172223,Queso fresco,queso de rancho,30,1 rebanada
+2705745,Queso fresco (receta),queso blanco,30,1 rebanada
+173437,Queso asadero,queso oaxaca|quesillo|asadero,30,1 porción
+173438,Queso chihuahua,queso menonita|chihuahua,30,1 rebanada
+172201,Queso añejo,queso cotija|cotija,15,1 cucharada
+170847,Queso mozzarella semidescremado,mozzarella|queso panela,30,1 rebanada
+173414,Queso cheddar,amarillo|queso amarillo,28,1 rebanada
+172182,Queso cottage 2%,cottage,110,1/2 taza
+171248,Queso ricotta semidescremado,ricotta|requesón,60,1/4 taza
+173418,Queso crema,philadelphia,15,1 cucharada
+171247,Queso parmesano rallado,parmesano,5,1 cucharada
+171267,Leche semidescremada 2%,leche|leche light,240,1 vaso
+171265,Leche entera,leche,240,1 vaso
+170872,Leche descremada 1%,leche light|leche deslactosada light,240,1 vaso
+170880,Leche con chocolate,chocomilk|leche chocolatada,240,1 vaso
+2705412,Leche de avena,bebida de avena,240,1 vaso
+170894,Yogur griego natural sin grasa,yogurt griego|yogur griego,170,1 vaso
+171284,Yogur natural entero,yogurt|yogur,170,1 vaso
+2705614,Crema ácida,crema|crema agria,15,1 cucharada
+173410,Mantequilla con sal,mantequilla,5,1 cucharadita
+171411,Aceite vegetal (soya),aceite|aceite de cocina,14,1 cucharada
+171413,Aceite de oliva,oliva,14,1 cucharada
+172336,Aceite de canola,canola,14,1 cucharada
+171401,Manteca de cerdo,manteca,13,1 cucharada
+2710204,Mayonesa,mayo,14,1 cucharada
+170567,Almendras,almendra,28,1 puño (23 piezas)
+173806,Cacahuates tostados sin sal,cacahuate|maní,28,1 puño
+172470,Crema de cacahuate,mantequilla de maní|peanut butter,32,2 cucharadas
+170187,Nueces,nuez,28,1 puño
+170554,Semillas de chía,chía|chia,12,1 cucharada
+170557,Pepitas tostadas,pepitas|semillas de calabaza,28,1 puño
+173944,Plátano,plátano tabasco|banana,118,1 pieza mediana
+169926,Papaya,papaya maradol,145,1 taza en cubos
+169910,Mango,mango ataulfo|mango manila,165,1 taza
+171688,Manzana con cáscara,manzana,182,1 pieza mediana
+169097,Naranja,naranjas,131,1 pieza
+167762,Fresas,fresa,150,1 taza
+169124,Piña,piña en cubos,165,1 taza
+167765,Sandía,sandia,150,1 taza
+169092,Melón,melón chino|cantalupo,160,1 taza
+174683,Uvas,uva,150,1 taza
+173044,Guayaba,guayabas,55,1 pieza
+168155,Limón,lima|limón verde,67,1 pieza
+167747,Jugo de limón,jugo de lima,15,1 cucharada
+171711,Moras azules,arándanos|blueberries,148,1 taza
+169098,Jugo de naranja natural,jugo de naranja,240,1 vaso
+170457,Jitomate,tomate rojo|jitomate bola|jitomate saladet,120,1 pieza
+170000,Cebolla,cebolla blanca,40,1/4 pieza
+168576,Chile jalapeño,jalapeño,14,1 pieza
+169395,Chile serrano,serrano,6,1 pieza
+170108,Pimiento morrón rojo,morrón|pimiento,120,1 pieza
+168462,Espinaca cruda,espinacas,30,1 taza
+168463,Espinaca cocida,espinacas cocidas,90,1/2 taza
+169967,Brócoli cocido,brocoli|brócoli,78,1/2 taza
+170393,Zanahoria cruda,zanahoria,61,1 pieza mediana
+168409,Pepino con cáscara,pepino,120,1/2 pieza
+169247,Lechuga romana,lechuga|ensalada verde,47,1 taza
+169292,Calabacita cocida,calabaza|calabacitas|zucchini,90,1/2 taza
+170403,Chayote cocido,chayote,80,1/2 taza
+169388,Nopales cocidos,nopal|nopalitos,86,1/2 taza
+2709776,Nopal crudo,nopal crudo|ensalada de nopal,86,1/2 taza
+169251,Champiñones crudos,champiñón|hongos,70,1 taza
+169141,Ejotes cocidos,ejote|judías verdes,62,1/2 taza
+169999,Elote cocido,elote|maíz dulce|esquite,100,1 elote mediano
+170438,Papa cocida,papa|papas,150,1 pieza mediana
+168483,Camote horneado,camote|batata,114,1 pieza
+172421,Lentejas cocidas,lenteja|sopa de lentejas,100,1/2 taza
+173757,Garbanzos cocidos,garbanzo,82,1/2 taza
+172475,Tofu firme,tofu,85,1 porción
+173904,Avena en hojuelas cruda,avena|hojuelas de avena,40,1/2 taza
+2708381,Avena cocida con agua,avena cocida|atole de avena con agua,234,1 taza
+2710605,Atole de avena,atole de avena con leche,240,1 taza
+2710607,Atole de masa,atole|atole blanco,240,1 taza
+2710608,Champurrado,atole de chocolate|champurrado,240,1 taza
+174078,Pan blanco tipo bolillo,bolillo|telera|birote,60,1 pieza
+2707675,Pan dulce (concha),concha|pan dulce|cuerno,60,1 pieza
+2707669,Pan dulce variado,pan dulce|dona,60,1 pieza
+174924,Pan de caja blanco,pan blanco|pan bimbo|pan de caja,28,1 rebanada
+168013,Pan multigrano,pan integral|pan de caja integral,28,1 rebanada
+2707709,Pan integral de trigo,pan integral,28,1 rebanada
+169737,Pasta cocida,sopa de pasta|espagueti|spaguetti,140,1 taza
+2709161,Sopa de fideo,fideo|sopa aguada,245,1 plato
+2707135,Caldo de pollo,sopa de pollo|consomé,245,1 plato
+2707128,Caldo de res,cocido|puchero|sopa de res,245,1 plato
+175006,Hot cakes,hotcakes|panqueques|pancakes,77,2 piezas
+174648,Cereal de hojuelas de maíz,corn flakes|cereal,30,1 taza
+169694,Harina de maíz nixtamalizado,masa harina|maseca|masa,30,1/4 taza
+2708376,Masa de maíz cocida,masa,60,1 porción
+167525,Tostada de maíz,tostadas|tostada horneada,12,1 pieza
+167558,Totopos,totopos|tortilla chips|chips,28,1 puño
+2708219,Palomitas naturales,palomitas,24,3 tazas
+172746,Galletas saladas,saladitas|galletas soda,15,5 piezas
+174974,Galletas de vainilla,galletas marías|galletas maria|galletas,30,6 piezas
+2708505,Chilaquiles,chilaquiles rojos|chilaquiles verdes,250,1 plato
+2708570,Tamal,tamal|tamales,140,1 pieza
+2708572,Tamal de cerdo,tamal rojo|tamal de puerco,140,1 pieza
+2708038,Tamal dulce,tamal de dulce|tamal rosa,120,1 pieza
+2708568,Enchiladas de pollo,enchiladas|enmoladas|entomatadas,280,3 piezas
+2708569,Enchiladas sin carne,enchiladas de queso,280,3 piezas
+2708515,Taco de res con queso,taco|tacos de carne asada|taco de bistec,100,1 taco
+2708517,Taco de cerdo con queso,taco al pastor|taco de carnitas|tacos,100,1 taco
+2708519,Taco de pollo con queso,taco de pollo|tacos de tinga,100,1 taco
+2708591,Quesadilla de queso,quesadilla,110,1 pieza
+2708593,Quesadilla de pollo,quesadilla de tinga,140,1 pieza
+2708592,Quesadilla de carne,quesadilla de res,140,1 pieza
+2707818,Sope o gordita sola,sope|gordita,60,1 pieza
+2708585,Gordita de carne,gordita de chicharrón|gordita,130,1 pieza
+2708584,Gordita de frijol,gordita,120,1 pieza
+2708535,Burrito de res con queso,burrito,220,1 pieza
+2710043,Chile relleno de queso,chiles rellenos|chile poblano relleno,200,1 pieza
+2708601,Flautas de pollo,flautas|tacos dorados|taquitos,40,1 pieza
+2707151,Mole,salsa de mole|mole poblano,60,1/4 taza
+2709741,Salsa para enchiladas roja,salsa roja de chile,60,1/4 taza
+2709737,Pico de gallo,salsa mexicana|salsa bandera,60,1/4 taza
+171824,Salsa verde,salsa verde de tomate,30,2 cucharadas
+2709739,Salsa roja casera,salsa roja,30,2 cucharadas
+2708614,Pizza de queso,pizza,107,1 rebanada
+2708070,Churros,churro,26,1 pieza
+167574,Flan,flan napolitano,150,1 porción
+169596,Gelatina preparada,gelatina de agua,135,1 taza
+167575,Helado de vainilla,helado|nieve,66,1/2 taza
+170273,Chocolate amargo 70-85%,chocolate oscuro|chocolate,20,2 cuadros
+169655,Azúcar,azúcar blanca,4,1 cucharadita
+169640,Miel,miel de abeja,21,1 cucharada
+169641,Mermelada,mermelada|jalea,20,1 cucharada
+171890,Café negro,café|cafe americano,240,1 taza
+173227,Té negro,té|te,240,1 taza
+174852,Refresco de cola,coca|refresco|soda,355,1 lata
+2710602,Horchata,agua de horchata,240,1 vaso
+2710569,Agua fresca de fruta,agua de sabor|agua de jamaica|agua fresca,240,1 vaso
+2710769,Bebida deportiva,gatorade|powerade|isotónico,355,1 botella chica
+173177,Proteína whey aislada en polvo,proteína|whey|proteina,30,1 scoop
+173647,Agua natural,agua,240,1 vaso

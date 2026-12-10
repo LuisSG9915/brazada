@@ -1,0 +1,169 @@
+id,name_es,aliases,source,source_ref,kcal,protein_g,carbs_g,fat_g,fiber_g,sodium_mg,potassium_mg,magnesium_mg,calcium_mg,iron_mg,default_portion_g,portion_label
+usda_2707823,Tortilla de maíz,tortilla|tortillas,usda,2707823,218,5.7,44.64,2.85,6.3,45,186,72,81,1.23,30,1 tortilla
+usda_2707824,Tortilla de harina,tortilla de trigo|harina,usda,2707824,306,8.2,49.38,7.99,3.5,700,125,22,146,3.63,45,1 tortilla
+usda_175036,Tortilla de maíz comercial (paquete),tortilla de paquete|tortilla industrial,usda,175036,218,5.7,44.64,2.85,6.3,45,186,72,81,1.23,26,1 tortilla
+usda_173735,Frijoles negros cocidos,frijol negro|frijoles de olla negros,usda,173735,132,8.86,23.71,0.54,8.7,1,355,70,27,2.1,170,1 taza
+usda_175200,Frijoles pintos cocidos,frijol pinto|frijoles de olla|frijol bayo,usda,175200,143,9.01,26.22,0.65,9,1,436,50,46,2.09,170,1 taza
+usda_2707396,Frijoles refritos,refritos|frijol refrito,usda,2707396,90,4.98,13.55,2.01,3.7,370,319,35,29,1.44,120,1/2 taza
+usda_172438,Frijoles refritos de lata,refritos enlatados,usda,172438,90,4.98,13.55,2.01,3.7,370,319,35,29,1.44,120,1/2 taza
+usda_168878,Arroz blanco cocido,arroz|arroz blanco,usda,168878,130,2.69,28.17,0.28,0.4,1,35,12,10,1.2,160,1 taza
+usda_2709085,Arroz rojo (a la mexicana),arroz rojo|arroz mexicano|arroz a la mexicana,usda,2709085,115,2.87,19.65,2.6,1.1,310,123,11,21,1.11,160,1 taza
+usda_171287,Huevo entero crudo,huevo|blanquillo,usda,171287,143,12.56,0.72,9.51,0,142,138,12,56,1.75,50,1 pieza
+usda_172187,Huevo revuelto,huevos revueltos|huevo estrellado,usda,172187,149,9.99,1.61,10.98,0,145,132,11,66,1.31,61,1 huevo
+usda_173424,Huevo cocido,huevo duro|huevo hervido,usda,173424,155,12.58,1.12,10.61,0,124,126,10,50,1.19,50,1 pieza
+usda_172183,Clara de huevo cruda,claras|clara,usda,172183,52,10.9,0.73,0.17,0,166,163,11,7,0.08,33,1 clara
+usda_2707191,Huevos rancheros,rancheros,usda,2707191,121,6.68,8.85,6.65,1.7,418,217,21,44,1.08,250,1 plato
+usda_171477,Pechuga de pollo asada,pollo|pechuga|pollo a la plancha,usda,171477,165,31.02,0,3.57,0,74,256,29,15,1.04,120,1 pieza mediana
+usda_172388,Muslo de pollo asado,pierna de pollo|muslo|pollo,usda,172388,179,24.76,0,8.15,0,106,269,24,9,1.13,100,1 muslo
+usda_172389,Muslo de pollo guisado,pollo guisado|pollo en salsa,usda,172389,195,25,0,9.79,0,75,183,21,11,1.42,100,1 muslo
+usda_168634,Bistec de res asado (sirloin),bistec|carne asada|res,usda,168634,183,30.55,0,5.79,0,64,393,26,20,1.96,120,1 bistec
+usda_168745,Arrachera asada,arrachera|falda|carne asada,usda,168745,233,24.18,0,14.37,0,94,393,25,10,2.66,120,1 porción
+usda_174034,Carne molida de res 85/15 cocida,carne molida|picadillo|molida,usda,174034,256,27.73,0,15.3,0,89,407,25,22,2.93,100,1/2 taza
+usda_167820,Lomo de cerdo asado,cerdo|puerco|lomo,usda,167820,242,27.32,0,13.92,0,62,423,28,19,0.87,120,1 porción
+usda_2705864,Carnitas,carnitas de cerdo,usda,2705864,271,24.57,0,18.33,0,440,299,23,26,1.72,100,1 porción
+usda_173859,Chorizo de cerdo crudo,chorizo,usda,173859,296,13.63,3.78,25.1,0,788,308,20,19,1.41,50,1 porción
+usda_168322,Tocino frito,tocino|bacon,usda,168322,468,33.92,1.7,35.09,0,1684,499,31,11,0.95,16,2 rebanadas
+usda_173864,Jamón de pierna rebanado,jamón|jamon,usda,173864,164,16.6,3.63,8.8,1.3,814,287,22,24,1.02,30,2 rebanadas
+usda_172941,Pechuga de pavo rebanada,pavo|jamón de pavo,usda,172941,106,14.81,2.2,3.77,0,898,371,19,14,0.42,30,2 rebanadas
+usda_173709,Atún en agua drenado,atún|atun|atún en lata,usda,173709,86,19.44,0,0.96,0,247,179,23,17,1.63,100,1 lata drenada
+usda_2706828,Ensalada de atún con mayonesa,atún con mayonesa,usda,2706828,194,10.07,2.89,15.84,0.4,418,155,15,21,0.95,100,1/2 taza
+usda_175177,Tilapia cocida,tilapia|pescado|mojarra,usda,175177,128,26.15,0,2.65,0,56,380,34,14,0.69,120,1 filete
+usda_175168,Salmón cocido,salmón|salmon,usda,175168,206,22.1,0,12.35,0,61,384,30,15,0.34,120,1 filete
+usda_175180,Camarón cocido,camarones|camarón,usda,175180,99,23.98,0.2,0.28,,111,259,39,70,0.51,100,1 porción
+usda_175140,Sardina en tomate,sardinas,usda,175140,185,20.86,0.54,10.45,0.1,414,341,34,240,2.3,100,1/2 lata
+usda_2706463,Ceviche,ceviche de pescado,usda,2706463,63,10.53,3.58,0.76,0.5,149,282,20,22,0.16,150,1 tostada de ceviche
+usda_171706,Aguacate,aguacate hass|palta,usda,171706,167,1.96,8.64,15.41,6.8,8,507,29,13,0.61,50,1/4 pieza
+usda_2709307,Guacamole,guacamol,usda,2709307,155,1.95,8.45,14.18,6.5,344,472,28,12,0.54,60,1/4 taza
+usda_172223,Queso fresco,queso de rancho,usda,172223,299,18.09,2.98,23.82,0,751,129,24,566,0.2,30,1 rebanada
+usda_2705745,Queso fresco (receta),queso blanco,usda,2705745,298,18.88,2.96,23.36,0,626,126,28,602,0,30,1 rebanada
+usda_173437,Queso asadero,queso oaxaca|quesillo|asadero,usda,173437,356,22.6,4.13,25,0,607,86,26,661,0.51,30,1 porción
+usda_173438,Queso chihuahua,queso menonita|chihuahua,usda,173438,374,21.56,5.56,29.68,0,617,52,23,651,0.47,30,1 rebanada
+usda_172201,Queso añejo,queso cotija|cotija,usda,172201,373,21.44,4.63,29.98,0,1131,87,28,680,0.47,15,1 cucharada
+usda_170847,Queso mozzarella semidescremado,mozzarella|queso panela,usda,170847,254,24.26,2.77,15.92,0,619,84,23,782,0.22,30,1 rebanada
+usda_173414,Queso cheddar,amarillo|queso amarillo,usda,173414,403,22.87,3.37,33.31,0,653,76,27,710,0.14,28,1 rebanada
+usda_172182,Queso cottage 2%,cottage,usda,172182,81,10.45,4.76,2.27,0,308,125,9,111,0.13,110,1/2 taza
+usda_171248,Queso ricotta semidescremado,ricotta|requesón,usda,171248,138,11.39,5.14,7.91,0,99,125,15,272,0.44,60,1/4 taza
+usda_173418,Queso crema,philadelphia,usda,173418,350,6.15,5.52,34.44,0,314,132,9,97,0.11,15,1 cucharada
+usda_171247,Queso parmesano rallado,parmesano,usda,171247,420,28.42,13.91,27.84,0,1804,180,34,853,0.49,5,1 cucharada
+usda_171267,Leche semidescremada 2%,leche|leche light,usda,171267,50,3.3,4.8,1.98,0,47,140,11,120,0.02,240,1 vaso
+usda_171265,Leche entera,leche,usda,171265,61,3.15,4.8,3.25,0,43,132,10,113,0.03,240,1 vaso
+usda_170872,Leche descremada 1%,leche light|leche deslactosada light,usda,170872,42,3.37,4.99,0.97,0,44,150,11,125,0.03,240,1 vaso
+usda_170880,Leche con chocolate,chocomilk|leche chocolatada,usda,170880,76,2.99,12.13,1.9,0.7,66,169,14,109,0.24,240,1 vaso
+usda_2705412,Leche de avena,bebida de avena,usda,2705412,45,0.66,5.37,2.33,0.5,43,18,8,155,0.21,240,1 vaso
+usda_170894,Yogur griego natural sin grasa,yogurt griego|yogur griego,usda,170894,59,10.19,3.6,0.39,0,36,141,11,110,0.07,170,1 vaso
+usda_171284,Yogur natural entero,yogurt|yogur,usda,171284,61,3.47,4.66,3.25,0,46,155,12,121,0.05,170,1 vaso
+usda_2705614,Crema ácida,crema|crema agria,usda,2705614,196,3.07,5.56,17.99,0,50,154,10,107,0,15,1 cucharada
+usda_173410,Mantequilla con sal,mantequilla,usda,173410,717,0.85,0.06,81.11,0,643,24,2,24,0.02,5,1 cucharadita
+usda_171411,Aceite vegetal (soya),aceite|aceite de cocina,usda,171411,884,0,0,100,0,0,0,0,0,0.05,14,1 cucharada
+usda_171413,Aceite de oliva,oliva,usda,171413,884,0,0,100,0,2,1,0,1,0.56,14,1 cucharada
+usda_172336,Aceite de canola,canola,usda,172336,884,0,0,100,0,0,0,0,0,0,14,1 cucharada
+usda_171401,Manteca de cerdo,manteca,usda,171401,902,0,0,100,0,0,0,0,0,0,13,1 cucharada
+usda_2710204,Mayonesa,mayo,usda,2710204,680,0.96,0.57,74.85,0,635,20,1,8,0.21,14,1 cucharada
+usda_170567,Almendras,almendra,usda,170567,579,21.15,21.55,49.93,12.5,1,733,270,269,3.71,28,1 puño (23 piezas)
+usda_173806,Cacahuates tostados sin sal,cacahuate|maní,usda,173806,587,24.35,21.26,49.66,8.4,6,634,178,58,1.58,28,1 puño
+usda_172470,Crema de cacahuate,mantequilla de maní|peanut butter,usda,172470,598,22.21,22.31,51.36,5,17,558,168,49,1.74,32,2 cucharadas
+usda_170187,Nueces,nuez,usda,170187,654,15.23,13.71,65.21,6.7,2,441,158,98,2.91,28,1 puño
+usda_170554,Semillas de chía,chía|chia,usda,170554,486,16.54,42.12,30.74,34.4,16,407,335,631,7.72,12,1 cucharada
+usda_170557,Pepitas tostadas,pepitas|semillas de calabaza,usda,170557,574,29.84,14.71,49.05,6.5,18,788,550,52,8.07,28,1 puño
+usda_173944,Plátano,plátano tabasco|banana,usda,173944,89,1.09,22.84,0.33,2.6,1,358,27,5,0.26,118,1 pieza mediana
+usda_169926,Papaya,papaya maradol,usda,169926,43,0.47,10.82,0.26,1.7,8,182,21,20,0.25,145,1 taza en cubos
+usda_169910,Mango,mango ataulfo|mango manila,usda,169910,60,0.82,14.98,0.38,1.6,1,168,10,11,0.16,165,1 taza
+usda_171688,Manzana con cáscara,manzana,usda,171688,52,0.26,13.81,0.17,2.4,1,107,5,6,0.12,182,1 pieza mediana
+usda_169097,Naranja,naranjas,usda,169097,47,0.94,11.75,0.12,2.4,0,181,10,40,0.1,131,1 pieza
+usda_167762,Fresas,fresa,usda,167762,32,0.67,7.68,0.3,2,1,153,13,16,0.41,150,1 taza
+usda_169124,Piña,piña en cubos,usda,169124,50,0.54,13.12,0.12,1.4,1,109,12,13,0.29,165,1 taza
+usda_167765,Sandía,sandia,usda,167765,30,0.61,7.55,0.15,0.4,1,112,10,7,0.24,150,1 taza
+usda_169092,Melón,melón chino|cantalupo,usda,169092,34,0.84,8.16,0.19,0.9,16,267,12,9,0.21,160,1 taza
+usda_174683,Uvas,uva,usda,174683,69,0.72,18.1,0.16,0.9,2,191,7,10,0.36,150,1 taza
+usda_173044,Guayaba,guayabas,usda,173044,68,2.55,14.32,0.95,5.4,2,417,22,18,0.26,55,1 pieza
+usda_168155,Limón,lima|limón verde,usda,168155,30,0.7,10.54,0.2,2.8,2,102,6,33,0.6,67,1 pieza
+usda_167747,Jugo de limón,jugo de lima,usda,167747,22,0.35,6.9,0.24,0.3,1,103,6,6,0.08,15,1 cucharada
+usda_171711,Moras azules,arándanos|blueberries,usda,171711,57,0.74,14.49,0.33,2.4,1,77,6,6,0.28,148,1 taza
+usda_169098,Jugo de naranja natural,jugo de naranja,usda,169098,45,0.7,10.4,0.2,0.2,1,200,11,11,0.2,240,1 vaso
+usda_170457,Jitomate,tomate rojo|jitomate bola|jitomate saladet,usda,170457,18,0.88,3.89,0.2,1.2,5,237,11,10,0.27,120,1 pieza
+usda_170000,Cebolla,cebolla blanca,usda,170000,40,1.1,9.34,0.1,1.7,4,146,10,23,0.21,40,1/4 pieza
+usda_168576,Chile jalapeño,jalapeño,usda,168576,29,0.91,6.5,0.37,2.8,3,248,15,12,0.25,14,1 pieza
+usda_169395,Chile serrano,serrano,usda,169395,32,1.74,6.7,0.44,3.7,10,305,22,11,0.86,6,1 pieza
+usda_170108,Pimiento morrón rojo,morrón|pimiento,usda,170108,26,0.99,6.03,0.3,2.1,4,211,12,7,0.43,120,1 pieza
+usda_168462,Espinaca cruda,espinacas,usda,168462,23,2.86,3.63,0.39,2.2,79,558,79,99,2.71,30,1 taza
+usda_168463,Espinaca cocida,espinacas cocidas,usda,168463,23,2.97,3.75,0.26,2.4,70,466,87,136,3.57,90,1/2 taza
+usda_169967,Brócoli cocido,brocoli|brócoli,usda,169967,35,2.38,7.18,0.41,3.3,41,293,21,40,0.67,78,1/2 taza
+usda_170393,Zanahoria cruda,zanahoria,usda,170393,41,0.93,9.58,0.24,2.8,69,320,12,33,0.3,61,1 pieza mediana
+usda_168409,Pepino con cáscara,pepino,usda,168409,15,0.65,3.63,0.11,0.5,2,147,13,16,0.28,120,1/2 pieza
+usda_169247,Lechuga romana,lechuga|ensalada verde,usda,169247,17,1.23,3.29,0.3,2.1,8,247,14,33,0.97,47,1 taza
+usda_169292,Calabacita cocida,calabaza|calabacitas|zucchini,usda,169292,15,1.14,2.69,0.36,1,3,264,19,18,0.37,90,1/2 taza
+usda_170403,Chayote cocido,chayote,usda,170403,24,0.62,5.09,0.48,2.8,1,173,12,13,0.22,80,1/2 taza
+usda_169388,Nopales cocidos,nopal|nopalitos,usda,169388,15,1.35,3.28,0.05,2,20,195,47,164,0.5,86,1/2 taza
+usda_2709776,Nopal crudo,nopal crudo|ensalada de nopal,usda,2709776,16,1.32,3.33,0.09,2.2,21,257,52,164,0.59,86,1/2 taza
+usda_169251,Champiñones crudos,champiñón|hongos,usda,169251,22,3.09,3.26,0.34,1,5,318,9,3,0.5,70,1 taza
+usda_169141,Ejotes cocidos,ejote|judías verdes,usda,169141,35,1.89,7.88,0.28,3.2,1,146,18,44,0.65,62,1/2 taza
+usda_169999,Elote cocido,elote|maíz dulce|esquite,usda,169999,96,3.41,20.98,1.5,2.4,1,218,26,3,0.45,100,1 elote mediano
+usda_170438,Papa cocida,papa|papas,usda,170438,87,1.87,20.13,0.1,1.8,4,379,22,5,0.31,150,1 pieza mediana
+usda_168483,Camote horneado,camote|batata,usda,168483,90,2.01,20.71,0.15,3.3,36,475,27,38,0.69,114,1 pieza
+usda_172421,Lentejas cocidas,lenteja|sopa de lentejas,usda,172421,116,9.02,20.13,0.38,7.9,2,369,36,19,3.33,100,1/2 taza
+usda_173757,Garbanzos cocidos,garbanzo,usda,173757,164,8.86,27.42,2.59,7.6,7,291,48,49,2.89,82,1/2 taza
+usda_172475,Tofu firme,tofu,usda,172475,144,17.27,2.78,8.72,2.3,14,237,58,683,2.66,85,1 porción
+usda_173904,Avena en hojuelas cruda,avena|hojuelas de avena,usda,173904,379,13.15,67.7,6.52,10.1,6,362,138,52,4.25,40,1/2 taza
+usda_2708381,Avena cocida con agua,avena cocida|atole de avena con agua,usda,2708381,64,2.21,11.36,1.09,1.7,70,58,24,12,0.68,234,1 taza
+usda_2710605,Atole de avena,atole de avena con leche,usda,2710605,83,1.74,15.46,1.58,0.2,18,74,9,56,0.1,240,1 taza
+usda_2710607,Atole de masa,atole|atole blanco,usda,2710607,86,1.69,16.28,1.54,0.2,18,74,9,59,0.17,240,1 taza
+usda_2710608,Champurrado,atole de chocolate|champurrado,usda,2710608,103,1.8,20.3,1.78,0.6,30,89,10,59,0.3,240,1 taza
+usda_174078,Pan blanco tipo bolillo,bolillo|telera|birote,usda,174078,318,10.65,55.77,5.8,2.2,506,131,30,41,3.9,60,1 pieza
+usda_2707675,Pan dulce (concha),concha|pan dulce|cuerno,usda,2707675,374,8.73,56.35,12.82,2.1,235,102,23,84,2.69,60,1 pieza
+usda_2707669,Pan dulce variado,pan dulce|dona,usda,2707669,371,9.07,56.36,12.2,2.2,231,102,23,85,2.78,60,1 pieza
+usda_174924,Pan de caja blanco,pan blanco|pan bimbo|pan de caja,usda,174924,266,8.85,49.42,3.33,2.7,490,126,23,144,3.61,28,1 rebanada
+usda_168013,Pan multigrano,pan integral|pan de caja integral,usda,168013,265,13.36,43.34,4.23,7.4,381,230,78,103,2.5,28,1 rebanada
+usda_2707709,Pan integral de trigo,pan integral,usda,2707709,254,12.3,43.1,3.55,6,430,250,77,163,2.56,28,1 rebanada
+usda_169737,Pasta cocida,sopa de pasta|espagueti|spaguetti,usda,169737,158,5.8,30.86,0.93,1.8,1,44,18,7,1.28,140,1 taza
+usda_2709161,Sopa de fideo,fideo|sopa aguada,usda,2709161,95,2.54,13.73,3.29,1.1,267,89,11,8,0.77,245,1 plato
+usda_2707135,Caldo de pollo,sopa de pollo|consomé,usda,2707135,55,6.23,4.04,1.58,0.8,295,181,14,12,0.31,245,1 plato
+usda_2707128,Caldo de res,cocido|puchero|sopa de res,usda,2707128,71,5.91,4.04,3.4,0.8,294,183,13,14,0.65,245,1 plato
+usda_175006,Hot cakes,hotcakes|panqueques|pancakes,usda,175006,194,5.2,36.7,2.5,1.3,628,175,20,126,1.56,77,2 piezas
+usda_174648,Cereal de hojuelas de maíz,corn flakes|cereal,usda,174648,384,5.9,88.01,0.91,2.7,571,107,7,2,19.4,30,1 taza
+usda_169694,Harina de maíz nixtamalizado,masa harina|maseca|masa,usda,169694,363,8.46,76.59,3.69,6.4,5,262,93,138,8.5,30,1/4 taza
+usda_2708376,Masa de maíz cocida,masa,usda,2708376,97,2.26,20.5,0.99,1.7,283,70,27,44,1.33,60,1 porción
+usda_167525,Tostada de maíz,tostadas|tostada horneada,usda,167525,474,6.15,64.43,23.38,5.8,657,237,76,76,1.53,12,1 pieza
+usda_167558,Totopos,totopos|tortilla chips|chips,usda,167558,472,7.1,67.78,20.68,5.4,328,182,84,106,1.52,28,1 puño
+usda_2708219,Palomitas naturales,palomitas,usda,2708219,385,12.89,77.47,4.52,14.4,162,328,143,7,3.18,24,3 tazas
+usda_172746,Galletas saladas,saladitas|galletas soda,usda,172746,418,9.46,74.05,8.64,2.8,941,152,23,19,5.57,15,5 piezas
+usda_174974,Galletas de vainilla,galletas marías|galletas maria|galletas,usda,174974,455,4.9,72.6,16.41,1.6,325,99,12,36,2.79,30,6 piezas
+usda_2708505,Chilaquiles,chilaquiles rojos|chilaquiles verdes,usda,2708505,195,10.63,14.9,10.67,2.1,366,164,33,196,0.92,250,1 plato
+usda_2708570,Tamal,tamal|tamales,usda,2708570,174,7.38,15.8,9.04,2.4,473,152,26,75,0.87,140,1 pieza
+usda_2708572,Tamal de cerdo,tamal rojo|tamal de puerco,usda,2708572,174,7.38,15.8,9.04,2.4,473,152,26,75,0.87,140,1 pieza
+usda_2708038,Tamal dulce,tamal de dulce|tamal rosa,usda,2708038,259,2.22,35.61,12.57,2.3,265,73,25,49,1.4,120,1 pieza
+usda_2708568,Enchiladas de pollo,enchiladas|enmoladas|entomatadas,usda,2708568,178,10.03,14.64,9.02,2.3,459,190,34,116,0.86,280,3 piezas
+usda_2708569,Enchiladas sin carne,enchiladas de queso,usda,2708569,165,6.37,17.34,8.2,3.1,474,204,36,121,1.01,280,3 piezas
+usda_2708515,Taco de res con queso,taco|tacos de carne asada|taco de bistec,usda,2708515,249,15.47,15.3,13.94,2.1,375,214,35,69,1.61,100,1 taco
+usda_2708517,Taco de cerdo con queso,taco al pastor|taco de carnitas|tacos,usda,2708517,251,14.82,15.3,14.5,2.1,369,212,37,72,1.25,100,1 taco
+usda_2708519,Taco de pollo con queso,taco de pollo|tacos de tinga,usda,2708519,211,16.23,15.3,9.6,2.1,378,210,39,63,0.8,100,1 taco
+usda_2708591,Quesadilla de queso,quesadilla,usda,2708591,316,13.36,28.62,16.21,2,676,107,23,348,2.05,110,1 pieza
+usda_2708593,Quesadilla de pollo,quesadilla de tinga,usda,2708593,287,14.45,27.32,12.99,1.9,601,153,23,185,2.18,140,1 pieza
+usda_2708592,Quesadilla de carne,quesadilla de res,usda,2708592,305,14.07,27.32,15.13,1.9,600,155,21,188,2.58,140,1 pieza
+usda_2707818,Sope o gordita sola,sope|gordita,usda,2707818,260,3.85,37.2,11.19,2.9,376,115,39,55,3.7,60,1 pieza
+usda_2708585,Gordita de carne,gordita de chicharrón|gordita,usda,2708585,296,16.99,13.12,19.36,1,330,209,26,87,2.6,130,1 pieza
+usda_2708584,Gordita de frijol,gordita,usda,2708584,207,5.83,20.17,11.81,2.9,365,214,34,92,2.05,120,1 pieza
+usda_2708535,Burrito de res con queso,burrito,usda,2708535,267,13.28,28.33,10.68,2,454,165,20,121,2.79,220,1 pieza
+usda_2710043,Chile relleno de queso,chiles rellenos|chile poblano relleno,usda,2710043,228,7.84,10.38,17.2,0.7,445,119,15,203,0.67,200,1 pieza
+usda_2708601,Flautas de pollo,flautas|tacos dorados|taquitos,usda,2708601,269,12.53,31.61,10.41,3.3,491,178,40,127,1.81,40,1 pieza
+usda_2707151,Mole,salsa de mole|mole poblano,usda,2707151,75,0.98,10.77,3.82,1,493,127,17,10,0.92,60,1/4 taza
+usda_2709741,Salsa para enchiladas roja,salsa roja de chile,usda,2709741,30,0.62,4.87,0.91,0.5,547,101,6,7,0.67,60,1/4 taza
+usda_2709737,Pico de gallo,salsa mexicana|salsa bandera,usda,2709737,17,0.71,3.7,0.14,1.1,443,157,9,11,0.23,60,1/4 taza
+usda_171824,Salsa verde,salsa verde de tomate,usda,171824,38,1.13,6.36,0.89,1.9,906,259,19,9,0.65,30,2 cucharadas
+usda_2709739,Salsa roja casera,salsa roja,usda,2709739,34,1.44,6.74,0.19,1.8,656,258,15,28,0.42,30,2 cucharadas
+usda_2708614,Pizza de queso,pizza,usda,2708614,266,11.39,33.33,9.69,2.3,540,172,24,188,2.48,107,1 rebanada
+usda_2708070,Churros,churro,usda,2708070,419,6.05,48.87,22.21,2.6,309,105,17,110,2.42,26,1 pieza
+usda_167574,Flan,flan napolitano,usda,167574,145,4.53,22.78,4.03,0,53,118,9,83,0.38,150,1 porción
+usda_169596,Gelatina preparada,gelatina de agua,usda,169596,60,1.22,14.19,0,0,75,1,1,3,0.02,135,1 taza
+usda_167575,Helado de vainilla,helado|nieve,usda,167575,207,3.5,23.6,11,0.7,80,199,14,128,0.09,66,1/2 taza
+usda_170273,Chocolate amargo 70-85%,chocolate oscuro|chocolate,usda,170273,598,7.79,45.9,42.63,10.9,20,715,228,73,11.9,20,2 cuadros
+usda_169655,Azúcar,azúcar blanca,usda,169655,387,0,99.98,0,0,1,2,0,1,0.05,4,1 cucharadita
+usda_169640,Miel,miel de abeja,usda,169640,304,0.3,82.4,0,0.2,4,52,2,6,0.42,21,1 cucharada
+usda_169641,Mermelada,mermelada|jalea,usda,169641,278,0.37,68.86,0.07,1.1,32,77,4,20,0.49,20,1 cucharada
+usda_171890,Café negro,café|cafe americano,usda,171890,1,0.12,0,0.02,0,2,49,3,2,0.01,240,1 taza
+usda_173227,Té negro,té|te,usda,173227,1,0,0.3,0,0,3,37,3,0,0.02,240,1 taza
+usda_174852,Refresco de cola,coca|refresco|soda,usda,174852,42,0,10.36,0.25,0,3,5,0,1,0.02,355,1 lata
+usda_2710602,Horchata,agua de horchata,usda,2710602,88,1.09,20.45,0.13,0.5,4,20,5,13,0.7,240,1 vaso
+usda_2710569,Agua fresca de fruta,agua de sabor|agua de jamaica|agua fresca,usda,2710569,44,0.18,10.82,0.06,0.1,4,66,6,8,0.24,240,1 vaso
+usda_2710769,Bebida deportiva,gatorade|powerade|isotónico,usda,2710769,26,0,6.43,0,0,39,15,0,1,0.05,355,1 botella chica
+usda_173177,Proteína whey aislada en polvo,proteína|whey|proteina,usda,173177,359,58.14,29.07,1.16,0,372,872,233,698,1.26,30,1 scoop
+usda_173647,Agua natural,agua,usda,173647,0,0,0,0,0,4,0,1,3,0,240,1 vaso
