@@ -47,3 +47,6 @@ export async function compressMealPhoto(file: Blob, maxDim = 1024, quality = 0.8
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
+
+/** Conserva mayor resolución para texto pequeño en capturas de pantalla verticales. */
+export const compressScreenshot = (file: File) => compressMealPhoto(file, 1600, 0.85);

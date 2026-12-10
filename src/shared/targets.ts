@@ -9,7 +9,17 @@ export type WorkoutInput = {
   durationMin: number;
   movingMin?: number | null;
   stroke?: string | null;
+  /** Actividad concreta para kind 'other' (caminata, carrera, bici…). */
+  activity?: string | null;
 };
+
+/** MET aproximado por actividad de tipo 'other' (Compendium of Physical Activities). */
+export function otherMet(rpe: number, activity?: string | null): number {
+  if (activity === 'caminata') return rpe <= 4 ? 3.0 : rpe <= 6 ? 3.8 : 5.0;
+  if (activity === 'carrera') return rpe <= 4 ? 7.0 : rpe <= 6 ? 9.0 : 11.0;
+  if (activity === 'bici') return rpe <= 4 ? 5.5 : rpe <= 6 ? 7.5 : 10.0;
+  return 4;
+}
 
 /** Mifflin–St Jeor. */
 export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: number }): number {
@@ -30,7 +40,7 @@ export function exerciseKcalNet(w: WorkoutInput, weightKg: number): number {
     const minutes = w.movingMin ?? w.durationMin * 0.75;
     return (swimMet(w.rpe, w.stroke) - 1) * weightKg * (minutes / 60);
   }
-  const met = w.kind === 'gym' ? (w.rpe <= 5 ? 3.5 : 5.0) : 4;
+  const met = w.kind === 'gym' ? (w.rpe <= 5 ? 3.5 : 5.0) : otherMet(w.rpe, w.activity);
   return (met - 1) * weightKg * (w.durationMin / 60);
 }
 

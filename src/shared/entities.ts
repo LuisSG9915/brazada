@@ -85,6 +85,17 @@ export const workoutSchema = z.object({
   load_srpe: opt(num), // derivado
   kcal_net: opt(num), // derivado
   kcal_device: opt(num),
+  activity: opt(z.enum(['natacion', 'fuerza', 'caminata', 'carrera', 'bici', 'otro'])),
+  max_hr: opt(z.number().int().min(30).max(250)),
+  steps: opt(z.number().int().min(0)),
+  avg_cadence_spm: opt(z.number().int().min(0).max(300)),
+  ascent_m: opt(num.min(0)),
+  descent_m: opt(num.min(0)),
+  aerobic_te: opt(num.min(0).max(5)),
+  anaerobic_te: opt(num.min(0).max(5)),
+  vo2max: opt(num.min(10).max(100)),
+  recovery_h: opt(num.min(0).max(200)),
+  hr_zones: opt(z.string().max(200)), // JSON [z1..z5] en minutos
   source: z.string().default('manual'),
   external_id: opt(z.string()),
   notes: opt(z.string()),

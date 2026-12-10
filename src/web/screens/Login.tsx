@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { apiFetch } from '../api';
+import { IconWave } from '../components/Icons';
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('');
@@ -27,26 +28,34 @@ export function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main>
-      <h1>Brazada</h1>
-      <p>Comida, entrenos y descanso en un solo lugar.</p>
-      {step === 'email' ? (
-        <form onSubmit={send}>
-          <label for="email">Correo</label>
-          <input id="email" type="email" autocomplete="email" required value={email}
-            onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
-          <p><button class="btn primary" disabled={busy}>Enviar código</button></p>
-        </form>
-      ) : (
-        <form onSubmit={verify}>
-          <p>Te mandamos un código de 6 dígitos a {email}. Vence en 10 minutos.</p>
-          <label for="code">Código</label>
-          <input id="code" inputMode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxLength={6} required value={code}
-            onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-          <p><button class="btn primary" disabled={busy}>Entrar</button></p>
-          <p><button type="button" class="btn" onClick={() => { setStep('email'); setCode(''); }}>Pedir otro código</button></p>
-        </form>
-      )}
+    <main class="login-shell screen-enter">
+      <div class="login-brand">
+        <span class="login-badge"><IconWave size={22} /></span>
+        <div>
+          <h1>Brazada</h1>
+          <p class="muted">Comida, entrenos y descanso en un solo lugar.</p>
+        </div>
+      </div>
+
+      <section key={step} class="card login-card tab-panel">
+        {step === 'email' ? (
+          <form onSubmit={send}>
+            <label for="email">Correo</label>
+            <input id="email" type="email" autocomplete="email" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" required value={email}
+              onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
+            <button class="btn primary full" disabled={busy}>{busy ? 'Enviando…' : 'Enviar código'}</button>
+          </form>
+        ) : (
+          <form onSubmit={verify}>
+            <p class="muted">Te mandamos un código de 6 dígitos a {email}. Vence en 10 minutos.</p>
+            <label for="code">Código</label>
+            <input id="code" class="otp-input" inputMode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxLength={6} enterKeyHint="done" required value={code}
+              onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
+            <button class="btn primary full" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+            <button type="button" class="btn full" onClick={() => { setStep('email'); setCode(''); }}>Pedir otro código</button>
+          </form>
+        )}
+      </section>
       {error && <p class="error" role="alert">{error}</p>}
     </main>
   );

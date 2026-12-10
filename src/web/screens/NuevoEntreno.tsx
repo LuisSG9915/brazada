@@ -3,11 +3,29 @@ import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
-import { EffortPicker } from '../components/EffortPicker';
+import { estimateSeriesDuration, estimateSwimDuration } from '../../shared/swim';
+import type { SuggestedWorkout } from '../../shared/workout-templates';
+import { EFFORTS, EffortPicker } from '../components/EffortPicker';
 import { ExerciseImages } from '../components/ExerciseImages';
+import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
+import { compressScreenshot } from '../image';
+import { ACTIVITY_LABEL, deviceMetricItems, rpeFromTe, type DeviceMetrics } from '../../shared/workout-metrics';
+import { formatShortDateEs } from '../../shared/dates';
 import { queryDate, todayLocal } from '../today';
 
-type Kind = 'rapida' | 'series' | 'gym';
+type Kind = 'rapida' | 'series' | 'gym' | 'otro';
+type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'otro';
+/** Respuesta de /api/workouts/parse-screenshot. */
+type ParsedWorkout = {
+  activity: string | null; date: string | null; start_time: string | null; duration_min: number | null; distance_m: number | null;
+  kcal_device: number | null; avg_hr: number | null; max_hr: number | null; steps: number | null; avg_cadence_spm: number | null;
+  ascent_m: number | null; descent_m: number | null; aerobic_te: number | null; anaerobic_te: number | null; vo2max: number | null;
+  recovery_h: number | null; hr_zones: number[] | null; swolf: number | null; stroke: string | null; note: string | null;
+  error?: 'no_entendido';
+};
+/** Datos del reloj que no tienen campo propio en el formulario. */
+type Watch = Pick<DeviceMetrics, 'max_hr' | 'steps' | 'avg_cadence_spm' | 'ascent_m' | 'descent_m' | 'aerobic_te' | 'anaerobic_te' | 'vo2max' | 'recovery_h'> & { hr_zones?: number[] | null };
+const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'otro'];
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
 type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string };
@@ -25,6 +43,7 @@ export const totalDistance = (sets: { reps: number; distance_m: number }[]) =>
   sets.reduce((s, x) => s + (x.reps || 0) * (x.distance_m || 0), 0);
 
 const n = (v: string) => (v.trim() === '' ? null : Number(v));
+const round1 = (v: number) => Math.round(v * 10) / 10;
 const emptySet = (reps = '', laps = ''): SwimSet => ({ reps, laps, stroke: 'crol', rest_s: null, block: 'principal', send_off: '', equipment: [] });
 const restLabel = (s: number) => (s >= 60 ? `${s / 60} min` : `${s} s`);
 
@@ -33,6 +52,20 @@ function seconds(v: string): number | null {
   if (!v.trim()) return null;
   const [m, s] = v.split(':');
   return s === undefined ? Number(m) : Number(m) * 60 + Number(s);
+}
+
+function formatMMSS(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function nearestEffort(rpe: number): number {
+  let best = EFFORTS[0].rpe;
+  for (const e of EFFORTS) {
+    if (Math.abs(e.rpe - rpe) < Math.abs(best - rpe)) best = e.rpe;
+  }
+  return best;
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -48,7 +81,7 @@ async function searchLocalExercises(q: string, place: string): Promise<Exercise[
 export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [kind, setKind] = useState<Kind>('rapida');
   const [pool, setPool] = useState(25);
-  const [f, setF] = useState({ duration: '', moving: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '' });
+  const [f, setF] = useState({ duration: '', moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '' });
   const [rpe, setRpe] = useState<number | null>(null);
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
@@ -56,10 +89,72 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [place, setPlace] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [exOffline, setExOffline] = useState(false);
+  const [fromDraft, setFromDraft] = useState(false);
   const [error, setError] = useState('');
+  const [activity, setActivity] = useState<OtherActivity>('caminata');
+  const [km, setKm] = useState('');
+  const [date, setDate] = useState(() => queryDate() ?? todayLocal());
+  const [watch, setWatch] = useState<Watch | null>(null);
+  const [shot, setShot] = useState<{ url: string | null; busy: '' | 'preparando' | 'leyendo'; error: string; parsed: ParsedWorkout | null }>(
+    { url: null, busy: '', error: '', parsed: null });
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   useEffect(() => {
-    void localDb.table('profile').get('profile').then((p) => { if (p?.pool_length_m) setPool(Number(p.pool_length_m)); });
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      const p = await localDb.table('profile').get('profile');
+      const poolLen = p?.pool_length_m === 50 ? 50 : 25;
+      if (p?.pool_length_m) setPool(poolLen);
+
+      const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      if (params?.get('draft') !== '1') return;
+      const entry = await localDb.meta.get('workout_draft');
+      const draft = entry?.value as { workout?: SuggestedWorkout } | undefined;
+      const w = draft?.workout;
+      if (!w) return;
+
+      setRpe(nearestEffort(w.target_rpe));
+      if (w.kind === 'swim' && w.swim_blocks?.length) {
+        const mainBlock = w.swim_blocks.find((b) => b.block === 'principal') ?? w.swim_blocks[0];
+        setKind('series');
+        setSets(w.swim_blocks.map((b) => ({
+          reps: String(b.reps),
+          laps: String(Math.max(1, Math.round(b.distance_m / poolLen))),
+          stroke: b.stroke,
+          rest_s: b.rest_s,
+          block: b.block,
+          send_off: b.send_off_s ? formatMMSS(b.send_off_s) : '',
+          equipment: [...b.equipment],
+        })));
+        setF((cur) => ({ ...cur, stroke: mainBlock?.stroke ?? 'crol', notes: w.title }));
+        setFromDraft(true);
+      } else if (w.kind === 'gym' && w.gym_exercises?.length) {
+        setKind('gym');
+        const expanded: GymSet[] = [];
+        for (const ex of w.gym_exercises) {
+          for (let i = 0; i < ex.sets; i++) {
+            expanded.push({
+              exercise_id: ex.exercise_id,
+              name: ex.name,
+              images: ex.images ?? [],
+              reps: String(ex.reps),
+              weight_kg: '',
+              rir: String(ex.rir),
+            });
+          }
+        }
+        setGym(expanded);
+        setF((cur) => ({ ...cur, duration: String(w.estimated_duration_min), notes: w.title }));
+        setFromDraft(true);
+      }
+    })();
   }, []);
   useEffect(() => {
     if (kind !== 'gym') return;
@@ -77,26 +172,69 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   }, [kind, exQ, place]);
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
-  const setLaps = (v: string) => setF({ ...f, laps: v, meters: v.trim() === '' ? '' : String(Number(v) * pool) });
-  const setMeters = (v: string) => setF({ ...f, meters: v, laps: v.trim() === '' ? '' : String(Math.round(Number(v) / pool)) });
+  const setRounds = (v: string) => {
+    if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
+    const r = Number(v);
+    setF({ ...f, rounds: v, laps: String(round1(r * 2)), meters: String(Math.round(r * 2 * pool)) });
+  };
+  const setLaps = (v: string) => {
+    if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
+    const l = Number(v);
+    setF({ ...f, laps: v, rounds: String(round1(l / 2)), meters: String(Math.round(l * pool)) });
+  };
+  const setMeters = (v: string) => {
+    if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
+    const m = Number(v);
+    setF({ ...f, meters: v, laps: String(Math.round(m / pool)), rounds: String(round1(m / (pool * 2))) });
+  };
   const setsDistance = sets.reduce((s, x) => s + seriesMeters(Number(x.reps), Number(x.laps), pool), 0);
+  const est = kind === 'rapida'
+    ? estimateSwimDuration({ distanceM: Number(f.meters), stroke: f.stroke, rpe })
+    : kind === 'series'
+      ? estimateSeriesDuration(
+        sets.map((s) => ({
+          reps: Number(s.reps),
+          distanceM: Number(s.laps) * pool,
+          stroke: s.stroke,
+          restS: s.rest_s,
+          sendOffS: seconds(s.send_off),
+        })),
+        rpe,
+      )
+      : null;
   const updSet = (i: number, patch: Partial<SwimSet>) => setSets(sets.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const updGym = (i: number, patch: Partial<GymSet>) => setGym(gym.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const presets = PRESETS.filter(([, m]) => m % pool === 0);
 
   async function submit(e: Event) {
     e.preventDefault(); setError('');
-    const duration = n(f.duration);
-    if (!duration || duration <= 0) { setError('Escribe cuántos minutos duró el entreno.'); return; }
+    const hasTypedDur = f.duration.trim() !== '';
+    const typedDur = n(f.duration);
+    if (hasTypedDur && (!typedDur || typedDur <= 0)) { setError('Escribe cuántos minutos duró el entreno.'); return; }
+    const typedMov = kind === 'rapida' || kind === 'series' ? n(f.moving) : null;
+    const duration = hasTypedDur ? typedDur! : (typedMov && typedMov > 0 ? typedMov : (est?.durationMin ?? null));
+    if (!duration || duration <= 0) {
+      setError(
+        kind === 'rapida'
+          ? 'Escribe los minutos o las vueltas/largos que nadaste.'
+          : kind === 'series'
+            ? 'Escribe los minutos o agrega al menos una serie.'
+            : 'Escribe cuántos minutos duró el entreno.',
+      );
+      return;
+    }
     if (rpe == null) { setError('Elige qué tan duro fue.'); return; }
     const id = newId();
-    const swim = kind !== 'gym';
-    const distance = kind === 'series' ? (setsDistance || null) : n(f.meters);
+    const swim = kind === 'rapida' || kind === 'series';
+    const kmNum = n(km);
+    const distance = kind === 'series' ? (setsDistance || null) : kind === 'otro' ? (kmNum ? Math.round(kmNum * 1000) : null) : n(f.meters);
     await save('workout', {
-      id, local_date: queryDate() ?? todayLocal(), started_at: null, kind: swim ? 'swim' : 'gym',
-      stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? n(f.moving) : null,
-      distance_m: swim ? distance : null, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
-      kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: 'manual',
+      id, local_date: date, started_at: null, kind: swim ? 'swim' : kind === 'gym' ? 'gym' : 'other',
+      activity: swim ? 'natacion' : kind === 'gym' ? 'fuerza' : activity,
+      stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
+      distance_m: kind === 'gym' ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
+      kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: watch ? 'screenshot' : 'manual',
+      ...(watch ? { ...watch, hr_zones: watch.hr_zones ? JSON.stringify(watch.hr_zones) : null } : {}),
     });
     if (kind === 'series') {
       let ord = 0;
@@ -115,34 +253,208 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(g.weight_kg), rir: n(g.rir) });
       }
     }
+    if (fromDraft) await localDb.meta.delete('workout_draft');
     await syncNow().catch(() => undefined);
     onDone();
   }
 
+  async function analyzeShot(url: string) {
+    setShot((s) => ({ ...s, busy: 'leyendo', error: '', parsed: null }));
+    try {
+      const r = await apiJson<ParsedWorkout>('/api/workouts/parse-screenshot', { method: 'POST', body: JSON.stringify({ image: url }) });
+      if (r.error === 'no_entendido') {
+        setShot((s) => ({ ...s, busy: '', error: r.note || 'No pudimos leer el entreno en esa captura. Prueba con otra o llénalo a mano.' }));
+        return;
+      }
+      applyParsed(r);
+      setShot((s) => ({ ...s, busy: '', parsed: r }));
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      setShot((s) => ({
+        ...s, busy: '',
+        error: status === 429
+          ? 'Llegaste al límite de lecturas con IA de hoy. Llena el entreno a mano.'
+          : 'La lectura de la captura necesita conexión. Puedes llenarlo a mano.',
+      }));
+    }
+  }
+
+  function applyParsed(r: ParsedWorkout) {
+    const str = (v: number | null | undefined) => (v == null ? '' : String(v));
+    const dur = r.duration_min != null ? String(Math.round(r.duration_min)) : '';
+    if (r.activity === 'natacion') {
+      setKind('rapida');
+      const m = r.distance_m;
+      setF((cur) => ({
+        ...cur, duration: dur || cur.duration, hr: str(r.avg_hr) || cur.hr, kcal: str(r.kcal_device) || cur.kcal,
+        swolf: str(r.swolf) || cur.swolf, stroke: r.stroke ?? cur.stroke,
+        ...(m ? { meters: String(m), laps: String(Math.round(m / pool)), rounds: String(round1(m / (pool * 2))) } : {}),
+      }));
+    } else {
+      setKind(r.activity === 'fuerza' ? 'gym' : 'otro');
+      if (r.activity && r.activity !== 'fuerza') setActivity(r.activity as OtherActivity);
+      if (r.distance_m) setKm(String(Math.round(r.distance_m) / 1000));
+      setF((cur) => ({ ...cur, duration: dur || cur.duration, hr: str(r.avg_hr) || cur.hr, kcal: str(r.kcal_device) || cur.kcal }));
+    }
+    setWatch({
+      max_hr: r.max_hr, steps: r.steps, avg_cadence_spm: r.avg_cadence_spm, ascent_m: r.ascent_m, descent_m: r.descent_m,
+      aerobic_te: r.aerobic_te, anaerobic_te: r.anaerobic_te, vo2max: r.vo2max, recovery_h: r.recovery_h, hr_zones: r.hr_zones,
+    });
+    const suggested = rpeFromTe(r.aerobic_te, r.anaerobic_te);
+    if (suggested != null && rpe == null) setRpe(nearestEffort(suggested));
+  }
+
+  async function onPickShot(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    setShot({ url: null, busy: 'preparando', error: '', parsed: null });
+    let url: string;
+    try {
+      url = await compressScreenshot(file);
+    } catch (err) {
+      setShot({ url: null, busy: '', error: err instanceof Error && err.message ? err.message : 'No pudimos preparar la imagen.', parsed: null });
+      return;
+    }
+    setShot({ url, busy: '', error: '', parsed: null });
+    if (isOnline) await analyzeShot(url);
+  }
+
+  function clearShot() {
+    setShot({ url: null, busy: '', error: '', parsed: null });
+    setWatch(null);
+  }
+
+  const tabs: [Kind, string][] = [['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios'], ['otro', 'Otro']];
+  const tabIndex = Math.max(0, tabs.findIndex(([k]) => k === kind));
+  const d = queryDate();
+  const backHref = d ? `/?date=${d}` : '/';
+
   return (
-    <main>
-      <h1>Nuevo entreno</h1>
-      <div class="tabs" role="tablist">
-        {([['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios']] as [Kind, string][]).map(([k, l]) => (
-          <button type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'} onClick={() => setKind(k)}>{l}</button>
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <div class="subbar-title">
+          <h1>Nuevo entreno</h1>
+          {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} m · <a href="/perfil">Cambiar</a></p>}
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="photo-drop">
+          <div class="photo-drop-head">
+            <IconCamera size={20} />
+            <label for="workout-shot">Subir captura del reloj (Huawei Health, opcional)</label>
+          </div>
+          <input id="workout-shot" type="file" accept="image/*" onChange={onPickShot} disabled={!isOnline || shot.busy !== ''} />
+        </div>
+        {!isOnline && (
+          <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión: la lectura de captura necesita red; puedes llenarlo a mano.</span></p>
+        )}
+        {shot.url && (
+          <div class="photo-preview sleep-preview">
+            <img src={shot.url} alt="Captura del resumen del entreno" />
+            <div class="item-row">
+              <button type="button" class="link alert" onClick={clearShot}>Quitar captura</button>
+              {shot.error && isOnline && !shot.busy && (
+                <button type="button" class="link" onClick={() => void analyzeShot(shot.url!)}>Reintentar</button>
+              )}
+            </div>
+          </div>
+        )}
+        {shot.busy && <p class="muted field-hint" role="status">{shot.busy === 'preparando' ? 'Preparando captura…' : 'Leyendo el entreno…'}</p>}
+        {shot.error && <p class="error" role="alert">{shot.error}</p>}
+        {shot.parsed && (
+          <div class="estimate-pill sleep-extracted" role="status">
+            <p><strong>Detectado:</strong> {ACTIVITY_LABEL[shot.parsed.activity ?? 'otro']}
+              {shot.parsed.start_time ? <> · inicio <span class="num">{shot.parsed.start_time}</span></> : null}</p>
+            {watch && (
+              <p class="sleep-stages">
+                {deviceMetricItems({ ...watch, hr_zones: null }).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+              </p>
+            )}
+            {shot.parsed.date && shot.parsed.date !== date && (
+              <p>
+                La captura es del <span class="num">{formatShortDateEs(shot.parsed.date)}</span>.{' '}
+                <button type="button" class="link" onClick={() => setDate(shot.parsed!.date!)}>Guardarlo en ese día</button>
+              </p>
+            )}
+            {shot.parsed.note && <p class="muted">{shot.parsed.note}</p>}
+            <p class="muted">Revisa los datos abajo y elige qué tan duro fue antes de guardar.</p>
+          </div>
+        )}
+      </section>
+
+      <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
+        <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
+        {tabs.map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'} onClick={() => setKind(k)}>{l}</button>
         ))}
       </div>
-      {kind !== 'gym' && <p class="muted">Alberca de {pool} m. <a href="/perfil">Cambiar</a></p>}
-      <form onSubmit={submit}>
-        <div class="grid2">
-          <div><label for="dur">Duración (min)</label><input id="dur" type="number" inputMode="numeric" value={f.duration} onInput={set('duration')} /></div>
-          {kind !== 'gym' && <div><label for="mov">Tiempo nadando (min)</label><input id="mov" type="number" inputMode="numeric" value={f.moving} onInput={set('moving')} /></div>}
-        </div>
 
-        {kind === 'rapida' && (
-          <>
-            <div class="grid2">
-              <div><label for="laps">Largos</label>
-                <input id="laps" type="number" inputMode="numeric" value={f.laps} onInput={(e) => setLaps((e.target as HTMLInputElement).value)} /></div>
-              <div><label for="meters">Metros</label>
-                <input id="meters" type="number" inputMode="numeric" value={f.meters} onInput={(e) => setMeters((e.target as HTMLInputElement).value)} /></div>
-            </div>
-            <details class="more">
+      {fromDraft && (
+        <p class="estimate-pill" role="status">
+          Cargado desde tu sugerencia. Ajusta lo que hiciste antes de guardar.
+        </p>
+      )}
+
+      <form onSubmit={submit}>
+        <section class="card">
+          {kind === 'otro' && (
+            <>
+              <div class="chips" role="radiogroup" aria-label="Actividad">
+                {OTHER_ACTIVITIES.map((a) => (
+                  <label key={a} class={activity === a ? 'chip on' : 'chip'}>
+                    <input type="radio" class="sr" name="activity" checked={activity === a} aria-label={ACTIVITY_LABEL[a]} onChange={() => setActivity(a)} />{ACTIVITY_LABEL[a]}
+                  </label>
+                ))}
+              </div>
+              <label for="km">Distancia (km)</label>
+              <input id="km" type="number" inputMode="decimal" step="any" value={km} onInput={(e) => setKm((e.target as HTMLInputElement).value)} />
+            </>
+          )}
+
+          {kind === 'rapida' && (
+            <>
+              <div class="grid3">
+                <div><label for="rounds">Vueltas</label>
+                  <input id="rounds" type="number" inputMode="decimal" step="any" value={f.rounds} onInput={(e) => setRounds((e.target as HTMLInputElement).value)} /></div>
+                <div><label for="laps">Largos</label>
+                  <input id="laps" type="number" inputMode="numeric" value={f.laps} onInput={(e) => setLaps((e.target as HTMLInputElement).value)} /></div>
+                <div><label for="meters">Metros</label>
+                  <input id="meters" type="number" inputMode="numeric" value={f.meters} onInput={(e) => setMeters((e.target as HTMLInputElement).value)} /></div>
+              </div>
+              <p class="muted field-hint">1 vuelta = ida y vuelta ({pool * 2} m) · 1 largo = {pool} m</p>
+            </>
+          )}
+
+          {(kind === 'rapida' || kind === 'series') && (
+            <><label for="stroke">Estilo principal</label>
+              <select id="stroke" value={f.stroke} onChange={set('stroke')}>{STROKES.map((s) => <option value={s}>{s}</option>)}</select></>
+          )}
+
+          <div class="grid2">
+            <div><label for="dur">Duración (min)</label><input id="dur" type="number" inputMode="numeric" placeholder={est ? `~${est.durationMin}` : ''} value={f.duration} onInput={set('duration')} /></div>
+            {(kind === 'rapida' || kind === 'series') && <div><label for="mov">Tiempo nadando (min)</label><input id="mov" type="number" inputMode="numeric" value={f.moving} onInput={set('moving')} /></div>}
+          </div>
+
+          {(kind === 'rapida' || kind === 'series') && f.duration.trim() === '' && (
+            est
+              ? <p class="estimate-pill" role="status">Tiempo estimado: <span class="num">~{est.durationMin} min</span> <span class="muted">(si sabes el real, escríbelo arriba)</span></p>
+              : <p class="muted field-hint">Si no sabes el tiempo, déjalo vacío y lo estimamos con la distancia.</p>
+          )}
+
+          {kind === 'otro' && (
+            <details class="more" open={Boolean(f.hr || f.kcal)}>
+              <summary>Datos del reloj (opcional)</summary>
+              <div class="grid2">
+                <div><label for="hr-o">FC media</label><input id="hr-o" type="number" inputMode="numeric" value={f.hr} onInput={set('hr')} /></div>
+                <div><label for="kcal-o">Kcal del reloj</label><input id="kcal-o" type="number" inputMode="numeric" value={f.kcal} onInput={set('kcal')} /></div>
+              </div>
+            </details>
+          )}
+
+          {kind === 'rapida' && (
+            <details class="more" open={Boolean(f.hr || f.kcal || f.swolf)}>
               <summary>Datos del reloj (opcional)</summary>
               <div class="grid2">
                 <div><label for="swolf">SWOLF</label><input id="swolf" type="number" inputMode="numeric" value={f.swolf} onInput={set('swolf')} /></div>
@@ -150,27 +462,22 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                 <div><label for="kcal">Kcal del reloj</label><input id="kcal" type="number" inputMode="numeric" value={f.kcal} onInput={set('kcal')} /></div>
               </div>
             </details>
-          </>
-        )}
-
-        {kind !== 'gym' && (
-          <><label for="stroke">Estilo principal</label>
-            <select id="stroke" value={f.stroke} onChange={set('stroke')}>{STROKES.map((s) => <option value={s}>{s}</option>)}</select></>
-        )}
+          )}
+        </section>
 
         {kind === 'series' && (
-          <section aria-label="Series">
+          <section key="series" class="card tab-panel" aria-label="Series">
             <p class="muted">Toca una serie común o agrega la tuya en largos.</p>
             <div class="chips">
               {presets.map(([r, m]) => (
-                <button type="button" class="chip" aria-label={`Agregar ${r}×${m}`}
+                <button key={`${r}x${m}`} type="button" class="chip" aria-label={`Agregar ${r}×${m}`}
                   onClick={() => setSets([...sets, emptySet(String(r), String(m / pool))])}>{r}×{m}</button>
               ))}
             </div>
             {sets.map((s, i) => {
               const k = i + 1;
               return (
-                <fieldset class="set">
+                <fieldset key={i} class="set">
                   <legend>Serie {k} <span class="muted num">= {seriesMeters(Number(s.reps), Number(s.laps), pool)} m</span></legend>
                   <div class="grid2">
                     <div><label for={`r${i}`}>Repeticiones</label>
@@ -182,7 +489,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                   <p class="sublabel">Descanso entre repeticiones</p>
                   <div class="chips" role="radiogroup">
                     {RESTS.map((r) => (
-                      <label class={s.rest_s === r ? 'chip on' : 'chip'}>
+                      <label key={r} class={s.rest_s === r ? 'chip on' : 'chip'}>
                         <input type="radio" class="sr" name={`rest${i}`} checked={s.rest_s === r} aria-label={`Descanso ${restLabel(r)}, serie ${k}`}
                           onChange={() => updSet(i, { rest_s: r })} />{restLabel(r)}
                       </label>
@@ -195,7 +502,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                     <label for={`b${i}`}>Bloque</label>
                     <select id={`b${i}`} value={s.block} onChange={(e) => updSet(i, { block: (e.target as HTMLSelectElement).value })}>{BLOCKS.map((b) => <option value={b}>{b}</option>)}</select>
                     <div class="choices">{EQUIPMENT.map((eq) => (
-                      <label><input type="checkbox" checked={s.equipment.includes(eq)} onChange={(e) => updSet(i, {
+                      <label key={eq}><input type="checkbox" checked={s.equipment.includes(eq)} onChange={(e) => updSet(i, {
                         equipment: (e.target as HTMLInputElement).checked ? [...s.equipment, eq] : s.equipment.filter((x) => x !== eq) })} />{eq.replace('_', ' ')}</label>
                     ))}</div>
                   </details>
@@ -203,31 +510,31 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                 </fieldset>
               );
             })}
-            <p><button type="button" class="btn" onClick={() => setSets([...sets, emptySet()])}>Agregar serie</button></p>
-            <p class="total">Total: <span class="num">{setsDistance} m</span></p>
+            <p><button type="button" class="btn full" onClick={() => setSets([...sets, emptySet()])}>Agregar serie</button></p>
+            <p class="total">Total: <span class="num">{setsDistance} m</span>{f.duration.trim() === '' && est ? <span class="muted"> · ~{est.durationMin} min</span> : null}</p>
           </section>
         )}
 
         {kind === 'gym' && (
-          <section aria-label="Ejercicios">
+          <section key="gym" class="card tab-panel" aria-label="Ejercicios">
             <div class="chips" role="radiogroup" aria-label="Dónde">
               {PLACES.map(([v, l]) => (
-                <label class={place === v ? 'chip on' : 'chip'}>
+                <label key={v} class={place === v ? 'chip on' : 'chip'}>
                   <input type="radio" class="sr" name="place" checked={place === v} aria-label={l} onChange={() => setPlace(v)} />{l}
                 </label>
               ))}
             </div>
             <label for="exq">Buscar ejercicio</label>
-            <input id="exq" value={exQ} onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="cuerda, lagartijas, remo…" />
-            {exOffline && <p class="muted">Sin conexión: mostrando ejercicios guardados en el teléfono.</p>}
+            <input id="exq" value={exQ} enterKeyHint="search" onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="cuerda, lagartijas, remo…" />
+            {exOffline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión: mostrando ejercicios guardados en el teléfono.</span></p>}
             <ul class="ex-list">{exercises.slice(0, 24).map((x) => (
-              <li><button type="button" class="ex-pick" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '' }])}>
+              <li key={x.id}><button type="button" class="ex-pick" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '' }])}>
                 {x.images?.[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
                 <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small></span>
               </button></li>
             ))}</ul>
             {gym.map((g, i) => (
-              <fieldset class="set">
+              <fieldset key={`${g.exercise_id}-${i}`} class="set">
                 <legend>{g.name}</legend>
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
                 <div class="grid3">
@@ -235,18 +542,26 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                   <input aria-label={`Kg ${g.name} ${i + 1}`} placeholder="kg" type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>
-                <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
-                <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>
+                <div class="item-row">
+                  <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
+                  <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>
+                </div>
               </fieldset>
             ))}
           </section>
         )}
 
-        <EffortPicker value={rpe} onChange={setRpe} />
-        <label for="notes">Notas</label>
-        <textarea id="notes" rows={2} value={f.notes} onInput={set('notes')} placeholder="hombro derecho tenso, buena técnica…" />
+        <section class="card">
+          <EffortPicker value={rpe} onChange={setRpe} />
+        </section>
+
+        <section class="card">
+          <label for="notes">Notas</label>
+          <textarea id="notes" rows={2} value={f.notes} onInput={set('notes')} placeholder="hombro derecho tenso, buena técnica…" />
+        </section>
+
         {error && <p class="error" role="alert">{error}</p>}
-        <p><button class="btn primary">Guardar entreno</button></p>
+        <button class="btn primary full">Guardar entreno</button>
       </form>
     </main>
   );

@@ -237,6 +237,13 @@ it('sin conexión muestra banner preventivo en pestañas de IA y deshabilita Int
   expect((screen.getByRole('button', { name: 'Interpretar' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
+it('preselecciona el horario desde ?slot= en la URL', () => {
+  window.history.pushState({}, '', '/comida/nueva?slot=desayuno');
+  render(<NuevaComida />);
+  expect((screen.getByLabelText('Horario') as unknown as HTMLSelectElement).value).toBe('desayuno');
+  window.history.pushState({}, '', '/');
+});
+
 it('pestaña Foto ofrece Tomar foto y Elegir de galería (input#meal-photo)', () => {
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));

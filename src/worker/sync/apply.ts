@@ -185,6 +185,7 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
       ? exerciseKcalNet({
         kind: data.kind as 'swim' | 'gym' | 'other', rpe, durationMin: Number(data.duration_min),
         movingMin: data.moving_min as number | null | undefined, stroke: data.stroke as string | null | undefined,
+        activity: data.activity as string | null | undefined,
       }, w.weight_kg)
       : null;
   } else if (name === 'wellness') {

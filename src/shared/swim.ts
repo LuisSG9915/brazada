@@ -1,0 +1,82 @@
+/** Ritmo base en movimiento (segundos por 100 m) a esfuerzo moderado (RPE 4–6). */
+export const BASE_PACE_100_S: Record<string, number> = {
+  crol: 135,
+  libre: 135,
+  pull: 140,
+  mariposa: 145,
+  combinado: 150,
+  dorso: 155,
+  pecho: 165,
+  patada: 185,
+};
+
+/** Factor multiplicador de ritmo según RPE (menor = más rápido). */
+export function paceFactor(rpe?: number | null): number {
+  if (rpe == null) return 1.0;
+  if (rpe <= 3) return 1.15;
+  if (rpe <= 6) return 1.0;
+  if (rpe <= 8) return 0.9;
+  return 0.82;
+}
+
+function pacePer100(stroke?: string | null, rpe?: number | null): number {
+  const base = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
+  return base * paceFactor(rpe);
+}
+
+/**
+ * Estima la duración total y el tiempo en movimiento (en minutos)
+ * a partir de la distancia, el estilo y el esfuerzo percibido.
+ */
+export function estimateSwimDuration(input: {
+  distanceM: number;
+  stroke?: string | null;
+  rpe?: number | null;
+}): { durationMin: number; movingMin: number } | null {
+  if (!Number.isFinite(input.distanceM) || input.distanceM <= 0) return null;
+  const pace100 = pacePer100(input.stroke, input.rpe);
+  const movingSec = (input.distanceM / 100) * pace100;
+  // Alineado con targets.ts: el tiempo efectivo de nado equivale al 75 % del total.
+  const totalSec = movingSec / 0.75;
+  return {
+    durationMin: Math.max(1, Math.round(totalSec / 60)),
+    movingMin: Math.max(1, Math.round(movingSec / 60)),
+  };
+}
+
+/**
+ * Estima la duración total y el tiempo en movimiento (en minutos) para un
+ * entreno por series considerando descansos o salidas programadas.
+ */
+export function estimateSeriesDuration(
+  sets: {
+    reps: number;
+    distanceM: number;
+    stroke?: string | null;
+    restS?: number | null;
+    sendOffS?: number | null;
+  }[],
+  rpe?: number | null,
+): { durationMin: number; movingMin: number } | null {
+  const valid = sets.filter((s) => Number.isFinite(s.reps) && s.reps > 0 && Number.isFinite(s.distanceM) && s.distanceM > 0);
+  if (valid.length === 0) return null;
+
+  let movingSec = 0;
+  let totalSec = 0;
+  for (const s of valid) {
+    const setMoving = ((s.reps * s.distanceM) / 100) * pacePer100(s.stroke, rpe);
+    movingSec += setMoving;
+    if (s.sendOffS != null && Number.isFinite(s.sendOffS) && s.sendOffS > 0) {
+      totalSec += Math.max(setMoving, s.reps * s.sendOffS);
+    } else if (s.restS != null && Number.isFinite(s.restS) && s.restS >= 0) {
+      totalSec += setMoving + s.reps * s.restS;
+    } else {
+      totalSec += setMoving / 0.75;
+    }
+  }
+
+  return {
+    durationMin: Math.max(1, Math.round(totalSec / 60)),
+    movingMin: Math.max(1, Math.round(movingSec / 60)),
+  };
+}

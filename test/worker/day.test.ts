@@ -57,7 +57,9 @@ it('perfil completo con natación: metas de T6', async () => {
   expect(j.water_ml).toBe(500);
   expect(j.weight_kg).toBe(80);
   expect(j.wellness).toEqual({ hooper: 12, sleep_h: 7.5, sleep_quality: 3 });
-  expect(j.workouts).toEqual([{ id: 'w1', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 500 }]);
+  expect(j.workouts).toEqual([{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: null, duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 500, activity: null,
+    avg_hr: null, max_hr: null, kcal_device: null, steps: null, avg_cadence_spm: null, ascent_m: null, descent_m: null,
+    aerobic_te: null, anaerobic_te: null, vo2max: null, recovery_h: null, hr_zones: null, swolf: null, moving_min: 43 }]);
   const row = await env.DB.prepare('SELECT kcal, basis FROM daily_targets WHERE user_id=? AND local_date=?').bind('u1', D).first<any>();
   expect(row.kcal).toBe(2406);
   expect(JSON.parse(row.basis).weight_kg).toBe(80);

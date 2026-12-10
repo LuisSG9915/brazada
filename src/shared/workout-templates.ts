@@ -1,0 +1,829 @@
+import type { DerivedConstraints, ReadinessSummary } from './readiness';
+import { chooseAutoKind } from './readiness';
+import { estimateSeriesDuration } from './swim';
+
+export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
+export type SwimStroke = 'crol' | 'dorso' | 'pecho' | 'mariposa' | 'combinado' | 'patada' | 'pull' | 'libre';
+export type SwimBlockType = 'calentamiento' | 'tecnica' | 'principal' | 'afloje';
+export type GymPlace = 'cualquiera' | 'casa' | 'ligas' | 'mancuernas' | 'kettlebell' | 'pelota' | 'gimnasio';
+
+export type SuggestPrefs = {
+  mode: 'auto' | 'swim' | 'gym';
+  duration_min: 30 | 45 | 60;
+  focus?: SwimFocus;
+  equipment?: string[];
+  place?: GymPlace;
+  note?: string;
+  exclude_template_id?: string;
+};
+
+export type CatalogExercise = {
+  id: string;
+  name: string;
+  muscle_groups: string[];
+  place: string | null;
+  images: string[];
+};
+
+export type SuggestedSwimBlock = {
+  block: SwimBlockType;
+  reps: number;
+  distance_m: number;
+  stroke: SwimStroke;
+  rest_s: number | null;
+  send_off_s: number | null;
+  equipment: string[];
+  notes?: string;
+};
+
+export type SuggestedGymExercise = {
+  exercise_id: string;
+  name: string;
+  images: string[];
+  sets: number;
+  reps: number;
+  rir: number;
+  rest_s: number;
+  notes?: string;
+};
+
+export type SuggestedWorkout = {
+  kind: 'swim' | 'gym' | 'rest';
+  template_id: string;
+  title: string;
+  focus: string;
+  estimated_duration_min: number;
+  target_rpe: number;
+  total_distance_m?: number;
+  rationale_es: string;
+  swim_blocks?: SuggestedSwimBlock[];
+  gym_exercises?: SuggestedGymExercise[];
+  rest_activities?: string[];
+};
+
+export type SwimTemplate = {
+  id: string;
+  title: string;
+  focus: Exclude<SwimFocus, 'auto'>;
+  baseRpe: number;
+  summary: string;
+  usesButterfly?: boolean;
+  usesPaddles?: boolean;
+  usesBreaststrokeKick?: boolean;
+  shoulderSafe?: boolean;
+  blocks: SuggestedSwimBlock[];
+};
+
+export const SWIM_TEMPLATES: SwimTemplate[] = [
+  {
+    id: 'swim_rec_01',
+    title: 'Recuperación activa y soltura',
+    focus: 'recuperacion',
+    baseRpe: 3,
+    shoulderSafe: true,
+    summary: 'Nado continuo suave con patada ligera y afloje largo.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [], notes: 'Muy suave, respiración cómoda' },
+      { block: 'tecnica', reps: 6, distance_m: 50, stroke: 'patada', rest_s: 20, send_off_s: null, equipment: ['aletas'], notes: 'Patada lateral y de crol sin forzar hombros' },
+      { block: 'principal', reps: 6, distance_m: 100, stroke: 'dorso', rest_s: 20, send_off_s: null, equipment: [], notes: 'Alternar 50 dorso / 50 crol relajado' },
+      { block: 'afloje', reps: 2, distance_m: 100, stroke: 'libre', rest_s: 20, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_tec_01',
+    title: 'Técnica de crol y deslizamiento',
+    focus: 'tecnica',
+    baseRpe: 4,
+    summary: 'Drills de recobro, agarre y respiración bilateral.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 8, distance_m: 50, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: ['snorkel'], notes: '25 m punto muerto o roce de axila + 25 m crol largo' },
+      { block: 'principal', reps: 6, distance_m: 100, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [], notes: 'Contar brazadas por largo, ritmo controlado' },
+      { block: 'afloje', reps: 4, distance_m: 50, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_tec_hombro',
+    title: 'Patada y dorso cuidando el hombro',
+    focus: 'tecnica',
+    baseRpe: 4,
+    shoulderSafe: true,
+    summary: 'Prioridad a patada, posición hidrodinámica y dorso suave.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 50, stroke: 'dorso', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 8, distance_m: 50, stroke: 'patada', rest_s: 20, send_off_s: null, equipment: ['aletas'], notes: 'Patada lateral con brazo extendido, sin tabla si molesta' },
+      { block: 'principal', reps: 6, distance_m: 100, stroke: 'dorso', rest_s: 20, send_off_s: null, equipment: [], notes: 'Rotación limpia de cadera sin forzar rango' },
+      { block: 'afloje', reps: 4, distance_m: 50, stroke: 'patada', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_aer_01',
+    title: 'Aeróbico en series de 100 m',
+    focus: 'aerobico',
+    baseRpe: 5,
+    summary: 'Volumen continuo en bloques de 100 m con descanso corto.',
+    blocks: [
+      { block: 'calentamiento', reps: 3, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'patada', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 10, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [], notes: 'Ritmo aeróbico parejo de la 1 a la 10' },
+      { block: 'afloje', reps: 2, distance_m: 100, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_aer_02',
+    title: 'Fondo aeróbico en series de 200 m',
+    focus: 'aerobico',
+    baseRpe: 6,
+    usesPaddles: true,
+    summary: 'Resistencia continua con series largas de 200 m.',
+    blocks: [
+      { block: 'calentamiento', reps: 2, distance_m: 150, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'pull', rest_s: 15, send_off_s: null, equipment: ['pull_buoy'] },
+      { block: 'principal', reps: 6, distance_m: 200, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: ['paletas'], notes: 'Respiración estable cada 3 brazadas' },
+      { block: 'afloje', reps: 2, distance_m: 100, stroke: 'libre', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_aer_piramide',
+    title: 'Pirámide aeróbica progresiva',
+    focus: 'aerobico',
+    baseRpe: 6,
+    summary: 'Escalera 100–200–200–100 m manteniendo técnica firme.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 4, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 4, distance_m: 200, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: ['pull_buoy'], notes: 'Descenso controlado en las últimas dos' },
+      { block: 'afloje', reps: 4, distance_m: 50, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_umb_01',
+    title: 'Umbral en series de 100 m',
+    focus: 'umbral',
+    baseRpe: 7,
+    usesPaddles: true,
+    summary: 'Bloque principal exigente con descanso corto para sostener ritmo.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [], notes: 'Progresivas de 1 a 4' },
+      { block: 'principal', reps: 10, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: ['paletas'], notes: 'Ritmo fuerte pero sostenible en todas las reps' },
+      { block: 'afloje', reps: 4, distance_m: 50, stroke: 'libre', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_umb_02',
+    title: 'Series negativas de 150 m',
+    focus: 'umbral',
+    baseRpe: 7,
+    summary: 'Cerrar cada 150 m más rápido que como empezó.',
+    blocks: [
+      { block: 'calentamiento', reps: 3, distance_m: 100, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'patada', rest_s: 15, send_off_s: null, equipment: ['aletas'] },
+      { block: 'principal', reps: 6, distance_m: 150, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [], notes: 'Últimos 50 m de cada serie al 85–90 %' },
+      { block: 'afloje', reps: 2, distance_m: 100, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_vel_01',
+    title: 'Velocidad controlada en 50 m',
+    focus: 'velocidad',
+    baseRpe: 8,
+    summary: 'Repeticiones cortas de alta calidad con recuperación amplia.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 100, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'patada', rest_s: 20, send_off_s: null, equipment: ['aletas'] },
+      { block: 'principal', reps: 8, distance_m: 50, stroke: 'crol', rest_s: 45, send_off_s: null, equipment: [], notes: 'Salida explosiva y frecuencia alta' },
+      { block: 'afloje', reps: 4, distance_m: 100, stroke: 'libre', rest_s: 20, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_vel_02',
+    title: 'Sprints cortos con aletas',
+    focus: 'velocidad',
+    baseRpe: 8,
+    summary: 'Aceleraciones breves con recuperación completa entre series.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 75, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 10, distance_m: 25, stroke: 'crol', rest_s: 35, send_off_s: null, equipment: ['aletas'], notes: 'Máxima velocidad manteniendo largo de brazada' },
+      { block: 'afloje', reps: 4, distance_m: 100, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+  {
+    id: 'swim_mix_01',
+    title: 'Combinado de 4 estilos',
+    focus: 'aerobico',
+    baseRpe: 6,
+    usesButterfly: true,
+    usesBreaststrokeKick: true,
+    summary: 'Alternancia de estilos para variar estímulo y técnica.',
+    blocks: [
+      { block: 'calentamiento', reps: 4, distance_m: 50, stroke: 'crol', rest_s: 15, send_off_s: null, equipment: [] },
+      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'mariposa', rest_s: 20, send_off_s: null, equipment: ['aletas'], notes: '25 m patada + 25 m estilo' },
+      { block: 'principal', reps: 6, distance_m: 100, stroke: 'combinado', rest_s: 25, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 4, distance_m: 100, stroke: 'pecho', rest_s: 20, send_off_s: null, equipment: [] },
+      { block: 'afloje', reps: 2, distance_m: 100, stroke: 'dorso', rest_s: 15, send_off_s: null, equipment: [] },
+    ],
+  },
+];
+
+type GymSlot = {
+  candidates: string[];
+  sets: number;
+  reps: number;
+  rir: number;
+  rest_s: number;
+  notes?: string;
+  optional?: boolean;
+};
+
+export type GymTemplate = {
+  id: string;
+  title: string;
+  focus: string;
+  baseRpe: number;
+  summary: string;
+  shoulderSafe?: boolean;
+  recoverySafe?: boolean;
+  slots: GymSlot[];
+};
+
+export const GYM_TEMPLATES: GymTemplate[] = [
+  {
+    id: 'gym_hombro_core',
+    title: 'Preventivo de hombro y core',
+    focus: 'preventivo',
+    baseRpe: 4,
+    shoulderSafe: true,
+    recoverySafe: true,
+    summary: 'Estabilidad escapular, manguito rotador y zona media sin sobrecarga.',
+    slots: [
+      { candidates: ['ex_rot_externa', 'fx_External_Rotation', 'fx_Internal_Rotation_with_Band', 'fx_Medicine_Ball_Full_Twist'], sets: 3, reps: 15, rir: 3, rest_s: 45, notes: 'Movimiento lento y controlado' },
+      { candidates: ['fx_Band_Pull_Apart', 'ex_face_pull', 'ex_pajaros', 'fx_Reverse_Flyes', 'fx_Overhead_Slam'], sets: 3, reps: 15, rir: 3, rest_s: 45 },
+      { candidates: ['ex_plancha', 'fx_Exercise_Ball_Pull-In'], sets: 3, reps: 40, rir: 3, rest_s: 45, notes: 'Segundos de retención o reps controladas' },
+      { candidates: ['ex_pallof', 'ex_plancha_lateral', 'fx_Exercise_Ball_Crunch', 'fx_Kettlebell_Figure_8'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+      { candidates: ['ex_bird_dog', 'fx_Dead_Bug', 'fx_Physioball_Hip_Bridge'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_traccion_espalda',
+    title: 'Tracción, espalda y postura',
+    focus: 'traccion',
+    baseRpe: 6,
+    shoulderSafe: true,
+    summary: 'Fuerza de jalón para mejorar el agarre y equilibrar el hombro.',
+    slots: [
+      { candidates: ['ex_dominadas', 'ex_jalon_pecho', 'ex_ligas_streamline', 'fx_Two-Arm_Kettlebell_Row', 'fx_Bent_Over_Two-Dumbbell_Row', 'fx_Overhead_Slam'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
+      { candidates: ['ex_remo_mancuerna', 'ex_remo_barra', 'ex_remo_sentado', 'fx_Back_Flyes_-_With_Bands', 'fx_Alternating_Renegade_Row'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
+      { candidates: ['ex_pullover', 'fx_Straight-Arm_Dumbbell_Pullover', 'fx_Band_Pull_Apart'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
+      { candidates: ['ex_face_pull', 'ex_pajaros', 'ex_rot_externa', 'fx_Reverse_Flyes_With_External_Rotation'], sets: 3, reps: 15, rir: 3, rest_s: 45 },
+      { candidates: ['ex_plancha', 'ex_bird_dog', 'fx_Dead_Bug'], sets: 3, reps: 35, rir: 2, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_empuje_tren_sup',
+    title: 'Empuje de tren superior',
+    focus: 'empuje',
+    baseRpe: 6,
+    summary: 'Fuerza de pecho, hombro y tríceps para completar el trabajo en agua.',
+    slots: [
+      { candidates: ['ex_press_banca', 'fx_Dumbbell_Bench_Press', 'ex_lagartijas', 'fx_Medicine_Ball_Chest_Pass'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
+      { candidates: ['ex_press_inclinado', 'fx_Dumbbell_Floor_Press', 'fx_Cross_Over_-_With_Bands'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
+      { candidates: ['ex_press_militar', 'fx_Dumbbell_Shoulder_Press', 'fx_Shoulder_Press_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press'], sets: 3, reps: 10, rir: 2, rest_s: 60 },
+      { candidates: ['ex_ext_triceps', 'ex_press_frances', 'fx_Speed_Band_Overhead_Triceps', 'fx_Tricep_Dumbbell_Kickback'], sets: 3, reps: 12, rir: 2, rest_s: 45 },
+      { candidates: ['ex_plancha', 'fx_Dead_Bug'], sets: 3, reps: 35, rir: 2, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_pierna_potencia',
+    title: 'Pierna y potencia de salida',
+    focus: 'pierna',
+    baseRpe: 7,
+    summary: 'Empuje en pared, virajes y patada sólida.',
+    slots: [
+      { candidates: ['ex_sentadilla', 'ex_sentadilla_goblet', 'fx_Dumbbell_Squat', 'fx_Squats_-_With_Bands', 'fx_Bodyweight_Squat', 'fx_Physioball_Hip_Bridge'], sets: 4, reps: 10, rir: 2, rest_s: 90 },
+      { candidates: ['ex_peso_muerto_rumano', 'fx_Stiff-Legged_Dumbbell_Deadlift', 'fx_Kettlebell_One-Legged_Deadlift', 'fx_Band_Good_Morning', 'fx_Ball_Leg_Curl'], sets: 3, reps: 10, rir: 2, rest_s: 75 },
+      { candidates: ['ex_hip_thrust', 'fx_Butt_Lift_Bridge', 'fx_Hip_Lift_with_Band', 'fx_Physioball_Hip_Bridge'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
+      { candidates: ['ex_zancadas', 'fx_Dumbbell_Lunges', 'fx_Monster_Walk', 'fx_Single_Leg_Glute_Bridge'], sets: 3, reps: 10, rir: 2, rest_s: 60, optional: true },
+      { candidates: ['ex_pantorrilla', 'fx_Standing_Dumbbell_Calf_Raise', 'fx_Calf_Raises_-_With_Bands', 'ex_plancha'], sets: 3, reps: 15, rir: 2, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_fullbody_nadador',
+    title: 'Fuerza completa para nadador',
+    focus: 'completo',
+    baseRpe: 6,
+    summary: 'Sesión balanceada de tracción, pierna, estabilidad y core.',
+    slots: [
+      { candidates: ['ex_jalon_pecho', 'ex_remo_mancuerna', 'ex_ligas_streamline', 'fx_Two-Arm_Kettlebell_Row', 'fx_Overhead_Slam'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
+      { candidates: ['ex_hip_thrust', 'ex_sentadilla_goblet', 'fx_Dumbbell_Squat', 'fx_Butt_Lift_Bridge', 'fx_Hip_Lift_with_Band', 'fx_Physioball_Hip_Bridge'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
+      { candidates: ['ex_lagartijas', 'fx_Dumbbell_Bench_Press', 'ex_press_banca', 'fx_Cross_Over_-_With_Bands', 'fx_Medicine_Ball_Chest_Pass'], sets: 3, reps: 10, rir: 2, rest_s: 60, optional: true },
+      { candidates: ['ex_rot_externa', 'fx_Band_Pull_Apart', 'ex_face_pull', 'fx_Reverse_Flyes', 'fx_Kettlebell_Figure_8'], sets: 3, reps: 15, rir: 3, rest_s: 45 },
+      { candidates: ['ex_plancha', 'fx_Dead_Bug', 'fx_Exercise_Ball_Crunch'], sets: 3, reps: 35, rir: 2, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_casa_fuerza_core',
+    title: 'Fuerza y core en casa',
+    focus: 'casa',
+    baseRpe: 5,
+    summary: 'Sesión sin equipo centrada en empuje, cadera y zona media.',
+    slots: [
+      { candidates: ['ex_lagartijas'], sets: 3, reps: 12, rir: 2, rest_s: 60, optional: true },
+      { candidates: ['fx_Bodyweight_Squat', 'ex_zancadas', 'fx_Butt_Lift_Bridge'], sets: 3, reps: 15, rir: 2, rest_s: 60 },
+      { candidates: ['fx_Single_Leg_Glute_Bridge', 'fx_Butt_Lift_Bridge'], sets: 3, reps: 12, rir: 2, rest_s: 45 },
+      { candidates: ['ex_plancha', 'ex_plancha_lateral'], sets: 3, reps: 40, rir: 2, rest_s: 45 },
+      { candidates: ['ex_bird_dog', 'fx_Dead_Bug', 'ex_superman'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_ligas_seco',
+    title: 'Trabajo en seco con ligas',
+    focus: 'ligas',
+    baseRpe: 5,
+    shoulderSafe: true,
+    summary: 'Simulación de jalón acuático, rotadores y estabilidad de cadera.',
+    slots: [
+      { candidates: ['ex_ligas_streamline'], sets: 4, reps: 15, rir: 2, rest_s: 45, notes: 'Mantener codos altos' },
+      { candidates: ['ex_rot_externa', 'fx_Internal_Rotation_with_Band'], sets: 3, reps: 15, rir: 3, rest_s: 45 },
+      { candidates: ['fx_Band_Pull_Apart', 'fx_Back_Flyes_-_With_Bands'], sets: 3, reps: 15, rir: 3, rest_s: 45 },
+      { candidates: ['fx_Hip_Lift_with_Band', 'fx_Monster_Walk'], sets: 3, reps: 15, rir: 2, rest_s: 45 },
+    ],
+  },
+  {
+    id: 'gym_core_movilidad',
+    title: 'Core y estabilidad lumbar',
+    focus: 'core',
+    baseRpe: 4,
+    shoulderSafe: true,
+    recoverySafe: true,
+    summary: 'Estabilidad central y control postural de bajo impacto.',
+    slots: [
+      { candidates: ['ex_bird_dog', 'fx_Exercise_Ball_Pull-In'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+      { candidates: ['fx_Dead_Bug', 'fx_Exercise_Ball_Crunch'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+      { candidates: ['ex_plancha', 'fx_Medicine_Ball_Full_Twist'], sets: 3, reps: 35, rir: 3, rest_s: 45 },
+      { candidates: ['ex_plancha_lateral', 'fx_Physioball_Hip_Bridge'], sets: 3, reps: 25, rir: 3, rest_s: 45 },
+      { candidates: ['ex_pallof', 'ex_superman'], sets: 3, reps: 12, rir: 3, rest_s: 45, optional: true },
+    ],
+  },
+];
+
+const BLOCKED_SHOULDER_IDS = new Set([
+  'ex_press_banca', 'ex_press_inclinado', 'ex_aperturas', 'ex_lagartijas', 'ex_fondos',
+  'ex_press_militar', 'ex_elev_laterales', 'fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Floor_Press',
+  'fx_Dumbbell_Shoulder_Press', 'fx_Arnold_Dumbbell_Press', 'fx_Front_Dumbbell_Raise',
+  'fx_Shoulder_Press_-_With_Bands', 'fx_Cross_Over_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press',
+  'fx_Kettlebell_Thruster', 'fx_Medicine_Ball_Chest_Pass', 'fx_Dips_-_Triceps_Version',
+  'fx_Push-Up_Wide', 'fx_Push-Ups_-_Close_Triceps_Position', 'fx_Incline_Push-Up',
+  'fx_Push-Ups_With_Feet_Elevated', 'fx_Push_Up_to_Side_Plank', 'fx_Plyo_Push-up', 'fx_Handstand_Push-Ups',
+]);
+
+const ALLOWED_SHOULDER_REHAB_IDS = new Set([
+  'ex_rot_externa', 'fx_Internal_Rotation_with_Band', 'fx_Band_Pull_Apart', 'ex_face_pull',
+  'ex_pajaros', 'fx_Reverse_Flyes', 'fx_Reverse_Flyes_With_External_Rotation', 'fx_External_Rotation',
+  'fx_Back_Flyes_-_With_Bands',
+]);
+
+const BLOCKED_KNEE_IDS = new Set([
+  'ex_sentadilla', 'ex_sentadilla_goblet', 'ex_sentadilla_bulgara', 'ex_zancadas', 'ex_prensa',
+  'ex_ext_cuadriceps', 'ex_salto_cajon', 'ex_burpees', 'fx_Bodyweight_Squat', 'fx_Freehand_Jump_Squats',
+  'fx_Dumbbell_Squat', 'fx_Plie_Dumbbell_Squat', 'fx_Dumbbell_Lunges', 'fx_Dumbbell_Rear_Lunge',
+  'fx_Dumbbell_Step_Ups', 'fx_Squats_-_With_Bands', 'fx_Smith_Machine_Squat',
+  'fx_Star_Jump', 'fx_Split_Jump', 'fx_Knee_Tuck_Jump', 'fx_Standing_Long_Jump', 'fx_Lateral_Bound',
+  'fx_Fast_Skipping', 'fx_Double_Leg_Butt_Kick', 'fx_Wind_Sprints', 'fx_Step-up_with_Knee_Raise',
+]);
+
+const BLOCKED_AXIAL_BACK_IDS = new Set([
+  'ex_peso_muerto', 'ex_sentadilla', 'fx_Smith_Machine_Squat', 'fx_Band_Good_Morning',
+  'ex_peso_muerto_rumano', 'fx_Stiff-Legged_Dumbbell_Deadlift', 'fx_Kettlebell_One-Legged_Deadlift',
+]);
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+export function isExerciseAllowed(
+  ex: CatalogExercise,
+  constraints: DerivedConstraints,
+  place: GymPlace = 'cualquiera',
+  allowCasaFallback = false,
+): boolean {
+  if (place !== 'cualquiera') {
+    const matchesPlace = ex.place === place || (allowCasaFallback && ex.place === 'casa');
+    if (!matchesPlace) return false;
+  }
+
+  const codes = new Set(constraints.codes);
+  const muscles = ex.muscle_groups.map(fold);
+
+  if (codes.has('sin_empuje_hombro') || codes.has('evitar_pecho_hombro')) {
+    if (!ALLOWED_SHOULDER_REHAB_IDS.has(ex.id)) {
+      if (BLOCKED_SHOULDER_IDS.has(ex.id) || muscles.includes('pecho')) return false;
+    }
+  }
+
+  if (codes.has('sin_impacto_pierna')) {
+    if (BLOCKED_KNEE_IDS.has(ex.id)) return false;
+    const nameF = fold(ex.name);
+    if (nameF.includes('salto') || nameF.includes('sprint')) return false;
+  }
+
+  if (codes.has('sin_carga_axial')) {
+    if (BLOCKED_AXIAL_BACK_IDS.has(ex.id)) return false;
+  }
+
+  return true;
+}
+
+export function roundToPoolMultiple(distanceM: number, poolLengthM: number): number {
+  const pool = poolLengthM === 50 ? 50 : 25;
+  const rounded = Math.round(distanceM / pool) * pool;
+  return Math.max(pool, rounded);
+}
+
+export function scaleSwimTemplate(
+  tpl: SwimTemplate,
+  opts: {
+    poolLengthM: number;
+    durationMin: 30 | 45 | 60;
+    constraints: DerivedConstraints;
+    medianSwimM: number | null;
+    equipment?: string[];
+  },
+): SuggestedWorkout {
+  const pool = opts.poolLengthM === 50 ? 50 : 25;
+  const codes = new Set(opts.constraints.codes);
+  const hasEqFilter = Array.isArray(opts.equipment);
+  const eqSet = new Set(opts.equipment ?? []);
+
+  const durFactor = opts.durationMin / 45;
+  const rawBaseDist = tpl.blocks.reduce((s, b) => s + b.reps * b.distance_m, 0);
+  const targetRatio = opts.medianSwimM
+    ? Math.max(0.65, Math.min(1.4, opts.medianSwimM / Math.max(800, rawBaseDist)))
+    : 1;
+  const scale = durFactor * opts.constraints.volume_factor * targetRatio;
+
+  const blocks: SuggestedSwimBlock[] = tpl.blocks.map((b) => {
+    let stroke = b.stroke;
+    if (codes.has('sin_mariposa') && stroke === 'mariposa') stroke = 'crol';
+    if (codes.has('pull_limitado') && stroke === 'pull') stroke = 'patada';
+    if (codes.has('sin_pecho_patada_fuerte') && stroke === 'pecho') stroke = 'dorso';
+
+    let distance_m = roundToPoolMultiple(b.distance_m, pool);
+    if (b.distance_m === 25 && pool === 50) distance_m = 50;
+
+    let reps = b.reps;
+    if (b.block === 'principal') {
+      reps = Math.max(2, Math.round(b.reps * scale));
+    } else if (opts.durationMin === 30 || opts.constraints.volume_factor < 0.85) {
+      reps = Math.max(2, Math.round(b.reps * Math.min(1, scale)));
+    }
+    if (b.distance_m === 25 && pool === 50 && reps > 2) {
+      reps = Math.max(2, Math.round(reps / 2));
+    }
+    reps = Math.min(40, Math.max(1, reps));
+
+    let equipment = b.equipment.filter((eq) => !(codes.has('sin_paletas') && eq === 'paletas'));
+    if (hasEqFilter) {
+      equipment = equipment.filter((eq) => eqSet.has(eq));
+    }
+
+    return {
+      block: b.block,
+      reps,
+      distance_m,
+      stroke,
+      rest_s: b.rest_s,
+      send_off_s: b.send_off_s,
+      equipment,
+      ...(b.notes ? { notes: b.notes } : {}),
+    };
+  });
+
+  const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
+  const totalDistance = blocks.reduce((s, b) => s + b.reps * b.distance_m, 0);
+  const est = estimateSeriesDuration(
+    blocks.map((b) => ({
+      reps: b.reps,
+      distanceM: b.distance_m,
+      stroke: b.stroke,
+      restS: b.rest_s,
+      sendOffS: b.send_off_s,
+    })),
+    targetRpe,
+  );
+
+  return {
+    kind: 'swim',
+    template_id: tpl.id,
+    title: tpl.title,
+    focus: tpl.focus,
+    estimated_duration_min: est?.durationMin ?? opts.durationMin,
+    target_rpe: targetRpe,
+    total_distance_m: totalDistance,
+    rationale_es: '',
+    swim_blocks: blocks,
+  };
+}
+
+export function filterSwimTemplates(constraints: DerivedConstraints, prefs: SuggestPrefs): SwimTemplate[] {
+  const codes = new Set(constraints.codes);
+  const requestedFocus = prefs.focus && prefs.focus !== 'auto' ? prefs.focus : null;
+
+  let list = SWIM_TEMPLATES.filter((t) => {
+    if (codes.has('solo_recuperacion') && t.focus !== 'recuperacion' && t.focus !== 'tecnica') return false;
+    if (codes.has('sin_mariposa') && t.usesButterfly && requestedFocus !== 'tecnica') {
+      // swim_mix_01 solo si no queda otro; si hay otras opciones, la filtramos
+      return false;
+    }
+    if (codes.has('pull_limitado') && t.id !== 'swim_tec_hombro' && t.id !== 'swim_rec_01' && t.focus !== 'aerobico' && t.focus !== 'tecnica') {
+      return false;
+    }
+    return true;
+  });
+
+  if (requestedFocus) {
+    const byFocus = list.filter((t) => t.focus === requestedFocus);
+    if (byFocus.length > 0) list = byFocus;
+  }
+
+  if (codes.has('pull_limitado')) {
+    list = [...list].sort((a, b) => Number(Boolean(b.shoulderSafe)) - Number(Boolean(a.shoulderSafe)));
+  }
+
+  if (prefs.exclude_template_id && list.length > 1) {
+    list = list.filter((t) => t.id !== prefs.exclude_template_id);
+  }
+
+  return list.length > 0 ? list : [SWIM_TEMPLATES[0]];
+}
+
+export function resolveGymTemplate(
+  tpl: GymTemplate,
+  opts: {
+    durationMin: 30 | 45 | 60;
+    constraints: DerivedConstraints;
+    place: GymPlace;
+    catalog: CatalogExercise[];
+  },
+): SuggestedWorkout | null {
+  const byId = new Map(opts.catalog.map((e) => [e.id, e]));
+  const codes = new Set(opts.constraints.codes);
+  const pickedIds = new Set<string>();
+
+  const pickExercises = (allowCasaFallback: boolean): SuggestedGymExercise[] => {
+    pickedIds.clear();
+    const out: SuggestedGymExercise[] = [];
+    for (const slot of tpl.slots) {
+      let chosen: CatalogExercise | undefined;
+      for (const cid of slot.candidates) {
+        if (pickedIds.has(cid)) continue;
+        const ex = byId.get(cid);
+        if (ex && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback)) {
+          chosen = ex;
+          break;
+        }
+      }
+      if (!chosen) continue;
+      pickedIds.add(chosen.id);
+
+      let sets = slot.sets;
+      if (opts.durationMin === 30) sets = Math.max(2, sets - 1);
+      else if (opts.durationMin === 60) sets = Math.min(5, sets + 1);
+      if (opts.constraints.volume_factor < 0.85) {
+        sets = Math.max(2, Math.round(sets * opts.constraints.volume_factor));
+      }
+
+      const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
+      const rir = Math.max(slot.rir, minRir);
+
+      out.push({
+        exercise_id: chosen.id,
+        name: chosen.name,
+        images: chosen.images,
+        sets,
+        reps: slot.reps,
+        rir,
+        rest_s: slot.rest_s,
+        ...(slot.notes ? { notes: slot.notes } : {}),
+      });
+    }
+    return out;
+  };
+
+  let exercises = pickExercises(false);
+  if (exercises.length < 3 && opts.place !== 'cualquiera') {
+    exercises = pickExercises(true);
+  }
+  if (exercises.length === 0) return null;
+
+  const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
+  const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
+  const estMin = Math.max(15, Math.min(75, Math.round(totalSets * 2.2)));
+
+  return {
+    kind: 'gym',
+    template_id: tpl.id,
+    title: tpl.title,
+    focus: tpl.focus,
+    estimated_duration_min: opts.durationMin === 30 ? Math.min(35, estMin) : estMin,
+    target_rpe: targetRpe,
+    rationale_es: '',
+    gym_exercises: exercises,
+  };
+}
+
+export function filterGymTemplates(
+  constraints: DerivedConstraints,
+  prefs: SuggestPrefs,
+  catalog: CatalogExercise[],
+): { template: GymTemplate; resolved: SuggestedWorkout }[] {
+  const codes = new Set(constraints.codes);
+  const place = prefs.place ?? 'cualquiera';
+
+  let candidates = GYM_TEMPLATES.filter((t) => {
+    if (codes.has('solo_recuperacion') && !t.recoverySafe) return false;
+    if ((codes.has('sin_empuje_hombro') || codes.has('evitar_pecho_hombro')) && t.id === 'gym_empuje_tren_sup') {
+      return false;
+    }
+    if (codes.has('sin_impacto_pierna') && t.id === 'gym_pierna_potencia') return false;
+    if (place === 'casa' && t.id !== 'gym_casa_fuerza_core' && t.id !== 'gym_core_movilidad' && t.id !== 'gym_hombro_core') {
+      return false;
+    }
+    if (place === 'ligas' && t.id !== 'gym_ligas_seco' && t.id !== 'gym_hombro_core' && t.id !== 'gym_core_movilidad') {
+      return false;
+    }
+    return true;
+  });
+
+  if (candidates.length === 0) candidates = [GYM_TEMPLATES[0], GYM_TEMPLATES[7]];
+
+  if (place === 'ligas') {
+    candidates = [...candidates].sort((a, b) => (a.id === 'gym_ligas_seco' ? -1 : b.id === 'gym_ligas_seco' ? 1 : 0));
+  } else if (place === 'casa') {
+    candidates = [...candidates].sort((a, b) => (a.id === 'gym_casa_fuerza_core' ? -1 : b.id === 'gym_casa_fuerza_core' ? 1 : 0));
+  } else if (codes.has('sin_empuje_hombro')) {
+    candidates = [...candidates].sort((a, b) => Number(Boolean(b.shoulderSafe)) - Number(Boolean(a.shoulderSafe)));
+  }
+
+  let resolvedList = candidates
+    .map((template) => ({
+      template,
+      resolved: resolveGymTemplate(template, {
+        durationMin: prefs.duration_min,
+        constraints,
+        place,
+        catalog,
+      }),
+    }))
+    .filter((x): x is { template: GymTemplate; resolved: SuggestedWorkout } => x.resolved !== null && x.resolved.gym_exercises!.length >= 3);
+
+  if (resolvedList.length === 0) {
+    // Último recurso: preventivo o core sin filtro estricto de lugar
+    for (const template of [GYM_TEMPLATES[0], GYM_TEMPLATES[7]]) {
+      const resolved = resolveGymTemplate(template, {
+        durationMin: prefs.duration_min,
+        constraints,
+        place: 'cualquiera',
+        catalog,
+      });
+      if (resolved) resolvedList.push({ template, resolved });
+    }
+  }
+
+  if (prefs.exclude_template_id && resolvedList.length > 1) {
+    resolvedList = resolvedList.filter((x) => x.template.id !== prefs.exclude_template_id);
+  }
+
+  return resolvedList;
+}
+
+export function buildRationaleEs(readiness: ReadinessSummary, constraints: DerivedConstraints, kind: 'swim' | 'gym' | 'rest'): string {
+  const reasons: string[] = [];
+  if (readiness.sleep_h != null && readiness.sleep_h < 6) reasons.push(`dormiste ${readiness.sleep_h} h`);
+  if (readiness.hooper != null && readiness.hooper >= 20) reasons.push(`Hooper elevado (${readiness.hooper}/28)`);
+  if (readiness.acwr != null && readiness.acwr > 1.5) reasons.push(`carga semanal alta (ACWR ${readiness.acwr})`);
+  const shoulder = readiness.pain.find((p) => p.region === 'hombro_der' || p.region === 'hombro_izq');
+  if (shoulder && shoulder.level >= 2) {
+    const side = shoulder.region === 'hombro_der' ? 'hombro derecho' : 'hombro izquierdo';
+    reasons.push(`${side} en ${shoulder.level}/10`);
+  }
+  const knee = readiness.pain.find((p) => p.region === 'rodilla_der' || p.region === 'rodilla_izq');
+  if (knee && knee.level >= 4) reasons.push(`rodilla en ${knee.level}/10`);
+  const back = readiness.pain.find((p) => p.region === 'espalda_baja');
+  if (back && back.level >= 4) reasons.push(`espalda baja en ${back.level}/10`);
+  if (readiness.gym_upper_push_yesterday) reasons.push('ayer trabajaste pecho/hombro');
+  if (readiness.high_rpe_streak >= 3) reasons.push(`llevas ${readiness.high_rpe_streak} días seguidos intensos`);
+
+  if (kind === 'rest') {
+    const why = reasons.length ? reasons.join(', ') : 'acumulación de fatiga reciente';
+    return `Hoy conviene priorizar descanso o movilidad suave (${why}).`;
+  }
+  if (reasons.length > 0) {
+    const adjustments = constraints.labels_es.slice(0, 2).join('; ');
+    return `${reasons.join(', ')}: ${adjustments || 'intensidad ajustada'}.`;
+  }
+  if (readiness.sleep_h != null && readiness.hooper != null) {
+    return `Buena recuperación (${readiness.sleep_h} h de sueño, Hooper ${readiness.hooper}/28) para trabajar con buen ritmo.`;
+  }
+  return 'Sesión equilibrada ajustada a tu duración e historial reciente.';
+}
+
+export function buildDeterministicSuggestion(opts: {
+  date: string;
+  readiness: ReadinessSummary;
+  constraints: DerivedConstraints;
+  prefs: SuggestPrefs;
+  poolLengthM: number;
+  catalog: CatalogExercise[];
+}): SuggestedWorkout {
+  const kind = opts.prefs.mode === 'auto' ? chooseAutoKind(opts.readiness, opts.constraints, opts.date) : opts.prefs.mode;
+
+  if (kind === 'rest') {
+    return {
+      kind: 'rest',
+      template_id: 'rest_active_01',
+      title: 'Descanso o recuperación activa',
+      focus: 'recuperacion',
+      estimated_duration_min: 20,
+      target_rpe: 2,
+      rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'rest'),
+      rest_activities: [
+        'Caminata suave de 20–30 min o movilidad articular de hombros y cadera',
+        'Hidratación constante y prioridad al sueño de esta noche',
+        'Si entras al agua, haz solo 15–20 min de soltura suave sin reloj',
+      ],
+    };
+  }
+
+  if (kind === 'gym') {
+    const options = filterGymTemplates(opts.constraints, opts.prefs, opts.catalog);
+    const chosen = options[0]?.resolved;
+    if (chosen) {
+      return {
+        ...chosen,
+        rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'gym'),
+      };
+    }
+  }
+
+  const swimCandidates = filterSwimTemplates(opts.constraints, opts.prefs);
+  const scaled = scaleSwimTemplate(swimCandidates[0], {
+    poolLengthM: opts.poolLengthM,
+    durationMin: opts.prefs.duration_min,
+    constraints: opts.constraints,
+    medianSwimM: opts.readiness.median_swim_m,
+    equipment: opts.prefs.equipment,
+  });
+  return {
+    ...scaled,
+    rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'swim'),
+  };
+}
+
+export function validateSuggestedWorkout(
+  workout: SuggestedWorkout,
+  ctx: {
+    poolLengthM: number;
+    constraints: DerivedConstraints;
+    allowedExerciseIds: Set<string>;
+    maxSwimVolumeM: number;
+  },
+): { ok: true } | { ok: false; reason: string } {
+  const codes = new Set(ctx.constraints.codes);
+  if (!Number.isFinite(workout.target_rpe) || workout.target_rpe < 1 || workout.target_rpe > ctx.constraints.rpe_max) {
+    return { ok: false, reason: 'rpe_excede_limite' };
+  }
+
+  if (workout.kind === 'rest') {
+    return { ok: true };
+  }
+
+  if (workout.kind === 'swim') {
+    const blocks = workout.swim_blocks ?? [];
+    if (blocks.length === 0) return { ok: false, reason: 'sin_bloques_natacion' };
+    let total = 0;
+    for (const b of blocks) {
+      if (!Number.isInteger(b.reps) || b.reps < 1 || b.reps > 40) return { ok: false, reason: 'reps_invalidas' };
+      if (!Number.isInteger(b.distance_m) || b.distance_m <= 0 || b.distance_m % ctx.poolLengthM !== 0) {
+        return { ok: false, reason: 'distancia_no_multiplo_alberca' };
+      }
+      if (codes.has('sin_paletas') && b.equipment.includes('paletas')) return { ok: false, reason: 'viola_sin_paletas' };
+      if (codes.has('sin_mariposa') && b.stroke === 'mariposa') return { ok: false, reason: 'viola_sin_mariposa' };
+      if (codes.has('pull_limitado') && b.stroke === 'pull') return { ok: false, reason: 'viola_pull_limitado' };
+      if (codes.has('sin_pecho_patada_fuerte') && b.stroke === 'pecho') return { ok: false, reason: 'viola_sin_pecho' };
+      total += b.reps * b.distance_m;
+    }
+    if (total > ctx.maxSwimVolumeM) return { ok: false, reason: 'excede_volumen_maximo' };
+    return { ok: true };
+  }
+
+  const exercises = workout.gym_exercises ?? [];
+  if (exercises.length === 0) return { ok: false, reason: 'sin_ejercicios_gym' };
+  const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 0;
+  for (const ex of exercises) {
+    if (!ctx.allowedExerciseIds.has(ex.exercise_id)) return { ok: false, reason: 'ejercicio_no_permitido' };
+    if (!Number.isInteger(ex.sets) || ex.sets < 1 || ex.sets > 6) return { ok: false, reason: 'series_invalidas' };
+    if (!Number.isInteger(ex.reps) || ex.reps < 1 || ex.reps > 60) return { ok: false, reason: 'reps_gym_invalidas' };
+    if (!Number.isInteger(ex.rir) || ex.rir < minRir) return { ok: false, reason: 'rir_muy_bajo' };
+  }
+  return { ok: true };
+}

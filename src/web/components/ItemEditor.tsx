@@ -51,10 +51,10 @@ export function ItemEditor({ items, onChange }: Props) {
   const total = totalOf(items);
 
   return (
-    <section aria-label="Ingredientes">
+    <section class="card items-card" aria-label="Ingredientes">
       <ul class="items">
         {items.map((i) => (
-          <li key={i.key} class={i.flag === 'sin_coincidencia' ? 'item unmatched' : 'item'}>
+          <li key={i.key} class={i.flag === 'sin_coincidencia' ? 'item item-enter unmatched' : 'item item-enter'}>
             <div class="item-name">{i.name_es}</div>
             {i.flag === 'sin_coincidencia' && <p class="alert">No está en el catálogo. Elige el alimento más parecido.</p>}
             {i.flag === 'gramos_fuera_de_rango' && <p class="alert">Revisa los gramos: la estimación salió del rango normal.</p>}

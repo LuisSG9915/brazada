@@ -1,0 +1,559 @@
+import { useEffect, useState } from 'preact/hooks';
+import { apiJson } from '../api';
+import { localDb } from '../db/local';
+import { syncNow } from '../db/sync';
+import { addDays } from '../../shared/dates';
+import {
+  deriveReadinessAndConstraints,
+  type DerivedConstraints,
+  type ReadinessSummary,
+  type WorkoutHistoryRow,
+} from '../../shared/readiness';
+import {
+  buildDeterministicSuggestion,
+  type CatalogExercise,
+  type GymPlace,
+  type SuggestPrefs,
+  type SuggestedWorkout,
+  type SwimFocus,
+} from '../../shared/workout-templates';
+import { ExerciseImages } from '../components/ExerciseImages';
+import { IconAlert, IconBack, IconCheck, IconRefresh, IconSparkles, IconWifiOff } from '../components/Icons';
+import { queryDate, todayLocal } from '../today';
+
+type SuggestionApiResponse = {
+  id?: string;
+  for_date?: string;
+  accepted?: number | null;
+  source: 'ai' | 'deterministic';
+  pool_length_m: number;
+  has_checkin: boolean;
+  readiness: ReadinessSummary;
+  constraints: DerivedConstraints;
+  workout: SuggestedWorkout;
+};
+
+type GetSuggestionResponse = {
+  date: string;
+  pool_length_m: number;
+  has_checkin: boolean;
+  readiness: ReadinessSummary;
+  constraints: DerivedConstraints;
+  suggestion: {
+    id: string;
+    for_date: string;
+    accepted: number | null;
+    source: 'ai' | 'deterministic';
+    created_at: string;
+    workout: SuggestedWorkout;
+  } | null;
+};
+
+const MODES: ['auto' | 'swim' | 'gym', string][] = [
+  ['auto', 'Auto'],
+  ['swim', 'Natación'],
+  ['gym', 'Ejercicios'],
+];
+const DURATIONS: (30 | 45 | 60)[] = [30, 45, 60];
+const FOCUSES: [SwimFocus, string][] = [
+  ['auto', 'Auto'],
+  ['tecnica', 'Técnica'],
+  ['aerobico', 'Aeróbico'],
+  ['umbral', 'Umbral'],
+  ['velocidad', 'Velocidad'],
+  ['recuperacion', 'Recuperación'],
+];
+const SWIM_EQUIPMENT: [string, string][] = [
+  ['aletas', 'Aletas'],
+  ['paletas', 'Paletas'],
+  ['pull_buoy', 'Pull buoy'],
+  ['snorkel', 'Snorkel'],
+];
+const GYM_PLACES: [GymPlace, string][] = [
+  ['cualquiera', 'Cualquiera'],
+  ['casa', 'Casa'],
+  ['ligas', 'Ligas'],
+  ['mancuernas', 'Mancuernas'],
+  ['kettlebell', 'Kettlebell'],
+  ['pelota', 'Pelota'],
+  ['gimnasio', 'Gimnasio'],
+];
+const BLOCK_LABEL: Record<string, string> = {
+  calentamiento: 'Calentamiento',
+  tecnica: 'Técnica',
+  principal: 'Principal',
+  afloje: 'Afloje',
+};
+const PAIN_LABEL: Record<string, string> = {
+  hombro_izq: 'Hombro izq.',
+  hombro_der: 'Hombro der.',
+  cuello: 'Cuello',
+  espalda_baja: 'Espalda baja',
+  rodilla_izq: 'Rodilla izq.',
+  rodilla_der: 'Rodilla der.',
+  otro: 'Otro',
+};
+
+function cacheKey(date: string) {
+  return `suggestion:workout:${date}`;
+}
+
+function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: number | null) {
+  let summary = 'Recuperación activa';
+  if (w.kind === 'swim') {
+    const dist = w.total_distance_m ? `${w.total_distance_m.toLocaleString('es-MX')} m` : '';
+    summary = [dist, `~${w.estimated_duration_min} min`].filter(Boolean).join(' · ');
+  } else if (w.kind === 'gym') {
+    summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min`;
+  }
+  return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
+}
+
+async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
+  const profile = await localDb.table('profile').get('profile');
+  const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
+  const wellness = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
+  const d28 = addDays(date, -28);
+  const allWorkouts = (await localDb.table('workout').toArray())
+    .filter((w) => !w.deleted_at && String(w.local_date) >= d28 && String(w.local_date) <= date)
+    .map((w) => ({
+      local_date: String(w.local_date),
+      kind: (w.kind as 'swim' | 'gym' | 'other') ?? 'swim',
+      duration_min: Number(w.duration_min ?? 30),
+      distance_m: w.distance_m == null ? null : Number(w.distance_m),
+      rpe: w.rpe == null ? null : Number(w.rpe),
+      load_srpe: w.load_srpe == null ? null : Number(w.load_srpe),
+    })) satisfies WorkoutHistoryRow[];
+
+  const catalog = (await localDb.exercises.toArray()).map((e) => ({
+    id: String(e.id),
+    name: String(e.name),
+    muscle_groups: Array.isArray(e.muscle_groups) ? (e.muscle_groups as string[]) : [],
+    place: (e.place as string | null) ?? null,
+    images: Array.isArray(e.images) ? (e.images as string[]) : [],
+  })) satisfies CatalogExercise[];
+
+  const { readiness, constraints } = deriveReadinessAndConstraints({
+    date,
+    wellness: wellness && !wellness.deleted_at ? (wellness as any) : null,
+    workouts28d: allWorkouts,
+    yesterdayGymMuscles: [],
+  });
+
+  const workout = buildDeterministicSuggestion({
+    date,
+    readiness,
+    constraints,
+    prefs,
+    poolLengthM: poolLen,
+    catalog,
+  });
+
+  return {
+    for_date: date,
+    accepted: null,
+    source: 'deterministic',
+    pool_length_m: poolLen,
+    has_checkin: Boolean(wellness && !wellness.deleted_at),
+    readiness,
+    constraints,
+    workout,
+  };
+}
+
+export function SugerenciaEntreno({
+  onUseDraft = (href: string) => {
+    if (typeof location !== 'undefined') location.assign(href);
+  },
+}: {
+  onUseDraft?: (href: string) => void;
+}) {
+  const today = todayLocal();
+  const date = queryDate() ?? today;
+  const suffix = date !== today ? `?date=${date}` : '';
+  const backHref = date !== today ? `/?date=${date}` : '/';
+
+  const [mode, setMode] = useState<'auto' | 'swim' | 'gym'>('auto');
+  const [duration, setDuration] = useState<30 | 45 | 60>(45);
+  const [focus, setFocus] = useState<SwimFocus>('auto');
+  const [equipment, setEquipment] = useState<string[]>(['aletas', 'pull_buoy', 'snorkel']);
+  const [place, setPlace] = useState<GymPlace>('cualquiera');
+  const [note, setNote] = useState('');
+  const [showAdjust, setShowAdjust] = useState(false);
+
+  const [data, setData] = useState<SuggestionApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+
+  async function saveCache(res: SuggestionApiResponse) {
+    await localDb.meta.put({ key: cacheKey(date), value: res });
+    await localDb.meta.put({
+      key: `day_suggestion:${date}`,
+      value: summarizeForHoy(res.id, res.workout, res.accepted ?? null),
+    });
+  }
+
+  async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}) {
+    const prefs: SuggestPrefs = {
+      mode: overrides.mode ?? mode,
+      duration_min: overrides.duration_min ?? duration,
+      focus: overrides.focus ?? focus,
+      equipment: overrides.equipment ?? equipment,
+      place: overrides.place ?? place,
+      ...(note.trim() ? { note: note.trim() } : {}),
+      ...(overrides.exclude_template_id ? { exclude_template_id: overrides.exclude_template_id } : {}),
+    };
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      const res = await apiJson<SuggestionApiResponse>('/api/suggestions/workout', {
+        method: 'POST',
+        body: JSON.stringify({ date, ...prefs }),
+      });
+      setData(res);
+      setOffline(false);
+      await saveCache(res);
+    } catch {
+      const localRes = await buildLocalFallback(date, prefs);
+      setData(localRes);
+      setOffline(true);
+    } finally {
+      setBusy(false);
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        await syncNow().catch(() => undefined);
+        const cur = await apiJson<GetSuggestionResponse>(`/api/suggestions/workout?date=${date}`);
+        if (!active) return;
+        if (cur.suggestion) {
+          const assembled: SuggestionApiResponse = {
+            id: cur.suggestion.id,
+            for_date: cur.suggestion.for_date,
+            accepted: cur.suggestion.accepted,
+            source: cur.suggestion.source,
+            pool_length_m: cur.pool_length_m,
+            has_checkin: cur.has_checkin,
+            readiness: cur.readiness,
+            constraints: cur.constraints,
+            workout: cur.suggestion.workout,
+          };
+          setData(assembled);
+          setOffline(false);
+          await saveCache(assembled);
+          setLoading(false);
+        } else {
+          await requestSuggestion();
+        }
+      } catch {
+        if (!active) return;
+        const cached = (await localDb.meta.get(cacheKey(date)))?.value as SuggestionApiResponse | undefined;
+        if (cached) {
+          setData(cached);
+          setOffline(true);
+          setLoading(false);
+        } else {
+          const localRes = await buildLocalFallback(date, { mode: 'auto', duration_min: 45 });
+          if (!active) return;
+          setData(localRes);
+          setOffline(true);
+          setLoading(false);
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [date]);
+
+  async function acceptAndUse() {
+    if (!data) return;
+    if (data.id && !offline) {
+      void apiJson(`/api/suggestions/${data.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ accepted: 1 }),
+      }).catch(() => undefined);
+    }
+    await localDb.meta.put({
+      key: 'workout_draft',
+      value: { date, suggestionId: data.id ?? null, workout: data.workout },
+    });
+    await localDb.meta.put({
+      key: `day_suggestion:${date}`,
+      value: summarizeForHoy(data.id, data.workout, 1),
+    });
+    const nextHref = date !== today ? `/entreno/nuevo?draft=1&date=${date}` : '/entreno/nuevo?draft=1';
+    onUseDraft(nextHref);
+  }
+
+  async function rejectSuggestion() {
+    if (data?.id && !offline) {
+      void apiJson(`/api/suggestions/${data.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ accepted: 0 }),
+      }).catch(() => undefined);
+    }
+    setShowAdjust(true);
+    setStatusMsg('Ajusta tipo, tiempo o enfoque abajo y actualiza la sugerencia.');
+  }
+
+  const noPaddles = data?.constraints.codes.includes('sin_paletas') ?? false;
+  const showSwimOpts = mode === 'swim' || (mode === 'auto' && data?.workout.kind === 'swim');
+  const showGymOpts = mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym');
+
+  return (
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <div class="subbar-title">
+          <h1>Entreno sugerido</h1>
+          <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} m · <a href="/perfil">Cambiar</a></p>
+        </div>
+      </header>
+
+      {offline && (
+        <p class="banner offline">
+          <IconWifiOff size={18} />
+          <span>Sin conexión: usando cálculo local con los datos guardados en el teléfono.</span>
+        </p>
+      )}
+
+      {loading && !data ? (
+        <div class="skeleton-stack" aria-busy="true">
+          <span class="sr">Preparando sugerencia…</span>
+          <div class="sk-card sm" />
+          <div class="sk-card" />
+        </div>
+      ) : data && (
+        <>
+          <section class="card" aria-label="Tu estado de hoy">
+            <div class="section-head">
+              <h2>Tu estado hoy</h2>
+              {!data.has_checkin && <a class="link" href={`/checkin${suffix}`}>Hacer check-in</a>}
+            </div>
+            <div class="readiness-pills">
+              <span class="readiness-pill">
+                Sueño: <strong class="num">{data.readiness.sleep_h != null ? `${data.readiness.sleep_h} h` : '—'}</strong>
+              </span>
+              <span class="readiness-pill">
+                Hooper: <strong class="num">{data.readiness.hooper != null ? `${data.readiness.hooper}/28` : '—'}</strong>
+              </span>
+              {data.readiness.acwr != null && (
+                <span class="readiness-pill">
+                  ACWR: <strong class="num">{data.readiness.acwr}</strong>
+                </span>
+              )}
+              {data.readiness.pain.map((p) => (
+                <span key={p.region} class="readiness-pill warn">
+                  {PAIN_LABEL[p.region] ?? p.region}: <strong class="num">{p.level}/10</strong>
+                </span>
+              ))}
+            </div>
+            {!data.has_checkin && (
+              <p class="muted field-hint">Sin check-in de hoy usamos tu historial reciente. Haz el check-in para afinar la carga.</p>
+            )}
+            {data.constraints.labels_es.length > 0 && (
+              <div class="constraint-list" aria-label="Restricciones activas">
+                {data.constraints.labels_es.map((lbl) => (
+                  <span key={lbl} class="constraint-pill">
+                    <IconAlert size={14} />
+                    <span>{lbl}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section class="card sugg-main" aria-label="Sesión sugerida">
+            <div class="sugg-header">
+              <div class="sugg-title-row">
+                <IconSparkles size={18} class="sugg-ico" />
+                <h2>{data.workout.title}</h2>
+              </div>
+              <div class="sugg-meta">
+                {data.workout.total_distance_m != null && (
+                  <span class="count-pill num">{data.workout.total_distance_m.toLocaleString('es-MX')} m</span>
+                )}
+                <span class="count-pill num">~{data.workout.estimated_duration_min} min</span>
+                <span class="count-pill num">RPE {data.workout.target_rpe}</span>
+                {data.source === 'deterministic' && <span class="muted">Plan seguro</span>}
+              </div>
+            </div>
+
+            <p class="sugg-rationale">{data.workout.rationale_es}</p>
+
+            {data.workout.kind === 'swim' && data.workout.swim_blocks && (
+              <ol class="sugg-block-list">
+                {data.workout.swim_blocks.map((b, i) => (
+                  <li key={`${b.block}-${i}`} class="sugg-block">
+                    <div class="sugg-block-top">
+                      <span class="block-badge">{BLOCK_LABEL[b.block] ?? b.block}</span>
+                      <strong class="num">{b.reps}×{b.distance_m} m</strong>
+                      <span>{b.stroke}</span>
+                    </div>
+                    <div class="sugg-block-sub muted">
+                      {b.rest_s != null && <span>Descanso <span class="num">{b.rest_s} s</span></span>}
+                      {b.send_off_s != null && <span> · Salida <span class="num">{b.send_off_s} s</span></span>}
+                      {b.equipment.length > 0 && (
+                        <span> · Equipo: {b.equipment.map((eq) => eq.replace('_', ' ')).join(', ')}</span>
+                      )}
+                    </div>
+                    {b.notes && <p class="sugg-note">{b.notes}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {data.workout.kind === 'gym' && data.workout.gym_exercises && (
+              <ol class="sugg-ex-list">
+                {data.workout.gym_exercises.map((ex, i) => (
+                  <li key={`${ex.exercise_id}-${i}`} class="sugg-ex-card">
+                    <div class="sugg-ex-head">
+                      <strong>{ex.name}</strong>
+                      <span class="num">{ex.sets}×{ex.reps} · RIR {ex.rir} · {ex.rest_s} s desc.</span>
+                    </div>
+                    {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} />}
+                    {ex.notes && <p class="sugg-note">{ex.notes}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {data.workout.kind === 'rest' && data.workout.rest_activities && (
+              <div class="sugg-rest">
+                <ul>
+                  {data.workout.rest_activities.map((act) => <li key={act}>{act}</li>)}
+                </ul>
+                <div class="item-row">
+                  <button type="button" class="btn" disabled={busy}
+                    onClick={() => { setMode('swim'); setFocus('recuperacion'); void requestSuggestion({ mode: 'swim', focus: 'recuperacion' }); }}>
+                    Igual quiero nadar suave
+                  </button>
+                  <button type="button" class="btn" disabled={busy}
+                    onClick={() => { setMode('gym'); void requestSuggestion({ mode: 'gym' }); }}>
+                    Igual quiero movilidad/ejercicios
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {data.workout.kind !== 'rest' && (
+              <div class="sugg-actions">
+                <button type="button" class="btn primary full" disabled={busy} onClick={() => void acceptAndUse()}>
+                  <IconCheck size={17} />
+                  <span>Usar este entreno</span>
+                </button>
+                <div class="item-row">
+                  <button type="button" class="btn" disabled={busy}
+                    onClick={() => void requestSuggestion({ exclude_template_id: data.workout.template_id })}>
+                    <IconRefresh size={16} />
+                    <span>{busy ? 'Buscando…' : 'Otra opción'}</span>
+                  </button>
+                  <button type="button" class="link" onClick={() => void rejectSuggestion()}>
+                    No me convence
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {statusMsg && <p class="muted field-hint" role="status">{statusMsg}</p>}
+
+          <section class="card" aria-label="Ajustar sugerencia">
+            <details open={showAdjust} onToggle={(e) => setShowAdjust((e.target as HTMLDetailsElement).open)}>
+              <summary>Ajustar tipo, duración o equipo</summary>
+              <div class="sugg-controls">
+                <p class="sublabel">Tipo de entreno</p>
+                <div class="chips" role="radiogroup" aria-label="Tipo de entreno">
+                  {MODES.map(([m, label]) => (
+                    <label key={m} class={mode === m ? 'chip on' : 'chip'}>
+                      <input type="radio" class="sr" name="sugg-mode" checked={mode === m} onChange={() => setMode(m)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+
+                <p class="sublabel">Duración</p>
+                <div class="chips" role="radiogroup" aria-label="Duración">
+                  {DURATIONS.map((d) => (
+                    <label key={d} class={duration === d ? 'chip on' : 'chip'}>
+                      <input type="radio" class="sr" name="sugg-dur" checked={duration === d} onChange={() => setDuration(d)} />
+                      {d} min
+                    </label>
+                  ))}
+                </div>
+
+                {showSwimOpts && (
+                  <>
+                    <p class="sublabel">Enfoque en alberca</p>
+                    <div class="chips" role="radiogroup" aria-label="Enfoque">
+                      {FOCUSES.map(([fVal, label]) => (
+                        <label key={fVal} class={focus === fVal ? 'chip on' : 'chip'}>
+                          <input type="radio" class="sr" name="sugg-focus" checked={focus === fVal} onChange={() => setFocus(fVal)} />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+
+                    <p class="sublabel">Equipo disponible</p>
+                    <div class="choices">
+                      {SWIM_EQUIPMENT.map(([eq, label]) => {
+                        const blocked = eq === 'paletas' && noPaddles;
+                        return (
+                          <label key={eq} class={blocked ? 'muted' : ''}>
+                            <input
+                              type="checkbox"
+                              disabled={blocked}
+                              checked={!blocked && equipment.includes(eq)}
+                              onChange={(e) => {
+                                const on = (e.target as HTMLInputElement).checked;
+                                setEquipment(on ? [...equipment, eq] : equipment.filter((x) => x !== eq));
+                              }}
+                            />
+                            {label}{blocked ? ' (bloqueadas)' : ''}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {showGymOpts && (
+                  <>
+                    <p class="sublabel">Lugar / equipo</p>
+                    <div class="chips" role="radiogroup" aria-label="Lugar o equipo">
+                      {GYM_PLACES.map(([pVal, label]) => (
+                        <label key={pVal} class={place === pVal ? 'chip on' : 'chip'}>
+                          <input type="radio" class="sr" name="sugg-place" checked={place === pVal} onChange={() => setPlace(pVal)} />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <label for="sugg-note">Nota rápida (opcional)</label>
+                <input
+                  id="sugg-note"
+                  type="text"
+                  maxLength={200}
+                  value={note}
+                  placeholder="Ej. enfocarme en patada, tengo prisa…"
+                  onInput={(e) => setNote((e.target as HTMLInputElement).value)}
+                />
+
+                <button type="button" class="btn primary full" disabled={busy} onClick={() => void requestSuggestion()}>
+                  {busy ? 'Generando…' : 'Actualizar sugerencia'}
+                </button>
+              </div>
+            </details>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

@@ -88,10 +88,13 @@ it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono',
   expect(screen.getByText(/7 h 30 min/)).toBeTruthy();
 });
 
-it('lista los entrenos del día y permite eliminar uno', async () => {
-  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'swim', duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 315.3 }] });
+it('lista los entrenos del día con estilo y distancia y permite eliminar uno', async () => {
+  apiJson.mockResolvedValue({
+    ...day,
+    workouts: [{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: 250, duration_min: 8, rpe: 5, load_srpe: 40, kcal_net: 55.2 }],
+  });
   render(<Hoy />);
-  expect((await screen.findByText(/Natación/)).textContent).toMatch(/52 min.*RPE 6.*315 kcal/);
+  expect((await screen.findByText(/Natación \(crol\)/)).textContent).toMatch(/250 m · 8 min.*RPE 5.*55 kcal/);
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('workout', 'w1'));
 });

@@ -173,10 +173,10 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
         ))}
       </div>
       {error && <p class="error" role="alert">{error}</p>}
-      <p class="item-row">
-        <button class="btn primary" disabled={busy}>Guardar alimento</button>
-        <button type="button" class="btn" onClick={onCancel}>Cancelar</button>
-      </p>
+      <div class="grid2">
+        <button class="btn primary full" disabled={busy}>Guardar alimento</button>
+        <button type="button" class="btn full" onClick={onCancel}>Cancelar</button>
+      </div>
     </form>
   );
 }

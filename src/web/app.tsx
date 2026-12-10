@@ -5,6 +5,7 @@ import { Login } from './screens/Login';
 import { Perfil } from './screens/Perfil';
 import { NuevaComida } from './screens/NuevaComida';
 import { NuevoEntreno } from './screens/NuevoEntreno';
+import { SugerenciaEntreno } from './screens/SugerenciaEntreno';
 import { CheckIn } from './screens/CheckIn';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { watchSwUpdates } from './sw-update';
@@ -34,6 +35,11 @@ function EditarComidaRoute(props: { id?: string }) {
 function NuevoEntrenoRoute() {
   const { route } = useLocation();
   return <NuevoEntreno onDone={() => route(backUrl())} />;
+}
+
+function SugerenciaEntrenoRoute() {
+  const { route } = useLocation();
+  return <SugerenciaEntreno onUseDraft={(href) => route(href)} />;
 }
 
 function CheckInRoute() {
@@ -70,6 +76,7 @@ export function App() {
         <Route path="/comida/nueva" component={NuevaComidaRoute} />
         <Route path="/comida/editar/:id" component={EditarComidaRoute} />
         <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
+        <Route path="/entreno/sugerido" component={SugerenciaEntrenoRoute} />
         <Route path="/checkin" component={CheckInRoute} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />

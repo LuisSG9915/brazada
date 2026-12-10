@@ -47,10 +47,65 @@ it('natación rápida: largos → metros con alberca de 25 m y esfuerzo por boto
   })));
 });
 
-it('si escribes metros (del reloj) se calculan los largos', () => {
+it('si escribes metros (del reloj) se calculan los largos y vueltas', () => {
   render(<NuevoEntreno />);
   setVal('Metros', '1500');
   expect((screen.getByLabelText('Largos') as HTMLInputElement).value).toBe('60');
+  expect((screen.getByLabelText('Vueltas') as HTMLInputElement).value).toBe('30');
+});
+
+it('5 vueltas de crol con alberca de 25 m actualiza largos/metros y guarda sin tiempo manual usando el estimado', async () => {
+  render(<NuevoEntreno />);
+  setVal('Vueltas', '5');
+  expect((screen.getByLabelText('Largos') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText('Metros') as HTMLInputElement).value).toBe('250');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  expect(screen.getByRole('status').textContent).toMatch(/~8 min/);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
+    kind: 'swim', distance_m: 250, duration_min: 8, moving_min: null, stroke: 'crol', rpe: 5,
+  })));
+});
+
+it('con alberca de 50 m, 5 vueltas son 10 largos y 500 metros', async () => {
+  await localDb.table('profile').put({ id: 'profile', pool_length_m: 50 });
+  render(<NuevoEntreno />);
+  expect(await screen.findByText(/Alberca de 50 m/)).toBeTruthy();
+  setVal('Vueltas', '5');
+  expect((screen.getByLabelText('Largos') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText('Metros') as HTMLInputElement).value).toBe('500');
+  await localDb.table('profile').delete('profile');
+});
+
+it('si escribes duración manual manda sobre el estimado', async () => {
+  render(<NuevoEntreno />);
+  setVal('Vueltas', '5');
+  setVal('Duración (min)', '12');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
+    distance_m: 250, duration_min: 12, moving_min: null, rpe: 5,
+  })));
+});
+
+it('natación sin duración ni vueltas/largos muestra error y no guarda', async () => {
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  expect(await screen.findByText('Escribe los minutos o las vueltas/largos que nadaste.')).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('series: estima duración al agregar series sin escribir minutos', async () => {
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Series' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar 6×100' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Descanso 20 s, serie 1' }));
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
+    kind: 'swim', distance_m: 600, duration_min: 16, moving_min: null, rpe: 5,
+  })));
 });
 
 it('sin elegir esfuerzo no guarda y lo explica', async () => {

@@ -47,3 +47,40 @@ self.addEventListener('sync', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') void self.skipWaiting();
 });
+
+self.addEventListener('push', (event) => {
+  let data: { title?: string; body?: string; url?: string; tag?: string } = {};
+  try {
+    data = event.data?.json() ?? {};
+  } catch {
+    const txt = event.data?.text();
+    if (txt) data = { body: txt };
+  }
+  const title = data.title || 'Brazada';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || 'Tienes un recordatorio pendiente.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: data.tag || 'brazada-reminder',
+      data: { url: data.url || '/comida/nueva' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data as { url?: string } | undefined)?.url || '/comida/nueva';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
+      for (const client of list) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          if ('navigate' in client) await client.navigate(targetUrl).catch(() => undefined);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    }),
+  );
+});

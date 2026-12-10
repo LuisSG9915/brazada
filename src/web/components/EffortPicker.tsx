@@ -14,7 +14,7 @@ export function EffortPicker({ value, onChange }: { value: number | null; onChan
       <p class="muted">No hace falta reloj: piensa cuánto podías hablar en la parte principal.</p>
       <div class="effort-options" role="radiogroup">
         {EFFORTS.map((e) => (
-          <label class={value === e.rpe ? 'on' : ''}>
+          <label key={e.rpe} class={value === e.rpe ? 'on' : ''} data-level={e.rpe}>
             <input type="radio" name="effort" checked={value === e.rpe} onChange={() => onChange(e.rpe)} aria-label={`${e.label}: ${e.hint}`} />
             <strong>{e.label}</strong><span>{e.hint}</span>
           </label>

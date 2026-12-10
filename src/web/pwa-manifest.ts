@@ -9,8 +9,8 @@ export const manifest = {
   scope: '/',
   display: 'standalone' as const,
   orientation: 'portrait' as const,
-  background_color: '#e9f3f2',
-  theme_color: '#12303a',
+  background_color: '#e8f2f1',
+  theme_color: '#e8f2f1',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -7,6 +7,7 @@ import { addDays, isoForLocalDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
+import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
 import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
@@ -93,9 +94,17 @@ async function loadLocalMeal(editId: string): Promise<MealDetail | null> {
   };
 }
 
-export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
+function initialSlot(): Slot {
+  if (typeof location !== 'undefined') {
+    const s = new URLSearchParams(location.search).get('slot');
+    if (s && Object.hasOwn(SLOT_LABEL, s)) return s as Slot;
+  }
   const now = new Date();
-  const [slot, setSlot] = useState<Slot>(slotForTime(now.getHours(), now.getMinutes()));
+  return slotForTime(now.getHours(), now.getMinutes());
+}
+
+export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
+  const [slot, setSlot] = useState<Slot>(initialSlot);
   const [tab, setTab] = useState<Tab>(editId ? 'buscar' : 'texto');
   const [text, setText] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
@@ -342,92 +351,138 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     onDone();
   }
 
-  if (loadingEdit) return <main><p class="muted">Cargando comida…</p></main>;
-  if (editError) return <main><h1>Editar comida</h1><p class="error">{editError}</p><p><a href="/">Volver</a></p></main>;
+  const tabs: [Tab, string][] = [['texto', 'Escribir'], ['foto', 'Foto'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']];
+  const tabIndex = Math.max(0, tabs.findIndex(([t]) => t === tab));
+  const d = queryDate();
+  const backHref = d ? `/?date=${d}` : '/';
+
+  if (loadingEdit) {
+    return (
+      <main aria-busy="true">
+        <span class="sr">Cargando comida…</span>
+        <div class="skeleton-stack" aria-hidden="true">
+          <div class="sk-card sm" />
+          <div class="sk-card" />
+        </div>
+      </main>
+    );
+  }
+  if (editError) return <main class="screen-enter"><h1>Editar comida</h1><p class="error">{editError}</p><p><a href="/">Volver</a></p></main>;
 
   return (
-    <main>
-      <h1>{editId ? 'Editar comida' : 'Nueva comida'}</h1>
-      <label for="slot">Horario</label>
-      <select id="slot" value={slot} onChange={(e) => setSlot((e.target as HTMLSelectElement).value as Slot)}>
-        {(Object.keys(SLOT_LABEL) as Slot[]).map((s) => <option value={s}>{SLOT_LABEL[s]}</option>)}
-      </select>
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <div class="subbar-title">
+          <h1>{editId ? 'Editar comida' : 'Nueva comida'}</h1>
+        </div>
+      </header>
 
-      <div class="tabs" role="tablist">
-        {([['texto', 'Escribir'], ['foto', 'Foto'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']] as [Tab, string][]).map(([t, l]) => (
-          <button type="button" role="tab" aria-selected={tab === t} class={tab === t ? 'tab on' : 'tab'} onClick={() => setTab(t)}>{l}</button>
+      <section class="card">
+        <label for="slot">Horario</label>
+        <select id="slot" value={slot} onChange={(e) => setSlot((e.target as HTMLSelectElement).value as Slot)}>
+          {(Object.keys(SLOT_LABEL) as Slot[]).map((s) => <option value={s}>{SLOT_LABEL[s]}</option>)}
+        </select>
+      </section>
+
+      <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
+        <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
+        {tabs.map(([t, l]) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} class={tab === t ? 'tab on' : 'tab'} onClick={() => setTab(t)}>{l}</button>
         ))}
       </div>
 
       {tab === 'texto' && (
-        <form onSubmit={interpret}>
-          {!isOnline && <p class="banner offline">Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</p>}
-          <label for="meal-text">¿Qué comiste?</label>
-          <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
-            onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
-          <label for="method">Cómo se cocinó</label>
-          <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
-            {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
-          </select>
-          <p><button class="btn primary" disabled={!isOnline || busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button></p>
-        </form>
+        <div key="texto" class="card tab-panel">
+          <form onSubmit={interpret}>
+            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</span></p>}
+            <label for="meal-text">¿Qué comiste?</label>
+            <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
+              onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+            <label for="method">Cómo se cocinó</label>
+            <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
+              {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
+            </select>
+            <button class="btn primary full" disabled={!isOnline || busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button>
+          </form>
+        </div>
       )}
       {tab === 'foto' && (
-        <form onSubmit={analyzePhoto}>
-          {!isOnline && <p class="banner offline">Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</p>}
-          <button type="button" class="btn full" onClick={() => setCameraOpen(true)}>Tomar foto</button>
-          <label for="meal-photo">Elegir de galería</label>
-          <input id="meal-photo" aria-label="Foto de tu comida" type="file" accept="image/*" onChange={onPickPhoto} />
-          {cameraOpen && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraOpen(false)} />}
-          {photoDataUrl && (
-            <div class="photo-preview">
-              <img src={photoDataUrl} alt="Vista previa de la comida" />
-              <button type="button" class="link alert" onClick={() => { setPhotoDataUrl(null); setPhotoKey(null); }}>Quitar foto</button>
+        <div key="foto" class="card tab-panel">
+          <form onSubmit={analyzePhoto}>
+            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</span></p>}
+            <div class="photo-drop">
+              <div class="photo-drop-head">
+                <IconCamera size={20} />
+                <span>Foto de tu comida</span>
+              </div>
+              <button type="button" class="btn full" onClick={() => setCameraOpen(true)}>Tomar foto</button>
+              <label for="meal-photo">Elegir de galería</label>
+              <input id="meal-photo" aria-label="Foto de tu comida" type="file" accept="image/*" onChange={onPickPhoto} />
+              {cameraOpen && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraOpen(false)} />}
             </div>
-          )}
-          <label for="photo-note">Nota opcional</label>
-          <input id="photo-note" maxLength={500} value={photoNote} placeholder="Ej. sin aceite, 2 tortillas"
-            onInput={(e) => setPhotoNote((e.target as HTMLInputElement).value)} />
-          <label for="photo-method">Cómo se cocinó</label>
-          <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
-            {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
-          </select>
-          <p><button class="btn primary" disabled={!isOnline || busy || compressing || !photoDataUrl}>
-            {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : 'Analizar foto'}
-          </button></p>
-        </form>
+            {photoDataUrl && (
+              <div class="photo-preview">
+                <img src={photoDataUrl} alt="Vista previa de la comida" />
+                <button type="button" class="link alert" onClick={() => { setPhotoDataUrl(null); setPhotoKey(null); }}>Quitar foto</button>
+              </div>
+            )}
+            <label for="photo-note">Nota opcional</label>
+            <input id="photo-note" maxLength={500} value={photoNote} placeholder="Ej. sin aceite, 2 tortillas"
+              onInput={(e) => setPhotoNote((e.target as HTMLInputElement).value)} />
+            <label for="photo-method">Cómo se cocinó</label>
+            <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
+              {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
+            </select>
+            <button class="btn primary full" disabled={!isOnline || busy || compressing || !photoDataUrl}>
+              {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : 'Analizar foto'}
+            </button>
+          </form>
+        </div>
       )}
       {tab === 'repetir' && (
-        <div>
-          {!editId && <p><button type="button" class="btn primary" onClick={sameAsYesterday}>Igual que ayer</button></p>}
+        <div key="repetir" class="card tab-panel">
+          {!editId && <p><button type="button" class="btn primary full" onClick={sameAsYesterday}>Igual que ayer</button></p>}
           {templates.length === 0 && <p class="muted">Aquí aparecerán las combinaciones que más repites en este horario.</p>}
-          <ul class="hits">{templates.map((t) => (
-            <li><button type="button" class="hit" onClick={() => useTemplate(t)}>{t.label} <span class="muted">({t.times} veces)</span></button></li>
-          ))}</ul>
-          <h2>Mis recetas</h2>
+          {templates.length > 0 && (
+            <ul class="hits">{templates.map((t) => (
+              <li key={t.label}><button type="button" class="hit" onClick={() => useTemplate(t)}>{t.label} <span class="muted">({t.times} veces)</span></button></li>
+            ))}</ul>
+          )}
+          <div class="section-head">
+            <h2>Mis recetas</h2>
+          </div>
           {recipes.length === 0 && <p class="muted">Guarda una comida como receta para repetirla en un toque.</p>}
-          <ul class="hits">{recipes.map((r) => (
-            <li class="recipe-row">
-              <button type="button" class="hit" onClick={() => addRecipe(r)}>
-                {r.name} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
-              </button>
-              <button type="button" class="link alert" aria-label={`Eliminar receta ${r.name}`} onClick={() => void deleteRecipe(r)}>Eliminar</button>
-            </li>
-          ))}</ul>
+          {recipes.length > 0 && (
+            <ul class="hits">{recipes.map((r) => (
+              <li key={r.id} class="recipe-row">
+                <button type="button" class="hit" onClick={() => addRecipe(r)}>
+                  {r.name} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
+                </button>
+                <button type="button" class="link alert" aria-label={`Eliminar receta ${r.name}`} onClick={() => void deleteRecipe(r)}>Eliminar</button>
+              </li>
+            ))}</ul>
+          )}
         </div>
       )}
       {tab === 'frecuentes' && (
-        <div class="chips">
-          {frequent.length === 0 && <p class="muted">Tus alimentos más usados aparecerán aquí.</p>}
-          {frequent.map((f) => <button type="button" class="chip" onClick={() => add(f)}>{f.name_es}</button>)}
+        <div key="frecuentes" class="card tab-panel">
+          <div class="chips">
+            {frequent.length === 0 && <p class="muted">Tus alimentos más usados aparecerán aquí.</p>}
+            {frequent.map((f) => <button key={f.id} type="button" class="chip" onClick={() => add(f)}>{f.name_es}</button>)}
+          </div>
         </div>
       )}
-      {tab === 'buscar' && <FoodSearch onPick={add} />}
+      {tab === 'buscar' && (
+        <div key="buscar" class="card tab-panel">
+          <FoodSearch onPick={add} />
+        </div>
+      )}
 
       {note && <p class="banner" role="status">{note}</p>}
       {items.length > 0 && <ItemEditor items={items} onChange={setItems} />}
       {items.length > 0 && (
-        <div>
+        <section class="card">
           {!editId && !hasRecipeItem && (
             <>
               <div class="choices"><label><input type="checkbox" checked={asRecipe} onChange={(e) => setAsRecipe((e.target as HTMLInputElement).checked)} />Guardar también como receta</label></div>
@@ -435,8 +490,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
                 <input id="recipe-name" value={recipeName} onInput={(e) => setRecipeName((e.target as HTMLInputElement).value)} /></>}
             </>
           )}
-          <p><button type="button" class="btn primary" disabled={blocked} onClick={submit}>{editId ? 'Guardar cambios' : 'Guardar comida'}</button></p>
-        </div>
+          <button type="button" class="btn primary full" disabled={blocked} onClick={submit}>{editId ? 'Guardar cambios' : 'Guardar comida'}</button>
+        </section>
       )}
     </main>
   );

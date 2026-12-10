@@ -68,8 +68,8 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   return (
     <form class="search" onSubmit={run} role="search">
       <label for="food-q">Buscar alimento</label>
-      <div class="item-row">
-        <input id="food-q" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="tortilla, pechuga, avena…" />
+      <div class="search-row">
+        <input id="food-q" value={q} enterKeyHint="search" onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="tortilla, pechuga, avena…" />
         <button class="btn">Buscar</button>
         <button type="button" class="btn" onClick={() => setScanning(true)}>Escanear</button>
       </div>
@@ -82,17 +82,17 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
       )}
       {offline && <p class="muted">Sin conexión: solo alimentos que ya usaste en este teléfono.</p>}
       {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>}
-      {hits && (
+      {hits && hits.length > 0 && (
         <ul class="hits">
           {hits.map((f) => (
-            <li><button type="button" class="hit" onClick={() => onPick(f)}>
+            <li key={f.id}><button type="button" class="hit" onClick={() => onPick(f)}>
               {f.brand ? `${f.name_es} · ${f.brand}` : f.name_es}{f.review_status === 'pendiente' && <> <span class="muted">en revisión</span></>} <span class="muted num">{Math.round(f.kcal)} kcal/100 g{f.portion_label ? ` · ${f.portion_label}` : ''}</span>
             </button></li>
           ))}
         </ul>
       )}
       {hits && q.trim() && (
-        <p><button type="button" class="btn" onClick={() => setCreating(true)}>Crear alimento «{q.trim()}»</button></p>
+        <p><button type="button" class="btn full" onClick={() => setCreating(true)}>Crear alimento «{q.trim()}»</button></p>
       )}
     </form>
   );

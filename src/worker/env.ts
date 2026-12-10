@@ -9,6 +9,9 @@ export type Env = {
   MAIL_FROM: string;
   DEV_LOG_OTP?: string;
   REVIEWER_EMAILS?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 };
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };

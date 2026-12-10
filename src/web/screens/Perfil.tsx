@@ -2,8 +2,40 @@ import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
 import { clearLocalData, localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
+import { IconBack, IconCheck } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
+
+type PushSettings = {
+  configured: boolean;
+  vapidPublicKey: string | null;
+  subscribed: boolean;
+  subscriptions: number;
+  reminders: {
+    enabled: boolean;
+    desayuno_time: string | null;
+    comida_time: string | null;
+    cena_time: string | null;
+  };
+};
+
+type ReminderForm = {
+  desayunoOn: boolean;
+  desayuno: string;
+  comidaOn: boolean;
+  comida: string;
+  cenaOn: boolean;
+  cena: string;
+};
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
 
 type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 const GOALS: [Goal, string][] = [
@@ -20,7 +52,24 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pushSettings, setPushSettings] = useState<PushSettings | null>(null);
+  const [rem, setRem] = useState<ReminderForm>({
+    desayunoOn: true,
+    desayuno: '11:00',
+    comidaOn: true,
+    comida: '16:00',
+    cenaOn: true,
+    cena: '21:30',
+  });
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMsg, setPushMsg] = useState('');
+  const [pushError, setPushError] = useState('');
   const [isReviewer, setIsReviewer] = useState(false);
+
+  const pushSupported = typeof window !== 'undefined'
+    && 'Notification' in window
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window;
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row) => {
@@ -32,6 +81,23 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         setIsReviewer(me?.is_reviewer === true);
       } catch {
         // Sin conexión: el enlace de revisión simplemente no aparece.
+      }
+    })();
+    void (async () => {
+      try {
+        const s = await apiJson<PushSettings>('/api/push/settings');
+        if (!s || typeof s.configured !== 'boolean') return;
+        setPushSettings(s);
+        setRem({
+          desayunoOn: s.reminders.enabled && Boolean(s.reminders.desayuno_time),
+          desayuno: s.reminders.desayuno_time ?? '11:00',
+          comidaOn: s.reminders.enabled && Boolean(s.reminders.comida_time),
+          comida: s.reminders.comida_time ?? '16:00',
+          cenaOn: s.reminders.enabled && Boolean(s.reminders.cena_time),
+          cena: s.reminders.cena_time ?? '21:30',
+        });
+      } catch {
+        // Sin conexión o sesión no lista: la tarjeta queda sin bloquear el perfil.
       }
     })();
   }, []);
@@ -56,6 +122,90 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     setMsg('Perfil guardado.');
   }
 
+  async function enablePush() {
+    if (!pushSupported || !pushSettings?.vapidPublicKey) return;
+    setPushBusy(true); setPushMsg(''); setPushError('');
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushError('No diste permiso para notificaciones. Actívalo en los ajustes del navegador.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pushSettings.vapidPublicKey),
+        });
+      }
+      const json = sub.toJSON();
+      await apiJson('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint: sub.endpoint, keys: json.keys }),
+      });
+      setPushSettings({ ...pushSettings, subscribed: true, subscriptions: Math.max(1, pushSettings.subscriptions) });
+      setPushMsg('Recordatorios activados en este teléfono.');
+    } catch {
+      setPushError('No se pudieron activar las notificaciones. Verifica tu conexión.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function saveReminders() {
+    setPushBusy(true); setPushMsg(''); setPushError('');
+    try {
+      const payload = {
+        enabled: rem.desayunoOn || rem.comidaOn || rem.cenaOn,
+        desayuno_time: rem.desayunoOn ? rem.desayuno : null,
+        comida_time: rem.comidaOn ? rem.comida : null,
+        cena_time: rem.cenaOn ? rem.cena : null,
+      };
+      await apiJson('/api/push/reminders', { method: 'POST', body: JSON.stringify(payload) });
+      setPushMsg('Horarios de recordatorios guardados.');
+    } catch {
+      setPushError('No se pudieron guardar los horarios.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function testPush() {
+    setPushBusy(true); setPushMsg(''); setPushError('');
+    try {
+      const r = await apiJson<{ sent: number }>('/api/push/test', { method: 'POST', body: '{}' });
+      setPushMsg(r.sent > 0 ? 'Te enviamos un aviso de prueba.' : 'No se pudo entregar el aviso.');
+    } catch {
+      setPushError('No se pudo enviar el aviso de prueba.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    setPushBusy(true); setPushMsg(''); setPushError('');
+    try {
+      let endpoint: string | undefined;
+      if (pushSupported) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        endpoint = sub?.endpoint;
+        if (sub) await sub.unsubscribe();
+      }
+      await apiJson('/api/push/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify(endpoint ? { endpoint } : {}),
+      });
+      if (pushSettings) setPushSettings({ ...pushSettings, subscribed: false, subscriptions: 0 });
+      setPushMsg('Recordatorios desactivados en este teléfono.');
+    } catch {
+      setPushError('No se pudieron desactivar los recordatorios.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function logout() {
     setLoggingOut(true);
     try {
@@ -69,47 +219,132 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   }
 
   return (
-    <main>
-      <h1>Tu perfil</h1>
-      <p class="muted">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href="/" aria-label="Volver"><IconBack size={20} /></a>
+        <div class="subbar-title">
+          <h1>Tu perfil</h1>
+          <p class="subbar-sub">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>
+        </div>
+      </header>
+
       <form noValidate onSubmit={submit}>
-        <fieldset>
-          <legend>Sexo</legend>
-          <div class="choices">
-            <label><input type="radio" name="sex" value="M" checked={p.sex === 'M'} onChange={set('sex')} />Hombre</label>
-            <label><input type="radio" name="sex" value="F" checked={p.sex === 'F'} onChange={set('sex')} />Mujer</label>
+        <section class="card">
+          <h2>Datos físicos</h2>
+          <fieldset>
+            <legend>Sexo</legend>
+            <div class="choices">
+              <label><input type="radio" name="sex" value="M" checked={p.sex === 'M'} onChange={set('sex')} />Hombre</label>
+              <label><input type="radio" name="sex" value="F" checked={p.sex === 'F'} onChange={set('sex')} />Mujer</label>
+            </div>
+          </fieldset>
+          <label for="birth">Fecha de nacimiento</label>
+          <input id="birth" type="date" value={p.birth_date} onInput={set('birth_date')} />
+          <div class="grid2">
+            <div>
+              <label for="height">Estatura (cm)</label>
+              <input id="height" type="number" inputMode="numeric" min="120" max="230" value={p.height_cm} onInput={set('height_cm')} />
+            </div>
+            <div>
+              <label for="weight">Peso de hoy (kg)</label>
+              <input id="weight" type="number" inputMode="decimal" step="any" min="30" max="250" value={weight}
+                onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
+            </div>
           </div>
-        </fieldset>
-        <label for="birth">Fecha de nacimiento</label>
-        <input id="birth" type="date" value={p.birth_date} onInput={set('birth_date')} />
-        <label for="height">Estatura (cm)</label>
-        <input id="height" type="number" inputMode="numeric" min="120" max="230" value={p.height_cm} onInput={set('height_cm')} />
-        <label for="weight">Peso de hoy (kg)</label>
-        <input id="weight" type="number" inputMode="decimal" step="any" min="30" max="250" value={weight}
-          onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
-        <label for="goal">Objetivo</label>
-        <select id="goal" value={p.goal} onChange={set('goal')}>
-          {GOALS.map(([v, l]) => <option value={v}>{l}</option>)}
-        </select>
-        <label for="protein">Proteína (g por kg)</label>
-        <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
-        <label for="pool">Largo de tu alberca (m)</label>
-        <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
-          <option value="25">25 m</option><option value="50">50 m</option>
-        </select>
-        <label for="plate">Diámetro de tu plato habitual (cm, opcional)</label>
-        <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
-          onInput={set('plate_diameter_cm')} />
-        <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
-        <p><button class="btn primary">Guardar perfil</button></p>
+        </section>
+
+        <section class="card">
+          <h2>Metas y alberca</h2>
+          <label for="goal">Objetivo</label>
+          <select id="goal" value={p.goal} onChange={set('goal')}>
+            {GOALS.map(([v, l]) => <option value={v}>{l}</option>)}
+          </select>
+          <div class="grid2">
+            <div>
+              <label for="protein">Proteína (g por kg)</label>
+              <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
+            </div>
+            <div>
+              <label for="pool">Largo de tu alberca (m)</label>
+              <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
+                <option value="25">25 m</option><option value="50">50 m</option>
+              </select>
+            </div>
+          </div>
+          <label for="plate">Diámetro de tu plato habitual (cm, opcional)</label>
+          <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
+            onInput={set('plate_diameter_cm')} />
+          <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
+        </section>
+
+        {error && <p class="error" role="alert">{error}</p>}
+        {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
+        <button class="btn primary full">Guardar perfil</button>
       </form>
-      {error && <p class="error" role="alert">{error}</p>}
-      {msg && <p role="status">{msg} <a href="/">Ver mi día</a></p>}
-      {isReviewer && <p><a href="/revisar">Revisar alimentos</a></p>}
-      <hr />
-      <p><button type="button" class="link alert" disabled={loggingOut} onClick={logout}>
-        {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-      </button></p>
+
+      <section class="card" aria-label="Recordatorios de comidas">
+        <h2>Recordatorios de comidas</h2>
+        <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
+        {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Brazada como app).</p>}
+        {pushSupported && pushSettings && !pushSettings.configured && (
+          <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
+        )}
+        {pushSupported && pushSettings?.configured && !pushSettings.subscribed && (
+          <button type="button" class="btn primary full" disabled={pushBusy} onClick={enablePush}>
+            {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
+          </button>
+        )}
+        {pushSettings?.subscribed && (
+          <>
+            <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
+            <div class="reminder-list">
+              <div class="reminder-row">
+                <label class="reminder-check">
+                  <input type="checkbox" checked={rem.desayunoOn} onChange={(e) => setRem({ ...rem, desayunoOn: (e.target as HTMLInputElement).checked })} />
+                  <span>Desayuno</span>
+                </label>
+                <input aria-label="Hora recordatorio desayuno" type="time" disabled={!rem.desayunoOn} value={rem.desayuno}
+                  onInput={(e) => setRem({ ...rem, desayuno: (e.target as HTMLInputElement).value })} />
+              </div>
+              <div class="reminder-row">
+                <label class="reminder-check">
+                  <input type="checkbox" checked={rem.comidaOn} onChange={(e) => setRem({ ...rem, comidaOn: (e.target as HTMLInputElement).checked })} />
+                  <span>Comida</span>
+                </label>
+                <input aria-label="Hora recordatorio comida" type="time" disabled={!rem.comidaOn} value={rem.comida}
+                  onInput={(e) => setRem({ ...rem, comida: (e.target as HTMLInputElement).value })} />
+              </div>
+              <div class="reminder-row">
+                <label class="reminder-check">
+                  <input type="checkbox" checked={rem.cenaOn} onChange={(e) => setRem({ ...rem, cenaOn: (e.target as HTMLInputElement).checked })} />
+                  <span>Cena</span>
+                </label>
+                <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
+                  onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
+              </div>
+            </div>
+            <div class="item-row">
+              <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
+              <button type="button" class="btn" disabled={pushBusy} onClick={testPush}>Probar aviso</button>
+              <button type="button" class="link alert" disabled={pushBusy} onClick={disablePush}>Desactivar</button>
+            </div>
+          </>
+        )}
+        {pushError && <p class="error" role="alert">{pushError}</p>}
+        {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
+      </section>
+
+      {isReviewer && (
+        <section class="card">
+          <a href="/revisar">Revisar alimentos</a>
+        </section>
+      )}
+
+      <section class="card">
+        <button type="button" class="link alert" disabled={loggingOut} onClick={logout}>
+          {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+        </button>
+      </section>
     </main>
   );
 }

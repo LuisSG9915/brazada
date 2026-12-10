@@ -58,6 +58,70 @@ it('cerrar sesión llama POST /api/auth/logout con JSON, limpia Dexie y redirige
   expect(await localDb.table('meal').count()).toBe(0);
 });
 
+it('permite activar recordatorios de comidas y guardar horarios personalizados', async () => {
+  apiJson.mockImplementation(async (path: string) => {
+    if (path === '/api/push/settings') {
+      return {
+        configured: true,
+        vapidPublicKey: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        subscribed: false,
+        subscriptions: 0,
+        reminders: { enabled: true, desayuno_time: '11:00', comida_time: '16:00', cena_time: '21:30' },
+      };
+    }
+    return { ok: true };
+  });
+
+  const fakeSub = {
+    endpoint: 'https://push.example/phone1',
+    toJSON: () => ({ endpoint: 'https://push.example/phone1', keys: { p256dh: 'p256dh_key_value', auth: 'auth_key_value' } }),
+    unsubscribe: vi.fn(async () => true),
+  };
+  const pushManager = {
+    getSubscription: vi.fn(async () => null),
+    subscribe: vi.fn(async () => fakeSub),
+  };
+  Object.defineProperty(window, 'Notification', {
+    configurable: true,
+    value: { requestPermission: vi.fn(async () => 'granted') },
+  });
+  Object.defineProperty(window, 'PushManager', { configurable: true, value: function PushManager() {} });
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { ready: Promise.resolve({ pushManager }) },
+  });
+
+  render(<Perfil />);
+  const enableBtn = await screen.findByRole('button', { name: 'Activar recordatorios en este teléfono' });
+  fireEvent.click(enableBtn);
+
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({
+        endpoint: 'https://push.example/phone1',
+        keys: { p256dh: 'p256dh_key_value', auth: 'auth_key_value' },
+      }),
+    }),
+  );
+
+  const desayunoInput = (await screen.findByLabelText('Hora recordatorio desayuno')) as HTMLInputElement;
+  fireEvent.input(desayunoInput, { target: { value: '10:30' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith('/api/push/reminders', {
+      method: 'POST',
+      body: JSON.stringify({
+        enabled: true,
+        desayuno_time: '10:30',
+        comida_time: '16:00',
+        cena_time: '21:30',
+      }),
+    }),
+  );
+});
+
 it('muestra el enlace Revisar alimentos solo si es revisor', async () => {
   apiJson.mockImplementation(async (path: string) => (path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'America/Mexico_City', is_reviewer: true } : undefined));
   const { unmount } = render(<Perfil />);

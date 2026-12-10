@@ -9,6 +9,11 @@ import { syncRoutes } from './sync/routes';
 import { mealRoutes } from './meals/routes';
 import { recipeRoutes } from './recipes/routes';
 import { dayRoutes } from './day/routes';
+import { wellnessRoutes } from './wellness/routes';
+import { workoutRoutes } from './workouts/routes';
+import { pushRoutes, runMealReminders } from './push/routes';
+import { suggestionRoutes } from './suggestions/routes';
+import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
 
@@ -29,6 +34,10 @@ app.route('/api/sync', syncRoutes);
 app.route('/api/meals', mealRoutes);
 app.route('/api/recipes', recipeRoutes);
 app.route('/api/day', dayRoutes);
+app.route('/api/wellness', wellnessRoutes);
+app.route('/api/workouts', workoutRoutes);
+app.route('/api/push', pushRoutes);
+app.route('/api/suggestions', suggestionRoutes);
 
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')
@@ -36,4 +45,9 @@ app.get('/api/me', async (c) => {
   return user ? c.json({ ...user, is_reviewer: await isReviewer(c.env, c.var.userId) }) : c.json({ error: 'no_autenticado' }, 401);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runMealReminders(env));
+  },
+};

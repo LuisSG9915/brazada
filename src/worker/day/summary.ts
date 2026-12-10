@@ -2,6 +2,8 @@ import { scoped } from '../db/scoped';
 import { addDays, ageOn } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { dailyTargets, type Goal, type Sex, type WorkoutKind } from '../../shared/targets';
+import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
+import { DEVICE_COLS, type DeviceMetrics } from '../../shared/workout-metrics';
 
 export type DaySummary = {
   date: string;
@@ -13,9 +15,10 @@ export type DaySummary = {
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   avg7: { kcal: number; protein_g: number };
   meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] }[];
-  workouts: { id: string; kind: WorkoutKind; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null }[];
+  workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
+  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest'; title: string; summary: string; accepted: number | null } | null;
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -71,10 +74,10 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   }
   const meals = [...mealMap.values()].map((m) => ({ ...m, kcal: Math.round(m.kcal), protein_g: round1(m.protein_g) }));
   const workouts = await q.all<{
-    id: string; kind: WorkoutKind; stroke: string | null; duration_min: number; moving_min: number | null;
-    rpe: number | null; load_srpe: number | null; kcal_net: number | null;
-  }>(
-    `SELECT id, kind, stroke, duration_min, moving_min, rpe, load_srpe, kcal_net FROM workouts
+    id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; moving_min: number | null;
+    rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null;
+  } & DeviceMetrics>(
+    `SELECT id, kind, stroke, distance_m, duration_min, rpe, load_srpe, kcal_net, ${DEVICE_COLS.join(', ')} FROM workouts
       WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY started_at, id`, date,
   );
   const wellness = await q.first<{ hooper: number | null; sleep_h: number | null; sleep_quality: number | null }>(
@@ -87,6 +90,12 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const profile = await q.first<ProfileRow>(
     'SELECT sex, birth_date, height_cm, goal, protein_g_per_kg FROM profiles WHERE user_id = :uid',
   );
+  const suggRow = await q.first<{ id: string; output: string; accepted: number | null }>(
+    `SELECT id, output, accepted FROM suggestions
+      WHERE user_id = :uid AND for_date = ? AND kind = 'suggest_workout'
+      ORDER BY created_at DESC LIMIT 1`,
+    date,
+  );
 
   const out: DaySummary = {
     date,
@@ -97,11 +106,10 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     remaining: null,
     avg7,
     meals,
-    workouts: workouts.map((x) => ({
-      id: x.id, kind: x.kind, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe, kcal_net: x.kcal_net,
-    })),
+    workouts: workouts.map((x) => ({ ...x })),
     wellness: wellness ? { hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality } : null,
     weight_kg: w?.weight_kg ?? null,
+    workout_suggestion: suggRow ? summarizeWorkoutSuggestion(suggRow) : null,
   };
 
   if (!profile?.sex || !profile.height_cm || !profile.birth_date || w == null) {
@@ -114,7 +122,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     weightKg: w.weight_kg,
     age: ageOn(profile.birth_date, date),
     workouts: workouts.map((x) => ({
-      kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, srpe: x.load_srpe ?? 0,
+      kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, activity: x.activity, srpe: x.load_srpe ?? 0,
     })),
   });
   await q.run(
