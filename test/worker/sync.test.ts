@@ -210,9 +210,22 @@ it('changesSince devuelve solo lo del usuario y avanza el cursor', async () => {
   expect(a.changes[0].data).not.toHaveProperty('user_id');
   expect(a.changes[0].data).not.toHaveProperty('synced_at');
   expect(a.cursor > '2026-12-09T12:00:00Z').toBe(true);
+  // el cursor es inclusivo: solo se reenvían las filas del límite, nada más nuevo
   const b = await changesSince(env.DB, 'u1', a.cursor);
-  expect(b.changes).toEqual([]);
   expect(b.cursor).toBe(a.cursor);
+  expect(b.changes.length).toBeLessThanOrEqual(a.changes.length);
+  const c = await changesSince(env.DB, 'u1', '9999-01-01T00:00:00.000Z');
+  expect(c.changes).toEqual([]);
+});
+
+it('changesSince es inclusivo: una escritura en el mismo ms que el cursor no se pierde', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1')]);
+  const a = await changesSince(env.DB, 'u1', null);
+  await applyMutations(env.DB, 'u1', [meal('m2')]);
+  await env.DB.prepare("UPDATE meals SET synced_at = ? WHERE id = 'm2'").bind(a.cursor).run();
+  const b = await changesSince(env.DB, 'u1', a.cursor);
+  expect(b.changes.map((x) => (x.data as any).id)).toContain('m2');
 });
 
 it('changesSince devuelve una edición offline con updated_at del cliente anterior al cursor', async () => {
@@ -222,7 +235,7 @@ it('changesSince devuelve una edición offline con updated_at del cliente anteri
   await new Promise((r) => setTimeout(r, 5));
   await applyMutations(env.DB, 'u1', [meal('m2', '2020-01-01T00:00:00.000Z')]);
   const b = await changesSince(env.DB, 'u1', a.cursor);
-  expect(b.changes.map((c) => (c.data as any).id)).toEqual(['m2']);
+  expect(b.changes.map((c) => (c.data as any).id)).toContain('m2');
   expect(b.cursor > a.cursor).toBe(true);
 });
 

@@ -182,7 +182,7 @@ export async function changesSince(
   for (const table of SYNC_TABLES) {
     const rows = cursor === null
       ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at`)
-      : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at > ? ORDER BY synced_at`, cursor);
+      : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at`, cursor);
     for (const r of rows) {
       const at = String(r.synced_at);
       const { user_id: _u, synced_at: _s, ...data } = r;
