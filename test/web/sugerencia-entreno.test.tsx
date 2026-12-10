@@ -234,6 +234,7 @@ it('ejercicio con weight_kg y progression_note muestra "10 kg" y la nota', async
 });
 
 it('"No tengo esto" en el bloque con aletas llama removeEquipmentRemote(natacion, aletas) y pide una sugerencia nueva', async () => {
+  cachedProfile(['natacion']);
   const withFins = {
     ...swimResponse.workout,
     activity: 'natacion',
@@ -268,4 +269,40 @@ it('sin training_configured se ve igual que antes (chips visibles)', async () =>
   expect(screen.getByText('Equipo disponible')).toBeTruthy();
   expect(screen.getByRole('radio', { name: 'Ejercicios' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /No tengo/ })).toBeNull();
+});
+
+it('primer POST de un perfil configurado no manda equipment ni place', async () => {
+  cachedProfile(['natacion']);
+  apiJson
+    .mockResolvedValueOnce({ ...cfgGet(swimResponse.workout, null), suggestion: null })
+    .mockResolvedValueOnce({ ...swimResponse, training_configured: true, today_plan: null });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
+  const post = apiJson.mock.calls.find((c) => c[0] === '/api/suggestions/workout')!;
+  const body = JSON.parse(post[1].body);
+  expect(body).not.toHaveProperty('equipment');
+  expect(body).not.toHaveProperty('place');
+  expect(body.mode).toBe('auto');
+});
+
+it('sin perfil guardado trae el perfil y solo ofrece las actividades marcadas', async () => {
+  apiJson
+    .mockResolvedValueOnce(cfgGet(swimResponse.workout))
+    .mockResolvedValueOnce({ activities: ['natacion', 'gimnasio'], equipment: {}, week: [], onboarding_state: 'done', updated_at: 'x' });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('radio', { name: 'Gimnasio' })).toBeTruthy();
+  expect(screen.queryByRole('radio', { name: 'Caminata' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'En casa' })).toBeNull();
+});
+
+it('Registrar caminata marca aceptada y navega a /entreno/nuevo', async () => {
+  const onUseDraft = vi.fn();
+  apiJson.mockResolvedValue(cfgGet({
+    kind: 'walk', template_id: 'walk', title: 'Caminata', focus: 'x', estimated_duration_min: 40, target_rpe: 3,
+    rationale_es: 'ok', walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' }, activity: 'caminata',
+  }, { activity: 'caminata', minutes: 40, coach: false }));
+  render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Registrar caminata/ }));
+  expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo');
+  expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', { method: 'PATCH', body: JSON.stringify({ accepted: 1 }) });
 });

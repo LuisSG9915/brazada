@@ -20,9 +20,9 @@ import {
 import { ExerciseImages } from '../components/ExerciseImages';
 import { IconAlert, IconBack, IconCheck, IconRefresh, IconSparkles, IconWifiOff } from '../components/Icons';
 import { queryDate, todayLocal } from '../today';
-import { cachedTrainingProfile, removeEquipmentRemote } from '../training-profile';
+import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } from '../training-profile';
 import { availableModes } from '../../shared/day-builders';
-import type { DayActivity, DayPlanEntry } from '../../shared/training-profile';
+import type { Activity, DayActivity, DayPlanEntry } from '../../shared/training-profile';
 
 type SuggestionApiResponse = {
   id?: string;
@@ -204,7 +204,7 @@ export function SugerenciaEntreno({
   const [activity, setActivity] = useState<DayActivity>('natacion');
   const [configured, setConfigured] = useState(false);
   const [regenMsg, setRegenMsg] = useState('');
-  const profileActivities = cachedTrainingProfile()?.activities ?? ['natacion', 'gimnasio', 'casa', 'caminata'];
+  const [profileActs, setProfileActs] = useState<Activity[] | null>(() => cachedTrainingProfile()?.activities ?? null);
   const [focus, setFocus] = useState<SwimFocus>('auto');
   const [equipment, setEquipment] = useState<string[]>(['aletas', 'pull_buoy', 'snorkel']);
   const [place, setPlace] = useState<GymPlace>('cualquiera');
@@ -225,12 +225,12 @@ export function SugerenciaEntreno({
     });
   }
 
-  async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}) {
+  async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}, cfg: boolean = configured) {
     const prefs: SuggestPrefs = {
-      mode: overrides.mode ?? (configured ? ACTIVITY_MODE[activity] : mode),
+      mode: overrides.mode ?? (cfg ? ACTIVITY_MODE[activity] : mode),
       duration_min: overrides.duration_min ?? duration,
       focus: overrides.focus ?? focus,
-      ...(configured ? {} : {
+      ...(cfg ? {} : {
         equipment: overrides.equipment ?? equipment,
         place: overrides.place ?? place,
       }),
@@ -267,6 +267,9 @@ export function SugerenciaEntreno({
         if (!active) return;
         if (cur.training_configured) {
           setConfigured(true);
+          if (!cachedTrainingProfile()) {
+            void fetchTrainingProfile().then((tp) => { if (active && tp) setProfileActs(tp.activities); });
+          }
           const plan = cur.today_plan;
           if (plan) {
             setActivity(plan.activity);
@@ -296,7 +299,7 @@ export function SugerenciaEntreno({
           await requestSuggestion(plan ? {
             mode: ACTIVITY_MODE[plan.activity],
             ...(plan.minutes > 0 ? { duration_min: plan.minutes } : {}),
-          } : {});
+          } : { mode: 'auto' }, Boolean(cur.training_configured));
         }
       } catch {
         if (!active) return;
@@ -335,6 +338,23 @@ export function SugerenciaEntreno({
     });
     const nextHref = date !== today ? `/entreno/nuevo?draft=1&date=${date}` : '/entreno/nuevo?draft=1';
     onUseDraft(nextHref);
+  }
+
+  function markAccepted() {
+    if (data?.id && !offline) {
+      void apiJson(`/api/suggestions/${data.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ accepted: 1 }),
+      }).catch(() => undefined);
+    }
+    if (data) {
+      void localDb.meta.put({ key: `day_suggestion:${date}`, value: summarizeForHoy(data.id, data.workout, 1) });
+    }
+  }
+
+  function registerAndGo() {
+    markAccepted();
+    onUseDraft(date !== today ? `/entreno/nuevo?date=${date}` : '/entreno/nuevo');
   }
 
   async function rejectSuggestion() {
@@ -475,8 +495,16 @@ export function SugerenciaEntreno({
             {data.workout.kind === 'coach' && data.workout.coach && (
               <div class="sugg-coach">
                 <p class="sugg-coach-focus"><strong>{data.workout.coach.focus_es}</strong></p>
-                <a class="btn primary full" href={date !== today ? `/entreno/nuevo?date=${date}` : '/entreno/nuevo'}>Registrar entreno</a>
+                <a class="btn primary full" href={date !== today ? `/entreno/nuevo?date=${date}` : '/entreno/nuevo'}
+                  onClick={(e) => { e.preventDefault(); registerAndGo(); }}>Registrar entreno</a>
               </div>
+            )}
+
+            {data.workout.kind === 'walk' && (
+              <button type="button" class="btn primary full" disabled={busy} onClick={registerAndGo}>
+                <IconCheck size={17} />
+                <span>Registrar caminata</span>
+              </button>
             )}
 
             {data.workout.tomorrow_note && <p class="muted sugg-tomorrow">{data.workout.tomorrow_note}</p>}
@@ -578,7 +606,7 @@ export function SugerenciaEntreno({
                 <p class="sublabel">Tipo de entreno</p>
                 <div class="chips" role="radiogroup" aria-label="Tipo de entreno">
                   {configured
-                    ? availableModes(profileActivities).map((a) => (
+                    ? availableModes(profileActs ?? (data?.today_plan && data.today_plan.activity !== 'descanso' ? [data.today_plan.activity] : [])).map((a) => (
                       <label key={a} class={activity === a ? 'chip on' : 'chip'}>
                         <input type="radio" class="sr" name="sugg-mode" checked={activity === a} onChange={() => setActivity(a)} />
                         {ACTIVITY_LABEL[a]}
