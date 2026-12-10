@@ -11,6 +11,7 @@ export type DaySummary = {
   reason?: 'perfil_incompleto';
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   avg7: { kcal: number; protein_g: number };
+  meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] }[];
   workouts: { id: string; kind: WorkoutKind; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null }[];
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
@@ -20,9 +21,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}`).join(', ');
 
 type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number };
-type WorkoutRow = {
-  id: string; kind: WorkoutKind; stroke: string | null; duration_min: number; moving_min: number | null;
-  rpe: number | null; load_srpe: number | null; kcal_net: number | null;
+type MealRow = {
+  id: string; slot: string; eaten_at: string; photo_key: string | null;
+  kcal: number | null; protein_g: number | null; item_name: string | null;
 };
 
 export async function daySummary(db: D1Database, userId: string, date: string): Promise<DaySummary> {
@@ -48,7 +49,29 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const water = await q.first<{ ml: number }>(
     'SELECT COALESCE(SUM(ml),0) AS ml FROM water_logs WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
   );
-  const workouts = await q.all<WorkoutRow>(
+  const mealRows = await q.all<MealRow>(
+    `SELECT m.id, m.slot, m.eaten_at, m.photo_key,
+            mi.kcal, mi.protein_g, COALESCE(f.name_es, r.name) AS item_name
+       FROM meals m
+       LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
+       LEFT JOIN foods f ON f.id = mi.food_id
+       LEFT JOIN recipes r ON r.id = mi.recipe_id
+      WHERE m.user_id = :uid AND m.local_date = ? AND m.deleted_at IS NULL
+      ORDER BY m.eaten_at, m.id, mi.id`, date,
+  );
+  const mealMap = new Map<string, { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] }>();
+  for (const r of mealRows) {
+    const m = mealMap.get(r.id) ?? { id: r.id, slot: r.slot, eaten_at: r.eaten_at, photo_key: r.photo_key, kcal: 0, protein_g: 0, items: [] };
+    if (r.kcal != null) m.kcal += r.kcal;
+    if (r.protein_g != null) m.protein_g += r.protein_g;
+    if (r.item_name) m.items.push(r.item_name);
+    mealMap.set(r.id, m);
+  }
+  const meals = [...mealMap.values()].map((m) => ({ ...m, kcal: Math.round(m.kcal), protein_g: round1(m.protein_g) }));
+  const workouts = await q.all<{
+    id: string; kind: WorkoutKind; stroke: string | null; duration_min: number; moving_min: number | null;
+    rpe: number | null; load_srpe: number | null; kcal_net: number | null;
+  }>(
     `SELECT id, kind, stroke, duration_min, moving_min, rpe, load_srpe, kcal_net FROM workouts
       WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY started_at, id`, date,
   );
@@ -70,6 +93,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     targets: null,
     remaining: null,
     avg7,
+    meals,
     workouts: workouts.map((x) => ({
       id: x.id, kind: x.kind, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe, kcal_net: x.kcal_net,
     })),

@@ -4,6 +4,7 @@ import type { AiProvider } from '../ai/provider';
 import { runAi } from '../ai/run';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
+import { newId } from '../../shared/ids';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 
@@ -78,8 +79,19 @@ export type ParseMealResult = {
   hidden_additions: ParsedItem[];
   question: string | null;
   ai_run_id?: string;
+  photo_key?: string;
   error?: 'no_entendido';
 };
+
+function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; contentType: string; ext: 'webp' | 'jpg' | 'png' } {
+  const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) throw new Error('imagen_invalida');
+  const raw = atob(m[2]);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  const sub = m[1] as 'webp' | 'jpeg' | 'png';
+  return { bytes, contentType: `image/${sub}`, ext: sub === 'jpeg' ? 'jpg' : sub };
+}
 
 const SYSTEM = `Eres un asistente de nutrición para usuarios en México. Interpretas lo que la persona comió a partir de texto, de una foto del plato o de ambos.
 Responde SOLO con JSON válido con esta forma, sin texto adicional ni markdown:
@@ -158,7 +170,17 @@ export async function parseMeal(
     };
   }
 
+  let photoKey: string | undefined;
+  if (input.image && env.PHOTOS) {
+    const { bytes, contentType, ext } = decodeDataUrl(input.image);
+    photoKey = `${userId}/${newId()}.${ext}`;
+    await env.PHOTOS.put(photoKey, bytes, { httpMetadata: { contentType } });
+  }
+
   const items = await Promise.all(res.data.items.map((i) => resolve(i.name_es, i.match_id, i.grams, i.confidence)));
   const hidden = await Promise.all(res.data.hidden_additions.map((h) => resolve(h.name_es, null, h.grams, 0.5)));
-  return { items, hidden_additions: hidden, question: res.data.question, ai_run_id: res.runId };
+  return {
+    items, hidden_additions: hidden, question: res.data.question, ai_run_id: res.runId,
+    ...(photoKey ? { photo_key: photoKey } : {}),
+  };
 }

@@ -12,7 +12,7 @@ import { todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
 
 type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string };
-type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; error?: string };
+type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
 type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
 const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
@@ -34,6 +34,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
   const [items, setItems] = useState<EditItem[]>([]);
   const [mode, setMode] = useState<'text' | 'photo' | 'favorite' | 'manual'>('manual');
   const [aiRunId, setAiRunId] = useState<string | null>(null);
+  const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [asRecipe, setAsRecipe] = useState(false);
@@ -56,6 +57,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
       if (r.question) setNote(r.question);
       setMode(targetMode);
       setAiRunId(r.ai_run_id ?? null);
+      setPhotoKey(r.photo_key ?? null);
     } catch (err) {
       const status = (err as { status?: number }).status;
       setNote(status === 429 ? 'Llegaste al límite de interpretaciones de hoy. Usa Frecuentes o Buscar.'
@@ -76,7 +78,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    setCompressing(true); setNote('');
+    setCompressing(true); setNote(''); setPhotoKey(null);
     try {
       setPhotoDataUrl(await compressMealPhoto(file));
     } catch (err) {
@@ -134,6 +136,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
       id: mealId, local_date, eaten_at: eatenAt, slot, input_mode: mode,
       raw_input: mode === 'text' ? text : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : null),
       cooking_method: method !== 'ninguno' ? method : null,
+      ...(mode === 'photo' && photoKey ? { photo_key: photoKey } : {}),
       ...(aiRunId ? { ai_run_id: aiRunId } : {}),
     });
     for (const i of items) {
@@ -184,7 +187,7 @@ export function NuevaComida({ onDone = () => {} }: { onDone?: () => void }) {
           {photoDataUrl && (
             <div class="photo-preview">
               <img src={photoDataUrl} alt="Vista previa de la comida" />
-              <button type="button" class="link alert" onClick={() => setPhotoDataUrl(null)}>Quitar foto</button>
+              <button type="button" class="link alert" onClick={() => { setPhotoDataUrl(null); setPhotoKey(null); }}>Quitar foto</button>
             </div>
           )}
           <label for="photo-note">Nota opcional</label>

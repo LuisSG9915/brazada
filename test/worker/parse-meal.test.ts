@@ -134,6 +134,25 @@ it('foto + plate_diameter_cm envía images al proveedor, incluye referencia y de
   });
   expect(r.items).toHaveLength(2);
   expect(r.ai_run_id).toBeTypeOf('string');
+  expect(r.photo_key).toMatch(/^u1\/[A-Za-z0-9_-]+\.webp$/);
+  const obj = await env.PHOTOS.get(r.photo_key);
+  expect(obj).not.toBeNull();
+  expect(obj!.httpMetadata?.contentType).toBe('image/webp');
+});
+
+it('ruta: GET /api/meals/photo/:uid/:file sirve solo al dueño y 404 a otro usuario', async () => {
+  const h1 = await login('u1');
+  const h2 = await login('u2');
+  const p = fake(out([item({ name_es: 'Huevo entero', match_id: 'usda_171287', grams: 100 })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, { image: 'data:image/webp;base64,AAAA', slot: 'comida' });
+
+  const own = await SELF.fetch(`https://x/api/meals/photo/${r.photo_key}`, { headers: h1 });
+  expect(own.status).toBe(200);
+  expect(own.headers.get('content-type')).toBe('image/webp');
+  expect((await own.arrayBuffer()).byteLength).toBe(3);
+
+  const other = await SELF.fetch(`https://x/api/meals/photo/${r.photo_key}`, { headers: h2 });
+  expect(other.status).toBe(404);
 });
 
 it('ruta: imagen inválida → 400 y foto válida sin texto pasa validación', async () => {

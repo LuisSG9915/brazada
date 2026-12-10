@@ -120,3 +120,17 @@ it('fecha mal formada: 400', async () => {
   expect(r.status).toBe(400);
   expect(await r.json()).toEqual({ error: 'fecha_invalida' });
 });
+
+it('incluye las comidas del día con photo_key, kcal y proteína', async () => {
+  const h = await login('u1');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,photo_key,updated_at) VALUES ('mp1','u1',?,?,'comida','photo','u1/foto1.webp',?)")
+      .bind(D, NOW, NOW),
+    env.DB.prepare("INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES ('ip1','mp1','u1','usda_171287',100,143,12.6,0.7,9.5,?)")
+      .bind(NOW),
+  ]);
+  const j: any = await (await get(`/api/day/${D}`, h)).json();
+  expect(j.meals).toEqual([
+    expect.objectContaining({ id: 'mp1', slot: 'comida', photo_key: 'u1/foto1.webp', kcal: 143, protein_g: 12.6, items: ['Huevo entero crudo'] }),
+  ]);
+});

@@ -107,3 +107,19 @@ mealRoutes.get('/templates', async (c) => {
     });
   return c.json(out);
 });
+
+mealRoutes.get('/photo/:uid/:file', async (c) => {
+  const uid = c.req.param('uid');
+  const file = c.req.param('file');
+  if (uid !== c.var.userId || !/^[A-Za-z0-9_-]+\.(webp|jpg|png)$/.test(file)) {
+    return c.json({ error: 'no_encontrado' }, 404);
+  }
+  const obj = await c.env.PHOTOS.get(`${uid}/${file}`);
+  if (!obj) return c.json({ error: 'no_encontrado' }, 404);
+  return new Response(obj.body, {
+    headers: {
+      'content-type': obj.httpMetadata?.contentType ?? 'image/webp',
+      'cache-control': 'private, max-age=31536000, immutable',
+    },
+  });
+});

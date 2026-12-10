@@ -97,6 +97,9 @@ input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; bord
 .scale .num { font-size: 1.3rem; }
 
 .top { display: flex; justify-content: space-between; align-items: baseline; }
+.meals { list-style: none; padding: 0; margin: .25rem 0 1rem; display: grid; gap: .6rem; }
+.meal-row { display: flex; gap: .75rem; align-items: center; background: var(--foam); padding: .55rem .7rem; border-radius: .6rem; }
+.meal-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: .45rem; flex: none; }
 .workouts { list-style: none; padding: 0; margin: .25rem 0 1rem; }
 .workouts li { padding: .35rem 0; }
 .new-food { background: var(--foam); padding: 1rem; border-radius: .6rem; margin: .75rem 0; }

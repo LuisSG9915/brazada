@@ -7,13 +7,16 @@ import { newId } from '../../shared/ids';
 import { sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { todayLocal } from '../today';
 import { formatHours } from '../../shared/sleep';
+import { SLOT_LABEL, type Slot } from '../slots';
 
+type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] };
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   reason?: string; avg7: { kcal: number; protein_g: number };
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality?: number | null } | null;
+  meals?: MealSummary[];
   workouts?: { id: string; kind: string; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null }[];
 };
 
@@ -94,6 +97,25 @@ export function Hoy() {
       <MacroBar small label="Carbohidratos" unit="g" consumed={day.consumed.carbs_g} target={t?.carbs_g ?? null} />
       <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
       <MacroBar small label="Agua" unit="ml" consumed={day.water_ml} target={t?.water_ml ?? null} />
+
+      {!!day.meals?.length && (
+        <>
+          <h2>Comidas</h2>
+          <ul class="meals">
+            {day.meals.map((m) => (
+              <li key={m.id} class="meal-row">
+                {m.photo_key && (
+                  <img class="meal-thumb" src={`/api/meals/photo/${m.photo_key}`} alt={SLOT_LABEL[m.slot as Slot] ?? 'Comida'} loading="lazy" />
+                )}
+                <div>
+                  <strong>{SLOT_LABEL[m.slot as Slot] ?? m.slot}</strong> · <span class="num">{m.kcal} kcal</span> · <span class="num">{m.protein_g} g</span> prot
+                  {m.items.length > 0 && <div class="muted">{m.items.join(', ')}</div>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {!!day.workouts?.length && (
         <>

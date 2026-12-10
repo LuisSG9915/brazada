@@ -83,3 +83,14 @@ it('muestra el sueño de anoche', async () => {
   render(<Hoy />);
   expect((await screen.findByText(/Anoche dormiste/)).textContent).toMatch(/7 h 15 min/);
 });
+
+it('lista las comidas del día con miniatura cuando tienen photo_key', async () => {
+  apiJson.mockResolvedValue({
+    ...day,
+    meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-09T14:00:00Z', photo_key: 'u1/abc.webp', kcal: 420, protein_g: 32, items: ['Pollo', 'Arroz'] }],
+  });
+  render(<Hoy />);
+  const img = (await screen.findByAltText('Comida')) as HTMLImageElement;
+  expect(img.getAttribute('src')).toBe('/api/meals/photo/u1/abc.webp');
+  expect(screen.getByText(/Pollo, Arroz/)).toBeTruthy();
+});

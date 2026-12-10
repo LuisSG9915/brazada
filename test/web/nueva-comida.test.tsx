@@ -116,7 +116,7 @@ it('gramos vacíos al salir del campo vuelven a 1 y 5000 se limita a 2000', asyn
 });
 
 it('pestaña Foto comprime la imagen, la analiza y guarda la comida en modo photo', async () => {
-  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_1' };
+  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_1', photo_key: 'u1/abc.webp' };
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
   const file = new File(['abc'], 'plato.jpg', { type: 'image/jpeg' });
@@ -140,6 +140,7 @@ it('pestaña Foto comprime la imagen, la analiza y guarda la comida en modo phot
   await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({
     input_mode: 'photo',
     raw_input: 'sin aceite',
+    photo_key: 'u1/abc.webp',
     ai_run_id: 'run_1',
   })));
 });
