@@ -1,0 +1,93 @@
+export type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
+export type RepRange = { min: number; max: number; sets: number; rir: number; rest_s: number };
+
+export const GOAL_RANGES: Record<Goal, RepRange> = {
+  perder: { min: 12, max: 15, sets: 3, rir: 2, rest_s: 45 },
+  mantener: { min: 8, max: 12, sets: 3, rir: 2, rest_s: 75 },
+  recomposicion: { min: 6, max: 10, sets: 4, rir: 2, rest_s: 90 },
+  ganar: { min: 6, max: 12, sets: 4, rir: 1, rest_s: 90 },
+  rendimiento: { min: 6, max: 10, sets: 3, rir: 2, rest_s: 90 },
+};
+
+export type LoggedSet = { reps: number | null; weight_kg: number | null; rir: number | null };
+export type GymPrescription = {
+  sets: number; reps: number; rir: number; rest_s: number;
+  weight_kg: number | null; progression_note: string | null;
+};
+
+const WEIGHT_STEP: Record<string, number> = { barra: 2.5, mancuernas: 2, kettlebell: 2 };
+const MAX_BODYWEIGHT_REPS = 25;
+
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
+
+export function nextGymPrescription(args: {
+  goal: Goal; place: string; last: LoggedSet[] | null; holdProgress: boolean;
+}): GymPrescription {
+  const range = GOAL_RANGES[args.goal];
+  const base = { sets: range.sets, rir: range.rir, rest_s: range.rest_s };
+  const first = args.last?.[0];
+  if (!args.last || !first || first.reps == null) {
+    return { ...base, reps: range.min, weight_kg: null, progression_note: null };
+  }
+  const reps0 = first.reps;
+  const weight0 = first.weight_kg;
+  const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
+  if (args.holdProgress) return repeat;
+
+  const completed = args.last.every((s) =>
+    s.reps != null && s.reps >= reps0 &&
+    (s.rir != null ? s.rir >= range.rir : s.reps >= range.max));
+  if (!completed) return repeat;
+
+  const step = WEIGHT_STEP[args.place];
+  const withW = weight0 != null ? ` con ${fmt(weight0)} kg` : '';
+  const prefix = `La vez pasada ${args.last.length}×${reps0}${withW}`;
+
+  if (step === undefined) {
+    // Peso corporal / sin peso: sube reps hasta el máximo absoluto.
+    if (reps0 >= MAX_BODYWEIGHT_REPS) return { ...repeat, weight_kg: null };
+    const reps = reps0 + 1;
+    return { ...base, reps, weight_kg: null, progression_note: `${prefix} → ${reps} reps` };
+  }
+  if (reps0 >= range.max) {
+    if (weight0 == null) return { ...base, reps: range.max, weight_kg: null, progression_note: null };
+    const w = weight0 + step;
+    const rirs = args.last.map((s) => s.rir).filter((r): r is number => r != null);
+    const spare = rirs.length ? ` y te sobraron ${Math.min(...rirs)}` : '';
+    return { ...base, reps: range.min, weight_kg: w, progression_note: `${prefix}${spare} → ${fmt(w)} kg` };
+  }
+  const reps = reps0 + 1;
+  return { ...base, reps, weight_kg: weight0, progression_note: `${prefix} → ${reps} reps` };
+}
+
+const round5 = (n: number) => Math.round(n / 5) * 5;
+
+export function nextWalkMinutes(args: {
+  goal: Goal; dayMinutes: number;
+  lastWalks: { duration_min: number; rpe: number | null }[]; holdProgress: boolean;
+}): { minutes: number; pace: 'suave' | 'ligero' | 'rapido'; note: string | null } {
+  const defaultPace: 'suave' | 'ligero' =
+    args.goal === 'ganar' || args.goal === 'rendimiento' ? 'suave' : 'ligero';
+  if (!args.lastWalks.length) {
+    const start = args.goal === 'perder' ? 40
+      : args.goal === 'mantener' || args.goal === 'recomposicion' ? 30 : 20;
+    return { minutes: Math.min(start, args.dayMinutes), pace: defaultPace, note: null };
+  }
+  const avg = args.lastWalks.reduce((a, w) => a + w.duration_min, 0) / args.lastWalks.length;
+  const baseRounded = round5(avg);
+  const grown = args.holdProgress ? baseRounded : Math.max(round5(avg * 1.1), baseRounded);
+  const minutes = Math.min(args.dayMinutes, grown);
+  const lastTwo = args.lastWalks.slice(-2);
+  const rapido = !args.holdProgress && lastTwo.length === 2 &&
+    lastTwo.every((w) => w.rpe != null && w.rpe <= 4);
+  const note = minutes > baseRounded ? `Subimos de ${baseRounded} a ${minutes} min` : null;
+  return { minutes, pace: rapido ? 'rapido' : defaultPace, note };
+}
+
+export function swimVolumeFactor(args: {
+  last: { distance_m: number; rpe: number | null; target_rpe: number } | null; holdProgress: boolean;
+}): number {
+  const l = args.last;
+  if (args.holdProgress || !l || l.rpe == null) return 1;
+  return l.rpe <= l.target_rpe ? 1.05 : 1;
+}
