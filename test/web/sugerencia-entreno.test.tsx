@@ -75,6 +75,7 @@ const gymResponse = {
 
 beforeEach(async () => {
   apiJson.mockReset();
+  localStorage.clear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
   window.history.replaceState(null, '', '/entreno/sugerido');
 });
@@ -168,4 +169,103 @@ it('sin conexión genera sugerencia determinística local con datos de IndexedDB
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/Sin conexión: usando cálculo local/)).toBeTruthy();
   expect(screen.getAllByText(/Solo técnica o recuperación/).length).toBeGreaterThanOrEqual(1);
+});
+
+const cfgGet = (workout: unknown, plan: unknown = { activity: 'natacion', minutes: 60, coach: false }) => ({
+  date: '2026-12-10',
+  pool_length_m: 25,
+  has_checkin: true,
+  readiness: swimResponse.readiness,
+  constraints: swimResponse.constraints,
+  training_configured: true,
+  today_plan: plan,
+  suggestion: { ...swimResponse, id: 'sug_cfg', workout, created_at: '2026-12-10T10:00:00Z' },
+});
+
+const cachedProfile = (activities: string[]) =>
+  localStorage.setItem('brazada.training_profile', JSON.stringify({
+    activities, equipment: { natacion: [], gimnasio: [], casa: [] }, week: [], onboarding_state: 'done', updated_at: 'x',
+  }));
+
+it('con training_configured oculta los chips de equipo y lugar y ofrece solo las actividades del perfil', async () => {
+  cachedProfile(['natacion', 'caminata']);
+  apiJson.mockResolvedValueOnce(cfgGet(swimResponse.workout));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
+  expect(screen.queryByText('Equipo disponible')).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Ejercicios' })).toBeNull();
+  expect(screen.getByRole('radio', { name: 'Natación' })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Caminata' })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Descanso' })).toBeTruthy();
+  expect(screen.queryByRole('radio', { name: 'Gimnasio' })).toBeNull();
+  expect((screen.getByRole('radio', { name: '60 min' }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByRole('radio', { name: '120 min' })).toBeTruthy();
+});
+
+it('kind walk muestra "40 min · ≈3.3 km · paso ligero"', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    kind: 'walk', template_id: 'walk', title: 'Caminata', focus: 'x', estimated_duration_min: 40, target_rpe: 3,
+    rationale_es: 'ok', walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' }, activity: 'caminata',
+  }, { activity: 'caminata', minutes: 40, coach: false }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('40 min · ≈3.3 km · paso ligero')).toBeTruthy();
+});
+
+it('kind coach muestra el enfoque y un botón "Registrar entreno" a /entreno/nuevo', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    kind: 'coach', template_id: 'coach', title: 'Día con entrenador', focus: 'x', estimated_duration_min: 60, target_rpe: 5,
+    rationale_es: 'ok', coach: { activity: 'natacion', focus_es: 'Técnica de crol' }, activity: 'natacion',
+  }, { activity: 'natacion', minutes: 60, coach: true }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Técnica de crol')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Registrar entreno' }).getAttribute('href')).toBe('/entreno/nuevo');
+  expect(screen.queryByText('Enfoque en alberca')).toBeNull();
+});
+
+it('ejercicio con weight_kg y progression_note muestra "10 kg" y la nota', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    ...gymResponse.workout, activity: 'gimnasio',
+    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], weight_kg: 10, progression_note: 'Sube 2 kg: completaste todo', place: 'mancuernas' }],
+  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/· 10 kg ·/)).toBeTruthy();
+  expect(screen.getByText('Sube 2 kg: completaste todo')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'No tengo mancuernas' })).toBeTruthy();
+});
+
+it('"No tengo esto" en el bloque con aletas llama removeEquipmentRemote(natacion, aletas) y pide una sugerencia nueva', async () => {
+  const withFins = {
+    ...swimResponse.workout,
+    activity: 'natacion',
+    swim_blocks: [{ block: 'tecnica', reps: 6, distance_m: 50, stroke: 'patada', rest_s: 20, send_off_s: null, equipment: ['aletas'] }],
+  };
+  apiJson
+    .mockResolvedValueOnce(cfgGet(withFins))
+    .mockResolvedValueOnce({ equipment: {} , activities: [], week: [] })
+    .mockResolvedValueOnce({ ...swimResponse, training_configured: true, today_plan: null, workout: { ...swimResponse.workout, title: 'Sin aletas' } });
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'No tengo aletas' }));
+  expect(await screen.findByText('Sin aletas')).toBeTruthy();
+  expect(apiJson).toHaveBeenCalledWith('/api/training-profile/remove-equipment', {
+    method: 'POST', body: JSON.stringify({ place: 'natacion', item: 'aletas' }),
+  });
+  expect(apiJson).toHaveBeenLastCalledWith('/api/suggestions/workout', expect.objectContaining({ method: 'POST' }));
+});
+
+it('muestra tomorrow_note cuando viene', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({ ...swimResponse.workout, tomorrow_note: 'Mañana toca gimnasio, descansa los hombros.' }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Mañana toca gimnasio, descansa los hombros.')).toBeTruthy();
+});
+
+it('sin training_configured se ve igual que antes (chips visibles)', async () => {
+  apiJson.mockResolvedValueOnce({
+    date: '2026-12-10', pool_length_m: 25, has_checkin: true, readiness: swimResponse.readiness,
+    constraints: swimResponse.constraints, suggestion: swimResponse,
+  });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
+  expect(screen.getByText('Equipo disponible')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Ejercicios' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /No tengo/ })).toBeNull();
 });

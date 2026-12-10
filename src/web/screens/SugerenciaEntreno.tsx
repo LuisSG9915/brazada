@@ -20,6 +20,9 @@ import {
 import { ExerciseImages } from '../components/ExerciseImages';
 import { IconAlert, IconBack, IconCheck, IconRefresh, IconSparkles, IconWifiOff } from '../components/Icons';
 import { queryDate, todayLocal } from '../today';
+import { cachedTrainingProfile, removeEquipmentRemote } from '../training-profile';
+import { availableModes } from '../../shared/day-builders';
+import type { DayActivity, DayPlanEntry } from '../../shared/training-profile';
 
 type SuggestionApiResponse = {
   id?: string;
@@ -31,9 +34,13 @@ type SuggestionApiResponse = {
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
   workout: SuggestedWorkout;
+  today_plan?: DayPlanEntry | null;
+  training_configured?: boolean;
 };
 
 type GetSuggestionResponse = {
+  today_plan?: DayPlanEntry | null;
+  training_configured?: boolean;
   date: string;
   pool_length_m: number;
   has_checkin: boolean;
@@ -54,7 +61,22 @@ const MODES: ['auto' | 'swim' | 'gym', string][] = [
   ['swim', 'Natación'],
   ['gym', 'Ejercicios'],
 ];
-const DURATIONS: (30 | 45 | 60)[] = [30, 45, 60];
+const DURATIONS: number[] = [30, 45, 60];
+const PROFILE_DURATIONS = [15, 30, 45, 60, 75, 90, 105, 120];
+const ACTIVITY_LABEL: Record<DayActivity, string> = {
+  natacion: 'Natación',
+  gimnasio: 'Gimnasio',
+  casa: 'En casa',
+  caminata: 'Caminata',
+  descanso: 'Descanso',
+};
+const ACTIVITY_MODE: Record<DayActivity, SuggestPrefs['mode']> = {
+  natacion: 'swim',
+  gimnasio: 'gym',
+  casa: 'casa',
+  caminata: 'walk',
+  descanso: 'rest',
+};
 const FOCUSES: [SwimFocus, string][] = [
   ['auto', 'Auto'],
   ['tecnica', 'Técnica'],
@@ -105,6 +127,10 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
     summary = [dist, `~${w.estimated_duration_min} min`].filter(Boolean).join(' · ');
   } else if (w.kind === 'gym') {
     summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min`;
+  } else if (w.kind === 'walk' && w.walk) {
+    summary = `${w.walk.minutes} min · ≈${w.walk.distance_km} km`;
+  } else if (w.kind === 'coach' && w.coach) {
+    summary = `${w.coach.focus_es} · ~${w.estimated_duration_min} min`;
   }
   return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
 }
@@ -174,7 +200,11 @@ export function SugerenciaEntreno({
   const backHref = date !== today ? `/?date=${date}` : '/';
 
   const [mode, setMode] = useState<'auto' | 'swim' | 'gym'>('auto');
-  const [duration, setDuration] = useState<30 | 45 | 60>(45);
+  const [duration, setDuration] = useState<number>(45);
+  const [activity, setActivity] = useState<DayActivity>('natacion');
+  const [configured, setConfigured] = useState(false);
+  const [regenMsg, setRegenMsg] = useState('');
+  const profileActivities = cachedTrainingProfile()?.activities ?? ['natacion', 'gimnasio', 'casa', 'caminata'];
   const [focus, setFocus] = useState<SwimFocus>('auto');
   const [equipment, setEquipment] = useState<string[]>(['aletas', 'pull_buoy', 'snorkel']);
   const [place, setPlace] = useState<GymPlace>('cualquiera');
@@ -197,11 +227,13 @@ export function SugerenciaEntreno({
 
   async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}) {
     const prefs: SuggestPrefs = {
-      mode: overrides.mode ?? mode,
+      mode: overrides.mode ?? (configured ? ACTIVITY_MODE[activity] : mode),
       duration_min: overrides.duration_min ?? duration,
       focus: overrides.focus ?? focus,
-      equipment: overrides.equipment ?? equipment,
-      place: overrides.place ?? place,
+      ...(configured ? {} : {
+        equipment: overrides.equipment ?? equipment,
+        place: overrides.place ?? place,
+      }),
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(overrides.exclude_template_id ? { exclude_template_id: overrides.exclude_template_id } : {}),
     };
@@ -214,6 +246,7 @@ export function SugerenciaEntreno({
       });
       setData(res);
       setOffline(false);
+      if (res.training_configured) setConfigured(true);
       await saveCache(res);
     } catch {
       const localRes = await buildLocalFallback(date, prefs);
@@ -232,6 +265,14 @@ export function SugerenciaEntreno({
         await syncNow().catch(() => undefined);
         const cur = await apiJson<GetSuggestionResponse>(`/api/suggestions/workout?date=${date}`);
         if (!active) return;
+        if (cur.training_configured) {
+          setConfigured(true);
+          const plan = cur.today_plan;
+          if (plan) {
+            setActivity(plan.activity);
+            if (plan.minutes > 0) setDuration(plan.minutes);
+          }
+        }
         if (cur.suggestion) {
           const assembled: SuggestionApiResponse = {
             id: cur.suggestion.id,
@@ -243,13 +284,19 @@ export function SugerenciaEntreno({
             readiness: cur.readiness,
             constraints: cur.constraints,
             workout: cur.suggestion.workout,
+            today_plan: cur.today_plan ?? null,
+            training_configured: Boolean(cur.training_configured),
           };
           setData(assembled);
           setOffline(false);
           await saveCache(assembled);
           setLoading(false);
         } else {
-          await requestSuggestion();
+          const plan = cur.training_configured ? cur.today_plan : null;
+          await requestSuggestion(plan ? {
+            mode: ACTIVITY_MODE[plan.activity],
+            ...(plan.minutes > 0 ? { duration_min: plan.minutes } : {}),
+          } : {});
         }
       } catch {
         if (!active) return;
@@ -301,9 +348,40 @@ export function SugerenciaEntreno({
     setStatusMsg('Ajusta tipo, tiempo o enfoque abajo y actualiza la sugerencia.');
   }
 
+  async function removeAndRegenerate(placeName: 'natacion' | 'gimnasio' | 'casa', item: string, label: string) {
+    setBusy(true);
+    setRegenMsg(`Quitando ${label} y armando otra sugerencia…`);
+    try {
+      await removeEquipmentRemote(placeName, item);
+    } catch {
+      setRegenMsg('');
+      setBusy(false);
+      setStatusMsg('No se pudo actualizar tu equipo. Revisa tu conexión e intenta de nuevo.');
+      return;
+    }
+    try {
+      await requestSuggestion();
+    } finally {
+      setRegenMsg('');
+    }
+  }
+
+  function noHaveButton(placeName: 'natacion' | 'gimnasio' | 'casa', item: string) {
+    const label = item.replace('_', ' ');
+    return (
+      <button type="button" class="link" disabled={busy}
+        onClick={() => void removeAndRegenerate(placeName, item, label)}>
+        No tengo {label}
+      </button>
+    );
+  }
+
+  const coachPlan = Boolean(data?.today_plan?.coach) && activity === data?.today_plan?.activity;
+  const showProfileFocus = configured && activity === 'natacion' && !coachPlan;
+  const seenSwimItems = new Set<string>();
   const noPaddles = data?.constraints.codes.includes('sin_paletas') ?? false;
-  const showSwimOpts = mode === 'swim' || (mode === 'auto' && data?.workout.kind === 'swim');
-  const showGymOpts = mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym');
+  const showSwimOpts = !configured && (mode === 'swim' || (mode === 'auto' && data?.workout.kind === 'swim'));
+  const showGymOpts = !configured && (mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym'));
 
   return (
     <main class="screen-enter">
@@ -386,6 +464,23 @@ export function SugerenciaEntreno({
 
             <p class="sugg-rationale">{data.workout.rationale_es}</p>
 
+            {data.workout.kind === 'walk' && data.workout.walk && (
+              <p class="sugg-walk">
+                <strong class="num">
+                  {data.workout.walk.minutes} min · ≈{data.workout.walk.distance_km} km · paso {data.workout.walk.pace}
+                </strong>
+              </p>
+            )}
+
+            {data.workout.kind === 'coach' && data.workout.coach && (
+              <div class="sugg-coach">
+                <p class="sugg-coach-focus"><strong>{data.workout.coach.focus_es}</strong></p>
+                <a class="btn primary full" href={date !== today ? `/entreno/nuevo?date=${date}` : '/entreno/nuevo'}>Registrar entreno</a>
+              </div>
+            )}
+
+            {data.workout.tomorrow_note && <p class="muted sugg-tomorrow">{data.workout.tomorrow_note}</p>}
+
             {data.workout.kind === 'swim' && data.workout.swim_blocks && (
               <ol class="sugg-block-list">
                 {data.workout.swim_blocks.map((b, i) => (
@@ -402,6 +497,10 @@ export function SugerenciaEntreno({
                         <span> · Equipo: {b.equipment.map((eq) => eq.replace('_', ' ')).join(', ')}</span>
                       )}
                     </div>
+                    {configured && b.equipment.filter((eq) => !seenSwimItems.has(eq)).map((eq) => {
+                      seenSwimItems.add(eq);
+                      return <span key={eq}>{noHaveButton('natacion', eq)}</span>;
+                    })}
                     {b.notes && <p class="sugg-note">{b.notes}</p>}
                   </li>
                 ))}
@@ -414,8 +513,14 @@ export function SugerenciaEntreno({
                   <li key={`${ex.exercise_id}-${i}`} class="sugg-ex-card">
                     <div class="sugg-ex-head">
                       <strong>{ex.name}</strong>
-                      <span class="num">{ex.sets}×{ex.reps} · RIR {ex.rir} · {ex.rest_s} s desc.</span>
+                      <span class="num">
+                        {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${ex.weight_kg} kg` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
+                      </span>
                     </div>
+                    {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+                    {configured && ex.place && ex.place !== 'casa' && data.workout.activity &&
+                      (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
+                      noHaveButton(data.workout.activity, ex.place)}
                     {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} />}
                     {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                   </li>
@@ -443,10 +548,12 @@ export function SugerenciaEntreno({
 
             {data.workout.kind !== 'rest' && (
               <div class="sugg-actions">
-                <button type="button" class="btn primary full" disabled={busy} onClick={() => void acceptAndUse()}>
-                  <IconCheck size={17} />
-                  <span>Usar este entreno</span>
-                </button>
+                {data.workout.kind !== 'coach' && data.workout.kind !== 'walk' && (
+                  <button type="button" class="btn primary full" disabled={busy} onClick={() => void acceptAndUse()}>
+                    <IconCheck size={17} />
+                    <span>Usar este entreno</span>
+                  </button>
+                )}
                 <div class="item-row">
                   <button type="button" class="btn" disabled={busy}
                     onClick={() => void requestSuggestion({ exclude_template_id: data.workout.template_id })}>
@@ -461,6 +568,7 @@ export function SugerenciaEntreno({
             )}
           </section>
 
+          {regenMsg && <p class="muted field-hint" role="status">{regenMsg}</p>}
           {statusMsg && <p class="muted field-hint" role="status">{statusMsg}</p>}
 
           <section class="card" aria-label="Ajustar sugerencia">
@@ -469,17 +577,24 @@ export function SugerenciaEntreno({
               <div class="sugg-controls">
                 <p class="sublabel">Tipo de entreno</p>
                 <div class="chips" role="radiogroup" aria-label="Tipo de entreno">
-                  {MODES.map(([m, label]) => (
-                    <label key={m} class={mode === m ? 'chip on' : 'chip'}>
-                      <input type="radio" class="sr" name="sugg-mode" checked={mode === m} onChange={() => setMode(m)} />
-                      {label}
-                    </label>
-                  ))}
+                  {configured
+                    ? availableModes(profileActivities).map((a) => (
+                      <label key={a} class={activity === a ? 'chip on' : 'chip'}>
+                        <input type="radio" class="sr" name="sugg-mode" checked={activity === a} onChange={() => setActivity(a)} />
+                        {ACTIVITY_LABEL[a]}
+                      </label>
+                    ))
+                    : MODES.map(([m, label]) => (
+                      <label key={m} class={mode === m ? 'chip on' : 'chip'}>
+                        <input type="radio" class="sr" name="sugg-mode" checked={mode === m} onChange={() => setMode(m)} />
+                        {label}
+                      </label>
+                    ))}
                 </div>
 
                 <p class="sublabel">Duración</p>
                 <div class="chips" role="radiogroup" aria-label="Duración">
-                  {DURATIONS.map((d) => (
+                  {(configured ? PROFILE_DURATIONS : DURATIONS).map((d) => (
                     <label key={d} class={duration === d ? 'chip on' : 'chip'}>
                       <input type="radio" class="sr" name="sugg-dur" checked={duration === d} onChange={() => setDuration(d)} />
                       {d} min
@@ -487,7 +602,7 @@ export function SugerenciaEntreno({
                   ))}
                 </div>
 
-                {showSwimOpts && (
+                {(showSwimOpts || showProfileFocus) && (
                   <>
                     <p class="sublabel">Enfoque en alberca</p>
                     <div class="chips" role="radiogroup" aria-label="Enfoque">
@@ -499,8 +614,8 @@ export function SugerenciaEntreno({
                       ))}
                     </div>
 
-                    <p class="sublabel">Equipo disponible</p>
-                    <div class="choices">
+                    {!configured && <p class="sublabel">Equipo disponible</p>}
+                    {!configured && <div class="choices">
                       {SWIM_EQUIPMENT.map(([eq, label]) => {
                         const blocked = eq === 'paletas' && noPaddles;
                         return (
@@ -518,7 +633,7 @@ export function SugerenciaEntreno({
                           </label>
                         );
                       })}
-                    </div>
+                    </div>}
                   </>
                 )}
 
