@@ -1,0 +1,22 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import { scoped } from '../db/scoped';
+
+export type ExerciseHit = { id: string; name: string; muscle_groups: string[]; owner: 'global' | 'mio' };
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Ejercicios visibles (globales + propios). El catálogo es chico: se filtra en memoria sin acentos. */
+export async function searchExercises(db: D1Database, userId: string, q: string): Promise<ExerciseHit[]> {
+  const rows = await scoped(db, userId).all<{ id: string; name: string; muscle_groups: string; owner: 'global' | 'mio' }>(
+    `SELECT id, name, muscle_groups, CASE WHEN owner_user_id IS NULL THEN 'global' ELSE 'mio' END AS owner
+     FROM exercises WHERE owner_user_id IS NULL OR owner_user_id = :uid ORDER BY (owner_user_id IS NULL), name`,
+  );
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return rows
+    .filter((r) => words.every((w) => fold(r.name).includes(w)))
+    .map((r) => ({ ...r, muscle_groups: JSON.parse(r.muscle_groups) as string[] }));
+}
+
+export const exerciseRoutes = new Hono<AppEnv>();
+exerciseRoutes.get('/', async (c) => c.json(await searchExercises(c.env.DB, c.var.userId, c.req.query('q') ?? '')));

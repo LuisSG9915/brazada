@@ -3,6 +3,8 @@ import { Hoy } from './screens/Hoy';
 import { Login } from './screens/Login';
 import { Perfil } from './screens/Perfil';
 import { NuevaComida } from './screens/NuevaComida';
+import { NuevoEntreno } from './screens/NuevoEntreno';
+import { CheckIn } from './screens/CheckIn';
 
 function LoginRoute() {
   const { route } = useLocation();
@@ -12,6 +14,16 @@ function LoginRoute() {
 function NuevaComidaRoute() {
   const { route } = useLocation();
   return <NuevaComida onDone={() => route('/')} />;
+}
+
+function NuevoEntrenoRoute() {
+  const { route } = useLocation();
+  return <NuevoEntreno onDone={() => route('/')} />;
+}
+
+function CheckInRoute() {
+  const { route } = useLocation();
+  return <CheckIn onDone={() => route('/')} />;
 }
 
 function NotFound() {
@@ -26,6 +38,8 @@ export function App() {
         <Route path="/login" component={LoginRoute} />
         <Route path="/perfil" component={Perfil} />
         <Route path="/comida/nueva" component={NuevaComidaRoute} />
+        <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
+        <Route path="/checkin" component={CheckInRoute} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

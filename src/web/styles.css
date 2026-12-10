@@ -79,3 +79,17 @@ input, select, textarea { font: inherit; width: 100%; padding: .7rem .8rem; bord
 .total { font-size: 1.2rem; }
 .total .num { font-size: 1.6rem; }
 .search { margin: .5rem 0; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .75rem; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.set { border-top: 2px dashed color-mix(in srgb, var(--lane) 35%, transparent); padding-top: .5rem; margin-top: 1rem; }
+.set legend { font: 700 1.2rem var(--num); }
+.set .grid2 { margin-top: .5rem; gap: .5rem; }
+.rpe input { padding: 0; border: 0; accent-color: var(--lane); }
+.rpe-value { font-size: 2rem; }
+.scale { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.scale label { margin: 0; text-align: center; background: var(--foam); border: 2px solid var(--lane); border-radius: .5rem; padding: .45rem 0; cursor: pointer; }
+.scale label.on { background: var(--float); border-color: var(--float); }
+.scale input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.scale label:focus-within { outline: 3px solid var(--float); outline-offset: 2px; }
+.scale .num { font-size: 1.3rem; }
