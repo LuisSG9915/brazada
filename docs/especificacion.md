@@ -397,6 +397,35 @@ o `{ "type": "sleep", "sleep_h": 7.2, "deep_min": 85, "score": 81, "resting_hr":
 4. **Check-in:** 4 preguntas Hooper, horas de sueño, mapa de dolor y peso opcional.
 5. **Semana:** tendencias de peso, ingesta, carga y sueño. Revisión dominical.
 
+## 7b. Fase 1.5: cara amable (borrador, 2026-12-12)
+
+Objetivo: una app gráfica, cálida y simple, en la línea de Otterlife. Registrar y entender el día no debe exigir leer números ni conocer jerga. Referencia por confirmar: no se ha revisado Otterlife por dentro.
+
+**Principios de UI**
+1. Un foco por pantalla. Los banners se reemplazan por una sola tarjeta "Siguiente paso" que rota entre check-in, comida, entreno y agua.
+2. Gráfico antes que numérico: anillos, caritas, chips con icono. Los números exactos van al tocar.
+3. Sin jerga en la vista normal (Hooper, RPE, SWOLF, TDEE, zonas de FC). Viven en el **modo detalle** (Perfil), activable.
+4. Tono positivo. La mascota reacciona al progreso; no castiga.
+5. Respetar `prefers-reduced-motion`.
+
+**Navegación:** barra inferior con Hoy, Comer, Entrenar, Progreso. Botón central "+" abre una hoja con tres tarjetas grandes: Comida, Entreno, Agua. Perfil es el avatar arriba.
+
+**Pantallas**
+- **Hoy:** mascota (estados estáticos: contenta, nadando, descansando), anillo grande de kcal con anillos internos de proteína y agua, carbohidratos y grasa al tocar, racha visible, tarjeta "Siguiente paso".
+- **Comer:** un campo "¿Qué comiste?" con botones grandes de foto y voz; chips de repetir y favoritos; cocción como chip opcional; confirmación visual con la mascota.
+- **Entrenar:** tarjeta "Hoy toca…" con botón Empezar (reutiliza `ReproductorRutina`). Registro manual con tipo en icono grande, duración y esfuerzo con caritas. SWOLF, FC y series solo en el detalle del entreno.
+- **Check-in:** 3 toques con emojis (sueño, energía, dolor sí/no). Peso aparte y opcional. Se retiran las 4 preguntas Hooper y el mapa de dolor del flujo normal; los campos de esquema se conservan.
+- **Progreso:** calendario de rachas, gráfica semanal de kcal y proteína contra la meta, línea de peso suavizada, 5-8 insignias (p. ej. 7 días seguidos, primer km nadado).
+- **Onboarding:** 3 pantallas (objetivo, datos básicos, nombre de la mascota); el resto con valores por defecto.
+
+**Gamificación:** rachas, insignias e interacciones con la mascota. Sin monedas ni tienda. Perder la racha no se castiga (por confirmar).
+
+**Trabajo técnico previo:** dividir `src/web/screens/Hoy.tsx` (~470 líneas) en `DayRing`, `NextStepCard`, `Mascot`, `StreakBadge`; sustituir `MacroBar` (corchera) por anillos o conservarla como detalle.
+
+**Riesgos:** no copiar la mascota ni las ilustraciones de Otterlife (hacer 3-4 poses propias en SVG). Ocultar datos puede frustrar al usuario técnico: mitigado con el modo detalle.
+
+**Por decidir:** qué gusta exactamente de Otterlife (mascota, tono, rachas, estética); mascota (nutria nadadora propia u otro animal); cuánto ocultar; si se cambia la identidad visual (hoy teal/amarillo, tema alberca) o se mantiene; si la racha tiene consecuencias.
+
 ## 8. Huawei Watch GT4
 
 El GT4 registra natación en alberca (largos, distancia, SWOLF, brazadas por estilo, FC), sueño (TruSleep), FC en reposo y estrés/HRV. Todo eso vive en la app **Huawei Health**, que no expone una API sencilla para uso personal.
@@ -431,9 +460,10 @@ La operación es idempotente por `(user_id, source, external_id)`.
 |---|---|---|
 | 0 | Esquema y migraciones, auth OTP, carga del catálogo USDA curado + alimentos personales, PWA instalable con cola offline | Registrar un alimento sin conexión y que se sincronice |
 | 1 | `parse_meal` por texto, favoritos, recetas, repetir ayer, entrenamiento manual (natación y gimnasio), check-in, peso, metas §6.5, pantalla Hoy | 14 días de uso seguido |
-| 1b | Foto + método de cocción, `read_screenshot` del GT4, conjunto de prueba de 20 comidas pesadas, calibración de porciones | Error medido de kcal por foto ≤ 20 % |
-| 2 | Código de barras (OFF + zxing-wasm), voz (Whisper), TDEE adaptativo, `close_day`, `suggest_workout` con biblioteca de plantillas, protocolo CSS | El TDEE converge (cambio < 50 kcal/semana) |
-| 3 | Push, revisión dominical, hallazgos personales, ingesta automática (Strava o puente del teléfono), registro abierto a otros usuarios con cuotas | Primer usuario externo activo |
+| 1.5 | **Cara amable** (§7b): tokens de diseño, barra de 4 pestañas con botón "+", Hoy con anillos y tarjeta "Siguiente paso", check-in de 3 toques, rachas, mascota estática, pantalla Progreso básica, modo detalle | Hoy se entiende en 5 segundos sin leer texto; 14 días de uso seguido con la nueva UI |
+| 1b | Foto + método de cocción (opcional), voz (Whisper), `read_screenshot` del GT4, conjunto de prueba de 20 comidas pesadas, calibración de porciones | Error medido de kcal por foto ≤ 20 % |
+| 2 | Código de barras (OFF + zxing-wasm), TDEE adaptativo (en segundo plano, sin interfaz propia), `suggest_workout` con biblioteca de plantillas | El TDEE converge (cambio < 50 kcal/semana) |
+| 3 | Push, revisión dominical, `close_day`, protocolo CSS, hallazgos personales, ingesta automática (Strava o puente del teléfono), registro abierto a otros usuarios con cuotas | Primer usuario externo activo |
 
 ## 10. Decisiones tomadas (2026-12-09)
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
@@ -441,5 +471,6 @@ La operación es idempotente por `(user_id, source, external_id)`.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
 
 ## 11. Pendientes
+- Decidir los puntos abiertos de §7b antes de iniciar la fase 1.5.
 - Nombre definitivo de la app.
 - Validar con el conjunto de prueba de la fase 1b que la visión de DeepSeek V4.1 Flash da un error ≤ 20 %; si no, probar otro modelo de visión de Workers AI cambiando `AI_MODEL`.
