@@ -5,5 +5,5 @@
     <string name="package_name">app.brazada</string>
     <string name="custom_url_scheme">app.brazada</string>
     <!-- Sustituir por el dominio real (el mismo de BRAZADA_URL); Health Connect lo abre desde la pantalla de permisos. -->
-    <string name="health_connect_privacy_policy_url">https://REEMPLAZA-TU-DOMINIO/privacidad</string>
+    <string name="health_connect_privacy_policy_url">https://lectal.app/privacidad</string>
 </resources>

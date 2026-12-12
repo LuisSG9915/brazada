@@ -1,5 +1,5 @@
 /** Correo de contacto para solicitudes de acceso y borrado. Play exige uno visible en la política. */
-const CONTACTO = '';
+const CONTACTO = 'codigos@lectal.app';
 
 /** Política de privacidad pública (sin sesión). Su URL va en Play Console y en strings.xml de Android. */
 export function Privacidad() {
