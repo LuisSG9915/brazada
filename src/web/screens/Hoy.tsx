@@ -10,6 +10,8 @@ import { DayRing, type RingSpec } from '../components/DayRing';
 import { isDetailMode } from '../detail-mode';
 import { getMascotName } from '../mascot-name';
 import { Mascot, type MascotMood } from '../components/Mascot';
+import { localStreak } from '../streak';
+import { StreakBadge } from '../components/StreakBadge';
 import { WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
 import {
@@ -147,6 +149,10 @@ export function Hoy() {
     setRejected(await getRejected());
   }
   useEffect(() => { void load(date); }, [date]);
+  const [streak, setStreak] = useState(0);
+  // Se recalcula cuando cambia lo que se muestra del día (una comida nueva puede sumar un día).
+  const mealCount = day?.meals?.length ?? 0;
+  useEffect(() => { void localStreak(todayLocal()).then(setStreak).catch(() => setStreak(0)); }, [mealCount]);
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile().then((p) => {
@@ -281,6 +287,7 @@ export function Hoy() {
             <Mascot mood={mood} name={getMascotName()} />
             <p class="mascot-bubble">{mascotMsg}</p>
           </div>
+          <StreakBadge streak={streak} />
           <DayRing rings={rings} centerValue={centerValue} centerLabel={centerLabel} />
           <ul class="ring-legend">
             <li>

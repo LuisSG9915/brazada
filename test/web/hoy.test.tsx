@@ -185,3 +185,14 @@ it('Hoy marca el plan como hecho si hay un entreno de esa actividad en el día',
   render(<Hoy />);
   expect(await screen.findByText('Hoy: gimnasio · 45 min · ✓ hecho')).toBeTruthy();
 });
+
+it('Hoy muestra la racha desde las comidas locales y no muestra nada sin racha', async () => {
+  apiJson.mockResolvedValue(day);
+  const { container, unmount } = render(<Hoy />);
+  await screen.findByText('Faltan 38 g de proteína');
+  expect(container.querySelector('.streak-badge')).toBeNull();
+  unmount();
+  for (const n of [0, 1, 2]) await localDb.table('meal').put({ id: `sm${n}`, local_date: addDays(todayLocal(), -n) });
+  render(<Hoy />);
+  expect(await screen.findByRole('link', { name: 'Racha: 3 días seguidos' })).toBeTruthy();
+});

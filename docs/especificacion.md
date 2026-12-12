@@ -424,6 +424,8 @@ Objetivo: una app gráfica, cálida y simple, en la línea de Otterlife. Registr
 
 **Riesgos:** no copiar la mascota ni las ilustraciones de Otterlife (hacer 3-4 poses propias en SVG). Ocultar datos puede frustrar al usuario técnico: mitigado con el modo detalle.
 
+**Decisiones por defecto de la fase 4 (2026-12-12, por confirmar):** se mantiene la identidad visual actual (teal y amarillo, tema alberca); la mascota es la nutria propia en SVG con tres poses; la racha no tiene consecuencias (con 0 días no se muestra nada ni se resta nada) y es visible en Hoy; modo detalle desactivado por defecto. Cualquiera de estas puede cambiarse sin tocar el esquema.
+
 **Por decidir:** qué gusta exactamente de Otterlife (mascota, tono, rachas, estética); mascota (nutria nadadora propia u otro animal); cuánto ocultar; si se cambia la identidad visual (hoy teal/amarillo, tema alberca) o se mantiene; si la racha tiene consecuencias.
 
 ## 8. Huawei Watch GT4

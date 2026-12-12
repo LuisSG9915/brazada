@@ -180,7 +180,6 @@ button,
 .scale label,
 .effort-options label,
 .choices label,
-.dock a,
 .profile-pill,
 .back-btn,
 .icon-btn,
@@ -561,12 +560,6 @@ button,
   color: var(--ok);
 }
 
-.water-undo-row {
-  margin: 0.15rem 0 0;
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* Cabeceras de sección */
 .section-head {
   display: flex;
@@ -588,77 +581,6 @@ button,
   background: var(--tile-deep);
   color: var(--ink-2);
   font: 700 0.9rem var(--num);
-}
-
-/* Dock inferior flotante translúcido */
-.dock {
-  position: fixed;
-  left: 50%;
-  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  width: min(calc(100% - 1.5rem), 30rem);
-  z-index: 30;
-  display: grid;
-  grid-template-columns: 1.15fr 1fr 0.92fr;
-  gap: 0.45rem;
-  padding: 0.45rem;
-  border-radius: 1.3rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: var(--shadow-dock);
-}
-
-.dock a,
-.dock button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 3.1rem;
-  padding: 0.6rem 0.45rem;
-  border: 0;
-  border-radius: 0.95rem;
-  font: 700 1.05rem var(--num);
-  letter-spacing: 0.015em;
-  text-decoration: none;
-  background: rgba(255, 255, 255, 0.13);
-  color: #ffffff;
-  cursor: pointer;
-  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease;
-}
-
-.dock .primary {
-  background: linear-gradient(180deg, #f6c445 0%, var(--float) 100%);
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-.dock a:active,
-.dock button:active {
-  transform: scale(0.95);
-}
-
-.water-btn.pop {
-  animation: waterPop 320ms var(--ease-out);
-}
-
-.water-toast {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 0.55rem);
-  transform: translateX(-50%);
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--r-pill);
-  background: var(--lane);
-  color: #ffffff;
-  font: 700 0.9rem var(--num);
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: var(--shadow-pill);
-  animation: itemIn 220ms var(--ease-out) both;
 }
 
 /* Botones */
@@ -1601,14 +1523,7 @@ details.more[open] summary::after {
     filter: brightness(1.03);
   }
 
-  .dock a:hover,
-  .dock button:hover {
-    background: rgba(255, 255, 255, 0.22);
-  }
 
-  .dock .primary:hover {
-    background: #f5c03d;
-  }
 
   .hit:hover,
   .ex-pick:hover {
@@ -1684,18 +1599,6 @@ details.more[open] summary::after {
   }
 }
 
-@keyframes waterPop {
-  0% {
-    transform: scale(0.94);
-  }
-  55% {
-    transform: scale(1.04);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
 @keyframes skPulse {
   0%,
   100% {
@@ -1714,9 +1617,7 @@ details.more[open] summary::after {
   .photo-preview,
   .item-enter,
   .new-food,
-  .set,
-  .water-toast,
-  .water-btn.pop {
+  .set {
     animation: fadeOnly 150ms ease both;
   }
 
@@ -1731,8 +1632,8 @@ details.more[open] summary::after {
   .profile-pill,
   .btn,
   .chip,
-  .dock a,
-  .dock button,
+  .tb-tab,
+  .tab-fab,
   .scale label,
   .effort-options label,
   .choices label {
@@ -1761,7 +1662,7 @@ details.more[open] summary::after {
     -webkit-backdrop-filter: none;
   }
 
-  .dock {
+  .tabbar {
     background: var(--ink);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -2373,3 +2274,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 /* ── Prueba CSS ─────────────────────────────────────────── */
 .css-big { font-size: 2rem; font-weight: 700; }
 .css-steps { margin: 0 0 0.75rem; padding-left: 1.2rem; }
+
+/* ── Racha en Hoy ───────────────────────────────────────── */
+.streak-badge { display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; padding: 0.25rem 0.7rem; border-radius: var(--r-pill); background: var(--float-soft, var(--tile-deep)); color: var(--ink); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+.streak-badge .ico { color: #d9822b; }

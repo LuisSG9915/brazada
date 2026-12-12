@@ -205,3 +205,11 @@ export function IconChart({ size = 18, class: cls }: IconProps = {}) {
     </svg>
   );
 }
+
+export function IconFlame({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <path d="M12 3c1 3-3 4.5-3 8a3 3 0 0 0 6 0c0-1-.4-1.8-1-2.5 2.6 1.2 4 3.4 4 5.5a6 6 0 0 1-12 0c0-5 4-6.5 6-11z" />
+    </svg>
+  );
+}
