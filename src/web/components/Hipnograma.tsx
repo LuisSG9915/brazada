@@ -5,22 +5,26 @@ const hhmm = (t: number, tz: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
 const minOf = (t: number, tz: string) => Number(hhmm(t, tz).slice(3));
 
-const W = 320, LANE = 22, GAP = 8, TOP = 4, AXIS = 20;
-const H = TOP + STAGE_ORDER.length * LANE + (STAGE_ORDER.length - 1) * GAP + AXIS;
-const laneY = (stage: string) => TOP + STAGE_ORDER.indexOf(stage as never) * (LANE + GAP);
+const W = 320, TOP = 4;
+const dims = (compact: boolean) => {
+  const lane = compact ? 9 : 22, gap = compact ? 3 : 8, axis = compact ? 0 : 20;
+  return { lane, gap, axis, h: TOP + STAGE_ORDER.length * lane + (STAGE_ORDER.length - 1) * gap + axis };
+};
 
 /** Hipnograma: un carril por fase (despierto arriba, profundo abajo) con el tiempo en el eje horizontal. */
-export function Hipnograma({ segments, tz = getUserTz() }: { segments: StageSegment[]; tz?: string }) {
+export function Hipnograma({ segments, tz = getUserTz(), compact = false }: { segments: StageSegment[]; tz?: string; compact?: boolean }) {
   if (!segments.length) return null;
+  const { lane: LANE, gap: GAP, h: H } = dims(compact);
+  const laneY = (stage: string) => TOP + STAGE_ORDER.indexOf(stage as never) * (LANE + GAP);
   const t0 = segments[0].start, t1 = segments[segments.length - 1].end, span = t1 - t0;
   const x = (t: number) => ((t - t0) / span) * W;
   const m0 = minOf(t0, tz);
   const ticks: number[] = [];
-  for (let t = m0 === 0 ? t0 : t0 + (60 - m0) * 60_000; t < t1; t += 3_600_000) {
+  for (let t = compact ? t1 : m0 === 0 ? t0 : t0 + (60 - m0) * 60_000; t < t1; t += 3_600_000) {
     if (x(t) > W * 0.15 && x(t) < W * 0.85) ticks.push(t);
   }
   return (
-    <figure class="hypno">
+    <figure class={`hypno${compact ? ' compact' : ''}`}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
         aria-label={`Hipnograma de ${hhmm(t0, tz)} a ${hhmm(t1, tz)}: ${segments.map((s) => `${STAGE_LABEL[s.stage]} ${hhmm(s.start, tz)}`).join(', ')}`}>
         {STAGE_ORDER.map((k) => <line key={k} class="hypno-lane" x1="0" x2={W} y1={laneY(k) + LANE / 2} y2={laneY(k) + LANE / 2} />)}
@@ -34,12 +38,14 @@ export function Hipnograma({ segments, tz = getUserTz() }: { segments: StageSegm
           <rect key={i} class={`hypno-seg stage-${s.stage}`} x={x(s.start)} y={laneY(s.stage)} width={Math.max(2, x(s.end) - x(s.start))} height={LANE} rx="4" />
         ))}
         {ticks.map((t) => <text key={t} class="hypno-tick" x={x(t)} y={H - 4} text-anchor="middle">{hhmm(t, tz)}</text>)}
-        <text class="hypno-tick" x="0" y={H - 4} text-anchor="start">{hhmm(t0, tz)}</text>
-        <text class="hypno-tick" x={W} y={H - 4} text-anchor="end">{hhmm(t1, tz)}</text>
+        {!compact && <text class="hypno-tick" x="0" y={H - 4} text-anchor="start">{hhmm(t0, tz)}</text>}
+        {!compact && <text class="hypno-tick" x={W} y={H - 4} text-anchor="end">{hhmm(t1, tz)}</text>}
       </svg>
-      <figcaption class="stage-legend">
-        {STAGE_ORDER.map((k) => <span key={k}><i class={`dot stage-${k}`} aria-hidden="true" />{STAGE_LABEL[k]}</span>)}
-      </figcaption>
+      {!compact && (
+        <figcaption class="stage-legend">
+          {STAGE_ORDER.map((k) => <span key={k}><i class={`dot stage-${k}`} aria-hidden="true" />{STAGE_LABEL[k]}</span>)}
+        </figcaption>
+      )}
     </figure>
   );
 }

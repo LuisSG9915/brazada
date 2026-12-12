@@ -91,6 +91,36 @@ it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono',
   expect(screen.getByText(/7 h 30 min/)).toBeTruthy();
 });
 
+it('con fases guardadas, la tarjeta de sueño muestra puntuación, hipnograma y % por fase y enlaza al detalle', async () => {
+  const d = todayLocal();
+  const stages = [['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']];
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 8, bed_time: '23:00', sleep_quality: 2, hooper: 10, sleep_stages: JSON.stringify(stages) });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  const card = await screen.findByRole('link', { name: /^Sueño de anoche: 8 h, puntuación \d+/ });
+  expect(card.getAttribute('href')).toBe('/sueno');
+  expect(card.textContent).toContain('20%'); // profundo
+  expect(card.querySelector('svg.hypno-svg, .hypno svg')).toBeTruthy();
+});
+
+it('con conexión también muestra la tarjeta con fases (vienen de la base local)', async () => {
+  const d = todayLocal();
+  const stages = [['light', '2026-12-01T00:00:00Z', '2026-12-01T04:00:00Z'], ['deep', '2026-12-01T04:00:00Z', '2026-12-01T06:00:00Z']];
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 6, bed_time: '23:00', hooper: 10, sleep_stages: JSON.stringify(stages) });
+  apiJson.mockResolvedValue({ ...day, date: d, wellness: { hooper: 10, sleep_h: 6, sleep_quality: null } });
+  render(<Hoy />);
+  expect(await screen.findByRole('link', { name: /^Sueño de anoche: 6 h/ })).toBeTruthy();
+});
+
+it('sin sinc de fases la tarjeta de sueño sigue siendo la línea simple', async () => {
+  const d = todayLocal();
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7, hooper: 10 });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  expect(await screen.findByText(/Anoche dormiste/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /^Sueño de anoche/ })).toBeNull();
+});
+
 it('sin modo detalle el entreno no muestra RPE ni calidad de sueño', async () => {
   apiJson.mockResolvedValue({
     ...day, wellness: { hooper: 12, sleep_h: 7.5, sleep_quality: 2 },

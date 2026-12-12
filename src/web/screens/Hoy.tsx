@@ -27,6 +27,8 @@ import { addDays, formatShortDateEs } from '../../shared/dates';
 import { sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { queryDate, todayLocal } from '../today';
 import { formatHours } from '../../shared/sleep';
+import { loadNightSummary, type NightSummary } from '../sleep-night';
+import { SleepSummaryCard } from '../components/SleepSummaryCard';
 import { SLOT_LABEL, type Slot } from '../slots';
 import { ACTIVITY_LABEL, DEVICE_COLS, ZONE_LABELS, deviceMetricItems, parseZones, type DeviceMetrics } from '../../shared/workout-metrics';
 
@@ -39,6 +41,7 @@ type Day = {
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   reason?: string; avg7: { kcal: number; protein_g: number };
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality?: number | null } | null;
+  sleep_night?: NightSummary | null; // fases y puntuación desde la base local
   meals?: MealSummary[];
   workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
   workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
@@ -118,6 +121,7 @@ async function localDay(date: string): Promise<Day> {
     workouts,
     avg7: cached?.avg7 ?? { kcal: 0, protein_g: 0 },
     wellness,
+    sleep_night: await loadNightSummary(date),
     workout_suggestion: cachedSugg ?? cached?.workout_suggestion ?? null,
   };
 }
@@ -142,7 +146,8 @@ export function Hoy() {
       await syncNow().catch(() => undefined);
       const d = await apiJson<Day>(`/api/day/${targetDate}`);
       await localDb.meta.put({ key: `day:${targetDate}`, value: d });
-      setDay(d); setOffline(false);
+      // Las fases y la puntuación viven solo en la base local (el resumen del servidor no las trae).
+      setDay({ ...d, sleep_night: await loadNightSummary(targetDate).catch(() => null) }); setOffline(false);
     } catch {
       setDay(await localDay(targetDate)); setOffline(true);
     }
@@ -344,7 +349,10 @@ export function Hoy() {
             : <a class="card plan-line" href={`/entreno/sugerido${suffix}`}>{planText}{planDone ? ' · ✓ hecho' : ''}</a>
         )}
 
-        {day.wellness?.sleep_h != null && (
+        {day.wellness?.sleep_h != null && day.sleep_night && (
+          <SleepSummaryCard href={`/sueno${suffix}`} sleepH={day.wellness.sleep_h} segments={day.sleep_night.segments} score={day.sleep_night.score} />
+        )}
+        {day.wellness?.sleep_h != null && !day.sleep_night && (
           <a class="card sleep-card" href={`/sueno${suffix}`}>
             <span class="sleep-icon"><IconMoon size={18} /></span>
             <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
