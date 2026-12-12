@@ -9,6 +9,10 @@ export type Env = {
   MAIL_FROM: string;
   DEV_LOG_OTP?: string;
   REVIEWER_EMAILS?: string;
+  /** Correos que pueden crear cuenta (vacío o ausente: cualquiera). Ver auth/signup.ts. */
+  SIGNUP_ALLOWLIST?: string;
+  /** Tope de usuarios; con ese número o más no se crean cuentas nuevas. */
+  MAX_USERS?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

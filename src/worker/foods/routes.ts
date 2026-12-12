@@ -82,10 +82,15 @@ foodRoutes.post('/portion-estimate', async (c) => {
   return c.json({ grams: r.grams });
 });
 
+/** Tope de alimentos propios por persona: evita que una cuenta llene el catálogo. */
+export const MAX_PERSONAL_FOODS = 500;
+
 foodRoutes.post('/', async (c) => {
   const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const userId = c.var.userId;
+  const mine = await scoped(c.env.DB, userId).first<{ n: number }>('SELECT count(*) AS n FROM foods WHERE owner_user_id = :uid OR created_by = :uid');
+  if ((mine?.n ?? 0) >= MAX_PERSONAL_FOODS) return c.json({ error: 'limite_alimentos' }, 409);
   const { data } = body;
   const key = data.label_photo_key;
   let r = data.barcode ? await insertFood(c.env, userId, data, { shared: true, source: data.source }) : null;

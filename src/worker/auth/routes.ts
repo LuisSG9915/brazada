@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
+import { checkSignup } from './signup';
 import { createSession, deleteSession, SESSION_COOKIE, SESSION_TTL_MS } from './session';
 
 const EmailBody = z.object({ email: z.string().transform(normalizeEmail).pipe(z.email()) });
@@ -14,6 +15,8 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.post('/request', async (c) => {
   const body = EmailBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'email_invalido' }, 400);
+  const gate = await checkSignup(c.env, body.data.email);
+  if (!gate.ok) return c.json({ error: gate.error }, 403);
   let ok: boolean;
   try {
     ok = await requestCode(c.env, body.data.email);
@@ -31,6 +34,8 @@ authRoutes.post('/verify', async (c) => {
     return c.json({ error: 'codigo_invalido' }, 401);
   }
   const { email } = body.data;
+  const gate = await checkSignup(c.env, email);
+  if (!gate.ok) return c.json({ error: gate.error }, 403);
   const now = new Date().toISOString();
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)').bind(newId(), email, now),
