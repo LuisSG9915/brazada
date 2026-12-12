@@ -5,6 +5,10 @@ import { apiFetch } from './api';
 const LS_KEY = 'hc_last_sync';
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;
+const BACKFILL_DAYS = 90; // primera sincronización: trae hasta 90 días de historial
+const LS_BACKFILL = 'hc_backfilled';
+const CHUNK_DAYS = 30;
+const PARALLEL = 5;
 const AUTO_SYNC_MIN_MS = 6 * 3_600_000;
 const READ = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'] as const;
 
@@ -92,13 +96,26 @@ export function buildPayload(date: string, tz: string, d: DayData) {
 }
 
 async function readAll(dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariability', startDate: string, endDate: string) {
-  return (await Health.readSamples({ dataType, startDate, endDate, limit: 1000, ascending: true })).samples;
+  // Ventanas de 30 días: con limit 1000 un rango largo podría truncar muestras.
+  const out: HealthSample[] = [];
+  for (let t = +new Date(startDate); t < +new Date(endDate); t += CHUNK_DAYS * DAY_MS) {
+    const s = new Date(t).toISOString(), e = new Date(Math.min(t + CHUNK_DAYS * DAY_MS, +new Date(endDate))).toISOString();
+    out.push(...(await Health.readSamples({ dataType, startDate: s, endDate: e, limit: 1000, ascending: true })).samples);
+  }
+  return out;
+}
+
+/** Ejecuta `fn` sobre `items` de a PARALLEL a la vez, conservando el orden. */
+async function inBatches<T, R>(items: T[], fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += PARALLEL) out.push(...(await Promise.all(items.slice(i, i + PARALLEL).map(fn))));
+  return out;
 }
 
 async function readWorkouts(startDate: string, endDate: string): Promise<Workout[]> {
   const all: Workout[] = [];
   let anchor: string | undefined;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 50; i++) {
     const r = await Health.queryWorkouts({ startDate, endDate, limit: 100, ascending: true, ...(anchor ? { anchor } : {}) });
     all.push(...r.workouts);
     if (!r.anchor || !r.workouts.length) break;
@@ -107,11 +124,13 @@ async function readWorkouts(startDate: string, endDate: string): Promise<Workout
   return all;
 }
 
-/** Sincroniza los últimos días (máx. 7) con Brazada. Devuelve cuántos días traían datos. */
+/** Sincroniza con Brazada: la primera vez trae hasta 90 días de historial; después, los últimos 7. Devuelve cuántos días traían datos. */
 export async function hcSync(tz: string): Promise<number> {
   const now = Date.now();
   const last = lastSync();
-  const since = Math.max(last ? last - 2 * DAY_MS : 0, now - WINDOW_DAYS * DAY_MS);
+  const backfilled = (() => { try { return localStorage.getItem(LS_BACKFILL) === '1'; } catch { return false; } })();
+  const windowDays = backfilled ? WINDOW_DAYS : BACKFILL_DAYS;
+  const since = Math.max(backfilled && last ? last - 2 * DAY_MS : 0, now - windowDays * DAY_MS);
   const start = new Date(since - DAY_MS).toISOString(); // un día extra: el sueño empieza la noche anterior
   const end = new Date(now).toISOString();
 
@@ -119,22 +138,22 @@ export async function hcSync(tz: string): Promise<number> {
     readAll('sleep', start, end), readAll('restingHeartRate', start, end), readAll('heartRateVariability', start, end), readWorkouts(start, end),
   ]);
   // FC solo dentro de la ventana de cada entreno: el día entero son miles de muestras.
-  const hr = (await Promise.all(workouts.map((w) =>
+  const hr = (await inBatches(workouts, (w) =>
     Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
-  ))).flat();
+  )).flat();
 
   const data: DayData = { sleep, restingHr, hrv, hr, workouts };
-  let n = 0;
-  for (let i = WINDOW_DAYS; i >= 0; i--) {
-    const date = dayIn(new Date(now - i * DAY_MS).toISOString(), tz);
-    const p = buildPayload(date, tz, data);
-    if (!p) continue;
+  const payloads: object[] = [];
+  for (let i = windowDays; i >= 0; i--) {
+    const p = buildPayload(dayIn(new Date(now - i * DAY_MS).toISOString(), tz), tz, data);
+    if (p) payloads.push(p);
+  }
+  await inBatches(payloads, async (p) => {
     const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
     if (!res.ok) throw new Error(`health-sync ${res.status}`);
-    n++;
-  }
-  try { localStorage.setItem(LS_KEY, String(now)); } catch { /* sin almacenamiento */ }
-  return n;
+  });
+  try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }
+  return payloads.length;
 }
 
 /** Al abrir la app: sincroniza en silencio si hay permiso y pasaron ≥6 h. */
