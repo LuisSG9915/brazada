@@ -29,6 +29,26 @@ it('muestra hipnograma y minutos por fase', async () => {
   expect(screen.getByRole('img', { name: /Profundo 28 %/ })).toBeTruthy();
   await waitFor(() => expect(screen.getByRole('img', { name: /Puntuación \d+ de 100/ })).toBeTruthy());
   expect(screen.getByText('Duración')).toBeTruthy();
+  // 3 h dormidas: bajo; profundo 28 %: alto
+  expect(screen.getByRole('img', { name: 'Duración del sueño: Bajo' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Profundo: Alto' })).toBeTruthy();
+});
+
+it('FC en reposo y VFC se comparan con tu línea base (≥7 noches previas)', async () => {
+  const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
+  for (let n = 1; n <= 8; n++) await put({ id: day(n), local_date: day(n), resting_hr: 58 + (n % 3), hrv_ms: 40 + (n % 4), sleep_stages: null });
+  await put({ id: day(9), local_date: day(9), resting_hr: 75, hrv_ms: 41, sleep_stages: null });
+  window.history.replaceState({}, '', '/sueno?date=2026-12-09');
+  render(<Sueno />);
+  await waitFor(() => expect(screen.getByRole('img', { name: 'FC en reposo: Alto' })).toBeTruthy());
+  expect(screen.getByRole('img', { name: 'VFC: Estable' })).toBeTruthy();
+});
+
+it('sin línea base suficiente no muestra medidor de FC', async () => {
+  await put({ resting_hr: 60, sleep_stages: null });
+  render(<Sueno />);
+  await waitFor(() => expect(screen.getByText('FC en reposo')).toBeTruthy());
+  expect(screen.queryByRole('img', { name: /FC en reposo:/ })).toBeNull();
 });
 
 it('compara con el promedio de noches previas', async () => {

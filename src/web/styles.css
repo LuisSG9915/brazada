@@ -2330,3 +2330,17 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .score-bar { height: 0.55rem; border-radius: var(--r-pill); background: var(--lane-soft); overflow: hidden; }
 .score-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--lane); }
 @media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }
+
+/* Medidor Bajo / Estable / Alto */
+.meter { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.35rem; }
+.meter-track { position: relative; height: 0.5rem; }
+.meter-seg { position: absolute; top: 0; height: 100%; background: var(--border); border-radius: var(--r-pill); }
+.meter-seg.mid { background: var(--ok-soft); box-shadow: inset 0 0 0 1px var(--ok); }
+.meter-dot { position: absolute; top: 50%; width: 0.95rem; height: 0.95rem; border-radius: 50%; transform: translate(-50%, -50%); background: var(--foam); border: 3px solid var(--float-deep); box-shadow: var(--shadow-pill); }
+.meter.zone-ok .meter-dot { border-color: var(--ok); }
+.meter-label { font-size: 0.8rem; font-weight: 700; color: var(--float-deep); }
+.meter.zone-ok .meter-label { color: var(--ok); }
+
+.sleep-vitals > div { flex: 1 1 100%; min-width: 0; }
+.sleep-vitals .field-hint { flex-basis: 100%; }
+.sleep-hero > div { flex: 1; min-width: 0; }

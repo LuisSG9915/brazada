@@ -2,10 +2,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { todayLocal, queryDate } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { formatHours, parseSleepStages, stageTotals, scoreWithHistory, STAGE_ORDER, STAGE_LABEL, type NightRow } from '../../shared/sleep';
+import { formatHours, parseSleepStages, stageTotals, scoreWithHistory, STAGE_ORDER, STAGE_LABEL, STAGE_RANGE, DURATION_RANGE, personalRange, type NightRow } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { Hipnograma, StageBar } from '../components/Hipnograma';
 import { SleepScoreCard } from '../components/SleepScore';
+import { Meter } from '../components/Meter';
 import { getMascotName } from '../mascot-name';
 import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../components/Icons';
 
@@ -21,6 +22,7 @@ export function Sueno() {
   const date = queryDate() ?? today;
   const [night, setNight] = useState<Night | null | undefined>(undefined);
   const [history, setHistory] = useState<NightRow[]>([]);
+  const [vitals, setVitals] = useState<{ date: string; hr: number | null; hrv: number | null }[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -38,6 +40,7 @@ export function Sueno() {
       setHistory(rows.filter((r) => !r.deleted_at && r.sleep_h != null).map((r) => ({
         date: String(r.local_date), sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, stages: parseSleepStages(r.sleep_stages),
       })));
+      setVitals(rows.filter((r) => !r.deleted_at).map((r) => ({ date: String(r.local_date), hr: num(r.resting_hr), hrv: num(r.hrv_ms) })));
     });
     return () => { alive = false; };
   }, [date]);
@@ -45,6 +48,10 @@ export function Sueno() {
   const segs = night ? parseSleepStages(night.sleep_stages) : [];
   const totals = segs.length ? stageTotals(segs) : null;
   const hasSleep = night?.sleep_h != null;
+  // Línea base personal de FC en reposo y VFC: noches previas del rango, sin la actual.
+  const prevVitals = vitals.filter((v) => v.date < date);
+  const hrRange = personalRange(prevVitals.map((v) => v.hr));
+  const hrvRange = personalRange(prevVitals.map((v) => v.hrv));
   const scored = totals ? scoreWithHistory(history, date) : null;
   const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
 
@@ -83,6 +90,7 @@ export function Sueno() {
                 {night.bed_time && night.wake_time ? <>{night.bed_time} → {night.wake_time}</> : 'Hora no registrada'}
                 {night.awakenings != null ? <> · {night.awakenings} {night.awakenings === 1 ? 'despertar' : 'despertares'}</> : null}
               </p>
+              <Meter value={night.sleep_h!} range={DURATION_RANGE} min={3} max={12} label="Duración del sueño" />
             </div>
           </section>
 
@@ -99,6 +107,7 @@ export function Sueno() {
                       <span class={`stage-name stage-text-${k}`}>{STAGE_LABEL[k]}</span>
                       <span class="num stage-min">{formatHours(totals.stages[k].min / 60)}</span>
                       <span class="muted">{totals.stages[k].pct} % de la sesión</span>
+                      <Meter value={totals.stages[k].pct} range={STAGE_RANGE[k]} min={0} max={k === 'light' ? 90 : 50} label={STAGE_LABEL[k]} />
                     </li>
                   ))}
                 </ul>
@@ -110,8 +119,15 @@ export function Sueno() {
 
           {(night.resting_hr != null || night.hrv_ms != null) && (
             <section class="card sleep-vitals" aria-label="Pulso y VFC">
-              {night.resting_hr != null && <p><span class="muted">FC en reposo</span> <span class="num">{night.resting_hr}</span> lpm</p>}
-              {night.hrv_ms != null && <p><span class="muted">VFC</span> <span class="num">{night.hrv_ms}</span> ms</p>}
+              {night.resting_hr != null && (
+                <div><p><span class="muted">FC en reposo</span> <span class="num">{night.resting_hr}</span> lpm</p>
+                  {hrRange && <Meter value={night.resting_hr} range={hrRange} min={hrRange.low - (hrRange.high - hrRange.low)} max={hrRange.high + (hrRange.high - hrRange.low)} label="FC en reposo" />}</div>
+              )}
+              {night.hrv_ms != null && (
+                <div><p><span class="muted">VFC</span> <span class="num">{night.hrv_ms}</span> ms</p>
+                  {hrvRange && <Meter value={night.hrv_ms} range={hrvRange} min={hrvRange.low - (hrvRange.high - hrvRange.low)} max={hrvRange.high + (hrvRange.high - hrvRange.low)} label="VFC" />}</div>
+              )}
+              {(hrRange || hrvRange) && <p class="muted field-hint">Comparado con tu propio promedio de las últimas noches.</p>}
             </section>
           )}
         </>

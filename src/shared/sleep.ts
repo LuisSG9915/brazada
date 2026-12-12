@@ -118,3 +118,25 @@ export function scoreWithHistory(rows: NightRow[], date: string): { current: Sle
   const avg = prev.length >= 3 ? Math.round(prev.reduce((a, s) => a + s.score, 0) / prev.length) : null;
   return { current, avg, nights: prev.length };
 }
+
+export type Zone = 'low' | 'ok' | 'high';
+export const ZONE_LABEL: Record<Zone, string> = { low: 'Bajo', ok: 'Estable', high: 'Alto' };
+export type Range = { low: number; high: number };
+
+export const zoneFor = (v: number, r: Range): Zone => (v < r.low ? 'low' : v > r.high ? 'high' : 'ok');
+
+/** Rangos de referencia de adultos sanos: % de la sesión por fase y horas de sueño. Orientativos, no clínicos. */
+export const STAGE_RANGE: Record<StageName, Range> = {
+  awake: { low: 0, high: 10 }, rem: { low: 18, high: 28 }, light: { low: 40, high: 65 }, deep: { low: 13, high: 23 },
+};
+export const DURATION_RANGE: Range = { low: 7, high: 9.5 };
+
+/** Línea base personal: media ± 1 desviación estándar. null con menos de `minN` valores (por defecto 7). */
+export function personalRange(values: (number | null | undefined)[], minN = 7): Range | null {
+  const xs = values.filter((v): v is number => v != null && Number.isFinite(v));
+  if (xs.length < minN) return null;
+  const mean = xs.reduce((a, x) => a + x, 0) / xs.length;
+  const sd = Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
+  const pad = Math.max(sd, mean * 0.03); // evita un rango de ancho 0 con datos casi idénticos
+  return { low: mean - pad, high: mean + pad };
+}

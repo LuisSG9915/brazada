@@ -92,3 +92,23 @@ it('scoreWithHistory: promedio de noches previas (≥3) y actual con regularidad
   expect(scoreWithHistory(rows.slice(3), '2026-12-09').avg).toBeNull(); // solo 1 noche previa
   expect(scoreWithHistory(rows, '2026-12-20').current).toBeNull();
 });
+
+import { zoneFor, personalRange, STAGE_RANGE } from '../../src/shared/sleep';
+
+describe('zonas', () => {
+  it('zoneFor clasifica contra el rango (extremos incluidos en Estable)', () => {
+    expect(zoneFor(13, STAGE_RANGE.deep)).toBe('ok');
+    expect(zoneFor(12, STAGE_RANGE.deep)).toBe('low');
+    expect(zoneFor(24, STAGE_RANGE.deep)).toBe('high');
+    expect(zoneFor(0, STAGE_RANGE.awake)).toBe('ok');
+    expect(zoneFor(11, STAGE_RANGE.awake)).toBe('high');
+  });
+  it('personalRange: null con pocos datos, media ± sd, y ancho mínimo si todo es igual', () => {
+    expect(personalRange([60, 62, 61])).toBeNull();
+    const r = personalRange([58, 60, 62, 60, 58, 62, 60, null])!;
+    expect(r.low).toBeLessThan(60);
+    expect(r.high).toBeGreaterThan(60);
+    const flat = personalRange([50, 50, 50, 50, 50, 50, 50])!;
+    expect(flat.high - flat.low).toBeGreaterThan(0);
+  });
+});
