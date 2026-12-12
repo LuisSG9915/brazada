@@ -180,3 +180,16 @@ it('PATCH /api/suggestions/:id actualiza accepted y aísla por usuario', async (
   const p2 = await patch(`/api/suggestions/${created.id}`, { accepted: 0 }, h2);
   expect(p2.status).toBe(404);
 });
+
+it('la prueba CSS entra al prompt de natación como ritmos por 100 m; sin prueba va null', async () => {
+  await login('u1');
+  const prompts: any[] = [];
+  const spy: AiProvider = { name: 'fake', model: 'm', async complete(req) { prompts.push(JSON.parse(req.user)); return { text: '{}' }; } };
+  const run = () => generateWorkoutSuggestion({ env, userId: 'u1', provider: spy }, { date: D, mode: 'swim', duration_min: 45, focus: 'auto', place: 'cualquiera' });
+  await run();
+  expect(prompts.at(-1).ritmos_100m_s).toBeNull();
+  await env.DB.prepare("INSERT INTO benchmarks (id,user_id,protocol,result,local_date) VALUES ('b1','u1','css_400_200',?,?)")
+    .bind(JSON.stringify({ t400_s: 400, t200_s: 190, css_pace_100_s: 105 }), '2026-12-01').run();
+  await run();
+  expect(prompts.at(-1).ritmos_100m_s).toEqual({ rapido: 100, umbral: 105, aerobico: 113, tecnica: 117 });
+});

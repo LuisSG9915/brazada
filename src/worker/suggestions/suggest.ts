@@ -32,6 +32,8 @@ import {
   type Goal,
   type LoggedSet,
 } from '../../shared/progression';
+import { swimZones } from '../../shared/css';
+import { loadCssHistory } from '../benchmarks/css';
 import { buildCoachFocus, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
 import {
   buildDeterministicSuggestion,
@@ -164,6 +166,7 @@ Responde SOLO con JSON válido según el esquema.
 Reglas:
 - "template_id" debe ser uno de los ids en "templates".
 - Toda "distance_m" debe ser múltiplo exacto de "pool_length_m".
+- Si "ritmos_100m_s" no es null, "send_off_s" de cada bloque = redondeo de distance_m/100 × ritmo de su zona + rest_s (calentamiento y afloje: "tecnica"; técnica: "tecnica"; principal aeróbico: "aerobico"; principal de umbral: "umbral"). Si es null, send_off_s puede ser null.
 - Nunca incluyas "paletas" si "sin_paletas" está en "constraints".
 - Nunca uses "mariposa" si "sin_mariposa" está en "constraints".
 - Nunca uses "pull" si "pull_limitado" está en "constraints".
@@ -198,6 +201,8 @@ export type SuggestionContext = {
   /** Caminatas de los últimos 28 días, de la más antigua a la más reciente. */
   walk_history: { duration_min: number; rpe: number | null }[];
   last_swim: { distance_m: number; rpe: number | null; target_rpe: number } | null;
+  /** Ritmo CSS (s por 100 m) de la última prueba 400/200; null si nunca la hizo. */
+  css_pace_100_s?: number | null;
 };
 
 export type StoredSuggestionPayload = {
@@ -289,6 +294,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   return {
     date,
     pool_length_m: profile?.pool_length_m === 50 ? 50 : 25,
+    css_pace_100_s: (await loadCssHistory(db, userId, 1))[0]?.css_pace_100_s ?? null,
     goal: profile?.goal ?? 'mantener',
     has_checkin: Boolean(wellness),
     readiness,
@@ -692,6 +698,7 @@ export async function generateWorkoutSuggestion(
       date,
       goal: ctx.goal,
       pool_length_m: ctx.pool_length_m,
+      ritmos_100m_s: ctx.css_pace_100_s ? swimZones(ctx.css_pace_100_s) : null,
       duration_min: prefs.duration_min,
       focus: prefs.focus ?? 'auto',
       note: prefs.note ?? null,
