@@ -10,10 +10,9 @@ const WINDOW_DAYS = 28;
 const WEIGHT_DAYS = 84;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-progressRoutes.get('/:end', async (c) => {
-  const end = c.req.param('end');
-  if (!isLocalDate(end)) return c.json({ error: 'fecha_invalida' }, 400);
-  const q = scoped(c.env.DB, c.var.userId);
+/** Ventana de 28 días + pesos + acumulados; la usan la pantalla Progreso y la revisión dominical. */
+export async function loadProgress(db: D1Database, userId: string, end: string): Promise<Progress> {
+  const q = scoped(db, userId);
   const start = addDays(end, -(WINDOW_DAYS - 1));
 
   const meals = await q.all<{ local_date: string; meals: number; kcal: number | null; protein_g: number | null }>(
@@ -49,12 +48,17 @@ progressRoutes.get('/:end', async (c) => {
             (SELECT COALESCE(SUM(distance_m), 0) FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim') AS swim_m`,
   );
 
-  const out: Progress = {
+  return {
     end,
     days,
     targets: t ? { kcal: t.kcal, protein_g: t.protein_g } : null,
     weights: [...lastPerDay].map(([date, kg]) => ({ date, kg })),
     totals: totals ?? { logged_days: 0, workouts: 0, swim_m: 0 },
   };
-  return c.json(out);
+}
+
+progressRoutes.get('/:end', async (c) => {
+  const end = c.req.param('end');
+  if (!isLocalDate(end)) return c.json({ error: 'fecha_invalida' }, 400);
+  return c.json(await loadProgress(c.env.DB, c.var.userId, end));
 });

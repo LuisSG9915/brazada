@@ -107,6 +107,8 @@ export function Progreso() {
         <StreakCalendar days={data.days} />
       </section>
 
+      <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
+
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>
         <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />

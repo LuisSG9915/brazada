@@ -2362,3 +2362,10 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .close-option p { margin: 0 0 0.5rem; }
 .close-items { list-style: none; margin: 0 0 0.6rem; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .close-totals { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+/* ── Revisión dominical ─────────────────────────────────── */
+.week-highlights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.week-stats { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 1rem; margin: 0; }
+.week-stats dt { color: var(--muted, inherit); }
+.week-stats dd { margin: 0; text-align: right; }
+.week-link { display: flex; flex-direction: column; gap: 0.15rem; text-decoration: none; color: inherit; }

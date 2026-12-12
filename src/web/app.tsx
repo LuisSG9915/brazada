@@ -13,6 +13,7 @@ import { BienvenidaSemana } from './screens/BienvenidaSemana';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { Progreso } from './screens/Progreso';
 import { CerrarDia } from './screens/CerrarDia';
+import { Revision } from './screens/Revision';
 import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -109,6 +110,7 @@ export function App() {
         <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
         <Route path="/progreso" component={Progreso} />
         <Route path="/cerrar-dia" component={CerrarDiaRoute} />
+        <Route path="/revision" component={Revision} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
