@@ -48,7 +48,7 @@ it('subir captura de Health Connect prellena sueño, fases, FC/VFC y guarda con 
     ai_run_id: 'run1',
   });
 
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   pickFile();
 
   await waitFor(() =>
@@ -96,7 +96,7 @@ it('permite corregir las horas después de leer la captura', async () => {
     note: null,
   });
 
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   pickFile();
 
   await waitFor(() => expect((screen.getByLabelText('Horas que marca mi reloj (opcional)') as HTMLInputElement).value).toBe('7.25'));
@@ -114,7 +114,7 @@ it('permite corregir las horas después de leer la captura', async () => {
 it('si falla la lectura (no_entendido o 429) muestra aviso y deja capturar a mano', async () => {
   apiJson.mockResolvedValueOnce({ error: 'no_entendido', note: 'Imagen borrosa.' });
 
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   pickFile();
   expect(await screen.findByText('Imagen borrosa.')).toBeTruthy();
 

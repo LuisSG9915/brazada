@@ -152,7 +152,7 @@ it('con alberca de 50 m los botones se ajustan y 8×25 no se ofrece', async () =
 });
 
 it('check-in con peso guarda wellness y body_metric', async () => {
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   for (const [name, v] of [['Calidad del sueño', '3'], ['Fatiga', '4'], ['Estrés', '2'], ['Dolor muscular', '5']]) {
     fireEvent.click(screen.getByRole('radio', { name: `${name}: ${v}` }));
   }
@@ -164,7 +164,7 @@ it('check-in con peso guarda wellness y body_metric', async () => {
 });
 
 it('check-in sin peso no crea body_metric', async () => {
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   fireEvent.click(screen.getByRole('radio', { name: 'Fatiga: 2' }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.anything()));
@@ -172,14 +172,14 @@ it('check-in sin peso no crea body_metric', async () => {
 });
 
 it('check-in guarda dolor por región', async () => {
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   fireEvent.input(screen.getByLabelText('Hombro derecho'), { target: { value: '4' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ pain_regions: JSON.stringify([{ region: 'hombro_der', level: 4 }]) })));
 });
 
 it('check-in: hora de dormir y despertar calculan las horas de sueño', async () => {
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   fireEvent.input(screen.getByLabelText('Me dormí a las'), { target: { value: '23:30' } });
   fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
   expect(screen.getByText('Dormiste 7 h 15 min')).toBeTruthy();
@@ -188,7 +188,7 @@ it('check-in: hora de dormir y despertar calculan las horas de sueño', async ()
 });
 
 it('check-in: las horas que marca el reloj mandan sobre el cálculo', async () => {
-  render(<CheckIn />);
+  render(<CheckIn detailed />);
   fireEvent.input(screen.getByLabelText('Me dormí a las'), { target: { value: '23:30' } });
   fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
   fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '6.8' } });

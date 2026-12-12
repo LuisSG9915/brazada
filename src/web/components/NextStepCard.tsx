@@ -38,7 +38,7 @@ export function NextStepCard({ step }: { step: NextStep }) {
     case 'perfil':
       return <Shell href="/perfil" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
     case 'checkin':
-      return <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> sueño, fatiga y dolor en 20 segundos</Shell>;
+      return <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> tres toques, 10 segundos</Shell>;
     case 'comida':
       return <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
     case 'entreno':

@@ -3,6 +3,7 @@ import { apiJson } from '../api';
 import { save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { compressScreenshot } from '../image';
+import { CheckInRapido } from '../components/CheckInRapido';
 import { IconBack, IconCamera, IconMoon, IconWifiOff } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { queryDate, todayLocal } from '../today';
@@ -32,7 +33,8 @@ const REGIONS: [string, string][] = [
   ['espalda_baja', 'Espalda baja'], ['rodilla_izq', 'Rodilla izquierda'], ['rodilla_der', 'Rodilla derecha'], ['otro', 'Otro'],
 ];
 
-export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
+export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () => void; detailed?: boolean }) {
+  const [showDetail, setShowDetail] = useState(detailed);
   const [scores, setScores] = useState<Record<string, number | null>>({ sleep_quality: null, fatigue: null, stress: null, soreness: null });
   const [sleep, setSleep] = useState('');
   const [bed, setBed] = useState('');
@@ -135,6 +137,8 @@ export function CheckIn({ onDone = () => {} }: { onDone?: () => void }) {
     await syncNow().catch(() => undefined);
     onDone();
   }
+
+  if (!showDetail) return <CheckInRapido onDone={onDone} onMore={() => setShowDetail(true)} />;
 
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
