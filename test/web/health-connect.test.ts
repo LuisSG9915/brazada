@@ -25,10 +25,28 @@ it('arma el día: sueño por día de despertar, FC reposo, VFC promedio y entren
   } as any);
   expect(p).toEqual({
     date: '2026-12-09', source: 'health_connect',
-    sleep: { start: '2026-12-09T05:40:00Z', end: '2026-12-09T12:55:00Z', deep_min: 85 },
+    sleep: { start: '2026-12-09T05:40:00Z', end: '2026-12-09T12:55:00Z', deep_min: 85, light_min: 200 },
     resting_hr: 54, hrv_ms: 45,
     workouts: [{ external_id: 'hc-1', type: 'swim_pool', start: '2026-12-09T13:30:00Z', duration_s: 3120, distance_m: 2000, avg_hr: 140, max_hr: 150, kcal: 480 }],
   });
+});
+
+it('sueño con fases: minutos por fase, despertares internos y segmentos', () => {
+  const seg = (stage: string, a: string, b: string, m: number) => ({ stage, startDate: a, endDate: b, durationMinutes: m });
+  const p: any = buildPayload('2026-12-09', TZ, {
+    sleep: [s({ startDate: '2026-12-09T06:00:00Z', endDate: '2026-12-09T09:00:00Z', stages: [
+      seg('awake', '2026-12-09T06:00:00Z', '2026-12-09T06:05:00Z', 5),
+      seg('light', '2026-12-09T06:05:00Z', '2026-12-09T07:00:00Z', 55),
+      seg('awake', '2026-12-09T07:00:00Z', '2026-12-09T07:10:00Z', 10),
+      seg('deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z', 50),
+      seg('rem', '2026-12-09T08:00:00Z', '2026-12-09T08:55:00Z', 55),
+      seg('awake', '2026-12-09T08:55:00Z', '2026-12-09T09:00:00Z', 5),
+    ] })],
+    restingHr: [], hrv: [], hr: [], workouts: [],
+  } as any);
+  expect(p.sleep).toMatchObject({ deep_min: 50, rem_min: 55, light_min: 55, awake_min: 20, awakenings: 1 });
+  expect(p.sleep.stages).toHaveLength(6);
+  expect(p.sleep.stages[1]).toEqual(['light', '2026-12-09T06:05:00Z', '2026-12-09T07:00:00Z']);
 });
 
 it('sin datos del día → null', () => {

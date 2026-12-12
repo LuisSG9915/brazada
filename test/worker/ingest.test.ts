@@ -64,6 +64,17 @@ it('exige un token válido y la gestión del token exige sesión', async () => {
   expect((await SELF.fetch('https://x/api/integrations/ingest-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
 });
 
+it('guarda fases de sueño: minutos, despertares y segmentos', async () => {
+  await user('u1');
+  const stages = [['light', '2026-12-08T23:40:00-06:00', '2026-12-09T01:00:00-06:00'], ['awake', '2026-12-09T01:00:00-06:00', '2026-12-09T01:10:00-06:00'], ['deep', '2026-12-09T01:10:00-06:00', '2026-12-09T02:00:00-06:00']];
+  const sleep = { start: '2026-12-08T23:40:00-06:00', end: '2026-12-09T06:55:00-06:00', deep_min: 50, rem_min: 90, light_min: 80, awake_min: 10, awakenings: 1, stages };
+  expect((await ingest(await token('u1'), payload({ sleep, workouts: [] }))).status).toBe(200);
+  const [row] = await wellness('u1');
+  expect(row).toMatchObject({ deep_min: 50, rem_min: 90, light_min: 80, awake_min: 10, awakenings: 1 });
+  expect(JSON.parse(row.sleep_stages)).toEqual(stages);
+  expect((await ingest(await token('u1'), payload({ sleep: { ...sleep, stages: [['nap', sleep.start, sleep.end]] }, workouts: [] }))).status).toBe(400);
+});
+
 it('guarda sueño, FC/VFC y el entreno de natación con datos del reloj', async () => {
   await user('u1');
   const r = await ingest(await token('u1'), payload());

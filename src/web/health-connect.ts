@@ -64,8 +64,21 @@ export function buildPayload(date: string, tz: string, d: DayData) {
     .filter((s) => dayIn(s.endDate, tz) === date)
     .sort((a, b) => +new Date(b.endDate) - +new Date(b.startDate) - (+new Date(a.endDate) - +new Date(a.startDate)))[0];
   if (sleep) {
-    const deep = (sleep.stages ?? []).filter((x) => x.stage === 'deep').reduce((a, x) => a + x.durationMinutes, 0);
-    out.sleep = { start: sleep.startDate, end: sleep.endDate, ...(deep > 0 ? { deep_min: deep } : {}) };
+    const st = sleep.stages ?? [];
+    const mins = (k: string) => st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0);
+    const deep = mins('deep'), rem = mins('rem'), light = mins('light'), awake = mins('awake');
+    const segs = st.filter((x) => x.startDate && x.endDate && ['awake', 'rem', 'light', 'deep'].includes(x.stage));
+    const t0 = +new Date(sleep.startDate), t1 = +new Date(sleep.endDate);
+    // Despertar = fase "awake" dentro de la noche (no la del borde inicial ni final).
+    const awakenings = segs.filter((x) => x.stage === 'awake' && +new Date(x.startDate) > t0 && +new Date(x.endDate) < t1).length;
+    out.sleep = {
+      start: sleep.startDate, end: sleep.endDate,
+      ...(deep > 0 ? { deep_min: deep } : {}),
+      ...(rem > 0 ? { rem_min: rem } : {}),
+      ...(light > 0 ? { light_min: light } : {}),
+      ...(awake > 0 ? { awake_min: awake } : {}),
+      ...(segs.length ? { awakenings, stages: segs.map((x) => [x.stage, x.startDate, x.endDate]) } : {}),
+    };
   }
 
   const rhr = d.restingHr.filter((s) => dayIn(s.startDate, tz) === date).map((s) => s.value);

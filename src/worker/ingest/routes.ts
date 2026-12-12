@@ -25,7 +25,15 @@ const workoutIn = z.object({
 export const ingestInput = z.object({
   date: z.string().refine(isLocalDate),
   source: z.string().regex(/^[a-z0-9_-]{1,30}$/).default('bridge'),
-  sleep: z.object({ start: iso, end: iso, deep_min: z.number().min(0).max(1440).optional() }).optional(),
+  sleep: z.object({
+    start: iso, end: iso,
+    deep_min: z.number().min(0).max(1440).optional(),
+    rem_min: z.number().min(0).max(1440).optional(),
+    light_min: z.number().min(0).max(1440).optional(),
+    awake_min: z.number().min(0).max(1440).optional(),
+    awakenings: z.number().int().min(0).max(200).optional(),
+    stages: z.array(z.tuple([z.enum(['awake', 'rem', 'light', 'deep']), iso, iso])).max(400).optional(),
+  }).optional(),
   resting_hr: z.number().int().min(25).max(140).optional(),
   hrv_ms: z.number().min(1).max(300).optional(),
   workouts: z.array(workoutIn).max(50).default([]),
@@ -70,13 +78,17 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   if (d.sleep || d.resting_hr != null || d.hrv_ms != null) {
     // Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
     const fill = (col: string) => `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
+    const cols = ['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages'];
+    const sl = d.sleep;
+    const vals = [sleepH, sl ? hhmmIn(sl.start, tz) : null, sl ? hhmmIn(sl.end, tz) : null, d.resting_hr ?? null, d.hrv_ms ?? null,
+      sl?.deep_min ?? null, sl?.rem_min ?? null, sl?.light_min ?? null, sl?.awake_min ?? null, sl?.awakenings ?? null,
+      sl?.stages?.length ? JSON.stringify(sl.stages) : null];
     stmts.push(db.prepare(
-      `INSERT INTO wellness (user_id, local_date, sleep_h, bed_time, wake_time, resting_hr, hrv_ms, source, updated_at, synced_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
-       ON CONFLICT (user_id, local_date) DO UPDATE SET ${['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms'].map(fill).join(', ')},
+      `INSERT INTO wellness (user_id, local_date, ${cols.join(', ')}, source, updated_at, synced_at)
+       VALUES (?, ?, ${cols.map(() => '?').join(', ')}, ?, ?, ${SQL_NOW})
+       ON CONFLICT (user_id, local_date) DO UPDATE SET ${cols.map(fill).join(', ')},
          deleted_at = NULL, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}`,
-    ).bind(userId, d.date, sleepH, d.sleep ? hhmmIn(d.sleep.start, tz) : null, d.sleep ? hhmmIn(d.sleep.end, tz) : null,
-      d.resting_hr ?? null, d.hrv_ms ?? null, d.source, now));
+    ).bind(userId, d.date, ...vals, d.source, now));
   }
 
   for (const w of d.workouts) {
