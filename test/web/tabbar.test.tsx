@@ -1,0 +1,46 @@
+import 'fake-indexeddb/auto';
+import { it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import { LocationProvider } from 'preact-iso';
+
+const save = vi.fn(async () => {});
+vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+
+import { TabBar } from '../../src/web/components/TabBar';
+import { WATER_EVENT } from '../../src/web/water';
+
+beforeEach(() => { save.mockClear(); history.replaceState(null, '', '/'); });
+
+const mount = () => render(<LocationProvider><TabBar /></LocationProvider>);
+
+it('muestra las 4 pestañas y marca Hoy como activa', () => {
+  mount();
+  for (const n of ['Hoy', 'Comer', 'Entrenar', 'Progreso']) expect(screen.getByRole('link', { name: n })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Hoy' }).getAttribute('aria-current')).toBe('page');
+});
+
+it('no aparece en pantallas de formulario', () => {
+  history.replaceState(null, '', '/comida/nueva');
+  mount();
+  expect(screen.queryByRole('navigation', { name: 'Secciones' })).toBeNull();
+});
+
+it('el botón + abre la hoja con comida, entreno y agua', () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  expect(screen.getByRole('dialog', { name: 'Registrar' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Comida/ }).getAttribute('href')).toBe('/comida/nueva');
+  expect(screen.getByRole('link', { name: /Entreno/ }).getAttribute('href')).toBe('/entreno/nuevo');
+});
+
+it('Agua guarda un water_log, avisa a la pantalla y cierra la hoja', async () => {
+  const seen = vi.fn();
+  window.addEventListener(WATER_EVENT, seen);
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  fireEvent.click(screen.getByRole('button', { name: '+250 ml de agua' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, id: expect.any(String), local_date: expect.any(String) })));
+  expect(seen).toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  window.removeEventListener(WATER_EVENT, seen);
+});

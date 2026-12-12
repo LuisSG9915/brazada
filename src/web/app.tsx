@@ -10,6 +10,8 @@ import { ReproductorRutina } from './screens/ReproductorRutina';
 import { CheckIn } from './screens/CheckIn';
 import { Bienvenida } from './screens/Bienvenida';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
+import { Progreso } from './screens/Progreso';
+import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
 
@@ -92,9 +94,11 @@ export function App() {
         <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
         <Route path="/checkin" component={CheckInRoute} />
         <Route path="/bienvenida" component={BienvenidaRoute} />
+        <Route path="/progreso" component={Progreso} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
+      <TabBar />
     </LocationProvider>
   );
 }

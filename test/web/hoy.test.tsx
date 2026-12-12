@@ -3,6 +3,7 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 import { todayLocal } from '../../src/web/today';
+import { WATER_EVENT } from '../../src/web/water';
 
 const day = {
   date: '2026-12-09',
@@ -57,13 +58,14 @@ it('sin metas pide completar el perfil', async () => {
   expect(link.getAttribute('href')).toBe('/perfil');
 });
 
-it('+250 ml guarda un water_log y permite deshacer el último vaso', async () => {
+it('un vaso de agua registrado desde la barra se suma sin recargar y se puede deshacer', async () => {
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
-  fireEvent.click(await screen.findByRole('button', { name: '+250 ml de agua' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, local_date: expect.any(String), id: expect.any(String) })));
+  await screen.findByText('Faltan 38 g de proteína');
+  window.dispatchEvent(new CustomEvent(WATER_EVENT, { detail: { id: 'w9', ml: 250, logged_at: '2026-12-09T11:00:00Z', local_date: todayLocal() } }));
+  await waitFor(() => expect(screen.getByText(/Quitar último vaso \(−250 ml\)/)).toBeTruthy());
   fireEvent.click(await screen.findByRole('button', { name: 'Quitar último vaso de agua' }));
-  await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', expect.any(String)));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', 'w9'));
 });
 
 it('sin check-in de hoy muestra el aviso', async () => {

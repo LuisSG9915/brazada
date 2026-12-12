@@ -2190,3 +2190,82 @@ details.more[open] summary::after {
   .mascot-swim .mascot-body { animation: none; }
   .ring-arc { transition: none; }
 }
+
+/* ── Barra de pestañas y hoja de registro ───────────────── */
+.tabbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(calc(100% - 1.5rem), 30rem);
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto 1fr 1fr;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 1.6rem;
+  background: color-mix(in srgb, var(--foam) 92%, transparent);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-dock);
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  min-height: 3.2rem; border-radius: var(--r-md);
+  color: var(--muted); text-decoration: none; font-size: 0.75rem; font-weight: 700;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.tab.active { color: var(--lane); background: var(--lane-soft); }
+.tab:active { transform: scale(0.95); }
+.tab-fab {
+  width: 3.7rem; height: 3.7rem; margin: -1.1rem 0.4rem 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%; cursor: pointer;
+  background: linear-gradient(180deg, #f6c445 0%, var(--float) 100%);
+  color: var(--ink);
+  box-shadow: 0 8px 18px -6px rgba(212, 150, 15, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform var(--dur-press) var(--ease-out);
+}
+.tab-fab:active { transform: scale(0.92); }
+.tab-fab[aria-expanded='true'] { transform: rotate(45deg); }
+
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(16, 42, 51, 0.38);
+  animation: sheetFade var(--dur-fast) ease both;
+}
+.sheet {
+  width: min(100%, 30rem);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem;
+  animation: sheetUp var(--dur-base) var(--ease-drawer) both;
+}
+.sheet-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
+  min-height: 6.5rem; padding: 0.8rem 0.4rem;
+  border: 0; border-radius: var(--r-lg); cursor: pointer;
+  background: var(--foam); color: var(--ink); text-decoration: none;
+  font: 700 1.05rem var(--text);
+  box-shadow: var(--shadow-card);
+}
+.sheet-card svg { color: var(--lane); }
+.sheet-card small { color: var(--muted); font-weight: 400; }
+.sheet-card:active { transform: scale(0.96); }
+.tab-toast {
+  position: fixed; left: 50%; bottom: calc(5.8rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  z-index: 45; padding: 0.4rem 0.9rem; border-radius: var(--r-pill);
+  background: var(--lane); color: #fff; font: 700 1rem var(--num);
+  box-shadow: var(--shadow-pill); pointer-events: none;
+  animation: sheetFade var(--dur-fast) ease both;
+}
+.empty-progress { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.4rem; padding: 1.5rem 1rem; }
+.empty-progress p { margin: 0; }
+@keyframes sheetFade { from { opacity: 0; } }
+@keyframes sheetUp { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet-backdrop, .tab-toast { animation: none; }
+  .tab-fab { transition: none; }
+}

@@ -189,3 +189,19 @@ export function IconVolumeOff({ size = 18, class: cls }: IconProps = {}) {
     </svg>
   );
 }
+
+export function IconHome({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6" />
+    </svg>
+  );
+}
+
+export function IconChart({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
+}

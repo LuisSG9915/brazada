@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
@@ -8,20 +8,17 @@ import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
 import { DayRing, type RingSpec } from '../components/DayRing';
 import { Mascot, type MascotMood } from '../components/Mascot';
+import { WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
 import {
   IconAlert,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
-  IconDrop,
   IconMoon,
   IconUser,
-  IconUtensils,
-  IconWave,
   IconWifiOff,
 } from '../components/Icons';
-import { newId } from '../../shared/ids';
 import { addDays, formatShortDateEs } from '../../shared/dates';
 import { sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { queryDate, todayLocal } from '../today';
@@ -132,8 +129,6 @@ export function Hoy() {
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
-  const [waterPulse, setWaterPulse] = useState(false);
-  const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(targetDate = date) {
     try {
@@ -157,25 +152,23 @@ export function Hoy() {
     }).catch(() => undefined);
     return () => { off = true; };
   }, []);
-  useEffect(() => () => { if (pulseTimer.current) clearTimeout(pulseTimer.current); }, []);
+  useEffect(() => {
+    const onWater = (e: Event) => {
+      const w = (e as CustomEvent<WaterAdded>).detail;
+      if (w.local_date !== date) return;
+      setDay((d) => d && {
+        ...d,
+        water_ml: d.water_ml + w.ml,
+        water_logs: [...(d.water_logs ?? []), { id: w.id, ml: w.ml, logged_at: w.logged_at }],
+      });
+    };
+    window.addEventListener(WATER_EVENT, onWater);
+    return () => window.removeEventListener(WATER_EVENT, onWater);
+  }, [date]);
 
   function stepDate(delta: -1 | 1) {
     setNavDir(delta);
     setDate((d) => addDays(d, delta));
-  }
-
-  async function addWater() {
-    const id = newId();
-    const logged_at = new Date().toISOString();
-    setWaterPulse(true);
-    if (pulseTimer.current) clearTimeout(pulseTimer.current);
-    pulseTimer.current = setTimeout(() => setWaterPulse(false), 900);
-    await save('water_log', { id, ml: 250, logged_at, local_date: date });
-    setDay((d) => d && {
-      ...d,
-      water_ml: d.water_ml + 250,
-      water_logs: [...(d.water_logs ?? []), { id, ml: 250, logged_at }],
-    });
   }
 
   async function undoWater(id: string) {
@@ -437,21 +430,6 @@ export function Hoy() {
         </div>
       </div>
 
-      <nav class="dock" aria-label="Registrar">
-        <a class="primary" href={`/comida/nueva${suffix}`}>
-          <IconUtensils size={17} />
-          <span>+ Comida</span>
-        </a>
-        <a href={`/entreno/nuevo${suffix}`}>
-          <IconWave size={17} />
-          <span>+ Entreno</span>
-        </a>
-        <button type="button" class={waterPulse ? 'water-btn pop' : 'water-btn'} onClick={addWater} aria-label="+250 ml de agua">
-          <IconDrop size={17} />
-          <span>+250 ml</span>
-          {waterPulse && <span class="water-toast" aria-hidden="true">+250 ml</span>}
-        </button>
-      </nav>
     </main>
   );
 }
