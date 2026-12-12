@@ -27,6 +27,20 @@ it('muestra hipnograma y minutos por fase', async () => {
   expect(screen.getAllByText('Profundo')).toHaveLength(2); // leyenda + tarjeta
   expect(screen.getAllByText('50 min')).toHaveLength(2); // profundo y REM
   expect(screen.getByRole('img', { name: /Profundo 28 %/ })).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole('img', { name: /Puntuación \d+ de 100/ })).toBeTruthy());
+  expect(screen.getByText('Duración')).toBeTruthy();
+});
+
+it('compara con el promedio de noches previas', async () => {
+  const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
+  for (const n of [6, 7, 8]) {
+    await put({ id: day(n), local_date: day(n), bed_time: '23:00', sleep_h: 8,
+      sleep_stages: JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]) });
+  }
+  await put({ id: day(9), local_date: day(9) });
+  window.history.replaceState({}, '', '/sueno?date=2026-12-09');
+  render(<Sueno />);
+  await waitFor(() => expect(screen.getByText(/vs tu promedio/)).toBeTruthy());
 });
 
 it('sin fases: duración y aviso', async () => {

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { todayLocal, queryDate } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { formatHours, parseSleepStages, stageTotals, STAGE_ORDER, STAGE_LABEL } from '../../shared/sleep';
+import { formatHours, parseSleepStages, stageTotals, scoreWithHistory, STAGE_ORDER, STAGE_LABEL, type NightRow } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { Hipnograma, StageBar } from '../components/Hipnograma';
+import { SleepScoreCard } from '../components/SleepScore';
 import { getMascotName } from '../mascot-name';
 import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../components/Icons';
 
@@ -19,6 +20,7 @@ export function Sueno() {
   const today = todayLocal();
   const date = queryDate() ?? today;
   const [night, setNight] = useState<Night | null | undefined>(undefined);
+  const [history, setHistory] = useState<NightRow[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -30,12 +32,20 @@ export function Sueno() {
         awakenings: num(r.awakenings), sleep_stages: r.sleep_stages, resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
       } : null);
     });
+    // Últimas 30 noches (más la actual) para la regularidad y el promedio.
+    localDb.table('wellness').where('local_date').between(addDays(date, -30), date, true, true).toArray().then((rows) => {
+      if (!alive) return;
+      setHistory(rows.filter((r) => !r.deleted_at && r.sleep_h != null).map((r) => ({
+        date: String(r.local_date), sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, stages: parseSleepStages(r.sleep_stages),
+      })));
+    });
     return () => { alive = false; };
   }, [date]);
 
   const segs = night ? parseSleepStages(night.sleep_stages) : [];
   const totals = segs.length ? stageTotals(segs) : null;
   const hasSleep = night?.sleep_h != null;
+  const scored = totals ? scoreWithHistory(history, date) : null;
   const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
 
   return (
@@ -78,6 +88,7 @@ export function Sueno() {
 
           {totals ? (
             <>
+              {scored?.current && <SleepScoreCard result={scored.current} avg={scored.avg} />}
               <section class="card" aria-label="Hipnograma"><Hipnograma segments={segs} /></section>
               <section class="card" aria-label="Análisis de etapas">
                 <h2>Análisis de etapas</h2>

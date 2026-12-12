@@ -2309,3 +2309,24 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .stage-min { font-size: 1.5rem; font-weight: 700; }
 .sleep-vitals { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .sleep-vitals p { margin: 0; }
+
+/* Puntuación de sueño */
+.score-top { display: flex; align-items: center; gap: 1.1rem; }
+.score-ring { position: relative; width: 7.5rem; height: 7.5rem; flex: none; --band: var(--alert); }
+.score-ring.band-fair { --band: var(--float-deep); }
+.score-ring.band-good, .score-ring.band-great { --band: var(--ok); }
+.score-ring svg { width: 100%; height: 100%; display: block; }
+.score-track { stroke: var(--border); }
+.score-arc { stroke: var(--band); transition: stroke-dashoffset var(--dur-base) var(--ease-out); }
+.score-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; font-weight: 700; color: var(--band); }
+.score-text h2 { margin: 0; }
+.score-text p { margin: 0.15rem 0 0; }
+.score-delta { font-weight: 600; }
+.score-delta.up { color: var(--ok); }
+.score-delta.down { color: var(--alert); }
+.score-parts { list-style: none; margin: 1rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.score-parts li { display: grid; grid-template-columns: 6.5rem 1fr 2rem; align-items: center; gap: 0.6rem; font-size: 0.9rem; }
+.score-parts .num { text-align: right; font-weight: 700; }
+.score-bar { height: 0.55rem; border-radius: var(--r-pill); background: var(--lane-soft); overflow: hidden; }
+.score-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--lane); }
+@media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }

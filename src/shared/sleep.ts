@@ -50,3 +50,71 @@ export function stageTotals(segs: StageSegment[]): StageTotals {
   const stages = Object.fromEntries(STAGE_ORDER.map((k) => [k, { min: Math.round(ms[k] / 60_000), pct: total ? Math.round((ms[k] / total) * 100) : 0 }])) as StageTotals['stages'];
   return { total_min: Math.round(total / 60_000), stages };
 }
+
+/** Noche mínima para puntuar. `bed_time` en "HH:MM" local; las fases vienen de wellness.sleep_stages. */
+export type ScoreNight = { sleep_h: number | null; bed_time: string | null; stages: StageSegment[] };
+
+export type ScoreParts = { duration: number; deep: number; rem: number; continuity: number; regularity: number | null };
+export type SleepScore = { score: number; parts: ScoreParts };
+
+export const SCORE_WEIGHTS = { duration: 45, deep: 15, rem: 15, continuity: 15, regularity: 10 } as const;
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
+/** Minutos desde las 12:00, para que acostarse a las 23:30 y a las 00:30 queden cerca (continuo alrededor de la medianoche). */
+const bedOffset = (bed: string) => {
+  const m = minutes(bed);
+  return m == null ? null : (m - 12 * 60 + 24 * 60) % (24 * 60);
+};
+
+/**
+ * Regularidad 0–1 por la desviación estándar de la hora de acostarse en la ventana (≤30 min = 1, ≥120 min = 0).
+ * null con menos de 3 noches con hora.
+ */
+export function regularity(bedTimes: (string | null)[]): number | null {
+  const xs = bedTimes.map((b) => (b ? bedOffset(b) : null)).filter((x): x is number => x != null);
+  if (xs.length < 3) return null;
+  const mean = xs.reduce((a, x) => a + x, 0) / xs.length;
+  const sd = Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
+  return clamp01(1 - (sd - 30) / 90);
+}
+
+/**
+ * Puntuación propia de Brazada (no clínica). Pesos: duración 45, profundo 15, REM 15, continuidad 15, regularidad 10.
+ * Sin historial para regularidad, esos 10 puntos se reparten proporcionalmente. null sin duración o sin fases.
+ */
+export function sleepScore(night: ScoreNight, window: (string | null)[] = []): SleepScore | null {
+  if (night.sleep_h == null || !night.stages.length) return null;
+  const t = stageTotals(night.stages);
+  const p = (k: StageName) => t.stages[k].pct;
+  const h = night.sleep_h;
+  const duration = h < 7 ? (h / 7) ** 2 : h <= 9.5 ? 1 : 0.85;
+  const deep = p('deep') >= 13 ? 1 : p('deep') / 13;
+  const rem = p('rem') >= 18 ? 1 : p('rem') / 18;
+  const continuity = clamp01(1 - (p('awake') - 5) / 20);
+  const reg = regularity(window);
+  const parts: ScoreParts = { duration: clamp01(duration), deep: clamp01(deep), rem: clamp01(rem), continuity, regularity: reg };
+  const w = SCORE_WEIGHTS;
+  const total = w.duration + w.deep + w.rem + w.continuity + (reg == null ? 0 : w.regularity);
+  const pts = parts.duration * w.duration + parts.deep * w.deep + parts.rem * w.rem + parts.continuity * w.continuity + (reg ?? 0) * w.regularity;
+  return { score: Math.round((pts / total) * 100), parts };
+}
+
+export type ScoreBand = 'low' | 'fair' | 'good' | 'great';
+export const scoreBand = (s: number): ScoreBand => (s >= 85 ? 'great' : s >= 70 ? 'good' : s >= 50 ? 'fair' : 'low');
+export const SCORE_BAND_LABEL: Record<ScoreBand, string> = { low: 'Bajo', fair: 'Regular', good: 'Bueno', great: 'Excelente' };
+
+export type NightRow = ScoreNight & { date: string };
+
+/**
+ * Puntuación de `date` y promedio de las noches anteriores que entregaron `rows` (el llamador limita el rango, p. ej. 30 días).
+ * La regularidad de cada noche usa su hora de acostarse y las 6 noches previas disponibles.
+ */
+export function scoreWithHistory(rows: NightRow[], date: string): { current: SleepScore | null; avg: number | null; nights: number } {
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  const scoreAt = (i: number) => sleepScore(sorted[i], sorted.slice(Math.max(0, i - 6), i + 1).map((r) => r.bed_time));
+  const ci = sorted.findIndex((r) => r.date === date);
+  const current = ci >= 0 ? scoreAt(ci) : null;
+  const prev = sorted.map((r, i) => (r.date < date ? scoreAt(i) : null)).filter((s): s is SleepScore => s != null);
+  const avg = prev.length >= 3 ? Math.round(prev.reduce((a, s) => a + s.score, 0) / prev.length) : null;
+  return { current, avg, nights: prev.length };
+}

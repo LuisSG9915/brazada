@@ -43,3 +43,52 @@ describe('fases de sueño', () => {
     expect(t.stages.rem).toEqual({ min: 0, pct: 0 });
   });
 });
+
+import { sleepScore, regularity, scoreBand } from '../../src/shared/sleep';
+
+describe('puntuación de sueño', () => {
+  const seg = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
+  // 8 h: 5% despierto, 20% REM, 20% profundo, resto ligero
+  const good = [seg('awake', 0, 24), seg('light', 24, 192), seg('rem', 192, 288), seg('deep', 288, 384), seg('light', 384, 480)];
+  const bad = [seg('awake', 0, 40), seg('light', 40, 220), seg('rem', 220, 240)]; // 4 h, sin profundo, poco REM
+
+  it('noche buena puntúa alto y mala puntúa bajo', () => {
+    const a = sleepScore({ sleep_h: 8, bed_time: '23:00', stages: good })!;
+    const b = sleepScore({ sleep_h: 4, bed_time: '03:00', stages: bad })!;
+    expect(a.score).toBeGreaterThanOrEqual(90);
+    expect(b.score).toBeLessThan(40);
+    expect(a.parts.regularity).toBeNull();
+    expect(scoreBand(a.score)).toBe('great');
+    expect(scoreBand(b.score)).toBe('low');
+  });
+  it('null sin fases o sin duración', () => {
+    expect(sleepScore({ sleep_h: 8, bed_time: null, stages: [] })).toBeNull();
+    expect(sleepScore({ sleep_h: null, bed_time: null, stages: good })).toBeNull();
+  });
+  it('regularidad: horas parecidas (incluso cruzando medianoche) → alta; dispersas → baja; pocas noches → null', () => {
+    expect(regularity(['23:30', '00:00', '23:45', '00:15'])).toBeGreaterThan(0.9);
+    expect(regularity(['21:00', '02:00', '23:00', '04:00'])).toBeLessThan(0.1);
+    expect(regularity(['23:00', null, '23:10'])).toBeNull();
+  });
+  it('con ventana regular sube o mantiene respecto a sin ventana', () => {
+    const base = sleepScore({ sleep_h: 6, bed_time: '23:00', stages: good })!;
+    const reg = sleepScore({ sleep_h: 6, bed_time: '23:00', stages: good }, ['23:00', '23:10', '22:50'])!;
+    expect(reg.parts.regularity).toBeGreaterThan(0.9);
+    expect(reg.score).toBeGreaterThanOrEqual(base.score);
+  });
+});
+
+import { scoreWithHistory } from '../../src/shared/sleep';
+
+it('scoreWithHistory: promedio de noches previas (≥3) y actual con regularidad', () => {
+  const m = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
+  const st = [m('awake', 0, 24), m('light', 24, 192), m('rem', 192, 288), m('deep', 288, 384), m('light', 384, 480)];
+  const rows = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']
+    .map((date) => ({ date, sleep_h: 8, bed_time: '23:00', stages: st }));
+  const r = scoreWithHistory(rows, '2026-12-09');
+  expect(r.nights).toBe(4);
+  expect(r.avg).toBeGreaterThanOrEqual(90);
+  expect(r.current?.parts.regularity).toBeGreaterThan(0.9);
+  expect(scoreWithHistory(rows.slice(3), '2026-12-09').avg).toBeNull(); // solo 1 noche previa
+  expect(scoreWithHistory(rows, '2026-12-20').current).toBeNull();
+});
