@@ -137,3 +137,13 @@ it('un usuario no puede escribir en la cuenta de otro', async () => {
   expect(await workouts('u2')).toEqual([]);
   expect(await wellness('u2')).toEqual([]);
 });
+
+it('POST /api/integrations/health-sync acepta la misma ingesta con sesión (sin token)', async () => {
+  await user('u1');
+  const res = await SELF.fetch('https://x/api/integrations/health-sync', { method: 'POST', headers: session('u1'), body: JSON.stringify(payload({ source: 'health_connect' })) });
+  expect(res.status).toBe(200);
+  expect((await wellness('u1'))[0].source).toBe('health_connect');
+  expect(await workouts('u1')).toHaveLength(1);
+  const anon = await SELF.fetch('https://x/api/integrations/health-sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) });
+  expect(anon.status).toBe(401);
+});

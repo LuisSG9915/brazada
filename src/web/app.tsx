@@ -16,6 +16,7 @@ import { CerrarDia } from './screens/CerrarDia';
 import { Revision } from './screens/Revision';
 import { PruebaCSS } from './screens/PruebaCSS';
 import { Hallazgos } from './screens/Hallazgos';
+import { Privacidad } from './screens/Privacidad';
 import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -101,6 +102,7 @@ export function App() {
       <Router>
         <Route path="/" component={Hoy} />
         <Route path="/login" component={LoginRoute} />
+        <Route path="/privacidad" component={Privacidad} />
         <Route path="/perfil" component={Perfil} />
         <Route path="/comida/nueva" component={NuevaComidaRoute} />
         <Route path="/comida/editar/:id" component={EditarComidaRoute} />

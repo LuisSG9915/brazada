@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { isLocalDate, localDate } from '../../shared/dates';
@@ -51,7 +51,7 @@ export const ingestRoutes = new Hono<AppEnv>();
 ingestRoutes.use('*', requireIngestToken);
 
 /** Ingesta del puente del teléfono (spec §8). Idempotente por (user_id, source, external_id) en entrenos y por día en bienestar. */
-ingestRoutes.post('/health', async (c) => {
+export const handleIngest = async (c: Context<AppEnv>) => {
   const raw = await c.req.text();
   if (raw.length > MAX_BODY_BYTES) return c.json({ error: 'demasiado_grande' }, 413);
   let json: unknown;
@@ -97,7 +97,12 @@ ingestRoutes.post('/health', async (c) => {
 
   if (stmts.length) await db.batch(stmts);
   return c.json({ ok: true, wellness: d.sleep || d.resting_hr != null || d.hrv_ms != null ? 1 : 0, workouts: d.workouts.length });
-});
+};
+ingestRoutes.post('/health', handleIngest);
+
+/** Misma ingesta con la sesión de la app (la envoltura Android/Health Connect no guarda el token). */
+export const healthSyncRoutes = new Hono<AppEnv>();
+healthSyncRoutes.post('/', handleIngest);
 
 /** Gestión del token personal (con sesión, no con el token). */
 export const ingestTokenRoutes = new Hono<AppEnv>();
