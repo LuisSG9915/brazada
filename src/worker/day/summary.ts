@@ -117,7 +117,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     return out;
   }
 
+  const adaptive = await q.first<{ tdee_kcal: number; exercise_avg_kcal: number | null }>(
+    `SELECT tdee_kcal, exercise_avg_kcal FROM tdee_estimates
+      WHERE user_id = :uid AND method = 'adaptive' AND exercise_avg_kcal IS NOT NULL AND week_start <= ?
+      ORDER BY week_start DESC LIMIT 1`, date,
+  );
   const t = dailyTargets({
+    adaptive: adaptive ? { tdeeKcal: adaptive.tdee_kcal, exerciseAvgKcal: adaptive.exercise_avg_kcal ?? 0 } : null,
     profile: { sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener', protein_g_per_kg: profile.protein_g_per_kg },
     weightKg: w.weight_kg,
     age: ageOn(profile.birth_date, date),

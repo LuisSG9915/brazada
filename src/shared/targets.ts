@@ -54,6 +54,8 @@ export const CARBS_G_PER_KG: Record<LoadClass, number> = { descanso: 4, moderado
 export const GOAL_ADJUST: Record<Goal, number> = {
   perder: -0.15, recomposicion: -0.075, mantener: 0, rendimiento: 0, ganar: 0.075,
 };
+/** Mantenimiento sin ejercicio nunca baja de esto cuando se usa el TDEE adaptativo. */
+const MIN_MAINTENANCE_KCAL = 1100;
 export const FAT_MIN_G_PER_KG = 0.8;
 export const WATER_ML_PER_KG = 35;
 export const WATER_ML_PER_SWIM_HOUR = 625;
@@ -68,14 +70,19 @@ export function dailyTargets(input: {
   weightKg: number;
   age: number;
   workouts: (WorkoutInput & { srpe: number })[];
+  /** TDEE adaptativo (§6.3): sustituye a `BMR × 1.2 + ejercicio promedio`; se le suma solo el ejercicio del día. */
+  adaptive?: { tdeeKcal: number; exerciseAvgKcal: number } | null;
 }): DailyTargets {
-  const { profile, weightKg: kg, age, workouts } = input;
+  const { profile, weightKg: kg, age, workouts, adaptive } = input;
   const base = bmr({ sex: profile.sex, weightKg: kg, heightCm: profile.heightCm, age });
   const exercise = workouts.reduce((s, w) => s + exerciseKcalNet(w, kg), 0);
   const loadClass = dayLoadClass(workouts.reduce((s, w) => s + w.srpe, 0));
   const adjust = GOAL_ADJUST[profile.goal];
 
-  const kcal = Math.round((base * 1.2 + exercise) * (1 + adjust));
+  const maintenance = adaptive
+    ? Math.max(MIN_MAINTENANCE_KCAL, adaptive.tdeeKcal - adaptive.exerciseAvgKcal) + exercise
+    : base * 1.2 + exercise;
+  const kcal = Math.round(maintenance * (1 + adjust));
   const protein = Math.round(profile.protein_g_per_kg * kg);
   const fatMin = FAT_MIN_G_PER_KG * kg;
   const carbs = Math.max(0, Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)));
@@ -85,6 +92,6 @@ export function dailyTargets(input: {
 
   return {
     kcal, protein_g: protein, carbs_g: carbs, fat_g: fat, water_ml: water,
-    basis: { bmr: base, exercise_kcal: Math.round(exercise), load_class: loadClass, goal_adjust: adjust, weight_kg: kg },
+    basis: { bmr: base, tdee_source: adaptive ? 'adaptive' : 'formula', exercise_kcal: Math.round(exercise), load_class: loadClass, goal_adjust: adjust, weight_kg: kg },
   };
 }

@@ -15,6 +15,7 @@ import { workoutRoutes } from './workouts/routes';
 import { pushRoutes, runMealReminders } from './push/routes';
 import { suggestionRoutes } from './suggestions/routes';
 import { trainingRoutes } from './training/routes';
+import { runWeeklyTdee } from './tdee/estimate';
 import { recalcPortionCalibration } from './meals/calibration';
 import type { Env } from './env';
 
@@ -56,6 +57,8 @@ export default {
     ctx.waitUntil(runMealReminders(env));
     // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones.
     const t = new Date(controller.scheduledTime);
+    // Los lunes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior.
+    if (t.getUTCDay() === 1 && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) ctx.waitUntil(runWeeklyTdee(env).then(() => undefined));
     if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) ctx.waitUntil(recalcPortionCalibration(env.DB).then(() => undefined));
   },
 };
