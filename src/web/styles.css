@@ -2379,3 +2379,7 @@ a.wn-cell:active { transform: scale(0.96); }
 .trend-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .trend-stats li { display: flex; flex-direction: column; gap: 0.1rem; }
 .trend-stats .num { font-size: 1.5rem; font-weight: 700; }
+.trend-line { margin: 0; }
+.trend-line svg { width: 100%; height: auto; display: block; }
+.trend-line figcaption { margin-bottom: 0.3rem; }
+.trend-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; }

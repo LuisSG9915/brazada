@@ -9,6 +9,7 @@ import { aggregateTrend, shiftPeriod, trendRange, type TrendRow, type TrendView 
 import { Meter } from '../components/Meter';
 import { StageBar } from '../components/Hipnograma';
 import { TrendBars } from '../components/TrendBars';
+import { TrendLine } from '../components/TrendLine';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconChevronLeft, IconChevronRight } from '../components/Icons';
@@ -37,9 +38,9 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
     // 7 días antes del rango alimentan solo la regularidad de la puntuación.
     localDb.table('wellness').where('local_date').between(addDays(range.start, -7), range.end, true, true).toArray().then((rs) => {
       if (!alive) return;
-      setRows(rs.filter((r) => !r.deleted_at && r.sleep_h != null).map((r) => ({
+      setRows(rs.filter((r) => !r.deleted_at && (r.sleep_h != null || r.resting_hr != null || r.hrv_ms != null)).map((r) => ({
         date: String(r.local_date), sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, wake_time: (r.wake_time as string) ?? null,
-        stages: parseSleepStages(r.sleep_stages),
+        stages: parseSleepStages(r.sleep_stages), resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
       })));
     });
     return () => { alive = false; };
@@ -65,7 +66,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
 
       {!agg && <div class="sk-card" aria-busy="true" role="status"><span class="sr">Cargando tendencias…</span></div>}
 
-      {agg && s && s.nights === 0 && (
+      {agg && s && s.nights === 0 && s.avgHr == null && s.avgHrv == null && (
         <section class="card empty-progress">
           <Mascot mood="rest" name={getMascotName()} />
           <p><strong>Sin noches en este periodo</strong></p>
@@ -73,30 +74,48 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
         </section>
       )}
 
-      {agg && s && s.nights > 0 && (
+      {agg && s && (s.nights > 0 || s.avgHr != null || s.avgHrv != null) && (
         <>
           <section class="card" aria-label="Resumen del periodo">
             <ul class="trend-stats">
-              <li><span class="muted">Duración promedio</span><span class="num">{s.avgH != null ? formatHours(s.avgH) : '–'}</span>
+              {s.nights > 0 && <><li><span class="muted">Duración promedio</span><span class="num">{s.avgH != null ? formatHours(s.avgH) : '–'}</span>
                 {s.avgH != null && <Meter value={s.avgH} range={DURATION_RANGE} min={3} max={12} label="Duración promedio" />}</li>
               <li><span class="muted">Puntuación promedio</span>
                 <span class="num">{s.avgScore ?? '–'}{s.avgScore != null && <span class="muted"> · {SCORE_BAND_LABEL[scoreBand(s.avgScore)]}</span>}</span></li>
               <li><span class="muted">Te acuestas</span><span class="num">{s.avgBed ?? '–'}</span></li>
-              <li><span class="muted">Despiertas</span><span class="num">{s.avgWake ?? '–'}</span></li>
+              <li><span class="muted">Despiertas</span><span class="num">{s.avgWake ?? '–'}</span></li></>}
+              {s.avgHr != null && <li><span class="muted">FC en reposo promedio</span><span class="num">{s.avgHr} <span class="muted">lpm</span></span></li>}
+              {s.avgHrv != null && <li><span class="muted">VFC promedio</span><span class="num">{s.avgHrv} <span class="muted">ms</span></span></li>}
             </ul>
-            <p class="muted field-hint">{s.nights} {s.nights === 1 ? 'noche registrada' : 'noches registradas'} en el periodo.</p>
+            {s.nights > 0 && <p class="muted field-hint">{s.nights} {s.nights === 1 ? 'noche registrada' : 'noches registradas'} en el periodo.</p>}
           </section>
 
-          <section class="card">
+          {s.nights > 0 && <section class="card">
             <TrendBars title="Duración" view={view} max={12} target={DURATION_RANGE} fmt={formatHours}
               buckets={agg.buckets.map((b) => ({ key: b.key, value: b.sleep_h }))} />
             <p class="muted field-hint">La franja verde es la duración recomendada (7 a 9,5 h).</p>
-          </section>
+          </section>}
 
-          <section class="card">
+          {s.nights > 0 && <section class="card">
             <TrendBars title="Puntuación" view={view} max={100} fmt={(v) => String(v)} bandOf={scoreBand}
               buckets={agg.buckets.map((b) => ({ key: b.key, value: b.score }))} />
-          </section>
+          </section>}
+
+          {s.avgHr != null && (
+            <section class="card" aria-label="Tendencia de FC en reposo">
+              <TrendLine title="FC en reposo (lpm)" view={view} color="var(--alert)" fmt={(v) => `${v} lpm`}
+                buckets={agg.buckets.map((b) => ({ key: b.key, value: b.hr }))} />
+              <p class="muted field-hint">Una FC en reposo que baja con el tiempo suele reflejar mejor recuperación; que sube varios días seguidos, fatiga o estrés.</p>
+            </section>
+          )}
+
+          {s.avgHrv != null && (
+            <section class="card" aria-label="Tendencia de VFC">
+              <TrendLine title="VFC (ms)" view={view} color="var(--lane)" fmt={(v) => `${v} ms`}
+                buckets={agg.buckets.map((b) => ({ key: b.key, value: b.hrv }))} />
+              <p class="muted field-hint">La VFC varía mucho entre personas: compara contigo, no con otros.</p>
+            </section>
+          )}
 
           {totals && (
             <section class="card" aria-label="Fases promedio">

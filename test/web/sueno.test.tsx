@@ -129,4 +129,25 @@ describe('tendencias', () => {
     await waitFor(() => expect(screen.getByText('Sin noches en este periodo')).toBeTruthy());
     expect(screen.queryByRole('link', { name: 'Periodo siguiente' })).toBeNull();
   });
+
+  it('FC en reposo y VFC: promedios y líneas de tendencia', async () => {
+    await night('2026-12-07', 8, { resting_hr: 60, hrv_ms: 40 });
+    await night('2026-12-08', 7, { resting_hr: 64, hrv_ms: 45 });
+    window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-09');
+    render(<Sueno />);
+    await waitFor(() => expect(screen.getByText('FC en reposo promedio')).toBeTruthy());
+    expect(screen.getByText('VFC promedio')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /^FC en reposo \(lpm\): 2026-12-07 60 lpm, 2026-12-08 64 lpm$/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /^VFC \(ms\): 2026-12-07 40 ms/ })).toBeTruthy();
+  });
+
+  it('semana con solo vitales (sin sueño): muestra FC y no el estado vacío ni gráficas de sueño', async () => {
+    await put({ id: '2026-12-08', local_date: '2026-12-08', sleep_h: null, bed_time: null, wake_time: null, sleep_stages: null, resting_hr: 58, hrv_ms: null });
+    window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-09');
+    render(<Sueno />);
+    await waitFor(() => expect(screen.getByText('FC en reposo promedio')).toBeTruthy());
+    expect(screen.queryByText('Sin noches en este periodo')).toBeNull();
+    expect(screen.queryByRole('img', { name: /^Duración:/ })).toBeNull();
+    expect(screen.queryByText('VFC promedio')).toBeNull();
+  });
 });

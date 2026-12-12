@@ -5,7 +5,7 @@ const W = 320, H = 110, AXIS = 16;
 const DOW = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-function labelOf(view: TrendView, key: string): string | null {
+export function labelOf(view: TrendView, key: string): string | null {
   if (view === 'week') return DOW[new Date(`${key}T00:00:00Z`).getUTCDay()];
   if (view === 'year') return MONTHS[Number(key.slice(5)) - 1];
   const d = Number(key.slice(8));

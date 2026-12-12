@@ -48,3 +48,16 @@ it('aggregateTrend año: promedia por mes y sin datos no inventa nada', () => {
   const empty = aggregateTrend([], 'month', '2026-12-09').summary;
   expect(empty).toMatchObject({ nights: 0, avgH: null, avgScore: null, avgBed: null, stages: null });
 });
+
+it('aggregateTrend: FC en reposo y VFC (incluye filas sin sueño; no cuentan como noches)', () => {
+  const rows = [
+    row('2026-12-07', { resting_hr: 60, hrv_ms: 40 }),
+    row('2026-12-08', { resting_hr: 64, hrv_ms: 44.5 }),
+    { date: '2026-12-09', sleep_h: null, bed_time: null, wake_time: null, stages: [], resting_hr: 62, hrv_ms: null } as TrendRow,
+  ];
+  const r = aggregateTrend(rows, 'week', '2026-12-09');
+  expect(r.summary).toMatchObject({ nights: 2, avgHr: 62, avgHrv: 42.3 });
+  expect(r.buckets[2]).toMatchObject({ nights: 0, sleep_h: null, hr: 62, hrv: null });
+  expect(r.buckets[0]).toMatchObject({ hr: 60, hrv: 40 });
+  expect(aggregateTrend([row('2026-12-07')], 'week', '2026-12-09').summary).toMatchObject({ avgHr: null, avgHrv: null });
+});
