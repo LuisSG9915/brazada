@@ -2269,3 +2269,29 @@ details.more[open] summary::after {
   .sheet, .sheet-backdrop, .tab-toast { animation: none; }
   .tab-fab { transition: none; }
 }
+
+/* ── Progreso ───────────────────────────────────────────── */
+.streak-card { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.1rem; }
+.streak-card p { margin: 0.2rem 0 0; }
+.streak-num { font-size: 3.4rem; line-height: 1; font-weight: 700; color: var(--lane); margin-right: 0.4rem; }
+.streak-unit { font-weight: 700; }
+main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
+.cal-head, .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.4rem; justify-items: center; }
+.cal-head { color: var(--muted); font-size: 0.75rem; font-weight: 700; margin-bottom: 0.3rem; }
+.cal { list-style: none; margin: 0; padding: 0; }
+.cal-day { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--tile-deep); }
+.cal-day.on { background: var(--lane); }
+.cal-day.work { box-shadow: 0 0 0 3px var(--float); }
+.cal-day.today { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cal-legend { display: flex; align-items: center; gap: 0.5rem; margin: 0.8rem 0 0; font-size: 0.85rem; }
+.cal-legend .cal-day { width: 0.9rem; height: 0.9rem; }
+.week-bars { margin: 0 0 1rem; }
+.week-bars:last-child { margin-bottom: 0; }
+.week-bars figcaption, .weight-line figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.3rem; }
+.week-bars svg, .weight-line svg { width: 100%; height: auto; display: block; }
+.weight-now { font-size: 1.8rem; font-weight: 700; }
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: 0.7rem; }
+.badge { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.badge-ico { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--tile-deep); opacity: 0.6; }
+.badge.earned { color: var(--ink); }
+.badge.earned .badge-ico { background: var(--float-soft); color: var(--float-deep); opacity: 1; box-shadow: 0 0 0 2px var(--float); }
