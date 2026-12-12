@@ -108,6 +108,7 @@ export function Progreso() {
       </section>
 
       <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
+      <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>

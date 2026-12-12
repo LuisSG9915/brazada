@@ -15,6 +15,7 @@ import { Progreso } from './screens/Progreso';
 import { CerrarDia } from './screens/CerrarDia';
 import { Revision } from './screens/Revision';
 import { PruebaCSS } from './screens/PruebaCSS';
+import { Hallazgos } from './screens/Hallazgos';
 import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -113,6 +114,7 @@ export function App() {
         <Route path="/cerrar-dia" component={CerrarDiaRoute} />
         <Route path="/revision" component={Revision} />
         <Route path="/prueba-css" component={PruebaCSS} />
+        <Route path="/hallazgos" component={Hallazgos} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
