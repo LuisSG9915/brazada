@@ -26,7 +26,8 @@ export async function sessionUser(db: D1Database, sid: string, now = new Date())
 
 export const deleteSession = (db: D1Database, sid: string) => db.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
 
-const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\//];
+/** `/api/ingest/` se autentica con su propio token Bearer (ver ingest/token.ts). */
+const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\//, /^\/api\/ingest\//];
 
 /** Exige sesión en /api/* salvo rutas públicas; pone c.var.userId. */
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {

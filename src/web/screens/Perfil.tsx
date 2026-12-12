@@ -6,6 +6,7 @@ import { syncNow } from '../db/sync';
 import { IconBack, IconCheck } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
+import { IngestTokenCard } from '../components/IngestTokenCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
@@ -320,6 +321,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
             <span class="muted">Muestra RPE, calidad del sueño, Hooper, ACWR y los datos del reloj (FC, SWOLF, zonas).</span></span>
         </label>
       </section>
+
+      {detailMode && <IngestTokenCard />}
 
       <section class="card" aria-label="Entrenamiento">
         <h2>Entrenamiento</h2>

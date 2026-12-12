@@ -1,0 +1,139 @@
+import { SELF, env } from 'cloudflare:test';
+import { it, expect, beforeEach } from 'vitest';
+import { resetDb } from './helpers';
+import { mapWorkoutType } from '../../src/worker/ingest/routes';
+
+const NOW = '2026-12-09T12:00:00Z';
+async function user(u: string, tz = 'America/Mexico_City') {
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id,email,created_at,tz) VALUES (?,?,?,?)').bind(u, `${u}@x.com`, NOW, tz),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+  ]);
+}
+const session = (u: string) => ({ cookie: `sid=s_${u}`, 'content-type': 'application/json' });
+async function token(u: string): Promise<string> {
+  const r = await SELF.fetch('https://x/api/integrations/ingest-token', { method: 'POST', headers: session(u), body: '{}' });
+  return ((await r.json()) as any).token;
+}
+const ingest = (tok: string | null, body: unknown) => SELF.fetch('https://x/api/ingest/health', {
+  method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+});
+const payload = (over: Record<string, unknown> = {}) => ({
+  date: '2026-12-09',
+  sleep: { start: '2026-12-08T23:40:00-06:00', end: '2026-12-09T06:55:00-06:00', deep_min: 85 },
+  resting_hr: 54, hrv_ms: 48,
+  workouts: [{ external_id: 'hw-123', type: 'swim_pool', start: '2026-12-09T07:30:00-06:00', duration_s: 3120, moving_s: 2580, distance_m: 2000, avg_hr: 138, swolf: 41, kcal: 480 }],
+  ...over,
+});
+const wellness = (u: string) => env.DB.prepare('SELECT * FROM wellness WHERE user_id = ?').bind(u).all<any>().then((r) => r.results);
+const workouts = (u: string) => env.DB.prepare('SELECT * FROM workouts WHERE user_id = ? ORDER BY started_at').bind(u).all<any>().then((r) => r.results);
+
+beforeEach(resetDb);
+
+it('tipos del puente → actividad de Brazada', () => {
+  expect(mapWorkoutType('swim_pool')).toEqual({ kind: 'swim', activity: 'natacion' });
+  expect(mapWorkoutType('strength')).toEqual({ kind: 'gym', activity: 'fuerza' });
+  expect(mapWorkoutType('Run')).toEqual({ kind: 'other', activity: 'carrera' });
+  expect(mapWorkoutType('walk')).toEqual({ kind: 'other', activity: 'caminata' });
+  expect(mapWorkoutType('cycling')).toEqual({ kind: 'other', activity: 'bici' });
+  expect(mapWorkoutType('yoga')).toEqual({ kind: 'other', activity: 'otro' });
+});
+
+it('token: se crea, se muestra una vez, solo se guarda su hash y se puede revocar', async () => {
+  await user('u1');
+  expect(await (await SELF.fetch('https://x/api/integrations/ingest-token', { headers: session('u1') })).json()).toEqual({ configured: false });
+  const tok = await token('u1');
+  expect(tok).toMatch(/^bz_[A-Za-z0-9_-]{40,}$/);
+  const row = await env.DB.prepare('SELECT ingest_token_hash FROM integrations WHERE user_id = ?').bind('u1').first<any>();
+  expect(row.ingest_token_hash).toMatch(/^[0-9a-f]{64}$/);
+  expect(row.ingest_token_hash).not.toContain(tok);
+  expect(await (await SELF.fetch('https://x/api/integrations/ingest-token', { headers: session('u1') })).json()).toEqual({ configured: true });
+  const tok2 = await token('u1'); // rotar invalida el anterior
+  expect((await ingest(tok, payload())).status).toBe(401);
+  expect((await ingest(tok2, payload())).status).toBe(200);
+  await SELF.fetch('https://x/api/integrations/ingest-token', { method: 'DELETE', headers: session('u1') });
+  expect((await ingest(tok2, payload())).status).toBe(401);
+});
+
+it('exige un token válido y la gestión del token exige sesión', async () => {
+  await user('u1');
+  expect((await ingest(null, payload())).status).toBe(401);
+  expect((await ingest('bz_inventado_inventado_inventado', payload())).status).toBe(401);
+  expect((await SELF.fetch('https://x/api/ingest/health', { method: 'POST', headers: { authorization: 'Bearer xyz', 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
+  expect((await SELF.fetch('https://x/api/integrations/ingest-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
+});
+
+it('guarda sueño, FC/VFC y el entreno de natación con datos del reloj', async () => {
+  await user('u1');
+  const r = await ingest(await token('u1'), payload());
+  expect(await r.json()).toEqual({ ok: true, wellness: 1, workouts: 1 });
+  expect(await wellness('u1')).toEqual([expect.objectContaining({ local_date: '2026-12-09', sleep_h: 7.25, bed_time: '23:40', wake_time: '06:55', resting_hr: 54, hrv_ms: 48, source: 'bridge' })]);
+  expect(await workouts('u1')).toEqual([expect.objectContaining({
+    local_date: '2026-12-09', kind: 'swim', activity: 'natacion', duration_min: 52, moving_min: 43, distance_m: 2000, avg_hr: 138, swolf: 41,
+    kcal_device: 480, source: 'bridge', external_id: 'hw-123', rpe: null, kcal_net: null,
+  })]);
+});
+
+it('es idempotente: repetir no duplica y actualiza los datos del reloj', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload());
+  await ingest(tok, payload());
+  const again = payload({ workouts: [{ external_id: 'hw-123', type: 'swim_pool', start: '2026-12-09T07:30:00-06:00', duration_s: 3300, distance_m: 2100 }] });
+  await ingest(tok, again);
+  expect(await workouts('u1')).toHaveLength(1);
+  expect((await workouts('u1'))[0]).toMatchObject({ duration_min: 55, distance_m: 2100 });
+  expect(await wellness('u1')).toHaveLength(1);
+});
+
+it('un entreno borrado por la persona no resucita', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload());
+  await env.DB.prepare("UPDATE workouts SET deleted_at = ? WHERE user_id = 'u1'").bind(NOW).run();
+  await ingest(tok, payload());
+  expect((await workouts('u1'))[0].deleted_at).toBe(NOW);
+});
+
+it('lo capturado a mano no se pisa; el puente solo llena huecos', async () => {
+  await user('u1');
+  await env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,fatigue,source,updated_at) VALUES ('u1','2026-12-09',6,3,'manual',?)").bind(NOW).run();
+  await ingest(await token('u1'), payload());
+  expect((await wellness('u1'))[0]).toMatchObject({ sleep_h: 6, fatigue: 3, source: 'manual', resting_hr: 54, hrv_ms: 48 });
+});
+
+it('el entreno cae en la fecha local del usuario, no en la UTC', async () => {
+  await user('u1', 'America/Mexico_City');
+  await ingest(await token('u1'), payload({ sleep: undefined, workouts: [{ external_id: 'late', type: 'run', start: '2026-12-10T02:30:00Z', duration_s: 1800 }] }));
+  expect((await workouts('u1'))[0]).toMatchObject({ local_date: '2026-12-09', activity: 'carrera', kind: 'other' });
+});
+
+it('rechaza datos inválidos o demasiado grandes', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  expect((await ingest(tok, '{no json')).status).toBe(400);
+  expect((await ingest(tok, payload({ date: 'hoy' }))).status).toBe(400);
+  expect((await ingest(tok, payload({ resting_hr: 400 }))).status).toBe(400);
+  expect((await ingest(tok, payload({ sleep: { start: '2026-12-09T06:55:00-06:00', end: '2026-12-08T23:40:00-06:00' } }))).status).toBe(400);
+  expect((await ingest(tok, payload({ workouts: Array.from({ length: 51 }, (_, i) => ({ external_id: `w${i}`, type: 'run', start: NOW, duration_s: 60 })) }))).status).toBe(400);
+  expect((await ingest(tok, JSON.stringify({ ...payload(), pad: 'x'.repeat(210_000) }))).status).toBe(413);
+  expect(await workouts('u1')).toEqual([]);
+});
+
+it('los datos ingeridos quedan disponibles para sincronizar con el teléfono', async () => {
+  await user('u1');
+  await ingest(await token('u1'), payload());
+  const r = await SELF.fetch('https://x/api/sync', { method: 'POST', headers: session('u1'), body: JSON.stringify({ mutations: [], cursor: null }) });
+  const body: any = await r.json();
+  const entities = (body.changes ?? []).map((c: any) => c.entity);
+  expect(entities).toContain('workout');
+  expect(entities).toContain('wellness');
+});
+
+it('un usuario no puede escribir en la cuenta de otro', async () => {
+  await user('u1'); await user('u2');
+  await ingest(await token('u1'), payload());
+  expect(await workouts('u2')).toEqual([]);
+  expect(await wellness('u2')).toEqual([]);
+});

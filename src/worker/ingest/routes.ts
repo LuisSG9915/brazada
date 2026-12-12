@@ -1,0 +1,106 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { isLocalDate, localDate } from '../../shared/dates';
+import { newId } from '../../shared/ids';
+import { SQL_NOW } from '../sync/apply';
+import { createIngestToken, hasIngestToken, requireIngestToken, revokeIngestToken } from './token';
+
+const DEFAULT_TZ = 'America/Mexico_City';
+const MAX_BODY_BYTES = 200_000;
+
+const iso = z.iso.datetime({ offset: true });
+const workoutIn = z.object({
+  external_id: z.string().min(1).max(100),
+  type: z.string().min(1).max(30),
+  start: iso,
+  duration_s: z.number().positive().max(86_400),
+  moving_s: z.number().positive().max(86_400).optional(),
+  distance_m: z.number().min(0).max(500_000).optional(),
+  avg_hr: z.number().int().min(30).max(250).optional(),
+  max_hr: z.number().int().min(30).max(250).optional(),
+  swolf: z.number().positive().max(200).optional(),
+  kcal: z.number().min(0).max(10_000).optional(),
+});
+export const ingestInput = z.object({
+  date: z.string().refine(isLocalDate),
+  source: z.string().regex(/^[a-z0-9_-]{1,30}$/).default('bridge'),
+  sleep: z.object({ start: iso, end: iso, deep_min: z.number().min(0).max(1440).optional() }).optional(),
+  resting_hr: z.number().int().min(25).max(140).optional(),
+  hrv_ms: z.number().min(1).max(300).optional(),
+  workouts: z.array(workoutIn).max(50).default([]),
+});
+export type IngestInput = z.infer<typeof ingestInput>;
+
+/** Tipo del puente → (kind, activity) de Brazada. */
+export function mapWorkoutType(type: string): { kind: 'swim' | 'gym' | 'other'; activity: string } {
+  const t = type.toLowerCase();
+  if (t.startsWith('swim')) return { kind: 'swim', activity: 'natacion' };
+  if (t === 'strength' || t === 'gym') return { kind: 'gym', activity: 'fuerza' };
+  if (t === 'run' || t === 'running') return { kind: 'other', activity: 'carrera' };
+  if (t === 'walk' || t === 'walking') return { kind: 'other', activity: 'caminata' };
+  if (t === 'bike' || t === 'cycling') return { kind: 'other', activity: 'bici' };
+  return { kind: 'other', activity: 'otro' };
+}
+
+const hhmmIn = (instant: string, tz: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(instant));
+const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+export const ingestRoutes = new Hono<AppEnv>();
+ingestRoutes.use('*', requireIngestToken);
+
+/** Ingesta del puente del teléfono (spec §8). Idempotente por (user_id, source, external_id) en entrenos y por día en bienestar. */
+ingestRoutes.post('/health', async (c) => {
+  const raw = await c.req.text();
+  if (raw.length > MAX_BODY_BYTES) return c.json({ error: 'demasiado_grande' }, 413);
+  let json: unknown;
+  try { json = JSON.parse(raw); } catch { return c.json({ error: 'datos_invalidos' }, 400); }
+  const input = ingestInput.safeParse(json);
+  if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const d = input.data;
+  const userId = c.var.userId;
+  const db = c.env.DB;
+  const tz = (await db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>())?.tz ?? DEFAULT_TZ;
+  const now = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [];
+
+  const sleepH = d.sleep ? round((Date.parse(d.sleep.end) - Date.parse(d.sleep.start)) / 3_600_000) : null;
+  if (d.sleep && !(sleepH! > 0 && sleepH! <= 16)) return c.json({ error: 'datos_invalidos' }, 400);
+  if (d.sleep || d.resting_hr != null || d.hrv_ms != null) {
+    // Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
+    const fill = (col: string) => `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
+    stmts.push(db.prepare(
+      `INSERT INTO wellness (user_id, local_date, sleep_h, bed_time, wake_time, resting_hr, hrv_ms, source, updated_at, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
+       ON CONFLICT (user_id, local_date) DO UPDATE SET ${['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms'].map(fill).join(', ')},
+         deleted_at = NULL, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}`,
+    ).bind(userId, d.date, sleepH, d.sleep ? hhmmIn(d.sleep.start, tz) : null, d.sleep ? hhmmIn(d.sleep.end, tz) : null,
+      d.resting_hr ?? null, d.hrv_ms ?? null, d.source, now));
+  }
+
+  for (const w of d.workouts) {
+    const { kind, activity } = mapWorkoutType(w.type);
+    // Un entreno que la persona borró no se resucita; uno vigente se actualiza con los datos del reloj.
+    stmts.push(db.prepare(
+      `INSERT INTO workouts (id, user_id, local_date, started_at, kind, activity, duration_min, moving_min, distance_m, avg_hr, max_hr, swolf,
+                             kcal_device, source, external_id, updated_at, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
+       ON CONFLICT (user_id, source, external_id) DO UPDATE SET started_at = excluded.started_at, duration_min = excluded.duration_min,
+         moving_min = excluded.moving_min, distance_m = excluded.distance_m, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr,
+         swolf = excluded.swolf, kcal_device = excluded.kcal_device, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}
+       WHERE workouts.deleted_at IS NULL`,
+    ).bind(newId(), userId, localDate(w.start, tz), w.start, kind, activity, round(w.duration_s / 60, 1),
+      w.moving_s ? round(w.moving_s / 60, 1) : null, w.distance_m ?? null, w.avg_hr ?? null, w.max_hr ?? null, w.swolf ?? null,
+      w.kcal ?? null, d.source, w.external_id, now));
+  }
+
+  if (stmts.length) await db.batch(stmts);
+  return c.json({ ok: true, wellness: d.sleep || d.resting_hr != null || d.hrv_ms != null ? 1 : 0, workouts: d.workouts.length });
+});
+
+/** Gestión del token personal (con sesión, no con el token). */
+export const ingestTokenRoutes = new Hono<AppEnv>();
+ingestTokenRoutes.get('/', async (c) => c.json({ configured: await hasIngestToken(c.env.DB, c.var.userId) }));
+ingestTokenRoutes.post('/', async (c) => c.json({ token: await createIngestToken(c.env.DB, c.var.userId) }, 201));
+ingestTokenRoutes.delete('/', async (c) => { await revokeIngestToken(c.env.DB, c.var.userId); return c.json({ ok: true }); });
