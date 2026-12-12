@@ -23,7 +23,7 @@ export async function hcStatus(): Promise<{ available: boolean; authorized: bool
 
 /** Pide permisos de lectura. true si quedó al menos sueño o entrenos. */
 export async function hcConnect(): Promise<boolean> {
-  const st = await Health.requestAuthorization({ read: [...READ] });
+  const st = await Health.requestAuthorization({ read: [...READ], requestHistoryAccess: true });
   return st.readAuthorized.some((t) => t === 'sleep' || t === 'workouts');
 }
 
