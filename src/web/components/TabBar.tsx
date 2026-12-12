@@ -35,7 +35,7 @@ export function TabBar() {
   }
 
   const tab = (href: string, label: string, icon: preact.ComponentChildren, active: boolean) => (
-    <a class={`tab${active ? ' active' : ''}`} href={href} aria-current={active ? 'page' : undefined}>
+    <a class={`tb-tab${active ? ' active' : ''}`} href={href} aria-current={active ? 'page' : undefined}>
       {icon}<span>{label}</span>
     </a>
   );

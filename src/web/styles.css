@@ -2211,14 +2211,14 @@ details.more[open] summary::after {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-dock);
 }
-.tab {
+.tb-tab {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
   min-height: 3.2rem; border-radius: var(--r-md);
   color: var(--muted); text-decoration: none; font-size: 0.75rem; font-weight: 700;
   transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
-.tab.active { color: var(--lane); background: var(--lane-soft); }
-.tab:active { transform: scale(0.95); }
+.tb-tab.active { color: var(--lane); background: var(--lane-soft); }
+.tb-tab:active { transform: scale(0.95); }
 .tab-fab {
   width: 3.7rem; height: 3.7rem; margin: -1.1rem 0.4rem 0;
   display: grid; place-items: center;
@@ -2350,3 +2350,9 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 }
 .switch-row input[type='checkbox']:checked { background: var(--lane); }
 .switch-row input[type='checkbox']:checked::after { transform: translateX(1.3rem); }
+
+/* ── Dictado por voz ────────────────────────────────────── */
+.voice-btn { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0 0.8rem; }
+.voice-btn.recording { background: var(--alert-soft); border-color: var(--alert); color: var(--alert); animation: voicePulse 1.2s ease-in-out infinite; }
+@keyframes voicePulse { 50% { box-shadow: 0 0 0 6px rgba(214, 73, 51, 0.18); } }
+@media (prefers-reduced-motion: reduce) { .voice-btn.recording { animation: none; } }

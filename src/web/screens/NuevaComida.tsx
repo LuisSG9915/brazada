@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { startRecording, voiceSupported, type Recording } from '../voice';
 import { localDb, remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
@@ -18,7 +19,7 @@ type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string 
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
 type MealDetail = {
   id: string; local_date: string; eaten_at: string; slot: Slot;
-  input_mode: 'text' | 'photo' | 'favorite' | 'manual';
+  input_mode: 'text' | 'voice' | 'photo' | 'favorite' | 'manual';
   raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
   items: {
     id: string; food_id: string | null; recipe_id: string | null; name_es: string;
@@ -113,7 +114,10 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [compressing, setCompressing] = useState(false);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
-  const [mode, setMode] = useState<'text' | 'photo' | 'favorite' | 'manual'>('manual');
+  const [mode, setMode] = useState<'text' | 'voice' | 'photo' | 'favorite' | 'manual'>('manual');
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+  const [viaVoice, setViaVoice] = useState(false);
   const [aiRunId, setAiRunId] = useState<string | null>(null);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -182,7 +186,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       setMode(detail.input_mode || 'manual');
       setPhotoKey(detail.photo_key);
       setAiRunId(detail.ai_run_id);
-      if (detail.input_mode === 'text' && detail.raw_input) setText(detail.raw_input);
+      if ((detail.input_mode === 'text' || detail.input_mode === 'voice') && detail.raw_input) setText(detail.raw_input);
       if (detail.input_mode === 'photo' && detail.raw_input) setPhotoNote(detail.raw_input);
       setEditMeta({ local_date: detail.local_date, eaten_at: detail.eaten_at, raw_input: detail.raw_input });
       setOriginalItemIds(detail.items.map((i) => i.id));
@@ -203,7 +207,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     return () => { active = false; };
   }, [editId]);
 
-  async function runParse(body: Record<string, unknown>, targetMode: 'text' | 'photo', notUnderstoodMsg: string) {
+  async function runParse(body: Record<string, unknown>, targetMode: 'text' | 'voice' | 'photo', notUnderstoodMsg: string) {
     setBusy(true); setNote('');
     try {
       const r = await apiJson<ParseRes>('/api/meals/parse', { method: 'POST', body: JSON.stringify(body) });
@@ -220,11 +224,34 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     } finally { setBusy(false); }
   }
 
+  async function toggleVoice() {
+    setNote('');
+    if (recording) {
+      const rec = recording;
+      setRecording(null); setTranscribing(true);
+      try {
+        const audio = await rec.stop();
+        const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
+        if (r.text) { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${r.text}`.slice(0, 500)); setViaVoice(true); }
+        else setNote('No te entendimos. Intenta hablar más cerca del micrófono o escríbelo.');
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        setNote(status === 429 ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.' : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.');
+      } finally { setTranscribing(false); }
+      return;
+    }
+    try {
+      setRecording(await startRecording());
+    } catch {
+      setNote('No pudimos usar el micrófono. Revisa el permiso del navegador o escríbelo.');
+    }
+  }
+
   async function interpret(e: Event) {
     e.preventDefault();
     await runParse(
       { text, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) },
-      'text',
+      viaVoice ? 'voice' : 'text',
       'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.',
     );
   }
@@ -296,7 +323,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
   function addRecipe(r: RecipeLite) {
     setItems([...items, fromRecipe(r)]);
-    if (mode !== 'text' && mode !== 'photo') setMode('favorite');
+    if (mode !== 'text' && mode !== 'voice' && mode !== 'photo') setMode('favorite');
   }
 
   async function deleteRecipe(r: RecipeLite) {
@@ -305,7 +332,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     await syncNow().catch(() => undefined);
   }
 
-  const add = (f: FoodLite) => { setItems([...items, fromFood(f)]); if (mode !== 'text' && mode !== 'photo') setMode('manual'); };
+  const add = (f: FoodLite) => { setItems([...items, fromFood(f)]); if (mode !== 'text' && mode !== 'voice' && mode !== 'photo') setMode('manual'); };
   const hasRecipeItem = items.some((i) => !!i.recipe_id);
   const blocked = items.length === 0 || items.some((i) => i.flag === 'sin_coincidencia' || (!i.food_id && !i.recipe_id));
 
@@ -314,7 +341,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     const isToday = targetDate === todayLocal();
     const eatenAt = editMeta ? editMeta.eaten_at : (isToday ? new Date().toISOString() : isoForLocalDate(targetDate, getUserTz()));
     const mealId = editId ?? newId();
-    const rawInput = mode === 'text'
+    const rawInput = (mode === 'text' || mode === 'voice')
       ? (text || editMeta?.raw_input || null)
       : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : editMeta?.raw_input ?? null);
 
@@ -399,6 +426,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
             <label for="meal-text">¿Qué comiste?</label>
             <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+            {voiceSupported() && (
+              <button type="button" class={recording ? 'btn voice-btn recording' : 'btn voice-btn'} disabled={!isOnline || busy || transcribing}
+                aria-pressed={!!recording} onClick={() => void toggleVoice()}>
+                <span aria-hidden="true">{recording ? '⏹' : '🎙️'}</span>
+                <span>{recording ? 'Detener' : transcribing ? 'Transcribiendo…' : 'Dictar'}</span>
+              </button>
+            )}
             <label for="method">Cómo se cocinó</label>
             <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
               {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}

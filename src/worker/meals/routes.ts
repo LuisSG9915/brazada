@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { parseMeal, parseMealInput } from './parse';
+import { transcribeInput, transcribeMeal } from './transcribe';
 import { z } from 'zod';
 import { scoped } from '../db/scoped';
 import { SQL_NOW } from '../sync/apply';
@@ -15,6 +16,14 @@ mealRoutes.post('/parse', async (c) => {
   const input = parseMealInput.safeParse(body);
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
   const r = await parseMeal({ env: c.env, userId: c.var.userId }, input.data);
+  if ('error' in r && r.error === 'cuota_ia') return c.json({ error: 'cuota_ia' }, 429);
+  return c.json(r);
+});
+
+mealRoutes.post('/transcribe', async (c) => {
+  const input = transcribeInput.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const r = await transcribeMeal({ env: c.env, userId: c.var.userId }, input.data);
   if ('error' in r && r.error === 'cuota_ia') return c.json({ error: 'cuota_ia' }, 429);
   return c.json(r);
 });

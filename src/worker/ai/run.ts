@@ -10,17 +10,23 @@ export type AiResult<T> =
   | { ok: true; data: T; runId: string }
   | { ok: false; error: 'no_entendido' | 'cuota_ia'; runId?: string };
 
-export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>): Promise<AiResult<T>> {
-  const { env, userId, kind } = ctx;
+/** Cuota diaria de usos de IA del usuario (texto, visión y voz comparten el mismo contador `ai_runs`). */
+export async function aiQuota(env: Env, userId: string): Promise<{ exceeded: boolean; today: string }> {
   const user = await env.DB.prepare('SELECT tz, ai_daily_quota FROM users WHERE id = ?')
     .bind(userId).first<{ tz: string; ai_daily_quota: number }>();
   const tz = user?.tz ?? 'America/Mexico_City';
   const quota = user?.ai_daily_quota ?? 60;
   const today = localDate(new Date().toISOString(), tz);
-
   const used = await env.DB.prepare('SELECT count(*) n FROM ai_runs WHERE user_id = ? AND local_date = ?')
     .bind(userId, today).first<{ n: number }>();
-  if ((used?.n ?? 0) >= quota) return { ok: false, error: 'cuota_ia' };
+  return { exceeded: (used?.n ?? 0) >= quota, today };
+}
+
+export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>): Promise<AiResult<T>> {
+  const { env, userId, kind } = ctx;
+  const q = await aiQuota(env, userId);
+  if (q.exceeded) return { ok: false, error: 'cuota_ia' };
+  const today = q.today;
 
   const provider = ctx.provider ?? workersAi(env);
   let lastRunId: string | undefined;
