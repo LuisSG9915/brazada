@@ -240,3 +240,115 @@ it('summarizeWorkoutSuggestion: caminata con minutos y clase con entrenador', ()
   });
   expect(coach!.summary).toBe('Clase con entrenador');
 });
+
+it('modo explícito de una actividad desmarcada cae a auto y no sugiere esa actividad', async () => {
+  await saveTraining({ activities: ['casa'], days: { 0: { activity: 'casa', minutes: 45, coach: false } } });
+  const res = await gen({ mode: 'swim' });
+  expect(res.workout.kind).toBe('gym');
+  expect(res.workout.activity).toBe('casa');
+});
+
+it('GET regenera al cambiar el plan aunque la sugerencia previa se creó con otro mode', async () => {
+  await saveTraining({ activities: ['natacion', 'casa'], days: { 0: { activity: 'natacion', minutes: 45, coach: false } } });
+  const first = await gen({ mode: 'swim' });
+  expect(first.workout.kind).toBe('swim');
+
+  const week = defaultTrainingProfile().week;
+  week[0] = { activity: 'casa', minutes: 45, coach: false };
+  await env.DB.prepare("UPDATE training_profiles SET week = ?, updated_at = '2999-01-01T00:00:00.000Z' WHERE user_id = 'u1'")
+    .bind(JSON.stringify(week)).run();
+
+  const regen = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(regen.suggestion!.workout.kind).toBe('gym');
+  expect(regen.suggestion!.workout.activity).toBe('casa');
+  expect(regen.training_activities).toEqual(['natacion', 'casa']);
+});
+
+it('progresión determinista en gimnasio con máquinas (+5 kg) y poleas (+2.5 kg)', async () => {
+  await saveTraining({ activities: ['gimnasio'], days: { 0: { activity: 'gimnasio', minutes: 60, coach: false } } });
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',45,'fuerza',?)",
+  ).bind(NOW).run();
+  await env.DB.batch([
+    ...[1, 2, 3].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_prensa',12,80,3,?)",
+      ).bind(`p${ord}`, ord, NOW)),
+    ...[4, 5, 6].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_face_pull',12,20,3,?)",
+      ).bind(`f${ord}`, ord, NOW)),
+    ...[7, 8, 9].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_jalon_pecho',12,35,3,?)",
+      ).bind(`j${ord}`, ord, NOW)),
+  ]);
+
+  const res = await gen({});
+  expect(res.source).toBe('deterministic');
+  const ex = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_jalon_pecho' || e.exercise_id === 'ex_face_pull' || e.exercise_id === 'ex_prensa');
+  expect(ex).toBeDefined();
+  expect(ex!.weight_kg).toBeGreaterThan(0);
+  expect(ex!.progression_note).toContain('kg');
+});
+
+it('mañana natación y hoy gimnasio evita empuje/tracción superior y no pone tomorrow_note en día con entrenador', async () => {
+  await saveTraining({
+    activities: ['gimnasio', 'natacion'],
+    days: {
+      0: { activity: 'gimnasio', minutes: 60, coach: false },
+      1: { activity: 'natacion', minutes: 60, coach: false },
+    },
+  });
+  const res = await gen({});
+  expect(res.workout.template_id).not.toBe('gym_empuje_tren_sup');
+  expect(res.workout.template_id).not.toBe('gym_traccion_espalda');
+  expect(res.workout.tomorrow_note).toBe('Mañana nadas: hoy mejor piernas y core.');
+
+  const week = defaultTrainingProfile().week;
+  week[0] = { activity: 'gimnasio', minutes: 60, coach: true };
+  week[1] = { activity: 'natacion', minutes: 60, coach: false };
+  await env.DB.prepare("UPDATE training_profiles SET week = ? WHERE user_id = 'u1'").bind(JSON.stringify(week)).run();
+  const coachRes = await gen({});
+  expect(coachRes.workout.kind).toBe('coach');
+  expect(coachRes.workout.tomorrow_note).toBeUndefined();
+});
+
+it('natación sin entrenador ignora sesión previa con entrenador y escala desde la última sin entrenador', async () => {
+  await saveTraining({
+    activities: ['natacion'],
+    days: {
+      0: { activity: 'natacion', minutes: 45, coach: false }, // lunes sin entrenador
+      2: { activity: 'natacion', minutes: 60, coach: true },  // miércoles con entrenador
+      4: { activity: 'natacion', minutes: 45, coach: false }, // viernes sin entrenador
+    },
+  });
+  // Lunes 2026-11-30: 1000 m sin entrenador (RPE 4 <= 6); Miércoles 2026-12-02: 3000 m con entrenador (RPE 9)
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,distance_m,rpe,activity,updated_at) VALUES ('w_mon','u1','2026-11-30','swim',45,1000,4,'natacion',?)").bind(NOW),
+    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,distance_m,rpe,activity,updated_at) VALUES ('w_wed','u1','2026-12-02','swim',60,3000,9,'natacion',?)").bind(NOW),
+  ]);
+
+  const res = await gen({}); // lunes 2026-12-07
+  expect(res.workout.kind).toBe('swim');
+  // Escalado alrededor de 1000 * 1.05 (~1050 m), no cerca de 2000–3000 m del miércoles con entrenador.
+  expect(res.workout.total_distance_m!).toBeLessThan(1800);
+});
+
+it('peso corporal al tope (25 reps en lagartijas) pasa a variante más difícil del catálogo', async () => {
+  await saveTraining({ activities: ['casa'], days: { 0: { activity: 'casa', minutes: 45, coach: false } } });
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',35,'casa',?)",
+  ).bind(NOW).run();
+  await env.DB.batch([1, 2, 3].map((ord) =>
+    env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_lagartijas',25,NULL,3,?)",
+    ).bind(`lg${ord}`, ord, NOW)));
+
+  const res = await gen({});
+  const ids = res.workout.gym_exercises!.map((e) => e.exercise_id);
+  expect(ids).toContain('fx_Push-Ups_With_Feet_Elevated');
+  const upgraded = res.workout.gym_exercises!.find((e) => e.exercise_id === 'fx_Push-Ups_With_Feet_Elevated')!;
+  expect(upgraded.reps).toBe(8);
+  expect(upgraded.progression_note).toContain('pasamos a');
+});

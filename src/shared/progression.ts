@@ -13,9 +13,22 @@ export type LoggedSet = { reps: number | null; weight_kg: number | null; rir: nu
 export type GymPrescription = {
   sets: number; reps: number; rir: number; rest_s: number;
   weight_kg: number | null; progression_note: string | null;
+  upgrade_ready?: boolean;
 };
 
-const WEIGHT_STEP: Record<string, number> = { barra: 2.5, mancuernas: 2, kettlebell: 2 };
+const WEIGHT_STEP: Record<string, number> = {
+  barra: 2.5,
+  maquinas: 5,
+  poleas: 2.5,
+  mancuernas: 2,
+  kettlebell: 2,
+};
+export const BODYWEIGHT_UPGRADE: Record<string, string> = {
+  'fx_Incline_Push-Up': 'ex_lagartijas',
+  ex_lagartijas: 'fx_Push-Ups_With_Feet_Elevated',
+  fx_Butt_Lift_Bridge: 'fx_Single_Leg_Glute_Bridge',
+  fx_Bodyweight_Squat: 'ex_zancadas',
+};
 const MAX_BODYWEIGHT_REPS = 25;
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -37,7 +50,8 @@ export function nextGymPrescription(args: {
     return { ...base, reps: range.min, weight_kg: null, progression_note: null };
   }
   const reps0 = first.reps;
-  const weight0 = first.weight_kg;
+  const step = WEIGHT_STEP[args.place];
+  const weight0 = step !== undefined ? first.weight_kg : null;
   const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
   if (args.holdProgress) return repeat;
 
@@ -46,13 +60,12 @@ export function nextGymPrescription(args: {
     (s.rir != null ? s.rir >= range.rir : s.reps >= range.max));
   if (!completed) return repeat;
 
-  const step = WEIGHT_STEP[args.place];
-  const withW = weight0 != null ? ` con ${fmt(weight0)} kg` : '';
+  const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';
   const prefix = `La vez pasada ${args.last.length}×${reps0}${withW}`;
 
   if (step === undefined) {
     // Peso corporal / sin peso: sube reps hasta el máximo absoluto.
-    if (reps0 >= MAX_BODYWEIGHT_REPS) return { ...repeat, weight_kg: null };
+    if (reps0 >= MAX_BODYWEIGHT_REPS) return { ...repeat, weight_kg: null, upgrade_ready: true };
     const reps = reps0 + 1;
     return { ...base, reps, weight_kg: null, progression_note: `${prefix} → ${reps} reps` };
   }
@@ -82,15 +95,19 @@ export function nextWalkMinutes(args: {
   }
   const avg = args.lastWalks.reduce((a, w) => a + w.duration_min, 0) / args.lastWalks.length;
   const baseRounded = round5(avg);
-  const grown = args.holdProgress ? baseRounded : Math.max(round5(avg * 1.1), baseRounded);
+  const lastWalk = args.lastWalks[args.lastWalks.length - 1];
+  const tooHard = lastWalk?.rpe != null && lastWalk.rpe >= 7;
+  const hold = args.holdProgress || tooHard;
+  const grown = hold ? baseRounded : Math.max(round5(avg * 1.1), baseRounded);
   const minutes = Math.min(args.dayMinutes, grown);
   const lastTwo = args.lastWalks.slice(-2);
-  const rapido = !args.holdProgress && lastTwo.length === 2 &&
+  const rapido = !hold && lastTwo.length === 2 &&
     lastTwo.every((w) => w.rpe != null && w.rpe <= 4);
   const note = minutes > baseRounded ? `Subimos de ${baseRounded} a ${minutes} min` : null;
   return { minutes, pace: rapido ? 'rapido' : defaultPace, note };
 }
 
+/** Escala el volumen de referencia de natación (la última sesión sin entrenador cuando existe). */
 export function swimVolumeFactor(args: {
   last: { distance_m: number; rpe: number | null; target_rpe: number } | null; holdProgress: boolean;
 }): number {

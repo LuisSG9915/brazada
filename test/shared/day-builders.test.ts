@@ -31,6 +31,9 @@ it('enfoque con entrenador según estado', () => {
   expect(m).toMatchObject({ kind: 'coach', template_id: 'coach_focus', estimated_duration_min: 45, target_rpe: 7, title: 'Clase con entrenador' });
   expect(m.coach!.focus_es).toBe('Hoy a ritmo moderado.');
   expect(m.rationale_es).toContain('Algo');
+  const m2 = buildCoachFocus({ activity: 'gimnasio', minutes: 45, readiness: ok, constraints: { ...none, volume_factor: 0.9, labels_es: ['Hombro sensible.'] } as DerivedConstraints });
+  expect(m2.rationale_es).not.toContain('..');
+  expect(m2.rationale_es).toContain('Hombro sensible.');
 });
 it('mañana natación y hoy casa/gimnasio → nota', () => {
   expect(tomorrowNote({ activity: 'natacion', minutes: 60, coach: true }, 'casa')).toBe('Mañana nadas: hoy mejor piernas y core.');

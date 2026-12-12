@@ -60,3 +60,32 @@ it('isTimedExercise: planchas (isométricos por tiempo) sí; el resto no', () =>
   expect(isTimedExercise({ id: 'ex_lagartijas', name: 'Lagartijas' })).toBe(false);
   expect(isTimedExercise({ id: 'ex_press_inclinado', name: 'Press inclinado con mancuernas' })).toBe(false);
 });
+
+it('máquinas (+5 kg) y poleas (+2.5 kg) conservan y suben el peso registrado', () => {
+  const maq = nextGymPrescription({ goal: 'mantener', place: 'maquinas', last: Array(3).fill({ reps: 12, weight_kg: 40, rir: 3 }), holdProgress: false });
+  expect(maq).toMatchObject({ reps: 8, weight_kg: 45 });
+  expect(maq.progression_note).toBe('La vez pasada 3×12 con 40 kg y te sobraron 3 → 45 kg');
+  const pol = nextGymPrescription({ goal: 'mantener', place: 'poleas', last: Array(3).fill({ reps: 12, weight_kg: 20, rir: 3 }), holdProgress: false });
+  expect(pol).toMatchObject({ reps: 8, weight_kg: 22.5 });
+  const mid = nextGymPrescription({ goal: 'mantener', place: 'poleas', last: Array(3).fill({ reps: 10, weight_kg: 20, rir: 3 }), holdProgress: false });
+  expect(mid).toMatchObject({ reps: 11, weight_kg: 20 });
+});
+it('peso corporal: la nota no menciona kg', () => {
+  const r = nextGymPrescription({ goal: 'mantener', place: 'ligas', last: Array(3).fill({ reps: 10, weight_kg: 5, rir: 3 }), holdProgress: false });
+  expect(r).toMatchObject({ reps: 11, weight_kg: null });
+  expect(r.progression_note).toBe('La vez pasada 3×10 → 11 reps');
+});
+it('caminata: si la última tuvo RPE ≥ 7 no sube', () => {
+  const walks = [{ duration_min: 40, rpe: 4 }, { duration_min: 40, rpe: 7 }];
+  const r = nextWalkMinutes({ goal: 'perder', dayMinutes: 60, lastWalks: walks, holdProgress: false });
+  expect(r.minutes).toBe(40);
+  expect(r.note).toBeNull();
+});
+
+it('peso corporal en el tope (25 reps): marca upgrade_ready salvo con holdProgress', () => {
+  const last = Array(3).fill({ reps: 25, weight_kg: null, rir: 3 });
+  const r = nextGymPrescription({ goal: 'mantener', place: 'casa', last, holdProgress: false });
+  expect(r).toMatchObject({ reps: 25, weight_kg: null, upgrade_ready: true });
+  const held = nextGymPrescription({ goal: 'mantener', place: 'casa', last, holdProgress: true });
+  expect(held.upgrade_ready).toBeFalsy();
+});

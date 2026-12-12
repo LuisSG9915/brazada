@@ -143,3 +143,49 @@ export function IconRefresh({ size = 18, class: cls }: IconProps = {}) {
     </svg>
   );
 }
+
+export function IconPlay({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <polygon points="6 4 20 12 6 20 6 4" />
+    </svg>
+  );
+}
+
+export function IconPause({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <rect x="6" y="4" width="4" height="16" />
+      <rect x="14" y="4" width="4" height="16" />
+    </svg>
+  );
+}
+
+export function IconSkipForward({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <polygon points="5 4 15 12 5 20 5 4" />
+      <line x1="19" y1="5" x2="19" y2="19" />
+    </svg>
+  );
+}
+
+export function IconVolume({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M19 5a10 10 0 0 1 0 14" />
+    </svg>
+  );
+}
+
+export function IconVolumeOff({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <line x1="22" y1="9" x2="16" y2="15" />
+      <line x1="16" y1="9" x2="22" y2="15" />
+    </svg>
+  );
+}

@@ -296,3 +296,43 @@ it('helpers de carga de gimnasio: series por duración y estado, RIR mínimo y m
   expect(estimateGymMinutes([{ sets: 2 }], 45)).toBe(15);
   expect(estimateGymMinutes(Array(20).fill({ sets: 5 }), 120)).toBe(120);
 });
+
+it('protectShoulders evita plantillas de empuje/tracción superior y ejercicios de pecho, hombro o espalda', () => {
+  const c = calm();
+  const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, protectShoulders: true }, CATALOG);
+  expect(opts.length).toBeGreaterThan(0);
+  expect(opts.some((o) => o.template.id === 'gym_empuje_tren_sup' || o.template.id === 'gym_traccion_espalda')).toBe(false);
+  expect(['gym_pierna_potencia', 'gym_core_movilidad', 'gym_casa_fuerza_core']).toContain(opts[0].template.id);
+  const byId = new Map(CATALOG.map((e) => [e.id, e]));
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  for (const ex of opts[0].resolved.gym_exercises!) {
+    const muscles = byId.get(ex.exercise_id)!.muscle_groups.map(fold);
+    expect(muscles.some((m) => m === 'pecho' || m === 'hombro' || m === 'espalda')).toBe(false);
+  }
+});
+
+it('goal prioriza sesiones acordes al objetivo (en lugar de gym_hombro_core)', () => {
+  const c = calm();
+  for (const goal of ['perder', 'ganar', 'rendimiento'] as const) {
+    const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, goal }, CATALOG);
+    expect(opts[0].template.id).toBe('gym_fullbody_nadador');
+  }
+});
+
+it('buildDeterministicSuggestion con noSwimFallback no cae a natación si no hay ejercicios compatibles', () => {
+  const { readiness, constraints } = deriveReadinessAndConstraints({
+    date: '2026-12-10',
+    wellness: { sleep_h: 8 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  });
+  const w = buildDeterministicSuggestion({
+    date: '2026-12-10',
+    readiness,
+    constraints,
+    prefs: { mode: 'casa', duration_min: 45, allowedPlaces: new Set(['casa']), noSwimFallback: true },
+    poolLengthM: 25,
+    catalog: [],
+  });
+  expect(w.kind).toBe('rest');
+});

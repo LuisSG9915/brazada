@@ -215,8 +215,8 @@ export function Hoy() {
     && !!day.workouts?.some((w) => w.activity === PLAN_WORKOUT[plan.activity]);
   const planText = plan
     ? plan.activity === 'descanso'
-      ? 'Hoy: descanso'
-      : `Hoy: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
+      ? `${heading}: descanso`
+      : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';

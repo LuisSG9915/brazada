@@ -6,6 +6,7 @@ import { Perfil } from './screens/Perfil';
 import { NuevaComida } from './screens/NuevaComida';
 import { NuevoEntreno } from './screens/NuevoEntreno';
 import { SugerenciaEntreno } from './screens/SugerenciaEntreno';
+import { ReproductorRutina } from './screens/ReproductorRutina';
 import { CheckIn } from './screens/CheckIn';
 import { Bienvenida } from './screens/Bienvenida';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
@@ -41,6 +42,11 @@ function NuevoEntrenoRoute() {
 function SugerenciaEntrenoRoute() {
   const { route } = useLocation();
   return <SugerenciaEntreno onUseDraft={(href) => route(href)} />;
+}
+
+function ReproductorRutinaRoute() {
+  const { route } = useLocation();
+  return <ReproductorRutina onDone={() => route(backUrl())} />;
 }
 
 function CheckInRoute() {
@@ -83,6 +89,7 @@ export function App() {
         <Route path="/comida/editar/:id" component={EditarComidaRoute} />
         <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
         <Route path="/entreno/sugerido" component={SugerenciaEntrenoRoute} />
+        <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
         <Route path="/checkin" component={CheckInRoute} />
         <Route path="/bienvenida" component={BienvenidaRoute} />
         <Route path="/revisar" component={RevisarAlimentos} />

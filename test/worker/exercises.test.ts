@@ -60,3 +60,13 @@ it('ejercicios sin foto devuelven images vacío', async () => {
   const hits = await (await SELF.fetch('https://x/api/exercises?q=bird%20dog', { headers: h })).json<any[]>();
   expect(hits[0]).toMatchObject({ id: 'ex_bird_dog', images: [], place: 'casa' });
 });
+
+it('place=gimnasio incluye barra, máquinas y poleas', async () => {
+  const h = await login('u1');
+  const gym = await (await SELF.fetch('https://x/api/exercises?place=gimnasio', { headers: h })).json<any[]>();
+  const ids = gym.map((x) => x.id);
+  expect(ids).toContain('ex_press_banca');
+  expect(ids).toContain('ex_prensa');
+  expect(ids).toContain('ex_face_pull');
+  expect(gym.every((x) => ['gimnasio', 'barra', 'maquinas', 'poleas'].includes(x.place))).toBe(true);
+});

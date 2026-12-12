@@ -18,11 +18,13 @@ import { loadTrainingProfile } from '../training/routes';
 import {
   allowedPlaces,
   planForDate,
+  type Activity,
   type DayActivity,
   type DayPlanEntry,
   type TrainingProfile,
 } from '../../shared/training-profile';
 import {
+  BODYWEIGHT_UPGRADE,
   GOAL_RANGES,
   isTimedExercise,
   nextGymPrescription,
@@ -282,7 +284,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
 
   const loaded = await loadTrainingProfile(db, userId);
   const training = loaded && loaded.activities.length > 0 ? loaded : null;
-  const history = training ? await loadTrainingHistory(db, userId, date) : null;
+  const history = training ? await loadTrainingHistory(db, userId, date, training) : null;
 
   return {
     date,
@@ -301,7 +303,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   };
 }
 
-async function loadTrainingHistory(db: D1Database, userId: string, date: string) {
+async function loadTrainingHistory(db: D1Database, userId: string, date: string, training: TrainingProfile) {
   const q = scoped(db, userId);
   const setRows = await q.all<{
     exercise_id: string;
@@ -341,16 +343,21 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string)
     date,
   );
 
-  const swim = await q.first<{ local_date: string; distance_m: number | null; rpe: number | null }>(
+  // Última natación sin entrenador (ignoramos días marcados con entrenador o sugerencia 'coach').
+  const swims = await q.all<{ local_date: string; distance_m: number | null; rpe: number | null }>(
     `SELECT local_date, distance_m, rpe
        FROM workouts
       WHERE user_id = :uid AND kind = 'swim' AND deleted_at IS NULL AND local_date < ?
-      ORDER BY local_date DESC, started_at DESC, id DESC LIMIT 1`,
+      ORDER BY local_date DESC, started_at DESC, id DESC LIMIT 10`,
     date,
   );
   let lastSwim: SuggestionContext['last_swim'] = null;
-  if (swim && swim.distance_m != null) {
+  for (const swim of swims) {
+    if (swim.distance_m == null || swim.distance_m <= 0) continue;
+    const planThatDay = planForDate(training, swim.local_date);
+    if (planThatDay.activity === 'natacion' && planThatDay.coach) continue;
     let target_rpe = 6;
+    let wasCoach = false;
     const sug = await q.first<{ output: string }>(
       `SELECT output FROM suggestions
         WHERE user_id = :uid AND for_date = ? AND kind = 'suggest_workout'
@@ -360,12 +367,15 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string)
     if (sug) {
       try {
         const w = (JSON.parse(sug.output) as { workout?: SuggestedWorkout }).workout;
-        if (w?.kind === 'swim' && Number.isFinite(w.target_rpe)) target_rpe = w.target_rpe;
+        if (w?.kind === 'coach') wasCoach = true;
+        else if (w?.kind === 'swim' && Number.isFinite(w.target_rpe)) target_rpe = w.target_rpe;
       } catch {
         // salida guardada ilegible: se usa el objetivo por defecto
       }
     }
+    if (wasCoach) continue;
     lastSwim = { distance_m: swim.distance_m, rpe: swim.rpe, target_rpe };
+    break;
   }
 
   return { gym, walks: walks.map((w) => ({ duration_min: w.duration_min, rpe: w.rpe })), lastSwim };
@@ -409,6 +419,13 @@ const KIND_BY_ACTIVITY: Record<DayActivity, TargetKind> = {
   descanso: 'rest',
 };
 
+const ACTIVITY_BY_MODE: Partial<Record<TargetKind, Activity>> = {
+  swim: 'natacion',
+  gym: 'gimnasio',
+  casa: 'casa',
+  walk: 'caminata',
+};
+
 function toGoal(goal: string): Goal {
   return goal in GOAL_RANGES ? (goal as Goal) : 'mantener';
 }
@@ -429,9 +446,12 @@ function applyGymProgression(
     history: Map<string, LoggedSet[]>;
     catalog: Map<string, CatalogExercise>;
     holdProgress: boolean;
+    allowedPlaces?: Set<string>;
+    protectShoulders?: boolean;
   },
 ): SuggestedWorkout {
   const minRir = minRirFor(opts.constraints);
+  const currentIds = new Set((workout.gym_exercises ?? []).map((e) => e.exercise_id));
   const exercises = (workout.gym_exercises ?? []).map((ex): SuggestedGymExercise => {
     const cat = opts.catalog.get(ex.exercise_id);
     const place = cat?.place ?? ex.place ?? 'casa';
@@ -439,19 +459,46 @@ function applyGymProgression(
     if (isTimedExercise({ id: ex.exercise_id, name: cat?.name ?? ex.name })) {
       return { ...ex, place, weight_kg: null, progression_note: null };
     }
+    const last = opts.history.get(ex.exercise_id) ?? null;
     const rx = nextGymPrescription({
       goal: opts.goal,
       place,
-      last: opts.history.get(ex.exercise_id) ?? null,
+      last,
       holdProgress: opts.holdProgress,
     });
+    const baseSets = scaleGymSets(rx.sets, opts.durationMin, opts.constraints);
+    const baseRir = Math.max(rx.rir, minRir);
+    if (rx.upgrade_ready && last?.length && last[0].reps != null) {
+      const nextId = BODYWEIGHT_UPGRADE[ex.exercise_id];
+      const nextCat = nextId ? opts.catalog.get(nextId) : undefined;
+      if (
+        nextCat &&
+        !currentIds.has(nextCat.id) &&
+        isExerciseAllowed(nextCat, opts.constraints, 'cualquiera', true, opts.allowedPlaces, opts.protectShoulders)
+      ) {
+        currentIds.delete(ex.exercise_id);
+        currentIds.add(nextCat.id);
+        return {
+          exercise_id: nextCat.id,
+          name: nextCat.name,
+          images: nextCat.images,
+          place: nextCat.place ?? 'casa',
+          sets: baseSets,
+          reps: GOAL_RANGES[opts.goal].min,
+          rir: baseRir,
+          rest_s: rx.rest_s,
+          weight_kg: null,
+          progression_note: `La vez pasada ${last.length}×${last[0].reps} en ${ex.name} → pasamos a ${nextCat.name}`,
+        };
+      }
+    }
     return {
       ...ex,
       place,
       // Misma escala por duración y estado del día que las plantillas.
-      sets: scaleGymSets(rx.sets, opts.durationMin, opts.constraints),
+      sets: baseSets,
       reps: rx.reps,
-      rir: Math.max(rx.rir, minRir),
+      rir: baseRir,
       rest_s: rx.rest_s,
       weight_kg: rx.weight_kg,
       progression_note: rx.progression_note,
@@ -496,11 +543,11 @@ export async function getTodayWorkoutSuggestion(
     } catch {
       // entrada ilegible: se usan valores por defecto
     }
+    // Al regenerar por cambio de perfil, siempre recalculamos en modo 'auto' y con los minutos del plan.
     const reInput = suggestWorkoutInput.safeParse({
       date,
-      mode: prev.mode,
+      mode: 'auto',
       focus: prev.focus,
-      place: prev.place,
       note: prev.note,
     });
     const regenerated = await generateWorkoutSuggestion(
@@ -527,6 +574,7 @@ export async function getTodayWorkoutSuggestion(
     suggestion,
     today_plan: ctx.today_plan,
     training_configured: ctx.training !== null,
+    training_activities: ctx.training?.activities ?? null,
   };
 }
 
@@ -543,9 +591,16 @@ export async function generateWorkoutSuggestion(
   const holdProgress = shouldHoldProgress(ctx.constraints);
   const durationMin = rawInput.duration_min ?? todayPlan?.minutes ?? 45;
 
+  // Con perfil, un modo explícito de una actividad desmarcada cae a 'auto'.
+  let effectiveMode = rawInput.mode;
+  if (training && effectiveMode !== 'auto' && effectiveMode !== 'rest') {
+    const reqAct = ACTIVITY_BY_MODE[effectiveMode];
+    if (!reqAct || !training.activities.includes(reqAct)) effectiveMode = 'auto';
+  }
+
   let targetKind: TargetKind;
   let restFromPlan = false;
-  if (rawInput.mode === 'auto') {
+  if (effectiveMode === 'auto') {
     const auto = chooseAutoKind(ctx.readiness, ctx.constraints, date);
     if (!todayPlan || auto === 'rest') {
       targetKind = auto;
@@ -554,7 +609,7 @@ export async function generateWorkoutSuggestion(
       restFromPlan = targetKind === 'rest';
     }
   } else {
-    targetKind = rawInput.mode;
+    targetKind = effectiveMode;
   }
 
   // Con perfil, el equipo de natación y los lugares de ejercicio salen de él (también en modos explícitos).
@@ -567,29 +622,36 @@ export async function generateWorkoutSuggestion(
   if (targetKind === 'casa') gymAllowed = training ? allowedPlaces(training, 'casa') : new Set(['casa']);
   else if (targetKind === 'gym' && training) gymAllowed = allowedPlaces(training, 'gimnasio');
 
-  const prefs: SuggestPrefs = {
-    mode: rawInput.mode,
-    duration_min: durationMin,
-    focus: rawInput.focus,
-    equipment: swimEquipment,
-    place: rawInput.place,
-    note: rawInput.note,
-    exclude_template_id: rawInput.exclude_template_id,
-    ...(gymAllowed ? { allowedPlaces: gymAllowed } : {}),
-  };
-
-  // Natación sin entrenador: volumen según la última sesión.
-  const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
-  const medianSwimM = ctx.readiness.median_swim_m != null && swimFactor !== 1
-    ? Math.round(ctx.readiness.median_swim_m * swimFactor)
-    : ctx.readiness.median_swim_m;
-
   const coachActivity =
     todayPlan?.coach &&
     ((targetKind === 'swim' && todayPlan.activity === 'natacion') ||
       (targetKind === 'gym' && todayPlan.activity === 'gimnasio'))
       ? todayPlan.activity
       : null;
+
+  const protectShoulders = Boolean(
+    training && ctx.tomorrow_plan?.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity,
+  );
+
+  const prefs: SuggestPrefs = {
+    mode: effectiveMode,
+    duration_min: durationMin,
+    focus: rawInput.focus,
+    equipment: swimEquipment,
+    place: rawInput.place,
+    note: rawInput.note,
+    exclude_template_id: rawInput.exclude_template_id,
+    ...(training ? { goal, noSwimFallback: true } : {}),
+    ...(protectShoulders ? { protectShoulders: true } : {}),
+    ...(gymAllowed ? { allowedPlaces: gymAllowed } : {}),
+  };
+
+  // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
+  const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
+  const baseSwimM = training && ctx.last_swim ? ctx.last_swim.distance_m : ctx.readiness.median_swim_m;
+  const medianSwimM = baseSwimM != null && swimFactor !== 1
+    ? Math.round(baseSwimM * swimFactor)
+    : baseSwimM;
 
   let workout: SuggestedWorkout | null = null;
   let source: 'ai' | 'deterministic' = 'deterministic';
@@ -707,9 +769,14 @@ export async function generateWorkoutSuggestion(
   } else if (targetKind === 'gym' || targetKind === 'casa') {
     const place: GymPlace = prefs.place ?? 'cualquiera';
     const gymOptions = filterGymTemplates(ctx.constraints, prefs, ctx.catalog).slice(0, 4);
-    const allowedExercises = ctx.catalog.filter((e) =>
-      isExerciseAllowed(e, ctx.constraints, place, place !== 'cualquiera', prefs.allowedPlaces),
+    let allowedExercises = ctx.catalog.filter((e) =>
+      isExerciseAllowed(e, ctx.constraints, place, place !== 'cualquiera', prefs.allowedPlaces, protectShoulders),
     );
+    if (protectShoulders && allowedExercises.length < 4) {
+      allowedExercises = ctx.catalog.filter((e) =>
+        isExerciseAllowed(e, ctx.constraints, place, place !== 'cualquiera', prefs.allowedPlaces),
+      );
+    }
     const allowedIds = new Set(allowedExercises.map((e) => e.id));
 
     if (gymOptions.length > 0 && allowedExercises.length > 0) {
@@ -719,6 +786,7 @@ export async function generateWorkoutSuggestion(
         duration_min: prefs.duration_min,
         place,
         note: prefs.note ?? null,
+        ...(protectShoulders ? { protect_shoulders_for_tomorrow_swim: true } : {}),
         readiness: ctx.readiness,
         constraints: ctx.constraints.codes,
         rpe_max: ctx.constraints.rpe_max,
@@ -821,6 +889,8 @@ export async function generateWorkoutSuggestion(
         history: ctx.gym_history,
         catalog: catalogMap,
         holdProgress,
+        allowedPlaces: gymAllowed,
+        protectShoulders,
       });
     }
     if (targetKind === 'casa') workout = { ...workout, activity: 'casa' };
@@ -829,14 +899,14 @@ export async function generateWorkoutSuggestion(
     workout = { ...workout, activity: 'natacion' };
   }
 
-  if (training && ctx.tomorrow_plan) {
+  if (training && ctx.tomorrow_plan && workout.kind !== 'coach' && workout.kind !== 'rest') {
     const note = tomorrowNote(ctx.tomorrow_plan, workout.activity ?? 'descanso');
     if (note) workout = { ...workout, tomorrow_note: note };
   }
 
   const id = newId();
   const createdAt = new Date().toISOString();
-  const { allowedPlaces: _allowed, ...storedPrefs } = prefs;
+  const { allowedPlaces: _allowed, goal: _g, protectShoulders: _ps, noSwimFallback: _nsf, ...storedPrefs } = prefs;
   const inputJson = JSON.stringify({ prefs: storedPrefs, readiness: ctx.readiness, constraints: ctx.constraints });
   const outputJson = JSON.stringify({ source, ai_run_id: aiRunId, workout });
 
@@ -864,6 +934,7 @@ export async function generateWorkoutSuggestion(
     workout,
     today_plan: todayPlan,
     training_configured: training !== null,
+    training_activities: training?.activities ?? null,
   };
 }
 

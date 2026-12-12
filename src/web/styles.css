@@ -2041,3 +2041,91 @@ details.more[open] summary::after {
 .week-day select { width: auto; flex: 1 1 7rem; }
 .week-coach { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: 600; }
 .week-coach input { width: auto; min-height: 0; }
+
+/* Reproductor guiado de ejercicios */
+.player-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.3rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--foam);
+  color: var(--ink);
+  font: 700 0.85rem var(--text);
+  cursor: pointer;
+}
+.player-progress {
+  width: 100%;
+  height: 0.45rem;
+  border-radius: var(--r-pill);
+  background: var(--tile-deep);
+  overflow: hidden;
+}
+.player-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--lane) 0%, var(--ok) 100%);
+  transition: width 220ms var(--ease-out);
+}
+.player-stage,
+.player-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.player-step-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.player-target {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--lane);
+  margin: 0;
+}
+.player-clock {
+  font-size: clamp(3rem, 14vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  color: var(--ink);
+  margin: 0.25rem 0;
+}
+.player-timed-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border-radius: var(--r-md);
+  background: var(--foam-soft);
+  border: 1px solid var(--border);
+}
+.player-inputs label {
+  margin-top: 0;
+  font-size: 0.82rem;
+}
+.player-nav-row {
+  justify-content: space-between;
+}
+.player-next {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--r-md);
+  background: var(--foam-soft);
+  border: 1px solid var(--border);
+}
+.player-next img {
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  flex: none;
+}
+.player-exit-card {
+  border-color: var(--float);
+  background: var(--float-soft);
+}

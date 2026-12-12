@@ -295,7 +295,7 @@ it('sin perfil guardado trae el perfil y solo ofrece las actividades marcadas', 
   expect(screen.queryByRole('radio', { name: 'En casa' })).toBeNull();
 });
 
-it('Registrar caminata marca aceptada y navega a /entreno/nuevo', async () => {
+it('Registrar caminata marca aceptada y navega a /entreno/nuevo con pestaña de caminata y duración', async () => {
   const onUseDraft = vi.fn();
   apiJson.mockResolvedValue(cfgGet({
     kind: 'walk', template_id: 'walk', title: 'Caminata', focus: 'x', estimated_duration_min: 40, target_rpe: 3,
@@ -303,6 +303,115 @@ it('Registrar caminata marca aceptada y navega a /entreno/nuevo', async () => {
   }, { activity: 'caminata', minutes: 40, coach: false }));
   render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
   fireEvent.click(await screen.findByRole('button', { name: /Registrar caminata/ }));
-  expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo');
+  expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo?tab=caminata&dur=40');
   expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', { method: 'PATCH', body: JSON.stringify({ accepted: 1 }) });
+});
+
+it('primer POST con today_plan presente sigue mandando mode auto para respetar descanso por estado', async () => {
+  cachedProfile(['natacion']);
+  apiJson
+    .mockResolvedValueOnce({ ...cfgGet(swimResponse.workout, { activity: 'natacion', minutes: 60, coach: false }), suggestion: null })
+    .mockResolvedValueOnce({ ...swimResponse, training_configured: true, today_plan: { activity: 'natacion', minutes: 60, coach: false } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
+  const post = apiJson.mock.calls.find((c) => c[0] === '/api/suggestions/workout')!;
+  expect(JSON.parse(post[1].body).mode).toBe('auto');
+});
+
+it('"No tengo" usa EQUIP_LABEL (máquinas, barra y discos)', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    ...gymResponse.workout,
+    activity: 'gimnasio',
+    gym_exercises: [
+      { ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_prensa', name: 'Prensa', place: 'maquinas' },
+      { ...gymResponse.workout.gym_exercises[1], exercise_id: 'ex_press_banca', name: 'Press banca', place: 'barra' },
+    ],
+  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('button', { name: 'No tengo máquinas' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'No tengo barra y discos' })).toBeTruthy();
+});
+
+it('en descanso con perfil solo de casa no ofrece nadar suave', async () => {
+  cachedProfile(['casa']);
+  apiJson.mockResolvedValueOnce({
+    ...cfgGet({
+      kind: 'rest', template_id: 'rest_active_01', title: 'Descanso', focus: 'recuperacion',
+      estimated_duration_min: 20, target_rpe: 2, rationale_es: 'Hoy toca descanso.', rest_activities: ['Movilidad'],
+    }, { activity: 'descanso', minutes: 30, coach: false }),
+    training_activities: ['casa'],
+  });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('heading', { level: 2, name: 'Descanso' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /nadar/i })).toBeNull();
+  expect(screen.getByRole('button', { name: /Igual quiero movilidad\/ejercicios/ })).toBeTruthy();
+  expect(screen.queryByText(/Alberca de/)).toBeNull();
+});
+
+it('coach de gimnasio abre ?tab=gym y caminata rápida muestra acento', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    kind: 'coach', template_id: 'coach_focus', title: 'Clase con entrenador', focus: 'Hoy puedes apretar.',
+    estimated_duration_min: 60, target_rpe: 7, rationale_es: 'ok',
+    coach: { activity: 'gimnasio', focus_es: 'Hoy puedes apretar.' }, activity: 'gimnasio',
+  }, { activity: 'gimnasio', minutes: 60, coach: true }));
+  const { unmount } = render(<SugerenciaEntreno />);
+  expect((await screen.findByRole('link', { name: 'Registrar entreno' })).getAttribute('href')).toBe('/entreno/nuevo?tab=gym');
+  expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
+  unmount();
+
+  apiJson.mockResolvedValueOnce(cfgGet({
+    kind: 'walk', template_id: 'walk_auto', title: 'Caminata', focus: 'Caminata',
+    estimated_duration_min: 40, target_rpe: 5, rationale_es: 'ok',
+    walk: { minutes: 40, distance_km: 4, pace: 'rapido' }, activity: 'caminata',
+  }, { activity: 'caminata', minutes: 40, coach: false }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('40 min · ≈4 km · paso rápido')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
+});
+
+it('sin conexión respeta el perfil guardado en localStorage (día de caminata)', async () => {
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  localStorage.setItem('brazada.training_profile', JSON.stringify({
+    activities: ['caminata'],
+    equipment: { natacion: [], gimnasio: [], casa: [] },
+    week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 35, coach: false })),
+    onboarding_state: 'done',
+    updated_at: '2026-12-01T00:00:00Z',
+  }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('heading', { level: 2, name: 'Caminata' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
+});
+
+it('oculta "Alberca de 25 m" cuando la sugerencia no es natación aunque el perfil incluya natación', async () => {
+  cachedProfile(['natacion', 'gimnasio']);
+  apiJson.mockResolvedValueOnce({
+    ...cfgGet({ ...gymResponse.workout, activity: 'gimnasio' }, { activity: 'gimnasio', minutes: 45, coach: false }),
+    training_activities: ['natacion', 'gimnasio'],
+  });
+  const { unmount } = render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Fuerza y core en casa')).toBeTruthy();
+  expect(screen.queryByText(/Alberca de/)).toBeNull();
+  unmount();
+
+  apiJson.mockResolvedValueOnce({
+    ...cfgGet(swimResponse.workout, { activity: 'natacion', minutes: 45, coach: false }),
+    training_activities: ['natacion', 'gimnasio'],
+  });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Alberca de 25 m/)).toBeTruthy();
+});
+
+it('"Empezar rutina" en sesión de ejercicios marca aceptada, guarda borrador y navega a /entreno/guiado', async () => {
+  const onUseDraft = vi.fn();
+  apiJson.mockResolvedValue(cfgGet({ ...gymResponse.workout, activity: 'casa' }, { activity: 'casa', minutes: 30, coach: false }));
+  render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Empezar rutina/ }));
+  await waitFor(() => expect(onUseDraft).toHaveBeenCalledWith('/entreno/guiado'));
+  expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', {
+    method: 'PATCH',
+    body: JSON.stringify({ accepted: 1 }),
+  });
+  const draft = await localDb.meta.get('workout_draft');
+  expect((draft?.value as any)?.workout?.template_id).toBe('gym_casa_fuerza_core');
 });

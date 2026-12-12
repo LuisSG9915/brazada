@@ -12,7 +12,7 @@ export const ACTIVITY_LABEL: Record<DayActivity, string> = {
   natacion: 'Natación', gimnasio: 'Gimnasio', casa: 'En casa', caminata: 'Caminata', descanso: 'Descanso',
 };
 export const DAY_LABEL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const EQUIP_LABEL: Record<string, string> = {
+export const EQUIP_LABEL: Record<string, string> = {
   aletas: 'Aletas', paletas: 'Paletas', pull_buoy: 'Pull buoy', snorkel: 'Snorkel', tabla: 'Tabla',
   barra: 'Barra y discos', maquinas: 'Máquinas', poleas: 'Poleas', mancuernas: 'Mancuernas',
   kettlebell: 'Kettlebell', ligas: 'Ligas', pelota: 'Pelota', tapete: 'Tapete',

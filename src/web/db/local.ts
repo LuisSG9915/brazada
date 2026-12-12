@@ -82,5 +82,6 @@ export async function clearRejected(): Promise<void> {
 
 export async function clearLocalData(): Promise<void> {
   await Promise.all(localDb.tables.map((t) => t.clear()));
+  try { localStorage.removeItem('brazada.training_profile'); } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
 }

@@ -1,6 +1,7 @@
 import type { DerivedConstraints, ReadinessSummary } from './readiness';
 import { chooseAutoKind } from './readiness';
 import { estimateSeriesDuration } from './swim';
+import type { Goal } from './progression';
 
 export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
 export type SwimStroke = 'crol' | 'dorso' | 'pecho' | 'mariposa' | 'combinado' | 'patada' | 'pull' | 'libre';
@@ -16,6 +17,9 @@ export type SuggestPrefs = {
   place?: GymPlace;
   note?: string;
   exclude_template_id?: string;
+  goal?: Goal;
+  protectShoulders?: boolean;
+  noSwimFallback?: boolean;
 };
 
 export type CatalogExercise = {
@@ -414,6 +418,7 @@ export function isExerciseAllowed(
   place: GymPlace = 'cualquiera',
   allowCasaFallback = false,
   allowed?: Set<string>,
+  protectShoulders = false,
 ): boolean {
   if (allowed) {
     if (!allowed.has(ex.place ?? 'casa')) return false;
@@ -444,6 +449,11 @@ export function isExerciseAllowed(
 
   if (codes.has('sin_carga_axial')) {
     if (BLOCKED_AXIAL_BACK_IDS.has(ex.id)) return false;
+  }
+
+  if (protectShoulders) {
+    if (BLOCKED_SHOULDER_IDS.has(ex.id)) return false;
+    if (muscles.some((m) => m === 'pecho' || m === 'hombro' || m === 'espalda')) return false;
   }
 
   return true;
@@ -603,6 +613,7 @@ export function resolveGymTemplate(
     constraints: DerivedConstraints;
     place: GymPlace;
     allowedPlaces?: Set<string>;
+    protectShoulders?: boolean;
     catalog: CatalogExercise[];
   },
 ): SuggestedWorkout | null {
@@ -622,7 +633,7 @@ export function resolveGymTemplate(
       for (const cid of slot.candidates) {
         if (pickedIds.has(cid)) continue;
         const ex = byId.get(cid);
-        if (ex && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces)) {
+        if (ex && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces, opts.protectShoulders)) {
           chosen = ex;
           break;
         }
@@ -649,7 +660,7 @@ export function resolveGymTemplate(
       for (const slot of tpl.slots) {
         const extra = slot.candidates
           .map((cid) => byId.get(cid))
-          .find((ex) => ex && !pickedIds.has(ex.id) && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces));
+          .find((ex) => ex && !pickedIds.has(ex.id) && isExerciseAllowed(ex, opts.constraints, opts.place, allowCasaFallback, opts.allowedPlaces, opts.protectShoulders));
         if (!extra) continue;
         pickedIds.add(extra.id);
         out.push({
@@ -687,6 +698,15 @@ export function resolveGymTemplate(
   };
 }
 
+const GOAL_TEMPLATE_ORDER: Record<Goal, string[]> = {
+  perder: ['gym_fullbody_nadador', 'gym_casa_fuerza_core', 'gym_pierna_potencia', 'gym_traccion_espalda', 'gym_empuje_tren_sup', 'gym_core_movilidad', 'gym_hombro_core'],
+  mantener: ['gym_fullbody_nadador', 'gym_casa_fuerza_core', 'gym_pierna_potencia', 'gym_traccion_espalda', 'gym_empuje_tren_sup', 'gym_hombro_core'],
+  recomposicion: ['gym_fullbody_nadador', 'gym_traccion_espalda', 'gym_pierna_potencia', 'gym_empuje_tren_sup', 'gym_casa_fuerza_core', 'gym_hombro_core'],
+  ganar: ['gym_fullbody_nadador', 'gym_traccion_espalda', 'gym_pierna_potencia', 'gym_empuje_tren_sup', 'gym_casa_fuerza_core', 'gym_hombro_core'],
+  rendimiento: ['gym_fullbody_nadador', 'gym_traccion_espalda', 'gym_pierna_potencia', 'gym_hombro_core', 'gym_core_movilidad'],
+};
+const PROTECT_SHOULDERS_ORDER = ['gym_pierna_potencia', 'gym_core_movilidad', 'gym_casa_fuerza_core'];
+
 export function filterGymTemplates(
   constraints: DerivedConstraints,
   prefs: SuggestPrefs,
@@ -694,10 +714,14 @@ export function filterGymTemplates(
 ): { template: GymTemplate; resolved: SuggestedWorkout }[] {
   const codes = new Set(constraints.codes);
   const place = prefs.place ?? 'cualquiera';
+  const protectShoulders = Boolean(prefs.protectShoulders);
 
   let candidates = GYM_TEMPLATES.filter((t) => {
     if (codes.has('solo_recuperacion') && !t.recoverySafe) return false;
     if ((codes.has('sin_empuje_hombro') || codes.has('evitar_pecho_hombro')) && t.id === 'gym_empuje_tren_sup') {
+      return false;
+    }
+    if (protectShoulders && (t.id === 'gym_empuje_tren_sup' || t.id === 'gym_traccion_espalda')) {
       return false;
     }
     if (codes.has('sin_impacto_pierna') && t.id === 'gym_pierna_potencia') return false;
@@ -716,8 +740,21 @@ export function filterGymTemplates(
     candidates = [...candidates].sort((a, b) => (a.id === 'gym_ligas_seco' ? -1 : b.id === 'gym_ligas_seco' ? 1 : 0));
   } else if (place === 'casa') {
     candidates = [...candidates].sort((a, b) => (a.id === 'gym_casa_fuerza_core' ? -1 : b.id === 'gym_casa_fuerza_core' ? 1 : 0));
+  } else if (protectShoulders) {
+    const rank = (id: string) => {
+      const idx = PROTECT_SHOULDERS_ORDER.indexOf(id);
+      return idx === -1 ? 99 : idx;
+    };
+    candidates = [...candidates].sort((a, b) => rank(a.id) - rank(b.id));
   } else if (codes.has('sin_empuje_hombro')) {
     candidates = [...candidates].sort((a, b) => Number(Boolean(b.shoulderSafe)) - Number(Boolean(a.shoulderSafe)));
+  } else if (prefs.goal) {
+    const order = GOAL_TEMPLATE_ORDER[prefs.goal];
+    const rank = (id: string) => {
+      const idx = order.indexOf(id);
+      return idx === -1 ? 99 : idx;
+    };
+    candidates = [...candidates].sort((a, b) => rank(a.id) - rank(b.id));
   }
 
   let resolvedList = candidates
@@ -728,6 +765,7 @@ export function filterGymTemplates(
         constraints,
         place,
         allowedPlaces: prefs.allowedPlaces,
+        protectShoulders,
         catalog,
       }),
     }))
@@ -735,12 +773,14 @@ export function filterGymTemplates(
 
   if (resolvedList.length === 0) {
     // Último recurso: preventivo o core sin filtro estricto de lugar
-    for (const template of [GYM_TEMPLATES[0], GYM_TEMPLATES[7]]) {
+    const fallbackTemplates = protectShoulders ? [GYM_TEMPLATES[7], GYM_TEMPLATES[0]] : [GYM_TEMPLATES[0], GYM_TEMPLATES[7]];
+    for (const template of fallbackTemplates) {
       const resolved = resolveGymTemplate(template, {
         durationMin: prefs.duration_min,
         constraints,
         place: 'cualquiera',
         allowedPlaces: prefs.allowedPlaces,
+        protectShoulders,
         catalog,
       });
       if (resolved) resolvedList.push({ template, resolved });
@@ -819,6 +859,21 @@ export function buildDeterministicSuggestion(opts: {
       return {
         ...chosen,
         rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'gym'),
+      };
+    }
+    if (opts.prefs.noSwimFallback || opts.prefs.allowedPlaces) {
+      return {
+        kind: 'rest',
+        template_id: 'rest_active_01',
+        title: 'Descanso o movilidad suave',
+        focus: 'recuperacion',
+        estimated_duration_min: 20,
+        target_rpe: 2,
+        rationale_es: 'No hay suficientes ejercicios compatibles con tu equipo y estado de hoy; conviene descansar o hacer movilidad suave.',
+        rest_activities: [
+          'Caminata suave de 20–30 min o movilidad articular sin equipo',
+          'Hidratación constante y prioridad al sueño de esta noche',
+        ],
       };
     }
   }

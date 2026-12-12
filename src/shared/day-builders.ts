@@ -50,7 +50,8 @@ export function buildCoachFocus(args: {
   } else {
     focus_es = 'Hoy puedes apretar.';
   }
-  const labels = constraints.labels_es.length ? ` ${constraints.labels_es.join('. ')}.` : '';
+  const cleaned = constraints.labels_es.map((l) => l.replace(/\.+$/, ''));
+  const labels = cleaned.length ? ` ${cleaned.join('. ')}.` : '';
   return {
     kind: 'coach',
     template_id: 'coach_focus',

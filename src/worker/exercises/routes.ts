@@ -8,6 +8,10 @@ export type ExerciseHit = {
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
+const matchesPlace = (rowPlace: string | null, filter?: string) =>
+  !filter || (filter === 'gimnasio' ? GYM_PLACES.has(rowPlace ?? '') : rowPlace === filter);
+
 /** Ejercicios visibles (globales + propios). El catálogo es chico: se filtra en memoria sin acentos. */
 export async function searchExercises(db: D1Database, userId: string, q: string, place?: string): Promise<ExerciseHit[]> {
   const rows = await scoped(db, userId).all<{
@@ -18,7 +22,7 @@ export async function searchExercises(db: D1Database, userId: string, q: string,
   );
   const words = fold(q).split(/\s+/).filter(Boolean);
   return rows
-    .filter((r) => (!place || r.place === place) && words.every((w) => fold(r.name).includes(w)))
+    .filter((r) => matchesPlace(r.place, place) && words.every((w) => fold(r.name).includes(w)))
     .map((r) => ({
       ...r,
       muscle_groups: JSON.parse(r.muscle_groups) as string[],

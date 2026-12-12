@@ -17,6 +17,8 @@ import { CheckIn } from '../../src/web/screens/CheckIn';
 import { localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
+  window.history.replaceState(null, '', '/entreno/nuevo');
+  localStorage.clear();
   save.mockClear();
   exApi.mockReset();
   exApi.mockResolvedValue([
@@ -237,4 +239,94 @@ it('Nuevo entreno permite elegir "En casa" y guarda activity casa con kind gym',
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })));
+});
+
+it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y guarda activity casa', async () => {
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      date: '2026-12-10',
+      suggestionId: 's1',
+      workout: {
+        kind: 'gym',
+        activity: 'casa',
+        template_id: 'gym_casa_fuerza_core',
+        title: 'Fuerza en casa',
+        focus: 'casa',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        rationale_es: 'ok',
+        gym_exercises: [
+          { exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 2, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 },
+        ],
+      },
+    },
+  });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  render(<NuevoEntreno />);
+  expect(await screen.findByText(/Cargado desde tu sugerencia/)).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'En casa' }).getAttribute('aria-selected')).toBe('true');
+  expect((screen.getByLabelText('Kg Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText('RIR Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ weight_kg: 10, rir: null })));
+  window.history.replaceState(null, '', '/entreno/nuevo');
+});
+
+it('?tab=caminata&dur=40 abre Otro/Caminata con duración 40 y ?tab=gym abre Ejercicios', async () => {
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=caminata&dur=40');
+  const { unmount } = render(<NuevoEntreno />);
+  expect(screen.getByRole('tab', { name: 'Otro' }).getAttribute('aria-selected')).toBe('true');
+  expect((screen.getByRole('radio', { name: 'Caminata' }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('40');
+  unmount();
+
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=gym');
+  render(<NuevoEntreno />);
+  expect(screen.getByRole('tab', { name: 'Ejercicios' }).getAttribute('aria-selected')).toBe('true');
+  window.history.replaceState(null, '', '/entreno/nuevo');
+});
+
+it('filtro Gimnasio sin conexión incluye barra, máquinas y poleas', async () => {
+  await localDb.exercises.bulkPut([
+    { id: 'e_b', name: 'Press barra', muscle_groups: ['pecho'], place: 'barra', images: [] },
+    { id: 'e_m', name: 'Prensa', muscle_groups: ['cuádriceps'], place: 'maquinas', images: [] },
+    { id: 'e_p', name: 'Face pull', muscle_groups: ['hombro'], place: 'poleas', images: [] },
+    { id: 'e_c', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] },
+  ]);
+  exApi.mockRejectedValue(new TypeError('offline'));
+
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Ejercicios' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Gimnasio' }));
+  expect(await screen.findByRole('button', { name: /Press barra/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Prensa/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Face pull/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Plancha/ })).toBeNull();
+});
+
+it('pestaña En casa con perfil solo ligas oculta Gimnasio/Mancuernas y filtra ejercicios al equipo de casa', async () => {
+  localStorage.setItem('brazada.training_profile', JSON.stringify({
+    activities: ['casa'],
+    equipment: { natacion: [], gimnasio: [], casa: ['ligas'] },
+    week: [],
+    onboarding_state: 'done',
+    updated_at: 'x',
+  }));
+  exApi.mockResolvedValue([
+    { id: 'e_casa', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] },
+    { id: 'e_liga', name: 'Remo con liga', muscle_groups: ['espalda'], place: 'ligas', images: [] },
+    { id: 'e_barra', name: 'Sentadilla con barra', muscle_groups: ['cuádriceps'], place: 'barra', images: [] },
+  ]);
+
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'En casa' }));
+  expect(await screen.findByRole('button', { name: /Remo con liga/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Plancha/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Sentadilla con barra/ })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Gimnasio' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Mancuernas' })).toBeNull();
+  localStorage.clear();
 });

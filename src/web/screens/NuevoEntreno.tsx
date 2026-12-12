@@ -12,6 +12,8 @@ import { compressScreenshot } from '../image';
 import { ACTIVITY_LABEL, deviceMetricItems, rpeFromTe, type DeviceMetrics } from '../../shared/workout-metrics';
 import { formatShortDateEs } from '../../shared/dates';
 import { queryDate, todayLocal } from '../today';
+import { cachedTrainingProfile } from '../training-profile';
+import { allowedPlaces } from '../../shared/training-profile';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
 type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'otro';
@@ -70,18 +72,31 @@ function nearestEffort(rpe: number): number {
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
+const matchesPlace = (rowPlace: string | null | undefined, filter: string) =>
+  !filter || (filter === 'gimnasio' ? GYM_PLACES.has(rowPlace ?? '') : rowPlace === filter);
+
 async function searchLocalExercises(q: string, place: string): Promise<Exercise[]> {
   const words = fold(q).split(/\s+/).filter(Boolean);
   const rows = (await localDb.exercises.toArray()) as unknown as Exercise[];
   return rows
-    .filter((r) => (!place || r.place === place) && words.every((w) => fold(r.name).includes(w)))
+    .filter((r) => matchesPlace(r.place, place) && words.every((w) => fold(r.name).includes(w)))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
 export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
-  const [kind, setKind] = useState<Kind>('rapida');
+  const initParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const isDraftInit = initParams?.get('draft') === '1';
+  const initTab = !isDraftInit ? initParams?.get('tab') : null;
+  const initDur = !isDraftInit ? initParams?.get('dur') : null;
+  const [kind, setKind] = useState<Kind>(
+    initTab === 'gym' ? 'gym' : initTab === 'casa' ? 'casa' : initTab === 'caminata' ? 'otro' : 'rapida',
+  );
   const [pool, setPool] = useState(25);
-  const [f, setF] = useState({ duration: '', moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '' });
+  const [f, setF] = useState({
+    duration: initDur && Number(initDur) > 0 ? initDur : '',
+    moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '',
+  });
   const [rpe, setRpe] = useState<number | null>(null);
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
@@ -114,7 +129,15 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       if (p?.pool_length_m) setPool(poolLen);
 
       const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-      if (params?.get('draft') !== '1') return;
+      if (params?.get('draft') !== '1') {
+        const tab = params?.get('tab');
+        if (tab === 'gym') setKind('gym');
+        else if (tab === 'casa') setKind('casa');
+        else if (tab === 'caminata') { setKind('otro'); setActivity('caminata'); }
+        const dur = params?.get('dur');
+        if (dur && Number(dur) > 0) setF((cur) => ({ ...cur, duration: dur }));
+        return;
+      }
       const entry = await localDb.meta.get('workout_draft');
       const draft = entry?.value as { workout?: SuggestedWorkout } | undefined;
       const w = draft?.workout;
@@ -136,7 +159,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         setF((cur) => ({ ...cur, stroke: mainBlock?.stroke ?? 'crol', notes: w.title }));
         setFromDraft(true);
       } else if (w.kind === 'gym' && w.gym_exercises?.length) {
-        setKind('gym');
+        setKind(w.activity === 'casa' ? 'casa' : 'gym');
         const expanded: GymSet[] = [];
         for (const ex of w.gym_exercises) {
           for (let i = 0; i < ex.sets; i++) {
@@ -145,8 +168,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               name: ex.name,
               images: ex.images ?? [],
               reps: String(ex.reps),
-              weight_kg: '',
-              rir: String(ex.rir),
+              weight_kg: ex.weight_kg != null ? String(ex.weight_kg) : '',
+              rir: '',
             });
           }
         }
@@ -156,20 +179,31 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       }
     })();
   }, []);
+  const cachedTp = cachedTrainingProfile();
+  const homeAllowed = cachedTp?.activities.includes('casa') ? allowedPlaces(cachedTp, 'casa') : null;
+  const placeOptions: [string, string][] = kind === 'casa'
+    ? [['', homeAllowed ? 'Mi equipo' : 'Todos'], ...PLACES.filter(([v]) => v !== '' && v !== 'gimnasio' && (!homeAllowed || homeAllowed.has(v)))]
+    : PLACES;
+  const effectivePlace = placeOptions.some(([v]) => v === place) ? place : '';
+
   useEffect(() => {
     if (kind !== 'gym' && kind !== 'casa') return;
     let active = true;
-    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${place ? `&place=${place}` : ''}`)
+    const filterForHome = (list: Exercise[]) =>
+      kind === 'casa' && !effectivePlace && homeAllowed
+        ? list.filter((x) => homeAllowed.has(x.place ?? 'casa'))
+        : list;
+    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${effectivePlace ? `&place=${effectivePlace}` : ''}`)
       .then(async (list) => {
         if (list.length) await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
-        if (active) { setExercises(list); setExOffline(false); }
+        if (active) { setExercises(filterForHome(list)); setExOffline(false); }
       })
       .catch(async () => {
-        const local = await searchLocalExercises(exQ, place);
-        if (active) { setExercises(local); setExOffline(true); }
+        const local = await searchLocalExercises(exQ, effectivePlace);
+        if (active) { setExercises(filterForHome(local)); setExOffline(true); }
       });
     return () => { active = false; };
-  }, [kind, exQ, place]);
+  }, [kind, exQ, effectivePlace]);
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
   const setRounds = (v: string) => {
@@ -388,7 +422,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
         <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
         {tabs.map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'} onClick={() => setKind(k)}>{l}</button>
+          <button key={k} type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'}
+            onClick={() => { setKind(k); if (k === 'casa' && place === 'gimnasio') setPlace(''); }}>{l}</button>
         ))}
       </div>
 
@@ -519,9 +554,9 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         {isGym && (
           <section key="gym" class="card tab-panel" aria-label="Ejercicios">
             <div class="chips" role="radiogroup" aria-label="Dónde">
-              {PLACES.map(([v, l]) => (
-                <label key={v} class={place === v ? 'chip on' : 'chip'}>
-                  <input type="radio" class="sr" name="place" checked={place === v} aria-label={l} onChange={() => setPlace(v)} />{l}
+              {placeOptions.map(([v, l]) => (
+                <label key={v} class={effectivePlace === v ? 'chip on' : 'chip'}>
+                  <input type="radio" class="sr" name="place" checked={effectivePlace === v} aria-label={l} onChange={() => setPlace(v)} />{l}
                 </label>
               ))}
             </div>
