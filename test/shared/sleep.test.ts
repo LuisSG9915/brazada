@@ -112,3 +112,21 @@ describe('zonas', () => {
     expect(flat.high - flat.low).toBeGreaterThan(0);
   });
 });
+
+import { scoreAll } from '../../src/shared/sleep';
+import { weekOf } from '../../src/shared/dates';
+
+it('weekOf: lunes a domingo, también si date cae en domingo o lunes', () => {
+  expect(weekOf('2026-12-09')).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']);
+  expect(weekOf('2026-12-13')[0]).toBe('2026-12-07');
+  expect(weekOf('2026-12-07')[6]).toBe('2026-12-13');
+  expect(weekOf('2026-12-30')[6]).toBe('2027-01-03');
+});
+
+it('scoreAll: puntúa por fecha y deja null sin fases', () => {
+  const m = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
+  const st = [m('awake', 0, 24), m('light', 24, 192), m('rem', 192, 288), m('deep', 288, 384), m('light', 384, 480)];
+  const r = scoreAll([{ date: '2026-12-08', sleep_h: 8, bed_time: '23:00', stages: st }, { date: '2026-12-09', sleep_h: 7, bed_time: null, stages: [] }]);
+  expect(r['2026-12-08']?.score).toBeGreaterThan(80);
+  expect(r['2026-12-09']).toBeNull();
+});

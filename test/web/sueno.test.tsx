@@ -74,3 +74,22 @@ it('sin noche registrada: estado vacío', async () => {
   render(<Sueno />);
   await waitFor(() => expect(screen.getByText('Sin datos de sueño')).toBeTruthy());
 });
+
+it('calendario semanal: 7 días, enlaces a otras noches, puntuación y días futuros sin enlace', async () => {
+  const st = JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]);
+  await put({ id: '2026-12-08', local_date: '2026-12-08', sleep_h: 8, bed_time: '23:00', sleep_stages: st });
+  await put({ id: '2026-12-10', local_date: '2026-12-10', sleep_h: 7.2, bed_time: '23:00', sleep_stages: null });
+  window.history.replaceState({}, '', '/sueno?date=2026-12-08');
+  render(<Sueno />);
+  const week = await screen.findByRole('region', { name: 'Calendario de la semana' });
+  const cells = week.querySelectorAll('li');
+  expect(cells).toHaveLength(7);
+  await waitFor(() => expect(week.querySelector('a[href="/sueno?date=2026-12-08"]')!.textContent).toContain('8:00'));
+  const mar = week.querySelector('a[href="/sueno?date=2026-12-08"]')!;
+  expect(mar.getAttribute('aria-current')).toBe('date');
+  expect(mar.textContent).toContain('8:00');
+  expect(mar.getAttribute('aria-label')).toMatch(/puntuación \d+/);
+  const jue = week.querySelector('a[href="/sueno?date=2026-12-10"]')!;
+  expect(jue.textContent).toContain('7:12');
+  expect(jue.getAttribute('aria-label')).not.toMatch(/puntuación/);
+});

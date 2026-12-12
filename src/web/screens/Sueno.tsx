@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { todayLocal, queryDate } from '../today';
-import { addDays, formatShortDateEs } from '../../shared/dates';
-import { formatHours, parseSleepStages, stageTotals, scoreWithHistory, STAGE_ORDER, STAGE_LABEL, STAGE_RANGE, DURATION_RANGE, personalRange, type NightRow } from '../../shared/sleep';
+import { addDays, weekOf, formatShortDateEs } from '../../shared/dates';
+import { formatHours, parseSleepStages, stageTotals, scoreWithHistory, scoreAll, STAGE_ORDER, STAGE_LABEL, STAGE_RANGE, DURATION_RANGE, personalRange, type NightRow } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { Hipnograma, StageBar } from '../components/Hipnograma';
 import { SleepScoreCard } from '../components/SleepScore';
 import { Meter } from '../components/Meter';
+import { WeekNights } from '../components/WeekNights';
 import { getMascotName } from '../mascot-name';
 import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../components/Icons';
 
@@ -34,8 +35,8 @@ export function Sueno() {
         awakenings: num(r.awakenings), sleep_stages: r.sleep_stages, resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
       } : null);
     });
-    // Últimas 30 noches (más la actual) para la regularidad y el promedio.
-    localDb.table('wellness').where('local_date').between(addDays(date, -30), date, true, true).toArray().then((rows) => {
+    // 30 noches previas (regularidad y promedio) y hasta 6 días después (para completar la semana mostrada).
+    localDb.table('wellness').where('local_date').between(addDays(date, -30), addDays(date, 6), true, true).toArray().then((rows) => {
       if (!alive) return;
       setHistory(rows.filter((r) => !r.deleted_at && r.sleep_h != null).map((r) => ({
         date: String(r.local_date), sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, stages: parseSleepStages(r.sleep_stages),
@@ -52,6 +53,8 @@ export function Sueno() {
   const prevVitals = vitals.filter((v) => v.date < date);
   const hrRange = personalRange(prevVitals.map((v) => v.hr));
   const hrvRange = personalRange(prevVitals.map((v) => v.hrv));
+  const allScores = scoreAll(history);
+  const week = weekOf(date).map((d) => ({ date: d, sleep_h: history.find((r) => r.date === d)?.sleep_h ?? null, score: allScores[d] ?? null }));
   const scored = totals ? scoreWithHistory(history, date) : null;
   const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
 
@@ -132,6 +135,8 @@ export function Sueno() {
           )}
         </>
       )}
+
+      {night !== undefined && <WeekNights nights={week} selected={date} today={today} />}
     </main>
   );
 }

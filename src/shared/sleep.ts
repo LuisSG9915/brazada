@@ -110,13 +110,16 @@ export type NightRow = ScoreNight & { date: string };
  * La regularidad de cada noche usa su hora de acostarse y las 6 noches previas disponibles.
  */
 export function scoreWithHistory(rows: NightRow[], date: string): { current: SleepScore | null; avg: number | null; nights: number } {
-  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
-  const scoreAt = (i: number) => sleepScore(sorted[i], sorted.slice(Math.max(0, i - 6), i + 1).map((r) => r.bed_time));
-  const ci = sorted.findIndex((r) => r.date === date);
-  const current = ci >= 0 ? scoreAt(ci) : null;
-  const prev = sorted.map((r, i) => (r.date < date ? scoreAt(i) : null)).filter((s): s is SleepScore => s != null);
+  const all = scoreAll(rows);
+  const prev = Object.entries(all).filter(([d, s]) => d < date && s != null).map(([, s]) => s as SleepScore);
   const avg = prev.length >= 3 ? Math.round(prev.reduce((a, s) => a + s.score, 0) / prev.length) : null;
-  return { current, avg, nights: prev.length };
+  return { current: all[date] ?? null, avg, nights: prev.length };
+}
+
+/** Puntuación de cada noche por fecha (null si no hay fases); la regularidad usa la noche y las 6 previas disponibles. */
+export function scoreAll(rows: NightRow[]): Record<string, SleepScore | null> {
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  return Object.fromEntries(sorted.map((r, i) => [r.date, sleepScore(r, sorted.slice(Math.max(0, i - 6), i + 1).map((x) => x.bed_time))]));
 }
 
 export type Zone = 'low' | 'ok' | 'high';

@@ -37,3 +37,10 @@ export function formatShortDateEs(date: string): string {
     .format(new Date(`${date}T00:00:00Z`))
     .replace(/\.$/, '');
 }
+
+/** Los 7 días (lunes a domingo) de la semana que contiene `date`. */
+export function weekOf(date: string): string[] {
+  const dow = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7; // lunes = 0
+  const monday = addDays(date, -dow);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
