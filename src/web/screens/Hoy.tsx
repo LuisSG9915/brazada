@@ -7,6 +7,7 @@ import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry }
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
 import { DayRing, type RingSpec } from '../components/DayRing';
+import { isDetailMode } from '../detail-mode';
 import { getMascotName } from '../mascot-name';
 import { Mascot, type MascotMood } from '../components/Mascot';
 import { WATER_EVENT, type WaterAdded } from '../water';
@@ -215,6 +216,7 @@ export function Hoy() {
       : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
+  const detail = isDetailMode();
   const hasMeals = !!day.meals?.length;
   const mood: MascotMood = day.remaining && day.remaining.protein_g <= 0 ? 'happy' : plan?.activity === 'descanso' ? 'rest' : 'swim';
   const mascotMsg = mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
@@ -334,7 +336,7 @@ export function Hoy() {
           <div class="card sleep-card">
             <span class="sleep-icon"><IconMoon size={18} /></span>
             <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
-              {day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
+              {detail && day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
           </div>
         )}
 
@@ -394,11 +396,11 @@ export function Hoy() {
                       <span>{label}{w.stroke ? ` (${w.stroke})` : ''}:
                         {dist ? <> <span class="num">{dist}</span> ·</> : null}
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
-                        {w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
+                        {detail && w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
                         {w.kcal_net ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
                       <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => void deleteWorkout(w.id)}>Quitar</button>
                     </div>
-                    {(metrics.length > 0 || zones) && (
+                    {detail && (metrics.length > 0 || zones) && (
                       <details class="more workout-device">
                         <summary>Datos del reloj</summary>
                         <dl class="metric-grid">

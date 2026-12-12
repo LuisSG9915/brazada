@@ -31,6 +31,7 @@ import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
+  localStorage.clear();
   apiJson.mockReset();
   save.mockClear();
   remove.mockClear();
@@ -90,7 +91,18 @@ it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono',
   expect(screen.getByText(/7 h 30 min/)).toBeTruthy();
 });
 
+it('sin modo detalle el entreno no muestra RPE ni calidad de sueño', async () => {
+  apiJson.mockResolvedValue({
+    ...day, wellness: { hooper: 12, sleep_h: 7.5, sleep_quality: 2 },
+    workouts: [{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: 250, duration_min: 8, rpe: 5, load_srpe: 40, kcal_net: 55.2 }],
+  });
+  render(<Hoy />);
+  expect((await screen.findByText(/Natación \(crol\)/)).textContent).not.toMatch(/RPE/);
+  expect(screen.getByText(/Anoche dormiste/).textContent).not.toMatch(/calidad/);
+});
+
 it('lista los entrenos del día con estilo y distancia y permite eliminar uno', async () => {
+  localStorage.setItem('brazada.detail_mode', '1');
   apiJson.mockResolvedValue({
     ...day,
     workouts: [{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: 250, duration_min: 8, rpe: 5, load_srpe: 40, kcal_net: 55.2 }],

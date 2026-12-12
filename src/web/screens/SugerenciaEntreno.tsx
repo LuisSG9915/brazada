@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
 import { addDays } from '../../shared/dates';
@@ -294,6 +295,7 @@ export function SugerenciaEntreno({
 }: {
   onUseDraft?: (href: string) => void;
 }) {
+  const detail = isDetailMode();
   const today = todayLocal();
   const date = queryDate() ?? today;
   const suffix = date !== today ? `?date=${date}` : '';
@@ -572,10 +574,12 @@ export function SugerenciaEntreno({
               <span class="readiness-pill">
                 Sueño: <strong class="num">{data.readiness.sleep_h != null ? `${data.readiness.sleep_h} h` : '—'}</strong>
               </span>
-              <span class="readiness-pill">
-                Hooper: <strong class="num">{data.readiness.hooper != null ? `${data.readiness.hooper}/28` : '—'}</strong>
-              </span>
-              {data.readiness.acwr != null && (
+              {detail && (
+                <span class="readiness-pill">
+                  Hooper: <strong class="num">{data.readiness.hooper != null ? `${data.readiness.hooper}/28` : '—'}</strong>
+                </span>
+              )}
+              {detail && data.readiness.acwr != null && (
                 <span class="readiness-pill">
                   ACWR: <strong class="num">{data.readiness.acwr}</strong>
                 </span>
@@ -612,7 +616,7 @@ export function SugerenciaEntreno({
                   <span class="count-pill num">{data.workout.total_distance_m.toLocaleString('es-MX')} m</span>
                 )}
                 <span class="count-pill num">~{data.workout.estimated_duration_min} min</span>
-                <span class="count-pill num">RPE {data.workout.target_rpe}</span>
+                {detail && <span class="count-pill num">RPE {data.workout.target_rpe}</span>}
                 {data.source === 'deterministic' && <span class="muted">Plan seguro</span>}
               </div>
             </div>

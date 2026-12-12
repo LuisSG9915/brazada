@@ -176,3 +176,14 @@ it('el perfil que llega tarde no pisa lo que la persona ya marcó', async () => 
   expect((chip('Caminata') as HTMLInputElement).checked).toBe(true);
   expect((chip('Natación') as HTMLInputElement).checked).toBe(false);
 });
+
+it('Perfil: el interruptor de modo detalle se guarda y se lee', async () => {
+  apiJson.mockImplementation(async (path: string) => (path === '/api/training-profile' ? pending : undefined));
+  render(<Perfil />);
+  const sw = (await screen.findByRole('switch', { name: /Modo detalle/ })) as HTMLInputElement;
+  expect(sw.checked).toBe(false);
+  fireEvent.click(sw);
+  expect(localStorage.getItem('brazada.detail_mode')).toBe('1');
+  fireEvent.click(sw);
+  expect(localStorage.getItem('brazada.detail_mode')).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { isDetailMode, setDetailMode } from '../detail-mode';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
 import { clearLocalData, localDb, save } from '../db/local';
@@ -52,6 +53,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     protein_g_per_kg: '1.8', pool_length_m: '25', plate_diameter_cm: '',
   });
   const [weight, setWeight] = useState('');
+  const [detailMode, setDetailModeState] = useState(isDetailMode);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
@@ -308,6 +310,16 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
         <button class="btn primary full">Guardar perfil</button>
       </form>
+
+      <section class="card" aria-label="Cómo ver tus datos">
+        <h2>Cómo ver tus datos</h2>
+        <label class="switch-row" for="detail-mode">
+          <input id="detail-mode" type="checkbox" role="switch" checked={detailMode}
+            onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setDetailMode(on); setDetailModeState(on); }} />
+          <span><strong>Modo detalle</strong><br />
+            <span class="muted">Muestra RPE, calidad del sueño, Hooper, ACWR y los datos del reloj (FC, SWOLF, zonas).</span></span>
+        </label>
+      </section>
 
       <section class="card" aria-label="Entrenamiento">
         <h2>Entrenamiento</h2>
