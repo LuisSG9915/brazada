@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { isLocalDate } from '../../shared/dates';
+import { closeDay, closeDayInput } from './close-day';
 import {
   generateWorkoutSuggestion,
   getTodayWorkoutSuggestion,
@@ -27,6 +28,14 @@ suggestionRoutes.post('/workout', async (c) => {
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
   const res = await generateWorkoutSuggestion({ env: c.env, userId: c.var.userId }, parsed.data);
   return c.json(res, 201);
+});
+
+suggestionRoutes.post('/close-day', async (c) => {
+  const parsed = closeDayInput.safeParse(await c.req.json().catch(() => ({})) ?? {});
+  if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const r = await closeDay({ env: c.env, userId: c.var.userId }, parsed.data);
+  if ('error' in r) return c.json(r, r.error === 'cuota_ia' ? 429 : 409);
+  return c.json(r);
 });
 
 const acceptInput = z.object({ accepted: z.union([z.literal(0), z.literal(1)]) });

@@ -45,6 +45,9 @@ type Day = {
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
 const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata' };
 const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata' };
+/** A partir de esta hora y con al menos esta proteína por cubrir, Hoy ofrece cerrar el día. */
+const CLOSE_DAY_FROM_HOUR = 17;
+const CLOSE_DAY_MIN_PROTEIN_G = 20;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
@@ -233,6 +236,8 @@ export function Hoy() {
   const nextStep = pickNextStep({
     hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
     workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
+    closeProteinG: date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
+      ? Math.round(day.remaining.protein_g) : null,
   });
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';
 

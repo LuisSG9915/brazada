@@ -5,6 +5,7 @@ export type NextStep =
   | { kind: 'perfil' }
   | { kind: 'checkin'; href: string }
   | { kind: 'comida'; href: string }
+  | { kind: 'cerrar'; href: string; proteinG: number }
   | { kind: 'entreno'; href: string; suggestion: { title: string; summary: string } | null }
   | { kind: 'listo' };
 
@@ -12,10 +13,13 @@ export type NextStep =
 export function pickNextStep(a: {
   hasTargets: boolean; hasWellness: boolean; mealCount: number; workoutCount: number;
   hasPlan: boolean; suggestion: { title: string; summary: string } | null; suffix: string;
+  /** Gramos de proteína que faltan si ya es hora de cerrar el día (tarde y con hueco); si no, null. */
+  closeProteinG?: number | null;
 }): NextStep {
   if (!a.hasTargets) return { kind: 'perfil' };
   if (!a.hasWellness) return { kind: 'checkin', href: `/checkin${a.suffix}` };
   if (a.mealCount === 0) return { kind: 'comida', href: `/comida/nueva${a.suffix}` };
+  if (a.closeProteinG != null) return { kind: 'cerrar', href: `/cerrar-dia${a.suffix}`, proteinG: a.closeProteinG };
   if (a.workoutCount === 0 && !a.hasPlan) return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
   return { kind: 'listo' };
 }
@@ -41,6 +45,8 @@ export function NextStepCard({ step }: { step: NextStep }) {
       return <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> tres toques, 10 segundos</Shell>;
     case 'comida':
       return <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
+    case 'cerrar':
+      return <Shell href={step.href} icon={<IconSparkles size={22} />}><strong>Cierra tu día:</strong> te faltan {step.proteinG} g de proteína. Te sugiero qué comer</Shell>;
     case 'entreno':
       return (
         <Shell href={step.href} icon={<IconSparkles size={22} />}>

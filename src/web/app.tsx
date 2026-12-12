@@ -12,6 +12,7 @@ import { Bienvenida } from './screens/Bienvenida';
 import { BienvenidaSemana } from './screens/BienvenidaSemana';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { Progreso } from './screens/Progreso';
+import { CerrarDia } from './screens/CerrarDia';
 import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -67,6 +68,11 @@ function BienvenidaSemanaRoute() {
   return <BienvenidaSemana onDone={() => route('/', true)} />;
 }
 
+function CerrarDiaRoute() {
+  const { route } = useLocation();
+  return <CerrarDia onDone={() => route(backUrl())} />;
+}
+
 function NotFound() {
   return <main><h1>No encontramos esa pantalla</h1><p><a href="/">Volver a hoy</a></p></main>;
 }
@@ -102,6 +108,7 @@ export function App() {
         <Route path="/bienvenida" component={BienvenidaRoute} />
         <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
         <Route path="/progreso" component={Progreso} />
+        <Route path="/cerrar-dia" component={CerrarDiaRoute} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>

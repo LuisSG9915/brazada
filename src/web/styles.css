@@ -2356,3 +2356,9 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .voice-btn.recording { background: var(--alert-soft); border-color: var(--alert); color: var(--alert); animation: voicePulse 1.2s ease-in-out infinite; }
 @keyframes voicePulse { 50% { box-shadow: 0 0 0 6px rgba(214, 73, 51, 0.18); } }
 @media (prefers-reduced-motion: reduce) { .voice-btn.recording { animation: none; } }
+
+/* ── Cierra tu día ──────────────────────────────────────── */
+.close-option h2 { margin: 0 0 0.2rem; }
+.close-option p { margin: 0 0 0.5rem; }
+.close-items { list-style: none; margin: 0 0 0.6rem; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.close-totals { display: flex; gap: 0.4rem; flex-wrap: wrap; }
