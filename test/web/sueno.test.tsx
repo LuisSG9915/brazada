@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, describe } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/preact';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
@@ -92,4 +92,41 @@ it('calendario semanal: 7 días, enlaces a otras noches, puntuación y días fut
   const jue = week.querySelector('a[href="/sueno?date=2026-12-10"]')!;
   expect(jue.textContent).toContain('7:12');
   expect(jue.getAttribute('aria-label')).not.toMatch(/puntuación/);
+});
+
+describe('tendencias', () => {
+  const st = JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]);
+  const night = (date: string, h: number, over: Record<string, unknown> = {}) =>
+    put({ id: date, local_date: date, sleep_h: h, bed_time: '23:00', wake_time: '07:00', sleep_stages: st, ...over });
+
+  it('pestañas Día/Semana/Mes/Año con la activa marcada', async () => {
+    window.history.replaceState({}, '', '/sueno?view=mes&date=2026-12-09');
+    render(<Sueno />);
+    const tabs = screen.getByRole('navigation', { name: 'Vista' });
+    expect(tabs.querySelectorAll('a')).toHaveLength(4);
+    expect(tabs.querySelector('[aria-current="page"]')!.textContent).toBe('Mes');
+    expect(tabs.querySelector('a[href="/sueno?view=semana&date=2026-12-09"]')).toBeTruthy();
+    expect(tabs.querySelector('a[href="/sueno?date=2026-12-09"]')!.textContent).toBe('Día');
+  });
+
+  it('semana: resumen, gráficas y fases promedio', async () => {
+    await night('2026-12-07', 8); await night('2026-12-08', 7);
+    window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-09');
+    render(<Sueno />);
+    await waitFor(() => expect(screen.getByText('2 noches registradas en el periodo.')).toBeTruthy());
+    expect(screen.getByText('7 h 30 min')).toBeTruthy(); // promedio
+    expect(screen.getByText('23:00')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /^Duración: 2026-12-07 8 h/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /^Puntuación: / })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Fases promedio' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Periodo anterior' }).getAttribute('href')).toBe('/sueno?view=semana&date=2026-12-02');
+  });
+
+  it('mes sin noches: estado vacío; sin enlace a periodos futuros', async () => {
+    const d = todayLocal();
+    window.history.replaceState({}, '', `/sueno?view=ano&date=${d}`);
+    render(<Sueno />);
+    await waitFor(() => expect(screen.getByText('Sin noches en este periodo')).toBeTruthy());
+    expect(screen.queryByRole('link', { name: 'Periodo siguiente' })).toBeNull();
+  });
 });

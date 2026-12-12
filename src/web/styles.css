@@ -2360,3 +2360,22 @@ a.wn-cell:active { transform: scale(0.96); }
 .wn-score.band-low { background: var(--alert-soft); color: var(--alert); }
 .wn-score.band-fair { background: var(--float-soft); color: var(--float-deep); }
 .wn-score.band-good, .wn-score.band-great { background: var(--ok-soft); color: var(--ok); }
+
+/* Tendencias de sueño */
+.sleep-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem; padding: 0.25rem; border-radius: var(--r-pill); background: var(--tile-deep); }
+.sleep-tabs a { text-align: center; padding: 0.5rem 0; border-radius: var(--r-pill); font-weight: 700; color: var(--muted); text-decoration: none; }
+.sleep-tabs a[aria-current="page"] { background: var(--foam); color: var(--ink); box-shadow: var(--shadow-pill); }
+.period-nav { display: flex; align-items: center; justify-content: space-between; }
+.trend-bars { margin: 0 0 0.25rem; }
+.trend-bars svg { width: 100%; height: auto; display: block; }
+.trend-bars figcaption { margin-bottom: 0.3rem; }
+.trend-target { fill: var(--ok-soft); }
+.trend-bar { fill: var(--lane); }
+.trend-bar.band-low { fill: var(--alert); }
+.trend-bar.band-fair { fill: var(--float); }
+.trend-bar.band-good, .trend-bar.band-great { fill: var(--ok); }
+.trend-tick { font-size: 9px; fill: var(--muted); }
+.trend-empty { margin: 0.4rem 0 0; font-size: 0.85rem; }
+.trend-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.trend-stats li { display: flex; flex-direction: column; gap: 0.1rem; }
+.trend-stats .num { font-size: 1.5rem; font-weight: 700; }

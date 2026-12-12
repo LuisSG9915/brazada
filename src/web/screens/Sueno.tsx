@@ -8,12 +8,23 @@ import { Hipnograma, StageBar } from '../components/Hipnograma';
 import { SleepScoreCard } from '../components/SleepScore';
 import { Meter } from '../components/Meter';
 import { WeekNights } from '../components/WeekNights';
+import { SuenoTendencias } from './SuenoTendencias';
+import type { TrendView } from '../../shared/sleep-trends';
 import { getMascotName } from '../mascot-name';
 import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../components/Icons';
 
 type Night = {
   sleep_h: number | null; bed_time: string | null; wake_time: string | null;
   awakenings: number | null; sleep_stages: unknown; resting_hr: number | null; hrv_ms: number | null;
+};
+
+const TABS: { param: string | null; view: TrendView | null; label: string }[] = [
+  { param: null, view: null, label: 'Día' }, { param: 'semana', view: 'week', label: 'Semana' },
+  { param: 'mes', view: 'month', label: 'Mes' }, { param: 'ano', view: 'year', label: 'Año' },
+];
+const queryTab = () => {
+  const p = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('view');
+  return TABS.find((t) => t.param === p) ?? TABS[0];
 };
 
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
@@ -58,12 +69,27 @@ export function Sueno() {
   const scored = totals ? scoreWithHistory(history, date) : null;
   const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
 
-  return (
-    <main class="screen-enter sleep-screen">
+  const tab = queryTab();
+  const head = (
+    <>
       <header class="subbar">
         <a class="back-btn" href="/" aria-label="Volver"><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Sueño</h1></div>
       </header>
+      <nav class="sleep-tabs" aria-label="Vista">
+        {TABS.map((t) => (
+          <a key={t.label} href={t.param ? `/sueno?view=${t.param}&date=${date}` : `/sueno?date=${date}`}
+            aria-current={t === tab ? 'page' : undefined}>{t.label}</a>
+        ))}
+      </nav>
+    </>
+  );
+
+  if (tab.view) return <main class="screen-enter sleep-screen">{head}<SuenoTendencias view={tab.view} date={date} /></main>;
+
+  return (
+    <main class="screen-enter sleep-screen">
+      {head}
 
       <nav class="day-nav" aria-label="Cambiar de noche">
         <a class="back-btn" href={prev} aria-label="Noche anterior"><IconChevronLeft size={20} /></a>
