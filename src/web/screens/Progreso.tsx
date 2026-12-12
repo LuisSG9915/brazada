@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
+import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
@@ -93,7 +94,7 @@ export function Progreso() {
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
 
       <section class="card streak-card" aria-label="Racha">
-        <Mascot mood={streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} />
+        <Mascot mood={streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
         <div>
           <span class="num streak-num">{streak}</span>
           <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>

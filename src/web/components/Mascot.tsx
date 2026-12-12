@@ -1,9 +1,9 @@
 export type MascotMood = 'happy' | 'swim' | 'rest';
 
-type Props = { mood: MascotMood; size?: number };
+type Props = { mood: MascotMood; size?: number; name?: string };
 
-/** Braza, la nutria. Ilustración propia en SVG; tres estados estáticos. */
-export function Mascot({ mood, size = 84 }: Props) {
+/** La nutria (por defecto "Braza"). Ilustración propia en SVG; tres estados estáticos. */
+export function Mascot({ mood, size = 84, name = 'Braza' }: Props) {
   const eyes = mood === 'rest'
     ? <g stroke="#102a33" stroke-width="2.4" stroke-linecap="round" fill="none">
         <path d="M33 44q4 3.5 8 0" /><path d="M59 44q4 3.5 8 0" />
@@ -15,7 +15,7 @@ export function Mascot({ mood, size = 84 }: Props) {
     : <path d="M45 59q5 3.5 10 0" stroke="#102a33" stroke-width="2.2" stroke-linecap="round" fill="none" />;
   return (
     <svg class={`mascot mascot-${mood}`} width={size} height={size} viewBox="0 0 100 100" role="img"
-      aria-label={mood === 'happy' ? 'Braza, contenta' : mood === 'rest' ? 'Braza, descansando' : 'Braza, nadando'}>
+      aria-label={`${name}, ${mood === 'happy' ? 'contenta' : mood === 'rest' ? 'descansando' : 'nadando'}`}>
       <g class="mascot-body">
         <circle cx="24" cy="30" r="8" fill="#8a5a3c" /><circle cx="76" cy="30" r="8" fill="#8a5a3c" />
         <ellipse cx="50" cy="48" rx="31" ry="27" fill="#a8704a" />

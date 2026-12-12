@@ -7,6 +7,7 @@ import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry }
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
 import { DayRing, type RingSpec } from '../components/DayRing';
+import { getMascotName } from '../mascot-name';
 import { Mascot, type MascotMood } from '../components/Mascot';
 import { WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
@@ -270,7 +271,7 @@ export function Hoy() {
         )}
         <section class="card hero-card day-hero" aria-label="Metas principales">
           <div class="hero-top">
-            <Mascot mood={mood} />
+            <Mascot mood={mood} name={getMascotName()} />
             <p class="mascot-bubble">{mascotMsg}</p>
           </div>
           <DayRing rings={rings} centerValue={centerValue} centerLabel={centerLabel} />

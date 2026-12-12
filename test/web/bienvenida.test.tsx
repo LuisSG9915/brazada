@@ -8,7 +8,7 @@ vi.mock('../../src/web/api', () => ({ apiFetch: vi.fn(), apiJson: (...a: any[]) 
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('preact-iso', async (orig) => ({ ...(await orig<any>()), useLocation: () => ({ route }) }));
 
-import { Bienvenida } from '../../src/web/screens/Bienvenida';
+import { BienvenidaSemana as Bienvenida } from '../../src/web/screens/BienvenidaSemana';
 import { Perfil } from '../../src/web/screens/Perfil';
 import { Hoy } from '../../src/web/screens/Hoy';
 import { defaultTrainingProfile } from '../../src/shared/training-profile';

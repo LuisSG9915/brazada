@@ -9,6 +9,7 @@ import { SugerenciaEntreno } from './screens/SugerenciaEntreno';
 import { ReproductorRutina } from './screens/ReproductorRutina';
 import { CheckIn } from './screens/CheckIn';
 import { Bienvenida } from './screens/Bienvenida';
+import { BienvenidaSemana } from './screens/BienvenidaSemana';
 import { RevisarAlimentos } from './screens/RevisarAlimentos';
 import { Progreso } from './screens/Progreso';
 import { TabBar } from './components/TabBar';
@@ -58,7 +59,12 @@ function CheckInRoute() {
 
 function BienvenidaRoute() {
   const { route } = useLocation();
-  return <Bienvenida onDone={() => route('/', true)} />;
+  return <Bienvenida onDone={() => route('/', true)} onWeek={() => route('/bienvenida/semana')} />;
+}
+
+function BienvenidaSemanaRoute() {
+  const { route } = useLocation();
+  return <BienvenidaSemana onDone={() => route('/', true)} />;
 }
 
 function NotFound() {
@@ -94,6 +100,7 @@ export function App() {
         <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
         <Route path="/checkin" component={CheckInRoute} />
         <Route path="/bienvenida" component={BienvenidaRoute} />
+        <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
         <Route path="/progreso" component={Progreso} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />

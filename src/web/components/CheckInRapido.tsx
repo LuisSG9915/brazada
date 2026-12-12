@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { queryDate, todayLocal } from '../today';
+import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
 import { IconBack } from './Icons';
 
@@ -51,7 +52,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
         <div class="subbar-title"><h1>Check-in</h1></div>
       </header>
       <div class="hero-top">
-        <Mascot mood={answered === 3 ? 'happy' : 'swim'} />
+        <Mascot mood={answered === 3 ? 'happy' : 'swim'} name={getMascotName()} />
         <p class="mascot-bubble">{answered === 3 ? '¡Listo! Guardando…' : 'Tres toques y listo.'}</p>
       </div>
       <div class="quick-steps" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0} aria-valuemax={3} aria-valuenow={answered}>

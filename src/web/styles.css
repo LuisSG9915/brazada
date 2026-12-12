@@ -2316,3 +2316,22 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .quick-opt.on { border-color: var(--lane); background: var(--foam); }
 .quick-emoji { font-size: 2.2rem; line-height: 1; }
 .quick-more { align-self: center; text-align: center; margin: 0.4rem 0 1rem; }
+
+/* ── Bienvenida ─────────────────────────────────────────── */
+.onboarding { gap: 1rem; }
+.onb-step { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; text-align: center; }
+.onb-step h1 { margin: 0; }
+.onb-step p { margin: 0; }
+.onb-step label, .onb-step input, .onb-step .grid2, .onb-step .quick-opts { width: 100%; text-align: left; }
+.onb-step .quick-opts { margin-bottom: 0.3rem; }
+.goal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; width: 100%; }
+.goal-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem;
+  min-height: 6rem; padding: 0.6rem; border: 2px solid transparent; border-radius: var(--r-lg); cursor: pointer;
+  background: var(--lane-soft); color: var(--ink); font: 700 1rem var(--text);
+  transition: transform var(--dur-press) var(--ease-out), border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.goal-card:last-child { grid-column: 1 / -1; }
+.goal-card:active { transform: scale(0.96); }
+.goal-card.on { border-color: var(--lane); background: var(--foam); }
+.onb-actions { justify-content: center; }
