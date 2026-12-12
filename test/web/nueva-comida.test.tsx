@@ -267,3 +267,9 @@ it('Tomar foto abre la cámara, muestra la vista previa y el análisis manda esa
   const call = [...apiJson.mock.calls].reverse().find(([path]) => path === '/api/meals/parse');
   expect(JSON.parse(call![1]!.body as string)).toMatchObject({ image: 'data:image/webp;base64,CAM1' });
 });
+
+it('avisa cuando la interpretación ya trae porciones ajustadas por calibración', async () => {
+  parseResult = { items: [{ ...tortilla, grams: 48, ai_grams: 60, calibrated: true }], hidden_additions: [], question: null };
+  await parse();
+  expect(await screen.findByText(/Ajustamos algunas porciones/)).toBeTruthy();
+});

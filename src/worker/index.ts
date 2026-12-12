@@ -15,6 +15,7 @@ import { workoutRoutes } from './workouts/routes';
 import { pushRoutes, runMealReminders } from './push/routes';
 import { suggestionRoutes } from './suggestions/routes';
 import { trainingRoutes } from './training/routes';
+import { recalcPortionCalibration } from './meals/calibration';
 import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
@@ -51,7 +52,10 @@ app.get('/api/me', async (c) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runMealReminders(env));
+    // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones.
+    const t = new Date(controller.scheduledTime);
+    if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) ctx.waitUntil(recalcPortionCalibration(env.DB).then(() => undefined));
   },
 };

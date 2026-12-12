@@ -1,3 +1,4 @@
+import { MIN_SAMPLES } from './calibration';
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
@@ -74,6 +75,8 @@ export type ParsedItem = {
   confidence: number;
   nutrients: Nutrients | null;
   flag?: 'gramos_fuera_de_rango' | 'sin_coincidencia';
+  /** true si los gramos ya llevan el factor de calibración personal de esta persona. */
+  calibrated?: true;
 };
 export type ParseMealResult = {
   items: ParsedItem[];
@@ -162,12 +165,21 @@ export async function parseMeal(
           `SELECT ${COLS} FROM foods WHERE id = ? AND ${visibleFood()}`, matchId);
     }
     if (!food) food = (await searchFoods(db, userId, name, 1))[0] ?? null;
-    const { grams, flag: clampFlag } = clampGrams(rawGrams);
+    // `ai_grams` conserva la estimación original de la IA: es lo que se compara después para aprender el sesgo.
+    let adjusted = rawGrams;
+    let calibrated = false;
+    if (food) {
+      const cal = await sc.first<{ factor: number; samples: number }>(
+        'SELECT factor, samples FROM portion_calibration WHERE user_id = :uid AND food_id = ?', food.id);
+      if (cal && cal.samples >= MIN_SAMPLES) { adjusted = rawGrams * cal.factor; calibrated = true; }
+    }
+    const { grams, flag: clampFlag } = clampGrams(adjusted);
     const base = { name_es: name, grams, ai_grams: rawGrams, confidence };
     if (!food) return { ...base, food_id: null, nutrients: null, flag: 'sin_coincidencia' };
     return {
       ...base, food_id: food.id, nutrients: nutrientsFor(food, grams),
       ...(clampFlag ? { flag: clampFlag } : {}),
+      ...(calibrated ? { calibrated: true as const } : {}),
     };
   }
 

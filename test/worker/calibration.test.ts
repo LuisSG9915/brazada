@@ -1,0 +1,103 @@
+import { env } from 'cloudflare:test';
+import { it, expect, beforeEach } from 'vitest';
+import { resetDb } from './helpers';
+import { calibrationFactor, median, recalcPortionCalibration, MIN_SAMPLES } from '../../src/worker/meals/calibration';
+import { parseMeal } from '../../src/worker/meals/parse';
+import type { AiProvider } from '../../src/worker/ai/provider';
+
+const NOW = '2026-12-09T12:00:00Z';
+const TORTILLA = 'usda_2707823';
+let n = 0;
+
+async function user(u: string) {
+  await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW).run();
+}
+/** Una comida con un ítem: la IA estimó `ai` g y la persona dejó `final` g. */
+async function meal(u: string, ai: number | null, final: number, o: { mode?: string; food?: string; delItem?: boolean; delMeal?: boolean; at?: string } = {}) {
+  const id = `m${++n}`;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at,deleted_at) VALUES (?,?,'2026-12-09',?,'comida',?,?,?)")
+      .bind(id, u, o.at ?? `2026-12-09T12:${String(n % 60).padStart(2, '0')}:00Z`, o.mode ?? 'text', NOW, o.delMeal ? NOW : null),
+    env.DB.prepare('INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,ai_grams,kcal,protein_g,carbs_g,fat_g,updated_at,deleted_at) VALUES (?,?,?,?,?,?,100,5,10,5,?,?)')
+      .bind(`i${n}`, id, u, o.food ?? TORTILLA, final, ai, NOW, o.delItem ? NOW : null),
+  ]);
+}
+const cal = (u: string) => env.DB.prepare('SELECT food_id, factor, samples FROM portion_calibration WHERE user_id = ?').bind(u).all<any>().then((r) => r.results);
+
+beforeEach(resetDb);
+
+it('mediana y factor: resiste atípicos, descarta razones absurdas y acota a 0.5–2', () => {
+  expect(median([3, 1, 2])).toBe(2);
+  expect(median([1, 2, 3, 4])).toBe(2.5);
+  expect(calibrationFactor([0.8, 0.8, 0.8, 0.8, 4])).toEqual({ factor: 0.8, samples: 5 });
+  expect(calibrationFactor([0.01, 9])).toBeNull();
+  expect(calibrationFactor([0.3, 0.3, 0.3])!.factor).toBe(0.5);
+  expect(calibrationFactor([2.5, 2.5, 2.5])!.factor).toBe(2);
+});
+
+it('aprende el factor de comidas por texto, voz y foto', async () => {
+  await user('u1');
+  for (const mode of ['text', 'voice', 'photo', 'text', 'photo', 'voice']) await meal('u1', 100, 80, { mode });
+  expect(await recalcPortionCalibration(env.DB)).toBe(1);
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 0.8, samples: 6 }]);
+});
+
+it('ignora comidas manuales, borradas, sin ai_grams y de otra persona', async () => {
+  await user('u1'); await user('u2');
+  await meal('u1', 100, 50, { mode: 'manual' });
+  await meal('u1', 100, 50, { mode: 'favorite' });
+  await meal('u1', 100, 50, { delItem: true });
+  await meal('u1', 100, 50, { delMeal: true });
+  await meal('u1', null, 50);
+  await meal('u2', 100, 150);
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([]);
+  expect(await cal('u2')).toEqual([{ food_id: TORTILLA, factor: 1.5, samples: 1 }]);
+});
+
+it('solo usa las últimas 30 comidas y se puede limitar a un usuario', async () => {
+  await user('u1'); await user('u2');
+  for (let i = 0; i < 30; i++) await meal('u1', 100, 100, { at: `2026-12-09T10:${String(i).padStart(2, '0')}:00Z` });
+  for (let i = 0; i < 10; i++) await meal('u1', 100, 50, { at: `2026-12-09T14:${String(i).padStart(2, '0')}:00Z` });
+  await meal('u2', 100, 70);
+  await recalcPortionCalibration(env.DB, 'u1');
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 1, samples: 30 }]);
+  expect(await cal('u2')).toEqual([]);
+});
+
+it('recalcular quita factores de alimentos que ya no tienen muestras', async () => {
+  await user('u1');
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u1', 'usda_171287', 0.7, 9).run();
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([]);
+});
+
+const fake = (grams: number): AiProvider => ({
+  name: 'fake', model: 'fake',
+  async complete() {
+    return { text: JSON.stringify({ items: [{ name_es: 'Tortilla de maíz', match_id: TORTILLA, grams, confidence: 0.9, visible: true }], hidden_additions: [], question: null }) };
+  },
+});
+const run = (grams: number) => parseMeal({ env, userId: 'u1', provider: fake(grams) }, { text: 'tortillas', slot: 'comida' }) as Promise<any>;
+
+it('parse aplica el factor con ≥5 muestras, conservando la estimación original en ai_grams', async () => {
+  await user('u1');
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u1', TORTILLA, 0.8, MIN_SAMPLES).run();
+  const r = await run(100);
+  expect(r.items[0]).toMatchObject({ grams: 80, ai_grams: 100, calibrated: true });
+  expect(r.items[0].nutrients.kcal).toBeCloseTo(218 * 0.8, 0);
+});
+
+it('parse no aplica el factor con menos de 5 muestras', async () => {
+  await user('u1');
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u1', TORTILLA, 0.8, MIN_SAMPLES - 1).run();
+  const r = await run(100);
+  expect(r.items[0]).toMatchObject({ grams: 100, ai_grams: 100 });
+  expect(r.items[0].calibrated).toBeUndefined();
+});
+
+it('el factor de una persona no afecta a otra', async () => {
+  await user('u1'); await user('u2');
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u2', TORTILLA, 0.5, 9).run();
+  expect((await run(100)).items[0].grams).toBe(100);
+});

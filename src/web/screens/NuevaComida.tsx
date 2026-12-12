@@ -14,7 +14,7 @@ import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
 import { Camara } from '../components/Camara';
 
-type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string };
+type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
 type MealDetail = {
@@ -214,6 +214,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       if (r.error === 'no_entendido') setNote(notUnderstoodMsg);
       setItems([...r.items, ...r.hidden_additions].map(fromParsed));
       if (r.question) setNote(r.question);
+      else if ([...r.items, ...r.hidden_additions].some((i) => i.calibrated)) setNote('Ajustamos algunas porciones según lo que has corregido antes. Revisa los gramos.');
       setMode(targetMode);
       setAiRunId(r.ai_run_id ?? null);
       setPhotoKey(r.photo_key ?? null);
