@@ -6,6 +6,9 @@ import { planForDate, type TrainingProfile } from '../../shared/training-profile
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
 import { MacroBar } from '../components/MacroBar';
+import { DayRing, type RingSpec } from '../components/DayRing';
+import { Mascot, type MascotMood } from '../components/Mascot';
+import { NextStepCard, pickNextStep } from '../components/NextStepCard';
 import {
   IconAlert,
   IconCheck,
@@ -13,7 +16,6 @@ import {
   IconChevronRight,
   IconDrop,
   IconMoon,
-  IconSparkles,
   IconUser,
   IconUtensils,
   IconWave,
@@ -219,6 +221,23 @@ export function Hoy() {
       : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
+  const hasMeals = !!day.meals?.length;
+  const mood: MascotMood = day.remaining && day.remaining.protein_g <= 0 ? 'happy' : plan?.activity === 'descanso' ? 'rest' : 'swim';
+  const mascotMsg = mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
+    : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
+    : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
+    : '¡Vas bien! Sigue así.';
+  const rings: RingSpec[] = [
+    { key: 'kcal', label: 'Calorías', unit: 'kcal', consumed: day.consumed.kcal, target: t?.kcal ?? null, color: 'var(--lane)' },
+    { key: 'prot', label: 'Proteína', unit: 'g', consumed: day.consumed.protein_g, target: t?.protein_g ?? null, color: 'var(--float-deep)' },
+    { key: 'water', label: 'Agua', unit: 'ml', consumed: day.water_ml, target: t?.water_ml ?? null, color: '#3b9fd1' },
+  ];
+  const centerValue = String(t ? Math.max(0, Math.round(t.kcal - day.consumed.kcal)) : Math.round(day.consumed.kcal));
+  const centerLabel = t ? 'kcal restantes' : 'kcal';
+  const nextStep = pickNextStep({
+    hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
+    workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
+  });
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';
 
   return (
@@ -256,65 +275,60 @@ export function Hoy() {
             <button type="button" class="btn" onClick={async () => { await clearRejected(); setRejected([]); }}>Entendido</button>
           </div>
         )}
-        {!day.wellness && (
-          <a class="banner banner-cta" href={`/checkin${suffix}`}>
-            <span class="banner-lead">
-              <span class="banner-icon"><IconMoon size={17} /></span>
-              <span>Check-in matutino: sueño, fatiga y dolor en 20 segundos</span>
-            </span>
-            <IconChevronRight size={18} />
-          </a>
-        )}
-        {day.wellness?.sleep_h != null && (
-          <div class="card sleep-card">
-            <span class="sleep-icon"><IconMoon size={18} /></span>
-            <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
-              {day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
+        <section class="card hero-card day-hero" aria-label="Metas principales">
+          <div class="hero-top">
+            <Mascot mood={mood} />
+            <p class="mascot-bubble">{mascotMsg}</p>
           </div>
-        )}
-        {!t && (
-          <a class="banner banner-cta" href="/perfil">
-            <span class="banner-lead">
-              <span class="banner-icon"><IconUser size={17} /></span>
-              <span>Completa tu perfil para calcular tus metas</span>
-            </span>
-            <IconChevronRight size={18} />
-          </a>
-        )}
-
-        <section class="card hero-card" aria-label="Metas principales">
-          <div class="macro-block">
-            <MacroBar label="Calorías" unit="kcal" consumed={day.consumed.kcal} target={t?.kcal ?? null} />
-            {day.remaining && (
-              <p class={day.remaining.kcal <= 0 ? 'gap-note done' : 'gap-note'}>
-                {day.remaining.kcal <= 0 && <IconCheck size={14} />}
-                <span>{gap(day.remaining.kcal, 'kcal', '')}</span>
-              </p>
-            )}
-          </div>
-          <div class="macro-block">
-            <MacroBar label="Proteína" unit="g" consumed={day.consumed.protein_g} target={t?.protein_g ?? null} />
-            {day.remaining && (
-              <p class={day.remaining.protein_g <= 0 ? 'gap-note done' : 'gap-note'}>
-                {day.remaining.protein_g <= 0 && <IconCheck size={14} />}
-                <span>{gap(day.remaining.protein_g, 'g', ' de proteína')}</span>
-              </p>
-            )}
-          </div>
+          <DayRing rings={rings} centerValue={centerValue} centerLabel={centerLabel} />
+          <ul class="ring-legend">
+            <li>
+              <span class="dot" style={{ background: rings[0].color }} aria-hidden="true" />
+              <div>
+                <span class="legend-label">Calorías</span>
+                <span class="num legend-num">{Math.round(day.consumed.kcal)}{t ? <span class="muted"> / {Math.round(t.kcal)}</span> : null} kcal</span>
+                {day.remaining && (
+                  <p class={day.remaining.kcal <= 0 ? 'gap-note done' : 'gap-note'}>
+                    {day.remaining.kcal <= 0 && <IconCheck size={14} />}
+                    <span>{gap(day.remaining.kcal, 'kcal', '')}</span>
+                  </p>
+                )}
+              </div>
+            </li>
+            <li>
+              <span class="dot" style={{ background: rings[1].color }} aria-hidden="true" />
+              <div>
+                <span class="legend-label">Proteína</span>
+                <span class="num legend-num">{Math.round(day.consumed.protein_g)}{t ? <span class="muted"> / {Math.round(t.protein_g)}</span> : null} g</span>
+                {day.remaining && (
+                  <p class={day.remaining.protein_g <= 0 ? 'gap-note done' : 'gap-note'}>
+                    {day.remaining.protein_g <= 0 && <IconCheck size={14} />}
+                    <span>{gap(day.remaining.protein_g, 'g', ' de proteína')}</span>
+                  </p>
+                )}
+              </div>
+            </li>
+            <li>
+              <span class="dot" style={{ background: rings[2].color }} aria-hidden="true" />
+              <div>
+                <span class="legend-label">Agua</span>
+                <span class="num legend-num">{Math.round(day.water_ml)}{t ? <span class="muted"> / {Math.round(t.water_ml)}</span> : null} ml</span>
+                {lastWater && (
+                  <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => void undoWater(lastWater.id)}>
+                    Quitar último vaso (−{lastWater.ml} ml)
+                  </button>
+                )}
+              </div>
+            </li>
+          </ul>
+          <details class="more more-macros">
+            <summary>Carbohidratos y grasa</summary>
+            <MacroBar small label="Carbohidratos" unit="g" consumed={day.consumed.carbs_g} target={t?.carbs_g ?? null} />
+            <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
+          </details>
         </section>
 
-        <section class="card compact-card" aria-label="Otros macros e hidratación">
-          <MacroBar small label="Carbohidratos" unit="g" consumed={day.consumed.carbs_g} target={t?.carbs_g ?? null} />
-          <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
-          <MacroBar small tone="water" label="Agua" unit="ml" consumed={day.water_ml} target={t?.water_ml ?? null} />
-          {lastWater && (
-            <div class="water-undo-row">
-              <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => void undoWater(lastWater.id)}>
-                Quitar último vaso (−{lastWater.ml} ml)
-              </button>
-            </div>
-          )}
-        </section>
+        <NextStepCard step={nextStep} />
 
         {plan && (
           plan.activity === 'descanso'
@@ -322,18 +336,12 @@ export function Hoy() {
             : <a class="card plan-line" href={`/entreno/sugerido${suffix}`}>{planText}{planDone ? ' · ✓ hecho' : ''}</a>
         )}
 
-        {!day.workouts?.length && (
-          <a class="banner banner-cta sugg-cta" href={`/entreno/sugerido${suffix}`}>
-            <span class="banner-lead">
-              <span class="banner-icon"><IconSparkles size={17} /></span>
-              <span>
-                {day.workout_suggestion
-                  ? <><strong>Sugerencia de hoy:</strong> {day.workout_suggestion.title} · <span class="muted">{day.workout_suggestion.summary}</span></>
-                  : '¿Qué entreno hoy? Sugerencia según tu sueño y carga'}
-              </span>
-            </span>
-            <IconChevronRight size={18} />
-          </a>
+        {day.wellness?.sleep_h != null && (
+          <div class="card sleep-card">
+            <span class="sleep-icon"><IconMoon size={18} /></span>
+            <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
+              {day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
+          </div>
         )}
 
         {!!day.meals?.length && (
@@ -368,17 +376,6 @@ export function Hoy() {
                 );
               })}
             </ul>
-            <a class="banner banner-cta sugg-cta compact" href={`/entreno/sugerido${suffix}`}>
-              <span class="banner-lead">
-                <span class="banner-icon"><IconSparkles size={17} /></span>
-                <span>
-                  {day.workout_suggestion
-                    ? <>Sugerencia: {day.workout_suggestion.title} · <span class="muted">{day.workout_suggestion.summary}</span></>
-                    : '¿Otra sesión? Ver sugerencia de entreno'}
-                </span>
-              </span>
-              <IconChevronRight size={18} />
-            </a>
           </section>
         )}
 
@@ -431,17 +428,6 @@ export function Hoy() {
                 );
               })}
             </ul>
-            <a class="banner banner-cta sugg-cta compact" href={`/entreno/sugerido${suffix}`}>
-              <span class="banner-lead">
-                <span class="banner-icon"><IconSparkles size={17} /></span>
-                <span>
-                  {day.workout_suggestion
-                    ? <>Sugerencia: {day.workout_suggestion.title} · <span class="muted">{day.workout_suggestion.summary}</span></>
-                    : '¿Otra sesión? Ver sugerencia de entreno'}
-                </span>
-              </span>
-              <IconChevronRight size={18} />
-            </a>
           </section>
         )}
 

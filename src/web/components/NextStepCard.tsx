@@ -1,0 +1,55 @@
+import type { ComponentChildren } from 'preact';
+import { IconChevronRight, IconMoon, IconSparkles, IconUser, IconUtensils, IconCheck } from './Icons';
+
+export type NextStep =
+  | { kind: 'perfil' }
+  | { kind: 'checkin'; href: string }
+  | { kind: 'comida'; href: string }
+  | { kind: 'entreno'; href: string; suggestion: { title: string; summary: string } | null }
+  | { kind: 'listo' };
+
+/** Elige el único paso que se muestra, por prioridad. `plan` evita duplicar la línea del plan del día. */
+export function pickNextStep(a: {
+  hasTargets: boolean; hasWellness: boolean; mealCount: number; workoutCount: number;
+  hasPlan: boolean; suggestion: { title: string; summary: string } | null; suffix: string;
+}): NextStep {
+  if (!a.hasTargets) return { kind: 'perfil' };
+  if (!a.hasWellness) return { kind: 'checkin', href: `/checkin${a.suffix}` };
+  if (a.mealCount === 0) return { kind: 'comida', href: `/comida/nueva${a.suffix}` };
+  if (a.workoutCount === 0 && !a.hasPlan) return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
+  return { kind: 'listo' };
+}
+
+function Shell({ href, icon, children }: { href?: string; icon: ComponentChildren; children: ComponentChildren }) {
+  const body = (
+    <>
+      <span class="next-icon">{icon}</span>
+      <span class="next-text">{children}</span>
+      {href && <IconChevronRight size={18} />}
+    </>
+  );
+  return href
+    ? <a class="next-card" href={href}>{body}</a>
+    : <div class="next-card done">{body}</div>;
+}
+
+export function NextStepCard({ step }: { step: NextStep }) {
+  switch (step.kind) {
+    case 'perfil':
+      return <Shell href="/perfil" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
+    case 'checkin':
+      return <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> sueño, fatiga y dolor en 20 segundos</Shell>;
+    case 'comida':
+      return <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
+    case 'entreno':
+      return (
+        <Shell href={step.href} icon={<IconSparkles size={22} />}>
+          {step.suggestion
+            ? <><strong>{step.suggestion.title}</strong> · <span class="muted">{step.suggestion.summary}</span></>
+            : <><strong>¿Qué entreno hoy?</strong> Sugerencia según tu sueño y carga</>}
+        </Shell>
+      );
+    default:
+      return <Shell icon={<IconCheck size={22} />}><strong>Todo al día.</strong> Buen trabajo.</Shell>;
+  }
+}
