@@ -345,11 +345,11 @@ export function Hoy() {
         )}
 
         {day.wellness?.sleep_h != null && (
-          <div class="card sleep-card">
+          <a class="card sleep-card" href={`/sueno${suffix}`}>
             <span class="sleep-icon"><IconMoon size={18} /></span>
             <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
               {detail && day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
-          </div>
+          </a>
         )}
 
         {!!day.meals?.length && (

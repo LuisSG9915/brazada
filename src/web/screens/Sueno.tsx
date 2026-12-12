@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'preact/hooks';
+import { localDb } from '../db/local';
+import { todayLocal, queryDate } from '../today';
+import { addDays, formatShortDateEs } from '../../shared/dates';
+import { formatHours, parseSleepStages, stageTotals, STAGE_ORDER, STAGE_LABEL } from '../../shared/sleep';
+import { Mascot } from '../components/Mascot';
+import { Hipnograma, StageBar } from '../components/Hipnograma';
+import { getMascotName } from '../mascot-name';
+import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../components/Icons';
+
+type Night = {
+  sleep_h: number | null; bed_time: string | null; wake_time: string | null;
+  awakenings: number | null; sleep_stages: unknown; resting_hr: number | null; hrv_ms: number | null;
+};
+
+const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
+
+export function Sueno() {
+  const today = todayLocal();
+  const date = queryDate() ?? today;
+  const [night, setNight] = useState<Night | null | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    setNight(undefined);
+    localDb.table('wellness').get(date).then((r) => {
+      if (!alive) return;
+      setNight(r && !r.deleted_at ? {
+        sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, wake_time: (r.wake_time as string) ?? null,
+        awakenings: num(r.awakenings), sleep_stages: r.sleep_stages, resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
+      } : null);
+    });
+    return () => { alive = false; };
+  }, [date]);
+
+  const segs = night ? parseSleepStages(night.sleep_stages) : [];
+  const totals = segs.length ? stageTotals(segs) : null;
+  const hasSleep = night?.sleep_h != null;
+  const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
+
+  return (
+    <main class="screen-enter sleep-screen">
+      <header class="subbar">
+        <a class="back-btn" href="/" aria-label="Volver"><IconBack size={20} /></a>
+        <div class="subbar-title"><h1>Sueño</h1></div>
+      </header>
+
+      <nav class="day-nav" aria-label="Cambiar de noche">
+        <a class="back-btn" href={prev} aria-label="Noche anterior"><IconChevronLeft size={20} /></a>
+        <strong>{date === today ? 'Anoche' : formatShortDateEs(date)}</strong>
+        {date < today
+          ? <a class="back-btn" href={next} aria-label="Noche siguiente"><IconChevronRight size={20} /></a>
+          : <span class="back-btn" aria-hidden="true" style={{ visibility: 'hidden' }} />}
+      </nav>
+
+      {night === undefined && <div class="sk-card" aria-busy="true" role="status"><span class="sr">Cargando sueño…</span></div>}
+
+      {night !== undefined && !hasSleep && (
+        <section class="card empty-progress">
+          <Mascot mood="rest" name={getMascotName()} />
+          <p><strong>Sin datos de sueño</strong></p>
+          <p class="muted">No hay sueño registrado esta noche. Conecta Health Connect en tu perfil o llénalo en el check-in.</p>
+        </section>
+      )}
+
+      {hasSleep && night && (
+        <>
+          <section class="card sleep-hero" aria-label="Resumen de la noche">
+            <span class="sleep-icon"><IconMoon size={18} /></span>
+            <div>
+              <p class="sleep-total-big num">{formatHours(night.sleep_h!)}</p>
+              <p class="muted">
+                {night.bed_time && night.wake_time ? <>{night.bed_time} → {night.wake_time}</> : 'Hora no registrada'}
+                {night.awakenings != null ? <> · {night.awakenings} {night.awakenings === 1 ? 'despertar' : 'despertares'}</> : null}
+              </p>
+            </div>
+          </section>
+
+          {totals ? (
+            <>
+              <section class="card" aria-label="Hipnograma"><Hipnograma segments={segs} /></section>
+              <section class="card" aria-label="Análisis de etapas">
+                <h2>Análisis de etapas</h2>
+                <StageBar totals={totals} />
+                <ul class="stage-grid">
+                  {STAGE_ORDER.map((k) => (
+                    <li key={k} class="stage-card">
+                      <span class={`stage-name stage-text-${k}`}>{STAGE_LABEL[k]}</span>
+                      <span class="num stage-min">{formatHours(totals.stages[k].min / 60)}</span>
+                      <span class="muted">{totals.stages[k].pct} % de la sesión</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          ) : (
+            <section class="card"><p class="muted">Tu reloj no envió las fases de esta noche. Con una sincronización nueva de Health Connect aparecerán aquí.</p></section>
+          )}
+
+          {(night.resting_hr != null || night.hrv_ms != null) && (
+            <section class="card sleep-vitals" aria-label="Pulso y VFC">
+              {night.resting_hr != null && <p><span class="muted">FC en reposo</span> <span class="num">{night.resting_hr}</span> lpm</p>}
+              {night.hrv_ms != null && <p><span class="muted">VFC</span> <span class="num">{night.hrv_ms}</span> ms</p>}
+            </section>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

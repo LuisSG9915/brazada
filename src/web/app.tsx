@@ -17,6 +17,7 @@ import { Revision } from './screens/Revision';
 import { PruebaCSS } from './screens/PruebaCSS';
 import { Hallazgos } from './screens/Hallazgos';
 import { Privacidad } from './screens/Privacidad';
+import { Sueno } from './screens/Sueno';
 import { TabBar } from './components/TabBar';
 import { watchSwUpdates } from './sw-update';
 import { queryDate } from './today';
@@ -117,6 +118,7 @@ export function App() {
         <Route path="/revision" component={Revision} />
         <Route path="/prueba-css" component={PruebaCSS} />
         <Route path="/hallazgos" component={Hallazgos} />
+        <Route path="/sueno" component={Sueno} />
         <Route path="/revisar" component={RevisarAlimentos} />
         <Route default component={NotFound} />
       </Router>
