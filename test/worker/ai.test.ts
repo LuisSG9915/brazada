@@ -60,13 +60,14 @@ it('standard inválido → strong válido → ok, 2 filas (invalid, ok); el 2º 
   if (r.ok) expect(rs.find((x) => x.status === 'ok').id).toBe(r.runId);
 });
 
-it('proveedor lanza en standard → strong válido → ok, fila status error', async () => {
-  const { provider } = fake([new Error('boom'), '{"a":2}']);
+it('proveedor lanza en standard → no escala a strong, fila status error', async () => {
+  const { provider, tiers } = fake([new Error('boom'), '{"a":2}']);
   const r = await runAi(ctx(provider), req, schema);
-  expect(r.ok).toBe(true);
+  expect(r.ok).toBe(false);
+  expect(tiers).toEqual(['standard']);
   const rs = await rows();
-  expect(rs.map((x) => x.status).sort()).toEqual(['error', 'ok']);
-  expect(rs.find((x) => x.status === 'error').error).toContain('boom');
+  expect(rs.map((x) => x.status)).toEqual(['error']);
+  expect(rs[0].error).toContain('boom');
 });
 
 it('ambos inválidos → no_entendido, 2 filas', async () => {

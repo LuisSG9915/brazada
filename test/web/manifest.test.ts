@@ -8,3 +8,14 @@ it('manifiesto instalable: standalone, es-MX, iconos 192/512 y maskable', () => 
   expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose?.includes('maskable'))).toBe(true);
   expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
 });
+
+it('manifiesto declara share_target para recibir capturas de imagen por POST', () => {
+  expect(manifest.share_target).toEqual({
+    action: '/share-target',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      files: [{ name: 'image', accept: ['image/*'] }],
+    },
+  });
+});

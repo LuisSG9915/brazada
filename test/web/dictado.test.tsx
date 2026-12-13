@@ -14,10 +14,10 @@ const apiJson = vi.fn(async (path: string, _init?: RequestInit): Promise<any> =>
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
 const save = vi.fn(async () => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a), remove: vi.fn() }));
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })), processPendingAi: vi.fn(async () => ({ processed: 0, ready: 0, failed: 0 })) }));
 
-let startRecording: () => Promise<any>;
-vi.mock('../../src/web/voice', () => ({ voiceSupported: () => true, startRecording: () => startRecording() }));
+let startRecording: (onAutoStop?: () => void) => Promise<any>;
+vi.mock('../../src/web/voice', () => ({ voiceSupported: () => true, startRecording: (onAutoStop?: () => void) => startRecording(onAutoStop) }));
 
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
 import { localDb } from '../../src/web/db/local';
@@ -69,4 +69,62 @@ it('sin permiso de micrófono avisa y deja escribir', async () => {
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('button', { name: /Dictar/ }));
   expect(await screen.findByText(/No pudimos usar el micrófono/)).toBeTruthy();
+});
+
+it('onAutoStop (45 s) detiene la grabación y transcribe automáticamente', async () => {
+  let triggerAutoStop: (() => void) | undefined;
+  startRecording = async (onAutoStop?: () => void) => {
+    triggerAutoStop = onAutoStop;
+    return { stop: async () => 'data:audio/webm;base64,AUTO', cancel: vi.fn() };
+  };
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('button', { name: /Dictar/ }));
+  await screen.findByRole('button', { name: /Detener/ });
+  expect(triggerAutoStop).toBeTypeOf('function');
+  triggerAutoStop!();
+  await waitFor(() => expect((screen.getByLabelText('¿Qué comiste?') as HTMLTextAreaElement).value).toBe('dos tortillas'));
+  expect(screen.getByRole('button', { name: /Dictar/ })).toBeTruthy();
+});
+
+it('desmontar durante grabación cancela y libera el micrófono', async () => {
+  const cancel = vi.fn();
+  startRecording = async () => ({ stop: async () => 'data:audio/webm;base64,AAAA', cancel });
+  const { unmount } = render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('button', { name: /Dictar/ }));
+  await screen.findByRole('button', { name: /Detener/ });
+  unmount();
+  await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+});
+
+it('voice.startRecording libera las pistas del micrófono y rechaza stop() si MediaRecorder emite onerror', async () => {
+  const actualVoice = await vi.importActual<typeof import('../../src/web/voice')>('../../src/web/voice');
+  const stopTrack = vi.fn();
+  const fakeStream = { getTracks: () => [{ stop: stopTrack }] };
+  const origMedia = navigator.mediaDevices;
+  const origMR = (globalThis as any).MediaRecorder;
+  let mrInstance: any;
+  class FakeMediaRecorder {
+    state = 'inactive';
+    mimeType = 'audio/webm';
+    ondataavailable: any = null;
+    onstop: any = null;
+    onerror: any = null;
+    constructor(_s: any) { mrInstance = this; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.onstop?.(); }
+  }
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => fakeStream) },
+  });
+  (globalThis as any).MediaRecorder = FakeMediaRecorder;
+  try {
+    const rec = await actualVoice.startRecording();
+    mrInstance.onerror({ error: new Error('mic_fallo') });
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    await expect(rec.stop()).rejects.toThrow('mic_fallo');
+  } finally {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: origMedia });
+    (globalThis as any).MediaRecorder = origMR;
+  }
 });

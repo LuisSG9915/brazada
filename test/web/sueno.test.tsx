@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { it, expect, beforeEach, describe } from 'vitest';
+import { it, expect, beforeEach, afterEach, describe, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/preact';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
@@ -17,6 +17,7 @@ const put = (over: Record<string, unknown> = {}) => localDb.table('wellness').pu
 });
 
 beforeEach(async () => { await localDb.table('wellness').clear(); window.history.replaceState({}, '', '/sueno'); });
+afterEach(() => { vi.useRealTimers(); });
 
 it('muestra hipnograma y minutos por fase', async () => {
   await put();
@@ -149,5 +150,16 @@ describe('tendencias', () => {
     expect(screen.queryByText('Sin noches en este periodo')).toBeNull();
     expect(screen.queryByRole('img', { name: /^Duración:/ })).toBeNull();
     expect(screen.queryByText('VFC promedio')).toBeNull();
+  });
+
+  it('hasNext permite volver a la semana actual aunque date + 7 días caiga en el futuro', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-09T18:00:00Z')); // miércoles
+    // Sábado de la semana anterior: shiftPeriod(+1) = 2026-12-12 (> today), pero el inicio de esa semana es 2026-12-07 (<= today)
+    window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-05');
+    render(<Sueno />);
+    await waitFor(() => expect(screen.getByText('Sin noches en este periodo')).toBeTruthy());
+    const next = screen.getByRole('link', { name: 'Periodo siguiente' });
+    expect(next.getAttribute('href')).toBe('/sueno?view=semana&date=2026-12-12');
   });
 });

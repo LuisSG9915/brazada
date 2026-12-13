@@ -5,22 +5,60 @@ import { syncNow } from './db/sync';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
-// Shell de la app precargado; /api/* nunca se cachea (va siempre a la red).
+// Shell de la app precargado; /api/* y /privacidad.html nunca pasan por el fallback SPA.
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/] }));
 
-// Fotos de ejercicios: no se precargan (≈19 MB); se guardan la primera vez que se ven (cache-first).
+// Web Share Target: guarda la imagen compartida en un cache temporal y abre /compartir.
+const SHARE_CACHE = 'brazada-share';
+const SHARED_IMAGE_URL = '/__shared_image__';
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'POST' || url.origin !== self.location.origin || url.pathname !== '/share-target') return;
+  event.respondWith((async () => {
+    try {
+      const form = await event.request.formData();
+      const file = form.get('image');
+      if (file instanceof Blob && file.size > 0) {
+        const cache = await caches.open(SHARE_CACHE);
+        await cache.put(
+          new Request(SHARED_IMAGE_URL),
+          new Response(file, { headers: { 'content-type': file.type || 'image/png' } }),
+        );
+      }
+    } catch {
+      // Si el formData falla, redirigimos igualmente para que la pantalla informe al usuario.
+    }
+    return Response.redirect('/compartir', 303);
+  })());
+});
+
+async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
+}
+
+// Fotos de ejercicios: no se precargan (≈19 MB); se guardan la primera vez que se ven (cache-first, FIFO max 120).
 const EX_CACHE = 'brazada-ex-v1';
+const EX_CACHE_MAX = 120;
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex/')) return;
   event.respondWith(caches.open(EX_CACHE).then(async (cache) => {
     const hit = await cache.match(event.request);
     if (hit) return hit;
-    const res = await fetch(event.request);
-    if (res.ok) void cache.put(event.request, res.clone());
-    return res;
+    try {
+      const res = await fetch(event.request);
+      if (res.ok) {
+        await cache.put(event.request, res.clone());
+        void trimCache(cache, EX_CACHE_MAX);
+      }
+      return res;
+    } catch {
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
   }));
 });
 
@@ -32,9 +70,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(caches.open(WASM_CACHE).then(async (cache) => {
     const hit = await cache.match(event.request);
     if (hit) return hit;
-    const res = await fetch(event.request);
-    if (res.ok) void cache.put(event.request, res.clone());
-    return res;
+    try {
+      const res = await fetch(event.request);
+      if (res.ok) void cache.put(event.request, res.clone());
+      return res;
+    } catch {
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
   }));
 });
 

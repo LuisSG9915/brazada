@@ -44,7 +44,7 @@ export function TabBar() {
     <>
       {open && (
         <div class="sheet-backdrop" onClick={() => setOpen(false)}>
-          <div class="sheet" role="dialog" aria-label="Registrar" onClick={(e) => e.stopPropagation()}>
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" onClick={(e) => e.stopPropagation()}>
             <a class="sheet-card" href={`/comida/nueva${suffix}`}><IconUtensils size={26} /><span>Comida</span></a>
             <a class="sheet-card" href={`/entreno/nuevo${suffix}`}><IconWave size={26} /><span>Entreno</span></a>
             <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label="+250 ml de agua">

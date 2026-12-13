@@ -11,12 +11,27 @@ export type Row = Record<string, unknown> & { id: string; updated_at?: string; d
 export type OutboxEntry = { seq?: number; id: string; entity: EntityName; op: 'upsert' | 'delete'; data: Record<string, unknown>; updated_at: string };
 export type MetaEntry = { key: string; value: unknown };
 export type RejectedEntry = { id: string; entity: EntityName; reason: string; at: string };
+export type PendingAiStatus = 'pending' | 'ready' | 'error';
+export type PendingAiEntry = {
+  id: string;
+  local_date: string;
+  slot: string;
+  text?: string;
+  photo_data_url?: string;
+  photo_mime?: string;
+  cooking_method?: string;
+  created_at: string;
+  status: PendingAiStatus;
+  result?: unknown;
+  error?: string;
+};
 
 class LocalDb extends Dexie {
   outbox!: Table<OutboxEntry, number>;
   meta!: Table<MetaEntry, string>;
   foods!: Table<Row, string>;
   exercises!: Table<Row, string>;
+  pending_ai!: Table<PendingAiEntry, string>;
   constructor() {
     super('brazada');
     const v1Stores: Record<string, string> = {
@@ -27,7 +42,20 @@ class LocalDb extends Dexie {
     for (const e of ENTITIES) v1Stores[e] = 'id, local_date, updated_at';
     this.version(1).stores(v1Stores);
     this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
-    this.version(3).stores({ ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' });
+    const v3Stores = { ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' };
+    this.version(3).stores(v3Stores);
+    const v4Stores = {
+      ...v3Stores,
+      meal_item: 'id, meal_id, updated_at',
+      recipe_item: 'id, recipe_id, updated_at',
+      swim_set: 'id, workout_id, updated_at',
+      gym_set: 'id, workout_id, updated_at',
+    };
+    this.version(4).stores(v4Stores);
+    this.version(5).stores({
+      ...v4Stores,
+      pending_ai: 'id, status, local_date, created_at',
+    });
   }
 }
 
@@ -80,8 +108,34 @@ export async function clearRejected(): Promise<void> {
   await localDb.meta.delete('rejected');
 }
 
+export async function enqueuePendingAi(
+  entry: Omit<PendingAiEntry, 'created_at' | 'status'> & { created_at?: string; status?: PendingAiStatus },
+): Promise<PendingAiEntry> {
+  const row: PendingAiEntry = {
+    ...entry,
+    created_at: entry.created_at ?? nowIso(),
+    status: entry.status ?? 'pending',
+  };
+  await localDb.pending_ai.put(row);
+  requestBackgroundSync();
+  return row;
+}
+
+export async function listPendingAi(status?: PendingAiStatus): Promise<PendingAiEntry[]> {
+  if (status) return localDb.pending_ai.where('status').equals(status).sortBy('created_at');
+  return localDb.pending_ai.orderBy('created_at').toArray();
+}
+
+export async function updatePendingAi(id: string, patch: Partial<Omit<PendingAiEntry, 'id'>>): Promise<void> {
+  await localDb.pending_ai.update(id, patch);
+}
+
+export async function deletePendingAi(id: string): Promise<void> {
+  await localDb.pending_ai.delete(id);
+}
+
 export async function clearLocalData(): Promise<void> {
-  await Promise.all(localDb.tables.map((t) => t.clear()));
+  await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try { localStorage.removeItem('brazada.training_profile'); } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
 }

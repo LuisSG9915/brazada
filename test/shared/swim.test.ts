@@ -47,3 +47,26 @@ it('estimateSeriesDuration calcula con descansos, salidas y sin descanso', () =>
     movingMin: 14,
   });
 });
+
+it('usa cssPace100s opcional para derivar ritmo base y mantiene compatibilidad sin CSS', () => {
+  const sinCss = estimateSwimDuration({ distanceM: 1000, stroke: 'crol', rpe: 5 })!;
+  const conCssNull = estimateSwimDuration({ distanceM: 1000, stroke: 'crol', rpe: 5, cssPace100s: null })!;
+  expect(conCssNull).toEqual(sinCss);
+
+  // CSS rápido (95 s/100m -> aeróbico 103 s/100m) tarda menos que default (135 s/100m)
+  const rapido = estimateSwimDuration({ distanceM: 1000, stroke: 'crol', rpe: 5, cssPace100s: 95 })!;
+  const lento = estimateSwimDuration({ distanceM: 1000, stroke: 'crol', rpe: 5, cssPace100s: 150 })!;
+  expect(rapido.movingMin).toBeLessThan(sinCss.movingMin);
+  expect(lento.movingMin).toBeGreaterThan(sinCss.movingMin);
+
+  // Mantiene proporción entre estilos también con CSS
+  const pechoCss = estimateSwimDuration({ distanceM: 1000, stroke: 'pecho', rpe: 5, cssPace100s: 100 })!;
+  const crolCss = estimateSwimDuration({ distanceM: 1000, stroke: 'crol', rpe: 5, cssPace100s: 100 })!;
+  expect(pechoCss.movingMin).toBeGreaterThan(crolCss.movingMin);
+
+  // estimateSeriesDuration con cssPace100s
+  const seriesSinCss = estimateSeriesDuration([{ reps: 10, distanceM: 100, stroke: 'crol', restS: 15 }], 5)!;
+  const seriesConCss = estimateSeriesDuration([{ reps: 10, distanceM: 100, stroke: 'crol', restS: 15 }], 5, 95)!;
+  expect(seriesConCss.movingMin).toBeLessThan(seriesSinCss.movingMin);
+  expect(seriesConCss.durationMin).toBeLessThan(seriesSinCss.durationMin);
+});

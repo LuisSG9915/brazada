@@ -37,25 +37,39 @@ function Shell({ href, icon, children }: { href?: string; icon: ComponentChildre
     : <div class="next-card done">{body}</div>;
 }
 
-export function NextStepCard({ step }: { step: NextStep }) {
+export function NextStepCard({ step, fuelingTip }: { step: NextStep; fuelingTip?: string | null }) {
+  let card: ComponentChildren;
   switch (step.kind) {
     case 'perfil':
-      return <Shell href="/perfil" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
+      card = <Shell href="/perfil" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
+      break;
     case 'checkin':
-      return <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> tres toques, 10 segundos</Shell>;
+      card = <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> tres toques, 10 segundos</Shell>;
+      break;
     case 'comida':
-      return <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
+      card = <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
+      break;
     case 'cerrar':
-      return <Shell href={step.href} icon={<IconSparkles size={22} />}><strong>Cierra tu día:</strong> te faltan {step.proteinG} g de proteína. Te sugiero qué comer</Shell>;
+      card = <Shell href={step.href} icon={<IconSparkles size={22} />}><strong>Cierra tu día:</strong> te faltan {step.proteinG} g de proteína. Te sugiero qué comer</Shell>;
+      break;
     case 'entreno':
-      return (
+      card = (
         <Shell href={step.href} icon={<IconSparkles size={22} />}>
           {step.suggestion
             ? <><strong>{step.suggestion.title}</strong> · <span class="muted">{step.suggestion.summary}</span></>
             : <><strong>¿Qué entreno hoy?</strong> Sugerencia según tu sueño y carga</>}
         </Shell>
       );
+      break;
     default:
-      return <Shell icon={<IconCheck size={22} />}><strong>Todo al día.</strong> Buen trabajo.</Shell>;
+      card = <Shell icon={<IconCheck size={22} />}><strong>Todo al día.</strong> Buen trabajo.</Shell>;
   }
+  return (
+    <>
+      {card}
+      {fuelingTip && step.kind !== 'perfil' && (
+        <p class="card muted fueling-tip" aria-label="Nutrición para tu entreno">{fuelingTip}</p>
+      )}
+    </>
+  );
 }

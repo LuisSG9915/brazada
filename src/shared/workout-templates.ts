@@ -1,6 +1,7 @@
 import type { DerivedConstraints, ReadinessSummary } from './readiness';
 import { chooseAutoKind } from './readiness';
-import { estimateSeriesDuration } from './swim';
+import { BASE_PACE_100_S, estimateSeriesDuration } from './swim';
+import { swimZones } from './css';
 import type { Goal } from './progression';
 
 export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
@@ -489,6 +490,34 @@ export function roundToPoolMultiple(distanceM: number, poolLengthM: number): num
   return Math.max(pool, rounded);
 }
 
+function blockSendOffS(
+  block: SwimBlockType,
+  focus: Exclude<SwimFocus, 'auto'>,
+  distanceM: number,
+  stroke: SwimStroke,
+  restS: number | null,
+  cssPace100s?: number | null,
+): number | null {
+  if (cssPace100s == null || !Number.isFinite(cssPace100s) || cssPace100s <= 0) return null;
+  const zones = swimZones(cssPace100s);
+  let zonePace100: number;
+  if (block !== 'principal') {
+    zonePace100 = zones.tecnica;
+  } else if (focus === 'velocidad') {
+    zonePace100 = zones.rapido;
+  } else if (focus === 'umbral') {
+    zonePace100 = zones.umbral;
+  } else if (focus === 'aerobico') {
+    zonePace100 = zones.aerobico;
+  } else {
+    zonePace100 = zones.tecnica;
+  }
+  const strokeRatio = (BASE_PACE_100_S[stroke] ?? BASE_PACE_100_S.crol) / BASE_PACE_100_S.crol;
+  const swimSec = (distanceM / 100) * zonePace100 * strokeRatio;
+  const raw = swimSec + (restS ?? 15);
+  return Math.max(15, Math.ceil(raw / 5) * 5);
+}
+
 export function scaleSwimTemplate(
   tpl: SwimTemplate,
   opts: {
@@ -497,6 +526,7 @@ export function scaleSwimTemplate(
     constraints: DerivedConstraints;
     medianSwimM: number | null;
     equipment?: string[];
+    cssPace100s?: number | null;
   },
 ): SuggestedWorkout {
   const pool = opts.poolLengthM === 50 ? 50 : 25;
@@ -536,13 +566,15 @@ export function scaleSwimTemplate(
       equipment = equipment.filter((eq) => eqSet.has(eq));
     }
 
+    const send_off_s = blockSendOffS(b.block, tpl.focus, distance_m, stroke, b.rest_s, opts.cssPace100s) ?? b.send_off_s;
+
     return {
       block: b.block,
       reps,
       distance_m,
       stroke,
       rest_s: b.rest_s,
-      send_off_s: b.send_off_s,
+      send_off_s,
       equipment,
       ...(b.notes ? { notes: b.notes } : {}),
     };
@@ -559,6 +591,7 @@ export function scaleSwimTemplate(
       sendOffS: b.send_off_s,
     })),
     targetRpe,
+    opts.cssPace100s,
   );
 
   return {
@@ -832,6 +865,7 @@ export function buildDeterministicSuggestion(opts: {
   prefs: SuggestPrefs;
   poolLengthM: number;
   catalog: CatalogExercise[];
+  cssPace100s?: number | null;
 }): SuggestedWorkout {
   const kind = opts.prefs.mode === 'auto' ? chooseAutoKind(opts.readiness, opts.constraints, opts.date) : opts.prefs.mode;
 
@@ -885,6 +919,7 @@ export function buildDeterministicSuggestion(opts: {
     constraints: opts.constraints,
     medianSwimM: opts.readiness.median_swim_m,
     equipment: opts.prefs.equipment,
+    cssPace100s: opts.cssPace100s,
   });
   return {
     ...scaled,

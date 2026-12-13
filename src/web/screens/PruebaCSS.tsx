@@ -1,25 +1,92 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { todayLocal } from '../today';
 import { cssInputError, cssPace100, fmtMmSs, parseMmSs, swimZones } from '../../shared/css';
 import { formatShortDateEs } from '../../shared/dates';
 import { IconBack, IconCheck } from '../components/Icons';
 
 type Result = { id: string; local_date: string; t400_s: number; t200_s: number; css_pace_100_s: number };
 
+const STALE_DAYS = 42;
 const ZONE_ROWS: [keyof ReturnType<typeof swimZones>, string][] = [
   ['rapido', 'Rápido'], ['umbral', 'Umbral'], ['aerobico', 'Aeróbico'], ['tecnica', 'Técnica y suave'],
 ];
+
+function daysBetween(fromDate: string, toDate: string): number {
+  return Math.floor((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000);
+}
+
+function CssHistoryChart({ history }: { history: Result[] }) {
+  const chrono = [...history].reverse();
+  const first = chrono[0];
+  const last = chrono[chrono.length - 1];
+  const deltaS = Math.round((last.css_pace_100_s - first.css_pace_100_s) * 10) / 10;
+  const trendText = deltaS === 0
+    ? `sin cambios desde ${formatShortDateEs(first.local_date)}`
+    : deltaS < 0
+      ? `−${Math.abs(deltaS)} s/100 m (más rápido desde ${formatShortDateEs(first.local_date)})`
+      : `+${deltaS} s/100 m desde ${formatShortDateEs(first.local_date)}`;
+
+  const paces = chrono.map((r) => r.css_pace_100_s);
+  const lo = Math.min(...paces);
+  const hi = Math.max(...paces);
+  const span = Math.max(hi - lo, 2);
+  const W = 280;
+  const H = 80;
+  // Menor ritmo (más rápido) sube en la gráfica.
+  const pts = chrono.map((r, i) => [
+    (i / (chrono.length - 1)) * W,
+    ((r.css_pace_100_s - lo) / span) * (H - 12) + 6,
+  ] as const);
+
+  return (
+    <section class="card" aria-label="Evolución de tu ritmo">
+      <h2>Evolución de tu ritmo</h2>
+      <figure class="weight-line">
+        <figcaption>
+          <span class="num weight-now">{fmtMmSs(last.css_pace_100_s)} /100 m</span>
+          <span class="muted">{trendText}</span>
+        </figcaption>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Evolución CSS: de ${fmtMmSs(first.css_pace_100_s)} a ${fmtMmSs(last.css_pace_100_s)} por 100 m`}>
+          <polyline
+            points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+            fill="none"
+            stroke="var(--lane)"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="5" fill="var(--float-deep)" />
+        </svg>
+      </figure>
+      <dl class="week-stats">
+        {history.map((item) => (
+          <>
+            <dt key={`${item.id}-d`}>{formatShortDateEs(item.local_date)}</dt>
+            <dd key={`${item.id}-v`}><span class="num">{fmtMmSs(item.css_pace_100_s)}</span> /100 m</dd>
+          </>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 export function PruebaCSS() {
   const [t400, setT400] = useState('');
   const [t200, setT200] = useState('');
   const [latest, setLatest] = useState<Result | null>(null);
+  const [history, setHistory] = useState<Result[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    apiJson<{ latest: Result | null }>('/api/benchmarks/css').then((r) => setLatest(r.latest)).catch(() => undefined);
+    apiJson<{ latest: Result | null; history?: Result[] }>('/api/benchmarks/css')
+      .then((r) => {
+        setLatest(r.latest);
+        setHistory(r.history ?? (r.latest ? [r.latest] : []));
+      })
+      .catch(() => undefined);
   }, []);
 
   const a = parseMmSs(t400);
@@ -33,13 +100,16 @@ export function PruebaCSS() {
     if (problem) { setError(problem); return; }
     setBusy(true); setError(''); setSaved(false);
     try {
-      setLatest(await apiJson<Result>('/api/benchmarks/css', { method: 'POST', body: JSON.stringify({ t400_s: a, t200_s: b }) }));
+      const created = await apiJson<Result>('/api/benchmarks/css', { method: 'POST', body: JSON.stringify({ t400_s: a, t200_s: b }) });
+      setLatest(created);
+      setHistory((prev) => [created, ...prev.filter((h) => h.id !== created.id)]);
       setSaved(true); setT400(''); setT200('');
     } catch { setError('No se pudo guardar. Intenta de nuevo con conexión.'); }
     setBusy(false);
   }
 
   const zones = latest ? swimZones(latest.css_pace_100_s) : null;
+  const isStale = latest ? daysBetween(latest.local_date, todayLocal()) > STALE_DAYS : false;
   return (
     <main class="screen-enter">
       <header class="subbar">
@@ -51,11 +121,16 @@ export function PruebaCSS() {
         <section class="card" aria-label="Tu ritmo actual">
           <h2>Tu ritmo actual</h2>
           <p><span class="num css-big">{fmtMmSs(latest.css_pace_100_s)}</span> <span class="muted">por 100 m · {formatShortDateEs(latest.local_date)}</span></p>
+          {isStale && (
+            <p class="banner" role="status">Han pasado más de 6 semanas: buen momento para repetir tu prueba CSS.</p>
+          )}
           <dl class="week-stats">
             {ZONE_ROWS.map(([k, label]) => <><dt key={`${k}-t`}>{label}</dt><dd key={`${k}-d`}><span class="num">{fmtMmSs(zones[k])}</span> /100 m</dd></>)}
           </dl>
         </section>
       )}
+
+      {history.length >= 2 && <CssHistoryChart history={history} />}
 
       <section class="card" aria-label="Hacer la prueba">
         <h2>Hacer la prueba</h2>

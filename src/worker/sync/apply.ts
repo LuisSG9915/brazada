@@ -1,6 +1,6 @@
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
 import { visibleFood } from '../foods/visibility';
-import { ENTITY_SCHEMAS, ENTITY_TABLE, type EntityName, type Mutation } from '../../shared/entities';
+import { ENTITY_SCHEMAS, ENTITY_TABLE, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
 import { localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { srpe, hooper } from '../../shared/load';
@@ -20,8 +20,6 @@ const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
   swim_set: [['workout_id', 'workouts']],
   gym_set: [['workout_id', 'workouts']],
 };
-
-const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
 
 /** Clave de la fila: (tabla, condición SQL sobre la clave, parámetros). */
 function keyOf(entity: EntityName, id: string) {
@@ -61,7 +59,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
   const name = entity as EntityName;
   const table = ENTITY_TABLE[name];
-  if (typeof m.id !== 'string' || m.id === '' || !ISO_RE.test(String(m.updated_at))
+  if (typeof m.id !== 'string' || m.id === '' || m.id.length > 64
+    || typeof m.updated_at !== 'string' || !isIsoDateTime(m.updated_at)
     || (m.op !== 'upsert' && m.op !== 'delete')) throw new Reject('datos_invalidos');
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   const db_ = scoped(db, userId);
@@ -150,8 +149,15 @@ const FOOD_COLS = NUTRIENT_KEYS.join(', ');
 async function derive(db: D1Database, userId: string, name: EntityName, data: Row) {
   const s = scoped(db, userId);
   if (name === 'meal') {
+    const eatenAt = String(data.eaten_at ?? '');
+    if (!isIsoDateTime(eatenAt)) throw new Reject('datos_invalidos');
     const u = await s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
-    data.local_date = localDate(String(data.eaten_at), u?.tz ?? 'America/Mexico_City');
+    try {
+      data.local_date = localDate(eatenAt, u?.tz ?? 'America/Mexico_City');
+    } catch (e) {
+      if (e instanceof RangeError) throw new Reject('datos_invalidos');
+      throw e;
+    }
   } else if (name === 'meal_item') {
     const grams = Number(data.grams);
     let n: Record<NutrientKey, number>;

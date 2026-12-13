@@ -1,9 +1,54 @@
-import { it, expect, vi } from 'vitest';
-vi.mock('../../src/web/api', () => ({ apiFetch: vi.fn() }));
-import { buildPayload, bridgeType } from '../../src/web/health-connect';
+import { it, expect, vi, beforeEach } from 'vitest';
+import { h } from 'preact';
+import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+
+const { apiFetch, syncNow, isNativePlatform, getPlatform, Health } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  syncNow: vi.fn(),
+  isNativePlatform: vi.fn(() => false),
+  getPlatform: vi.fn(() => 'web'),
+  Health: {
+    isAvailable: vi.fn(),
+    checkAuthorization: vi.fn(),
+    requestAuthorization: vi.fn(),
+    readSamples: vi.fn(),
+    queryWorkouts: vi.fn(),
+  },
+}));
+
+vi.mock('@capacitor/core', () => ({
+  Capacitor: {
+    isNativePlatform: () => isNativePlatform(),
+    getPlatform: () => getPlatform(),
+  },
+}));
+vi.mock('@capgo/capacitor-health', () => ({ Health }));
+vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: (...a: any[]) => syncNow(...a) }));
+
+import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect } from '../../src/web/health-connect';
+import { HealthConnectCard } from '../../src/web/components/HealthConnectCard';
 
 const TZ = 'America/Mexico_City';
 const s = (o: any) => ({ dataType: 'sleep', unit: 'minute', value: 0, ...o });
+
+beforeEach(() => {
+  localStorage.clear();
+  apiFetch.mockReset();
+  syncNow.mockReset();
+  syncNow.mockResolvedValue({ sent: 0, received: 1 });
+  isNativePlatform.mockReset();
+  isNativePlatform.mockReturnValue(false);
+  getPlatform.mockReset();
+  getPlatform.mockReturnValue('web');
+  Health.isAvailable.mockReset();
+  Health.checkAuthorization.mockReset();
+  Health.requestAuthorization.mockReset();
+  Health.readSamples.mockReset();
+  Health.queryWorkouts.mockReset();
+  Health.readSamples.mockResolvedValue({ samples: [] });
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+});
 
 it('mapea tipos de Health Connect a los del puente', () => {
   expect(bridgeType('swimmingPool')).toBe('swim_pool');
@@ -38,8 +83,8 @@ it('sueño con fases: minutos por fase, despertares internos y segmentos', () =>
       seg('awake', '2026-12-09T06:00:00Z', '2026-12-09T06:05:00Z', 5),
       seg('light', '2026-12-09T06:05:00Z', '2026-12-09T07:00:00Z', 55),
       seg('awake', '2026-12-09T07:00:00Z', '2026-12-09T07:10:00Z', 10),
-      seg('deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z', 50),
-      seg('rem', '2026-12-09T08:00:00Z', '2026-12-09T08:55:00Z', 55),
+      seg('deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z', 49.6),
+      seg('rem', '2026-12-09T08:00:00Z', '2026-12-09T08:55:00Z', 55.4),
       seg('awake', '2026-12-09T08:55:00Z', '2026-12-09T09:00:00Z', 5),
     ] })],
     restingHr: [], hrv: [], hr: [], workouts: [],
@@ -51,4 +96,74 @@ it('sueño con fases: minutos por fase, despertares internos y segmentos', () =>
 
 it('sin datos del día → null', () => {
   expect(buildPayload('2026-12-09', TZ, { sleep: [], restingHr: [], hrv: [], hr: [], workouts: [] })).toBeNull();
+});
+
+it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 52 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+  const n = await hcSync(TZ);
+  expect(n).toBe(1);
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  expect(apiFetch).toHaveBeenCalledWith('/api/integrations/health-sync', expect.objectContaining({ method: 'POST' }));
+  expect(syncNow).toHaveBeenCalledTimes(1);
+});
+
+it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización ya subida', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+  syncNow.mockRejectedValueOnce(new Error('offline'));
+
+  await expect(hcSync(TZ)).resolves.toBe(1);
+  expect(syncNow).toHaveBeenCalledTimes(1);
+});
+
+it('hcSync no llama syncNow si falla /api/integrations/health-sync', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('err', { status: 500 }));
+
+  await expect(hcSync(TZ)).rejects.toThrow('health-sync 500');
+  expect(syncNow).not.toHaveBeenCalled();
+});
+
+it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+  await autoSyncHealthConnect(TZ);
+  expect(syncNow).toHaveBeenCalledTimes(1);
+});
+
+it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar ahora', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 50 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+  render(h(HealthConnectCard, {}));
+  const btn = await screen.findByRole('button', { name: 'Sincronizar ahora' });
+  fireEvent.click(btn);
+
+  await waitFor(() => expect(screen.getByText('Listo: 1 día con datos.')).toBeTruthy());
+  expect(syncNow).toHaveBeenCalledTimes(1);
 });

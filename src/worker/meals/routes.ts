@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { parseMeal, parseMealInput } from './parse';
 import { transcribeInput, transcribeMeal } from './transcribe';
+import { deletePortionCalibration, listPortionCalibration, MIN_SAMPLES } from './calibration';
 import { z } from 'zod';
 import { scoped } from '../db/scoped';
 import { SQL_NOW } from '../sync/apply';
@@ -131,6 +132,18 @@ mealRoutes.get('/photo/:uid/:file', async (c) => {
       'cache-control': 'private, max-age=31536000, immutable',
     },
   });
+});
+
+mealRoutes.get('/calibration', async (c) => {
+  const items = await listPortionCalibration(c.env.DB, c.var.userId);
+  return c.json({ items, min_samples: MIN_SAMPLES });
+});
+
+mealRoutes.delete('/calibration/:foodId', async (c) => {
+  const foodId = c.req.param('foodId');
+  const deleted = await deletePortionCalibration(c.env.DB, c.var.userId, foodId);
+  if (!deleted) return c.json({ error: 'no_encontrado' }, 404);
+  return c.json({ ok: true, food_id: foodId });
 });
 
 mealRoutes.get('/:id', async (c) => {

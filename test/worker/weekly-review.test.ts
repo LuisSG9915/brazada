@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb } from './helpers';
-import { runWeeklyReview } from '../../src/worker/push/weekly-review';
+import { isSundayWindowPossibleUtc, loadWeeklyReview, runWeeklyReview } from '../../src/worker/push/weekly-review';
 import type { PushPayload, PushSubscriptionRow } from '../../src/worker/push/webpush';
 
 const NOW = '2026-12-09T12:00:00Z';
@@ -70,4 +70,43 @@ it('suscripción expirada se elimina y no se registra como enviado', async () =>
 it('sin VAPID no hace nada', async () => {
   await user('u1', { meals: WEEK });
   expect(await runWeeklyReview({ ...env, VAPID_PUBLIC_KEY: undefined } as any, SUN, send)).toEqual({ sent: 0, pruned: 0 });
+});
+
+it('cortocircuita sin tocar D1 fuera de la ventana UTC posible de domingo 20-21 h', async () => {
+  await user('u1', { meals: WEEK });
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+
+  // Miércoles 2026-12-09 15:00 UTC: imposible que sea domingo 20-21 h en cualquier huso
+  expect(isSundayWindowPossibleUtc(new Date('2026-12-09T15:00:00Z'))).toBe(false);
+  expect(await runWeeklyReview(testEnv(), new Date('2026-12-09T15:00:00Z'), send)).toEqual({ sent: 0, pruned: 0 });
+  expect(prepareSpy).not.toHaveBeenCalled();
+
+  // Lunes 2026-12-14 03:05 UTC: dentro de ventana UTC, pero ningún usuario suscrito está en domingo 20-21 h
+  // (solo hace 1 consulta ligera de DISTINCT tz y cortocircuita sin cargar progress ni subscriptions)
+  expect(isSundayWindowPossibleUtc(new Date('2026-12-14T03:05:00Z'))).toBe(true);
+  expect(await runWeeklyReview(testEnv(), new Date('2026-12-14T03:05:00Z'), send)).toEqual({ sent: 0, pruned: 0 });
+  expect(prepareSpy).toHaveBeenCalledTimes(1);
+  prepareSpy.mockRestore();
+});
+
+it('loadWeeklyReview enriquece con sueño promedio, metros nadados, peso EMA y acción sugerida', async () => {
+  await user('u_rich', { meals: WEEK });
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-08',6.0,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-10',6.4,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,distance_m,duration_min,updated_at) VALUES ('sw1','u_rich','2026-12-09','swim',1800,45,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_old','u_rich','2026-12-01',80.0,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_new','u_rich','2026-12-12',79.2,?)").bind(NOW),
+  ]);
+
+  const r = await loadWeeklyReview(env.DB, 'u_rich', '2026-12-13');
+  expect(r.avg_sleep_h).toBe(6.2);
+  expect(r.swim_m).toBe(1800);
+  expect(r.weight_ema_kg).not.toBeNull();
+  expect(r.weight_delta_kg).not.toBeNull();
+  expect(r.next_week_action).toMatch(/comida|5 días/i);
+
+  // El push también incluye metros nadados cuando hay natación
+  expect(await runWeeklyReview(testEnv(), SUN, send)).toEqual({ sent: 1, pruned: 0 });
+  expect(sent[0].p.body).toContain('1800 m');
 });

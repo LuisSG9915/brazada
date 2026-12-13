@@ -1,15 +1,35 @@
 import { z } from 'zod';
+import { isLocalDate } from './dates';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import type { SyncTable } from '../worker/db/scoped';
 
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+
+/** Valida marca de tiempo ISO-8601 con zona horaria y fecha real parseable. */
+export function isIsoDateTime(s: string): boolean {
+  if (!ISO_DATETIME_RE.test(s)) return false;
+  if (!isLocalDate(s.slice(0, 10))) return false;
+  return Number.isFinite(Date.parse(s));
+}
+
 // Solo tipos de worker: este archivo también lo importa el navegador.
 const id = z.string().min(1).max(64);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}T/);
+const date = z.string().refine(isLocalDate, { message: 'fecha_invalida' });
+const iso = z.string().refine(isIsoDateTime, { message: 'iso_invalido' });
 const num = z.number().finite();
 const opt = <T extends z.ZodType>(s: T) => s.nullish();
 const scale7 = z.number().int().min(1).max(7);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const sourceStr = z.string().min(1).max(32).default('manual');
+const sleepStageTuple = z.tuple([z.enum(['awake', 'rem', 'light', 'deep']), iso, iso]);
+const sleepStagesSchema = z.array(sleepStageTuple).max(400);
+const sleepStagesJson = z.string().max(32_000).refine((s) => {
+  try {
+    return sleepStagesSchema.safeParse(JSON.parse(s)).success;
+  } catch {
+    return false;
+  }
+}, { message: 'sleep_stages_invalido' });
 
 const nutrients = {
   kcal: opt(num), protein_g: opt(num), carbs_g: opt(num), fat_g: opt(num), fiber_g: opt(num),
@@ -22,10 +42,10 @@ export const mealSchema = z.object({
   eaten_at: iso,
   slot: z.enum(['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno']),
   input_mode: z.enum(['text', 'photo', 'voice', 'barcode', 'repeat', 'favorite', 'manual']),
-  raw_input: opt(z.string()),
-  photo_key: opt(z.string()),
-  cooking_method: opt(z.string()),
-  ai_run_id: opt(z.string()),
+  raw_input: opt(z.string().max(4000)),
+  photo_key: opt(z.string().max(256)),
+  cooking_method: opt(z.string().max(64)),
+  ai_run_id: opt(z.string().max(64)),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -36,18 +56,18 @@ export const mealItemSchema = z.object({
   food_id: opt(id),
   recipe_id: opt(id),
   grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
-  ai_grams: opt(num),
-  ai_confidence: opt(num),
+  ai_grams: opt(num.min(0).max(10_000)),
+  ai_confidence: opt(num.min(0).max(1)),
   ...nutrients, // derivados en servidor
   updated_at: iso,
   deleted_at: opt(iso),
-}).refine((d) => d.food_id != null || d.recipe_id != null, { message: 'food_id o recipe_id' });
+}).refine((d) => (d.food_id != null) !== (d.recipe_id != null), { message: 'exactamente uno de food_id o recipe_id' });
 
 export const recipeSchema = z.object({
   id,
-  name: z.string().min(1),
-  yield_g: num.positive(),
-  notes: opt(z.string()),
+  name: z.string().min(1).max(200),
+  yield_g: num.positive().max(100_000),
+  notes: opt(z.string().max(2000)),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -64,7 +84,7 @@ export const recipeItemSchema = z.object({
 export const waterLogSchema = z.object({
   id,
   local_date: date,
-  ml: z.number().int(),
+  ml: z.number().int().min(1).max(10_000),
   logged_at: iso,
   updated_at: iso,
   deleted_at: opt(iso),
@@ -75,30 +95,30 @@ export const workoutSchema = z.object({
   local_date: date,
   started_at: opt(iso),
   kind: z.enum(['swim', 'gym', 'other']),
-  stroke: opt(z.string()),
-  duration_min: num,
-  moving_min: opt(num),
-  distance_m: opt(num),
-  avg_hr: opt(z.number().int()),
-  swolf: opt(num),
+  stroke: opt(z.string().max(32)),
+  duration_min: num.positive().max(1440),
+  moving_min: opt(num.min(0).max(1440)),
+  distance_m: opt(num.min(0).max(500_000)),
+  avg_hr: opt(z.number().int().min(30).max(250)),
+  swolf: opt(num.positive().max(200)),
   rpe: opt(num.min(1).max(10)),
   load_srpe: opt(num), // derivado
   kcal_net: opt(num), // derivado
-  kcal_device: opt(num),
+  kcal_device: opt(num.min(0).max(15_000)),
   activity: opt(z.enum(['natacion', 'fuerza', 'casa', 'caminata', 'carrera', 'bici', 'otro'])),
   max_hr: opt(z.number().int().min(30).max(250)),
-  steps: opt(z.number().int().min(0)),
+  steps: opt(z.number().int().min(0).max(200_000)),
   avg_cadence_spm: opt(z.number().int().min(0).max(300)),
-  ascent_m: opt(num.min(0)),
-  descent_m: opt(num.min(0)),
+  ascent_m: opt(num.min(0).max(30_000)),
+  descent_m: opt(num.min(0).max(30_000)),
   aerobic_te: opt(num.min(0).max(5)),
   anaerobic_te: opt(num.min(0).max(5)),
   vo2max: opt(num.min(10).max(100)),
   recovery_h: opt(num.min(0).max(200)),
   hr_zones: opt(z.string().max(200)), // JSON [z1..z5] en minutos
-  source: z.string().default('manual'),
-  external_id: opt(z.string()),
-  notes: opt(z.string()),
+  source: sourceStr,
+  external_id: opt(z.string().max(128)),
+  notes: opt(z.string().max(2000)),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -106,16 +126,16 @@ export const workoutSchema = z.object({
 export const swimSetSchema = z.object({
   id,
   workout_id: id,
-  ord: z.number().int(),
+  ord: z.number().int().min(0).max(500),
   block: opt(z.enum(['calentamiento', 'tecnica', 'principal', 'afloje'])),
-  reps: z.number().int(),
-  distance_m: z.number().int(),
+  reps: z.number().int().min(1).max(200),
+  distance_m: z.number().int().min(1).max(50_000),
   stroke: opt(z.enum(['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'])),
-  send_off_s: opt(z.number().int()),
-  rest_s: opt(z.number().int()),
-  equipment: opt(z.string()),
-  avg_pace_100_s: opt(z.number().int()),
-  notes: opt(z.string()),
+  send_off_s: opt(z.number().int().min(1).max(3600)),
+  rest_s: opt(z.number().int().min(0).max(3600)),
+  equipment: opt(z.string().max(200)),
+  avg_pace_100_s: opt(z.number().int().min(1).max(3600)),
+  notes: opt(z.string().max(1000)),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -123,12 +143,12 @@ export const swimSetSchema = z.object({
 export const gymSetSchema = z.object({
   id,
   workout_id: id,
-  ord: z.number().int(),
+  ord: z.number().int().min(0).max(500),
   exercise_id: id,
-  reps: opt(z.number().int()),
-  weight_kg: opt(num),
-  rir: opt(z.number().int()),
-  rpe: opt(num),
+  reps: opt(z.number().int().min(1).max(1000)),
+  weight_kg: opt(num.min(0).max(1000)),
+  rir: opt(z.number().int().min(0).max(10)),
+  rpe: opt(num.min(1).max(10)),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -138,15 +158,21 @@ export const wellnessSchema = z.object({
   sleep_h: opt(num.min(0).max(24)),
   bed_time: opt(hhmm),
   wake_time: opt(hhmm),
+  deep_min: opt(z.number().int().min(0).max(1440)),
+  rem_min: opt(z.number().int().min(0).max(1440)),
+  light_min: opt(z.number().int().min(0).max(1440)),
+  awake_min: opt(z.number().int().min(0).max(1440)),
+  awakenings: opt(z.number().int().min(0).max(200)),
+  sleep_stages: opt(sleepStagesJson),
   sleep_quality: opt(scale7),
   fatigue: opt(scale7),
   stress: opt(scale7),
   soreness: opt(scale7),
   hooper: opt(z.number().int()), // derivado
-  resting_hr: opt(z.number().int()),
-  hrv_ms: opt(num),
-  pain_regions: opt(z.string()),
-  source: z.string().default('manual'),
+  resting_hr: opt(z.number().int().min(20).max(250)),
+  hrv_ms: opt(num.min(0).max(500)),
+  pain_regions: opt(z.string().max(2000)),
+  source: sourceStr,
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -154,9 +180,9 @@ export const wellnessSchema = z.object({
 export const bodyMetricSchema = z.object({
   id,
   local_date: date,
-  weight_kg: opt(num),
-  waist_cm: opt(num),
-  source: z.string().default('manual'),
+  weight_kg: opt(num.min(20).max(400)),
+  waist_cm: opt(num.min(30).max(300)),
+  source: sourceStr,
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -164,11 +190,11 @@ export const bodyMetricSchema = z.object({
 export const profileSchema = z.object({
   sex: opt(z.enum(['M', 'F'])),
   birth_date: opt(date),
-  height_cm: opt(num),
+  height_cm: opt(num.min(50).max(260)),
   goal: opt(z.enum(['perder', 'mantener', 'recomposicion', 'ganar', 'rendimiento'])),
-  protein_g_per_kg: num.default(1.8),
-  pool_length_m: z.number().int().default(25),
-  plate_diameter_cm: opt(num),
+  protein_g_per_kg: num.min(0.5).max(4).default(1.8),
+  pool_length_m: z.number().int().min(1).max(200).default(25),
+  plate_diameter_cm: opt(num.min(5).max(60)),
   updated_at: iso,
 });
 

@@ -25,6 +25,20 @@ export function Camara(props: Props) {
     streamRef.current = null;
   };
 
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopCamera();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -83,7 +97,11 @@ export function Camara(props: Props) {
 
   function shoot() {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setError('La cámara todavía está cargando. Espera un segundo e intenta de nuevo.');
+      return;
+    }
+    setError('');
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -100,7 +118,7 @@ export function Camara(props: Props) {
   }
 
   return createPortal(
-    <div class="camara" role="dialog" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'}>
+    <div class="camara" role="dialog" aria-modal="true" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'}>
       {!fallback && <video ref={videoRef} class="camara-video" playsInline muted autoPlay />}
       {!fallback && props.mode === 'scan' && <div class="camara-guia" aria-hidden="true" />}
       <div class="camara-panel">

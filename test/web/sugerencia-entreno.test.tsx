@@ -415,3 +415,20 @@ it('"Empezar rutina" en sesión de ejercicios marca aceptada, guarda borrador y 
   const draft = await localDb.meta.get('workout_draft');
   expect((draft?.value as any)?.workout?.template_id).toBe('gym_casa_fuerza_core');
 });
+
+it('muestra notas de biofeedback cuando existen en la sugerencia', async () => {
+  apiJson.mockResolvedValueOnce({
+    date: '2026-12-10',
+    pool_length_m: 25,
+    has_checkin: true,
+    readiness: swimResponse.readiness,
+    constraints: {
+      ...swimResponse.constraints,
+      biofeedback_notes: ['Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.'],
+    },
+    biofeedback_notes: ['Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.'],
+    suggestion: swimResponse,
+  });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.')).toBeTruthy();
+});

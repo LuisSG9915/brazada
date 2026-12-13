@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
-import { weekReview, type WeekReview } from '../../shared/weekly-review';
-import type { Progress } from '../../shared/progress';
-import { formatShortDateEs } from '../../shared/dates';
+import { weekReview, type WeekReview, type WeeklyReviewExtras } from '../../shared/weekly-review';
+import { tdeeStatusCopy, type Progress, type TdeeStatus } from '../../shared/progress';
+import { addDays, formatShortDateEs } from '../../shared/dates';
+import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
@@ -17,8 +18,29 @@ function Delta({ now, before, unit }: { now: number; before: number | undefined;
   return <span class="muted"> ({d > 0 ? '+' : ''}{d} {unit} vs. semana anterior)</span>;
 }
 
+async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
+  const start = addDays(end, -6);
+  try {
+    const [wellRows, workRows] = await Promise.all([
+      localDb.table('wellness').where('local_date').between(start, end, true, true).toArray(),
+      localDb.table('workout').where('local_date').between(start, end, true, true).toArray(),
+    ]);
+    const sleeps = wellRows
+      .filter((w) => !w.deleted_at && typeof w.sleep_h === 'number' && Number.isFinite(w.sleep_h))
+      .map((w) => Number(w.sleep_h));
+    const avg_sleep_h = sleeps.length > 0 ? sleeps.reduce((s, h) => s + h, 0) / sleeps.length : null;
+    const swim_m = workRows
+      .filter((w) => !w.deleted_at && w.kind === 'swim' && typeof w.distance_m === 'number' && w.distance_m > 0)
+      .reduce((s, w) => s + Number(w.distance_m), 0);
+    return { avg_sleep_h, swim_m: swim_m > 0 ? swim_m : null };
+  } catch {
+    return {};
+  }
+}
+
 export function Revision() {
   const [r, setR] = useState<WeekReview | null>(null);
+  const [tdeeStatus, setTdeeStatus] = useState<TdeeStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -26,12 +48,21 @@ export function Revision() {
     let off = false;
     (async () => {
       try {
-        const p = await apiJson<Progress>(`/api/progress/${todayLocal()}`);
+        const p = await apiJson<Progress & WeeklyReviewExtras>(`/api/progress/${todayLocal()}`);
         await localDb.meta.put({ key: CACHE_KEY, value: p });
-        if (!off) setR(weekReview(p));
+        const localExtras = await localWeeklyExtras(p.end);
+        const extras: WeeklyReviewExtras = {
+          avg_sleep_h: p.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
+          swim_m: p.swim_m ?? localExtras.swim_m ?? null,
+        };
+        if (!off) { setR(weekReview(p, extras)); setTdeeStatus(p.tdee_status ?? null); }
       } catch {
-        const cached = (await localDb.meta.get(CACHE_KEY))?.value as Progress | undefined;
-        if (!off) { setR(cached ? weekReview(cached) : null); setOffline(true); }
+        const cached = (await localDb.meta.get(CACHE_KEY))?.value as (Progress & WeeklyReviewExtras) | undefined;
+        const localExtras = cached ? await localWeeklyExtras(cached.end) : {};
+        const extras: WeeklyReviewExtras = cached
+          ? { avg_sleep_h: cached.avg_sleep_h ?? localExtras.avg_sleep_h ?? null, swim_m: cached.swim_m ?? localExtras.swim_m ?? null }
+          : {};
+        if (!off) { setR(cached ? weekReview(cached, extras) : null); setTdeeStatus(cached?.tdee_status ?? null); setOffline(true); }
       }
       if (!off) setLoaded(true);
     })();
@@ -54,6 +85,7 @@ export function Revision() {
     );
   }
   const mood = r.loggedDays >= 5 ? 'happy' : r.loggedDays > 0 ? 'swim' : 'rest';
+  const weightDelta = r.weight_delta_kg ?? r.weightDeltaKg;
   return (
     <main class="screen-enter">
       {head}
@@ -72,11 +104,45 @@ export function Revision() {
           {r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
           {r.avgProtein != null && <><dt>Proteína por día</dt><dd><span class="num">{Math.round(r.avgProtein)}</span> g{r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}</dd></>}
           <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} unit="" /></dd>
-          {r.weightDeltaKg != null && <><dt>Peso</dt><dd><span class="num">{r.weightDeltaKg > 0 ? '+' : ''}{r.weightDeltaKg}</span> kg</dd></>}
+          {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{r.swim_m}</span> m</dd></>}
+          {r.avg_sleep_h != null && <><dt>Sueño promedio</dt><dd><span class="num">{formatHours(r.avg_sleep_h)}</span></dd></>}
+          {(r.weight_ema_kg != null || weightDelta != null) && (
+            <>
+              <dt>Tendencia de peso</dt>
+              <dd>
+                {r.weight_ema_kg != null && <><span class="num">{r.weight_ema_kg}</span> kg</>}
+                {weightDelta != null && (
+                  <span class={r.weight_ema_kg != null ? 'muted' : ''}>
+                    {r.weight_ema_kg != null ? ' (' : ''}
+                    <span class="num">{weightDelta > 0 ? '+' : ''}{weightDelta}</span> kg
+                    {r.weight_ema_kg != null ? ')' : ''}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
         </dl>
       </section>
+      {tdeeStatus && (() => {
+        const copy = tdeeStatusCopy(tdeeStatus);
+        return (
+          <section class="card" aria-label="Calibración de calorías">
+            <div class="section-head">
+              <h2>Calibración de calorías</h2>
+              <span class="count-pill">{copy.badge}</span>
+            </div>
+            {tdeeStatus.tdee_kcal != null && (
+              <p><strong class="num">{tdeeStatus.tdee_kcal} kcal/día</strong> <span class="muted">gasto estimado</span></p>
+            )}
+            <p class="muted">{copy.detail}</p>
+          </section>
+        );
+      })()}
       <section class="card next-card" aria-label="Para la próxima semana">
-        <p><strong>Para la próxima semana:</strong> {r.tip}</p>
+        <div>
+          <p><strong>Para la próxima semana:</strong> {r.tip}</p>
+          <p class="muted"><strong>Acción sugerida:</strong> {r.next_week_action}</p>
+        </div>
       </section>
     </main>
   );

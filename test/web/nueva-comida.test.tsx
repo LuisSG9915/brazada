@@ -10,10 +10,18 @@ const misterio = { name_es: 'salsa misteriosa', food_id: null, grams: 30, ai_gra
 let parseResult: any;
 let recipesResult: any[] = [];
 let mealDetailResult: any = null;
+const barcodeResult = {
+  status: 'found',
+  food: {
+    id: 'off_7501', name_es: 'Yogurt griego natural', kcal: 59, protein_g: 10, carbs_g: 3.6, fat_g: 0.4,
+    default_portion_g: 150, portion_label: '1 vaso', barcode: '7501000111209',
+  },
+};
 const apiJson = vi.fn(async (path: string, _init?: RequestInit): Promise<any> => {
   if (path === '/api/meals/parse') return parseResult;
   if (path === '/api/recipes') return recipesResult;
   if (path === '/api/meals/m_edit') return mealDetailResult;
+  if (path.startsWith('/api/foods/barcode/')) return barcodeResult;
   return [];
 });
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
@@ -24,21 +32,25 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   save: (...a: any[]) => (save as any)(...a),
   remove: (...a: any[]) => (remove as any)(...a),
 }));
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+vi.mock('../../src/web/db/sync', () => ({
+  syncNow: vi.fn(async () => ({ sent: 0, received: 0 })),
+  processPendingAi: vi.fn(async () => ({ processed: 0, ready: 0, failed: 0 })),
+}));
 const compressMealPhoto = vi.fn(async () => 'data:image/webp;base64,AAAA');
 vi.mock('../../src/web/image', () => ({ compressMealPhoto: (...a: any[]) => (compressMealPhoto as any)(...a) }));
 
 vi.mock('../../src/web/components/Camara', () => ({
   Camara: (p: any) => (
-    <div data-testid="camara">
-      <button onClick={() => p.onPhoto('data:image/webp;base64,CAM1')}>mock-foto</button>
+    <div data-testid="camara" data-mode={p.mode}>
+      {p.onPhoto && <button onClick={() => p.onPhoto('data:image/webp;base64,CAM1')}>mock-foto</button>}
+      {p.onCode && <button onClick={() => p.onCode('7501000111209')}>mock-codigo</button>}
       <button onClick={p.onClose}>mock-cerrar</button>
     </div>
   ),
 }));
 
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
-import { localDb } from '../../src/web/db/local';
+import { enqueuePendingAi, localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
   save.mockClear();
@@ -229,12 +241,87 @@ it('modo edición carga comida existente, modifica gramos, quita un ítem y guar
   expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ id: 'mi_1', meal_id: 'm_edit', grams: 90 }));
 });
 
-it('sin conexión muestra banner preventivo en pestañas de IA y deshabilita Interpretar', async () => {
+it('sin conexión permite guardar texto en pending_ai y muestra confirmación', async () => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
   render(<NuevaComida />);
-  expect(await screen.findByText(/Sin conexión\. La IA necesita red/)).toBeTruthy();
-  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: '2 huevos' } });
-  expect((screen.getByRole('button', { name: 'Interpretar' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(await screen.findByText(/Sin conexión\./)).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: '2 huevos con tortilla' } });
+  const btn = screen.getByRole('button', { name: 'Guardar para analizar después' }) as HTMLButtonElement;
+  expect(btn.disabled).toBe(false);
+  fireEvent.click(btn);
+  expect(await screen.findByText('Guardado para analizar en cuanto vuelva la señal.')).toBeTruthy();
+  const rows = await localDb.pending_ai.toArray();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ status: 'pending', text: '2 huevos con tortilla' });
+  expect(await screen.findByText('Pendiente de conexión')).toBeTruthy();
+});
+
+it('pending_ai lista para confirmar carga ítems en el editor y se borra al guardar comida', async () => {
+  await enqueuePendingAi({
+    id: 'pai_1',
+    local_date: '2026-12-09',
+    slot: 'desayuno',
+    text: '2 tortillas',
+    status: 'ready',
+    result: { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_off' },
+  });
+  render(<NuevaComida />);
+  expect(await screen.findByText('Lista para confirmar')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar y guardar' }));
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ ai_run_id: 'run_off', slot: 'desayuno' })));
+  await waitFor(async () => expect(await localDb.pending_ai.get('pai_1')).toBeUndefined());
+});
+
+it('parse_meal.question muestra respuesta inline y re-invoca /api/meals/parse con la aclaración', async () => {
+  parseResult = { items: [tortilla], hidden_additions: [], question: '¿Las tortillas eran de maíz o harina?' };
+  render(<NuevaComida />);
+  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: '2 tortillas' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }));
+  expect(await screen.findByText('¿Las tortillas eran de maíz o harina?')).toBeTruthy();
+
+  parseResult = { items: [tortilla], hidden_additions: [], question: null };
+  fireEvent.input(screen.getByLabelText('Responder aclaración'), { target: { value: 'de maíz' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+
+  await waitFor(() => {
+    const parseCalls = apiJson.mock.calls.filter(([p]) => p === '/api/meals/parse');
+    expect(parseCalls).toHaveLength(2);
+    expect(JSON.parse(String(parseCalls[1][1]!.body))).toMatchObject({ text: '2 tortillas. de maíz' });
+  });
+  expect(screen.queryByLabelText('Responder aclaración')).toBeNull();
+});
+
+it('acceso directo a Código de barras abre Camara en modo scan y agrega el alimento encontrado', async () => {
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('button', { name: /Código de barras/ }));
+  const cam = screen.getByTestId('camara');
+  expect(cam.getAttribute('data-mode')).toBe('scan');
+  fireEvent.click(screen.getByText('mock-codigo'));
+  expect(await screen.findByText('Yogurt griego natural')).toBeTruthy();
+  expect(apiJson).toHaveBeenCalledWith('/api/foods/barcode/7501000111209');
+});
+
+it('bloquea doble envío en Guardar comida mientras está guardando', async () => {
+  let resolveSave!: () => void;
+  save.mockImplementationOnce(() => new Promise<void>((r) => { resolveSave = r; }));
+  await parse();
+  const btn = screen.getByRole('button', { name: 'Guardar comida' }) as HTMLButtonElement;
+  fireEvent.click(btn);
+  fireEvent.click(btn);
+  expect(btn.disabled).toBe(true);
+  expect(save).toHaveBeenCalledTimes(1);
+  resolveSave();
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+});
+
+it('muestra error visible si marca Guardar también como receta sin escribir nombre', async () => {
+  await parse();
+  fireEvent.click(screen.getByLabelText('Guardar también como receta'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Escribe un nombre para la receta/);
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('preselecciona el horario desde ?slot= en la URL', () => {

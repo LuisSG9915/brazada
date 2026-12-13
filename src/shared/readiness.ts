@@ -10,7 +10,11 @@ export type WorkoutHistoryRow = {
   distance_m?: number | null;
   rpe?: number | null;
   load_srpe?: number | null;
+  recovery_h?: number | null;
+  aerobic_te?: number | null;
 };
+
+export type BiofeedbackRange = { lo: number; hi: number };
 
 export type ConstraintCode =
   | 'solo_recuperacion'
@@ -43,6 +47,10 @@ export type ReadinessSummary = {
   } | null;
   median_swim_m: number | null;
   has_gym_history: boolean;
+  hrv_ms?: number | null;
+  resting_hr?: number | null;
+  sleep_score?: number | null;
+  recovery_h?: number | null;
 };
 
 export type DerivedConstraints = {
@@ -50,12 +58,29 @@ export type DerivedConstraints = {
   labels_es: string[];
   volume_factor: number;
   rpe_max: number;
+  biofeedback_notes: string[];
 };
 
 export type WellnessInput = HooperItems & {
   sleep_h?: number | null;
   hooper?: number | null;
   pain_regions?: string | null;
+  hrv_ms?: number | null;
+  resting_hr?: number | null;
+};
+
+export type ReadinessInput = {
+  date: string;
+  wellness: WellnessInput | null;
+  workouts28d: WorkoutHistoryRow[];
+  yesterdayGymMuscles: string[];
+  hrv_ms?: number | null;
+  resting_hr?: number | null;
+  hrv_range?: BiofeedbackRange | null;
+  rhr_range?: BiofeedbackRange | null;
+  sleep_score?: number | null;
+  recovery_h?: number | null;
+  last_aerobic_te?: number | null;
 };
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -159,18 +184,25 @@ function safeHooper(w: WellnessInput | null): number | null {
   }
 }
 
-export function deriveReadinessAndConstraints(input: {
-  date: string;
-  wellness: WellnessInput | null;
-  workouts28d: WorkoutHistoryRow[];
-  yesterdayGymMuscles: string[];
-}): { readiness: ReadinessSummary; constraints: DerivedConstraints } {
+const isNum = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+
+export function deriveReadinessAndConstraints(input: ReadinessInput): {
+  readiness: ReadinessSummary;
+  constraints: DerivedConstraints;
+  biofeedback_notes: string[];
+} {
   const { date, wellness, workouts28d, yesterdayGymMuscles } = input;
   const sleepH = wellness?.sleep_h != null && Number.isFinite(wellness.sleep_h) ? wellness.sleep_h : null;
   const hooperVal = safeHooper(wellness);
   const pain = parsePainRegions(wellness?.pain_regions);
   const { acwr, acute_7d, chronic_28d } = computeAcwr(workouts28d, date);
   const highRpeStreak = computeHighRpeStreak(workouts28d, date);
+
+  const hrvMs = isNum(input.hrv_ms) ? input.hrv_ms : isNum(wellness?.hrv_ms) ? wellness.hrv_ms : null;
+  const restingHr = isNum(input.resting_hr) ? input.resting_hr : isNum(wellness?.resting_hr) ? wellness.resting_hr : null;
+  const sleepScoreVal = isNum(input.sleep_score) ? input.sleep_score : null;
+  const recoveryH = isNum(input.recovery_h) ? input.recovery_h : null;
+  const lastAerobicTe = isNum(input.last_aerobic_te) ? input.last_aerobic_te : null;
 
   const normalizedMuscles = yesterdayGymMuscles.map(fold);
   const gymUpperPushYesterday = normalizedMuscles.some((m) => m.includes('pecho') || m.includes('hombro'));
@@ -200,6 +232,10 @@ export function deriveReadinessAndConstraints(input: {
       : null,
     median_swim_m: medianRecentSwimMeters(workouts28d, date),
     has_gym_history: workouts28d.some((w) => w.kind === 'gym'),
+    ...(hrvMs != null ? { hrv_ms: hrvMs } : {}),
+    ...(restingHr != null ? { resting_hr: restingHr } : {}),
+    ...(sleepScoreVal != null ? { sleep_score: sleepScoreVal } : {}),
+    ...(recoveryH != null ? { recovery_h: recoveryH } : {}),
   };
 
   const codes = new Set<ConstraintCode>();
@@ -268,6 +304,53 @@ export function deriveReadinessAndConstraints(input: {
     addLabel('3 días seguidos duros: conviene recuperar');
   }
 
+  // Modulación conservadora por biofeedback objetivo del reloj (retrocompatible: sin datos, no altera nada).
+  const biofeedbackNotes: string[] = [];
+  let bioVolumeFactor = 1.0;
+  let bioSignals = 0;
+
+  if (hrvMs != null && input.hrv_range && isNum(input.hrv_range.lo) && hrvMs < input.hrv_range.lo) {
+    bioSignals++;
+    bioVolumeFactor = Math.min(bioVolumeFactor, 0.85);
+    rpeMax = Math.min(rpeMax, 7);
+    biofeedbackNotes.push('Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.');
+  }
+
+  if (restingHr != null && input.rhr_range && isNum(input.rhr_range.hi) && restingHr > input.rhr_range.hi) {
+    bioSignals++;
+    bioVolumeFactor = Math.min(bioVolumeFactor, 0.9);
+    rpeMax = Math.min(rpeMax, 7);
+    biofeedbackNotes.push('Tu pulso en reposo amaneció por encima de tu rango habitual: bajamos 10 % el volumen.');
+  }
+
+  if (sleepScoreVal != null && sleepScoreVal < 60) {
+    bioSignals++;
+    bioVolumeFactor = Math.min(bioVolumeFactor, 0.85);
+    rpeMax = Math.min(rpeMax, 6);
+    biofeedbackNotes.push(`Tu calidad de sueño fue baja (${Math.round(sleepScoreVal)}/100): bajamos 15 % el volumen y suavizamos la intensidad.`);
+  }
+
+  if (recoveryH != null && recoveryH >= 24) {
+    bioSignals++;
+    if (lastAerobicTe != null && lastAerobicTe >= 4) {
+      bioVolumeFactor = Math.min(bioVolumeFactor, 0.8);
+      rpeMax = Math.min(rpeMax, 6);
+      biofeedbackNotes.push(`Tu último entreno fue exigente (${Math.round(recoveryH)} h de recuperación estimada): bajamos 20 % el volumen.`);
+    } else {
+      bioVolumeFactor = Math.min(bioVolumeFactor, 0.85);
+      rpeMax = Math.min(rpeMax, 6);
+      biofeedbackNotes.push(`Tu reloj estima ${Math.round(recoveryH)} h de recuperación pendiente: bajamos 15 % el volumen.`);
+    }
+  }
+
+  if (bioSignals >= 2) {
+    bioVolumeFactor = Math.min(bioVolumeFactor, 0.8);
+    rpeMax = Math.min(rpeMax, 6);
+  }
+  if (bioSignals > 0) {
+    volumeFactor = Math.max(0.65, Math.min(volumeFactor, bioVolumeFactor));
+  }
+
   return {
     readiness,
     constraints: {
@@ -275,7 +358,9 @@ export function deriveReadinessAndConstraints(input: {
       labels_es: labels,
       volume_factor: Math.round(volumeFactor * 100) / 100,
       rpe_max: rpeMax,
+      biofeedback_notes: biofeedbackNotes,
     },
+    biofeedback_notes: biofeedbackNotes,
   };
 }
 

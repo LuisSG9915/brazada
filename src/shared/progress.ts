@@ -1,4 +1,14 @@
 export type ProgressDay = { date: string; kcal: number; protein_g: number; meals: number; workouts: number };
+export type TdeeStatus = {
+  confidence: 'baja' | 'media' | 'alta';
+  valid_weeks: number;
+  is_adaptive: boolean;
+  tdee_kcal: number | null;
+  week_logged_days: number;
+  week_weigh_ins: number;
+  min_logged_days: number;
+  min_weigh_ins: number;
+};
 export type Progress = {
   end: string;
   /** Una entrada por día, en orden ascendente y sin huecos, que termina en `end`. */
@@ -7,7 +17,66 @@ export type Progress = {
   weights: { date: string; kg: number }[];
   /** Acumulados de toda la vida del usuario, para las insignias. */
   totals: { logged_days: number; workouts: number; swim_m: number };
+  /** Estado del TDEE adaptativo (opcional para compatibilidad con cachés previos). */
+  tdee_status?: TdeeStatus;
 };
+
+/** Texto amable para mostrar el estado del TDEE adaptativo en Progreso y Revisión. */
+export function tdeeStatusCopy(s: TdeeStatus): { badge: string; detail: string } {
+  const missDays = Math.max(0, s.min_logged_days - s.week_logged_days);
+  const missWeights = Math.max(0, s.min_weigh_ins - s.week_weigh_ins);
+  const weeksLabel = `${s.valid_weeks} ${s.valid_weeks === 1 ? 'semana calibrada' : 'semanas calibradas'}`;
+
+  if (s.is_adaptive) {
+    const badge = `Metas calibradas · confianza ${s.confidence}`;
+    if (missWeights > 0 && missDays === 0) {
+      return {
+        badge,
+        detail: `Te ${missWeights === 1 ? 'falta 1 pesaje' : `faltan ${missWeights} pesajes`} esta semana para seguir afinando tus kcal.`,
+      };
+    }
+    if (missDays > 0 && missWeights === 0) {
+      return {
+        badge,
+        detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas esta semana para seguir afinando tus kcal.`,
+      };
+    }
+    if (missDays > 0 && missWeights > 0) {
+      return {
+        badge,
+        detail: `Con ${s.min_logged_days} días de comidas y ${s.min_weigh_ins} pesajes esta semana seguiremos afinando tus kcal (${weeksLabel}).`,
+      };
+    }
+    return {
+      badge,
+      detail: `Esta semana ya tienes datos suficientes (${weeksLabel}).`,
+    };
+  }
+
+  const badge = 'Calibrando tus calorías';
+  if (missWeights > 0 && missDays === 0) {
+    return {
+      badge,
+      detail: `Te ${missWeights === 1 ? 'falta 1 pesaje' : `faltan ${missWeights} pesajes`} esta semana para afinar tus kcal.`,
+    };
+  }
+  if (missDays > 0 && missWeights === 0) {
+    return {
+      badge,
+      detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas esta semana para afinar tus kcal.`,
+    };
+  }
+  if (missDays > 0 && missWeights > 0) {
+    return {
+      badge,
+      detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas y ${missWeights === 1 ? '1 pesaje' : `${missWeights} pesajes`} esta semana para afinar tus kcal.`,
+    };
+  }
+  return {
+    badge,
+    detail: 'Esta semana ya cumple los datos: el lunes calibraremos tus kcal automáticamente.',
+  };
+}
 
 /** Días seguidos con al menos una comida. Si hoy aún no hay registro, la racha cuenta desde ayer. */
 export function currentStreak(days: ProgressDay[]): number {

@@ -114,3 +114,27 @@ it('si play() falla muestra el respaldo y apaga la cámara', async () => {
   expect(await screen.findByLabelText('Código de barras')).toBeTruthy();
   expect(ownStop).toHaveBeenCalled();
 });
+
+it('expone aria-modal="true" y cierra con Escape deteniendo la cámara', async () => {
+  mockCamera(async () => stream);
+  fakeDetector(['']);
+  const onClose = vi.fn();
+  render(<Camara mode="scan" onCode={vi.fn()} onClose={onClose} />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 0));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(stop).toHaveBeenCalled();
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('photo: si videoWidth es 0 muestra aviso en vez de fallar en silencio', async () => {
+  mockCamera(async () => stream);
+  const onPhoto = vi.fn();
+  render(<Camara mode="photo" onPhoto={onPhoto} onClose={vi.fn()} />);
+  await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: 'Tomar foto' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(onPhoto).not.toHaveBeenCalled();
+});

@@ -1,7 +1,14 @@
+import { addDays } from './dates';
 import type { Progress, ProgressDay } from './progress';
+import { trendSeries } from './tdee';
 
 /** Un día cuenta como "proteína lograda" si llegó a esta fracción de la meta. */
 export const PROTEIN_HIT = 0.9;
+
+export type WeeklyReviewExtras = {
+  avg_sleep_h?: number | null;
+  swim_m?: number | null;
+};
 
 export type WeekReview = {
   start: string;
@@ -13,10 +20,15 @@ export type WeekReview = {
   workouts: number;
   workoutDays: number;
   weightDeltaKg: number | null;
+  weight_ema_kg: number | null;
+  weight_delta_kg: number | null;
+  avg_sleep_h: number | null;
+  swim_m: number | null;
   targets: Progress['targets'];
   prev: { loggedDays: number; workouts: number } | null;
   highlights: string[];
   tip: string;
+  next_week_action: string;
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -24,7 +36,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 /** Revisión de los 7 días que terminan en `p.end` frente a los 7 anteriores. Determinista: sin IA. */
-export function weekReview(p: Progress): WeekReview {
+export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview {
   const days: ProgressDay[] = p.days.slice(-7);
   const prevDays: ProgressDay[] = p.days.slice(-14, -7);
   const logged = days.filter((d) => d.meals > 0);
@@ -40,6 +52,17 @@ export function weekReview(p: Progress): WeekReview {
   const baseWeight = [...p.weights].reverse().find((w) => w.date < start);
   const weightDeltaKg = lastWeight && baseWeight && lastWeight.date >= start ? round1(lastWeight.kg - baseWeight.kg) : null;
 
+  const trend = trendSeries(p.weights, p.end);
+  const emaEnd = trend.get(p.end);
+  const emaPrev = trend.get(addDays(start, -1));
+  const weight_ema_kg = emaEnd != null ? round1(emaEnd) : null;
+  const weight_delta_kg = lastWeight && lastWeight.date >= start && emaEnd != null && emaPrev != null
+    ? round1(emaEnd - emaPrev)
+    : weightDeltaKg;
+
+  const avg_sleep_h = extras?.avg_sleep_h != null && Number.isFinite(extras.avg_sleep_h) ? round1(extras.avg_sleep_h) : null;
+  const swim_m = extras?.swim_m != null && Number.isFinite(extras.swim_m) ? Math.max(0, Math.round(extras.swim_m)) : null;
+
   const prev = prevDays.length === 7
     ? { loggedDays: prevDays.filter((d) => d.meals > 0).length, workouts: sum(prevDays.map((d) => d.workouts)) }
     : null;
@@ -48,6 +71,8 @@ export function weekReview(p: Progress): WeekReview {
   highlights.push(`Registraste comida ${loggedDays} de 7 días`);
   if (proteinDaysHit != null) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
   highlights.push(workouts ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}` : 'Sin entrenos registrados');
+  if (swim_m != null && swim_m > 0) highlights.push(`Nadaste ${swim_m} m esta semana`);
+  if (avg_sleep_h != null) highlights.push(`Promedio de sueño: ${avg_sleep_h} h`);
   if (weightDeltaKg != null && weightDeltaKg !== 0) highlights.push(`Tu peso ${weightDeltaKg < 0 ? 'bajó' : 'subió'} ${Math.abs(weightDeltaKg)} kg`);
 
   let tip: string;
@@ -57,13 +82,48 @@ export function weekReview(p: Progress): WeekReview {
   else if (workouts === 0) tip = 'Agenda un entreno corto para la semana que viene, aunque sean 20 minutos.';
   else tip = 'Vas muy bien. Mantén el ritmo la próxima semana.';
 
-  return { start, end: p.end, loggedDays, avgKcal, avgProtein, proteinDaysHit, workouts, workoutDays, weightDeltaKg, targets: p.targets, prev, highlights, tip };
+  let next_week_action: string;
+  if (loggedDays < 5) {
+    next_week_action = 'Registra al menos una comida al día durante 5 días para consolidar tu tendencia.';
+  } else if (avg_sleep_h != null && avg_sleep_h < 6.5) {
+    next_week_action = 'Acuéstate 30 minutos antes al menos 3 noches para mejorar tu recuperación.';
+  } else if (proteinDaysHit != null && proteinDaysHit < 4) {
+    next_week_action = 'Usa "Cierra tu día" por la tarde para sumar 25–30 g de proteína en tu cena.';
+  } else if (workouts === 0) {
+    next_week_action = 'Bloquea 2 sesiones cortas de 25 minutos en tu calendario de la próxima semana.';
+  } else if (swim_m != null && swim_m > 0) {
+    next_week_action = 'Mantén tus metros de natación y añade 2 pesajes en la semana para afinar tus metas.';
+  } else {
+    next_week_action = 'Repite tu ritmo de comidas y haz 2 pesajes esta semana para calibrar tus calorías.';
+  }
+
+  return {
+    start,
+    end: p.end,
+    loggedDays,
+    avgKcal,
+    avgProtein,
+    proteinDaysHit,
+    workouts,
+    workoutDays,
+    weightDeltaKg,
+    weight_ema_kg,
+    weight_delta_kg,
+    avg_sleep_h,
+    swim_m,
+    targets: p.targets,
+    prev,
+    highlights,
+    tip,
+    next_week_action,
+  };
 }
 
 /** Texto corto para la notificación del domingo. */
 export function weekPushBody(r: WeekReview): string {
   const parts = [`${r.loggedDays}/7 días registrados`];
   if (r.workouts) parts.push(plural(r.workouts, 'entreno', 'entrenos'));
+  if (r.swim_m != null && r.swim_m > 0) parts.push(`${r.swim_m} m`);
   if (r.weightDeltaKg != null && r.weightDeltaKg !== 0) parts.push(`${r.weightDeltaKg > 0 ? '+' : ''}${r.weightDeltaKg} kg`);
   return `${parts.join(' · ')}. Toca para ver tu revisión.`;
 }

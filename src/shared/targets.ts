@@ -1,3 +1,5 @@
+import type { DayPlanEntry } from './training-profile';
+
 export type Sex = 'M' | 'F';
 export type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 export type WorkoutKind = 'swim' | 'gym' | 'other';
@@ -86,12 +88,57 @@ export function dailyTargets(input: {
   const protein = Math.round(profile.protein_g_per_kg * kg);
   const fatMin = FAT_MIN_G_PER_KG * kg;
   const carbs = Math.max(0, Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)));
-  const fat = Math.round((kcal - protein * 4 - carbs * 4) / 9);
+  const fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));
   const swimMinutes = workouts.filter((w) => w.kind === 'swim').reduce((s, w) => s + w.durationMin, 0);
   const water = Math.round(WATER_ML_PER_KG * kg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
 
   return {
     kcal, protein_g: protein, carbs_g: carbs, fat_g: fat, water_ml: water,
     basis: { bmr: base, tdee_source: adaptive ? 'adaptive' : 'formula', exercise_kcal: Math.round(exercise), load_class: loadClass, goal_adjust: adjust, weight_kg: kg },
+  };
+}
+
+export type PlannedExerciseEstimate = {
+  kcal: number;
+  carbs_bonus: number;
+  water_ml: number;
+};
+
+/** Estima kcal, carbohidratos extra y agua para una sesión planeada del horario antes de registrarla. */
+export function plannedExerciseEstimate(
+  plan: DayPlanEntry | null | undefined,
+  weightKg: number,
+): PlannedExerciseEstimate {
+  if (!plan || plan.activity === 'descanso' || plan.minutes <= 0 || weightKg <= 0) {
+    return { kcal: 0, carbs_bonus: 0, water_ml: 0 };
+  }
+  const hours = plan.minutes / 60;
+  let kcal = 0;
+  let carbShare = 0.5;
+  let waterPerHour = 400;
+
+  if (plan.activity === 'natacion') {
+    kcal = exerciseKcalNet({ kind: 'swim', rpe: plan.coach ? 7 : 6, durationMin: plan.minutes, stroke: 'crol' }, weightKg);
+    carbShare = 0.6;
+    waterPerHour = WATER_ML_PER_SWIM_HOUR;
+  } else if (plan.activity === 'gimnasio') {
+    kcal = exerciseKcalNet({ kind: 'gym', rpe: plan.coach ? 7 : 6, durationMin: plan.minutes }, weightKg);
+    carbShare = 0.5;
+    waterPerHour = 450;
+  } else if (plan.activity === 'casa') {
+    kcal = exerciseKcalNet({ kind: 'gym', rpe: 5, durationMin: plan.minutes }, weightKg);
+    carbShare = 0.45;
+    waterPerHour = 350;
+  } else {
+    kcal = exerciseKcalNet({ kind: 'other', activity: 'caminata', rpe: 4, durationMin: plan.minutes }, weightKg);
+    carbShare = 0.4;
+    waterPerHour = 300;
+  }
+
+  const roundedKcal = Math.round(kcal);
+  return {
+    kcal: roundedKcal,
+    carbs_bonus: Math.round((roundedKcal * carbShare) / 4),
+    water_ml: Math.round(waterPerHour * hours),
   };
 }

@@ -1,7 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb } from './helpers';
-import { parseMeal } from '../../src/worker/meals/parse';
+import { modelOutput, parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { localDate } from '../../src/shared/dates';
 import { newId } from '../../src/shared/ids';
@@ -173,4 +173,42 @@ it('ruta: imagen inválida → 400 y foto válida sin texto pasa validación', a
   });
   // Llega hasta parseMeal (429 por cuota) en lugar de fallar validación (400)
   expect(okShape.status).toBe(429);
+});
+
+it('carga portion_calibration en una sola consulta IN (...) sin N+1 para múltiples ítems', async () => {
+  await login('u1');
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)')
+      .bind('u1', 'usda_2707823', 1.25, 5),
+    env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)')
+      .bind('u1', 'usda_171287', 0.8, 6),
+  ]);
+  const p = fake(out([
+    item({ name_es: 'Tortilla de maíz', match_id: 'usda_2707823', grams: 60 }),
+    item({ name_es: 'Huevo entero', match_id: 'usda_171287', grams: 100 }),
+  ]));
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+
+  const calQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM portion_calibration/i.test(sql));
+  expect(calQueries).toHaveLength(1);
+  expect(calQueries[0][0]).toMatch(/\bIN\s*\(/i);
+  expect(r.items[0]).toMatchObject({ food_id: 'usda_2707823', grams: 75, ai_grams: 60, calibrated: true });
+  expect(r.items[1]).toMatchObject({ food_id: 'usda_171287', grams: 80, ai_grams: 100, calibrated: true });
+  prepareSpy.mockRestore();
+});
+
+it('modelOutput acota items a máx 30 y hidden_additions a máx 20', () => {
+  const tooManyItems = Array.from({ length: 31 }, (_, i) => item({ name_es: `food_${i}` }));
+  expect(modelOutput.safeParse({ items: tooManyItems, hidden_additions: [], question: null }).success).toBe(false);
+
+  const tooManyHidden = Array.from({ length: 21 }, (_, i) => ({ name_es: `oil_${i}`, grams: 5, reason: 'frito' }));
+  expect(modelOutput.safeParse({ items: [], hidden_additions: tooManyHidden, question: null }).success).toBe(false);
+
+  const maxAllowed = {
+    items: Array.from({ length: 30 }, (_, i) => item({ name_es: `food_${i}` })),
+    hidden_additions: Array.from({ length: 20 }, (_, i) => ({ name_es: `oil_${i}`, grams: 5, reason: 'frito' })),
+    question: null,
+  };
+  expect(modelOutput.safeParse(maxAllowed).success).toBe(true);
 });

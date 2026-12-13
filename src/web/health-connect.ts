@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Health, type HealthSample, type Workout } from '@capgo/capacitor-health';
 import { apiFetch } from './api';
+import { syncNow } from './db/sync';
 
 const LS_KEY = 'hc_last_sync';
 const DAY_MS = 86_400_000;
@@ -65,7 +66,7 @@ export function buildPayload(date: string, tz: string, d: DayData) {
     .sort((a, b) => +new Date(b.endDate) - +new Date(b.startDate) - (+new Date(a.endDate) - +new Date(a.startDate)))[0];
   if (sleep) {
     const st = sleep.stages ?? [];
-    const mins = (k: string) => st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0);
+    const mins = (k: string) => Math.round(st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0));
     const deep = mins('deep'), rem = mins('rem'), light = mins('light'), awake = mins('awake');
     const segs = st.filter((x) => x.startDate && x.endDate && ['awake', 'rem', 'light', 'deep'].includes(x.stage));
     const t0 = +new Date(sleep.startDate), t1 = +new Date(sleep.endDate);
@@ -166,6 +167,7 @@ export async function hcSync(tz: string): Promise<number> {
     if (!res.ok) throw new Error(`health-sync ${res.status}`);
   });
   try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }
+  await syncNow().catch(() => undefined);
   return payloads.length;
 }
 

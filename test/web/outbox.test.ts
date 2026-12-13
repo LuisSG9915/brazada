@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
-import { it, expect, beforeEach, vi } from 'vitest';
-import { localDb, save, remove, getRejected, localKey } from '../../src/web/db/local';
-import { syncNow } from '../../src/web/db/sync';
+import { it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { localDb, save, remove, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
+import { syncNow, processPendingAi, stopAutoSync, SyncAuthError, AUTH_EXPIRED_EVENT, SYNC_LOCK_NAME } from '../../src/web/db/sync';
 
 type Sent = { cursor: string | null; mutations: any[] };
 
@@ -19,8 +19,15 @@ function fakeServer(opts: { reject?: string[]; changes?: any[]; cursor?: string 
 }
 
 beforeEach(async () => {
+  stopAutoSync();
   await localDb.delete();
   await localDb.open();
+});
+
+afterEach(() => {
+  stopAutoSync();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it('save escribe local, pone updated_at y encola', async () => {
@@ -131,4 +138,173 @@ it('si aplicar cambios falla, el cursor no avanza', async () => {
   ] }).fn as any)).rejects.toThrow('disco lleno');
   spy.mockRestore();
   expect(await localDb.meta.get('cursor')).toBeUndefined();
+});
+
+it('no pisa una edición offline pendiente en outbox aunque el reloj local esté atrasado (local < incoming)', async () => {
+  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await localDb.table('meal').put({ id: 'm1', slot: 'cena', updated_at: '2026-12-09T08:00:00.000Z' });
+  await localDb.outbox.add({ id: 'm1', entity: 'meal', op: 'upsert', data: { id: 'm1', slot: 'cena' }, updated_at: '2026-12-09T08:00:00.000Z' });
+  const seenSlots: string[] = [];
+  const { fn } = fakeServer({
+    changes: [{ entity: 'meal', data: { id: 'm1', slot: 'desayuno', updated_at: '2026-12-09T12:00:00.000Z' } }],
+  });
+  const wrapped = vi.fn(async (u: string, i: RequestInit) => {
+    seenSlots.push((await localDb.table('meal').get('m1')).slot);
+    return fn(u, i);
+  });
+  await syncNow(wrapped as any);
+  expect(seenSlots).toEqual(['cena', 'cena']);
+  expect((await localDb.table('meal').get('m1')).slot).toBe('cena');
+});
+
+it('outbox pendiente de otra entidad con el mismo id no bloquea aplicar cambio del servidor', async () => {
+  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await localDb.outbox.add({ id: '2026-12-09', entity: 'wellness', op: 'upsert', data: { local_date: '2026-12-09' }, updated_at: '2026-12-09T08:00:00.000Z' });
+  await localDb.table('meal').put({ id: '2026-12-09', slot: 'comida', updated_at: '2026-12-09T08:00:00.000Z' });
+  const { fn } = fakeServer({
+    changes: [{ entity: 'meal', data: { id: '2026-12-09', slot: 'cena', updated_at: '2026-12-09T12:00:00.000Z' } }],
+  });
+  await syncNow(fn as any);
+  expect((await localDb.table('meal').get('2026-12-09')).slot).toBe('cena');
+});
+
+it('serializa llamadas paralelas a syncNow con lock en memoria cuando no existe navigator.locks', async () => {
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  const sentCounts: number[] = [];
+  const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+    inFlight++;
+    maxConcurrent = Math.max(maxConcurrent, inFlight);
+    const body = JSON.parse(String(init.body)) as Sent;
+    sentCounts.push(body.mutations.length);
+    await new Promise((r) => setTimeout(r, 20));
+    inFlight--;
+    return new Response(JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }));
+  });
+
+  const [r1, r2] = await Promise.all([syncNow(fetchFn as any), syncNow(fetchFn as any)]);
+  expect(maxConcurrent).toBe(1);
+  expect(sentCounts).toEqual([1, 0]);
+  expect(r1.sent + r2.sent).toBe(1);
+});
+
+it('usa navigator.locks.request("brazada-sync") cuando Web Locks API está disponible', async () => {
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  let chain: Promise<unknown> = Promise.resolve();
+  const request = vi.fn((name: string, cb: () => Promise<unknown>) => {
+    const run = chain.then(() => cb(), () => cb());
+    chain = run.catch(() => undefined);
+    return run;
+  });
+  const origLocks = (navigator as any).locks;
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+  try {
+    const { fn } = fakeServer();
+    await Promise.all([syncNow(fn as any), syncNow(fn as any)]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenNthCalledWith(1, SYNC_LOCK_NAME, expect.any(Function));
+    expect(request).toHaveBeenNthCalledWith(2, SYNC_LOCK_NAME, expect.any(Function));
+  } finally {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: origLocks });
+  }
+});
+
+it('401 detiene el bucle, conserva outbox, emite evento y redirige a /login fuera de /login', async () => {
+  for (let i = 0; i < 60; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  const assign = vi.fn();
+  vi.stubGlobal('location', { pathname: '/', assign });
+  const expired = vi.fn();
+  window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+  const fetchFn = vi.fn(async () => new Response('unauthorized', { status: 401 }));
+
+  try {
+    await expect(syncNow(fetchFn as any)).rejects.toBeInstanceOf(SyncAuthError);
+    expect(fetchFn).toHaveBeenCalledTimes(1); // no intenta el segundo lote
+    expect(await localDb.outbox.count()).toBe(60);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith('/login');
+  } finally {
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+  }
+});
+
+it('401 en /login no redirige en bucle ni dispara evento de expiración', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { pathname: '/login', assign });
+  const expired = vi.fn();
+  window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+  const fetchFn = vi.fn(async () => new Response('unauthorized', { status: 401 }));
+
+  try {
+    await expect(syncNow(fetchFn as any)).rejects.toMatchObject({ status: 401 });
+    expect(expired).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+  }
+});
+
+it('pending_ai helpers encolan, listan, actualizan, borran y se limpian con clearLocalData', async () => {
+  const e1 = await enqueuePendingAi({ id: 'p1', local_date: '2026-12-09', slot: 'comida', text: '2 tacos' });
+  expect(e1.status).toBe('pending');
+  expect(e1.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  expect((await listPendingAi('pending')).map((x) => x.id)).toEqual(['p1']);
+
+  await updatePendingAi('p1', { status: 'ready', result: { items: [], hidden_additions: [], question: null } });
+  expect((await listPendingAi('ready')).map((x) => x.id)).toEqual(['p1']);
+  expect(await listPendingAi('pending')).toEqual([]);
+
+  await deletePendingAi('p1');
+  expect(await listPendingAi()).toEqual([]);
+
+  await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'cena', photo_data_url: 'data:image/webp;base64,AA', photo_mime: 'image/webp' });
+  await clearLocalData();
+  expect(await localDb.pending_ai.count()).toBe(0);
+});
+
+it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola y respeta offline', async () => {
+  await enqueuePendingAi({ id: 'p1', local_date: '2026-12-09', slot: 'desayuno', text: '2 huevos', created_at: '2026-12-09T08:00:00.000Z' });
+  await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'comida', text: 'falla', created_at: '2026-12-09T13:00:00.000Z' });
+  await enqueuePendingAi({ id: 'p3', local_date: '2026-12-09', slot: 'cena', photo_data_url: 'data:image/webp;base64,BBBB', photo_mime: 'image/webp', text: 'sin aceite', created_at: '2026-12-09T20:00:00.000Z' });
+
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  const offlineFetch = vi.fn();
+  expect(await processPendingAi(offlineFetch as any)).toEqual({ processed: 0, ready: 0, failed: 0 });
+  expect(offlineFetch).not.toHaveBeenCalled();
+
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (body.text === 'falla') return new Response('err', { status: 500 });
+    return new Response(JSON.stringify({ items: [{ name_es: body.image ? 'Plato' : 'Huevo', grams: 100 }], hidden_additions: [], question: null }));
+  });
+
+  const res = await processPendingAi(fetchFn as any);
+  expect(res).toEqual({ processed: 3, ready: 2, failed: 1 });
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+  expect(await localDb.pending_ai.get('p1')).toMatchObject({ status: 'ready', result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Huevo' })] }) });
+  expect(await localDb.pending_ai.get('p2')).toMatchObject({ status: 'error', error: expect.stringMatching(/500/) });
+  expect(await localDb.pending_ai.get('p3')).toMatchObject({ status: 'ready', result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Plato' })] }) });
+});
+
+it('syncNow ejecuta processPendingAi al final sin romper el sync si un ítem falla', async () => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await enqueuePendingAi({ id: 'p1', local_date: '2026-12-09', slot: 'comida', text: '2 tortillas' });
+
+  const fetchFn = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/api/sync') {
+      const body = JSON.parse(String(init.body)) as Sent;
+      return new Response(JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }));
+    }
+    if (url === '/api/meals/parse') {
+      return new Response(JSON.stringify({ items: [{ name_es: 'Tortilla', grams: 60 }], hidden_additions: [], question: null }));
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const synced = await syncNow(fetchFn as any);
+  expect(synced.sent).toBe(1);
+  expect(await localDb.pending_ai.get('p1')).toMatchObject({ status: 'ready' });
 });

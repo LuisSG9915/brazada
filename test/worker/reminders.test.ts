@@ -1,7 +1,13 @@
 import { SELF, env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb } from './helpers';
+import worker, { purgeExpiredAuth } from '../../src/worker/index';
 import { runMealReminders } from '../../src/worker/push/reminders';
+import {
+  MAX_PUSH_SUBSCRIPTIONS,
+  PUSH_TEST_MAX_REQUESTS,
+  resetPushTestRateLimit,
+} from '../../src/worker/push/routes';
 import type { PushPayload, PushSubscriptionRow } from '../../src/worker/push/webpush';
 
 const NOW = '2026-12-10T12:00:00Z';
@@ -29,7 +35,10 @@ const testEnv = () => ({
   VAPID_SUBJECT: 'mailto:codigos@lectal.app',
 });
 
-beforeEach(resetDb);
+beforeEach(async () => {
+  await resetDb();
+  resetPushTestRateLimit();
+});
 
 it('envía recordatorio de desayuno a las 11:05 local y es idempotente en el siguiente tick', async () => {
   await login('u1');
@@ -140,4 +149,232 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
 
   const s2 = await (await SELF.fetch('https://x/api/push/settings', { headers: h1 })).json<any>();
   expect(s2.subscribed).toBe(false);
+});
+
+it('POST /api/push/subscribe rechaza endpoints inseguros (SSRF / HTTP) y aplica tope de suscripciones', async () => {
+  const h = await login('u1');
+  const keys = { p256dh: 'B'.repeat(20), auth: 'A'.repeat(16) };
+  const sub = (endpoint: string) =>
+    SELF.fetch('https://x/api/push/subscribe', {
+      method: 'POST',
+      headers: { ...h, 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint, keys }),
+    });
+
+  for (const bad of [
+    'http://push.example/insecure',
+    'https://localhost/sub',
+    'https://service.local/sub',
+    'https://metadata.google.internal/sub',
+    'https://127.0.0.1/sub',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://10.0.0.5/sub',
+    'https://[::1]/sub',
+    'https://[fd00:ec2::254]/sub',
+  ]) {
+    expect((await sub(bad)).status, bad).toBe(400);
+  }
+
+  for (let i = 0; i < MAX_PUSH_SUBSCRIPTIONS; i++) {
+    expect((await sub(`https://push.example/dev-${i}`)).status).toBe(201);
+  }
+  // Renovar un endpoint existente sigue permitido aunque el usuario esté en el tope
+  expect((await sub('https://push.example/dev-0')).status).toBe(201);
+  // Un endpoint nuevo por encima del tope se rechaza con 400
+  const over = await sub('https://push.example/dev-overflow');
+  expect(over.status).toBe(400);
+  expect(await over.json()).toEqual({ error: 'limite_suscripciones' });
+});
+
+it('POST /api/push/test aplica rate-limit por usuario', async () => {
+  const h1 = await login('u1');
+  const h2 = await login('u2');
+  const tEnv = testEnv();
+  const callTest = (h: { cookie: string }) =>
+    worker.fetch(
+      new Request('https://x/api/push/test', {
+        method: 'POST',
+        headers: { ...h, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      tEnv as any,
+    );
+
+  // Sin suscripción devuelve 400 mientras no exceda el límite
+  for (let i = 0; i < PUSH_TEST_MAX_REQUESTS; i++) {
+    expect((await callTest(h1)).status).toBe(400);
+  }
+  const limited = await callTest(h1);
+  expect(limited.status).toBe(429);
+  expect(await limited.json()).toEqual({ error: 'demasiadas_solicitudes' });
+
+  // Otro usuario no se ve afectado por el límite de u1
+  expect((await callTest(h2)).status).toBe(400);
+  vi.restoreAllMocks();
+});
+
+it('runMealReminders no re-consulta push_subscriptions fuera del JOIN inicial', async () => {
+  await login('u1');
+  await addSub('u1', 'https://push.example/dev1');
+  await addSub('u1', 'https://push.example/dev2');
+
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+  const sent: string[] = [];
+  const fakeSend = async (sub: PushSubscriptionRow) => {
+    sent.push(sub.endpoint);
+    return { ok: true, status: 201, gone: false };
+  };
+
+  // 11:05 America/Mexico_City
+  const r = await runMealReminders(testEnv(), new Date('2026-12-10T17:05:00Z'), fakeSend);
+  expect(r).toEqual({ checkedUsers: 1, sent: 1, pruned: 0 });
+  expect(sent).toHaveLength(2);
+  const subOnlyQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM push_subscriptions WHERE user_id/i.test(sql));
+  expect(subOnlyQueries).toHaveLength(0);
+  prepareSpy.mockRestore();
+});
+
+it('push contextual F5a cierre de día (~19:30 local): avisa si registró comida y faltan >= 25 g proteína', async () => {
+  await login('u1');
+  await addSub('u1');
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,carbs_g,fat_g,water_ml,basis) VALUES ('u1','2026-12-10',2200,140,250,60,2500,'{}')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1','2026-12-10','2026-12-10T15:00:00Z','desayuno','manual',?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES ('i1','m1','u1',100,400,80,30,10,?)",
+    ).bind(NOW),
+  ]);
+
+  const sent: PushPayload[] = [];
+  const fakeSend = async (_sub: PushSubscriptionRow, payload: PushPayload) => {
+    sent.push(payload);
+    return { ok: true, status: 201, gone: false };
+  };
+
+  // 19:35 America/Mexico_City (UTC-6) = 2026-12-11T01:35:00Z
+  const r1 = await runMealReminders(testEnv(), new Date('2026-12-11T01:35:00Z'), fakeSend);
+  expect(r1.sent).toBe(1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].tag).toBe('brazada-cierre-dia');
+  expect(sent[0].body).toContain('60 g');
+
+  // Idempotente en el siguiente tick (19:50 local)
+  const r2 = await runMealReminders(testEnv(), new Date('2026-12-11T01:50:00Z'), fakeSend);
+  expect(r2.sent).toBe(0);
+  expect(sent).toHaveLength(1);
+});
+
+it('push contextual F5a cierre de día no avisa si faltan < 25 g proteína o no registró comidas hoy', async () => {
+  await login('u1');
+  await login('u2');
+  await addSub('u1');
+  await addSub('u2');
+  await env.DB.batch([
+    // u1: registró comida pero le faltan solo 20 g
+    env.DB.prepare(
+      "INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,carbs_g,fat_g,water_ml,basis) VALUES ('u1','2026-12-10',2200,140,250,60,2500,'{}')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1','2026-12-10','2026-12-10T15:00:00Z','comida','manual',?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES ('i1','m1','u1',100,900,120,30,10,?)",
+    ).bind(NOW),
+    // u2: tiene meta pero 0 comidas registradas hoy
+    env.DB.prepare(
+      "INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,carbs_g,fat_g,water_ml,basis) VALUES ('u2','2026-12-10',2200,140,250,60,2500,'{}')",
+    ),
+  ]);
+
+  const sent: PushPayload[] = [];
+  const fakeSend = async (_sub: PushSubscriptionRow, payload: PushPayload) => {
+    sent.push(payload);
+    return { ok: true, status: 201, gone: false };
+  };
+
+  const r = await runMealReminders(testEnv(), new Date('2026-12-11T01:35:00Z'), fakeSend);
+  expect(r.sent).toBe(0);
+  expect(sent).toHaveLength(0);
+});
+
+it('push contextual F5a calibración TDEE viernes (~08:30 local): avisa solo con exactamente 1 pesaje esta semana', async () => {
+  await login('u1');
+  await login('u2');
+  await login('u3');
+  await addSub('u1');
+  await addSub('u2');
+  await addSub('u3');
+  // Viernes 2026-12-11 (semana empieza lunes 2026-12-07)
+  await env.DB.batch([
+    // u1: exactamente 1 pesaje esta semana -> debe avisar
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w1','u1','2026-12-08',78.5,?)",
+    ).bind(NOW),
+    // u2: 2 pesajes esta semana -> no avisa
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w2a','u2','2026-12-07',75,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w2b','u2','2026-12-09',74.8,?)",
+    ).bind(NOW),
+    // u3: 0 pesajes esta semana (uno la semana pasada no cuenta) -> no avisa
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w3','u3','2026-12-06',80,?)",
+    ).bind(NOW),
+  ]);
+
+  const sent: { endpoint: string; payload: PushPayload }[] = [];
+  const fakeSend = async (sub: PushSubscriptionRow, payload: PushPayload) => {
+    sent.push({ endpoint: sub.endpoint, payload });
+    return { ok: true, status: 201, gone: false };
+  };
+
+  // Viernes 2026-12-11 08:35 America/Mexico_City (UTC-6) = 14:35 UTC
+  const r1 = await runMealReminders(testEnv(), new Date('2026-12-11T14:35:00Z'), fakeSend);
+  expect(r1.sent).toBe(1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].endpoint).toBe('https://push.example/u1');
+  expect(sent[0].payload.tag).toBe('brazada-tdee-viernes');
+
+  // Idempotente a las 08:50 local
+  const r2 = await runMealReminders(testEnv(), new Date('2026-12-11T14:50:00Z'), fakeSend);
+  expect(r2.sent).toBe(0);
+  expect(sent).toHaveLength(1);
+});
+
+it('purgeExpiredAuth elimina sessions y auth_codes expirados y conserva los vigentes', async () => {
+  await login('u1');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES ('s_exp','u1','2026-12-01T00:00:00Z')"),
+    env.DB.prepare("INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h1','2026-12-01T00:00:00Z',?)").bind(NOW),
+    env.DB.prepare("INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h2','2999-01-01T00:00:00Z',?)").bind(NOW),
+  ]);
+
+  await purgeExpiredAuth(env.DB, '2026-12-10T09:00:00Z');
+
+  const sess = (await env.DB.prepare('SELECT id FROM sessions').all<{ id: string }>()).results.map((r) => r.id);
+  const codes = (await env.DB.prepare('SELECT code_hash FROM auth_codes').all<{ code_hash: string }>()).results.map((r) => r.code_hash);
+  expect(sess).toEqual(['s_u1']);
+  expect(codes).toEqual(['h2']);
+});
+
+it('worker onError devuelve JSON uniforme 500 { error: error_interno }', async () => {
+  const brokenEnv = {
+    ...env,
+    DB: {
+      prepare() {
+        throw new Error('db_exploded');
+      },
+    },
+  };
+  const res = await worker.fetch(
+    new Request('https://x/api/me', { headers: { cookie: 'sid=any' } }),
+    brokenEnv as any,
+  );
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: 'error_interno' });
 });

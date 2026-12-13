@@ -37,6 +37,7 @@ type SuggestionApiResponse = {
   has_checkin: boolean;
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  biofeedback_notes?: string[];
   workout: SuggestedWorkout;
   today_plan?: DayPlanEntry | null;
   training_configured?: boolean;
@@ -52,6 +53,7 @@ type GetSuggestionResponse = {
   has_checkin: boolean;
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  biofeedback_notes?: string[];
   suggestion: {
     id: string;
     for_date: string;
@@ -260,6 +262,7 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
       has_checkin: Boolean(wellness && !wellness.deleted_at),
       readiness,
       constraints,
+      biofeedback_notes: constraints.biofeedback_notes,
       workout,
       today_plan: plan,
       training_configured: true,
@@ -284,6 +287,7 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     has_checkin: Boolean(wellness && !wellness.deleted_at),
     readiness,
     constraints,
+    biofeedback_notes: constraints.biofeedback_notes,
     workout,
   };
 }
@@ -394,6 +398,7 @@ export function SugerenciaEntreno({
             has_checkin: cur.has_checkin,
             readiness: cur.readiness,
             constraints: cur.constraints,
+            biofeedback_notes: cur.biofeedback_notes ?? cur.constraints.biofeedback_notes ?? [],
             workout: cur.suggestion.workout,
             today_plan: cur.today_plan ?? null,
             training_configured: Boolean(cur.training_configured),
@@ -539,6 +544,7 @@ export function SugerenciaEntreno({
   const noPaddles = data?.constraints.codes.includes('sin_paletas') ?? false;
   const showSwimOpts = !configured && (mode === 'swim' || (mode === 'auto' && data?.workout.kind === 'swim'));
   const showGymOpts = !configured && (mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym'));
+  const biofeedbackNotes = data?.biofeedback_notes ?? data?.constraints?.biofeedback_notes ?? [];
 
   return (
     <main class="screen-enter">
@@ -622,6 +628,16 @@ export function SugerenciaEntreno({
             </div>
 
             <p class="sugg-rationale">{data.workout.rationale_es}</p>
+
+            {biofeedbackNotes.length > 0 && (
+              <div class="constraint-list" aria-label="Ajustes por biofeedback">
+                {biofeedbackNotes.map((bn) => (
+                  <span key={bn} class="readiness-pill warn">
+                    <span>{bn}</span>
+                  </span>
+                ))}
+              </div>
+            )}
 
             {data.workout.kind === 'walk' && data.workout.walk && (
               <p class="sugg-walk">

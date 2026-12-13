@@ -313,3 +313,102 @@ it('wellness acepta hora de dormir y despertar HH:MM; rechaza horas imposibles',
     data: { local_date: '2026-12-08', bed_time: '25:00', updated_at: T } }] as any);
   expect(bad.rejected).toEqual([{ id: '2026-12-08', reason: 'datos_invalidos' }]);
 });
+
+it('wellness sincroniza las 6 columnas de fases de sueño en D1 y las devuelve en changesSince', async () => {
+  await mkUser('u1');
+  const stages = JSON.stringify([
+    ['light', '2026-12-09T06:00:00Z', '2026-12-09T07:10:00Z'],
+    ['deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z'],
+    ['rem', '2026-12-09T08:00:00Z', '2026-12-09T09:15:00Z'],
+    ['awake', '2026-12-09T09:15:00Z', '2026-12-09T09:25:00Z'],
+  ]);
+  const wl: Mutation = {
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1,
+    data: {
+      local_date: '2026-12-09', sleep_h: 7.5, deep_min: 50, rem_min: 75, light_min: 70, awake_min: 10,
+      awakenings: 2, sleep_stages: stages, updated_at: T1,
+    },
+  };
+  const r = await applyMutations(env.DB, 'u1', [wl]);
+  expect(r.rejected).toEqual([]);
+  expect(r.applied).toEqual(['2026-12-09']);
+  expect(await row(
+    'SELECT deep_min, rem_min, light_min, awake_min, awakenings, sleep_stages FROM wellness WHERE user_id=? AND local_date=?',
+    'u1', '2026-12-09',
+  )).toEqual({ deep_min: 50, rem_min: 75, light_min: 70, awake_min: 10, awakenings: 2, sleep_stages: stages });
+
+  const pull = await changesSince(env.DB, 'u1', null);
+  expect(pull.changes).toHaveLength(1);
+  expect(pull.changes[0].data).toMatchObject({
+    local_date: '2026-12-09', deep_min: 50, rem_min: 75, light_min: 70, awake_min: 10, awakenings: 2, sleep_stages: stages,
+  });
+
+  // Valores fuera de rango o JSON inválido en fases de sueño → datos_invalidos
+  const bad = await applyMutations(env.DB, 'u1', [
+    { id: '2026-12-08', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-08', deep_min: 1441, updated_at: T1 } },
+    { id: '2026-12-07', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-07', awakenings: 201, updated_at: T1 } },
+    { id: '2026-12-06', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-06', sleep_stages: '{invalido', updated_at: T1 } },
+  ]);
+  expect(bad.rejected).toEqual([
+    { id: '2026-12-08', reason: 'datos_invalidos' },
+    { id: '2026-12-07', reason: 'datos_invalidos' },
+    { id: '2026-12-06', reason: 'datos_invalidos' },
+  ]);
+});
+
+it('fechas imposibles e ISO inválidos se rechazan limpiamente sin HTTP 500', async () => {
+  const h = await mkUser('u1');
+  const res = await post(h, {
+    cursor: null,
+    mutations: [
+      meal('m_bad_iso', T1, { eaten_at: '2026-99-99T99:99:99Z' }),
+      meal('m_bad_cal', T1, { eaten_at: '2026-02-31T12:00:00Z' }),
+      meal('m_bad_upd', '2026-12-09Tbasura'),
+      { id: '2026-02-31', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-02-31', updated_at: T1 } },
+      { id: 'w_bad_date', entity: 'water_log', op: 'upsert', updated_at: T1, data: { id: 'w_bad_date', local_date: '2026-02-31', ml: 250, logged_at: T1, updated_at: T1 } },
+    ],
+  });
+  expect(res.status).toBe(200);
+  const body = await res.json<any>();
+  expect(body.applied).toEqual([]);
+  expect(body.rejected).toEqual([
+    { id: 'm_bad_iso', reason: 'datos_invalidos' },
+    { id: 'm_bad_cal', reason: 'datos_invalidos' },
+    { id: 'm_bad_upd', reason: 'datos_invalidos' },
+    { id: '2026-02-31', reason: 'datos_invalidos' },
+    { id: 'w_bad_date', reason: 'datos_invalidos' },
+  ]);
+});
+
+it('meal_item impone XOR entre food_id y recipe_id', async () => {
+  await mkUser('u1');
+  const recipe: Mutation = { id: 'r1', entity: 'recipe', op: 'upsert', updated_at: T1, data: { id: 'r1', name: 'Sopa', yield_g: 300, updated_at: T1 } };
+  const r = await applyMutations(env.DB, 'u1', [
+    recipe,
+    meal('m1'),
+    mealItem('i_both', 'm1', { food_id: TORTILLA, recipe_id: 'r1' }),
+    mealItem('i_none', 'm1', { food_id: null, recipe_id: null }),
+  ]);
+  expect(r.applied).toEqual(['r1', 'm1']);
+  expect(r.rejected).toEqual([
+    { id: 'i_both', reason: 'datos_invalidos' },
+    { id: 'i_none', reason: 'datos_invalidos' },
+  ]);
+});
+
+it('rechaza cotas numéricas imposibles en water_log, workout, body_metric y profile', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    { id: 'wl_neg', entity: 'water_log', op: 'upsert', updated_at: T1, data: { id: 'wl_neg', local_date: '2026-12-09', ml: 0, logged_at: T1, updated_at: T1 } },
+    { id: 'wo_zero', entity: 'workout', op: 'upsert', updated_at: T1, data: { id: 'wo_zero', local_date: '2026-12-09', kind: 'swim', duration_min: 0, updated_at: T1 } },
+    { id: 'bm_neg', entity: 'body_metric', op: 'upsert', updated_at: T1, data: { id: 'bm_neg', local_date: '2026-12-09', weight_kg: -5, updated_at: T1 } },
+    { id: 'profile', entity: 'profile', op: 'upsert', updated_at: T1, data: { pool_length_m: 0, updated_at: T1 } },
+  ]);
+  expect(r.applied).toEqual([]);
+  expect(r.rejected).toEqual([
+    { id: 'wl_neg', reason: 'datos_invalidos' },
+    { id: 'wo_zero', reason: 'datos_invalidos' },
+    { id: 'bm_neg', reason: 'datos_invalidos' },
+    { id: 'profile', reason: 'datos_invalidos' },
+  ]);
+});

@@ -35,7 +35,7 @@ export function HealthConnectCard() {
           {last && <p class="muted">Última sincronización: {new Date(last).toLocaleString('es-MX')}</p>}
           <div class="row">
             <button type="button" class="btn" disabled={busy} onClick={() => void run(state === 'off')}>
-              {state === 'off' ? 'Conectar Health Connect' : 'Sincronizar ahora'}
+              {busy ? 'Sincronizando…' : state === 'off' ? 'Conectar Health Connect' : 'Sincronizar ahora'}
             </button>
           </div>
         </>

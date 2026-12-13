@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets } from '../../src/shared/targets';
+import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate } from '../../src/shared/targets';
 
 const profile = { sex: 'M' as const, heightCm: 178, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
 const swim = { kind: 'swim' as const, rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol', srpe: 312 };
@@ -65,4 +65,37 @@ it('dailyTargets nunca da carbohidratos negativos', () => {
   const t = dailyTargets({ profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 }, weightKg: 45, age: 60, workouts: [] });
   expect(t.carbs_g).toBe(0);
   expect(t.fat_g).toBeGreaterThanOrEqual(0);
+});
+
+it('dailyTargets nunca da grasas negativas cuando protein * 4 > kcal', () => {
+  const t = dailyTargets({
+    profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 },
+    weightKg: 90,
+    age: 60,
+    workouts: [],
+    adaptive: { tdeeKcal: 1100, exerciseAvgKcal: 0 },
+  });
+  // kcal ≈ 935, protein = 360 g → protein * 4 = 1440 > kcal
+  expect(t.protein_g * 4).toBeGreaterThan(t.kcal);
+  expect(t.carbs_g).toBe(0);
+  expect(t.fat_g).toBe(0);
+  expect(Object.is(t.fat_g, -0)).toBe(false);
+});
+
+it('plannedExerciseEstimate estima kcal, carbs_bonus y water_ml según actividad y descanso devuelve ceros', () => {
+  expect(plannedExerciseEstimate(null, 80)).toEqual({ kcal: 0, carbs_bonus: 0, water_ml: 0 });
+  expect(plannedExerciseEstimate({ activity: 'descanso', minutes: 60, coach: false }, 80)).toEqual({ kcal: 0, carbs_bonus: 0, water_ml: 0 });
+
+  const swimPlan = plannedExerciseEstimate({ activity: 'natacion', minutes: 60, coach: false }, 80);
+  const swimCoach = plannedExerciseEstimate({ activity: 'natacion', minutes: 60, coach: true }, 80);
+  expect(swimPlan.kcal).toBeGreaterThan(250);
+  expect(swimPlan.carbs_bonus).toBeGreaterThan(30);
+  expect(swimPlan.water_ml).toBe(625);
+  expect(swimCoach.kcal).toBeGreaterThan(swimPlan.kcal);
+
+  const gymPlan = plannedExerciseEstimate({ activity: 'gimnasio', minutes: 60, coach: false }, 80);
+  const homePlan = plannedExerciseEstimate({ activity: 'casa', minutes: 45, coach: false }, 80);
+  expect(gymPlan.kcal).toBeGreaterThan(homePlan.kcal);
+  expect(gymPlan.water_ml).toBe(450);
+  expect(homePlan.carbs_bonus).toBeGreaterThan(0);
 });

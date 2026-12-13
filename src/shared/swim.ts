@@ -19,8 +19,11 @@ export function paceFactor(rpe?: number | null): number {
   return 0.82;
 }
 
-function pacePer100(stroke?: string | null, rpe?: number | null): number {
-  const base = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
+function pacePer100(stroke?: string | null, rpe?: number | null, cssPace100s?: number | null): number {
+  const defaultBase = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
+  const base = cssPace100s != null && Number.isFinite(cssPace100s) && cssPace100s > 0
+    ? (cssPace100s + 8) * (defaultBase / BASE_PACE_100_S.crol)
+    : defaultBase;
   return base * paceFactor(rpe);
 }
 
@@ -32,9 +35,10 @@ export function estimateSwimDuration(input: {
   distanceM: number;
   stroke?: string | null;
   rpe?: number | null;
+  cssPace100s?: number | null;
 }): { durationMin: number; movingMin: number } | null {
   if (!Number.isFinite(input.distanceM) || input.distanceM <= 0) return null;
-  const pace100 = pacePer100(input.stroke, input.rpe);
+  const pace100 = pacePer100(input.stroke, input.rpe, input.cssPace100s);
   const movingSec = (input.distanceM / 100) * pace100;
   // Alineado con targets.ts: el tiempo efectivo de nado equivale al 75 % del total.
   const totalSec = movingSec / 0.75;
@@ -57,6 +61,7 @@ export function estimateSeriesDuration(
     sendOffS?: number | null;
   }[],
   rpe?: number | null,
+  cssPace100s?: number | null,
 ): { durationMin: number; movingMin: number } | null {
   const valid = sets.filter((s) => Number.isFinite(s.reps) && s.reps > 0 && Number.isFinite(s.distanceM) && s.distanceM > 0);
   if (valid.length === 0) return null;
@@ -64,7 +69,7 @@ export function estimateSeriesDuration(
   let movingSec = 0;
   let totalSec = 0;
   for (const s of valid) {
-    const setMoving = ((s.reps * s.distanceM) / 100) * pacePer100(s.stroke, rpe);
+    const setMoving = ((s.reps * s.distanceM) / 100) * pacePer100(s.stroke, rpe, cssPace100s);
     movingSec += setMoving;
     if (s.sendOffS != null && Number.isFinite(s.sendOffS) && s.sendOffS > 0) {
       totalSec += Math.max(setMoving, s.reps * s.sendOffS);

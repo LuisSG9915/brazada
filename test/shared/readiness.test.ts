@@ -138,3 +138,100 @@ it('chooseAutoKind alterna a gym si ayer nadó y tiene historial de gym', () => 
   });
   expect(chooseAutoKind(readiness, constraints, D)).toBe('gym');
 });
+
+it('sin datos de biofeedback del reloj el comportamiento previo queda intacto', () => {
+  const res = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.5, sleep_quality: 2, fatigue: 2, stress: 2, soreness: 2 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  });
+  expect(res.constraints.volume_factor).toBe(1);
+  expect(res.constraints.rpe_max).toBe(9);
+  expect(res.biofeedback_notes).toEqual([]);
+  expect(res.constraints.biofeedback_notes).toEqual([]);
+});
+
+it('biofeedback objetivo modula volumen, rpe_max y genera notas en español', () => {
+  const lowHrv = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.5 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    hrv_ms: 42,
+    hrv_range: { lo: 50, hi: 75 },
+  });
+  expect(lowHrv.constraints.volume_factor).toBe(0.85);
+  expect(lowHrv.constraints.rpe_max).toBe(7);
+  expect(lowHrv.biofeedback_notes).toHaveLength(1);
+  expect(lowHrv.biofeedback_notes[0]).toMatch(/VFC.*15 %/);
+
+  const highRhr = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.5 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    resting_hr: 66,
+    rhr_range: { lo: 50, hi: 60 },
+  });
+  expect(highRhr.constraints.volume_factor).toBe(0.9);
+  expect(highRhr.constraints.rpe_max).toBe(7);
+  expect(highRhr.biofeedback_notes[0]).toMatch(/pulso en reposo.*10 %/);
+
+  const poorSleepScore = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.0 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    sleep_score: 52,
+  });
+  expect(poorSleepScore.constraints.volume_factor).toBe(0.85);
+  expect(poorSleepScore.constraints.rpe_max).toBe(6);
+  expect(poorSleepScore.biofeedback_notes[0]).toMatch(/calidad de sueño.*52\/100/);
+
+  const heavyRecovery = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.5 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    recovery_h: 36,
+    last_aerobic_te: 4.3,
+  });
+  expect(heavyRecovery.constraints.volume_factor).toBe(0.8);
+  expect(heavyRecovery.constraints.rpe_max).toBe(6);
+  expect(heavyRecovery.biofeedback_notes[0]).toMatch(/36 h.*20 %/);
+
+  // Múltiples señales respetan el piso y no alteran señales normales
+  const multi = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 5.5 }, // ya activa solo_recuperacion (0.7, rpe 4)
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    hrv_ms: 40,
+    hrv_range: { lo: 50, hi: 75 },
+    resting_hr: 68,
+    rhr_range: { lo: 50, hi: 60 },
+    sleep_score: 48,
+    recovery_h: 30,
+  });
+  expect(multi.constraints.volume_factor).toBe(0.7);
+  expect(multi.constraints.rpe_max).toBe(4);
+  expect(multi.biofeedback_notes).toHaveLength(4);
+
+  const normalWatch = deriveReadinessAndConstraints({
+    date: D,
+    wellness: { sleep_h: 7.5 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    hrv_ms: 62,
+    hrv_range: { lo: 50, hi: 75 },
+    resting_hr: 55,
+    rhr_range: { lo: 50, hi: 60 },
+    sleep_score: 82,
+    recovery_h: 12,
+    last_aerobic_te: 3.1,
+  });
+  expect(normalWatch.constraints.volume_factor).toBe(1);
+  expect(normalWatch.constraints.rpe_max).toBe(9);
+  expect(normalWatch.biofeedback_notes).toEqual([]);
+});

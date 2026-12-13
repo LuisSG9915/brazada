@@ -11,8 +11,10 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 
 import { Perfil } from '../../src/web/screens/Perfil';
 import { localDb } from '../../src/web/db/local';
+import { setDetailMode } from '../../src/web/detail-mode';
 
 beforeEach(() => {
+  setDetailMode(false);
   save.mockClear();
   apiFetch.mockClear();
   apiJson.mockReset();
@@ -132,4 +134,45 @@ it('muestra el enlace Revisar alimentos solo si es revisor', async () => {
   render(<Perfil />);
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/me'));
   expect(screen.queryByRole('link', { name: 'Revisar alimentos' })).toBeNull();
+});
+
+it('en Modo Detalle muestra Calibración de porciones y permite restablecer un alimento', async () => {
+  setDetailMode(true);
+  apiJson.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === '/api/meals/calibration') {
+      return {
+        min_samples: 5,
+        items: [
+          { food_id: 'usda_2707823', name_es: 'Tortilla de maíz', factor: 0.85, samples: 7, active: true },
+          { food_id: 'usda_171287', name_es: 'Huevo cocido', factor: 1.15, samples: 3, active: false },
+        ],
+      };
+    }
+    if (path === '/api/meals/calibration/usda_2707823' && init?.method === 'DELETE') {
+      return { ok: true, food_id: 'usda_2707823' };
+    }
+    if (path === '/api/integrations/ingest-token') return { configured: false };
+    return undefined;
+  });
+
+  render(<Perfil />);
+  const section = await screen.findByLabelText('Calibración de porciones');
+  expect(section).toBeTruthy();
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  expect(screen.getByText('×0.85')).toBeTruthy();
+  expect(screen.getByText(/7 muestras/)).toBeTruthy();
+  expect(screen.getByText('Huevo cocido')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Restablecer Tortilla de maíz' }));
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith('/api/meals/calibration/usda_2707823', { method: 'DELETE' }),
+  );
+  await waitFor(() => expect(screen.queryByText('Tortilla de maíz')).toBeNull());
+  expect(screen.getByText('Huevo cocido')).toBeTruthy();
+});
+
+it('sin Modo Detalle oculta la sección de Calibración de porciones', () => {
+  setDetailMode(false);
+  render(<Perfil />);
+  expect(screen.queryByLabelText('Calibración de porciones')).toBeNull();
 });

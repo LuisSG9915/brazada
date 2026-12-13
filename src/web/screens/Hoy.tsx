@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
@@ -45,6 +45,8 @@ type Day = {
   meals?: MealSummary[];
   workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
   workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
+  planned_projection?: { active: boolean; label: string; exercise_kcal: number } | null;
+  fueling_tip?: string | null;
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
@@ -56,12 +58,20 @@ const CLOSE_DAY_MIN_PROTEIN_G = 20;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
-async function localDay(date: string): Promise<Day> {
+async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
   const rawMeals = (await localDb.table('meal').where('local_date').equals(date).toArray()).filter((m) => !m.deleted_at);
-  const mealIds = new Set(rawMeals.map((m) => m.id));
-  const rawItems = (await localDb.table('meal_item').toArray()).filter((i) => mealIds.has(i.meal_id) && !i.deleted_at);
-  const foodMap = new Map((await localDb.foods.toArray()).map((f) => [f.id, String(f.name_es)]));
-  const recMap = new Map((await localDb.table('recipe').toArray()).map((r) => [r.id, String(r.name)]));
+  const mealIds = rawMeals.map((m) => String(m.id));
+  const rawItems = mealIds.length > 0
+    ? (await localDb.table('meal_item').where('meal_id').anyOf(mealIds).toArray()).filter((i) => !i.deleted_at)
+    : [];
+  const foodIds = [...new Set(rawItems.map((i) => i.food_id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const recIds = [...new Set(rawItems.map((i) => i.recipe_id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const foodMap = new Map(
+    (foodIds.length > 0 ? await localDb.foods.where('id').anyOf(foodIds).toArray() : []).map((f) => [f.id, String(f.name_es)]),
+  );
+  const recMap = new Map(
+    (recIds.length > 0 ? await localDb.table('recipe').where('id').anyOf(recIds).toArray() : []).map((r) => [r.id, String(r.name)]),
+  );
 
   const meals: MealSummary[] = rawMeals
     .sort((a, b) => String(a.eaten_at).localeCompare(String(b.eaten_at)))
@@ -113,7 +123,8 @@ async function localDay(date: string): Promise<Day> {
     kcal: targets.kcal - consumed.kcal, protein_g: targets.protein_g - consumed.protein_g,
     carbs_g: targets.carbs_g - consumed.carbs_g, fat_g: targets.fat_g - consumed.fat_g,
   };
-  return {
+  const sleepNight = await loadNightSummary(date);
+  const day: Day = {
     date, consumed, targets, remaining,
     water_ml: waterRows.reduce((s, w) => s + w.ml, 0),
     water_logs: waterRows,
@@ -121,9 +132,13 @@ async function localDay(date: string): Promise<Day> {
     workouts,
     avg7: cached?.avg7 ?? { kcal: 0, protein_g: 0 },
     wellness,
-    sleep_night: await loadNightSummary(date),
+    sleep_night: sleepNight,
     workout_suggestion: cachedSugg ?? cached?.workout_suggestion ?? null,
+    planned_projection: cached?.planned_projection ?? null,
+    fueling_tip: cached?.fueling_tip ?? null,
   };
+  const hasData = !!cached || meals.length > 0 || workouts.length > 0 || waterRows.length > 0 || wellness != null || sleepNight != null;
+  return { day, hasData };
 }
 
 function gap(rem: number, unit: string, what: string) {
@@ -140,20 +155,41 @@ export function Hoy() {
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
+  const loadSeq = useRef(0);
 
   async function load(targetDate = date) {
+    const seq = ++loadSeq.current;
+    // Stale-while-revalidate: pinta inmediatamente lo guardado en Dexie si existe.
+    const initial = await localDay(targetDate).catch(() => null);
+    if (loadSeq.current !== seq) return;
+    if (initial?.hasData) setDay(initial.day);
+
     try {
       await syncNow().catch(() => undefined);
+      if (loadSeq.current !== seq) return;
       const d = await apiJson<Day>(`/api/day/${targetDate}`);
+      if (loadSeq.current !== seq) return;
+      if (!d?.consumed) throw new Error('day_invalido');
       await localDb.meta.put({ key: `day:${targetDate}`, value: d });
       // Las fases y la puntuación viven solo en la base local (el resumen del servidor no las trae).
-      setDay({ ...d, sleep_night: await loadNightSummary(targetDate).catch(() => null) }); setOffline(false);
+      const sleepNight = await loadNightSummary(targetDate).catch(() => null);
+      if (loadSeq.current !== seq) return;
+      setDay({ ...d, sleep_night: sleepNight });
+      setOffline(false);
     } catch {
-      setDay(await localDay(targetDate)); setOffline(true);
+      if (loadSeq.current !== seq) return;
+      const fallback = await localDay(targetDate).catch(() => initial);
+      if (loadSeq.current !== seq) return;
+      if (fallback) setDay(fallback.day);
+      setOffline(true);
     }
-    setRejected(await getRejected());
+    const rej = await getRejected();
+    if (loadSeq.current === seq) setRejected(rej);
   }
-  useEffect(() => { void load(date); }, [date]);
+  useEffect(() => {
+    void load(date);
+    return () => { loadSeq.current += 1; };
+  }, [date]);
   const [streak, setStreak] = useState(0);
   // Se recalcula cuando cambia lo que se muestra del día (una comida nueva puede sumar un día).
   const mealCount = day?.meals?.length ?? 0;
@@ -294,6 +330,11 @@ export function Hoy() {
           </div>
           <StreakBadge streak={streak} />
           <DayRing rings={rings} centerValue={centerValue} centerLabel={centerLabel} />
+          {day.planned_projection?.active && (
+            <p class="muted planned-note">
+              {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
+            </p>
+          )}
           <ul class="ring-legend">
             <li>
               <span class="dot" style={{ background: rings[0].color }} aria-hidden="true" />
@@ -339,9 +380,22 @@ export function Hoy() {
             <MacroBar small label="Carbohidratos" unit="g" consumed={day.consumed.carbs_g} target={t?.carbs_g ?? null} />
             <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
           </details>
+          {detail && (
+            <details class="more more-micros">
+              <summary>Micronutrientes</summary>
+              <dl class="metric-grid" aria-label="Micronutrientes">
+                <div><dt>Fibra</dt><dd class="num">{round1(day.consumed.fiber_g)} g</dd></div>
+                <div><dt>Sodio</dt><dd class="num">{Math.round(day.consumed.sodium_mg)} mg</dd></div>
+                <div><dt>Potasio</dt><dd class="num">{Math.round(day.consumed.potassium_mg)} mg</dd></div>
+                <div><dt>Magnesio</dt><dd class="num">{Math.round(day.consumed.magnesium_mg)} mg</dd></div>
+                <div><dt>Calcio</dt><dd class="num">{Math.round(day.consumed.calcium_mg)} mg</dd></div>
+                <div><dt>Hierro</dt><dd class="num">{round1(day.consumed.iron_mg)} mg</dd></div>
+              </dl>
+            </details>
+          )}
         </section>
 
-        <NextStepCard step={nextStep} />
+        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} />
 
         {plan && (
           plan.activity === 'descanso'

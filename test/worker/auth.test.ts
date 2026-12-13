@@ -118,13 +118,53 @@ it('tope diario de intentos fallidos: con 20 fallos en 24 h ni el código correc
   expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
 });
 
-it('si el envío del correo falla no queda código guardado y responde 503', async () => {
-  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('fail', { status: 500 }));
+it('si el envío del correo falla no queda código guardado, pasa signal de timeout y responde 503', async () => {
+  let capturedInit: RequestInit | undefined;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_u, init) => {
+    capturedInit = init;
+    return new Response('fail', { status: 500 });
+  });
   const { requestCode: rc } = await import('../../src/worker/auth/otp');
   await expect(rc({ ...env, DEV_LOG_OTP: undefined } as any, EMAIL)).rejects.toThrow(/resend/);
   fetchSpy.mockRestore();
+  expect(capturedInit?.signal).toBeInstanceOf(AbortSignal);
   const n = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
   expect(n!.n).toBe(0);
+});
+
+it('OTP atómico: requestCode concurrente respeta el tope de 3 e inserta antes de enviar', async () => {
+  const { requestCode: rc, OTP_MAX_REQUESTS } = await import('../../src/worker/auth/otp');
+  let rowsDuringSend = 0;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    const row = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+    rowsDuringSend = Math.max(rowsDuringSend, row?.n ?? 0);
+    return new Response(JSON.stringify({ id: 'ok' }), { status: 200 });
+  });
+  const results = await Promise.all(
+    Array.from({ length: 6 }, () => rc({ ...env, DEV_LOG_OTP: undefined } as any, EMAIL)),
+  );
+  fetchSpy.mockRestore();
+  expect(results.filter(Boolean)).toHaveLength(OTP_MAX_REQUESTS);
+  expect(rowsDuringSend).toBeGreaterThanOrEqual(1);
+  const stored = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+  expect(stored!.n).toBe(OTP_MAX_REQUESTS);
+});
+
+it('OTP atómico: verifyCode concurrente consume el código solo una vez y no supera 5 intentos', async () => {
+  const { verifyCode: vc, OTP_MAX_ATTEMPTS } = await import('../../src/worker/auth/otp');
+  const code = await requestCode();
+  const wins = await Promise.all(Array.from({ length: 5 }, () => vc(env, EMAIL, code)));
+  expect(wins.filter(Boolean)).toHaveLength(1);
+
+  const code2 = await requestCode();
+  const wrong = code2 === '000000' ? '111111' : '000000';
+  const fails = await Promise.all(Array.from({ length: 8 }, () => vc(env, EMAIL, wrong)));
+  expect(fails.every((x) => x === false)).toBe(true);
+  const row = await env.DB.prepare('SELECT attempts FROM auth_codes WHERE email = ? ORDER BY rowid DESC LIMIT 1')
+    .bind(EMAIL)
+    .first<{ attempts: number }>();
+  expect(row!.attempts).toBe(OTP_MAX_ATTEMPTS);
+  expect(await vc(env, EMAIL, code2)).toBe(false);
 });
 
 it('POST a la API sin content-type JSON → 415 (protección CSRF)', async () => {

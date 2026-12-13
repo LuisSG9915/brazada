@@ -43,6 +43,14 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+type CalibrationItem = {
+  food_id: string;
+  name_es: string;
+  factor: number;
+  samples: number;
+  active: boolean;
+};
+
 type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 const GOALS: [Goal, string][] = [
   ['perder', 'Bajar grasa'], ['mantener', 'Mantener'], ['recomposicion', 'Recomposición'],
@@ -76,6 +84,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [tpBusy, setTpBusy] = useState(false);
   const [tpMsg, setTpMsg] = useState('');
   const [tpError, setTpError] = useState('');
+  const [calItems, setCalItems] = useState<CalibrationItem[] | null>(null);
+  const [calMinSamples, setCalMinSamples] = useState(5);
+  const [calBusy, setCalBusy] = useState<string | null>(null);
+  const [calError, setCalError] = useState('');
 
   const pushSupported = typeof window !== 'undefined'
     && 'Notification' in window
@@ -115,6 +127,35 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!detailMode) return;
+    let off = false;
+    setCalError('');
+    apiJson<{ items: CalibrationItem[]; min_samples?: number }>('/api/meals/calibration')
+      .then((r) => {
+        if (off || !r || !Array.isArray(r.items)) return;
+        setCalItems(r.items);
+        if (typeof r.min_samples === 'number') setCalMinSamples(r.min_samples);
+      })
+      .catch(() => {
+        if (!off) setCalError('No se pudo cargar la calibración. Verifica tu conexión.');
+      });
+    return () => { off = true; };
+  }, [detailMode]);
+
+  async function resetCalibration(foodId: string) {
+    setCalBusy(foodId);
+    setCalError('');
+    try {
+      await apiJson(`/api/meals/calibration/${encodeURIComponent(foodId)}`, { method: 'DELETE' });
+      setCalItems((prev) => (prev ? prev.filter((item) => item.food_id !== foodId) : prev));
+    } catch {
+      setCalError('No se pudo restablecer ese alimento.');
+    } finally {
+      setCalBusy(null);
+    }
+  }
 
   const set = (k: keyof typeof p) => (e: Event) => setP({ ...p, [k]: (e.target as HTMLInputElement).value });
 
@@ -326,6 +367,44 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       {isHealthConnectHost() && <HealthConnectCard />}
       <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
       {detailMode && <IngestTokenCard />}
+      {detailMode && (
+        <section class="card" aria-label="Calibración de porciones">
+          <details class="more">
+            <summary>Calibración de porciones</summary>
+            <p class="muted">Ajustes que la app aprende cuando corriges porciones estimadas por IA.</p>
+            {calError && <p class="error" role="alert">{calError}</p>}
+            {!calError && calItems === null && <p class="muted">Cargando…</p>}
+            {!calError && calItems && calItems.length === 0 && (
+              <p class="muted">Aún no hay porciones calibradas.</p>
+            )}
+            {calItems && calItems.length > 0 && (
+              <ul>
+                {calItems.map((item) => (
+                  <li key={item.food_id} class="item-row">
+                    <span>
+                      <strong>{item.name_es}</strong>{' '}
+                      <span class="num">×{item.factor.toFixed(2)}</span>{' '}
+                      <span class="muted">
+                        ({item.samples} {item.samples === 1 ? 'muestra' : 'muestras'}
+                        {!item.active ? ` · requiere ${calMinSamples}` : ''})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      class="link alert"
+                      aria-label={`Restablecer ${item.name_es}`}
+                      disabled={calBusy === item.food_id}
+                      onClick={() => void resetCalibration(item.food_id)}
+                    >
+                      {calBusy === item.food_id ? '…' : 'Restablecer'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+        </section>
+      )}
 
       <section class="card" aria-label="Entrenamiento">
         <h2>Entrenamiento</h2>

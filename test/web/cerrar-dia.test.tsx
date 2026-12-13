@@ -68,3 +68,43 @@ it('Siguiente paso: cerrar el día va después de la primera comida y antes del 
   expect(pickNextStep({ ...base, mealCount: 0, closeProteinG: 38 }).kind).toBe('comida');
   expect(pickNextStep({ ...base, hasWellness: false, closeProteinG: 38 }).kind).toBe('checkin');
 });
+
+it('permite ajustar gramos inline con recálculo inmediato y guarda los nuevos valores y recetas', async () => {
+  reply = async () => ({
+    date: '2026-12-09',
+    remaining: { kcal: 391, protein_g: 24, carbs_g: 40 },
+    tomorrow_plan: { activity: 'natacion', minutes: 60, coach: false },
+    options: [{
+      name: 'Omelette casero',
+      why: 'Con carbohidratos para tu natación de mañana.',
+      totals: nut(300, 22),
+      items: [
+        { food_id: null, recipe_id: 'rec1', name_es: 'Omelette casero', grams: 100, nutrients: nut(200, 20) },
+        { food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 50, nutrients: nut(100, 2) },
+      ],
+    }],
+    ai_run_id: 'r2',
+  });
+  const onDone = vi.fn();
+  render(<CerrarDia onDone={onDone} />);
+  expect(await screen.findByText(/Mañana tienes natación \(60 min\)/)).toBeTruthy();
+
+  const gramsInput = screen.getByRole('spinbutton', { name: 'Gramos de Omelette casero' }) as HTMLInputElement;
+  fireEvent.input(gramsInput, { target: { value: '150' } });
+
+  // 150 g de omelette = 300 kcal, 30 g prot + 50 g tortilla = 100 kcal, 2 g prot -> 400 kcal, 32 g prot
+  await waitFor(() => {
+    expect(screen.getByText('+32')).toBeTruthy();
+    expect(screen.getByText('400')).toBeTruthy();
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: /Registrar como/ }));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({
+    food_id: null,
+    recipe_id: 'rec1',
+    grams: 150,
+    kcal: 300,
+    protein_g: 30,
+  }));
+});

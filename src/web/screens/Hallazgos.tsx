@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { todayLocal } from '../today';
-import type { Finding } from '../../shared/findings';
+import type { Finding, FindingCategory } from '../../shared/findings';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
 
 type Res = { days_logged: number; findings: Finding[] };
+
+const CATEGORY_LABEL: Record<FindingCategory, string> = {
+  nutricion: 'Nutrición',
+  sueno: 'Sueño',
+  entreno: 'Entreno',
+  micronutrientes: 'Micronutrientes',
+  habitos: 'Hábitos',
+};
 
 export function Hallazgos() {
   const [res, setRes] = useState<Res | null>(null);
@@ -33,7 +41,14 @@ export function Hallazgos() {
       )}
       {res && res.findings.map((f) => (
         <section key={f.id} class="card" aria-label={f.title}>
-          <h2>{f.title}</h2>
+          <div class="section-head">
+            <h2>{f.title}</h2>
+            {f.category && (
+              <span class={f.category === 'micronutrientes' ? 'readiness-pill warn' : 'readiness-pill'}>
+                {CATEGORY_LABEL[f.category]}
+              </span>
+            )}
+          </div>
           <p>{f.detail}</p>
           <p class="muted">Basado en {f.samples} días.</p>
         </section>

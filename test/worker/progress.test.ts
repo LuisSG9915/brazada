@@ -59,3 +59,44 @@ it('rechaza fechas inválidas y exige sesión', async () => {
   expect((await get('/api/progress/mañana', c)).status).toBe(400);
   expect((await SELF.fetch('https://x/api/progress/2026-12-09')).status).toBe(401);
 });
+
+it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana en curso', async () => {
+  const c = await login('u1');
+  // 2026-12-09 es miércoles; lunes de esa semana es 2026-12-07
+  await meal('u1', '2026-12-07', 2100, 120);
+  await meal('u1', '2026-12-08', 2200, 130);
+  await meal('u1', '2026-12-09', 2000, 110);
+  await env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',80.2,?)").bind(NOW).run();
+
+  const j0: any = await (await get('/api/progress/2026-12-09', c)).json();
+  expect(j0.tdee_status).toEqual({
+    confidence: 'baja',
+    valid_weeks: 0,
+    is_adaptive: false,
+    tdee_kcal: null,
+    week_logged_days: 3,
+    week_weigh_ins: 1,
+    min_logged_days: 5,
+    min_weigh_ins: 2,
+  });
+
+  // Insertar 3 semanas válidas adaptativas -> confianza media
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-16',2450,'adaptive')"),
+    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-23',2510,'adaptive')"),
+    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-30',2580,'adaptive')"),
+    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b2','u1','2026-12-09',80.0,?)").bind(NOW),
+  ]);
+
+  const j1: any = await (await get('/api/progress/2026-12-09', c)).json();
+  expect(j1.tdee_status).toEqual({
+    confidence: 'media',
+    valid_weeks: 3,
+    is_adaptive: true,
+    tdee_kcal: 2580,
+    week_logged_days: 3,
+    week_weigh_ins: 2,
+    min_logged_days: 5,
+    min_weigh_ins: 2,
+  });
+});

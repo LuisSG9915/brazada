@@ -44,3 +44,12 @@ it('Agua guarda un water_log, avisa a la pantalla y cierra la hoja', async () =>
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   window.removeEventListener(WATER_EVENT, seen);
 });
+
+it('la hoja de Registrar tiene aria-modal="true" y se cierra con Escape', () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  const dialog = screen.getByRole('dialog', { name: 'Registrar' });
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Registrar' })).toBeNull();
+});

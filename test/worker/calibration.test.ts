@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
 import { calibrationFactor, median, recalcPortionCalibration, MIN_SAMPLES } from '../../src/worker/meals/calibration';
@@ -100,4 +100,46 @@ it('el factor de una persona no afecta a otra', async () => {
   await user('u1'); await user('u2');
   await env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u2', TORTILLA, 0.5, 9).run();
   expect((await run(100)).items[0].grams).toBe(100);
+});
+
+it('GET /api/meals/calibration lista factores del usuario y DELETE /api/meals/calibration/:foodId resetea uno', async () => {
+  await user('u1'); await user('u2');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES ('s_u1','u1','2999-01-01T00:00:00Z')"),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES ('s_u2','u2','2999-01-01T00:00:00Z')"),
+    env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u1', TORTILLA, 0.85, 7),
+    env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u1', 'usda_171287', 1.2, 3),
+    env.DB.prepare('INSERT INTO portion_calibration (user_id,food_id,factor,samples) VALUES (?,?,?,?)').bind('u2', TORTILLA, 0.6, 10),
+  ]);
+
+  // Sin sesión -> 401
+  expect((await SELF.fetch('https://x/api/meals/calibration')).status).toBe(401);
+
+  const listRes = await SELF.fetch('https://x/api/meals/calibration', { headers: { cookie: 'sid=s_u1' } });
+  expect(listRes.status).toBe(200);
+  const body: any = await listRes.json();
+  expect(body.min_samples).toBe(MIN_SAMPLES);
+  expect(body.items).toHaveLength(2);
+  expect(body.items[0]).toMatchObject({ food_id: TORTILLA, factor: 0.85, samples: 7, active: true });
+  expect(typeof body.items[0].name_es).toBe('string');
+  expect(body.items[1]).toMatchObject({ food_id: 'usda_171287', factor: 1.2, samples: 3, active: false });
+
+  // DELETE resetea solo para u1
+  const delRes = await SELF.fetch(`https://x/api/meals/calibration/${TORTILLA}`, {
+    method: 'DELETE',
+    headers: { cookie: 'sid=s_u1' },
+  });
+  expect(delRes.status).toBe(200);
+  expect(await delRes.json()).toEqual({ ok: true, food_id: TORTILLA });
+
+  // Borrar de nuevo -> 404
+  const delAgain = await SELF.fetch(`https://x/api/meals/calibration/${TORTILLA}`, {
+    method: 'DELETE',
+    headers: { cookie: 'sid=s_u1' },
+  });
+  expect(delAgain.status).toBe(404);
+
+  // u2 sigue intacto
+  expect(await cal('u2')).toEqual([{ food_id: TORTILLA, factor: 0.6, samples: 10 }]);
+  expect(await cal('u1')).toEqual([{ food_id: 'usda_171287', factor: 1.2, samples: 3 }]);
 });

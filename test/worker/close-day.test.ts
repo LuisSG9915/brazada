@@ -103,3 +103,71 @@ it('la ruta valida la entrada, exige sesión y responde 409 sin perfil', async (
   expect(await r.json()).toEqual({ error: 'perfil_incompleto' });
   expect((await post({}, '')).status).toBe(401);
 });
+
+it('incluye recetas personales y contexto de entrenamiento de mañana en el prompt y acepta recipe:<id>', async () => {
+  await withGap('u5');
+  // Crear receta personal alta en proteína (200 g huevo en 200 g rendidos)
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES ('rec1','u5','Omelette casero',200,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ri1','rec1','u5',?,200,?)").bind(EGG, NOW),
+    // Mañana 2026-12-10 es jueves (índice 3) -> natación 60 min
+    env.DB.prepare('INSERT INTO training_profiles (user_id,activities,equipment,week,onboarding_state,updated_at) VALUES (?,?,?,?,?,?)').bind(
+      'u5',
+      JSON.stringify(['natacion']),
+      JSON.stringify({ natacion: [], gimnasio: [], casa: [] }),
+      JSON.stringify(Array.from({ length: 7 }, (_, i) => i === 3 ? { activity: 'natacion', minutes: 60, coach: false } : { activity: 'descanso', minutes: 60, coach: false })),
+      'done',
+      NOW,
+    ),
+  ]);
+
+  let capturedUserPrompt = '';
+  const spyProvider: AiProvider = {
+    name: 'spy',
+    model: 'spy',
+    async complete(req) {
+      capturedUserPrompt = req.user;
+      return {
+        text: JSON.stringify({
+          options: [opt([{ food_id: 'recipe:rec1', grams: 160 }], 'Tu omelette casero')],
+        }),
+      };
+    },
+  };
+
+  const r = await closeDay({ env, userId: 'u5', provider: spyProvider }, { date: D, time_local: '20:30' }) as any;
+  const payload = JSON.parse(capturedUserPrompt);
+  expect(payload.personal_recipes).toHaveLength(1);
+  expect(payload.personal_recipes[0].id).toBe('recipe:rec1');
+  expect(payload.tomorrow_plan).toMatchObject({ activity: 'natacion', minutes: 60 });
+  expect(r.tomorrow_plan).toMatchObject({ activity: 'natacion', minutes: 60 });
+  expect(r.options).toHaveLength(1);
+  expect(r.options[0].items[0]).toMatchObject({ food_id: null, recipe_id: 'rec1', name_es: 'Omelette casero', grams: 160 });
+});
+
+it('fallback determinista usa recetas personales y añade carbohidratos si mañana hay natación', async () => {
+  await withGap('u6');
+  await eat('u6', 100, 3, TORTILLA);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES ('rec2','u6','Revuelto de casa',200,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ri2','rec2','u6',?,200,?)").bind(EGG, NOW),
+    env.DB.prepare('INSERT INTO training_profiles (user_id,activities,equipment,week,onboarding_state,updated_at) VALUES (?,?,?,?,?,?)').bind(
+      'u6',
+      JSON.stringify(['natacion']),
+      JSON.stringify({ natacion: [], gimnasio: [], casa: [] }),
+      JSON.stringify(Array.from({ length: 7 }, (_, i) => i === 3 ? { activity: 'natacion', minutes: 60, coach: false } : { activity: 'descanso', minutes: 60, coach: false })),
+      'done',
+      NOW,
+    ),
+  ]);
+
+  const failingProvider: AiProvider = {
+    name: 'fail',
+    model: 'fail',
+    async complete() { throw new Error('network down'); },
+  };
+  const r = await closeDay({ env, userId: 'u6', provider: failingProvider }, { date: D, time_local: '20:30' }) as any;
+  expect(r.options.length).toBeGreaterThan(0);
+  expect(r.options.some((o: any) => o.items.some((i: any) => i.recipe_id === 'rec2'))).toBe(true);
+  expect(r.options[0].items.some((i: any) => i.food_id === TORTILLA)).toBe(true);
+});

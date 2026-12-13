@@ -10,6 +10,7 @@ export default defineConfig(async () => {
         {
           plugins: [
             cloudflareTest({
+              remoteBindings: false,
               wrangler: { configPath: './wrangler.jsonc' },
               miniflare: {
                 bindings: { TEST_MIGRATIONS: migrations, DEV_LOG_OTP: '1', REVIEWER_EMAILS: 'rev@x.com' },

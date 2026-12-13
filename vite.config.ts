@@ -14,6 +14,7 @@ export default defineConfig({
       filename: 'sw.ts',
       registerType: 'prompt',
       injectRegister: false,
+      includeManifestIcons: false,
       manifest,
       injectManifest: { globPatterns: ['**/*.{js,css,html,png,woff2,svg}'] },
     }),

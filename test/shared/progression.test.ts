@@ -21,11 +21,28 @@ it('una serie incompleta: repite reps y peso', () => {
   const last = [{ reps: 10, weight_kg: 8, rir: 2 }, { reps: 10, weight_kg: 8, rir: 2 }, { reps: 7, weight_kg: 8, rir: 0 }];
   expect(nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last, holdProgress: false })).toMatchObject({ reps: 10, weight_kg: 8 });
 });
-it('RIR y peso nulos: solo sube reps si todas llegaron al tope; nunca inventa peso', () => {
+it('RIR nulo con al menos range.sets series completas: sube +1 rep hasta el tope y luego sube peso sin inventarlo', () => {
   const r1 = nextGymPrescription({ goal: 'mantener', place: 'casa', last: Array(3).fill({ reps: 10, weight_kg: null, rir: null }), holdProgress: false });
-  expect(r1).toMatchObject({ reps: 10, weight_kg: null });
+  expect(r1).toMatchObject({ reps: 11, weight_kg: null, progression_note: 'La vez pasada 3×10 → 11 reps' });
   const r2 = nextGymPrescription({ goal: 'mantener', place: 'casa', last: Array(3).fill({ reps: 12, weight_kg: null, rir: null }), holdProgress: false });
   expect(r2).toMatchObject({ reps: 13, weight_kg: null });
+  const wMid = nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: Array(3).fill({ reps: 10, weight_kg: 8, rir: null }), holdProgress: false });
+  expect(wMid).toMatchObject({ reps: 11, weight_kg: 8, progression_note: 'La vez pasada 3×10 con 8 kg → 11 reps' });
+  const wTop = nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: Array(3).fill({ reps: 12, weight_kg: 8, rir: null }), holdProgress: false });
+  expect(wTop).toMatchObject({ reps: 8, weight_kg: 10, progression_note: 'La vez pasada 3×12 con 8 kg → 10 kg' });
+});
+it('menos de range.sets series válidas no dispara progresión ni subida de peso', () => {
+  // mantener exige 3 series; 2 series en el tope con buen RIR no suben peso
+  const tooFewWeight = nextGymPrescription({ goal: 'mantener', place: 'barra', last: Array(2).fill({ reps: 12, weight_kg: 40, rir: 3 }), holdProgress: false });
+  expect(tooFewWeight).toMatchObject({ reps: 12, weight_kg: 40, progression_note: null });
+  // mantener con RIR nulo y solo 2 series tampoco progresa reps
+  const tooFewNoRir = nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: Array(2).fill({ reps: 10, weight_kg: 8, rir: null }), holdProgress: false });
+  expect(tooFewNoRir).toMatchObject({ reps: 10, weight_kg: 8, progression_note: null });
+  // ganar exige 4 series; 3 series no suben peso, 4 sí
+  const ganar3 = nextGymPrescription({ goal: 'ganar', place: 'barra', last: Array(3).fill({ reps: 12, weight_kg: 50, rir: 2 }), holdProgress: false });
+  expect(ganar3).toMatchObject({ reps: 12, weight_kg: 50, progression_note: null });
+  const ganar4 = nextGymPrescription({ goal: 'ganar', place: 'barra', last: Array(4).fill({ reps: 12, weight_kg: 50, rir: null }), holdProgress: false });
+  expect(ganar4).toMatchObject({ reps: 6, weight_kg: 52.5 });
 });
 it('lugar con peso en el tope pero sin peso registrado: no inventa peso', () => {
   const r = nextGymPrescription({ goal: 'mantener', place: 'barra', last: Array(3).fill({ reps: 12, weight_kg: null, rir: 3 }), holdProgress: false });

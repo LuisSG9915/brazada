@@ -2,6 +2,7 @@ export type SoundMode = 'voice' | 'beeps' | 'mute';
 export const PLAYER_SOUND_KEY = 'brazada.player_sound';
 
 let audioCtx: AudioContext | null = null;
+let speechTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function loadSoundMode(): SoundMode {
   try {
@@ -28,16 +29,24 @@ function getContext(): AudioContext | null {
   if (!Ctor) return null;
   try {
     if (!audioCtx) audioCtx = new Ctor();
-    if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => undefined);
     return audioCtx;
   } catch {
     return null;
   }
 }
 
-export function playTone(freq: number, durationMs: number, delayMs = 0): void {
-  const ctx = getContext();
-  if (!ctx) return;
+async function ensureResumed(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state === 'suspended') {
+    try {
+      await ctx.resume();
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function scheduleTone(ctx: AudioContext, freq: number, durationMs: number, delayMs: number): void {
   try {
     const start = ctx.currentTime + delayMs / 1000;
     const osc = ctx.createOscillator();
@@ -54,6 +63,18 @@ export function playTone(freq: number, durationMs: number, delayMs = 0): void {
   } catch {
     // audio bloqueado o no soportado
   }
+}
+
+export function playTone(freq: number, durationMs: number, delayMs = 0): void {
+  const ctx = getContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ensureResumed(ctx).then((ok) => {
+      if (ok) scheduleTone(ctx, freq, durationMs, delayMs);
+    });
+    return;
+  }
+  scheduleTone(ctx, freq, durationMs, delayMs);
 }
 
 function vibrate(pattern: number | number[]): void {
@@ -91,17 +112,38 @@ export function speakEs(text: string, mode: SoundMode): void {
   if (mode !== 'voice') return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
   try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'es-MX';
-    u.rate = 1.05;
-    window.speechSynthesis.speak(u);
+    if (speechTimer !== null) {
+      clearTimeout(speechTimer);
+      speechTimer = null;
+    }
+    const synth = window.speechSynthesis;
+    const run = () => {
+      speechTimer = null;
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'es-MX';
+        u.rate = 1.05;
+        synth.speak(u);
+      } catch {
+        // síntesis de voz no disponible
+      }
+    };
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      speechTimer = setTimeout(run, 60);
+    } else {
+      run();
+    }
   } catch {
     // síntesis de voz no disponible
   }
 }
 
 export function stopSpeech(): void {
+  if (speechTimer !== null) {
+    clearTimeout(speechTimer);
+    speechTimer = null;
+  }
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();

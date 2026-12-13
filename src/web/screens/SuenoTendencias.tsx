@@ -49,7 +49,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
   const agg = rows ? aggregateTrend(rows, view, date) : null;
   const s = agg?.summary;
   const href = (d: string) => `/sueno?view=${VIEW_PARAM[view]}&date=${d}`;
-  const hasNext = shiftPeriod(view, date, 1) <= today;
+  const hasNext = trendRange(view, shiftPeriod(view, date, 1)).start <= today;
   const totals: StageTotals | null = s?.stages
     ? { total_min: STAGE_ORDER.reduce((a, k) => a + s.stages![k].min, 0), stages: s.stages }
     : null;

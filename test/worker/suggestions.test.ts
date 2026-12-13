@@ -1,11 +1,28 @@
 import { SELF, env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb } from './helpers';
-import { generateWorkoutSuggestion } from '../../src/worker/suggestions/suggest';
+import worker from '../../src/worker/index';
+import {
+  generateWorkoutSuggestion,
+  getTodayWorkoutSuggestion,
+  loadSuggestionContext,
+  selectAllowedExercisesForPrompt,
+} from '../../src/worker/suggestions/suggest';
 import type { AiProvider } from '../../src/worker/ai/provider';
+import { defaultTrainingProfile } from '../../src/shared/training-profile';
+import type { CatalogExercise } from '../../src/shared/workout-templates';
 
 const NOW = '2026-12-10T12:00:00Z';
 const D = '2026-12-10';
+
+const mockedAiEnv = () => ({
+  ...env,
+  AI: {
+    async run() {
+      throw new Error('ai_mocked_offline');
+    },
+  },
+});
 
 async function login(userId: string) {
   await env.DB.batch([
@@ -19,11 +36,14 @@ const get = (path: string, h?: { cookie: string }) =>
   SELF.fetch(`https://x${path}`, { headers: h });
 
 const post = (path: string, body: unknown, h?: { cookie: string }) =>
-  SELF.fetch(`https://x${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...h },
-    body: JSON.stringify(body),
-  });
+  worker.fetch(
+    new Request(`https://x${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...h },
+      body: JSON.stringify(body),
+    }),
+    mockedAiEnv() as any,
+  );
 
 const patch = (path: string, body: unknown, h?: { cookie: string }) =>
   SELF.fetch(`https://x${path}`, {
@@ -192,4 +212,231 @@ it('la prueba CSS entra al prompt de natación como ritmos por 100 m; sin prueba
     .bind(JSON.stringify({ t400_s: 400, t200_s: 190, css_pace_100_s: 105 }), '2026-12-01').run();
   await run();
   expect(prompts.at(-1).ritmos_100m_s).toEqual({ rapido: 100, umbral: 105, aerobico: 113, tecnica: 117 });
+});
+
+it('historial de gym agrupa por workout_id más reciente y no mezcla dos sesiones del mismo día', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['gimnasio'];
+  tp.week[3] = { activity: 'gimnasio', minutes: 60, coach: false };
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  )
+    .bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW)
+    .run();
+
+  // Dos entrenos en la misma fecha local: mañana (w_am, 3×8 @ 10 kg) y tarde (w_pm, 3×12 @ 12 kg).
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w_am','u1','2026-12-08','2026-12-08T08:00:00Z','gym',45,'fuerza',?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w_pm','u1','2026-12-08','2026-12-08T18:00:00Z','gym',45,'fuerza',?)",
+    ).bind(NOW),
+    ...[1, 2, 3].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w_am','u1',?,'ex_press_inclinado',8,10,2,?)",
+      ).bind(`am_${ord}`, ord, NOW),
+    ),
+    ...[1, 2, 3].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w_pm','u1',?,'ex_press_inclinado',12,12,3,?)",
+      ).bind(`pm_${ord}`, ord, NOW),
+    ),
+  ]);
+
+  const ctx = await loadSuggestionContext(env.DB, 'u1', D);
+  const sets = ctx.gym_history.get('ex_press_inclinado')!;
+  expect(sets).toHaveLength(3);
+  expect(sets.every((s) => s.reps === 12 && s.weight_kg === 12)).toBe(true);
+});
+
+it('selectAllowedExercisesForPrompt incluye todos los de plantillas + historial + muestreo balanceado por músculo y lugar', () => {
+  const catalog: CatalogExercise[] = [];
+  // 50 ejercicios "AAA..." de pecho en casa que antes llenaban slice(0, 45)
+  for (let i = 0; i < 50; i++) {
+    catalog.push({
+      id: `aa_${i}`,
+      name: `AAA Pecho ${String(i).padStart(2, '0')}`,
+      muscle_groups: ['pecho'],
+      place: 'casa',
+      images: [],
+    });
+  }
+  // Ejercicios al final del alfabeto: plantilla, historial, y variedad de músculos/lugares
+  catalog.push(
+    { id: 'zz_tpl_1', name: 'ZZZ Sentadilla plantilla', muscle_groups: ['pierna'], place: 'barra', images: [] },
+    { id: 'zz_hist_1', name: 'ZZZ Remo historial', muscle_groups: ['espalda'], place: 'poleas', images: [] },
+    { id: 'zz_core_maq', name: 'ZZZ Core máquina', muscle_groups: ['core'], place: 'maquinas', images: [] },
+    { id: 'zz_gluteo_kb', name: 'ZZZ Glúteo kettlebell', muscle_groups: ['gluteo'], place: 'kettlebell', images: [] },
+    { id: 'zz_hombro_manc', name: 'ZZZ Hombro mancuerna', muscle_groups: ['hombro'], place: 'mancuernas', images: [] },
+  );
+
+  const selected = selectAllowedExercisesForPrompt(
+    catalog,
+    [{ resolved: { gym_exercises: [{ exercise_id: 'zz_tpl_1' }] } }],
+    ['zz_hist_1'],
+    10,
+  );
+  const ids = selected.map((e) => e.id);
+  expect(selected).toHaveLength(10);
+  expect(ids).toContain('zz_tpl_1');
+  expect(ids).toContain('zz_hist_1');
+  expect(ids).toContain('zz_core_maq');
+  expect(ids).toContain('zz_gluteo_kb');
+  expect(ids).toContain('zz_hombro_manc');
+});
+
+it('prompt de gym incluye ejercicios de todas las plantillas candidatas y del historial en allowed_exercises', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['gimnasio'];
+  tp.week[3] = { activity: 'gimnasio', minutes: 60, coach: false };
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  )
+    .bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW)
+    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w_z','u1','2026-12-08','2026-12-08T10:00:00Z','gym',45,'fuerza',?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES ('gs_z','w_z','u1',1,'ex_zancadas',10,12,2,?)",
+    ).bind(NOW),
+  ]);
+
+  const prompts: any[] = [];
+  const spy: AiProvider = {
+    name: 'fake',
+    model: 'm',
+    async complete(req) {
+      prompts.push(JSON.parse(req.user));
+      return { text: '{}' };
+    },
+  };
+  await generateWorkoutSuggestion(
+    { env, userId: 'u1', provider: spy },
+    { date: D, mode: 'gym', duration_min: 60, focus: 'auto', place: 'cualquiera' },
+  );
+
+  expect(prompts.length).toBeGreaterThan(0);
+  const p = prompts[0];
+  const allowedSet = new Set<string>(p.allowed_exercises.map((e: any) => e.id));
+  for (const tpl of p.templates) {
+    for (const ex of tpl.exercises ?? []) {
+      expect(allowedSet.has(ex.exercise_id), `${tpl.id} -> ${ex.exercise_id}`).toBe(true);
+    }
+  }
+  expect(allowedSet.has('ex_zancadas')).toBe(true);
+});
+
+it('loadSuggestionContext elimina el N+1 sobre suggestions en historial de natación', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['natacion'];
+  // Ningún día con entrenador para que todos los swims sean candidatos
+  for (let i = 0; i < 7; i++) tp.week[i] = { activity: 'natacion', minutes: 45, coach: false };
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+    ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,distance_m,duration_min,rpe,updated_at) VALUES ('sw1','u1','2026-12-08','2026-12-08T07:00:00Z','swim',2000,45,6,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,distance_m,duration_min,rpe,updated_at) VALUES ('sw2','u1','2026-12-06','2026-12-06T07:00:00Z','swim',1800,45,7,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,distance_m,duration_min,rpe,updated_at) VALUES ('sw3','u1','2026-12-04','2026-12-04T07:00:00Z','swim',1500,40,5,?)",
+    ).bind(NOW),
+    // El 2026-12-08 fue 'coach' (debe saltarse); el 2026-12-06 tiene target_rpe = 7
+    env.DB.prepare(
+      "INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES ('s_coach','u1','2026-12-08','suggest_workout','{}',?,1,'2026-12-08T06:00:00Z')",
+    ).bind(JSON.stringify({ workout: { kind: 'coach', target_rpe: 5 } })),
+    env.DB.prepare(
+      "INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES ('s_swim','u1','2026-12-06','suggest_workout','{}',?,1,'2026-12-06T06:00:00Z')",
+    ).bind(JSON.stringify({ workout: { kind: 'swim', target_rpe: 7 } })),
+  ]);
+
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+  const ctx = await loadSuggestionContext(env.DB, 'u1', D);
+  const sugQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM suggestions/i.test(sql));
+  expect(sugQueries).toHaveLength(1);
+  expect(sugQueries[0][0]).toMatch(/\bIN\s*\(/i);
+  expect(ctx.last_swim).toEqual({ distance_m: 1800, rpe: 7, target_rpe: 7 });
+  prepareSpy.mockRestore();
+});
+
+it('getTodayWorkoutSuggestion no recarga el contexto dos veces al regenerar por cambio de perfil', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['caminata'];
+  for (let i = 0; i < 7; i++) tp.week[i] = { activity: 'caminata', minutes: 45, coach: false };
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+    ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', '2026-12-10T10:00:00Z'),
+    env.DB.prepare(
+      "INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES ('s_old','u1',?,'suggest_workout','{}',?,NULL,'2026-12-10T08:00:00Z')",
+    ).bind(D, JSON.stringify({ source: 'deterministic', workout: { kind: 'rest', title: 'Old' } })),
+  ]);
+
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+  const res = await getTodayWorkoutSuggestion({ env, userId: 'u1' }, D);
+  expect(res.suggestion).not.toBeNull();
+  expect(res.suggestion!.id).not.toBe('s_old');
+  expect(res.suggestion!.workout.kind).toBe('walk');
+
+  // profiles solo se consulta 1 vez (no 2 veces por doble loadSuggestionContext)
+  const profileQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM profiles/i.test(sql));
+  expect(profileQueries).toHaveLength(1);
+  prepareSpy.mockRestore();
+});
+
+it('loadSuggestionContext y POST /api/suggestions/workout aplican biofeedback del reloj y exponen biofeedback_notes', async () => {
+  const h = await login('u1');
+  const stmts = [];
+  // 14 días previos con línea base de VFC ~65 ms y RHR ~54 lpm
+  for (let i = 1; i <= 14; i++) {
+    const day = `2026-11-${String(25 + i - 1).padStart(2, '0')}`;
+    const d = i <= 5 ? `2026-11-${25 + i}` : `2026-12-${String(i - 5).padStart(2, '0')}`;
+    void day;
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO wellness (user_id,local_date,sleep_h,resting_hr,hrv_ms,source,updated_at) VALUES ('u1',?,7.6,?,?, 'health_connect', ?)",
+      ).bind(d, 53 + (i % 3), 63 + (i % 5), NOW),
+    );
+  }
+  // Hoy: VFC baja (42 ms), RHR alta (65 lpm), y fases de sueño pobres (mucha vigilia -> sleep_score < 60)
+  const poorStages = JSON.stringify([
+    ['awake', '2026-12-10T06:00:00Z', '2026-12-10T08:00:00Z'],
+    ['light', '2026-12-10T08:00:00Z', '2026-12-10T11:30:00Z'],
+    ['deep', '2026-12-10T11:30:00Z', '2026-12-10T11:50:00Z'],
+  ]);
+  stmts.push(
+    env.DB.prepare(
+      "INSERT INTO wellness (user_id,local_date,sleep_h,resting_hr,hrv_ms,bed_time,sleep_stages,source,updated_at) VALUES ('u1',?,5.8,65,42,'23:30',?,'health_connect',?)",
+    ).bind(D, poorStages, NOW),
+    // Entreno de ayer con recovery_h = 30 y aerobic_te = 4.2
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,distance_m,rpe,recovery_h,aerobic_te,source,updated_at) VALUES ('w_rec','u1','2026-12-09','2026-12-09T07:00:00Z','swim',55,2200,8,30,4.2,'huawei_ocr',?)",
+    ).bind(NOW),
+  );
+  await env.DB.batch(stmts);
+
+  const ctx = await loadSuggestionContext(env.DB, 'u1', D);
+  expect(ctx.constraints.biofeedback_notes.length).toBeGreaterThanOrEqual(3);
+  expect(ctx.constraints.biofeedback_notes.some((n) => /VFC/.test(n))).toBe(true);
+  expect(ctx.constraints.biofeedback_notes.some((n) => /pulso en reposo/.test(n))).toBe(true);
+  expect(ctx.constraints.biofeedback_notes.some((n) => /30 h/.test(n))).toBe(true);
+
+  const postRes = await post('/api/suggestions/workout', { date: D, mode: 'swim', duration_min: 45 }, h);
+  expect(postRes.status).toBe(201);
+  const created = await postRes.json<any>();
+  expect(created.biofeedback_notes.length).toBeGreaterThanOrEqual(3);
+  expect(created.constraints.biofeedback_notes).toEqual(created.biofeedback_notes);
+
+  const getRes = await (await get(`/api/suggestions/workout?date=${D}`, h)).json<any>();
+  expect(getRes.biofeedback_notes).toEqual(created.biofeedback_notes);
 });

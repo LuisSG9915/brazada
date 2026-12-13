@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { apiJson } from '../api';
@@ -186,6 +186,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     : PLACES;
   const effectivePlace = placeOptions.some(([v]) => v === place) ? place : '';
 
+  const exCacheRef = useRef<Map<string, Exercise[]>>(new Map());
+
   useEffect(() => {
     if (kind !== 'gym' && kind !== 'casa') return;
     let active = true;
@@ -193,16 +195,27 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       kind === 'casa' && !effectivePlace && homeAllowed
         ? list.filter((x) => homeAllowed.has(x.place ?? 'casa'))
         : list;
-    apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(exQ)}${effectivePlace ? `&place=${effectivePlace}` : ''}`)
-      .then(async (list) => {
-        if (list.length) await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
-        if (active) { setExercises(filterForHome(list)); setExOffline(false); }
-      })
-      .catch(async () => {
-        const local = await searchLocalExercises(exQ, effectivePlace);
-        if (active) { setExercises(filterForHome(local)); setExOffline(true); }
-      });
-    return () => { active = false; };
+    const normQ = exQ.trim().replace(/\s+/g, ' ').toLowerCase();
+    const cacheKey = `${effectivePlace}|${normQ}`;
+    const cached = exCacheRef.current.get(cacheKey);
+    if (cached) {
+      setExercises(filterForHome(cached));
+      setExOffline(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiJson<Exercise[]>(`/api/exercises?q=${encodeURIComponent(normQ)}${effectivePlace ? `&place=${effectivePlace}` : ''}`)
+        .then(async (list) => {
+          exCacheRef.current.set(cacheKey, list);
+          if (list.length) await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
+          if (active) { setExercises(filterForHome(list)); setExOffline(false); }
+        })
+        .catch(async () => {
+          const local = await searchLocalExercises(normQ, effectivePlace);
+          if (active) { setExercises(filterForHome(local)); setExOffline(true); }
+        });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
   }, [kind, exQ, effectivePlace]);
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });

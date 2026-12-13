@@ -11,21 +11,31 @@ export function Login({ onDone }: { onDone: () => void }) {
 
   async function send(e: Event) {
     e.preventDefault(); setBusy(true); setError('');
-    const res = await apiFetch('/api/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
-    setBusy(false);
-    if (res.status === 204) setStep('code');
-    else if (res.status === 429) setError('Ya pediste 3 códigos. Espera 15 minutos e inténtalo otra vez.');
-    else if (res.status === 403) setError('El registro de cuentas nuevas está cerrado por ahora. Si ya tienes cuenta, revisa que el correo sea el mismo.');
-    else if (res.status === 400) setError('Ese correo no es válido. Revísalo.');
-    else setError('No pudimos enviar el correo. Inténtalo en unos minutos.');
+    try {
+      const res = await apiFetch('/api/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
+      if (res.status === 204) setStep('code');
+      else if (res.status === 429) setError('Ya pediste 3 códigos. Espera 15 minutos e inténtalo otra vez.');
+      else if (res.status === 403) setError('El registro de cuentas nuevas está cerrado por ahora. Si ya tienes cuenta, revisa que el correo sea el mismo.');
+      else if (res.status === 400) setError('Ese correo no es válido. Revísalo.');
+      else setError('No pudimos enviar el correo. Inténtalo en unos minutos.');
+    } catch {
+      setError('Sin conexión. Revisa tu internet e inténtalo otra vez.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function verify(e: Event) {
     e.preventDefault(); setBusy(true); setError('');
-    const res = await apiFetch('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
-    setBusy(false);
-    if (res.ok) onDone();
-    else setError('Código incorrecto o vencido. Revisa el correo o pide uno nuevo.');
+    try {
+      const res = await apiFetch('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
+      if (res.ok) onDone();
+      else setError('Código incorrecto o vencido. Revisa el correo o pide uno nuevo.');
+    } catch {
+      setError('Sin conexión. Revisa tu internet e inténtalo otra vez.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

@@ -1,5 +1,12 @@
 import { it, expect } from 'vitest';
-import { b64uDecode, b64uEncode, encryptWebPush, sendWebPush, signVapidJwt } from '../../src/worker/push/webpush';
+import {
+  b64uDecode,
+  b64uEncode,
+  encryptWebPush,
+  isSafePushEndpoint,
+  sendWebPush,
+  signVapidJwt,
+} from '../../src/worker/push/webpush';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -120,8 +127,76 @@ it('sendWebPush envía cabeceras VAPID/aes128gcm y detecta suscripciones expirad
   const headers = capturedInit!.headers as Record<string, string>;
   expect(headers['Content-Encoding']).toBe('aes128gcm');
   expect(headers.Authorization).toMatch(/^vapid t=.+, k=.+$/);
+  expect(capturedInit!.signal).toBeInstanceOf(AbortSignal);
 
   const goneFetch = (async () => new Response(null, { status: 410 })) as typeof fetch;
   const r2 = await sendWebPush(sub, payload, { ...vapid, subject: 'mailto:test@x.com' }, goneFetch);
   expect(r2).toEqual({ ok: false, status: 410, gone: true });
+});
+
+it('isSafePushEndpoint exige HTTPS y rechaza hosts locales, privados y de metadata IPv4/IPv6', () => {
+  for (const ok of [
+    'https://fcm.googleapis.com/fcm/send/abc',
+    'https://web.push.apple.com/Q1234',
+    'https://updates.push.services.mozilla.com/wpush/v2/abc',
+    'https://push.example/sub/1',
+    'https://[2606:4700:4700::1111]/push',
+  ]) {
+    expect(isSafePushEndpoint(ok), ok).toBe(true);
+  }
+
+  for (const bad of [
+    'http://fcm.googleapis.com/fcm/send/abc',
+    'ftp://push.example/sub/1',
+    'https://user:pass@push.example/sub/1',
+    'https://localhost/push',
+    'https://localhost./push',
+    'https://sub.localhost/push',
+    'https://printer.local/push',
+    'https://metadata.google.internal/computeMetadata/v1/',
+    'https://intranet/push',
+    'https://127.0.0.1/push',
+    'https://127.0.0.2/push',
+    'https://0.0.0.0/push',
+    'https://10.0.0.1/push',
+    'https://172.16.0.1/push',
+    'https://172.31.255.254/push',
+    'https://192.168.1.1/push',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://100.64.0.1/push',
+    'https://[::1]/push',
+    'https://[::]/push',
+    'https://[fe80::1]/push',
+    'https://[fc00::1]/push',
+    'https://[fd00:ec2::254]/push',
+    'https://[::ffff:127.0.0.1]/push',
+    'https://[::ffff:169.254.169.254]/push',
+  ]) {
+    expect(isSafePushEndpoint(bad), bad).toBe(false);
+  }
+});
+
+it('sendWebPush rechaza endpoints inseguros sin invocar fetch', async () => {
+  const vapid = await generateVapidPair();
+  const uaKeys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const uaPub = new Uint8Array(await crypto.subtle.exportKey('raw', uaKeys.publicKey));
+  let called = false;
+  const neverFetch = (async () => {
+    called = true;
+    return new Response(null, { status: 201 });
+  }) as typeof fetch;
+
+  await expect(
+    sendWebPush(
+      {
+        endpoint: 'https://169.254.169.254/latest/meta-data/',
+        p256dh: b64uEncode(uaPub),
+        auth: b64uEncode(new Uint8Array(16)),
+      },
+      { title: 'x', body: 'y', url: '/' },
+      { ...vapid, subject: 'mailto:test@x.com' },
+      neverFetch,
+    ),
+  ).rejects.toThrow('endpoint_invalido');
+  expect(called).toBe(false);
 });

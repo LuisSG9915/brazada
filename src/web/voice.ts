@@ -22,11 +22,33 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
   const release = () => stream.getTracks().forEach((t) => t.stop());
-  const finished = new Promise<Blob>((resolve) => {
-    rec.onstop = () => { release(); resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' })); };
+  let settled = false;
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finished = new Promise<Blob>((resolve, reject) => {
+    rec.onstop = () => {
+      clearTimeout(timer);
+      release();
+      if (settled) return;
+      settled = true;
+      resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+    };
+    rec.onerror = (e: Event) => {
+      clearTimeout(timer);
+      release();
+      if (settled) return;
+      settled = true;
+      if (cancelled) {
+        resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+        return;
+      }
+      const err = (e as { error?: Error }).error ?? new Error('Error al grabar audio.');
+      reject(err);
+    };
   });
+  finished.catch(() => undefined);
   rec.start();
-  const timer = setTimeout(() => { if (rec.state === 'recording') { rec.stop(); onAutoStop?.(); } }, MAX_RECORDING_MS);
+  timer = setTimeout(() => { if (rec.state === 'recording') { rec.stop(); onAutoStop?.(); } }, MAX_RECORDING_MS);
   return {
     async stop() {
       clearTimeout(timer);
@@ -34,6 +56,7 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
       return blobToDataUrl(await finished);
     },
     cancel() {
+      cancelled = true;
       clearTimeout(timer);
       if (rec.state === 'recording') rec.stop();
       release();

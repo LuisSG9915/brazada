@@ -52,21 +52,44 @@ app.route('/api/push', pushRoutes);
 app.route('/api/suggestions', suggestionRoutes);
 app.route('/api/training-profile', trainingRoutes);
 
+app.onError((err, c) => {
+  console.error('unhandled worker error', err);
+  return c.json({ error: 'error_interno' }, 500);
+});
+
 app.get('/api/me', async (c) => {
   const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')
     .bind(c.var.userId).first();
   return user ? c.json({ ...user, is_reviewer: await isReviewer(c.env, c.var.userId) }) : c.json({ error: 'no_autenticado' }, 401);
 });
 
+export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISOString()) {
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowIso),
+    db.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(nowIso),
+  ]);
+}
+
+function safeWait(label: string, p: Promise<unknown>): Promise<void> {
+  return p.then(() => undefined).catch((err) => {
+    console.error(`cron ${label} error`, err);
+  });
+}
+
 export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runMealReminders(env));
-    ctx.waitUntil(runWeeklyReview(env).then(() => undefined));
-    // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones.
+    ctx.waitUntil(safeWait('meal-reminders', runMealReminders(env)));
+    ctx.waitUntil(safeWait('weekly-review', runWeeklyReview(env)));
+    // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones y se purgan sesiones/códigos expirados.
     const t = new Date(controller.scheduledTime);
     // Los lunes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior.
-    if (t.getUTCDay() === 1 && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) ctx.waitUntil(runWeeklyTdee(env).then(() => undefined));
-    if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) ctx.waitUntil(recalcPortionCalibration(env.DB).then(() => undefined));
+    if (t.getUTCDay() === 1 && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
+      ctx.waitUntil(safeWait('weekly-tdee', runWeeklyTdee(env)));
+    }
+    if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) {
+      ctx.waitUntil(safeWait('portion-calibration', recalcPortionCalibration(env.DB)));
+      ctx.waitUntil(safeWait('purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
+    }
   },
 };

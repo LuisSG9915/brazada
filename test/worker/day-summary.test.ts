@@ -1,0 +1,98 @@
+import { env } from 'cloudflare:test';
+import { it, expect, beforeEach, vi } from 'vitest';
+import { resetDb } from './helpers';
+import { daySummary } from '../../src/worker/day/summary';
+
+const NOW = '2026-12-09T12:00:00Z';
+const D = '2026-12-09';
+
+beforeEach(async () => {
+  await resetDb();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind('u1', 'u1@x.com', NOW),
+    env.DB.prepare(
+      "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,updated_at) VALUES ('u1','M','1991-03-15',178,'mantener',1.8,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('bm1','u1','2026-12-01',80,?)",
+    ).bind(NOW),
+  ]);
+});
+
+it('daySummary agrupa lecturas en db.batch() y evita escribir daily_targets si no cambiaron', async () => {
+  const batchSpy = vi.spyOn(env.DB, 'batch');
+  const prepareSpy = vi.spyOn(env.DB, 'prepare');
+
+  // Primera llamada: no existe fila en daily_targets -> hace 1 batch + 1 INSERT INTO daily_targets
+  const s1 = await daySummary(env.DB, 'u1', D);
+  expect(s1.targets).not.toBeNull();
+  expect(batchSpy).toHaveBeenCalledTimes(1);
+  const firstWrites = prepareSpy.mock.calls.filter(([sql]) => /INSERT INTO daily_targets/i.test(sql));
+  expect(firstWrites).toHaveLength(1);
+
+  batchSpy.mockClear();
+  prepareSpy.mockClear();
+
+  // Segunda llamada con los mismos datos: 1 batch y 0 escrituras en daily_targets
+  const s2 = await daySummary(env.DB, 'u1', D);
+  expect(s2.targets).toEqual(s1.targets);
+  expect(batchSpy).toHaveBeenCalledTimes(1);
+  const secondWrites = prepareSpy.mock.calls.filter(([sql]) => /INSERT INTO daily_targets/i.test(sql));
+  expect(secondWrites).toHaveLength(0);
+
+  // Al agregar un entrenamiento cambia la meta -> vuelve a escribir daily_targets
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,stroke,duration_min,moving_min,rpe,load_srpe,kcal_net,updated_at) VALUES ('w1','u1',?,'swim','crol',52,43,6,312,500,?)",
+  )
+    .bind(D, NOW)
+    .run();
+  prepareSpy.mockClear();
+
+  const s3 = await daySummary(env.DB, 'u1', D);
+  expect(s3.targets!.kcal).toBeGreaterThan(s1.targets!.kcal);
+  const thirdWrites = prepareSpy.mock.calls.filter(([sql]) => /INSERT INTO daily_targets/i.test(sql));
+  expect(thirdWrites).toHaveLength(1);
+
+  batchSpy.mockRestore();
+  prepareSpy.mockRestore();
+});
+
+it('daySummary proyecta metas con sesión planeada cuando no hay entreno real y evita duplicar al registrarlo', async () => {
+  // 2026-12-09 es miércoles (índice 2)
+  const week = Array.from({ length: 7 }, (_, i) =>
+    i === 2 ? { activity: 'natacion', minutes: 60, coach: false } : { activity: 'descanso', minutes: 60, coach: false },
+  );
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  )
+    .bind('u1', JSON.stringify(['natacion']), JSON.stringify({ natacion: [], gimnasio: [], casa: [] }), JSON.stringify(week), 'done', NOW)
+    .run();
+
+  const batchSpy = vi.spyOn(env.DB, 'batch');
+  const planned = await daySummary(env.DB, 'u1', D);
+  expect(batchSpy).toHaveBeenCalledTimes(1);
+  expect(planned.planned_projection).toMatchObject({
+    active: true,
+    label: 'Incluye tu natación planeada de hoy',
+    exercise_kcal: expect.any(Number),
+  });
+  expect(planned.planned_projection!.exercise_kcal).toBeGreaterThan(250);
+  expect(planned.targets!.kcal).toBe(2091 + planned.planned_projection!.exercise_kcal);
+  expect(planned.targets!.carbs_g).toBeGreaterThan(235);
+  expect(planned.targets!.water_ml).toBe(2800 + 625);
+  expect(planned.fueling_tip).toMatch(/Pre-alberca/i);
+
+  // Al registrar el entreno real, usa el real sin duplicar calorías y actualiza fueling_tip a post-entreno
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,stroke,duration_min,moving_min,rpe,load_srpe,kcal_net,updated_at) VALUES ('w2','u1',?,'swim','crol',52,43,6,312,315,?)",
+  )
+    .bind(D, NOW)
+    .run();
+
+  const after = await daySummary(env.DB, 'u1', D);
+  expect(after.planned_projection).toBeNull();
+  expect(after.targets!.kcal).toBe(2406);
+  expect(after.fueling_tip).toMatch(/Post-entreno/i);
+
+  batchSpy.mockRestore();
+});

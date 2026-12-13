@@ -8,6 +8,7 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 
 import { localDb } from '../../src/web/db/local';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
+import { playTone, speakEs, stopSpeech } from '../../src/web/workout-audio';
 
 const sampleDraft = {
   date: '2026-12-10',
@@ -48,6 +49,7 @@ const sampleDraft = {
 
 beforeEach(async () => {
   localStorage.clear();
+  sessionStorage.clear();
   save.mockClear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
   window.history.replaceState(null, '', '/entreno/guiado');
@@ -98,10 +100,10 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
 
   // Plancha (isométrico por tiempo)
   expect(await screen.findByRole('heading', { level: 2, name: 'Plancha' })).toBeTruthy();
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
   await act(async () => {
-    vi.advanceTimersByTime(40_050);
+    vi.advanceTimersByTime(40_250);
   });
   vi.useRealTimers();
 
@@ -124,6 +126,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   ]);
 
   expect(await localDb.meta.get('workout_draft')).toBeUndefined();
+  expect(sessionStorage.length).toBe(0);
   expect(onDone).toHaveBeenCalled();
 });
 
@@ -138,4 +141,134 @@ it('cicla el modo de sonido (Voz → Pitidos → Silencio) y lo guarda en localS
   fireEvent.click(screen.getByRole('button', { name: /Sonido: Pitidos/ }));
   expect(screen.getByRole('button', { name: /Sonido: Silencio/ })).toBeTruthy();
   expect(localStorage.getItem('brazada.player_sound')).toBe('mute');
+});
+
+it('persiste el progreso en sessionStorage al recargar y lo limpia al salir sin guardar', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  const first = render(<ReproductorRutina onDone={vi.fn()} />);
+
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '14' } });
+  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  expect(await screen.findByText('Descanso')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
+  expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
+
+  first.unmount();
+
+  const onDone = vi.fn();
+  render(<ReproductorRutina onDone={onDone} />);
+  expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('14');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Salir de la rutina' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+  expect(onDone).toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('recalcula temporizadores con timestamps reales al volver con visibilitychange', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+  vi.setSystemTime(new Date('2026-12-10T10:00:00Z'));
+
+  render(<ReproductorRutina />);
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  expect(await screen.findByText('Descanso')).toBeTruthy();
+
+  // Simular app en segundo plano durante 46 s (sin disparar ticks intermedios) y regreso visible.
+  vi.setSystemTime(new Date('2026-12-10T10:00:46Z'));
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  vi.useRealTimers();
+  expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
+  expect(screen.getByText(/0:46/)).toBeTruthy();
+});
+
+it('goBackStep vuelve al último set registrado cuando se saltó un ejercicio incompleto', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina />);
+
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '11' } });
+  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
+  expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
+
+  // Saltar ejercicio habiendo hecho solo 1 de 2 series
+  fireEvent.click(screen.getByRole('button', { name: /Saltar ejercicio/ }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Plancha' })).toBeTruthy();
+
+  // Volver atrás debe regresar a Serie 1 de 2 (la última realmente registrada), no a Serie 2 de 2
+  fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
+  expect(screen.getByText('Serie 1 de 2')).toBeTruthy();
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11');
+});
+
+it('no pone aria-live en el cronómetro y anuncia hitos en una región status separada', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  const { container } = render(<ReproductorRutina />);
+
+  expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  expect(await screen.findByText('Descanso')).toBeTruthy();
+
+  const clock = container.querySelector('.player-clock');
+  expect(clock?.getAttribute('aria-live')).toBeNull();
+
+  const liveRegion = screen.getByRole('status');
+  expect(liveRegion.getAttribute('aria-live')).toBe('polite');
+  expect(liveRegion.textContent).toContain('Descanso de 45 segundos');
+});
+
+it('workout-audio: espera resume() si AudioContext está suspendido y difiere speak() solo si habla', async () => {
+  const startOsc = vi.fn();
+  const stopOsc = vi.fn();
+  const resume = vi.fn(async () => { ctx.state = 'running'; });
+  const ctx: any = {
+    state: 'suspended',
+    currentTime: 0,
+    destination: {},
+    resume,
+    createOscillator: () => ({
+      type: 'sine',
+      frequency: { setValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start: startOsc,
+      stop: stopOsc,
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }),
+  };
+  vi.stubGlobal('AudioContext', function MockAudioContext() { return ctx; } as any);
+
+  playTone(720, 90);
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(startOsc).not.toHaveBeenCalled();
+  await waitFor(() => expect(startOsc).toHaveBeenCalledTimes(1));
+
+  vi.useFakeTimers();
+  const cancel = vi.fn();
+  const speak = vi.fn();
+  const synth = { speaking: true, pending: false, cancel, speak };
+  vi.stubGlobal('speechSynthesis', synth as any);
+  vi.stubGlobal('SpeechSynthesisUtterance', function MockUtt(this: any, text: string) { this.text = text; } as any);
+
+  speakEs('¡Vamos!', 'voice');
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(speak).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(70);
+  expect(speak).toHaveBeenCalledTimes(1);
+
+  stopSpeech();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });

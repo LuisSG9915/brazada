@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { scoped } from '../db/scoped';
 
 /** Muestras mínimas por alimento para aplicar el factor (spec §5.1). */
 export const MIN_SAMPLES = 5;
@@ -59,4 +60,38 @@ export async function recalcPortionCalibration(db: Env['DB'], userId?: string): 
     : db.prepare('DELETE FROM portion_calibration');
   await db.batch([stale, ...upserts]);
   return upserts.length;
+}
+
+export type PortionCalibrationItem = {
+  food_id: string;
+  name_es: string;
+  factor: number;
+  samples: number;
+  active: boolean;
+};
+
+/** Lista los factores de calibración de porciones de un usuario con el nombre del alimento. */
+export async function listPortionCalibration(db: Env['DB'], userId: string): Promise<PortionCalibrationItem[]> {
+  const rows = await scoped(db, userId).all<{ food_id: string; name_es: string | null; factor: number; samples: number }>(
+    `SELECT pc.food_id, f.name_es, pc.factor, pc.samples
+       FROM portion_calibration pc
+       LEFT JOIN foods f ON f.id = pc.food_id
+      WHERE pc.user_id = :uid
+      ORDER BY pc.samples DESC, COALESCE(f.name_es, pc.food_id) ASC`,
+  );
+  return rows.map((r) => ({
+    food_id: r.food_id,
+    name_es: r.name_es ?? r.food_id,
+    factor: r.factor,
+    samples: r.samples,
+    active: r.samples >= MIN_SAMPLES,
+  }));
+}
+
+/** Elimina (resetea) el factor de calibración de un alimento para un usuario. */
+export async function deletePortionCalibration(db: Env['DB'], userId: string, foodId: string): Promise<boolean> {
+  const res = await scoped(db, userId)
+    .stmt('DELETE FROM portion_calibration WHERE user_id = :uid AND food_id = ?', foodId)
+    .run();
+  return (res.meta?.changes ?? 0) > 0;
 }

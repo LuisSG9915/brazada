@@ -6,6 +6,7 @@
 :root {
   /* Superficies */
   --stage-awake: #f0b429; --stage-rem: #c9739b; --stage-light: #7cc0d4; --stage-deep: #196b85; /* fases de sueño */
+  --stage-text-light: #1e667c;
   --tile: #e8f2f1;
   --tile-deep: #d8e8e7;
   --foam: #ffffff;
@@ -14,15 +15,15 @@
   /* Tintas y semántica */
   --ink: #102a33;
   --ink-2: #2e4b55;
-  --muted: #58727c;
+  --muted: #486069;
   --lane: #196b85;
   --lane-soft: #e1f0f5;
   --float: #f0b429;
-  --float-deep: #d4960f;
+  --float-deep: #8a5b00;
   --float-soft: #fef6df;
-  --alert: #d64933;
+  --alert: #b53320;
   --alert-soft: #fdece9;
-  --ok: #198264;
+  --ok: #136e54;
   --ok-soft: #e2f5ef;
 
   /* Bordes, radios y sombras */
@@ -72,7 +73,7 @@ body {
 
 body {
   background-image: radial-gradient(120% 55% at 50% 0%, #f5fbfa 0%, var(--tile) 64%);
-  background-attachment: fixed;
+  background-repeat: no-repeat;
 }
 
 #app {
@@ -201,7 +202,10 @@ button,
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin: 0 calc(-1 * max(1rem, env(safe-area-inset-left, 0px))) 0.25rem;
+  margin:
+    calc(-1 * max(0.5rem, env(safe-area-inset-top, 0px)))
+    calc(-1 * max(1rem, env(safe-area-inset-left, 0px)))
+    0.25rem;
   padding:
     max(0.65rem, env(safe-area-inset-top, 0px))
     max(1rem, env(safe-area-inset-right, 0px))
@@ -1662,12 +1666,6 @@ details.more[open] summary::after {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-
-  .tabbar {
-    background: var(--ink);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 
 @keyframes fadeOnly {
@@ -2133,6 +2131,15 @@ details.more[open] summary::after {
 .tab-fab:active { transform: scale(0.92); }
 .tab-fab[aria-expanded='true'] { transform: rotate(45deg); }
 
+@media (prefers-reduced-transparency: reduce) {
+  .tabbar {
+    background: var(--foam);
+    color: var(--ink);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .sheet-backdrop {
   position: fixed; inset: 0; z-index: 40;
   display: flex; align-items: flex-end; justify-content: center;
@@ -2305,7 +2312,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .stage-name { font-weight: 700; font-size: 0.9rem; }
 .stage-text-awake { color: var(--float-deep); }
 .stage-text-rem { color: #a8537c; }
-.stage-text-light { color: #3f8ea6; }
+.stage-text-light { color: var(--stage-text-light); }
 .stage-text-deep { color: var(--stage-deep); }
 .stage-min { font-size: 1.5rem; font-weight: 700; }
 .sleep-vitals { display: flex; gap: 1.5rem; flex-wrap: wrap; }
@@ -2397,3 +2404,78 @@ a.wn-cell:active { transform: scale(0.96); }
 .ss-score.band-good, .ss-score.band-great { background: var(--ok-soft); color: var(--ok); }
 .ss-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.82rem; }
 .ss-phases .dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-right: 0.3rem; }
+
+/* Línea de plan diario en Hoy */
+.plan-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.plan-line {
+  color: var(--lane);
+}
+a.plan-line:active {
+  transform: scale(0.99);
+}
+
+/* Chips inline de dolor */
+.pain-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+.pain-chips .chip {
+  min-height: 2.25rem;
+}
+
+/* Tarjeta de estado de TDEE adaptativo */
+.tdee-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.tdee-status-card .tdee-status-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Pantalla de captura compartida (Web Share Target) */
+.share-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.share-preview {
+  width: 100%;
+  max-height: 20rem;
+  object-fit: contain;
+  border-radius: var(--r-md);
+  background: var(--foam-soft);
+  border: 1px solid var(--border);
+}
+.share-actions,
+.share-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+.share-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.share-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}

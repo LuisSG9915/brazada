@@ -1,14 +1,50 @@
 import type { EntityName } from '../../shared/entities';
-import { localDb, localKey, getRejected, type OutboxEntry, type Row } from './local';
+import { localDb, localKey, getRejected, listPendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
 
 // 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
 export const SYNC_BATCH = 50;
+export const SYNC_LOCK_NAME = 'brazada-sync';
+export const AUTH_EXPIRED_EVENT = 'brazada:auth-expired';
+
+export class SyncAuthError extends Error {
+  readonly status = 401;
+  constructor() {
+    super('sync 401');
+    this.name = 'SyncAuthError';
+  }
+}
+
 type SyncResponse = {
   applied: string[];
   rejected: { id: string; reason: string }[];
   changes: { entity: EntityName; data: Record<string, unknown> }[];
   cursor: string | null;
 };
+
+let memoryLock: Promise<unknown> = Promise.resolve();
+
+function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request(SYNC_LOCK_NAME, () => fn()) as Promise<T>;
+  }
+  const prev = memoryLock;
+  let release!: () => void;
+  memoryLock = new Promise<void>((resolve) => { release = resolve; });
+  return prev.then(fn, fn).finally(release);
+}
+
+function handleUnauthorized(): void {
+  stopAutoSync();
+  if (typeof window === 'undefined' || typeof location === 'undefined') return;
+  if (/^\/(login|privacidad)/.test(location.pathname)) return;
+  window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+  const isJsdomDefault = typeof navigator !== 'undefined'
+    && /jsdom/i.test(navigator.userAgent)
+    && Object.prototype.toString.call(location) === '[object Location]';
+  if (!isJsdomDefault && typeof location.assign === 'function') {
+    location.assign('/login');
+  }
+}
 
 async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<SyncResponse> {
   const cursor = ((await localDb.meta.get('cursor'))?.value as string | undefined) ?? null;
@@ -21,31 +57,33 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
       mutations: batch.map(({ id, entity, op, data, updated_at }) => ({ id, entity, op, data, updated_at })),
     }),
   });
+  if (res.status === 401) {
+    handleUnauthorized();
+    throw new SyncAuthError();
+  }
   if (!res.ok) throw new Error(`sync ${res.status}`);
   return res.json();
 }
 
 /**
- * Aplica cambios del servidor. Con updated_at igual gana el servidor (trae valores derivados:
- * nutrientes, carga, Hooper…), salvo que haya una edición local aún en cola para esa fila.
+ * Aplica cambios del servidor. Si hay una mutación pendiente en outbox para la misma
+ * (entity, id), no se sobrescribe (incluso si el reloj local va atrasado). Sin pendientes,
+ * con updated_at igual gana el servidor (trae valores derivados: nutrientes, carga, Hooper…).
  */
 async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
   for (const { entity, data } of changes) {
     const table = localDb.table(entity);
     const id = localKey(entity, data);
+    const pending = await localDb.outbox.where('id').equals(id).filter((m) => m.entity === entity).count();
+    if (pending > 0) continue;
     const current = (await table.get(id)) as Row | undefined;
     const incoming = String(data.updated_at ?? '');
-    if (current?.updated_at) {
-      const local = String(current.updated_at);
-      if (local > incoming) continue;
-      if (local === incoming && (await localDb.outbox.where('id').equals(id).count()) > 0) continue;
-    }
+    if (current?.updated_at && String(current.updated_at) > incoming) continue;
     await table.put({ ...data, id });
   }
 }
 
-/** Envía la cola en lotes de 200 y trae cambios. Lanza si la red o el servidor fallan (la cola se conserva). */
-export async function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; received: number }> {
+async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
   let sent = 0;
   let received = 0;
   do {
@@ -68,7 +106,74 @@ export async function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: nu
     sent += batch.length;
     received += res.changes.length;
   } while ((await localDb.outbox.count()) > 0);
+  await processPendingAi(fetchFn).catch(() => undefined);
   return { sent, received };
+}
+
+/** Procesa capturas guardadas offline en `pending_ai` llamando a /api/meals/parse. Nunca lanza ni detiene la cola si falla un ítem. */
+export async function processPendingAi(fetchFn: typeof fetch = fetch): Promise<{ processed: number; ready: number; failed: number }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { processed: 0, ready: 0, failed: 0 };
+  }
+  const pending = await listPendingAi('pending');
+  let processed = 0;
+  let ready = 0;
+  let failed = 0;
+  for (const item of pending) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+    try {
+      const body: Record<string, unknown> = { slot: item.slot };
+      if (item.text?.trim()) body.text = item.text.trim();
+      if (item.photo_data_url) body.image = item.photo_data_url;
+      if (item.cooking_method && item.cooking_method !== 'ninguno') body.cooking_method = item.cooking_method;
+
+      const res = await fetchFn('/api/meals/parse', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401) {
+        handleUnauthorized();
+        break;
+      }
+      processed++;
+      if (!res.ok) {
+        const msg = res.status === 429
+          ? 'Llegaste al límite de interpretaciones de hoy.'
+          : `No se pudo analizar (${res.status}).`;
+        await updatePendingAi(item.id, { status: 'error', error: msg });
+        failed++;
+        continue;
+      }
+      const parsed = (await res.json()) as { error?: string } | null;
+      if (parsed?.error === 'no_entendido') {
+        await updatePendingAi(item.id, {
+          status: 'error',
+          result: parsed,
+          error: 'No pudimos interpretarlo. Revísalo o usa Buscar.',
+        });
+        failed++;
+      } else {
+        await updatePendingAi(item.id, { status: 'ready', result: parsed, error: undefined });
+        ready++;
+      }
+    } catch (err) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+      processed++;
+      failed++;
+      await updatePendingAi(item.id, {
+        status: 'error',
+        error: err instanceof Error && err.message ? err.message : 'No se pudo analizar.',
+      }).catch(() => undefined);
+    }
+  }
+  return { processed, ready, failed };
+}
+
+/** Envía la cola en lotes de 50 y trae cambios. Lanza si la red o el servidor fallan (la cola se conserva). */
+export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; received: number }> {
+  return withSyncLock(() => runSync(fetchFn));
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -77,14 +182,29 @@ let running = false;
 async function trySync() {
   if (running) return;
   running = true;
-  try { await syncNow(); } catch { /* sin red: se reintenta después */ } finally { running = false; }
+  try { await syncNow(); } catch { /* sin red o 401 ya manejado */ } finally { running = false; }
 }
+
+const onOnline = () => void trySync();
+const onVisibility = () => { if (document.visibilityState === 'visible') void trySync(); };
 
 /** Sincroniza al iniciar, al volver la red, al volver a primer plano y cada 60 s si hay pendientes. */
 export function startAutoSync(): void {
   if (timer) return;
+  window.addEventListener('online', onOnline);
+  document.addEventListener('visibilitychange', onVisibility);
+  timer = setInterval(async () => {
+    const hasPending = (await localDb.outbox.count()) > 0
+      || (await localDb.pending_ai.where('status').equals('pending').count()) > 0;
+    if (hasPending) void trySync();
+  }, 60_000);
   void trySync();
-  window.addEventListener('online', () => void trySync());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void trySync(); });
-  timer = setInterval(async () => { if ((await localDb.outbox.count()) > 0) void trySync(); }, 60_000);
+}
+
+export function stopAutoSync(): void {
+  if (!timer) return;
+  clearInterval(timer);
+  timer = undefined;
+  if (typeof window !== 'undefined') window.removeEventListener('online', onOnline);
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
 }

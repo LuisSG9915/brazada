@@ -17,8 +17,9 @@ export async function aiQuota(env: Env, userId: string): Promise<{ exceeded: boo
   const tz = user?.tz ?? 'America/Mexico_City';
   const quota = user?.ai_daily_quota ?? 60;
   const today = localDate(new Date().toISOString(), tz);
-  const used = await env.DB.prepare('SELECT count(*) n FROM ai_runs WHERE user_id = ? AND local_date = ?')
-    .bind(userId, today).first<{ n: number }>();
+  const used = await env.DB.prepare(
+    "SELECT count(*) n FROM ai_runs WHERE user_id = ? AND local_date = ? AND status != 'error'",
+  ).bind(userId, today).first<{ n: number }>();
   return { exceeded: (used?.n ?? 0) >= quota, today };
 }
 
@@ -62,14 +63,65 @@ export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>)
       Date.now() - t0, status, error ? error.slice(0, 500) : null, today, new Date().toISOString()).run();
     lastRunId = id;
     if (status === 'ok') return { ok: true, data: data as T, runId: id };
+    // Solo escala a 'strong' si la respuesta fue inválida; en errores de red/proveedor no reintenta con reasoning alto.
+    if (status === 'error') break;
   }
   return { ok: false, error: 'no_entendido', runId: lastRunId };
 }
 
-/** Quita cercas ```json y texto alrededor: toma desde la primera { o [ hasta la última } o ]. */
+function extractBalancedJson(src: string): string | null {
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const stack: string[] = [ch === '{' ? '}' : ']'];
+    let inString = false;
+    let escaped = false;
+    let valid = true;
+
+    for (let j = i + 1; j < src.length; j++) {
+      const c = src[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c === '\\') {
+          escaped = true;
+        } else if (c === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (c === '"') {
+        inString = true;
+      } else if (c === '{') {
+        stack.push('}');
+      } else if (c === '[') {
+        stack.push(']');
+      } else if (c === '}' || c === ']') {
+        if (stack[stack.length - 1] !== c) {
+          valid = false;
+          break;
+        }
+        stack.pop();
+        if (stack.length === 0) {
+          return src.slice(i, j + 1);
+        }
+      }
+    }
+    if (!valid) continue;
+  }
+  return null;
+}
+
+/** Extrae el primer JSON válido: primero bloque cercado ```json ... ```, luego extracción balanceada respetando strings/escapes. */
 export function extractJson(text: string): string {
-  const t = text.replace(/```(?:json)?/gi, '').trim();
-  const start = t.search(/[[{]/);
-  const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
-  return start >= 0 && end > start ? t.slice(start, end + 1) : t;
+  const jsonFence = /```json\s*([\s\S]*?)```/i.exec(text);
+  if (jsonFence) {
+    return extractBalancedJson(jsonFence[1]) ?? jsonFence[1].trim();
+  }
+  const anyFence = /```\s*([\s\S]*?)```/.exec(text);
+  if (anyFence) {
+    const balanced = extractBalancedJson(anyFence[1]);
+    if (balanced !== null) return balanced;
+  }
+  return extractBalancedJson(text) ?? text.trim();
 }

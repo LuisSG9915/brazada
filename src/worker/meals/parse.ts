@@ -29,8 +29,8 @@ export const modelOutput = z.object({
     grams: z.number(),
     confidence: z.number().min(0).max(1),
     visible: z.boolean(),
-  })),
-  hidden_additions: z.array(z.object({ name_es: z.string(), grams: z.number(), reason: z.string() })),
+  })).max(30),
+  hidden_additions: z.array(z.object({ name_es: z.string(), grams: z.number(), reason: z.string() })).max(20),
   question: z.string().nullable(),
 });
 
@@ -122,9 +122,12 @@ export async function parseMeal(
 ): Promise<ParseMealResult | { error: 'cuota_ia' }> {
   const { env, userId } = deps;
   const db = env.DB;
-  const user = await db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
-  const profile = await db.prepare('SELECT plate_diameter_cm FROM profiles WHERE user_id = ?')
-    .bind(userId).first<{ plate_diameter_cm: number | null }>();
+  const [userRes, profileRes] = await db.batch([
+    db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId),
+    db.prepare('SELECT plate_diameter_cm FROM profiles WHERE user_id = ?').bind(userId),
+  ]);
+  const user = (userRes.results[0] as { tz: string } | undefined) ?? null;
+  const profile = (profileRes.results[0] as { plate_diameter_cm: number | null } | undefined) ?? null;
   const today = localDate(new Date().toISOString(), user?.tz ?? 'America/Mexico_City');
   const frequent = await frequentFoods(db, userId, addDays(today, -90), 50);
   const freqIds = new Set(frequent.map((f) => f.id));
@@ -156,7 +159,7 @@ export async function parseMeal(
   const sc = scoped(db, userId);
   const COLS = 'id, name_es, kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, potassium_mg, magnesium_mg, calcium_mg, iron_mg';
 
-  async function resolve(name: string, matchId: string | null, rawGrams: number, confidence: number): Promise<ParsedItem> {
+  async function resolveFood(name: string, matchId: string | null): Promise<FoodRow | null> {
     let food: FoodRow | null = null;
     if (matchId) {
       food = freqIds.has(matchId)
@@ -165,12 +168,55 @@ export async function parseMeal(
           `SELECT ${COLS} FROM foods WHERE id = ? AND ${visibleFood()}`, matchId);
     }
     if (!food) food = (await searchFoods(db, userId, name, 1))[0] ?? null;
+    return food;
+  }
+
+  let photoKey: string | undefined;
+  if (input.image && env.PHOTOS) {
+    const { bytes, contentType, ext } = decodeDataUrl(input.image);
+    photoKey = `${userId}/${newId()}.${ext}`;
+    await env.PHOTOS.put(photoKey, bytes, { httpMetadata: { contentType } });
+  }
+
+  const [resolvedItems, resolvedHidden] = await Promise.all([
+    Promise.all(res.data.items.map(async (i) => ({
+      name: i.name_es,
+      rawGrams: i.grams,
+      confidence: i.confidence,
+      food: await resolveFood(i.name_es, i.match_id),
+    }))),
+    Promise.all(res.data.hidden_additions.map(async (h) => ({
+      name: h.name_es,
+      rawGrams: h.grams,
+      confidence: 0.5,
+      food: await resolveFood(h.name_es, null),
+    }))),
+  ]);
+
+  // Carga toda la calibración de porciones en 1 sola consulta IN (...) fuera del loop.
+  const foodIds = [...new Set(
+    [...resolvedItems, ...resolvedHidden]
+      .map((r) => r.food?.id)
+      .filter((id): id is string => Boolean(id)),
+  )];
+  const calMap = new Map<string, { factor: number; samples: number }>();
+  if (foodIds.length > 0) {
+    const placeholders = foodIds.map(() => '?').join(', ');
+    const calRows = await sc.all<{ food_id: string; factor: number; samples: number }>(
+      `SELECT food_id, factor, samples FROM portion_calibration
+        WHERE user_id = :uid AND food_id IN (${placeholders})`,
+      ...foodIds,
+    );
+    for (const row of calRows) calMap.set(row.food_id, { factor: row.factor, samples: row.samples });
+  }
+
+  function finalize(entry: { name: string; rawGrams: number; confidence: number; food: FoodRow | null }): ParsedItem {
+    const { name, rawGrams, confidence, food } = entry;
     // `ai_grams` conserva la estimación original de la IA: es lo que se compara después para aprender el sesgo.
     let adjusted = rawGrams;
     let calibrated = false;
     if (food) {
-      const cal = await sc.first<{ factor: number; samples: number }>(
-        'SELECT factor, samples FROM portion_calibration WHERE user_id = :uid AND food_id = ?', food.id);
+      const cal = calMap.get(food.id);
       if (cal && cal.samples >= MIN_SAMPLES) { adjusted = rawGrams * cal.factor; calibrated = true; }
     }
     const { grams, flag: clampFlag } = clampGrams(adjusted);
@@ -183,15 +229,8 @@ export async function parseMeal(
     };
   }
 
-  let photoKey: string | undefined;
-  if (input.image && env.PHOTOS) {
-    const { bytes, contentType, ext } = decodeDataUrl(input.image);
-    photoKey = `${userId}/${newId()}.${ext}`;
-    await env.PHOTOS.put(photoKey, bytes, { httpMetadata: { contentType } });
-  }
-
-  const items = await Promise.all(res.data.items.map((i) => resolve(i.name_es, i.match_id, i.grams, i.confidence)));
-  const hidden = await Promise.all(res.data.hidden_additions.map((h) => resolve(h.name_es, null, h.grams, 0.5)));
+  const items = resolvedItems.map(finalize);
+  const hidden = resolvedHidden.map(finalize);
   return {
     items, hidden_additions: hidden, question: res.data.question, ai_run_id: res.runId,
     ...(photoKey ? { photo_key: photoKey } : {}),

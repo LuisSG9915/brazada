@@ -1,14 +1,59 @@
 import type { Env } from '../env';
-import { localDate } from '../../shared/dates';
+import { addDays, localDate } from '../../shared/dates';
 import { weekdayIndex } from '../../shared/training-profile';
-import { weekReview, weekPushBody } from '../../shared/weekly-review';
+import { weekReview, weekPushBody, type WeekReview, type WeeklyReviewExtras } from '../../shared/weekly-review';
+import { scoped } from '../db/scoped';
 import { loadProgress } from '../progress/routes';
 import { localMinutes, vapidConfig } from './reminders';
 import { sendWebPush, type PushSubscriptionRow } from './webpush';
 
+/** Carga métricas semanales adicionales (sueño promedio y metros nadados) desde D1. */
+export async function loadWeeklyReviewExtras(db: D1Database, userId: string, end: string): Promise<WeeklyReviewExtras> {
+  const q = scoped(db, userId);
+  const start = addDays(end, -6);
+  const [sleepRes, swimRes] = await db.batch([
+    q.stmt(
+      `SELECT AVG(sleep_h) AS avg_sleep_h FROM wellness
+        WHERE user_id = :uid AND deleted_at IS NULL AND sleep_h IS NOT NULL AND local_date BETWEEN ? AND ?`,
+      start, end,
+    ),
+    q.stmt(
+      `SELECT COALESCE(SUM(distance_m), 0) AS swim_m FROM workouts
+        WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim' AND local_date BETWEEN ? AND ?`,
+      start, end,
+    ),
+  ]);
+  const sleepRow = sleepRes.results[0] as { avg_sleep_h: number | null } | undefined;
+  const swimRow = swimRes.results[0] as { swim_m: number | null } | undefined;
+  return {
+    avg_sleep_h: sleepRow?.avg_sleep_h ?? null,
+    swim_m: swimRow?.swim_m ?? 0,
+  };
+}
+
+/** Carga la revisión semanal completa (progreso + sueño + natación + tendencia EMA). */
+export async function loadWeeklyReview(db: D1Database, userId: string, end: string): Promise<WeekReview> {
+  const [progress, extras] = await Promise.all([
+    loadProgress(db, userId, end),
+    loadWeeklyReviewExtras(db, userId, end),
+  ]);
+  return weekReview(progress, extras);
+}
+
 /** Domingo local entre estas horas (minutos desde medianoche): 20:00–21:00. */
 const FROM_MIN = 20 * 60;
 const TO_MIN = 21 * 60;
+const DEFAULT_TZ = 'America/Mexico_City';
+
+/**
+ * En la Tierra los husos van de UTC-12 a UTC+14: domingo 20:00–21:00 local solo puede
+ * ocurrir entre domingo 06:00 UTC (UTC+14) y lunes 08:59 UTC (UTC-12).
+ */
+export function isSundayWindowPossibleUtc(now: Date): boolean {
+  const day = now.getUTCDay(); // 0 = domingo, 1 = lunes
+  const hour = now.getUTCHours();
+  return (day === 0 && hour >= 6) || (day === 1 && hour < 9);
+}
 
 /** Avisa la revisión dominical una vez por semana, solo a quien registró algo esa semana. */
 export async function runWeeklyReview(
@@ -16,37 +61,68 @@ export async function runWeeklyReview(
 ): Promise<{ sent: number; pruned: number }> {
   const vapid = vapidConfig(env);
   if (!vapid) return { sent: 0, pruned: 0 };
-  const users = (await env.DB.prepare(
-    `SELECT DISTINCT u.id AS user_id, u.tz FROM users u JOIN push_subscriptions ps ON ps.user_id = u.id
-       LEFT JOIN meal_reminders mr ON mr.user_id = u.id WHERE COALESCE(mr.enabled, 1) = 1`,
-  ).all<{ user_id: string; tz: string | null }>()).results;
+  if (!isSundayWindowPossibleUtc(now)) return { sent: 0, pruned: 0 };
+
+  const nowIso = now.toISOString();
+  const tzRows = (await env.DB.prepare(
+    `SELECT DISTINCT COALESCE(u.tz, ?) AS tz
+       FROM users u
+       JOIN push_subscriptions ps ON ps.user_id = u.id
+       LEFT JOIN meal_reminders mr ON mr.user_id = u.id
+      WHERE COALESCE(mr.enabled, 1) = 1`,
+  ).bind(DEFAULT_TZ).all<{ tz: string }>()).results;
+
+  const matchingTzs = tzRows
+    .map((r) => r.tz)
+    .filter((tz) => {
+      const today = localDate(nowIso, tz);
+      const min = localMinutes(now, tz);
+      return weekdayIndex(today) === 6 && min >= FROM_MIN && min < TO_MIN;
+    });
+  if (matchingTzs.length === 0) return { sent: 0, pruned: 0 };
+
+  const placeholders = matchingTzs.map(() => '?').join(', ');
+  const subRows = (await env.DB.prepare(
+    `SELECT u.id AS user_id, COALESCE(u.tz, ?) AS tz, ps.endpoint, ps.p256dh, ps.auth
+       FROM users u
+       JOIN push_subscriptions ps ON ps.user_id = u.id
+       LEFT JOIN meal_reminders mr ON mr.user_id = u.id
+      WHERE COALESCE(mr.enabled, 1) = 1
+        AND COALESCE(u.tz, ?) IN (${placeholders})`,
+  ).bind(DEFAULT_TZ, DEFAULT_TZ, ...matchingTzs).all<{
+    user_id: string; tz: string; endpoint: string; p256dh: string; auth: string;
+  }>()).results;
+
+  const userSubs = new Map<string, { tz: string; subs: PushSubscriptionRow[] }>();
+  for (const r of subRows) {
+    let entry = userSubs.get(r.user_id);
+    if (!entry) {
+      entry = { tz: r.tz, subs: [] };
+      userSubs.set(r.user_id, entry);
+    }
+    entry.subs.push({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth });
+  }
 
   let sent = 0, pruned = 0;
-  const nowIso = now.toISOString();
-  for (const u of users) {
-    const tz = u.tz || 'America/Mexico_City';
+  for (const [userId, { tz, subs }] of userSubs) {
     const today = localDate(nowIso, tz);
-    const min = localMinutes(now, tz);
-    if (weekdayIndex(today) !== 6 || min < FROM_MIN || min >= TO_MIN) continue;
-    if (await env.DB.prepare('SELECT 1 FROM weekly_review_logs WHERE user_id = ? AND week_end = ?').bind(u.user_id, today).first()) continue;
+    if (await env.DB.prepare('SELECT 1 FROM weekly_review_logs WHERE user_id = ? AND week_end = ?').bind(userId, today).first()) continue;
 
-    const review = weekReview(await loadProgress(env.DB, u.user_id, today));
+    const review = await loadWeeklyReview(env.DB, userId, today);
     if (review.loggedDays === 0) continue;
 
-    const subs = (await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?')
-      .bind(u.user_id).all<PushSubscriptionRow>()).results;
     let anyOk = false;
     for (const sub of subs) {
       try {
         const res = await sendFn(sub, { title: 'Tu semana en Brazada', body: weekPushBody(review), url: '/revision', tag: 'brazada-week' }, vapid);
         if (res.gone) {
-          await env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?').bind(u.user_id, sub.endpoint).run();
+          await env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?').bind(userId, sub.endpoint).run();
           pruned++;
         } else if (res.ok) anyOk = true;
-      } catch (err) { console.error('push weekly review error', u.user_id, err); }
+      } catch (err) { console.error('push weekly review error', userId, err); }
     }
     if (anyOk) {
-      await env.DB.prepare('INSERT OR IGNORE INTO weekly_review_logs (user_id, week_end, sent_at) VALUES (?, ?, ?)').bind(u.user_id, today, nowIso).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO weekly_review_logs (user_id, week_end, sent_at) VALUES (?, ?, ?)').bind(userId, today, nowIso).run();
       sent++;
     }
   }

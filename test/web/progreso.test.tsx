@@ -57,3 +57,39 @@ it('sin conexión y sin caché lo dice', async () => {
   render(<Progreso />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
 });
+
+it('muestra tarjeta de estado del TDEE adaptativo (calibrado y en calibración)', async () => {
+  apiJson.mockResolvedValue(data({
+    tdee_status: {
+      confidence: 'media',
+      valid_weeks: 4,
+      is_adaptive: true,
+      tdee_kcal: 2540,
+      week_logged_days: 5,
+      week_weigh_ins: 2,
+      min_logged_days: 5,
+      min_weigh_ins: 2,
+    },
+  }));
+  const { unmount } = render(<Progreso />);
+  const card = await screen.findByLabelText('Calibración de calorías');
+  expect(card.textContent).toMatch(/Metas calibradas · confianza media/);
+  expect(card.textContent).toMatch(/2540 kcal\/día/);
+  unmount();
+
+  apiJson.mockResolvedValue(data({
+    tdee_status: {
+      confidence: 'baja',
+      valid_weeks: 0,
+      is_adaptive: false,
+      tdee_kcal: null,
+      week_logged_days: 5,
+      week_weigh_ins: 1,
+      min_logged_days: 5,
+      min_weigh_ins: 2,
+    },
+  }));
+  render(<Progreso />);
+  const card2 = await screen.findByLabelText('Calibración de calorías');
+  expect(card2.textContent).toMatch(/Te falta 1 pesaje esta semana para afinar tus kcal/);
+});

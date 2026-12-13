@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { startRecording, voiceSupported, type Recording } from '../voice';
-import { localDb, remove, save } from '../db/local';
-import { syncNow } from '../db/sync';
+import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, remove, save, updatePendingAi, type PendingAiEntry } from '../db/local';
+import { processPendingAi, syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
+import type { BarcodeLookup, FoodDraft } from '../../shared/foods-api';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
@@ -13,6 +14,7 @@ import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
 import { Camara } from '../components/Camara';
+import { NuevoAlimento } from '../components/NuevoAlimento';
 
 type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
@@ -110,7 +112,9 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [text, setText] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState('');
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraMode, setCameraMode] = useState<'photo' | 'scan' | null>(null);
+  const [creatingDraft, setCreatingDraft] = useState<FoodDraft | null>(null);
+  const [barcodeInReview, setBarcodeInReview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
@@ -121,9 +125,15 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [aiRunId, setAiRunId] = useState<string | null>(null);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [question, setQuestion] = useState<string | null>(null);
+  const [clarification, setClarification] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [asRecipe, setAsRecipe] = useState(false);
   const [recipeName, setRecipeName] = useState('');
+  const [recipeError, setRecipeError] = useState('');
+  const [pendingAi, setPendingAi] = useState<PendingAiEntry[]>([]);
+  const [activePendingId, setActivePendingId] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FoodLite[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [recipes, setRecipes] = useState<RecipeLite[]>([]);
@@ -133,13 +143,40 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
   const [editError, setEditError] = useState('');
 
+  const recordingRef = useRef<Recording | null>(null);
+  const mountedRef = useRef(true);
+  const savingRef = useRef(false);
+
+  async function refreshPendingAi() {
+    try {
+      const rows = await listPendingAi();
+      if (mountedRef.current) setPendingAi(rows);
+    } catch { /* sin almacenamiento */ }
+  }
+
   useEffect(() => {
-    const on = () => setIsOnline(true);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordingRef.current?.cancel();
+      recordingRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!editId) void refreshPendingAi();
+  }, [editId]);
+
+  useEffect(() => {
+    const on = () => {
+      setIsOnline(true);
+      if (!editId) void processPendingAi().then(() => refreshPendingAi()).catch(() => undefined);
+    };
     const off = () => setIsOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
-  }, []);
+  }, [editId]);
 
   useEffect(() => {
     apiJson<FoodLite[]>('/api/foods/frequent').then(async (f) => { setFrequent(f); await cacheFoods(f); })
@@ -208,48 +245,86 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   }, [editId]);
 
   async function runParse(body: Record<string, unknown>, targetMode: 'text' | 'voice' | 'photo', notUnderstoodMsg: string) {
-    setBusy(true); setNote('');
+    setBusy(true); setNote(''); setQuestion(null); setClarification('');
     try {
       const r = await apiJson<ParseRes>('/api/meals/parse', { method: 'POST', body: JSON.stringify(body) });
+      if (!mountedRef.current) return;
       if (r.error === 'no_entendido') setNote(notUnderstoodMsg);
       setItems([...r.items, ...r.hidden_additions].map(fromParsed));
-      if (r.question) setNote(r.question);
+      if (r.question) setQuestion(r.question);
       else if ([...r.items, ...r.hidden_additions].some((i) => i.calibrated)) setNote('Ajustamos algunas porciones según lo que has corregido antes. Revisa los gramos.');
       setMode(targetMode);
       setAiRunId(r.ai_run_id ?? null);
       setPhotoKey(r.photo_key ?? null);
     } catch (err) {
+      if (!mountedRef.current) return;
       const status = (err as { status?: number }).status;
       setNote(status === 429 ? 'Llegaste al límite de interpretaciones de hoy. Usa Frecuentes o Buscar.'
         : 'La interpretación necesita conexión. Usa Frecuentes o Buscar.');
-    } finally { setBusy(false); }
+    } finally { if (mountedRef.current) setBusy(false); }
+  }
+
+  async function finishRecording(rec: Recording) {
+    if (recordingRef.current !== rec) return;
+    recordingRef.current = null;
+    setRecording(null);
+    setTranscribing(true);
+    try {
+      const audio = await rec.stop();
+      const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
+      if (!mountedRef.current) return;
+      if (r.text) { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${r.text}`.slice(0, 500)); setViaVoice(true); }
+      else setNote('No te entendimos. Intenta hablar más cerca del micrófono o escríbelo.');
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const status = (err as { status?: number }).status;
+      setNote(status === 429 ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.' : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.');
+    } finally { if (mountedRef.current) setTranscribing(false); }
   }
 
   async function toggleVoice() {
     setNote('');
-    if (recording) {
-      const rec = recording;
-      setRecording(null); setTranscribing(true);
-      try {
-        const audio = await rec.stop();
-        const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
-        if (r.text) { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${r.text}`.slice(0, 500)); setViaVoice(true); }
-        else setNote('No te entendimos. Intenta hablar más cerca del micrófono o escríbelo.');
-      } catch (err) {
-        const status = (err as { status?: number }).status;
-        setNote(status === 429 ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.' : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.');
-      } finally { setTranscribing(false); }
+    if (recordingRef.current) {
+      await finishRecording(recordingRef.current);
       return;
     }
     try {
-      setRecording(await startRecording());
+      let autoStopped = false;
+      let started: Recording | null = null;
+      const rec = await startRecording(() => {
+        if (started) void finishRecording(started);
+        else autoStopped = true;
+      });
+      started = rec;
+      if (!mountedRef.current) {
+        rec.cancel();
+        return;
+      }
+      recordingRef.current = rec;
+      setRecording(rec);
+      if (autoStopped) void finishRecording(rec);
     } catch {
-      setNote('No pudimos usar el micrófono. Revisa el permiso del navegador o escríbelo.');
+      if (mountedRef.current) setNote('No pudimos usar el micrófono. Revisa el permiso del navegador o escríbelo.');
     }
   }
 
   async function interpret(e: Event) {
     e.preventDefault();
+    if (!text.trim()) return;
+    if (!isOnline) {
+      const targetDate = queryDate() ?? todayLocal();
+      await enqueuePendingAi({
+        id: newId(),
+        local_date: targetDate,
+        slot,
+        text: text.trim(),
+        ...(method !== 'ninguno' ? { cooking_method: method } : {}),
+      });
+      setText('');
+      setNote('Guardado para analizar en cuanto vuelva la señal.');
+      await refreshPendingAi();
+      return;
+    }
     await runParse(
       { text, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) },
       viaVoice ? 'voice' : 'text',
@@ -257,8 +332,51 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     );
   }
 
+  async function answerQuestion(e: Event) {
+    e.preventDefault();
+    const answer = clarification.trim();
+    if (!answer || busy) return;
+    const base = (mode === 'photo' ? photoNote : text).trim();
+    const combined = [base, answer].filter(Boolean).join('. ').slice(0, 500);
+    setClarification('');
+    setQuestion(null);
+    if (mode === 'photo' && photoDataUrl) {
+      setPhotoNote(combined);
+      await runParse(
+        { image: photoDataUrl, text: combined, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) },
+        'photo',
+        'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.',
+      );
+    } else {
+      setText(combined);
+      await runParse(
+        { text: combined, slot, ...(method !== 'ninguno' ? { cooking_method: method } : {}) },
+        mode === 'voice' ? 'voice' : 'text',
+        'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.',
+      );
+    }
+  }
+
   function onCameraPhoto(dataUrl: string) {
-    setNote(''); setPhotoKey(null); setPhotoDataUrl(dataUrl); setCameraOpen(false);
+    setNote(''); setPhotoKey(null); setPhotoDataUrl(dataUrl); setCameraMode(null); setTab('foto');
+  }
+
+  async function onBarcode(code: string) {
+    setCameraMode(null);
+    setNote('');
+    setBarcodeInReview(null);
+    try {
+      const r = await apiJson<BarcodeLookup<FoodLite>>(`/api/foods/barcode/${encodeURIComponent(code)}`);
+      if (r.status === 'found') { await cacheFoods([r.food]); add(r.food); }
+      else if (r.status === 'draft') setCreatingDraft({ ...r.draft, barcode: code });
+      else if (r.status === 'not_found') setCreatingDraft({ barcode: code });
+      else setBarcodeInReview(code);
+    } catch (err) {
+      if ((err as { status?: number }).status != null) { setNote('No se pudo leer ese código.'); return; }
+      const local = await localDb.foods.where('barcode').equals(code).first();
+      if (local) add(local as unknown as FoodLite);
+      else setNote('Escanear necesita conexión la primera vez.');
+    }
   }
 
   async function onPickPhoto(e: Event) {
@@ -279,6 +397,25 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   async function analyzePhoto(e: Event) {
     e.preventDefault();
     if (!photoDataUrl) return;
+    if (!isOnline) {
+      const targetDate = queryDate() ?? todayLocal();
+      const mime = photoDataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/webp';
+      await enqueuePendingAi({
+        id: newId(),
+        local_date: targetDate,
+        slot,
+        ...(photoNote.trim() ? { text: photoNote.trim() } : {}),
+        photo_data_url: photoDataUrl,
+        photo_mime: mime,
+        ...(method !== 'ninguno' ? { cooking_method: method } : {}),
+      });
+      setPhotoDataUrl(null);
+      setPhotoNote('');
+      setPhotoKey(null);
+      setNote('Guardado para analizar en cuanto vuelva la señal.');
+      await refreshPendingAi();
+      return;
+    }
     await runParse(
       {
         image: photoDataUrl,
@@ -289,6 +426,45 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       'photo',
       'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.',
     );
+  }
+
+  function reviewPendingAi(entry: PendingAiEntry) {
+    const r = entry.result as ParseRes | undefined;
+    if (!r) return;
+    setActivePendingId(entry.id);
+    if (Object.hasOwn(SLOT_LABEL, entry.slot)) setSlot(entry.slot as Slot);
+    if (entry.photo_data_url) {
+      setPhotoDataUrl(entry.photo_data_url);
+      setPhotoNote(entry.text ?? '');
+      setMode('photo');
+    } else {
+      setText(entry.text ?? '');
+      setMode('text');
+    }
+    if (entry.cooking_method && METHODS.includes(entry.cooking_method as (typeof METHODS)[number])) {
+      setMethod(entry.cooking_method as (typeof METHODS)[number]);
+    }
+    setItems([...(r.items ?? []), ...(r.hidden_additions ?? [])].map(fromParsed));
+    setAiRunId(r.ai_run_id ?? null);
+    setPhotoKey(r.photo_key ?? null);
+    setQuestion(r.question ?? null);
+    setClarification('');
+    setNote(r.question ? '' : 'Revisa los alimentos detectados y guarda tu comida.');
+  }
+
+  async function retryPendingAi(entry: PendingAiEntry) {
+    await updatePendingAi(entry.id, { status: 'pending', error: undefined });
+    await refreshPendingAi();
+    if (isOnline) {
+      await processPendingAi().catch(() => undefined);
+      await refreshPendingAi();
+    }
+  }
+
+  async function discardPendingAi(id: string) {
+    await deletePendingAi(id);
+    if (activePendingId === id) setActivePendingId(null);
+    await refreshPendingAi();
   }
 
   async function sameAsYesterday() {
@@ -338,45 +514,65 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const blocked = items.length === 0 || items.some((i) => i.flag === 'sin_coincidencia' || (!i.food_id && !i.recipe_id));
 
   async function submit() {
-    const targetDate = editMeta ? editMeta.local_date : (queryDate() ?? todayLocal());
-    const isToday = targetDate === todayLocal();
-    const eatenAt = editMeta ? editMeta.eaten_at : (isToday ? new Date().toISOString() : isoForLocalDate(targetDate, getUserTz()));
-    const mealId = editId ?? newId();
-    const rawInput = (mode === 'text' || mode === 'voice')
-      ? (text || editMeta?.raw_input || null)
-      : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : editMeta?.raw_input ?? null);
-
-    await save('meal', {
-      id: mealId, local_date: targetDate, eaten_at: eatenAt, slot, input_mode: mode,
-      raw_input: rawInput,
-      cooking_method: method !== 'ninguno' ? method : null,
-      ...(photoKey ? { photo_key: photoKey } : {}),
-      ...(aiRunId ? { ai_run_id: aiRunId } : {}),
-    });
-
-    if (editId) {
-      const keptIds = new Set(items.map((i) => i.mealItemId).filter((x): x is string => Boolean(x)));
-      for (const oldId of originalItemIds) {
-        if (!keptIds.has(oldId)) await remove('meal_item', oldId);
-      }
+    if (savingRef.current || busy) return;
+    if (!editId && !hasRecipeItem && asRecipe && !recipeName.trim()) {
+      setRecipeError('Escribe un nombre para la receta.');
+      return;
     }
+    setRecipeError('');
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const targetDate = editMeta ? editMeta.local_date : (queryDate() ?? todayLocal());
+      const isToday = targetDate === todayLocal();
+      const eatenAt = editMeta ? editMeta.eaten_at : (isToday ? new Date().toISOString() : isoForLocalDate(targetDate, getUserTz()));
+      const mealId = editId ?? newId();
+      const rawInput = (mode === 'text' || mode === 'voice')
+        ? (text || editMeta?.raw_input || null)
+        : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : editMeta?.raw_input ?? null);
 
-    for (const i of items) {
-      await save('meal_item', {
-        id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
-        grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, ...itemNutrients(i),
+      await save('meal', {
+        id: mealId, local_date: targetDate, eaten_at: eatenAt, slot, input_mode: mode,
+        raw_input: rawInput,
+        cooking_method: method !== 'ninguno' ? method : null,
+        ...(photoKey ? { photo_key: photoKey } : {}),
+        ...(aiRunId ? { ai_run_id: aiRunId } : {}),
       });
-    }
 
-    if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
-      const recipeId = newId();
-      await save('recipe', { id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0) });
-      for (const i of items) {
-        if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+      if (editId) {
+        const keptIds = new Set(items.map((i) => i.mealItemId).filter((x): x is string => Boolean(x)));
+        for (const oldId of originalItemIds) {
+          if (!keptIds.has(oldId)) await remove('meal_item', oldId);
+        }
       }
+
+      for (const i of items) {
+        await save('meal_item', {
+          id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
+          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, ...itemNutrients(i),
+        });
+      }
+
+      if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
+        const recipeId = newId();
+        await save('recipe', { id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0) });
+        for (const i of items) {
+          if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+        }
+      }
+
+      if (activePendingId) {
+        await deletePendingAi(activePendingId);
+        setActivePendingId(null);
+        await refreshPendingAi();
+      }
+
+      await syncNow().catch(() => undefined);
+      onDone();
+    } finally {
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
     }
-    await syncNow().catch(() => undefined);
-    onDone();
   }
 
   const tabs: [Tab, string][] = [['texto', 'Escribir'], ['foto', 'Foto'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']];
@@ -396,6 +592,17 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     );
   }
   if (editError) return <main class="screen-enter"><h1>Editar comida</h1><p class="error">{editError}</p><p><a href="/">Volver</a></p></main>;
+  if (creatingDraft) {
+    return (
+      <main class="screen-enter">
+        <NuevoAlimento
+          initialDraft={creatingDraft}
+          onCreated={(f) => { setCreatingDraft(null); add(f); }}
+          onCancel={() => setCreatingDraft(null)}
+        />
+      </main>
+    );
+  }
 
   return (
     <main class="screen-enter">
@@ -405,6 +612,41 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
           <h1>{editId ? 'Editar comida' : 'Nueva comida'}</h1>
         </div>
       </header>
+
+      {cameraMode === 'photo' && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraMode(null)} />}
+      {cameraMode === 'scan' && <Camara mode="scan" onCode={(c) => void onBarcode(c)} onClose={() => setCameraMode(null)} />}
+
+      {!editId && pendingAi.length > 0 && (
+        <section class="card" aria-label="Pendientes de análisis">
+          <div class="section-head">
+            <h2>Pendientes de análisis</h2>
+          </div>
+          <ul class="hits">
+            {pendingAi.map((entry) => (
+              <li key={entry.id} class="recipe-row">
+                <div>
+                  <strong>{entry.text || 'Foto de comida'}</strong>{' '}
+                  <span class="muted">· {SLOT_LABEL[entry.slot as Slot] ?? entry.slot}</span>
+                  <div class="muted">
+                    {entry.status === 'pending' && 'Pendiente de conexión'}
+                    {entry.status === 'ready' && 'Lista para confirmar'}
+                    {entry.status === 'error' && (entry.error || 'No se pudo analizar')}
+                  </div>
+                </div>
+                <div class="chips">
+                  {entry.status === 'ready' && (
+                    <button type="button" class="btn primary" onClick={() => reviewPendingAi(entry)}>Revisar y guardar</button>
+                  )}
+                  {entry.status === 'error' && (
+                    <button type="button" class="btn" onClick={() => void retryPendingAi(entry)}>Reintentar</button>
+                  )}
+                  <button type="button" class="link alert" onClick={() => void discardPendingAi(entry.id)}>Descartar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section class="card">
         <label for="slot">Horario</label>
@@ -423,38 +665,47 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       {tab === 'texto' && (
         <div key="texto" class="card tab-panel">
           <form onSubmit={interpret}>
-            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</span></p>}
+            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Puedes guardarlo para analizar en cuanto vuelva la señal, o usar Repetir, Frecuentes o Buscar.</span></p>}
             <label for="meal-text">¿Qué comiste?</label>
             <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
-            {voiceSupported() && (
-              <button type="button" class={recording ? 'btn voice-btn recording' : 'btn voice-btn'} disabled={!isOnline || busy || transcribing}
-                aria-pressed={!!recording} onClick={() => void toggleVoice()}>
-                <span aria-hidden="true">{recording ? '⏹' : '🎙️'}</span>
-                <span>{recording ? 'Detener' : transcribing ? 'Transcribiendo…' : 'Dictar'}</span>
+            <div class="chips" role="group" aria-label="Entrada rápida">
+              {voiceSupported() && (
+                <button type="button" class={recording ? 'btn voice-btn recording' : 'btn voice-btn'} disabled={!isOnline || busy || transcribing}
+                  aria-pressed={!!recording} onClick={() => void toggleVoice()}>
+                  <span aria-hidden="true">{recording ? '⏹' : '🎙️'}</span>
+                  <span>{recording ? 'Detener' : transcribing ? 'Transcribiendo…' : 'Dictar'}</span>
+                </button>
+              )}
+              <button type="button" class="btn" disabled={busy || compressing} onClick={() => setCameraMode('photo')}>
+                <span aria-hidden="true">📷</span> <span>Foto</span>
               </button>
-            )}
+              <button type="button" class="btn" disabled={busy} onClick={() => setCameraMode('scan')}>
+                <span aria-hidden="true">🏷️</span> <span>Código de barras</span>
+              </button>
+            </div>
             <label for="method">Cómo se cocinó</label>
             <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
               {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
             </select>
-            <button class="btn primary full" disabled={!isOnline || busy || !text.trim()}>{busy ? 'Interpretando…' : 'Interpretar'}</button>
+            <button class="btn primary full" disabled={busy || !text.trim()}>
+              {busy ? 'Interpretando…' : !isOnline ? 'Guardar para analizar después' : 'Interpretar'}
+            </button>
           </form>
         </div>
       )}
       {tab === 'foto' && (
         <div key="foto" class="card tab-panel">
           <form onSubmit={analyzePhoto}>
-            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. La IA necesita red; usa Repetir, Frecuentes o Buscar.</span></p>}
+            {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Puedes guardarlo para analizar en cuanto vuelva la señal, o usar Repetir, Frecuentes o Buscar.</span></p>}
             <div class="photo-drop">
               <div class="photo-drop-head">
                 <IconCamera size={20} />
                 <span>Foto de tu comida</span>
               </div>
-              <button type="button" class="btn full" onClick={() => setCameraOpen(true)}>Tomar foto</button>
+              <button type="button" class="btn full" onClick={() => setCameraMode('photo')}>Tomar foto</button>
               <label for="meal-photo">Elegir de galería</label>
               <input id="meal-photo" aria-label="Foto de tu comida" type="file" accept="image/*" onChange={onPickPhoto} />
-              {cameraOpen && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraOpen(false)} />}
             </div>
             {photoDataUrl && (
               <div class="photo-preview">
@@ -469,8 +720,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
             <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
               {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
             </select>
-            <button class="btn primary full" disabled={!isOnline || busy || compressing || !photoDataUrl}>
-              {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : 'Analizar foto'}
+            <button class="btn primary full" disabled={busy || compressing || !photoDataUrl}>
+              {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : !isOnline ? 'Guardar para analizar después' : 'Analizar foto'}
             </button>
           </form>
         </div>
@@ -514,18 +765,69 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         </div>
       )}
 
+      {barcodeInReview && (
+        <section class="card" role="status">
+          <p class="muted">Este producto está en revisión. Puedes capturar el tuyo mientras.</p>
+          <button type="button" class="btn" onClick={() => { setCreatingDraft({ barcode: barcodeInReview }); setBarcodeInReview(null); }}>Crear alimento</button>
+        </section>
+      )}
       {note && <p class="banner" role="status">{note}</p>}
+      {question && (
+        <form class="card" onSubmit={answerQuestion} aria-label="Aclaración">
+          <p class="banner" role="status">{question}</p>
+          <label for="clarify-input">Responder aclaración</label>
+          <div class="search-row">
+            <input
+              id="clarify-input"
+              maxLength={300}
+              value={clarification}
+              placeholder="Ej. eran de maíz, sin aceite"
+              onInput={(e) => setClarification((e.target as HTMLInputElement).value)}
+            />
+            <button class="btn primary" disabled={!isOnline || busy || !clarification.trim()}>
+              {busy ? 'Enviando…' : 'Enviar'}
+            </button>
+          </div>
+        </form>
+      )}
       {items.length > 0 && <ItemEditor items={items} onChange={setItems} />}
       {items.length > 0 && (
         <section class="card">
           {!editId && !hasRecipeItem && (
             <>
-              <div class="choices"><label><input type="checkbox" checked={asRecipe} onChange={(e) => setAsRecipe((e.target as HTMLInputElement).checked)} />Guardar también como receta</label></div>
-              {asRecipe && <><label for="recipe-name">Nombre de la receta</label>
-                <input id="recipe-name" value={recipeName} onInput={(e) => setRecipeName((e.target as HTMLInputElement).value)} /></>}
+              <div class="choices">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={asRecipe}
+                    onChange={(e) => {
+                      const checked = (e.target as HTMLInputElement).checked;
+                      setAsRecipe(checked);
+                      if (!checked) setRecipeError('');
+                    }}
+                  />
+                  Guardar también como receta
+                </label>
+              </div>
+              {asRecipe && (
+                <>
+                  <label for="recipe-name">Nombre de la receta</label>
+                  <input
+                    id="recipe-name"
+                    value={recipeName}
+                    onInput={(e) => {
+                      setRecipeName((e.target as HTMLInputElement).value);
+                      if (recipeError) setRecipeError('');
+                    }}
+                  />
+                  {recipeError && <p class="error" role="alert">{recipeError}</p>}
+                </>
+              )}
             </>
           )}
-          <button type="button" class="btn primary full" disabled={blocked} onClick={submit}>{editId ? 'Guardar cambios' : 'Guardar comida'}</button>
+          <button type="button" class="btn primary full" disabled={blocked || saving || busy} onClick={submit}>
+            {saving ? 'Guardando…' : editId ? 'Guardar cambios' : 'Guardar comida'}
+          </button>
         </section>
       )}
     </main>

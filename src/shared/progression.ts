@@ -55,9 +55,9 @@ export function nextGymPrescription(args: {
   const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
   if (args.holdProgress) return repeat;
 
-  const completed = args.last.every((s) =>
-    s.reps != null && s.reps >= reps0 &&
-    (s.rir != null ? s.rir >= range.rir : s.reps >= range.max));
+  const validSets = args.last.filter((s) =>
+    s.reps != null && s.reps >= reps0 && (s.rir == null || s.rir >= range.rir));
+  const completed = validSets.length === args.last.length && validSets.length >= range.sets;
   if (!completed) return repeat;
 
   const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';

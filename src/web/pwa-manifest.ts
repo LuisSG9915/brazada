@@ -16,4 +16,12 @@ export const manifest = {
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ] as ManifestIcon[],
+  share_target: {
+    action: '/share-target',
+    method: 'POST' as const,
+    enctype: 'multipart/form-data' as const,
+    params: {
+      files: [{ name: 'image', accept: ['image/*'] }],
+    },
+  },
 };

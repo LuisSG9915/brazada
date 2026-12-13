@@ -226,3 +226,108 @@ it('Hoy muestra la racha desde las comidas locales y no muestra nada sin racha',
   render(<Hoy />);
   expect(await screen.findByRole('link', { name: 'Racha: 3 días seguidos' })).toBeTruthy();
 });
+
+it('stale-while-revalidate: pinta datos locales de Dexie antes de que responda la red y luego reconcilia', async () => {
+  const d = todayLocal();
+  await localDb.foods.put({ id: 'f_swr', name_es: 'Avena local' });
+  await localDb.table('meal').put({ id: 'm_swr', local_date: d, eaten_at: `${d}T08:00:00Z`, slot: 'desayuno' });
+  await localDb.table('meal_item').put({ id: 'mi_swr', meal_id: 'm_swr', food_id: 'f_swr', grams: 50, kcal: 190, protein_g: 7, carbs_g: 32, fat_g: 3.5 });
+
+  let resolveServer!: (v: unknown) => void;
+  apiJson.mockImplementation((path: string) => {
+    if (path === `/api/day/${d}`) return new Promise((r) => { resolveServer = r; });
+    return Promise.resolve(null);
+  });
+
+  render(<Hoy />);
+  // Se pinta inmediatamente desde Dexie mientras la red sigue pendiente
+  expect(await screen.findByText(/Avena local/)).toBeTruthy();
+  expect(screen.queryByText(/Sin conexión/)).toBeNull();
+
+  // Al resolver el servidor, reconcilia con la respuesta fresca
+  resolveServer({
+    ...day,
+    date: d,
+    meals: [{ id: 'm_srv', slot: 'comida', eaten_at: `${d}T14:00:00Z`, photo_key: null, kcal: 500, protein_g: 40, items: ['Salmón fresco'] }],
+  });
+  expect(await screen.findByText(/Salmón fresco/)).toBeTruthy();
+});
+
+it('cancela respuestas viejas al cambiar de fecha rápido', async () => {
+  const today = todayLocal();
+  const yesterday = addDays(today, -1);
+  let resolveToday!: (v: unknown) => void;
+  let resolveYesterday!: (v: unknown) => void;
+  apiJson.mockImplementation((path: string) => {
+    if (path === `/api/day/${today}`) return new Promise((r) => { resolveToday = r; });
+    if (path === `/api/day/${yesterday}`) return new Promise((r) => { resolveYesterday = r; });
+    return Promise.resolve(null);
+  });
+
+  // Pre-carga local para hoy para que el botón de navegar esté montado
+  await localDb.meta.put({ key: `day:${today}`, value: { ...day, date: today } });
+  render(<Hoy />);
+  await screen.findByRole('button', { name: 'Día anterior' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
+  await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${yesterday}`));
+
+  // Primero llega ayer, luego llega la respuesta tardía de hoy
+  resolveYesterday({
+    ...day,
+    date: yesterday,
+    meals: [{ id: 'm_y', slot: 'cena', eaten_at: `${yesterday}T20:00:00Z`, photo_key: null, kcal: 300, protein_g: 25, items: ['Cena de ayer'] }],
+  });
+  expect(await screen.findByText(/Cena de ayer/)).toBeTruthy();
+
+  resolveToday({
+    ...day,
+    date: today,
+    meals: [{ id: 'm_t', slot: 'desayuno', eaten_at: `${today}T09:00:00Z`, photo_key: null, kcal: 200, protein_g: 10, items: ['Respuesta vieja de hoy'] }],
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.getByText(/Cena de ayer/)).toBeTruthy();
+  expect(screen.queryByText(/Respuesta vieja de hoy/)).toBeNull();
+});
+
+it('Dexie v4 expone índices FK en meal_item, recipe_item, swim_set y gym_set', () => {
+  expect(localDb.verno).toBeGreaterThanOrEqual(4);
+  expect(localDb.table('meal_item').schema.indexes.map((i) => i.name)).toContain('meal_id');
+  expect(localDb.table('recipe_item').schema.indexes.map((i) => i.name)).toContain('recipe_id');
+  expect(localDb.table('swim_set').schema.indexes.map((i) => i.name)).toContain('workout_id');
+  expect(localDb.table('gym_set').schema.indexes.map((i) => i.name)).toContain('workout_id');
+});
+
+it('muestra la proyección del plan del día, el fueling_tip y los 6 micronutrientes solo en modo detalle', async () => {
+  const richDay = {
+    ...day,
+    consumed: {
+      ...day.consumed,
+      fiber_g: 24.5,
+      sodium_mg: 1850,
+      potassium_mg: 3100,
+      magnesium_mg: 340,
+      calcium_mg: 920,
+      iron_mg: 14.2,
+    },
+    planned_projection: { active: true, label: 'Incluye tu natación planeada de hoy', exercise_kcal: 310 },
+    fueling_tip: 'Pre-alberca: 30–60 min antes, elige carbohidratos fáciles y agua.',
+  };
+  apiJson.mockResolvedValue(richDay);
+  const { unmount } = render(<Hoy />);
+  expect(await screen.findByText(/Incluye tu natación planeada de hoy/)).toBeTruthy();
+  expect(screen.getByText(/Pre-alberca: 30–60 min antes/)).toBeTruthy();
+  expect(screen.queryByText('Micronutrientes')).toBeNull();
+  unmount();
+
+  localStorage.setItem('brazada.detail_mode', '1');
+  render(<Hoy />);
+  await screen.findByText('24.5 g');
+  const micros = screen.getByLabelText('Micronutrientes');
+  expect(micros.textContent).toMatch(/Fibra.*24\.5 g/);
+  expect(micros.textContent).toMatch(/Sodio.*1850 mg/);
+  expect(micros.textContent).toMatch(/Potasio.*3100 mg/);
+  expect(micros.textContent).toMatch(/Magnesio.*340 mg/);
+  expect(micros.textContent).toMatch(/Calcio.*920 mg/);
+  expect(micros.textContent).toMatch(/Hierro.*14\.2 mg/);
+});

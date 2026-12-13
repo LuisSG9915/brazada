@@ -25,6 +25,28 @@ type Draft = {
   workout: SuggestedWorkout;
 };
 
+type PersistedPlayerState = {
+  phase: Phase;
+  exIdx: number;
+  setIdx: number;
+  paused: boolean;
+  startedAtMs: number | null;
+  elapsedBaseMs: number;
+  logged: LoggedEntry[];
+  repsInput: string;
+  weightInput: string;
+  rirInput: string;
+  timedRunning: boolean;
+  timedLeft: number;
+  timedEndAtMs: number | null;
+  restLeft: number;
+  restTotal: number;
+  restEndAtMs: number | null;
+  durationMin: string;
+  rpe: number | null;
+  notes: string;
+};
+
 const SOUND_LABEL: Record<SoundMode, string> = {
   voice: 'Voz',
   beeps: 'Pitidos',
@@ -33,6 +55,42 @@ const SOUND_LABEL: Record<SoundMode, string> = {
 const SOUND_ORDER: SoundMode[] = ['voice', 'beeps', 'mute'];
 
 const n = (v: string) => (v.trim() === '' ? null : Number(v));
+
+function sessionKeyFor(d: Draft): string {
+  const date = d.date ?? queryDate() ?? todayLocal();
+  const id = d.workout.template_id || d.workout.title || 'rutina';
+  return `brazada.player_state.${date}.${id}`;
+}
+
+function readPersistedState(key: string): PersistedPlayerState | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedPlayerState>;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.logged)) return null;
+    if (typeof parsed.exIdx !== 'number' || typeof parsed.setIdx !== 'number') return null;
+    if (parsed.phase !== 'work' && parsed.phase !== 'rest' && parsed.phase !== 'summary') return null;
+    return parsed as PersistedPlayerState;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedState(key: string, state: PersistedPlayerState): void {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // sessionStorage no disponible o lleno
+  }
+}
+
+function clearPersistedState(key: string): void {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // ignorar
+  }
+}
 
 function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -57,6 +115,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [setIdx, setSetIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>(loadSoundMode);
+  const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
+  const [elapsedBaseMs, setElapsedBaseMs] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const [logged, setLogged] = useState<LoggedEntry[]>([]);
@@ -66,9 +126,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   const [timedRunning, setTimedRunning] = useState(false);
   const [timedLeft, setTimedLeft] = useState(0);
+  const [timedEndAtMs, setTimedEndAtMs] = useState<number | null>(null);
 
   const [restLeft, setRestLeft] = useState(0);
   const [restTotal, setRestTotal] = useState(60);
+  const [restEndAtMs, setRestEndAtMs] = useState<number | null>(null);
 
   const [durationMin, setDurationMin] = useState('');
   const [rpe, setRpe] = useState<number | null>(5);
@@ -76,6 +138,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
 
   const exercises = draft?.workout.gym_exercises ?? [];
   const ex: SuggestedGymExercise | undefined = exercises[exIdx];
@@ -83,6 +146,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});
+  const timedSpokenRef = useRef<number | null>(null);
+  const timedCompletedRef = useRef(false);
+  const restSpokenRef = useRef<number | null>(null);
+  const restCompletedRef = useRef(false);
+  const clearedSessionRef = useRef(false);
+
+  function getCurrentElapsedMs(now = Date.now()): number {
+    if (paused || phase === 'summary' || startedAtMs == null) return elapsedBaseMs;
+    return elapsedBaseMs + Math.max(0, now - startedAtMs);
+  }
 
   function loadInputsFor(targetEx: SuggestedGymExercise, history: LoggedEntry[]) {
     const prev = [...history].reverse().find((l) => l.exercise_id === targetEx.exercise_id);
@@ -91,6 +164,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setWeightInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : ''));
     setRirInput('');
     setTimedRunning(false);
+    setTimedEndAtMs(null);
+    timedSpokenRef.current = null;
+    timedCompletedRef.current = false;
     setTimedLeft(Math.max(1, Number(nextReps) || targetEx.reps));
   }
 
@@ -102,9 +178,50 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       if (!active) return;
       if (d?.workout?.kind === 'gym' && d.workout.gym_exercises?.length) {
         setDraft(d);
-        setRpe(nearestEffort(d.workout.target_rpe));
-        setNotes(d.workout.title);
-        loadInputsFor(d.workout.gym_exercises[0], []);
+        clearedSessionRef.current = false;
+        const saved = readPersistedState(sessionKeyFor(d));
+        const maxIdx = d.workout.gym_exercises.length - 1;
+        if (saved && saved.exIdx >= 0 && saved.exIdx <= maxIdx) {
+          const now = Date.now();
+          const baseMs = typeof saved.elapsedBaseMs === 'number' ? saved.elapsedBaseMs : 0;
+          const startMs = typeof saved.startedAtMs === 'number' ? saved.startedAtMs : (saved.paused || saved.phase === 'summary' ? null : now);
+          const totalMs = baseMs + (!saved.paused && saved.phase !== 'summary' && startMs != null ? Math.max(0, now - startMs) : 0);
+          setPhase(saved.phase);
+          setExIdx(saved.exIdx);
+          setSetIdx(saved.setIdx);
+          setPaused(Boolean(saved.paused));
+          setStartedAtMs(startMs);
+          setElapsedBaseMs(baseMs);
+          setElapsedSec(Math.floor(totalMs / 1000));
+          setLogged(saved.logged);
+          setRepsInput(saved.repsInput ?? '');
+          setWeightInput(saved.weightInput ?? '');
+          setRirInput(saved.rirInput ?? '');
+          setTimedRunning(Boolean(saved.timedRunning));
+          setTimedEndAtMs(saved.timedEndAtMs ?? null);
+          setTimedLeft(
+            saved.timedRunning && !saved.paused && saved.timedEndAtMs != null
+              ? Math.max(0, Math.ceil((saved.timedEndAtMs - now) / 1000))
+              : (saved.timedLeft ?? 0),
+          );
+          setRestTotal(saved.restTotal ?? 60);
+          setRestEndAtMs(saved.restEndAtMs ?? null);
+          setRestLeft(
+            saved.phase === 'rest' && !saved.paused && saved.restEndAtMs != null
+              ? Math.max(0, Math.ceil((saved.restEndAtMs - now) / 1000))
+              : (saved.restLeft ?? 0),
+          );
+          setDurationMin(saved.durationMin ?? '');
+          setRpe(saved.rpe ?? nearestEffort(d.workout.target_rpe));
+          setNotes(saved.notes ?? d.workout.title);
+        } else {
+          setStartedAtMs(Date.now());
+          setElapsedBaseMs(0);
+          setElapsedSec(0);
+          setRpe(nearestEffort(d.workout.target_rpe));
+          setNotes(d.workout.title);
+          loadInputsFor(d.workout.gym_exercises[0], []);
+        }
       }
       setLoaded(true);
     })();
@@ -113,6 +230,36 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       stopSpeech();
     };
   }, []);
+
+  // Persistir progreso de la rutina en sessionStorage para sobrevivir recargas o updates del SW.
+  useEffect(() => {
+    if (!loaded || !draft || clearedSessionRef.current) return;
+    writePersistedState(sessionKeyFor(draft), {
+      phase,
+      exIdx,
+      setIdx,
+      paused,
+      startedAtMs,
+      elapsedBaseMs,
+      logged,
+      repsInput,
+      weightInput,
+      rirInput,
+      timedRunning,
+      timedLeft,
+      timedEndAtMs,
+      restLeft,
+      restTotal,
+      restEndAtMs,
+      durationMin,
+      rpe,
+      notes,
+    });
+  }, [
+    loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, elapsedBaseMs,
+    logged, repsInput, weightInput, rirInput, timedRunning, timedLeft, timedEndAtMs,
+    restLeft, restTotal, restEndAtMs, durationMin, rpe, notes,
+  ]);
 
   // Mantener pantalla encendida mientras dura la rutina.
   useEffect(() => {
@@ -140,54 +287,121 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     };
   }, [loaded, draft, phase]);
 
-  // Cronómetro total de la sesión.
+  // Cronómetro total de la sesión (basado en timestamps reales).
   useEffect(() => {
-    if (!loaded || !draft || phase === 'summary' || paused) return;
-    const t = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [loaded, draft, phase, paused]);
+    if (!loaded || !draft || phase === 'summary' || paused || startedAtMs == null) return;
+    const tick = () => {
+      const totalMs = elapsedBaseMs + Math.max(0, Date.now() - startedAtMs);
+      setElapsedSec(Math.floor(totalMs / 1000));
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [loaded, draft, phase, paused, startedAtMs, elapsedBaseMs]);
 
-  // Temporizador para ejercicios isométricos (planchas).
+  // Temporizador para ejercicios isométricos (planchas), basado en timestamp objetivo.
   useEffect(() => {
-    if (phase !== 'work' || !timed || !timedRunning || paused) return;
-    const t = setInterval(() => {
-      setTimedLeft((cur) => {
-        const next = cur - 1;
-        if (next > 0 && next <= 3) {
-          playTick(sound);
-          speakEs(String(next), sound);
-        } else if (next <= 0) {
-          playGo(sound);
-          setTimedRunning(false);
-          setTimeout(() => completeRef.current(), 0);
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(t);
-  }, [phase, timed, timedRunning, paused, sound]);
+    if (phase !== 'work' || !timed || !timedRunning || paused || timedEndAtMs == null) return;
+    timedCompletedRef.current = false;
+    const tick = () => {
+      if (timedCompletedRef.current) return;
+      const left = Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000));
+      setTimedLeft(left);
+      if (left > 0 && left <= 3 && timedSpokenRef.current !== left) {
+        timedSpokenRef.current = left;
+        playTick(sound);
+        speakEs(String(left), sound);
+      } else if (left <= 0) {
+        timedCompletedRef.current = true;
+        setTimedRunning(false);
+        setTimedEndAtMs(null);
+        playGo(sound);
+        completeRef.current();
+      }
+    };
+    tick();
+    const t = setInterval(tick, 250);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [phase, timed, timedRunning, paused, timedEndAtMs, sound]);
 
-  // Temporizador de descanso entre series.
+  // Temporizador de descanso entre series, basado en timestamp objetivo.
   useEffect(() => {
-    if (phase !== 'rest' || paused) return;
-    const t = setInterval(() => {
-      setRestLeft((cur) => {
-        const next = cur - 1;
-        if (next > 0 && next <= 3) {
-          playTick(sound);
-          speakEs(String(next), sound);
-        } else if (next <= 0) {
-          playGo(sound);
-          speakEs('¡Vamos!', sound);
-          setTimeout(() => advanceRestRef.current(), 0);
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(t);
-  }, [phase, paused, sound]);
+    if (phase !== 'rest' || paused || restEndAtMs == null) return;
+    restCompletedRef.current = false;
+    const tick = () => {
+      if (restCompletedRef.current) return;
+      const left = Math.max(0, Math.ceil((restEndAtMs - Date.now()) / 1000));
+      setRestLeft(left);
+      if (left > 0 && left <= 3 && restSpokenRef.current !== left) {
+        restSpokenRef.current = left;
+        playTick(sound);
+        speakEs(String(left), sound);
+      } else if (left <= 0) {
+        restCompletedRef.current = true;
+        setRestEndAtMs(null);
+        playGo(sound);
+        speakEs('¡Vamos!', sound);
+        advanceRestRef.current();
+      }
+    };
+    tick();
+    const t = setInterval(tick, 250);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [phase, paused, restEndAtMs, sound]);
+
+  function clearSession() {
+    clearedSessionRef.current = true;
+    if (draft) clearPersistedState(sessionKeyFor(draft));
+  }
+
+  function togglePause() {
+    const now = Date.now();
+    if (!paused) {
+      const totalMs = getCurrentElapsedMs(now);
+      setElapsedBaseMs(totalMs);
+      setStartedAtMs(null);
+      setElapsedSec(Math.floor(totalMs / 1000));
+      if (phase === 'work' && timed && timedRunning && timedEndAtMs != null) {
+        setTimedLeft(Math.max(0, Math.ceil((timedEndAtMs - now) / 1000)));
+        setTimedEndAtMs(null);
+      }
+      if (phase === 'rest' && restEndAtMs != null) {
+        setRestLeft(Math.max(0, Math.ceil((restEndAtMs - now) / 1000)));
+        setRestEndAtMs(null);
+      }
+      setPaused(true);
+    } else {
+      setStartedAtMs(now);
+      if (phase === 'work' && timed && timedRunning) {
+        setTimedEndAtMs(now + timedLeft * 1000);
+      }
+      if (phase === 'rest') {
+        setRestEndAtMs(now + restLeft * 1000);
+      }
+      setPaused(false);
+    }
+  }
 
   function nextStepFor(curEx: number, curSet: number): { exIdx: number; setIdx: number } | null {
     const cur = exercises[curEx];
@@ -198,16 +412,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
 
   function enterSummary() {
+    const finalMs = getCurrentElapsedMs();
+    const finalSec = Math.floor(finalMs / 1000);
+    setElapsedBaseMs(finalMs);
+    setStartedAtMs(null);
+    setElapsedSec(finalSec);
     setPhase('summary');
     setPaused(false);
     setTimedRunning(false);
-    setDurationMin(String(Math.max(1, Math.round(elapsedSec / 60))));
+    setTimedEndAtMs(null);
+    setRestEndAtMs(null);
+    setDurationMin(String(Math.max(1, Math.round(finalSec / 60))));
+    setAnnouncement('Rutina terminada.');
     playDone(sound);
     speakEs('Rutina terminada. Buen trabajo.', sound);
   }
 
   function completeCurrentSet() {
     if (!ex) return;
+    const now = Date.now();
     const entry: LoggedEntry = {
       exercise_id: ex.exercise_id,
       name: ex.name,
@@ -218,6 +441,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const nextLogged = [...logged, entry];
     setLogged(nextLogged);
     setTimedRunning(false);
+    setTimedEndAtMs(null);
 
     const next = nextStepFor(exIdx, setIdx);
     if (!next) {
@@ -229,8 +453,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const nextEx = exercises[next.exIdx];
     setRestTotal(restSec);
     setRestLeft(restSec);
+    setRestEndAtMs(now + restSec * 1000);
+    restSpokenRef.current = null;
+    restCompletedRef.current = false;
+    if (paused || startedAtMs == null) setStartedAtMs(now);
     setPaused(false);
     setPhase('rest');
+    setAnnouncement(`Descanso de ${restSec} segundos. Sigue ${nextEx.name}.`);
     speakEs(`Descansa ${restSec} segundos. Sigue ${nextEx.name}.`, sound);
   }
   completeRef.current = completeCurrentSet;
@@ -241,16 +470,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       enterSummary();
       return;
     }
+    const nextEx = exercises[next.exIdx];
+    setRestEndAtMs(null);
+    restSpokenRef.current = null;
     setExIdx(next.exIdx);
     setSetIdx(next.setIdx);
-    loadInputsFor(exercises[next.exIdx], logged);
+    loadInputsFor(nextEx, logged);
+    if (paused || startedAtMs == null) setStartedAtMs(Date.now());
     setPaused(false);
     setPhase('work');
+    setAnnouncement(`Serie ${next.setIdx + 1} de ${nextEx.sets}: ${nextEx.name}.`);
   }
   advanceRestRef.current = goToNextAfterRest;
 
   function skipExercise() {
     setTimedRunning(false);
+    setTimedEndAtMs(null);
+    setRestEndAtMs(null);
     if (exIdx + 1 < exercises.length) {
       const nextExIdx = exIdx + 1;
       setExIdx(nextExIdx);
@@ -265,11 +501,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   function goBackStep() {
     stopSpeech();
     setTimedRunning(false);
+    setTimedEndAtMs(null);
+    setRestEndAtMs(null);
+    timedSpokenRef.current = null;
+    restSpokenRef.current = null;
     if (phase === 'rest') {
       const last = logged[logged.length - 1];
       const nextLogged = logged.slice(0, -1);
       setLogged(nextLogged);
       setPhase('work');
+      if (paused || startedAtMs == null) setStartedAtMs(Date.now());
       setPaused(false);
       if (last && ex && last.exercise_id === ex.exercise_id) {
         setRepsInput(last.reps);
@@ -302,9 +543,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       const last = logged[logged.length - 1];
       const pop = Boolean(last && last.exercise_id === prevEx.exercise_id);
       const nextLogged = pop ? logged.slice(0, -1) : logged;
+      const prevLoggedCount = nextLogged.filter((entry) => entry.exercise_id === prevEx.exercise_id).length;
+      const targetSet = pop ? Math.min(Math.max(0, prevEx.sets - 1), prevLoggedCount) : 0;
       setLogged(nextLogged);
       setExIdx(prevExIdx);
-      setSetIdx(pop ? Math.max(0, prevEx.sets - 1) : 0);
+      setSetIdx(targetSet);
       if (pop && last) {
         setRepsInput(last.reps);
         setWeightInput(last.weight_kg);
@@ -373,6 +616,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         });
       }
       await localDb.meta.delete('workout_draft');
+      clearSession();
       await syncNow().catch(() => undefined);
       onDone();
     } catch {
@@ -385,6 +629,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   function requestExit() {
     if (logged.length === 0 || phase === 'summary') {
       stopSpeech();
+      clearSession();
       onDone();
       return;
     }
@@ -451,13 +696,15 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         <div class="player-progress-bar" style={{ width: `${phase === 'summary' ? 100 : progressPct}%` }} />
       </div>
 
+      <div class="sr" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+
       {confirmExit && (
         <section class="card player-exit-card" role="alert">
           <p><strong>¿Salir de la rutina?</strong> Llevas {logged.length} {logged.length === 1 ? 'serie registrada' : 'series registradas'}.</p>
           <div class="item-row">
             <button type="button" class="btn primary" onClick={() => setConfirmExit(false)}>Seguir entrenando</button>
             <button type="button" class="btn" onClick={() => { setConfirmExit(false); enterSummary(); }}>Guardar lo hecho</button>
-            <button type="button" class="link alert" onClick={() => { stopSpeech(); onDone(); }}>Salir sin guardar</button>
+            <button type="button" class="link alert" onClick={() => { stopSpeech(); clearSession(); onDone(); }}>Salir sin guardar</button>
           </div>
         </section>
       )}
@@ -484,7 +731,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           {timed && (
             <div class="player-timed-box">
-              <div class="player-clock num" aria-live="polite">{formatClock(timedLeft)}</div>
+              <div class="player-clock num">{formatClock(timedLeft)}</div>
               <div class="item-row">
                 {!timedRunning ? (
                   <button
@@ -492,11 +739,18 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     class="btn primary"
                     onClick={() => {
                       const target = Math.max(1, Number(repsInput) || ex.reps);
-                      if (timedLeft <= 0 || !paused) setTimedLeft(target);
+                      const seconds = timedLeft <= 0 || !paused ? target : timedLeft;
+                      const now = Date.now();
+                      setTimedLeft(seconds);
+                      setTimedEndAtMs(now + seconds * 1000);
+                      timedSpokenRef.current = null;
+                      timedCompletedRef.current = false;
+                      if (paused || startedAtMs == null) setStartedAtMs(now);
                       setPaused(false);
                       setTimedRunning(true);
+                      setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
                       playGo(sound);
-                      speakEs(`Empieza, ${target} segundos`, sound);
+                      speakEs(`Empieza, ${seconds} segundos`, sound);
                     }}
                   >
                     <IconPlay size={17} />
@@ -506,7 +760,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                   <button
                     type="button"
                     class="btn"
-                    onClick={() => setPaused((p) => !p)}
+                    onClick={togglePause}
                   >
                     {paused ? <IconPlay size={17} /> : <IconPause size={17} />}
                     <span>{paused ? 'Seguir' : 'Pausar'}</span>
@@ -578,7 +832,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       {phase === 'rest' && (
         <section class="card player-rest" aria-label="Descanso">
           <span class="block-badge">Descanso</span>
-          <div class="player-clock num" aria-live="polite">{formatClock(restLeft)}</div>
+          <div class="player-clock num">{formatClock(restLeft)}</div>
           <div class="player-progress" aria-hidden="true">
             <div class="player-progress-bar" style={{ width: `${restTotal > 0 ? Math.round(((restTotal - restLeft) / restTotal) * 100) : 0}%` }} />
           </div>
@@ -599,10 +853,21 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           )}
 
           <div class="item-row">
-            <button type="button" class="btn" onClick={() => { setRestLeft((r) => r + 15); setRestTotal((t) => t + 15); }}>
+            <button
+              type="button"
+              class="btn"
+              onClick={() => {
+                setRestLeft((r) => r + 15);
+                setRestTotal((t) => t + 15);
+                restSpokenRef.current = null;
+                if (!paused) {
+                  setRestEndAtMs((end) => (end != null ? end + 15_000 : Date.now() + (restLeft + 15) * 1000));
+                }
+              }}
+            >
               +15 s
             </button>
-            <button type="button" class="btn" onClick={() => setPaused((p) => !p)}>
+            <button type="button" class="btn" onClick={togglePause}>
               {paused ? <IconPlay size={16} /> : <IconPause size={16} />}
               <span>{paused ? 'Seguir' : 'Pausar'}</span>
             </button>
@@ -650,7 +915,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <IconCheck size={18} />
             <span>{busy ? 'Guardando…' : 'Guardar entreno'}</span>
           </button>
-          <button type="button" class="link" disabled={busy} onClick={() => { stopSpeech(); onDone(); }}>
+          <button type="button" class="link" disabled={busy} onClick={() => { stopSpeech(); clearSession(); onDone(); }}>
             Volver sin guardar
           </button>
         </form>

@@ -25,3 +25,17 @@ it('sin conexión', async () => {
   render(<Hallazgos />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
 });
+
+it('muestra la categoría de los nuevos hallazgos (sueño, entreno, micronutrientes)', async () => {
+  reply = async () => ({
+    days_logged: 35,
+    findings: [
+      { id: 'cena_tardia_sueno', category: 'sueno', title: 'Cuando cenas tarde duermes menos', detail: 'Detalle sueño.', samples: 20 },
+      { id: 'micronutrientes_bajos', category: 'micronutrientes', title: 'Algunos micronutrientes estuvieron bajos esta semana', detail: 'Detalle micros.', samples: 7 },
+    ],
+  });
+  render(<Hallazgos />);
+  expect(await screen.findByText('Cuando cenas tarde duermes menos')).toBeTruthy();
+  expect(screen.getByText('Sueño')).toBeTruthy();
+  expect(screen.getByText('Micronutrientes')).toBeTruthy();
+});

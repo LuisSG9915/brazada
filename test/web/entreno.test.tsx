@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/preact';
 import { totalDistance, seriesMeters } from '../../src/web/screens/NuevoEntreno';
 
 const save = vi.fn(async () => {});
@@ -13,6 +13,7 @@ vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (exApi as any)(.
 
 import { NuevoEntreno } from '../../src/web/screens/NuevoEntreno';
 import { CheckIn } from '../../src/web/screens/CheckIn';
+import { ExerciseImages } from '../../src/web/components/ExerciseImages';
 
 import { localDb } from '../../src/web/db/local';
 
@@ -329,4 +330,63 @@ it('pestaña En casa con perfil solo ligas oculta Gimnasio/Mancuernas y filtra e
   expect(screen.queryByRole('radio', { name: 'Gimnasio' })).toBeNull();
   expect(screen.queryByRole('radio', { name: 'Mancuernas' })).toBeNull();
   localStorage.clear();
+});
+
+it('búsqueda de ejercicios hace debounce de 250 ms y reutiliza caché en memoria por query normalizada', async () => {
+  render(<NuevoEntreno />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Ejercicios' }));
+  await waitFor(() => expect(exApi).toHaveBeenCalledWith('/api/exercises?q='));
+  exApi.mockClear();
+
+  const search = screen.getByLabelText('Buscar ejercicio');
+  fireEvent.input(search, { target: { value: 'r' } });
+  fireEvent.input(search, { target: { value: 're' } });
+  fireEvent.input(search, { target: { value: '  Remo  ' } });
+  expect(exApi).not.toHaveBeenCalled();
+
+  await waitFor(() => expect(exApi).toHaveBeenCalledTimes(1));
+  expect(exApi).toHaveBeenCalledWith('/api/exercises?q=remo');
+
+  // Volver a "" y luego "REMO" usa caché sin disparar más requests
+  fireEvent.input(search, { target: { value: '' } });
+  fireEvent.input(search, { target: { value: 'REMO' } });
+  await new Promise((r) => setTimeout(r, 320));
+  expect(exApi).toHaveBeenCalledTimes(1);
+});
+
+it('ExerciseImages pausa el intervalo cuando IntersectionObserver indica fuera de viewport y limpia al desmontar', () => {
+  vi.useFakeTimers();
+  let ioCb: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+  const disconnect = vi.fn();
+  const observe = vi.fn();
+  const origIO = (globalThis as any).IntersectionObserver;
+  (globalThis as any).IntersectionObserver = class {
+    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { ioCb = cb; }
+    observe = observe;
+    disconnect = disconnect;
+  };
+  try {
+    const { container, unmount } = render(
+      <ExerciseImages name="Remo" images={['/ex/a/0.jpg', '/ex/a/1.jpg']} />,
+    );
+    expect(observe).toHaveBeenCalledTimes(1);
+    const imgs = () => Array.from(container.querySelectorAll('img')).map((img) => img.className);
+    expect(imgs()).toEqual(['on', '']);
+
+    // Sale del viewport -> se pausa
+    act(() => { ioCb?.([{ isIntersecting: false }]); });
+    act(() => { vi.advanceTimersByTime(3300); });
+    expect(imgs()).toEqual(['on', '']);
+
+    // Vuelve al viewport -> reanuda alternancia
+    act(() => { ioCb?.([{ isIntersecting: true }]); });
+    act(() => { vi.advanceTimersByTime(1100); });
+    expect(imgs()).toEqual(['', 'on']);
+
+    act(() => { unmount(); });
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  } finally {
+    (globalThis as any).IntersectionObserver = origIO;
+    vi.useRealTimers();
+  }
 });

@@ -4,12 +4,39 @@ import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { newId } from '../../shared/ids';
 import { DEFAULT_REMINDERS, runMealReminders, vapidConfig } from './reminders';
-import { sendWebPush, type PushSubscriptionRow } from './webpush';
+import { isSafePushEndpoint, sendWebPush, type PushSubscriptionRow } from './webpush';
+
+export const MAX_PUSH_SUBSCRIPTIONS = 10;
+export const PUSH_TEST_WINDOW_MS = 60_000;
+export const PUSH_TEST_MAX_REQUESTS = 3;
+
+const pushTestHits = new Map<string, number[]>();
+
+export function resetPushTestRateLimit() {
+  pushTestHits.clear();
+}
+
+function allowPushTest(userId: string, nowMs = Date.now()): boolean {
+  const cutoff = nowMs - PUSH_TEST_WINDOW_MS;
+  const recent = (pushTestHits.get(userId) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= PUSH_TEST_MAX_REQUESTS) {
+    pushTestHits.set(userId, recent);
+    return false;
+  }
+  recent.push(nowMs);
+  pushTestHits.set(userId, recent);
+  if (pushTestHits.size > 1000) {
+    for (const [uid, times] of pushTestHits) {
+      if (times.every((t) => t <= cutoff)) pushTestHits.delete(uid);
+    }
+  }
+  return true;
+}
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 const subscribeInput = z.object({
-  endpoint: z.url(),
+  endpoint: z.url().refine(isSafePushEndpoint, 'endpoint_invalido'),
   keys: z.object({
     p256dh: z.string().min(10),
     auth: z.string().min(10),
@@ -65,6 +92,14 @@ pushRoutes.post('/subscribe', async (c) => {
   const db = scoped(c.env.DB, c.var.userId);
   const now = new Date().toISOString();
   const { endpoint, keys } = input.data;
+
+  const others = await db.first<{ n: number }>(
+    'SELECT count(*) AS n FROM push_subscriptions WHERE user_id = :uid AND endpoint != ?',
+    endpoint,
+  );
+  if ((others?.n ?? 0) >= MAX_PUSH_SUBSCRIPTIONS) {
+    return c.json({ error: 'limite_suscripciones' }, 400);
+  }
 
   await c.env.DB.batch([
     db.stmt(
@@ -130,6 +165,7 @@ pushRoutes.post('/reminders', async (c) => {
 pushRoutes.post('/test', async (c) => {
   const vapid = vapidConfig(c.env);
   if (!vapid) return c.json({ error: 'push_no_configurado' }, 503);
+  if (!allowPushTest(c.var.userId)) return c.json({ error: 'demasiadas_solicitudes' }, 429);
 
   const db = scoped(c.env.DB, c.var.userId);
   const subs = await db.all<PushSubscriptionRow>(

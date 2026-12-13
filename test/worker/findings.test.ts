@@ -47,18 +47,20 @@ it('detecta que comes más los días de entreno con datos reales de comidas y en
   expect(f.detail).toContain('400 kcal de diferencia');
 });
 
-it('usa el sueño registrado para el patrón sueño → calorías', async () => {
+it('usa el sueño registrado para el patrón sueño → calorías del mismo día', async () => {
   await user('u1');
   const stmts = [];
   for (let i = 0; i < 40; i++) {
     const date = addDays(END, -i);
-    const short = i % 2 === 1; // la noche corta precede al día siguiente (i-1)
+    const short = i % 2 === 1;
     stmts.push(env.DB.prepare('INSERT INTO wellness (user_id,local_date,sleep_h,source,updated_at) VALUES (?,?,?,?,?)').bind('u1', date, short ? 5.5 : 8, 'manual', NOW));
-    stmts.push(...meal('u1', date, i % 2 === 0 ? 2450 : 2000));
+    stmts.push(...meal('u1', date, short ? 2450 : 2000));
   }
   await env.DB.batch(stmts);
   const body: any = await (await get('u1')).json();
-  expect(body.findings.map((x: any) => x.id)).toContain('sueno_calorias');
+  const f = body.findings.find((x: any) => x.id === 'sueno_calorias');
+  expect(f).toBeDefined();
+  expect(f.title).toBe('Comes más cuando duermes poco');
 });
 
 it('valida la fecha, exige sesión y no mezcla usuarios', async () => {
@@ -67,4 +69,42 @@ it('valida la fecha, exige sesión y no mezcla usuarios', async () => {
   expect((await get('u1', 'hoy')).status).toBe(400);
   expect((await get(null)).status).toBe(401);
   expect(await (await get('u2')).json()).toEqual({ days_logged: 0, findings: [] });
+});
+
+it('detecta hallazgos cruzados v2 (cena tardía, sueño vs SWOLF, carbs vs RPE y micronutrientes)', async () => {
+  await user('u1');
+  const stmts = [];
+  for (let i = 0; i < 24; i++) {
+    const date = addDays(END, -23 + i);
+    const isEven = i % 2 === 0;
+    const prevWasEven = i > 0 && (i - 1) % 2 === 0;
+    // Cena tardía 22:00 local (04:00Z del día siguiente en America/Mexico_City) vs temprana 19:00 local (01:00Z del día siguiente)
+    const nextDay = addDays(date, 1);
+    const eatenAt = isEven ? `${nextDay}T04:00:00Z` : `${nextDay}T01:00:00Z`;
+    const mid = `mv2_${i}`;
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'cena','manual',?)",
+      ).bind(mid, 'u1', date, eatenAt, NOW),
+      env.DB.prepare(
+        `INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,fiber_g,iron_mg,potassium_mg,magnesium_mg,updated_at)
+         VALUES (?,?,?,'usda_171287',100,2000,120,?,60,10,5,1500,160,?)`,
+      ).bind(`iv2_${i}`, mid, 'u1', isEven ? 280 : 120, NOW),
+      env.DB.prepare(
+        `INSERT INTO wellness (user_id,local_date,sleep_h,resting_hr,source,updated_at)
+         VALUES ('u1',?,?,?,'health_connect',?)`,
+      ).bind(date, prevWasEven ? 5.7 : 8.0, prevWasEven ? 64 : 54, NOW),
+      env.DB.prepare(
+        `INSERT INTO workouts (id,user_id,local_date,kind,duration_min,distance_m,swolf,rpe,source,updated_at)
+         VALUES (?,'u1',?,'swim',45,1800,?,?,'manual',?)`,
+      ).bind(`wv2_${i}`, date, prevWasEven ? 45 : 39, isEven ? 5 : 8, NOW),
+    );
+  }
+  await env.DB.batch(stmts);
+  const body: any = await (await get('u1')).json();
+  const foundIds = body.findings.map((f: any) => f.id);
+  expect(foundIds).toContain('cena_tardia_sueno');
+  expect(foundIds).toContain('sueno_vfc_alberca');
+  expect(foundIds).toContain('carbs_rendimiento');
+  expect(foundIds).toContain('micronutrientes_bajos');
 });

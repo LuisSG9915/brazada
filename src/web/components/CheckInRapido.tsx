@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { save } from '../db/local';
+import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { queryDate, todayLocal } from '../today';
 import { getMascotName } from '../mascot-name';
@@ -21,28 +21,85 @@ const QUESTIONS: Question[] = [
   { key: 'pain', title: '¿Algún dolor o molestia?', options: [
     { value: 2, emoji: '👍', label: 'No' }, { value: 5, emoji: '🤕', label: 'Sí' }] },
 ];
+const PAIN_YES = 5;
+const PAIN_ZONES: { id: string; region: string; label: string }[] = [
+  { id: 'hombro', region: 'hombro_der', label: 'Hombro' },
+  { id: 'espalda_baja', region: 'espalda_baja', label: 'Espalda baja' },
+  { id: 'rodilla', region: 'rodilla_der', label: 'Rodilla' },
+  { id: 'cuello', region: 'cuello', label: 'Cuello' },
+];
+type PainIntensity = 'leve' | 'fuerte';
+const INTENSITY_CONFIG: Record<PainIntensity, { label: string; level: number; soreness: number }> = {
+  leve: { label: 'Leve', level: 3, soreness: 4 },
+  fuerte: { label: 'Fuerte', level: 6, soreness: 6 },
+};
 /** El estrés no se pregunta en el modo rápido: se guarda en el punto medio de la escala. */
 const NEUTRAL_STRESS = 4;
+const INT_STAGE_KEYS = ['deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings'] as const;
+const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : v);
 
 export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: () => void }) {
   const [answers, setAnswers] = useState<Partial<Record<Question['key'], number>>>({});
+  const [selectedZones, setSelectedZones] = useState<string[]>([]);
+  const [intensity, setIntensity] = useState<PainIntensity>('leve');
   const [saving, setSaving] = useState(false);
   const answered = Object.keys(answers).length;
+  const hasPain = answers.pain === PAIN_YES;
+  const canSavePain = answers.sleep != null && answers.energy != null && hasPain;
   const d = queryDate();
+
+  async function persist(sleep: number, energy: number, soreness: number, painRegions: string | null) {
+    if (saving) return;
+    setSaving(true);
+    const date = d ?? todayLocal();
+    const existing = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
+    const prev = existing && !existing.deleted_at ? existing : undefined;
+    const stages: Record<string, unknown> = {};
+    for (const k of INT_STAGE_KEYS) {
+      if (prev?.[k] !== undefined) stages[k] = roundOptInt(prev[k]);
+    }
+    if (prev?.sleep_stages !== undefined) stages.sleep_stages = prev.sleep_stages;
+    await save('wellness', {
+      local_date: date,
+      sleep_quality: sleep, fatigue: energy, stress: NEUTRAL_STRESS, soreness,
+      sleep_h: prev?.sleep_h ?? null,
+      bed_time: prev?.bed_time ?? null,
+      wake_time: prev?.wake_time ?? null,
+      resting_hr: roundOptInt(prev?.resting_hr) ?? null,
+      hrv_ms: prev?.hrv_ms ?? null,
+      ...stages,
+      pain_regions: painRegions, source: 'manual',
+    });
+    await syncNow().catch(() => undefined);
+    onDone();
+  }
 
   async function pick(key: Question['key'], value: number) {
     if (saving) return;
     const next = { ...answers, [key]: value };
     setAnswers(next);
+    if (key === 'pain' && value !== PAIN_YES) {
+      setSelectedZones([]);
+      setIntensity('leve');
+    }
     if (next.sleep == null || next.energy == null || next.pain == null) return;
-    setSaving(true);
-    await save('wellness', {
-      local_date: d ?? todayLocal(),
-      sleep_quality: next.sleep, fatigue: next.energy, stress: NEUTRAL_STRESS, soreness: next.pain,
-      sleep_h: null, bed_time: null, wake_time: null, resting_hr: null, hrv_ms: null, pain_regions: null, source: 'manual',
-    });
-    await syncNow().catch(() => undefined);
-    onDone();
+    if (next.pain === PAIN_YES) return;
+    await persist(next.sleep, next.energy, next.pain, null);
+  }
+
+  function toggleZone(zoneId: string) {
+    if (saving) return;
+    setSelectedZones((cur) => (cur.includes(zoneId) ? cur.filter((z) => z !== zoneId) : [...cur, zoneId]));
+  }
+
+  async function savePain() {
+    if (!canSavePain || saving) return;
+    const cfg = INTENSITY_CONFIG[intensity];
+    const entries = PAIN_ZONES
+      .filter((z) => selectedZones.includes(z.id))
+      .map((z) => ({ region: z.region, level: cfg.level }));
+    const painRegions = entries.length ? JSON.stringify(entries) : null;
+    await persist(answers.sleep!, answers.energy!, cfg.soreness, painRegions);
   }
 
   return (
@@ -52,8 +109,8 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
         <div class="subbar-title"><h1>Check-in</h1></div>
       </header>
       <div class="hero-top">
-        <Mascot mood={answered === 3 ? 'happy' : 'swim'} name={getMascotName()} />
-        <p class="mascot-bubble">{answered === 3 ? '¡Listo! Guardando…' : 'Tres toques y listo.'}</p>
+        <Mascot mood={saving ? 'happy' : 'swim'} name={getMascotName()} />
+        <p class="mascot-bubble">{saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Tres toques y listo.'}</p>
       </div>
       <div class="quick-steps" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0} aria-valuemax={3} aria-valuenow={answered}>
         {[0, 1, 2].map((i) => <span key={i} class={i < answered ? 'on' : ''} />)}
@@ -70,6 +127,39 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
               </button>
             ))}
           </div>
+          {q.key === 'pain' && hasPain && (
+            <div style="margin-top:0.85rem">
+              <p class="muted" style="margin:0 0 0.45rem">¿Dónde? (puedes elegir varias)</p>
+              <div class="chips" role="group" aria-label="Zonas de dolor">
+                {PAIN_ZONES.map((z) => {
+                  const on = selectedZones.includes(z.id);
+                  return (
+                    <button key={z.id} type="button" class={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggleZone(z.id)}>
+                      {z.label}
+                    </button>
+                  );
+                })}
+                <button type="button" class={selectedZones.length === 0 ? 'chip on' : 'chip'}
+                  aria-pressed={selectedZones.length === 0} onClick={() => setSelectedZones([])}>
+                  General
+                </button>
+              </div>
+              <p class="muted" style="margin:0.75rem 0 0.45rem">Intensidad</p>
+              <div class="chips" role="group" aria-label="Intensidad del dolor">
+                {(['leve', 'fuerte'] as const).map((levelKey) => (
+                  <button key={levelKey} type="button" class={intensity === levelKey ? 'chip on' : 'chip'}
+                    aria-pressed={intensity === levelKey} onClick={() => setIntensity(levelKey)}>
+                    {INTENSITY_CONFIG[levelKey].label}
+                  </button>
+                ))}
+              </div>
+              <div style="margin-top:0.9rem">
+                <button type="button" class="btn primary full" disabled={saving || !canSavePain} onClick={() => void savePain()}>
+                  Guardar
+                </button>
+              </div>
+            </div>
+          )}
         </fieldset>
       ))}
       <button type="button" class="link quick-more" onClick={onMore}>Más detalle: horas, captura del reloj, zonas de dolor y peso</button>

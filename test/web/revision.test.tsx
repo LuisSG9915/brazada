@@ -11,7 +11,10 @@ vi.mock('../../src/web/api', () => ({ apiJson: () => reply(), apiFetch: vi.fn() 
 import { Revision } from '../../src/web/screens/Revision';
 import { localDb } from '../../src/web/db/local';
 
-beforeEach(async () => { reply = async () => progress; await localDb.meta.clear(); });
+beforeEach(async () => {
+  reply = async () => progress;
+  await Promise.all([localDb.meta.clear(), localDb.table('wellness').clear(), localDb.table('workout').clear()]);
+});
 
 it('muestra destacados, números con comparación y el consejo', async () => {
   render(<Revision />);
@@ -26,4 +29,43 @@ it('sin conexión y sin caché: pide abrir Progreso con señal', async () => {
   reply = async () => { throw new Error('offline'); };
   render(<Revision />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
+});
+
+it('muestra el estado del TDEE adaptativo cuando viene en el progreso', async () => {
+  reply = async () => ({
+    ...progress,
+    tdee_status: {
+      confidence: 'media',
+      valid_weeks: 3,
+      is_adaptive: true,
+      tdee_kcal: 2480,
+      week_logged_days: 5,
+      week_weigh_ins: 1,
+      min_logged_days: 5,
+      min_weigh_ins: 2,
+    },
+  });
+  render(<Revision />);
+  const card = await screen.findByLabelText('Calibración de calorías');
+  expect(card.textContent).toMatch(/Metas calibradas · confianza media/);
+  expect(card.textContent).toMatch(/Te falta 1 pesaje esta semana/);
+});
+
+it('muestra sueño promedio, metros nadados, tendencia de peso EMA y acción sugerida', async () => {
+  await localDb.table('wellness').put({ id: '2026-12-10', local_date: '2026-12-10', sleep_h: 6.0 });
+  await localDb.table('wellness').put({ id: '2026-12-12', local_date: '2026-12-12', sleep_h: 6.4 });
+  await localDb.table('workout').put({ id: 'sw_loc', local_date: '2026-12-11', kind: 'swim', distance_m: 2000, duration_min: 50 });
+  reply = async () => ({
+    ...progress,
+    weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.2 }],
+  });
+
+  render(<Revision />);
+  const numbers = await screen.findByLabelText('Números');
+  expect(numbers.textContent).toMatch(/Natación.*2000 m/);
+  expect(numbers.textContent).toMatch(/Sueño promedio.*6 h 12 min/);
+  expect(numbers.textContent).toMatch(/Tendencia de peso/);
+  const next = screen.getByLabelText('Para la próxima semana');
+  expect(next.textContent).toMatch(/Acción sugerida:/);
+  expect(next.textContent).toMatch(/Acuéstate 30 minutos antes/);
 });

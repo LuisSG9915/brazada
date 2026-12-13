@@ -6,7 +6,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
-import { badgesFor, currentStreak, smoothWeights, type Progress } from '../../shared/progress';
+import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, type Progress } from '../../shared/progress';
 import { formatShortDateEs } from '../../shared/dates';
 
 const CACHE_KEY = 'progress:last';
@@ -88,6 +88,7 @@ export function Progreso() {
   const streak = currentStreak(data.days);
   const badges = badgesFor(data);
   const earned = badges.filter((b) => b.earned).length;
+  const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
   return (
     <main>
       <header class="top"><h1>Progreso</h1></header>
@@ -115,6 +116,19 @@ export function Progreso() {
         <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />
         <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
       </section>
+
+      {data.tdee_status && tdeeCopy && (
+        <section class="card" aria-label="Calibración de calorías">
+          <div class="section-head">
+            <h2>Calibración de calorías</h2>
+            <span class="count-pill">{tdeeCopy.badge}</span>
+          </div>
+          {data.tdee_status.tdee_kcal != null && (
+            <p><strong class="num">{data.tdee_status.tdee_kcal} kcal/día</strong> <span class="muted">gasto estimado</span></p>
+          )}
+          <p class="muted">{tdeeCopy.detail}</p>
+        </section>
+      )}
 
       <section class="card" aria-label="Peso">
         <h2>Peso</h2>

@@ -336,3 +336,62 @@ it('buildDeterministicSuggestion con noSwimFallback no cae a natación si no hay
   });
   expect(w.kind).toBe('rest');
 });
+
+it('scaleSwimTemplate y buildDeterministicSuggestion calculan send_off_s múltiplos de 5 s con CSS y null sin CSS', () => {
+  const { readiness, constraints } = deriveReadinessAndConstraints({
+    date: '2026-12-10',
+    wellness: { sleep_h: 8 },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  });
+  const umbralTpl = SWIM_TEMPLATES.find((t) => t.id === 'swim_umb_01')!;
+
+  const sinCss = scaleSwimTemplate(umbralTpl, {
+    poolLengthM: 25,
+    durationMin: 45,
+    constraints,
+    medianSwimM: null,
+  });
+  for (const b of sinCss.swim_blocks!) {
+    expect(b.send_off_s).toBeNull();
+  }
+
+  const conCssRapido = scaleSwimTemplate(umbralTpl, {
+    poolLengthM: 25,
+    durationMin: 45,
+    constraints,
+    medianSwimM: null,
+    cssPace100s: 100,
+  });
+  const conCssLento = scaleSwimTemplate(umbralTpl, {
+    poolLengthM: 25,
+    durationMin: 45,
+    constraints,
+    medianSwimM: null,
+    cssPace100s: 140,
+  });
+
+  for (const b of conCssRapido.swim_blocks!) {
+    expect(b.send_off_s).not.toBeNull();
+    expect(b.send_off_s! % 5).toBe(0);
+    expect(b.send_off_s!).toBeGreaterThanOrEqual(15);
+  }
+  // En umbral principal 100m crol con CSS=100s y rest_s=15 -> 100+15 = 115s
+  const mainRapido = conCssRapido.swim_blocks!.find((b) => b.block === 'principal')!;
+  const mainLento = conCssLento.swim_blocks!.find((b) => b.block === 'principal')!;
+  expect(mainRapido.send_off_s).toBe(115);
+  expect(mainLento.send_off_s!).toBeGreaterThan(mainRapido.send_off_s!);
+  expect(conCssRapido.estimated_duration_min).toBeLessThan(conCssLento.estimated_duration_min);
+
+  const det = buildDeterministicSuggestion({
+    date: '2026-12-10',
+    readiness,
+    constraints,
+    prefs: { mode: 'swim', duration_min: 45, focus: 'aerobico' },
+    poolLengthM: 25,
+    catalog: CATALOG,
+    cssPace100s: 105,
+  });
+  expect(det.kind).toBe('swim');
+  expect(det.swim_blocks!.every((b) => b.send_off_s != null && b.send_off_s % 5 === 0)).toBe(true);
+});

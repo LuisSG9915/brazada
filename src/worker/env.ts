@@ -9,6 +9,9 @@ export type Env = {
   MAIL_FROM: string;
   DEV_LOG_OTP?: string;
   REVIEWER_EMAILS?: string;
+  /** Cuenta de prueba para la revisión de AppGallery: correo + código fijo de 6 dígitos (ambos o ninguno). Quitar tras la revisión. Ver auth/otp.ts. */
+  STORE_REVIEW_EMAIL?: string;
+  STORE_REVIEW_CODE?: string;
   /** Correos que pueden crear cuenta (vacío o ausente: cualquiera). Ver auth/signup.ts. */
   SIGNUP_ALLOWLIST?: string;
   /** Tope de usuarios; con ese número o más no se crean cuentas nuevas. */
