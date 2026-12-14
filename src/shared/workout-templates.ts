@@ -474,7 +474,7 @@ export function scaleGymSets(baseSets: number, durationMin: number, constraints:
 /** RIR mínimo permitido según el estado del día. */
 export function minRirFor(constraints: DerivedConstraints): number {
   const codes = new Set(constraints.codes);
-  return codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 1;
+  return codes.has('acwr_alto') || codes.has('solo_recuperacion') || codes.has('descarga') ? 3 : 1;
 }
 
 /** Minutos estimados de una rutina de ejercicios según el total de series. */

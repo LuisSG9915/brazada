@@ -33,7 +33,19 @@ async function today(q: Scoped): Promise<string> {
   return localDate(new Date().toISOString(), u?.tz ?? 'America/Mexico_City');
 }
 
+const SECURITY = { 'x-content-type-options': 'nosniff' };
+
+/** Tope de filas por tabla: un worker tiene 128 MB y el JSON se arma entero en memoria. */
+export const MAX_EXPORT_ROWS = 20_000;
+
+/** Lee una tabla con tope; `truncated` avisa que había más filas que el tope. */
+async function readTable(q: Scoped, sql: string): Promise<{ rows: Row[]; truncated: boolean }> {
+  const rows = await q.all<Row>(`${sql} LIMIT ${MAX_EXPORT_ROWS + 1}`);
+  return { rows: clean(rows.slice(0, MAX_EXPORT_ROWS)), truncated: rows.length > MAX_EXPORT_ROWS };
+}
+
 const download = (name: string, type: string) => ({
+  ...SECURITY,
   'content-type': `${type}; charset=utf-8`,
   'content-disposition': `attachment; filename="${name}"`,
   'cache-control': 'no-store',
@@ -55,9 +67,15 @@ export function toCsv(rows: Row[]): string {
 exportRoutes.get('/data.json', async (c) => {
   const q = scoped(c.env.DB, c.var.userId);
   const out: Record<string, Row[]> = {};
-  for (const [name, sql] of Object.entries(TABLES)) out[name] = clean(await q.all<Row>(sql));
+  const truncated: string[] = [];
+  for (const [name, sql] of Object.entries(TABLES)) {
+    const t = await readTable(q, sql);
+    out[name] = t.rows;
+    if (t.truncated) truncated.push(name);
+  }
   const date = await today(q);
-  return c.body(JSON.stringify({ exported_at: new Date().toISOString(), ...out }, null, 2), 200,
+  const meta = { exported_at: new Date().toISOString(), ...(truncated.length ? { truncated_tables: truncated } : {}) };
+  return c.body(JSON.stringify({ ...meta, ...out }, null, 2), 200,
     download(`brazada-${date}.json`, 'application/json'));
 });
 
@@ -66,7 +84,7 @@ exportRoutes.get('/csv/:table', async (c) => {
   if (!Object.hasOwn(TABLES, table)) return c.json({ error: 'tabla_desconocida' }, 404);
   const q = scoped(c.env.DB, c.var.userId);
   // BOM: Excel abre los acentos bien.
-  return c.body(`﻿${toCsv(clean(await q.all<Row>(TABLES[table])))}`, 200, download(`brazada-${table}.csv`, 'text/csv'));
+  return c.body(`﻿${toCsv((await readTable(q, TABLES[table])).rows)}`, 200, download(`brazada-${table}.csv`, 'text/csv'));
 });
 
 const esc = (v: unknown) => String(v ?? '–').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
@@ -103,5 +121,11 @@ exportRoutes.get('/report/:end', async (c) => {
 <h2>Entrenos</h2>${table(['Día', 'Actividad', 'Min', 'Metros', 'RPE', 'Carga', 'FC', 'SWOLF'], workouts.map((r) => [day(r), r.activity, r.duration_min, r.distance_m, r.rpe, r.load_srpe, r.avg_hr, r.swolf]))}
 <h2>Sueño y recuperación</h2>${table(['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'], body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]))}
 </html>`;
-  return c.body(html, 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+  return c.body(html, 200, {
+    ...SECURITY,
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    // Solo HTML y su <style> en línea: sin scripts, sin cargas externas, sin incrustarse en otro sitio.
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  });
 });

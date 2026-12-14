@@ -54,7 +54,8 @@ Usa solo los datos presentes; un null significa que no hay dato y no se menciona
 async function narrativeData(db: D1Database, userId: string, end: string) {
   const q = scoped(db, userId);
   const start = addDays(end, -6);
-  const [progress, review] = await Promise.all([loadProgress(db, userId, end), loadWeeklyReview(db, userId, end)]);
+  const [progress, extras] = await Promise.all([loadProgress(db, userId, end), loadWeeklyReviewExtras(db, userId, end)]);
+  const review = weekReview(progress, extras);
   const hrv = await q.first<{ week: number | null; base: number | null }>(
     `SELECT AVG(CASE WHEN local_date >= ? THEN hrv_ms END) AS week, AVG(hrv_ms) AS base FROM wellness
       WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?`, start, addDays(end, -27), end,
@@ -83,18 +84,23 @@ async function narrativeData(db: D1Database, userId: string, end: string) {
   };
 }
 
+/** Un intento sin respuesta más viejo que esto se da por muerto y se puede reclamar otra vez. */
+const CLAIM_STALE_MS = 2 * 60 * 1000;
+
 /**
- * Narrativa dominical con IA: una sola llamada por semana y usuario (el intento se anota antes de llamar).
- * Null = usar el texto determinista.
+ * Narrativa dominical con IA: una sola llamada a la vez por semana y usuario (el intento se anota antes de llamar).
+ * Si la IA falla se borra el intento, para reintentar en la siguiente apertura. Null = usar el texto determinista.
  */
 export async function aiWeeklyReview(env: Env, userId: string, end: string, provider?: AiProvider): Promise<string[] | null> {
   // Entre semana se muestra la del domingo anterior; se genera el domingo, o el lunes si nadie abrió a tiempo.
   const sunday = addDays(end, weekdayIndex(end) === 6 ? 0 : -(weekdayIndex(end) + 1));
   const q = scoped(env.DB, userId);
   const read = async () => {
-    const row = await q.first<{ output: string }>(
-      `SELECT output FROM suggestions WHERE user_id = :uid AND kind = 'weekly_review_ai' AND for_date = ?`, sunday);
+    const row = await q.first<{ output: string; created_at: string }>(
+      `SELECT output, created_at FROM suggestions WHERE user_id = :uid AND kind = 'weekly_review_ai' AND for_date = ?`, sunday);
     if (!row) return undefined;
+    // Intento en curso: null; intento colgado (el worker murió a medias): se puede reclamar.
+    if (row.output === '') return Date.parse(row.created_at) > Date.now() - CLAIM_STALE_MS ? null : undefined;
     const parsed = narrativeSchema.safeParse(JSON.parse(row.output || 'null'));
     return parsed.success ? parsed.data.lines : null;
   };
@@ -106,14 +112,21 @@ export async function aiWeeklyReview(env: Env, userId: string, end: string, prov
   if (loggedDays === 0) return null;
   // El id fijo por usuario y semana hace que dos aperturas simultáneas solo llamen una vez.
   const id = `wr_${userId}_${sunday}`;
+  const nowMs = Date.now();
   const claim = await q.run(
-    `INSERT OR IGNORE INTO suggestions (id, user_id, for_date, kind, input, output, accepted, created_at)
-     VALUES (?, :uid, ?, 'weekly_review_ai', ?, '', NULL, ?)`, id, sunday, JSON.stringify(data), new Date().toISOString());
+    `INSERT INTO suggestions (id, user_id, for_date, kind, input, output, accepted, created_at)
+     VALUES (?, :uid, ?, 'weekly_review_ai', ?, '', NULL, ?)
+     ON CONFLICT(id) DO UPDATE SET input = excluded.input, created_at = excluded.created_at
+       WHERE suggestions.output = '' AND suggestions.created_at < ?`,
+    id, sunday, JSON.stringify(data), new Date(nowMs).toISOString(), new Date(nowMs - CLAIM_STALE_MS).toISOString());
   if (!claim.meta.changes) return null;
 
   const res = await runAi({ env, userId, kind: 'weekly_review', provider },
     { system: NARRATIVE_SYSTEM, user: JSON.stringify(data) }, narrativeSchema, ['strong']);
-  if (!res.ok) return null;
+  if (!res.ok) {
+    await q.run(`DELETE FROM suggestions WHERE id = ? AND user_id = :uid AND output = ''`, id);
+    return null;
+  }
   await q.run(`UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid`, JSON.stringify(res.data), id);
   return res.data.lines;
 }

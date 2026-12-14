@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
@@ -215,7 +216,12 @@ export function Hoy() {
       });
     };
     window.addEventListener(WATER_EVENT, onWater);
-    return () => window.removeEventListener(WATER_EVENT, onWater);
+    const onDay = (e: Event) => { if ((e as CustomEvent<string>).detail === date) void load(date); };
+    window.addEventListener(DAY_CHANGED_EVENT, onDay);
+    return () => {
+      window.removeEventListener(WATER_EVENT, onWater);
+      window.removeEventListener(DAY_CHANGED_EVENT, onDay);
+    };
   }, [date]);
 
   function stepDate(delta: -1 | 1) {

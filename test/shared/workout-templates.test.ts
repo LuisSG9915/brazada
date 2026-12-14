@@ -290,6 +290,7 @@ it('helpers de carga de gimnasio: series por duración y estado, RIR mínimo y m
   expect(minRirFor(ok)).toBe(1);
   expect(minRirFor(tired)).toBe(3);
   expect(minRirFor({ codes: ['solo_recuperacion'], volume_factor: 1 } as any)).toBe(3);
+  expect(minRirFor({ codes: ['descarga'], volume_factor: 0.6 } as any)).toBe(3);
   const exs = Array(5).fill({ sets: 4 });
   expect(estimateGymMinutes(exs, 45)).toBe(44);
   expect(estimateGymMinutes(exs, 30)).toBe(35);

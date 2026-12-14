@@ -171,3 +171,18 @@ it('fallback determinista usa recetas personales y añade carbohidratos si maña
   expect(r.options.some((o: any) => o.items.some((i: any) => i.recipe_id === 'rec2'))).toBe(true);
   expect(r.options[0].items.some((i: any) => i.food_id === TORTILLA)).toBe(true);
 });
+
+it('despensa: "atun" encuentra "Atún" del catálogo y no sugiere combos', async () => {
+  await withGap('u_have');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO foods (id,owner_user_id,source,name_es,kcal,protein_g,carbs_g,fat_g,default_portion_g,updated_at)
+      VALUES ('f_atun','u_have','user','Atún en agua',116,26,0,1,100,?)`).bind(NOW),
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,is_combo,updated_at) VALUES ('combo1','u_have','Combo atún',300,1,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ci1','combo1','u_have','f_atun',300,?)").bind(NOW),
+  ]);
+  let prompt = '';
+  const spy: AiProvider = { name: 'fake', model: 'fake', async complete(req) { prompt = req.user; return { text: JSON.stringify({ options: [] }) }; } };
+  await closeDay({ env, userId: 'u_have', provider: spy }, { date: D, time_local: '20:10', have: 'atun' });
+  expect(prompt).toContain('f_atun');
+  expect(prompt).not.toContain('combo1');
+});

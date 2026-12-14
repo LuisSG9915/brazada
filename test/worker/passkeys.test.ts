@@ -137,6 +137,9 @@ describe('passkeys', () => {
     const hex = Array(32).fill('AB').join(':');
     expect(expectedOrigins({ ...env, ANDROID_CERT_SHA256: '' })).toEqual([ORIGIN]);
     expect(expectedOrigins({ ...env, ANDROID_CERT_SHA256: `${hex}, basura` })[1]).toBe(`android:apk-key-hash:${'q6ur'.repeat(10)}q6s`);
-    expect(await (await call('/.well-known/assetlinks.json')).json()).toEqual([]);
+    const links = async (cert: string) => (await app.fetch(new Request('https://x/.well-known/assetlinks.json'),
+      { ...env, ANDROID_CERT_SHA256: cert }, {} as ExecutionContext)).json();
+    expect(await links('')).toEqual([]);
+    expect(await links(`${hex}, basura`)).toMatchObject([{ target: { package_name: 'app.brazada', sha256_cert_fingerprints: [hex] } }]);
   });
 });

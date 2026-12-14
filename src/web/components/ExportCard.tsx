@@ -24,10 +24,13 @@ const CSVS = [['meal_items', 'Comidas'], ['workouts', 'Entrenos'], ['wellness', 
 
 export function ExportCard() {
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const get = async (url: string, name: string) => {
-    setError('');
+    if (busy) return;
+    setError(''); setBusy(true);
     try { await fetchAndSave(url, name); }
     catch (e) { if ((e as Error).name !== 'AbortError') setError('No se pudo exportar. Necesitas señal.'); }
+    setBusy(false);
   };
   // El WebView de Android no descarga blobs ni comparte archivos: un botón que no hace nada sería peor.
   if (Capacitor.isNativePlatform()) {
@@ -41,11 +44,11 @@ export function ExportCard() {
   return (
     <section class="card" aria-label="Tus datos">
       <h2>Tus datos</h2>
-      <button type="button" class="btn full" onClick={() => void get(`/api/export/report/${todayLocal()}`, 'brazada-reporte.html')}>Reporte de 4 semanas</button>
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get(`/api/export/report/${todayLocal()}`, 'brazada-reporte.html')}>Reporte de 4 semanas</button>
       <p class="muted">Para tu entrenador o nutriólogo. Ábrelo e imprímelo o guárdalo como PDF.</p>
-      <button type="button" class="btn full" onClick={() => void get('/api/export/data.json', 'brazada-datos.json')}>Todo en JSON</button>
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get('/api/export/data.json', 'brazada-datos.json')}>Todo en JSON</button>
       {CSVS.map(([t, label]) => (
-        <button key={t} type="button" class="link" onClick={() => void get(`/api/export/csv/${t}`, `brazada-${t}.csv`)}>{label} (CSV)</button>
+        <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `brazada-${t}.csv`)}>{label} (CSV)</button>
       ))}
       {error && <p class="error" role="alert">{error}</p>}
     </section>
