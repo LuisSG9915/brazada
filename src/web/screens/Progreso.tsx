@@ -6,7 +6,9 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
-import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, type Progress } from '../../shared/progress';
+import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
+import { isDetailMode } from '../detail-mode';
+import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
 
 const CACHE_KEY = 'progress:last';
@@ -36,6 +38,30 @@ function WeightLine({ weights }: { weights: Progress['weights'] }) {
   );
 }
 
+const pace = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
+  const buckets = (pick: (s: SwimSession) => number | null) => sessions.map((s, i) => ({ key: s.date, value: pick(s), i }))
+    // Dos nados el mismo día: se queda el último (la gráfica usa la fecha como clave).
+    .filter((b) => sessions[b.i + 1]?.date !== b.key);
+  return (
+    <section class="card" aria-label="Eficiencia en el agua">
+      <h2>Eficiencia en el agua</h2>
+      <p class="muted">SWOLF y ritmo más bajos con la misma FC significan que nadas mejor.</p>
+      <TrendLine title="SWOLF" view="week" buckets={buckets((s) => s.swolf)} fmt={(v) => String(v)} color="var(--lane)" />
+      <TrendLine title="Ritmo /100 m (s)" view="week" buckets={buckets((s) => s.pace_100_s)} fmt={pace} color="var(--float-deep)" />
+      <TrendLine title="FC media" view="week" buckets={buckets((s) => s.avg_hr)} fmt={(v) => `${v} lpm`} color="#e2574c" />
+      <ul>
+        {sessions.slice(-8).reverse().map((s, i) => (
+          <li key={`${s.date}-${i}`} class="muted">
+            {formatShortDateEs(s.date)}: SWOLF {s.swolf ?? '–'} · {s.pace_100_s ? `${pace(s.pace_100_s)}/100 m` : '–'} · {s.avg_hr ?? '–'} lpm
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function StreakCalendar({ days }: { days: Progress['days'] }) {
   const today = days[days.length - 1].date;
   const pad = (new Date(`${days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -58,6 +84,19 @@ export function Progreso() {
   const [data, setData] = useState<Progress | null>(null);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+
+  useEffect(() => {
+    if (!data) return;
+    const ids = [...badgesFor(data).filter((b) => b.earned).map((b) => b.id),
+      ...travesiaProgress(data.totals.swim_m).done.map((t) => `t:${t.id}`)];
+    void (async () => {
+      const seen = (await localDb.meta.get('badges:seen'))?.value as string[] | undefined;
+      // La primera visita solo toma nota: celebrar logros viejos no tiene sentido.
+      if (seen && ids.some((id) => !seen.includes(id))) setCelebrate(true);
+      await localDb.meta.put({ key: 'badges:seen', value: ids });
+    })();
+  }, [data]);
 
   useEffect(() => {
     let off = false;
@@ -88,6 +127,8 @@ export function Progreso() {
   const streak = currentStreak(data.days);
   const badges = badgesFor(data);
   const earned = badges.filter((b) => b.earned).length;
+  const trav = travesiaProgress(data.totals.swim_m);
+  const weekStreak = data.totals.week_streak ?? 0;
   const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
   return (
     <main>
@@ -95,11 +136,12 @@ export function Progreso() {
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
 
       <section class="card streak-card" aria-label="Racha">
-        <Mascot mood={streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
+        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
         <div>
           <span class="num streak-num">{streak}</span>
           <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
           <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
+          {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
         </div>
       </section>
 
@@ -134,6 +176,17 @@ export function Progreso() {
         <h2>Peso</h2>
         <WeightLine weights={data.weights} />
       </section>
+
+      <section class="card" aria-label="Travesías">
+        <h2>Travesías</h2>
+        <p><strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong> <span class="muted">nadados en total</span></p>
+        {trav.next
+          ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente: {trav.next.label} ({trav.next.km} km)</p></>
+          : <p class="muted">¡Cruzaste todas las travesías!</p>}
+        {trav.done.length > 0 && <ul>{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
+      </section>
+
+      {isDetailMode() && (data.swim_sessions?.length ?? 0) > 0 && <SwimEfficiency sessions={data.swim_sessions!} />}
 
       <section class="card" aria-label="Insignias">
         <h2>Insignias <span class="count-pill">{earned}/{badges.length}</span></h2>

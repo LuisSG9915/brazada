@@ -41,7 +41,7 @@ export function isTimedExercise(ex: { id: string; name: string }): boolean {
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
 export function nextGymPrescription(args: {
-  goal: Goal; place: string; last: LoggedSet[] | null; holdProgress: boolean;
+  goal: Goal; place: string; last: LoggedSet[] | null; holdProgress: boolean; deload?: boolean;
 }): GymPrescription {
   const range = GOAL_RANGES[args.goal];
   const base = { sets: range.sets, rir: range.rir, rest_s: range.rest_s };
@@ -53,6 +53,11 @@ export function nextGymPrescription(args: {
   const step = WEIGHT_STEP[args.place];
   const weight0 = step !== undefined ? first.weight_kg : null;
   const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
+  if (args.deload) {
+    // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista.
+    const light = step !== undefined && weight0 != null ? Math.floor((weight0 * 0.9) / step) * step : null;
+    return { ...repeat, weight_kg: light, progression_note: 'Semana de descarga: menos peso y series para recuperar' };
+  }
   if (args.holdProgress) return repeat;
 
   const validSets = args.last.filter((s) =>
@@ -114,4 +119,31 @@ export function swimVolumeFactor(args: {
   const l = args.last;
   if (args.holdProgress || !l || l.rpe == null) return 1;
   return l.rpe <= l.target_rpe ? 1.05 : 1;
+}
+
+/** Carga semanal (sRPE) a partir de la cual una semana cuenta como alta por sí sola. */
+const HIGH_WEEK_LOAD = 1500;
+
+/**
+ * ¿Toca descarga? Las 3 últimas semanas completas fueron de carga alta: ≥ 1500 u.a.,
+ * o ≥ 1.15 × la media de las semanas anteriores (con una base mínima de 600).
+ * `weeklyLoads` va de la más antigua a la más reciente.
+ */
+export function needsDeload(weeklyLoads: number[]): boolean {
+  if (weeklyLoads.length < 3) return false;
+  const prior = weeklyLoads.slice(0, -3).slice(-4);
+  const base = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 0;
+  return weeklyLoads.slice(-3).every((l) => l >= HIGH_WEEK_LOAD || (base >= 600 && l >= base * 1.15));
+}
+
+/** Mejor marca de una sesión: 1RM estimado (Epley) con peso, o repeticiones sin él. */
+function sessionScore(sets: LoggedSet[]): number {
+  return Math.max(0, ...sets.map((s) => (s.weight_kg ? s.weight_kg * (1 + (s.reps ?? 0) / 30) : s.reps ?? 0)));
+}
+
+/** Más de 3 sesiones sin superar la marca. `sessions` va de la más reciente a la más antigua. */
+export function isStalled(sessions: LoggedSet[][]): boolean {
+  if (sessions.length < 4) return false;
+  const baseline = sessionScore(sessions[3]);
+  return baseline > 0 && sessions.slice(0, 3).every((s) => sessionScore(s) <= baseline);
 }

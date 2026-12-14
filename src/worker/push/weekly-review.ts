@@ -1,4 +1,8 @@
+import { z } from 'zod';
 import type { Env } from '../env';
+import type { AiProvider } from '../ai/provider';
+import { aiQuota, runAi } from '../ai/run';
+import { computeAcwr, type WorkoutHistoryRow } from '../../shared/readiness';
 import { addDays, localDate } from '../../shared/dates';
 import { weekdayIndex } from '../../shared/training-profile';
 import { weekReview, weekPushBody, type WeekReview, type WeeklyReviewExtras } from '../../shared/weekly-review';
@@ -38,6 +42,80 @@ export async function loadWeeklyReview(db: D1Database, userId: string, end: stri
     loadWeeklyReviewExtras(db, userId, end),
   ]);
   return weekReview(progress, extras);
+}
+
+const narrativeSchema = z.object({ lines: z.array(z.string().trim().min(1).max(220)).length(3) });
+
+const NARRATIVE_SYSTEM = `Eres el coach de una app de natación, fuerza y nutrición en México. Con los datos de la semana escribe EXACTAMENTE 3 líneas accionables en español, cálidas y concretas, sin culpar.
+Responde SOLO JSON: {"lines":["…","…","…"]}
+Usa solo los datos presentes; un null significa que no hay dato y no se menciona. No des consejo médico.`;
+
+/** Datos de la semana para la narrativa: peso EMA, TDEE, sueño/VFC, ACWR y SWOLF. */
+async function narrativeData(db: D1Database, userId: string, end: string) {
+  const q = scoped(db, userId);
+  const start = addDays(end, -6);
+  const [progress, review] = await Promise.all([loadProgress(db, userId, end), loadWeeklyReview(db, userId, end)]);
+  const hrv = await q.first<{ week: number | null; base: number | null }>(
+    `SELECT AVG(CASE WHEN local_date >= ? THEN hrv_ms END) AS week, AVG(hrv_ms) AS base FROM wellness
+      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?`, start, addDays(end, -27), end,
+  );
+  const workouts = await q.all<WorkoutHistoryRow & { swolf: number | null }>(
+    `SELECT local_date, kind, rpe, duration_min, load_srpe, distance_m, swolf FROM workouts
+      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?`, addDays(end, -27), end,
+  );
+  const swolf = (from: string, to: string) => {
+    const v = workouts.filter((w) => w.kind === 'swim' && w.swolf != null && w.local_date >= from && w.local_date <= to).map((w) => w.swolf!);
+    return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+  };
+  return {
+    loggedDays: review.loggedDays,
+    data: {
+      dias_registrados: review.loggedDays, entrenos: review.workouts, metros_nadados: review.swim_m,
+      kcal_promedio: review.avgKcal, proteina_promedio_g: review.avgProtein,
+      peso_tendencia_kg: review.weight_ema_kg, cambio_peso_kg: review.weight_delta_kg,
+      gasto_estimado_kcal: progress.tdee_status?.tdee_kcal ?? null,
+      sueno_promedio_h: review.avg_sleep_h,
+      vfc_semana_ms: hrv?.week != null ? Math.round(hrv.week) : null,
+      vfc_base_ms: hrv?.base != null ? Math.round(hrv.base) : null,
+      acwr: computeAcwr(workouts, addDays(end, 1)).acwr,
+      swolf_semana: swolf(start, end), swolf_previo: swolf(addDays(end, -27), addDays(start, -1)),
+    },
+  };
+}
+
+/**
+ * Narrativa dominical con IA: una sola llamada por semana y usuario (el intento se anota antes de llamar).
+ * Null = usar el texto determinista.
+ */
+export async function aiWeeklyReview(env: Env, userId: string, end: string, provider?: AiProvider): Promise<string[] | null> {
+  // Entre semana se muestra la del domingo anterior; se genera el domingo, o el lunes si nadie abrió a tiempo.
+  const sunday = addDays(end, weekdayIndex(end) === 6 ? 0 : -(weekdayIndex(end) + 1));
+  const q = scoped(env.DB, userId);
+  const read = async () => {
+    const row = await q.first<{ output: string }>(
+      `SELECT output FROM suggestions WHERE user_id = :uid AND kind = 'weekly_review_ai' AND for_date = ?`, sunday);
+    if (!row) return undefined;
+    const parsed = narrativeSchema.safeParse(JSON.parse(row.output || 'null'));
+    return parsed.success ? parsed.data.lines : null;
+  };
+  const cached = await read();
+  if (cached !== undefined) return cached;
+  if ((sunday !== end && weekdayIndex(end) !== 0) || (await aiQuota(env, userId)).exceeded) return null;
+
+  const { loggedDays, data } = await narrativeData(env.DB, userId, sunday);
+  if (loggedDays === 0) return null;
+  // El id fijo por usuario y semana hace que dos aperturas simultáneas solo llamen una vez.
+  const id = `wr_${userId}_${sunday}`;
+  const claim = await q.run(
+    `INSERT OR IGNORE INTO suggestions (id, user_id, for_date, kind, input, output, accepted, created_at)
+     VALUES (?, :uid, ?, 'weekly_review_ai', ?, '', NULL, ?)`, id, sunday, JSON.stringify(data), new Date().toISOString());
+  if (!claim.meta.changes) return null;
+
+  const res = await runAi({ env, userId, kind: 'weekly_review', provider },
+    { system: NARRATIVE_SYSTEM, user: JSON.stringify(data) }, narrativeSchema, ['strong']);
+  if (!res.ok) return null;
+  await q.run(`UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid`, JSON.stringify(res.data), id);
+  return res.data.lines;
 }
 
 /** Domingo local entre estas horas (minutos desde medianoche): 20:00–21:00. */

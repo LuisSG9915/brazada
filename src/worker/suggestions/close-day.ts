@@ -1,3 +1,4 @@
+import { visibleFood } from '../foods/visibility';
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
@@ -23,6 +24,8 @@ import { userToday } from './suggest';
 export const closeDayInput = z.object({
   date: z.string().refine(isLocalDate).optional(),
   time_local: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  /** «¿Qué tengo hoy?»: ingredientes a mano, separados por comas. */
+  have: z.string().max(300).optional(),
 });
 export type CloseDayInput = z.infer<typeof closeDayInput>;
 
@@ -241,6 +244,10 @@ export function buildFallbackCloseDayOptions(args: {
   return options;
 }
 
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const haveTerms = (have?: string) =>
+  [...new Set((have ?? '').split(/[,;\n]| y /).map((t) => fold(t).replace(/[%_]/g, '').trim()).filter((t) => t.length >= 3))].slice(0, 8);
+
 export async function closeDay(
   deps: { env: Env; userId: string; provider?: AiProvider },
   input: CloseDayInput,
@@ -255,11 +262,24 @@ export async function closeDay(
     return { date, remaining: rem, options: [], reason: 'nada_que_cerrar' };
   }
 
-  const [usual, recipes, tp] = await Promise.all([
+  let [usual, recipes, tp] = await Promise.all([
     frequentFoods(env.DB, userId, addDays(date, -90), 30),
     loadUserRecipes(env.DB, userId),
     loadTrainingProfile(env.DB, userId),
   ]);
+  const have = haveTerms(input.have);
+  if (have.length) {
+    const match = (name: string) => have.some((t) => fold(name).includes(t));
+    // Lo que tienes puede no estar entre tus habituales: se busca también en el catálogo.
+    const catalog = await scoped(env.DB, userId).all<(typeof usual)[number]>(
+      `SELECT id, name_es, default_portion_g, ${NUTRIENT_KEYS.join(', ')} FROM foods
+        WHERE ${visibleFood()} AND (${have.map(() => 'LOWER(name_es) LIKE ?').join(' OR ')}) LIMIT 20`,
+      ...have.map((t) => `%${t}%`),
+    );
+    const mine = usual.filter((f) => match(f.name_es));
+    usual = [...mine, ...catalog.filter((f) => !mine.some((u) => u.id === f.id))];
+    recipes = recipes.filter((r) => match(r.name));
+  }
   if (usual.length === 0 && recipes.length === 0) return { error: 'sin_alimentos' };
 
   const rawTomorrow = tp && tp.activities.length > 0 ? planForDate(tp, addDays(date, 1)) : null;

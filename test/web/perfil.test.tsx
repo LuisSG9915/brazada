@@ -34,6 +34,11 @@ it('guarda perfil con diámetro de plato y, si se captura, el peso', async () =>
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }));
 });
 
+it('ofrece exportar tus datos', async () => {
+  render(<Perfil />);
+  expect(await screen.findByText('Tus datos')).toBeTruthy();
+});
+
 it('proteína fuera de 1.6–2.2 no se guarda', async () => {
   render(<Perfil />);
   fireEvent.input(screen.getByLabelText('Proteína (g por kg)'), { target: { value: '3' } });

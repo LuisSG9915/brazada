@@ -5,7 +5,7 @@ import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type NutrientKey } from '..
 
 export const recipeRoutes = new Hono<AppEnv>();
 
-type RecipeRow = { id: string; name: string; yield_g: number; notes: string | null };
+type RecipeRow = { id: string; name: string; yield_g: number; notes: string | null; is_combo: number | null };
 type RecipeItemRow = {
   id: string; recipe_id: string; food_id: string; grams: number; name_es: string;
 } & Partial<Record<NutrientKey, number | null>>;
@@ -13,7 +13,7 @@ type RecipeItemRow = {
 recipeRoutes.get('/', async (c) => {
   const db = scoped(c.env.DB, c.var.userId);
   const recipes = await db.all<RecipeRow>(
-    'SELECT id, name, yield_g, notes FROM recipes WHERE user_id = :uid AND deleted_at IS NULL ORDER BY updated_at DESC, id',
+    'SELECT id, name, yield_g, notes, is_combo FROM recipes WHERE user_id = :uid AND deleted_at IS NULL ORDER BY updated_at DESC, id',
   );
   if (recipes.length === 0) return c.json([]);
 
@@ -43,8 +43,12 @@ recipeRoutes.get('/', async (c) => {
       name: r.name,
       yield_g: r.yield_g,
       notes: r.notes,
+      is_combo: r.is_combo,
       per100,
-      items: rows.map((i) => ({ id: i.id, food_id: i.food_id, name_es: i.name_es, grams: i.grams })),
+      items: rows.map((i) => ({
+        id: i.id, food_id: i.food_id, name_es: i.name_es, grams: i.grams,
+        per100: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, i[k] ?? 0])),
+      })),
     };
   }));
 });

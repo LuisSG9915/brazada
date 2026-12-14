@@ -136,6 +136,8 @@ export async function deletePendingAi(id: string): Promise<void> {
 
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
-  try { localStorage.removeItem('brazada.training_profile'); } catch { /* almacenamiento no disponible */ }
+  try {
+    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.detail_mode']) localStorage.removeItem(k);
+  } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
 }

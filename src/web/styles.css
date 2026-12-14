@@ -2479,3 +2479,16 @@ a.plan-line:active {
   flex-direction: column;
   gap: 0.75rem;
 }
+
+/* Modo piscina: negro puro y cifras gigantes, legible desde el agua. */
+.pool { min-height: 100dvh; background: #000; color: #fff; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.pool p { margin: 0; }
+.pool-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pool-link { background: none; border: 0; color: #fff; text-decoration: underline; min-height: 48px; font-size: 1rem; }
+.pool-set { font-size: clamp(2.5rem, 12vw, 5rem); font-weight: 700; line-height: 1.05; }
+.pool-note { font-size: 1.4rem; }
+.pool-clock { font-size: clamp(6rem, 38vw, 15rem); font-weight: 700; line-height: 1; color: #ffe100; font-variant-numeric: tabular-nums; }
+.pool-btn { min-height: 96px; border: 0; border-radius: 20px; background: #ffe100; color: #000; font-size: 2rem; font-weight: 700; }
+.pool-btn.ghost { min-height: 64px; background: transparent; color: #fff; border: 3px solid #fff; font-size: 1.4rem; }
+
+.quicklog { display: flex; flex-direction: column; gap: 10px; grid-column: 1 / -1; width: 100%; text-align: left; }

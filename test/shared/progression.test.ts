@@ -1,5 +1,5 @@
-import { it, expect } from 'vitest';
-import { isTimedExercise, nextGymPrescription, nextWalkMinutes, swimVolumeFactor } from '../../src/shared/progression';
+import { describe, it, expect } from 'vitest';
+import { isTimedExercise, nextGymPrescription, nextWalkMinutes, swimVolumeFactor, needsDeload, isStalled } from '../../src/shared/progression';
 
 it('sin historial: inicio del rango, sin peso, sin nota', () => {
   expect(nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: null, holdProgress: false }))
@@ -105,4 +105,39 @@ it('peso corporal en el tope (25 reps): marca upgrade_ready salvo con holdProgre
   expect(r).toMatchObject({ reps: 25, weight_kg: null, upgrade_ready: true });
   const held = nextGymPrescription({ goal: 'mantener', place: 'casa', last, holdProgress: true });
   expect(held.upgrade_ready).toBeFalsy();
+});
+
+describe('needsDeload', () => {
+  it('pide descarga tras 3 semanas seguidas de carga alta', () => {
+    expect(needsDeload([0, 1600, 1700, 1800])).toBe(true);
+  });
+  it('no la pide si alguna de las 3 fue ligera', () => {
+    expect(needsDeload([1800, 1800, 300, 1800])).toBe(false);
+    expect(needsDeload([1800, 1800])).toBe(false);
+  });
+  it('cuenta como alta una subida sobre tu base', () => {
+    expect(needsDeload([700, 700, 700, 700, 900, 950, 900])).toBe(true);
+    expect(needsDeload([700, 700, 700, 700, 700, 700, 700])).toBe(false);
+  });
+});
+
+describe('isStalled', () => {
+  const s = (w: number | null, reps: number) => [{ reps, weight_kg: w, rir: 2 }];
+  it('detecta más de 3 sesiones sin mejorar (más reciente primero)', () => {
+    expect(isStalled([s(40, 8), s(40, 8), s(40, 7), s(40, 8)])).toBe(true);
+  });
+  it('no si hubo avance o faltan sesiones', () => {
+    expect(isStalled([s(42.5, 8), s(40, 8), s(40, 8), s(40, 8)])).toBe(false);
+    expect(isStalled([s(40, 8), s(40, 8), s(40, 8)])).toBe(false);
+    expect(isStalled([s(null, 12), s(null, 10), s(null, 10), s(null, 10)])).toBe(false);
+  });
+});
+
+describe('nextGymPrescription en descarga', () => {
+  it('baja el peso 10 % redondeado al salto del equipo', () => {
+    const last = [{ reps: 10, weight_kg: 40, rir: 3 }];
+    const rx = nextGymPrescription({ goal: 'mantener', place: 'barra', last, holdProgress: true, deload: true });
+    expect(rx.weight_kg).toBe(35);
+    expect(rx.progression_note).toMatch(/descarga/i);
+  });
 });

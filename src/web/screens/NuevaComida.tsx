@@ -53,12 +53,14 @@ async function loadLocalRecipes(): Promise<RecipeLite[]> {
       id: String(r.id),
       name: String(r.name),
       yield_g: yieldG,
+      is_combo: (r.is_combo as number | null | undefined) ?? null,
       per100,
       items: resolved.map((x) => ({
         id: String(x.ri.id),
         food_id: String(x.ri.food_id),
         name_es: x.food?.name_es ?? 'Alimento',
         grams: Number(x.ri.grams),
+        per100: x.food ?? undefined,
       })),
     };
   });
@@ -130,6 +132,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [asRecipe, setAsRecipe] = useState(false);
+  const [asCombo, setAsCombo] = useState(false);
   const [recipeName, setRecipeName] = useState('');
   const [recipeError, setRecipeError] = useState('');
   const [pendingAi, setPendingAi] = useState<PendingAiEntry[]>([]);
@@ -498,8 +501,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     setMode('favorite');
   }
 
-  function addRecipe(r: RecipeLite) {
-    setItems([...items, fromRecipe(r)]);
+  async function addRecipe(r: RecipeLite) {
+    if (r.is_combo && r.items?.length) {
+      const cached = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
+      const loose = r.items.map((i) => fromFood(cached.get(i.food_id)
+        ?? ({ id: i.food_id, name_es: i.name_es, ...i.per100 } as FoodLite), i.grams));
+      setItems((cur) => [...cur, ...loose]);
+    } else setItems([...items, fromRecipe(r)]);
     if (mode !== 'text' && mode !== 'voice' && mode !== 'photo') setMode('favorite');
   }
 
@@ -555,7 +563,11 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
       if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
         const recipeId = newId();
-        await save('recipe', { id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0) });
+        // El rendimiento es la suma de gramos: nadie tiene que pesar la olla.
+        await save('recipe', {
+          id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0),
+          ...(asCombo ? { is_combo: 1 } : {}),
+        });
         for (const i of items) {
           if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
         }
@@ -742,8 +754,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
           {recipes.length > 0 && (
             <ul class="hits">{recipes.map((r) => (
               <li key={r.id} class="recipe-row">
-                <button type="button" class="hit" onClick={() => addRecipe(r)}>
-                  {r.name} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
+                <button type="button" class="hit" onClick={() => void addRecipe(r)}>
+                  {r.name}{r.is_combo ? ' · combo' : ''} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
                 </button>
                 <button type="button" class="link alert" aria-label={`Eliminar receta ${r.name}`} onClick={() => void deleteRecipe(r)}>Eliminar</button>
               </li>
@@ -753,6 +765,11 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       )}
       {tab === 'frecuentes' && (
         <div key="frecuentes" class="card tab-panel">
+          {recipes.some((r) => r.is_combo) && (
+            <div class="chips" aria-label="Combos">
+              {recipes.filter((r) => r.is_combo).map((r) => <button key={r.id} type="button" class="chip" onClick={() => void addRecipe(r)}>+ {r.name}</button>)}
+            </div>
+          )}
           <div class="chips">
             {frequent.length === 0 && <p class="muted">Tus alimentos más usados aparecerán aquí.</p>}
             {frequent.map((f) => <button key={f.id} type="button" class="chip" onClick={() => add(f)}>{f.name_es}</button>)}
@@ -808,6 +825,12 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
                   />
                   Guardar también como receta
                 </label>
+                {asRecipe && (
+                  <label>
+                    <input type="checkbox" checked={asCombo} onChange={(e) => setAsCombo((e.target as HTMLInputElement).checked)} />
+                    Es un combo (al usarlo, sus alimentos se agregan sueltos)
+                  </label>
+                )}
               </div>
               {asRecipe && (
                 <>

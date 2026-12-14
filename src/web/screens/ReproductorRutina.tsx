@@ -8,6 +8,7 @@ import { ExerciseImages } from '../components/ExerciseImages';
 import { EFFORTS, EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
 import { queryDate, todayLocal } from '../today';
+import { ReproductorPiscina } from './ReproductorPiscina';
 import { loadSoundMode, playDone, playGo, playTick, saveSoundMode, speakEs, stopSpeech, type SoundMode } from '../workout-audio';
 
 type Phase = 'work' | 'rest' | 'summary';
@@ -108,6 +109,7 @@ function nearestEffort(rpe: number): number {
 }
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
+  const [swimDraft, setSwimDraft] = useState<Draft | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [phase, setPhase] = useState<Phase>('work');
@@ -176,6 +178,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       const entry = await localDb.meta.get('workout_draft');
       const d = entry?.value as Draft | undefined;
       if (!active) return;
+      if (d?.workout?.kind === 'swim' && d.workout.swim_blocks?.length) setSwimDraft(d);
       if (d?.workout?.kind === 'gym' && d.workout.gym_exercises?.length) {
         setDraft(d);
         clearedSessionRef.current = false;
@@ -635,6 +638,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
     setConfirmExit(true);
   }
+
+  if (swimDraft) return <ReproductorPiscina draft={swimDraft} onDone={onDone} />;
 
   if (!loaded) {
     return (

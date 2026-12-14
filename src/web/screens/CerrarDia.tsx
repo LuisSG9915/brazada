@@ -43,10 +43,13 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState<number | null>(null);
   const [gramsMap, setGramsMap] = useState<Record<string, number>>({});
+  const [haveInput, setHaveInput] = useState('');
+  const [have, setHave] = useState('');
 
   useEffect(() => {
     let off = false;
-    apiJson<Res>('/api/suggestions/close-day', { method: 'POST', body: JSON.stringify({ date, time_local: hhmm() }) })
+    setRes(null); setError('');
+    apiJson<Res>('/api/suggestions/close-day', { method: 'POST', body: JSON.stringify({ date, time_local: hhmm(), ...(have ? { have } : {}) }) })
       .then((r) => {
         if (off) return;
         setRes(r);
@@ -55,12 +58,13 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
       .catch((err) => {
         if (off) return;
         const status = (err as { status?: number }).status;
-        setError(status === 429 ? 'Llegaste al límite de sugerencias de IA de hoy. Registra tu comida con Frecuentes o Buscar.'
+        setError(have && status === 409 ? 'No encontré esos alimentos. Prueba con otros nombres o deja el campo vacío.'
+          : status === 429 ? 'Llegaste al límite de sugerencias de IA de hoy. Registra tu comida con Frecuentes o Buscar.'
           : status === 409 ? 'Completa tu perfil y registra algunas comidas para que pueda sugerirte.'
           : 'Esta sugerencia necesita conexión. Intenta de nuevo con señal.');
       });
     return () => { off = true; };
-  }, [date]);
+  }, [date, have]);
 
   function currentItems(o: Option, optIdx: number): Item[] {
     return o.items.map((item, itemIdx) => {
@@ -102,6 +106,12 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
         <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Cierra tu día</h1></div>
       </header>
+      <form class="card" onSubmit={(e) => { e.preventDefault(); setHave(haveInput.trim()); }}>
+        <label>¿Qué tengo hoy?
+          <input value={haveInput} maxLength={300} placeholder="huevo, frijoles, tortillas" onInput={(e) => setHaveInput((e.target as HTMLInputElement).value)} />
+        </label>
+        <button type="submit" class="btn full" disabled={!res && !error}>Proponer con esto</button>
+      </form>
       {!res && !error && (
         <section class="card empty-progress" aria-busy="true" role="status">
           <Mascot mood="swim" name={getMascotName()} />

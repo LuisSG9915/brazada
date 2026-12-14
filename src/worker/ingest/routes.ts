@@ -36,6 +36,8 @@ export const ingestInput = z.object({
   }).optional(),
   resting_hr: z.number().int().min(25).max(140).optional(),
   hrv_ms: z.number().min(1).max(300).optional(),
+  steps: z.number().int().min(0).max(200_000).optional(),
+  weight_kg: z.number().min(20).max(400).optional(),
   workouts: z.array(workoutIn).max(50).default([]),
 });
 export type IngestInput = z.infer<typeof ingestInput>;
@@ -105,6 +107,25 @@ export const handleIngest = async (c: Context<AppEnv>) => {
     ).bind(newId(), userId, localDate(w.start, tz), w.start, kind, activity, round(w.duration_s / 60, 1),
       w.moving_s ? round(w.moving_s / 60, 1) : null, w.distance_m ?? null, w.avg_hr ?? null, w.max_hr ?? null, w.swolf ?? null,
       w.kcal ?? null, d.source, w.external_id, now));
+  }
+
+  if (d.steps != null) {
+    stmts.push(db.prepare(
+      `INSERT INTO daily_steps (user_id, local_date, steps, source, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, local_date) DO UPDATE SET steps = excluded.steps, source = excluded.source, updated_at = excluded.updated_at`,
+    ).bind(userId, d.date, d.steps, d.source, now));
+  }
+
+  if (d.weight_kg != null) {
+    // Un pesaje a mano ese día manda; el id fijo por día hace la ingesta idempotente y respeta lo borrado.
+    stmts.push(db.prepare(
+      `INSERT INTO body_metrics (id, user_id, local_date, weight_kg, source, updated_at, synced_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ${SQL_NOW}
+        WHERE NOT EXISTS (SELECT 1 FROM body_metrics WHERE user_id = ?2 AND local_date = ?3 AND source = 'manual'
+                            AND weight_kg IS NOT NULL AND deleted_at IS NULL)
+       ON CONFLICT (id) DO UPDATE SET weight_kg = excluded.weight_kg, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}
+       WHERE body_metrics.deleted_at IS NULL AND body_metrics.weight_kg IS NOT excluded.weight_kg`,
+    ).bind(`hw_${userId}_${d.date}`, userId, d.date, round(d.weight_kg, 2), d.source, now));
   }
 
   if (stmts.length) await db.batch(stmts);

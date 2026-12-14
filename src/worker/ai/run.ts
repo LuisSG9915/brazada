@@ -23,7 +23,9 @@ export async function aiQuota(env: Env, userId: string): Promise<{ exceeded: boo
   return { exceeded: (used?.n ?? 0) >= quota, today };
 }
 
-export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>): Promise<AiResult<T>> {
+export async function runAi<T>(
+  ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>, tiers: AiTier[] = ['standard', 'strong'],
+): Promise<AiResult<T>> {
   const { env, userId, kind } = ctx;
   const q = await aiQuota(env, userId);
   if (q.exceeded) return { ok: false, error: 'cuota_ia' };
@@ -32,7 +34,7 @@ export async function runAi<T>(ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>)
   const provider = ctx.provider ?? workersAi(env);
   let lastRunId: string | undefined;
 
-  for (const tier of ['standard', 'strong'] as AiTier[]) {
+  for (const tier of tiers) {
     const t0 = Date.now();
     let status: 'ok' | 'invalid' | 'error' = 'invalid';
     let error: string | null = null;

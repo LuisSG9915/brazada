@@ -27,7 +27,8 @@ export type ConstraintCode =
   | 'sin_pecho_patada_fuerte'
   | 'sin_impacto_pierna'
   | 'sin_carga_axial'
-  | 'sugerir_descanso';
+  | 'sugerir_descanso'
+  | 'descarga';
 
 export type ReadinessSummary = {
   sleep_h: number | null;

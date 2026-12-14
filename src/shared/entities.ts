@@ -67,6 +67,7 @@ export const recipeSchema = z.object({
   id,
   name: z.string().min(1).max(200),
   yield_g: num.positive().max(100_000),
+  is_combo: opt(z.number().int().min(0).max(1)),
   notes: opt(z.string().max(2000)),
   updated_at: iso,
   deleted_at: opt(iso),
@@ -195,6 +196,8 @@ export const profileSchema = z.object({
   protein_g_per_kg: num.min(0.5).max(4).default(1.8),
   pool_length_m: z.number().int().min(1).max(200).default(25),
   plate_diameter_cm: opt(num.min(5).max(60)),
+  mascot_name: opt(z.string().trim().min(1).max(20)),
+  detail_mode: opt(z.number().int().min(0).max(1)), // 0/1: D1 no tiene booleanos
   updated_at: iso,
 });
 

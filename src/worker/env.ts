@@ -16,6 +16,11 @@ export type Env = {
   SIGNUP_ALLOWLIST?: string;
   /** Tope de usuarios; con ese número o más no se crean cuentas nuevas. */
   MAX_USERS?: string;
+  /** Passkeys: dominio y origen de la app. */
+  WEBAUTHN_RP_ID: string;
+  WEBAUTHN_ORIGIN: string;
+  /** Huellas SHA-256 de firma de la app Android (hex con ':', separadas por comas). Sin ellas no hay passkeys en la app. */
+  ANDROID_CERT_SHA256?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

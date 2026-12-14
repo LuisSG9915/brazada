@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
-import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { getCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
 import { checkSignup } from './signup';
-import { createSession, deleteSession, SESSION_COOKIE, SESSION_TTL_MS } from './session';
+import { deleteSession, SESSION_COOKIE, startSession } from './session';
 
 const EmailBody = z.object({ email: z.string().transform(normalizeEmail).pipe(z.email()) });
 const VerifyBody = EmailBody.extend({ code: z.string().regex(/^\d{6}$/) });
@@ -45,10 +45,7 @@ authRoutes.post('/verify', async (c) => {
     ).bind(email),
   ]);
   const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
-  const sid = await createSession(c.env.DB, user!.id, c.req.header('user-agent') ?? null);
-  setCookie(c, SESSION_COOKIE, sid, {
-    httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_MS / 1000,
-  });
+  await startSession(c, user!.id);
   return c.json({ userId: user!.id });
 });
 

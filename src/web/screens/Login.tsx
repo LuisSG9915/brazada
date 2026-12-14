@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
+import { loginWithPasskey } from '../passkeys';
 import { apiFetch } from '../api';
 import { IconWave } from '../components/Icons';
 
@@ -38,6 +40,17 @@ export function Login({ onDone }: { onDone: () => void }) {
     }
   }
 
+  async function passkey() {
+    setBusy(true); setError('');
+    try {
+      if (await loginWithPasskey()) onDone();
+    } catch {
+      setError('No pudimos entrar con la passkey. Usa tu correo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main class="login-shell screen-enter">
       <div class="login-brand">
@@ -55,6 +68,9 @@ export function Login({ onDone }: { onDone: () => void }) {
             <input id="email" type="email" autocomplete="email" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" required value={email}
               onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
             <button class="btn primary full" disabled={busy}>{busy ? 'Enviando…' : 'Enviar código'}</button>
+            {browserSupportsWebAuthn() && (
+              <button type="button" class="btn full" disabled={busy} onClick={() => void passkey()}>Entrar con passkey</button>
+            )}
           </form>
         ) : (
           <form onSubmit={verify}>

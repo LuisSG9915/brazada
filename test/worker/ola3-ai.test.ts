@@ -1,0 +1,55 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { AiProvider } from '../../src/worker/ai/provider';
+import { parseQuickLog } from '../../src/worker/ai/quick-log';
+import { parseCoachRoutine } from '../../src/worker/workouts/parse-screenshot';
+import { aiWeeklyReview } from '../../src/worker/push/weekly-review';
+import { resetDb } from './helpers';
+
+beforeEach(resetDb);
+const user = async (userId: string) => {
+  await env.DB.prepare(`INSERT INTO users (id, email, tz, created_at) VALUES (?, ?, 'America/Mexico_City', '2026-01-01T00:00:00Z')`)
+    .bind(userId, `${userId}@x.com`).run();
+  return userId;
+};
+
+const fake = (json: unknown) => {
+  const calls: string[] = [];
+  const provider: AiProvider = {
+    name: 'fake', model: 'fake',
+    async complete(req, tier) { calls.push(`${tier}:${req.user}`); return { text: JSON.stringify(json) }; },
+  };
+  return { provider, calls };
+};
+
+describe('IA de la Ola 3', () => {
+  it('quick-log separa entreno, agua y dolor y descarta solo lo inválido', async () => {
+    const userId = await user('ql');
+    const { provider } = fake({
+      workout: { activity: 'natacion', stroke: 'crol', distance_m: 1500, duration_min: 40, rpe: 99 },
+      water_ml: 500, pain: [{ region: 'hombro_der', level: 3 }],
+    });
+    const r = await parseQuickLog({ env, userId, provider }, 'Nadé 1500 crol en 40 min, 500 ml, molesta el hombro');
+    expect(r).toMatchObject({ workout: { distance_m: 1500, rpe: null }, water_ml: 500, pain: [{ region: 'hombro_der' }] });
+  });
+
+  it('lee la rutina del entrenador', async () => {
+    const userId = await user('coach');
+    const { provider } = fake({ sets: [{ block: 'principal', reps: 8, distance_m: 50, stroke: 'patada', rest_s: null, send_off_s: 60 }] });
+    const r = await parseCoachRoutine({ env, userId, provider }, { text: '8x50 patada c/1:00' });
+    expect(r).toMatchObject({ sets: [{ reps: 8, send_off_s: 60 }] });
+  });
+
+  it('la revisión dominical llama una sola vez por semana y con reasoning alto', async () => {
+    const userId = await user('wr');
+    await env.DB.prepare(
+      `INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at)
+       VALUES ('m_wr', ?, '2026-12-12', '2026-12-12T18:00:00Z', 'comida', 'manual', '2026-12-12T18:00:00Z')`,
+    ).bind(userId).run();
+    const { provider, calls } = fake({ lines: ['a', 'b', 'c'] });
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', provider)).toEqual(['a', 'b', 'c']);
+    expect(await aiWeeklyReview(env, userId, '2026-12-15', provider)).toEqual(['a', 'b', 'c']);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].startsWith('strong:')).toBe(true);
+  });
+});

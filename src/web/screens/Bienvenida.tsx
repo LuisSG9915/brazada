@@ -62,6 +62,8 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       if (!localSaved.current) {
         const prev: any = (await localDb.table('profile').get('profile')) ?? {};
         await save('profile', {
+          ...prev,
+          mascot_name: f.mascot.trim().slice(0, 20) || DEFAULT_MASCOT_NAME,
           sex: f.sex || null, birth_date: f.birth_date || null, height_cm: f.height_cm ? Number(f.height_cm) : null,
           goal: f.goal || 'mantener', protein_g_per_kg: prev.protein_g_per_kg ?? 1.8,
           pool_length_m: prev.pool_length_m ?? 25, plate_diameter_cm: prev.plate_diameter_cm ?? null,

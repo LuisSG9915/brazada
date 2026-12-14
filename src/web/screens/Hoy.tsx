@@ -268,8 +268,16 @@ export function Hoy() {
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const detail = isDetailMode();
   const hasMeals = !!day.meals?.length;
-  const mood: MascotMood = day.remaining && day.remaining.protein_g <= 0 ? 'happy' : plan?.activity === 'descanso' ? 'rest' : 'swim';
-  const mascotMsg = mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
+  // La empatía va primero: con menos de 6 h de sueño no se celebra ni se empuja.
+  const mood: MascotMood = day.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
+    : day.workouts?.some((w) => w.kind === 'gym') ? 'strong'
+    : day.remaining && day.remaining.protein_g <= 0 ? 'happy'
+    : day.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
+    : plan?.activity === 'descanso' ? 'rest' : 'swim';
+  const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
+    : mood === 'strong' ? '¡Buen entreno de fuerza!'
+    : mood === 'hydrated' ? '¡Agua al día!'
+    : mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
     : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
     : '¡Vas bien! Sigue así.';

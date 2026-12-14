@@ -1,9 +1,12 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './env';
+import { aiRoutes } from './ai/routes';
+import { assetLinks, passkeyLoginRoutes, passkeyRoutes } from './auth/passkeys';
 import { authRoutes } from './auth/routes';
 import { requireUser } from './auth/session';
 import { isReviewer, reviewRoutes } from './foods/review';
 import { foodRoutes } from './foods/routes';
+import { exportRoutes } from './export/routes';
 import { exerciseRoutes } from './exercises/routes';
 import { syncRoutes } from './sync/routes';
 import { mealRoutes } from './meals/routes';
@@ -34,9 +37,14 @@ app.use('/api/*', async (c, next) => {
 app.use('/api/*', requireUser);
 app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
+app.route('/api/auth/passkey', passkeyLoginRoutes);
+app.route('/api/passkeys', passkeyRoutes);
+app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env)));
+app.route('/api/ai', aiRoutes);
 app.route('/api/foods/review', reviewRoutes);
 app.route('/api/foods', foodRoutes);
 app.route('/api/exercises', exerciseRoutes);
+app.route('/api/export', exportRoutes);
 app.route('/api/sync', syncRoutes);
 app.route('/api/meals', mealRoutes);
 app.route('/api/recipes', recipeRoutes);
@@ -67,6 +75,7 @@ export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISO
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowIso),
     db.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(nowIso),
+    db.prepare('DELETE FROM webauthn_challenges WHERE expires_at < ?').bind(nowIso),
   ]);
 }
 

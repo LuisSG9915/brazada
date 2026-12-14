@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { scoped } from '../db/scoped';
-import type { Progress, ProgressDay, TdeeStatus } from '../../shared/progress';
+import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
 import { findPatterns, type FindingDay } from '../../shared/findings';
 import { parseSleepStages, scoreAll } from '../../shared/sleep';
 import { MIN_LOGGED_DAYS, MIN_WEIGH_INS, mondayOf, tdeeConfidence } from '../../shared/tdee';
@@ -57,6 +57,21 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
             (SELECT COALESCE(SUM(distance_m), 0) FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim') AS swim_m`,
   );
 
+  const mealDates = await q.all<{ local_date: string }>(
+    'SELECT DISTINCT local_date FROM meals WHERE user_id = :uid AND deleted_at IS NULL AND local_date <= ?', end,
+  );
+  const swimRows = await q.all<{ local_date: string; swolf: number | null; avg_hr: number | null; distance_m: number | null; minutes: number | null }>(
+    `SELECT local_date, swolf, avg_hr, distance_m, COALESCE(moving_min, duration_min) AS minutes FROM workouts
+      WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim' AND local_date <= ?
+      ORDER BY local_date DESC, started_at DESC, id DESC LIMIT 20`, end,
+  );
+  const swim_sessions: SwimSession[] = swimRows.reverse().map((r) => ({
+    date: r.local_date,
+    swolf: r.swolf,
+    avg_hr: r.avg_hr,
+    pace_100_s: r.distance_m && r.minutes ? Math.round((r.minutes * 60) / (r.distance_m / 100)) : null,
+  }));
+
   const tdeeRows = await q.all<{ week_start: string; tdee_kcal: number; method: string }>(
     `SELECT week_start, tdee_kcal, method FROM tdee_estimates
       WHERE user_id = :uid AND week_start <= ?
@@ -85,7 +100,8 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
     days,
     targets: t ? { kcal: t.kcal, protein_g: t.protein_g } : null,
     weights,
-    totals: totals ?? { logged_days: 0, workouts: 0, swim_m: 0 },
+    totals: { ...(totals ?? { logged_days: 0, workouts: 0, swim_m: 0 }), ...consistency(mealDates.map((r) => r.local_date), end) },
+    swim_sessions,
     tdee_status,
   };
 }

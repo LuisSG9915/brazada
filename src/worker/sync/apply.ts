@@ -117,6 +117,12 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
 /** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */
 export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
+/** Columnas que un cliente antiguo (o una pantalla que no las conoce) no debe borrar al mandar null. */
+const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
+  profile: ['mascot_name', 'detail_mode'],
+  recipe: ['is_combo'],
+};
+
 /**
  * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:
  * el DO UPDATE solo actúa si la fila es del mismo usuario y su updated_at es menor.
@@ -131,7 +137,9 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
   const vals = [...cols.map((k) => data[k] ?? null), ...(hasDeleted ? [null] : []), userId];
   const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : 'id';
   const noUpdate = [...pk.split(', '), 'user_id'];
-  const updates = allCols.filter((c) => !noUpdate.includes(c)).map((c) => `${c} = excluded.${c}`).join(', ');
+  const keep = KEEP_IF_NULL[name] ?? [];
+  const updates = allCols.filter((c) => !noUpdate.includes(c))
+    .map((c) => (keep.includes(c) ? `${c} = COALESCE(excluded.${c}, ${table}.${c})` : `${c} = excluded.${c}`)).join(', ');
   const res = await db.prepare(
     `INSERT INTO ${table} (${allCols.join(', ')}) VALUES (${placeholders.join(', ')})
      ON CONFLICT(${pk}) DO UPDATE SET ${updates}

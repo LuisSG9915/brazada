@@ -43,7 +43,7 @@ it('devuelve 28 días sin huecos, racha de datos, peso y acumulados', async () =
   expect(j.days[25]).toMatchObject({ meals: 0, kcal: 0 });
   expect(j.targets).toEqual({ kcal: 2400, protein_g: 144 });
   expect(j.weights).toEqual([{ date: '2026-12-01', kg: 81.5 }]);
-  expect(j.totals).toEqual({ logged_days: 2, workouts: 1, swim_m: 1200 });
+  expect(j.totals).toMatchObject({ logged_days: 2, workouts: 1, swim_m: 1200 });
 });
 
 it('sin datos devuelve ceros y metas nulas', async () => {
@@ -51,7 +51,7 @@ it('sin datos devuelve ceros y metas nulas', async () => {
   const j: any = await (await get('/api/progress/2026-12-09', c)).json();
   expect(j.days.every((d: any) => d.meals === 0)).toBe(true);
   expect(j.targets).toBeNull();
-  expect(j.totals).toEqual({ logged_days: 0, workouts: 0, swim_m: 0 });
+  expect(j.totals).toEqual({ logged_days: 0, workouts: 0, swim_m: 0, best_streak: 0, week_streak: 0 });
 });
 
 it('rechaza fechas inválidas y exige sesión', async () => {

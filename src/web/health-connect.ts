@@ -11,7 +11,7 @@ const LS_BACKFILL = 'hc_backfilled';
 const CHUNK_DAYS = 30;
 const PARALLEL = 5;
 const AUTO_SYNC_MIN_MS = 6 * 3_600_000;
-const READ = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'] as const;
+const READ = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps'] as const;
 
 export const isHealthConnectHost = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
@@ -19,11 +19,16 @@ export function lastSync(): number | null {
   try { const v = Number(localStorage.getItem(LS_KEY)); return v > 0 ? v : null; } catch { return null; }
 }
 
-export async function hcStatus(): Promise<{ available: boolean; authorized: boolean }> {
+export async function hcStatus(): Promise<{ available: boolean; authorized: boolean; missing?: boolean }> {
   const { available } = await Health.isAvailable();
   if (!available) return { available: false, authorized: false };
   const st = await Health.checkAuthorization({ read: [...READ] });
-  return { available: true, authorized: st.readAuthorized.some((t) => t === 'sleep' || t === 'workouts') };
+  return {
+    available: true,
+    authorized: st.readAuthorized.some((t) => t === 'sleep' || t === 'workouts'),
+    // Quien conectó antes de la Ola 3 aún no ha dado permiso de peso y pasos.
+    missing: (['weight', 'steps'] as const).some((t) => !st.readAuthorized.includes(t)),
+  };
 }
 
 /** Pide permisos de lectura. true si quedó al menos sueño o entrenos. */
@@ -54,6 +59,9 @@ export interface DayData {
   hrv: HealthSample[];
   hr: HealthSample[];
   workouts: Workout[];
+  weight?: HealthSample[];
+  /** Total de pasos por día local (ya agregado, sin contar dos veces teléfono y reloj). */
+  steps?: Record<string, number>;
 }
 
 /** Arma el payload de ingest de un día local. null si no hay datos. */
@@ -106,10 +114,14 @@ export function buildPayload(date: string, tz: string, d: DayData) {
     .filter((w) => w.duration_s > 0);
   if (workouts.length) out.workouts = workouts;
 
-  return out.sleep || out.resting_hr != null || out.hrv_ms != null || workouts.length ? out : null;
+  const weight = (d.weight ?? []).filter((s) => dayIn(s.startDate, tz) === date).at(-1);
+  if (weight) out.weight_kg = Math.round(weight.value * 100) / 100;
+  if (d.steps?.[date]) out.steps = Math.round(d.steps[date]);
+
+  return out.sleep || out.resting_hr != null || out.hrv_ms != null || workouts.length || weight || out.steps != null ? out : null;
 }
 
-async function readAll(dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariability', startDate: string, endDate: string) {
+async function readAll(dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariability' | 'weight', startDate: string, endDate: string) {
   // Ventanas de 30 días: con limit 1000 un rango largo podría truncar muestras.
   const out: HealthSample[] = [];
   for (let t = +new Date(startDate); t < +new Date(endDate); t += CHUNK_DAYS * DAY_MS) {
@@ -138,6 +150,17 @@ async function readWorkouts(startDate: string, endDate: string): Promise<Workout
   return all;
 }
 
+async function readSteps(tz: string, startDate: string, endDate: string): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  const r = await Health.queryAggregated({ dataType: 'steps', startDate, endDate, bucket: 'day', aggregation: 'sum' });
+  // Las cubetas pueden no arrancar a medianoche: se asignan al día de su punto medio.
+  for (const s of r.samples) {
+    const day = dayIn(new Date((+new Date(s.startDate) + +new Date(s.endDate)) / 2).toISOString(), tz);
+    out[day] = (out[day] ?? 0) + s.value;
+  }
+  return out;
+}
+
 /** Sincroniza con Brazada: la primera vez trae hasta 90 días de historial; después, los últimos 7. Devuelve cuántos días traían datos. */
 export async function hcSync(tz: string): Promise<number> {
   const now = Date.now();
@@ -156,7 +179,14 @@ export async function hcSync(tz: string): Promise<number> {
     Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
   )).flat();
 
-  const data: DayData = { sleep, restingHr, hrv, hr, workouts };
+  // Sin permiso de peso o pasos, el resto se sincroniza igual.
+  const weight = await readAll('weight', start, end).catch(() => []);
+  // Cubetas de 24 h desde una medianoche local aproximada (hoy a esta hora, menos el tiempo transcurrido).
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date(now)).split(':').map(Number);
+  const midnight = now - (h * 60 + m) * 60_000;
+  const steps = await readSteps(tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(() => ({}));
+  const data: DayData = { sleep, restingHr, hrv, hr, workouts, weight, steps };
   const payloads: object[] = [];
   for (let i = windowDays; i >= 0; i--) {
     const p = buildPayload(dayIn(new Date(now - i * DAY_MS).toISOString(), tz), tz, data);

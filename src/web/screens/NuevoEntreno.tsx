@@ -1,3 +1,5 @@
+import { CoachReader } from '../components/CoachReader';
+import { planForDate } from '../../shared/training-profile';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -82,6 +84,13 @@ async function searchLocalExercises(q: string, place: string): Promise<Exercise[
   return rows
     .filter((r) => matchesPlace(r.place, place) && words.every((w) => fold(r.name).includes(w)))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+function isCoachDay(date: string): boolean {
+  const tp = cachedTrainingProfile();
+  if (!tp) return false;
+  const plan = planForDate(tp, date);
+  return plan.activity === 'natacion' && plan.coach;
 }
 
 export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
@@ -444,6 +453,13 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         <p class="estimate-pill" role="status">
           Cargado desde tu sugerencia. Ajusta lo que hiciste antes de guardar.
         </p>
+      )}
+
+      {kind === 'series' && isCoachDay(date) && (
+        <CoachReader onSets={(read) => setSets(read.map((b) => ({
+          reps: String(b.reps), laps: String(Math.max(1, Math.round(b.distance_m / pool))), stroke: b.stroke,
+          rest_s: b.rest_s, block: b.block, send_off: b.send_off_s ? formatMMSS(b.send_off_s) : '', equipment: [],
+        })))} />
       )}
 
       <form onSubmit={submit}>

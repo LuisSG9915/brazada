@@ -1,4 +1,5 @@
 import type { EntityName } from '../../shared/entities';
+import { hydratePreferences } from './preferences';
 import { localDb, localKey, getRejected, listPendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
 
 // 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
@@ -80,6 +81,7 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
     const incoming = String(data.updated_at ?? '');
     if (current?.updated_at && String(current.updated_at) > incoming) continue;
     await table.put({ ...data, id });
+    if (entity === 'profile') await hydratePreferences(data);
   }
 }
 

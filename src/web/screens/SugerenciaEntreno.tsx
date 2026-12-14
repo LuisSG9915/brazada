@@ -292,6 +292,9 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
   };
 }
 
+const hasGuided = (w: SuggestedWorkout) =>
+  (w.kind === 'gym' && Boolean(w.gym_exercises?.length)) || (w.kind === 'swim' && Boolean(w.swim_blocks?.length));
+
 export function SugerenciaEntreno({
   onUseDraft = (href: string) => {
     if (typeof location !== 'undefined') location.assign(href);
@@ -745,16 +748,16 @@ export function SugerenciaEntreno({
 
             {data.workout.kind !== 'rest' && (
               <div class="sugg-actions">
-                {data.workout.kind === 'gym' && (data.workout.gym_exercises?.length ?? 0) > 0 && (
+                {hasGuided(data.workout) && (
                   <button type="button" class="btn primary full" disabled={busy} onClick={() => void startGuided()}>
                     <IconPlay size={17} />
-                    <span>Empezar rutina</span>
+                    <span>{data.workout.kind === 'swim' ? 'Modo piscina' : 'Empezar rutina'}</span>
                   </button>
                 )}
                 {data.workout.kind !== 'coach' && data.workout.kind !== 'walk' && (
                   <button
                     type="button"
-                    class={data.workout.kind === 'gym' && (data.workout.gym_exercises?.length ?? 0) > 0 ? 'btn full' : 'btn primary full'}
+                    class={hasGuided(data.workout) ? 'btn full' : 'btn primary full'}
                     disabled={busy}
                     onClick={() => void acceptAndUse()}
                   >

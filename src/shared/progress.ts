@@ -1,3 +1,6 @@
+import { addDays } from './dates';
+import { mondayOf } from './tdee';
+
 export type ProgressDay = { date: string; kcal: number; protein_g: number; meals: number; workouts: number };
 export type TdeeStatus = {
   confidence: 'baja' | 'media' | 'alta';
@@ -9,6 +12,7 @@ export type TdeeStatus = {
   min_logged_days: number;
   min_weigh_ins: number;
 };
+export type SwimSession = { date: string; swolf: number | null; pace_100_s: number | null; avg_hr: number | null };
 export type Progress = {
   end: string;
   /** Una entrada por día, en orden ascendente y sin huecos, que termina en `end`. */
@@ -16,7 +20,14 @@ export type Progress = {
   targets: { kcal: number; protein_g: number } | null;
   weights: { date: string; kg: number }[];
   /** Acumulados de toda la vida del usuario, para las insignias. */
-  totals: { logged_days: number; workouts: number; swim_m: number };
+  totals: {
+    logged_days: number; workouts: number; swim_m: number;
+    /** De toda la vida (opcionales por cachés previos). */
+    best_streak?: number;
+    week_streak?: number;
+  };
+  /** Últimas sesiones de natación, de la más antigua a la más reciente. */
+  swim_sessions?: SwimSession[];
   /** Estado del TDEE adaptativo (opcional para compatibilidad con cachés previos). */
   tdee_status?: TdeeStatus;
 };
@@ -96,7 +107,7 @@ export function bestStreak(days: ProgressDay[]): number {
 export type Badge = { id: string; label: string; hint: string; earned: boolean };
 
 export function badgesFor(p: Progress): Badge[] {
-  const best = Math.max(bestStreak(p.days), currentStreak(p.days));
+  const best = Math.max(bestStreak(p.days), currentStreak(p.days), p.totals.best_streak ?? 0);
   return [
     { id: 'first-meal', label: 'Primera comida', hint: 'Registra una comida', earned: p.totals.logged_days >= 1 },
     { id: 'streak-3', label: '3 días seguidos', hint: 'Registra comidas 3 días seguidos', earned: best >= 3 },
@@ -114,4 +125,39 @@ export function smoothWeights(w: { date: string; kg: number }[], radius = 1): { 
     const slice = w.slice(Math.max(0, i - radius), i + radius + 1);
     return { date: p.date, kg: Math.round((slice.reduce((s, x) => s + x.kg, 0) / slice.length) * 10) / 10 };
   });
+}
+
+/** Días de una semana (lunes a domingo) que hacen falta para que cuente como constante. */
+const CONSISTENT_DAYS = 5;
+
+/** Rachas de toda la vida a partir de las fechas con comidas registradas (sin repetidos). */
+export function consistency(dates: string[], end: string): { best_streak: number; week_streak: number } {
+  const sorted = [...dates].sort();
+  let best = 0, run = 0;
+  const perWeek = new Map<string, number>();
+  sorted.forEach((d, i) => {
+    run = i > 0 && addDays(sorted[i - 1], 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    const week = mondayOf(d);
+    perWeek.set(week, (perWeek.get(week) ?? 0) + 1);
+  });
+  const good = (week: string) => (perWeek.get(week) ?? 0) >= CONSISTENT_DAYS;
+  let week = mondayOf(end);
+  if (!good(week)) week = addDays(week, -7); // la semana en curso aún puede cumplirse
+  let weeks = 0;
+  for (; good(week); week = addDays(week, -7)) weeks++;
+  return { best_streak: best, week_streak: weeks };
+}
+
+export const TRAVESIAS = [
+  { id: '1k', label: 'Primer kilómetro', km: 1 },
+  { id: '5k', label: '5 kilómetros', km: 5 },
+  { id: 'cozumel', label: 'Cozumel a Playa del Carmen', km: 18 },
+  { id: 'mancha', label: 'Canal de la Mancha', km: 34 },
+] as const;
+
+export function travesiaProgress(swim_m: number) {
+  const done = TRAVESIAS.filter((t) => swim_m >= t.km * 1000);
+  const next = TRAVESIAS[done.length] ?? null;
+  return { done, next, pct: next ? Math.floor(swim_m / (next.km * 10)) : 100 };
 }

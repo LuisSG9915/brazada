@@ -6,11 +6,13 @@ import { hcConnect, hcStatus, hcSync, isHealthConnectHost, lastSync } from '../h
 export function HealthConnectCard() {
   const [state, setState] = useState<'loading' | 'unavailable' | 'off' | 'on'>('loading');
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<number | null>(lastSync());
 
   useEffect(() => {
-    hcStatus().then((s) => setState(!s.available ? 'unavailable' : s.authorized ? 'on' : 'off')).catch(() => setState('unavailable'));
+    hcStatus().then((s) => { setState(!s.available ? 'unavailable' : s.authorized ? 'on' : 'off'); setMissing(Boolean(s.missing)); })
+      .catch(() => setState('unavailable'));
   }, []);
 
   async function run(connect: boolean) {
@@ -41,6 +43,9 @@ export function HealthConnectCard() {
         </>
       )}
       {msg && <p class="muted" role="status">{msg}</p>}
+      {state === 'on' && missing && (
+        <button type="button" class="btn full" disabled={busy} onClick={() => { setMissing(false); void run(true); }}>Permitir peso y pasos</button>
+      )}
     </section>
   );
 }

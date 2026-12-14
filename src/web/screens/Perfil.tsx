@@ -6,6 +6,8 @@ import { syncNow } from '../db/sync';
 import { IconBack, IconCheck } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
+import { PasskeyCard } from '../components/PasskeyCard';
+import { ExportCard } from '../components/ExportCard';
 import { IngestTokenCard } from '../components/IngestTokenCard';
 import { HealthConnectCard, isHealthConnectHost } from '../components/HealthConnectCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
@@ -167,7 +169,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) { setError('El diámetro del plato va de 10 a 45 cm.'); return; }
     }
+    const prev = (await localDb.table('profile').get('profile')) ?? {};
     await save('profile', {
+      ...prev,
       sex: p.sex || null, birth_date: p.birth_date || null, height_cm: p.height_cm ? Number(p.height_cm) : null,
       goal: p.goal, protein_g_per_kg: protein, pool_length_m: Number(p.pool_length_m),
       plate_diameter_cm: p.plate_diameter_cm ? Number(p.plate_diameter_cm) : null,
@@ -365,6 +369,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       </section>
 
       {isHealthConnectHost() && <HealthConnectCard />}
+      <PasskeyCard />
+      <ExportCard />
       <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
       {detailMode && <IngestTokenCard />}
       {detailMode && (

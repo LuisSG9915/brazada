@@ -1,3 +1,4 @@
+import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
@@ -26,6 +27,8 @@ import {
 } from '../../shared/training-profile';
 import {
   BODYWEIGHT_UPGRADE,
+  isStalled,
+  needsDeload,
   GOAL_RANGES,
   isTimedExercise,
   nextGymPrescription,
@@ -182,7 +185,7 @@ Reglas:
 - "template_id" debe ser uno de los ids en "templates".
 - Cada "exercise_id" debe existir exactamente en "allowed_exercises". Nunca inventes IDs.
 - "target_rpe" debe ser <= "rpe_max".
-- Si "acwr_alto" o "solo_recuperacion" están en "constraints", usa "rir" >= 3.
+- Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.`;
 
 export type SuggestionContext = {
@@ -199,6 +202,8 @@ export type SuggestionContext = {
   tomorrow_plan: DayPlanEntry | null;
   /** Últimas series por ejercicio (del último entreno donde apareció, ventana de 56 días). */
   gym_history: Map<string, LoggedSet[]>;
+  /** Hasta 4 sesiones por ejercicio, de la más reciente a la más antigua (detecta estancamiento). */
+  gym_sessions?: Map<string, LoggedSet[][]>;
   /** Caminatas de los últimos 28 días, de la más antigua a la más reciente. */
   walk_history: { duration_min: number; rpe: number | null }[];
   last_swim: { distance_m: number; rpe: number | null; target_rpe: number } | null;
@@ -348,6 +353,24 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     last_aerobic_te: lastAerobicTe,
   });
 
+  // Semanas naturales completas (lunes a domingo): la descarga dura toda la semana en curso.
+  const monday = mondayOf(date);
+  const loadRows = await scoped(db, userId).all<{ local_date: string; load_srpe: number }>(
+    `SELECT local_date, load_srpe FROM workouts
+      WHERE user_id = :uid AND deleted_at IS NULL AND load_srpe IS NOT NULL AND local_date >= ? AND local_date < ?`,
+    addDays(monday, -49), monday,
+  );
+  const weeklyLoads = Array.from({ length: 7 }, (_, i) => {
+    const from = addDays(monday, (i - 7) * 7), to = addDays(from, 7);
+    return loadRows.filter((r) => r.local_date >= from && r.local_date < to).reduce((a, r) => a + r.load_srpe, 0);
+  });
+  if (needsDeload(weeklyLoads)) {
+    constraints.codes.push('descarga');
+    constraints.labels_es.push('Semana de descarga: 3 semanas seguidas de carga alta');
+    constraints.volume_factor = Math.min(constraints.volume_factor, 0.6);
+    constraints.rpe_max = Math.min(constraints.rpe_max, 6);
+  }
+
   const training = loaded && loaded.activities.length > 0 ? loaded : null;
   const history = training ? await loadTrainingHistory(db, userId, date, training) : null;
 
@@ -364,6 +387,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     today_plan: training ? planForDate(training, date) : null,
     tomorrow_plan: training ? planForDate(training, addDays(date, 1)) : null,
     gym_history: history?.gym ?? new Map(),
+    gym_sessions: history?.sessions,
     walk_history: history?.walks ?? [],
     last_swim: history?.lastSwim ?? null,
   };
@@ -408,16 +432,19 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string,
     weight_kg: number | null;
     rir: number | null;
   }[];
-  const gym = new Map<string, LoggedSet[]>();
-  const lastWorkout = new Map<string, string>();
+  const byWorkout = new Map<string, Map<string, LoggedSet[]>>(); // ejercicio → entreno → series
   for (const r of setRows) {
-    const seen = lastWorkout.get(r.exercise_id);
-    if (seen === undefined) lastWorkout.set(r.exercise_id, r.workout_id);
-    else if (seen !== r.workout_id) continue; // solo el entreno más reciente por ejercicio
-    const list = gym.get(r.exercise_id) ?? [];
+    let workouts = byWorkout.get(r.exercise_id);
+    if (!workouts) byWorkout.set(r.exercise_id, (workouts = new Map()));
+    let list = workouts.get(r.workout_id);
+    if (!list) {
+      if (workouts.size >= 4) continue;
+      workouts.set(r.workout_id, (list = []));
+    }
     list.push({ reps: r.reps, weight_kg: r.weight_kg, rir: r.rir });
-    gym.set(r.exercise_id, list);
   }
+  const sessions = new Map([...byWorkout].map(([id, w]) => [id, [...w.values()]]));
+  const gym = new Map([...sessions].map(([id, s]) => [id, s[0]]));
 
   const walks = walksRes.results as { duration_min: number; rpe: number | null }[];
   const swims = swimsRes.results as { local_date: string; distance_m: number | null; rpe: number | null }[];
@@ -462,7 +489,7 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string,
     break;
   }
 
-  return { gym, walks: walks.map((w) => ({ duration_min: w.duration_min, rpe: w.rpe })), lastSwim };
+  return { gym, sessions, walks: walks.map((w) => ({ duration_min: w.duration_min, rpe: w.rpe })), lastSwim };
 }
 
 function parseStoredSuggestion(row: {
@@ -611,12 +638,14 @@ function applyGymProgression(
     history: Map<string, LoggedSet[]>;
     catalog: Map<string, CatalogExercise>;
     holdProgress: boolean;
+    sessions?: Map<string, LoggedSet[][]>;
     allowedPlaces?: Set<string>;
     protectShoulders?: boolean;
   },
 ): SuggestedWorkout {
   const minRir = minRirFor(opts.constraints);
   const currentIds = new Set((workout.gym_exercises ?? []).map((e) => e.exercise_id));
+  const deload = (opts.constraints.codes as string[]).includes('descarga');
   const exercises = (workout.gym_exercises ?? []).map((ex): SuggestedGymExercise => {
     const cat = opts.catalog.get(ex.exercise_id);
     const place = cat?.place ?? ex.place ?? 'casa';
@@ -630,6 +659,7 @@ function applyGymProgression(
       place,
       last,
       holdProgress: opts.holdProgress,
+      deload,
     });
     const baseSets = scaleGymSets(rx.sets, opts.durationMin, opts.constraints);
     const baseRir = Math.max(rx.rir, minRir);
@@ -654,6 +684,30 @@ function applyGymProgression(
           rest_s: rx.rest_s,
           weight_kg: null,
           progression_note: `La vez pasada ${last.length}×${last[0].reps} en ${ex.name} → pasamos a ${nextCat.name}`,
+        };
+      }
+    }
+    const muscle = cat?.muscle_groups[0];
+    if (!opts.holdProgress && muscle && isStalled(opts.sessions?.get(ex.exercise_id) ?? [])) {
+      const variants = [...opts.catalog.values()].filter((c) =>
+        c.muscle_groups[0] === muscle && (c.place ?? 'casa') === place && !currentIds.has(c.id) &&
+        !isTimedExercise(c) &&
+        isExerciseAllowed(c, opts.constraints, 'cualquiera', true, opts.allowedPlaces, opts.protectShoulders));
+      const variant = variants.find((c) => !opts.history.has(c.id)) ?? variants[0];
+      if (variant) {
+        currentIds.delete(ex.exercise_id);
+        currentIds.add(variant.id);
+        return {
+          exercise_id: variant.id,
+          name: variant.name,
+          images: variant.images,
+          place: variant.place ?? 'casa',
+          sets: baseSets,
+          reps: GOAL_RANGES[opts.goal].min,
+          rir: baseRir,
+          rest_s: rx.rest_s,
+          weight_kg: null,
+          progression_note: `4 sesiones sin avanzar en ${ex.name} → prueba ${variant.name}`,
         };
       }
     }
@@ -1070,6 +1124,7 @@ export async function generateWorkoutSuggestion(
         history: ctx.gym_history,
         catalog: catalogMap,
         holdProgress,
+        sessions: ctx.gym_sessions,
         allowedPlaces: gymAllowed,
         protectShoulders,
       });

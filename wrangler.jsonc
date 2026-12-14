@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "routes": [{ "pattern": "brazada.lectal.app", "custom_domain": true }],
-  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/.well-known/assetlinks.json"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "brazada", "database_id": "aca1c5cb-72b1-4e41-89c2-bbb07fe9f88a", "migrations_dir": "migrations" }
   ],
@@ -20,6 +20,9 @@
     "AI_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
     "AI_GATEWAY_ID": "",
     "MAIL_FROM": "Brazada <codigos@lectal.app>",
+    "WEBAUTHN_RP_ID": "brazada.lectal.app",
+    "WEBAUTHN_ORIGIN": "https://brazada.lectal.app",
+    "ANDROID_CERT_SHA256": "",
     "VAPID_SUBJECT": "mailto:codigos@lectal.app"
   }
 }

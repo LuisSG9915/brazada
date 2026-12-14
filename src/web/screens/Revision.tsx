@@ -43,6 +43,15 @@ export function Revision() {
   const [tdeeStatus, setTdeeStatus] = useState<TdeeStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [coach, setCoach] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    let off = false;
+    apiJson<{ lines: string[] | null }>(`/api/ai/weekly-review/${todayLocal()}`)
+      .then((x) => { if (!off && Array.isArray(x?.lines)) setCoach(x.lines); })
+      .catch(() => undefined); // sin señal o sin IA queda el texto determinista
+    return () => { off = true; };
+  }, []);
 
   useEffect(() => {
     let off = false;
@@ -97,6 +106,12 @@ export function Revision() {
           <ul class="week-highlights">{r.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
         </div>
       </section>
+      {coach && (
+        <section class="card" aria-label="Resumen del coach">
+          <h2>Resumen del coach</h2>
+          <ul>{coach.map((l) => <li key={l}>{l}</li>)}</ul>
+        </section>
+      )}
       <section class="card" aria-label="Números">
         <h2>Los números</h2>
         <dl class="week-stats">

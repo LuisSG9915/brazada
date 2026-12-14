@@ -167,3 +167,12 @@ it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar a
   await waitFor(() => expect(screen.getByText('Listo: 1 día con datos.')).toBeTruthy());
   expect(syncNow).toHaveBeenCalledTimes(1);
 });
+
+it('buildPayload incluye el último peso y los pasos del día', async () => {
+  const { buildPayload } = await import('../../src/web/health-connect');
+  const at = (value: number, h: number) => ({ value, startDate: `2026-12-12T${h}:00:00Z`, endDate: `2026-12-12T${h}:00:00Z` }) as any;
+  const p = buildPayload('2026-12-12', 'America/Mexico_City', {
+    sleep: [], restingHr: [], hrv: [], hr: [], workouts: [], weight: [at(71, 14), at(70.4, 20)], steps: { '2026-12-12': 8123 },
+  });
+  expect(p).toMatchObject({ weight_kg: 70.4, steps: 8123 });
+});

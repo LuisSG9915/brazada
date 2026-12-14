@@ -1,5 +1,5 @@
-import type { MiddlewareHandler } from 'hono';
-import { getCookie } from 'hono/cookie';
+import type { Context, MiddlewareHandler } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env';
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -16,6 +16,14 @@ export async function createSession(db: D1Database, userId: string, userAgent: s
     .bind(id, userId, new Date(now.getTime() + SESSION_TTL_MS).toISOString(), userAgent)
     .run();
   return id;
+}
+
+/** Crea la sesión y pone la cookie: el mismo camino para el código por correo y la passkey. */
+export async function startSession(c: Context<AppEnv>, userId: string): Promise<void> {
+  const sid = await createSession(c.env.DB, userId, c.req.header('user-agent') ?? null);
+  setCookie(c, SESSION_COOKIE, sid, {
+    httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_MS / 1000,
+  });
 }
 
 export async function sessionUser(db: D1Database, sid: string, now = new Date()): Promise<string | null> {

@@ -13,7 +13,9 @@ export type EditItem = {
 
 export type RecipeLite = {
   id: string; name: string; yield_g: number; per100: Nutrients;
-  items?: { id?: string; food_id: string; name_es: string; grams: number }[];
+  items?: { id?: string; food_id: string; name_es: string; grams: number; per100?: Partial<Nutrients> }[];
+  /** Combo: al tocarlo se agregan sus alimentos sueltos, editables. */
+  is_combo?: number | null;
 };
 
 export function per100From(nutrients: Nutrients | null, grams: number): Partial<Nutrients> | null {
