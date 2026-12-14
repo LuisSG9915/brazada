@@ -52,4 +52,29 @@ describe('IA de la Ola 3', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].startsWith('strong:')).toBe(true);
   });
+
+  it('si la IA falla, la revisión dominical se reintenta en la siguiente apertura', async () => {
+    const userId = await user('wr2');
+    await env.DB.prepare(
+      `INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at)
+       VALUES ('m_wr2', ?, '2026-12-12', '2026-12-12T18:00:00Z', 'comida', 'manual', '2026-12-12T18:00:00Z')`,
+    ).bind(userId).run();
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', fake({ nada: true }).provider)).toBeNull();
+    const ok = fake({ lines: ['a', 'b', 'c'] });
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', ok.provider)).toEqual(['a', 'b', 'c']);
+    expect(ok.calls).toHaveLength(1);
+  });
+
+  it('un intento colgado (sin respuesta hace minutos) se puede reclamar', async () => {
+    const userId = await user('wr3');
+    await env.DB.prepare(
+      `INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at)
+       VALUES ('m_wr3', ?, '2026-12-12', '2026-12-12T18:00:00Z', 'comida', 'manual', '2026-12-12T18:00:00Z')`,
+    ).bind(userId).run();
+    await env.DB.prepare(
+      `INSERT INTO suggestions (id, user_id, for_date, kind, input, output, accepted, created_at)
+       VALUES (?, ?, '2026-12-13', 'weekly_review_ai', '{}', '', NULL, '2000-01-01T00:00:00Z')`,
+    ).bind(`wr_${userId}_2026-12-13`, userId).run();
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', fake({ lines: ['a', 'b', 'c'] }).provider)).toEqual(['a', 'b', 'c']);
+  });
 });

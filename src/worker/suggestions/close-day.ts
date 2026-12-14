@@ -16,7 +16,7 @@ import {
   type Nutrients,
 } from '../../shared/nutrition';
 import { planForDate, type DayPlanEntry } from '../../shared/training-profile';
-import { frequentFoods, type FoodHit } from '../foods/routes';
+import { frequentFoods, ftsQuery, type FoodHit } from '../foods/routes';
 import { loadTrainingProfile } from '../training/routes';
 import { daySummary } from '../day/summary';
 import { userToday } from './suggest';
@@ -92,7 +92,8 @@ type RecipeItemRow = { recipe_id: string; grams: number } & Partial<Record<Nutri
 async function loadUserRecipes(db: D1Database, userId: string): Promise<PersonalRecipe[]> {
   const q = scoped(db, userId);
   const recipes = await q.all<RecipeRow>(
-    'SELECT id, name, yield_g FROM recipes WHERE user_id = :uid AND deleted_at IS NULL ORDER BY updated_at DESC, id LIMIT 15',
+    // Los combos se registran enteros, no se pueden sugerir por gramos.
+    'SELECT id, name, yield_g FROM recipes WHERE user_id = :uid AND deleted_at IS NULL AND COALESCE(is_combo, 0) = 0 ORDER BY updated_at DESC, id LIMIT 15',
   );
   if (recipes.length === 0) return [];
   const foodCols = NUTRIENT_KEYS.map((k) => `f.${k} AS ${k}`).join(', ');
@@ -246,7 +247,8 @@ export function buildFallbackCloseDayOptions(args: {
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const haveTerms = (have?: string) =>
-  [...new Set((have ?? '').split(/[,;\n]| y /).map((t) => fold(t).replace(/[%_]/g, '').trim()).filter((t) => t.length >= 3))].slice(0, 8);
+  [...new Set((have ?? '').split(/[,;\n]| y /).map((t) => fold(t).replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim())
+    .filter((t) => t.length >= 3))].slice(0, 8);
 
 export async function closeDay(
   deps: { env: Env; userId: string; provider?: AiProvider },
@@ -271,10 +273,13 @@ export async function closeDay(
   if (have.length) {
     const match = (name: string) => have.some((t) => fold(name).includes(t));
     // Lo que tienes puede no estar entre tus habituales: se busca también en el catálogo.
+    // FTS con remove_diacritics: "atun" encuentra "Atún" (LOWER/LIKE de SQLite no quita tildes).
+    const ftsMatch = have.map((t) => `(${ftsQuery(t)})`).join(' OR ');
     const catalog = await scoped(env.DB, userId).all<(typeof usual)[number]>(
-      `SELECT id, name_es, default_portion_g, ${NUTRIENT_KEYS.join(', ')} FROM foods
-        WHERE ${visibleFood()} AND (${have.map(() => 'LOWER(name_es) LIKE ?').join(' OR ')}) LIMIT 20`,
-      ...have.map((t) => `%${t}%`),
+      `SELECT f.id, f.name_es, f.default_portion_g, ${NUTRIENT_KEYS.map((k) => `f.${k}`).join(', ')}
+         FROM foods_fts JOIN foods f ON f.rowid = foods_fts.rowid
+        WHERE foods_fts MATCH ? AND ${visibleFood('f')} ORDER BY bm25(foods_fts) LIMIT 20`,
+      ftsMatch,
     );
     const mine = usual.filter((f) => match(f.name_es));
     usual = [...mine, ...catalog.filter((f) => !mine.some((u) => u.id === f.id))];

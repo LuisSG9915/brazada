@@ -26,9 +26,15 @@ export function CoachReader({ onSets }: { onSets: (sets: CoachSet[]) => void }) 
       <h2>Rutina del entrenador</h2>
       <label>Foto del pizarrón
         <input type="file" accept="image/*" disabled={busy}
-          onChange={async (e) => {
-            const file = (e.target as HTMLInputElement).files?.[0];
-            if (file) await read({ image: await compressScreenshot(file) });
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement;
+            const file = input.files?.[0];
+            input.value = ''; // permite volver a elegir la misma foto
+            if (!file) return;
+            setBusy(true); setError('');
+            compressScreenshot(file)
+              .then((image) => read({ image }))
+              .catch(() => { setError('No pude abrir esa foto. Prueba con otra.'); setBusy(false); });
           }} />
       </label>
       <label>o escríbela

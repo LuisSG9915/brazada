@@ -33,8 +33,12 @@ export function assetLinks(env: Env) {
     : [];
 }
 
+/** Tope de retos de login vivos a la vez: /options es público y sin él se podría inflar la tabla. */
+export const MAX_PENDING_LOGIN_CHALLENGES = 500;
+
 async function newChallenge(db: D1Database, kind: 'register' | 'login', userId: string | null, challenge: string) {
   const id = newId();
+  await db.prepare('DELETE FROM webauthn_challenges WHERE expires_at <= ?').bind(new Date().toISOString()).run();
   await db.prepare('INSERT INTO webauthn_challenges (id, user_id, kind, challenge, expires_at) VALUES (?, ?, ?, ?, ?)')
     .bind(id, userId, kind, challenge, new Date(Date.now() + CHALLENGE_TTL_MS).toISOString()).run();
   return id;
@@ -114,6 +118,9 @@ passkeyRoutes.delete('/:id', async (c) => {
 export const passkeyLoginRoutes = new Hono<AppEnv>();
 
 passkeyLoginRoutes.post('/options', async (c) => {
+  const pending = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE kind = 'login'")
+    .first<{ n: number }>();
+  if ((pending?.n ?? 0) >= MAX_PENDING_LOGIN_CHALLENGES) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const options = await generateAuthenticationOptions({ rpID: c.env.WEBAUTHN_RP_ID, userVerification: 'required' });
   return c.json({ challenge_id: await newChallenge(c.env.DB, 'login', null, options.challenge), options });
 });

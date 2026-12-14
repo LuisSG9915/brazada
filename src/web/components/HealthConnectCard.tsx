@@ -21,6 +21,8 @@ export function HealthConnectCard() {
       if (connect && !(await hcConnect())) { setMsg('No diste permiso. Puedes activarlo en Health Connect.'); setBusy(false); return; }
       const n = await hcSync(getUserTz());
       setState('on'); setLast(lastSync());
+      // El botón de peso y pasos solo se oculta si de verdad ya hay permiso.
+      if (connect) await hcStatus().then((s) => setMissing(Boolean(s.missing))).catch(() => undefined);
       setMsg(n ? `Listo: ${n} ${n === 1 ? 'día' : 'días'} con datos.` : 'Sin datos nuevos en Health Connect.');
     } catch { setMsg('No se pudo sincronizar. Revisa tu conexión e intenta de nuevo.'); }
     setBusy(false);
@@ -44,7 +46,7 @@ export function HealthConnectCard() {
       )}
       {msg && <p class="muted" role="status">{msg}</p>}
       {state === 'on' && missing && (
-        <button type="button" class="btn full" disabled={busy} onClick={() => { setMissing(false); void run(true); }}>Permitir peso y pasos</button>
+        <button type="button" class="btn full" disabled={busy} onClick={() => void run(true)}>Permitir peso y pasos</button>
       )}
     </section>
   );

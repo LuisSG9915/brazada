@@ -140,4 +140,17 @@ describe('nextGymPrescription en descarga', () => {
     expect(rx.weight_kg).toBe(35);
     expect(rx.progression_note).toMatch(/descarga/i);
   });
+
+  it('nunca prescribe 0 kg: la mancuerna más ligera se queda igual y la nota no promete menos peso', () => {
+    const rx = nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: [{ reps: 10, weight_kg: 2, rir: 3 }], holdProgress: false, deload: true });
+    expect(rx.weight_kg).toBe(2);
+    expect(rx.progression_note).not.toMatch(/menos peso/);
+  });
+
+  it('sin peso (en casa) la nota no habla de peso', () => {
+    const rx = nextGymPrescription({ goal: 'mantener', place: 'casa', last: [{ reps: 12, weight_kg: null, rir: 3 }], holdProgress: false, deload: true });
+    expect(rx.weight_kg).toBeNull();
+    expect(rx.progression_note).toMatch(/descarga/i);
+    expect(rx.progression_note).not.toMatch(/peso/);
+  });
 });

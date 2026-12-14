@@ -23,6 +23,39 @@ const output = z.object({
   pain: loose(z.array(z.object({ region: z.enum(REGIONS), level: z.number().int().min(1).max(10).catch(3) })).max(7)),
 });
 
+const intOrNull = { type: ['integer', 'null'] };
+const numOrNull = { type: ['number', 'null'] };
+/** Esquema estricto para el modelo: mismos campos que `output`, todos presentes (null si no se mencionan). */
+export const quickLogJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['workout', 'water_ml', 'pain'],
+  properties: {
+    workout: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      required: ['activity', 'stroke', 'distance_m', 'duration_min', 'rpe'],
+      properties: {
+        activity: { type: 'string', enum: [...ACTIVITIES] },
+        stroke: { type: ['string', 'null'], enum: [...STROKES, null] },
+        distance_m: intOrNull,
+        duration_min: numOrNull,
+        rpe: intOrNull,
+      },
+    },
+    water_ml: intOrNull,
+    pain: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['region', 'level'],
+        properties: { region: { type: 'string', enum: [...REGIONS] }, level: { type: 'integer' } },
+      },
+    },
+  },
+};
+
 export type QuickLogDraft = {
   workout: {
     activity: (typeof ACTIVITIES)[number]; stroke: (typeof STROKES)[number] | null;
@@ -46,7 +79,7 @@ export async function parseQuickLog(
   deps: { env: Env; userId: string; provider?: AiProvider }, text: string,
 ): Promise<QuickLogDraft | { error: 'cuota_ia' | 'no_entendido' }> {
   const res = await runAi({ env: deps.env, userId: deps.userId, kind: 'quick_log', provider: deps.provider },
-    { system: SYSTEM, user: text }, output);
+    { system: SYSTEM, user: text, jsonSchema: { name: 'quick_log', schema: quickLogJsonSchema } }, output);
   if (!res.ok) return { error: res.error };
   const w = res.data.workout;
   const draft: QuickLogDraft = {

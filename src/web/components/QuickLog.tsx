@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -14,6 +14,9 @@ const REGION: Record<string, string> = {
 };
 const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 
+/** Se emite tras guardar entreno o bienestar desde el dictado, con la fecha local en `detail`, para que Hoy recargue. */
+export const DAY_CHANGED_EVENT = 'brazada:day-changed';
+
 /** Dictado rápido: una frase mezclada se vuelve borradores que se confirman de un toque. */
 export function QuickLog({ date, onDone }: { date: string; onDone: (msg: string) => void }) {
   const [text, setText] = useState('');
@@ -23,12 +26,21 @@ export function QuickLog({ date, onDone }: { date: string; onDone: (msg: string)
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const rec = useRef<Recording | null>(null);
+  const alive = useRef(true);
+  // Al cerrar la hoja se apaga el micrófono: si no, seguiría grabando hasta el corte automático.
+  useEffect(() => () => {
+    alive.current = false;
+    rec.current?.cancel();
+    rec.current = null;
+  }, []);
 
   async function mic() {
     setError('');
     try {
       if (!rec.current) {
-        rec.current = await startRecording(() => void mic());
+        const started = await startRecording(() => void mic());
+        if (!alive.current) { started.cancel(); return; }
+        rec.current = started;
         setRecording(true);
         return;
       }
@@ -73,6 +85,8 @@ export function QuickLog({ date, onDone }: { date: string; onDone: (msg: string)
       }
       if (draft.water_ml) await addWater(date, draft.water_ml);
       if (draft.pain.length) {
+        // Baja primero lo del servidor (p. ej. sueño de Health Connect) para no pisarlo con nulls al fusionar.
+        await syncNow().catch(() => undefined);
         const prev = await localDb.table('wellness').get(date);
         const base = prev && !prev.deleted_at ? prev : { source: 'manual' };
         let old: { region: string; level: number }[] = [];
@@ -81,6 +95,7 @@ export function QuickLog({ date, onDone }: { date: string; onDone: (msg: string)
         await save('wellness', { ...base, deleted_at: null, local_date: date, pain_regions: JSON.stringify(merged) });
       }
       await syncNow().catch(() => undefined);
+      if (w || draft.pain.length) window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
       onDone('Registrado');
     } catch {
       setError('No se pudo guardar. Intenta de nuevo.');

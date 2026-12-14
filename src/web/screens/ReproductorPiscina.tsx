@@ -113,9 +113,12 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     if (s.clockAtMs == null || now < s.clockAtMs) return;
     if (s.phase === 'rest') go();
     else if (s.phase === 'swim' && b.send_off_s) {
-      const reps = done + 1;
+      // Si la pantalla durmió varios ciclos, se cuentan las salidas perdidas de una vez (un solo pitido, no una ráfaga).
+      const period = b.send_off_s * 1000;
+      const missed = Math.floor((now - s.clockAtMs) / period);
+      const reps = Math.min(b.reps, done + 1 + missed);
       if (reps >= b.reps) closeBlock(reps);
-      else go({ ...s, done: s.done.map((v, i) => (i === s.block ? reps : v)) }, s.clockAtMs);
+      else go({ ...s, done: s.done.map((v, i) => (i === s.block ? reps : v)) }, s.clockAtMs + missed * period);
     }
   }, [now]);
 

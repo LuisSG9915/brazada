@@ -24,6 +24,7 @@ export function PasskeyCard() {
   if (!supported) return null;
 
   async function add() {
+    if (busy) return;
     setBusy(true); setMsg('');
     try {
       if (await registerPasskey(deviceName())) { setMsg('Passkey creada.'); await load(); }
@@ -34,7 +35,8 @@ export function PasskeyCard() {
   }
 
   async function drop(k: Key) {
-    if (!window.confirm(`¿Eliminar la passkey "${k.name}"?`)) return;
+    if (busy || !window.confirm(`¿Eliminar la passkey "${k.name}"?`)) return;
+    setBusy(true); setMsg('');
     try {
       const res = await apiFetch(`/api/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(String(res.status));
@@ -42,6 +44,7 @@ export function PasskeyCard() {
     } catch {
       setMsg('No se pudo eliminar.');
     }
+    setBusy(false);
   }
 
   return (
@@ -52,7 +55,7 @@ export function PasskeyCard() {
         <ul>
           {keys.map((k) => (
             <li key={k.id}>{k.name} <span class="muted">· {k.created_at.slice(0, 10)}</span>
-              <button type="button" class="link alert" onClick={() => void drop(k)}>Eliminar</button></li>
+              <button type="button" class="link alert" disabled={busy} onClick={() => void drop(k)}>Eliminar</button></li>
           ))}
         </ul>
       )}

@@ -201,6 +201,31 @@ const coachOutput = z.object({
 });
 export type CoachSet = z.infer<typeof coachOutput>['sets'][number];
 
+/** Esquema estricto para el modelo, en espejo de `coachOutput`. */
+export const coachJsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['sets'],
+  properties: {
+    sets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['block', 'reps', 'distance_m', 'stroke', 'rest_s', 'send_off_s'],
+        properties: {
+          block: { type: 'string', enum: [...coachOutput.shape.sets.element.shape.block.removeCatch().options] },
+          reps: { type: 'integer' },
+          distance_m: { type: 'integer' },
+          stroke: { type: 'string', enum: [...coachOutput.shape.sets.element.shape.stroke.removeCatch().options] },
+          rest_s: { type: ['integer', 'null'] },
+          send_off_s: { type: ['integer', 'null'] },
+        },
+      },
+    },
+  },
+};
+
 const COACH_SYSTEM = `Lees la rutina de natación que un entrenador escribió en un pizarrón o en texto y la conviertes en series. Responde SOLO JSON:
 {"sets":[{"block":"calentamiento|tecnica|principal|afloje","reps":number,"distance_m":number,"stroke":"crol|dorso|pecho|mariposa|combinado|patada|pull|libre","rest_s":number|null,"send_off_s":number|null}]}
 Reglas:
@@ -215,7 +240,8 @@ export async function parseCoachRoutine(
 ): Promise<{ sets: CoachSet[] } | { error: 'cuota_ia' | 'no_entendido' }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'read_coach', provider: deps.provider },
-    { system: COACH_SYSTEM, user: input.text || 'Transcribe la rutina de la foto.', images: input.image ? [input.image] : undefined },
+    { system: COACH_SYSTEM, user: input.text || 'Transcribe la rutina de la foto.', images: input.image ? [input.image] : undefined,
+      jsonSchema: { name: 'read_coach', schema: coachJsonSchema } },
     coachOutput,
   );
   return res.ok ? res.data : { error: res.error };

@@ -54,9 +54,18 @@ export function nextGymPrescription(args: {
   const weight0 = step !== undefined ? first.weight_kg : null;
   const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
   if (args.deload) {
-    // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista.
-    const light = step !== undefined && weight0 != null ? Math.floor((weight0 * 0.9) / step) * step : null;
-    return { ...repeat, weight_kg: light, progression_note: 'Semana de descarga: menos peso y series para recuperar' };
+    // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista y nunca a 0
+    // (mancuerna de 2 kg con paso de 2 se queda en 2; ahí la descarga son las series y el RIR).
+    const down = step !== undefined && weight0 != null && weight0 > 0 ? Math.floor((weight0 * 0.9) / step) * step : null;
+    const light = down != null && down > 0 ? down : weight0;
+    const lighter = light != null && weight0 != null && light < weight0;
+    return {
+      ...repeat,
+      weight_kg: light,
+      progression_note: lighter
+        ? 'Semana de descarga: menos peso y series para recuperar'
+        : 'Semana de descarga: menos series y más reserva para recuperar',
+    };
   }
   if (args.holdProgress) return repeat;
 
