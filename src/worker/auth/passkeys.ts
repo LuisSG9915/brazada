@@ -118,8 +118,9 @@ passkeyRoutes.delete('/:id', async (c) => {
 export const passkeyLoginRoutes = new Hono<AppEnv>();
 
 passkeyLoginRoutes.post('/options', async (c) => {
-  const pending = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE kind = 'login'")
-    .first<{ n: number }>();
+  const now = new Date().toISOString();
+  const pending = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE kind = 'login' AND expires_at > ?")
+    .bind(now).first<{ n: number }>();
   if ((pending?.n ?? 0) >= MAX_PENDING_LOGIN_CHALLENGES) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const options = await generateAuthenticationOptions({ rpID: c.env.WEBAUTHN_RP_ID, userVerification: 'required' });
   return c.json({ challenge_id: await newChallenge(c.env.DB, 'login', null, options.challenge), options });

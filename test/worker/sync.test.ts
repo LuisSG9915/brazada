@@ -412,3 +412,43 @@ it('rechaza cotas numéricas imposibles en water_log, workout, body_metric y pro
     { id: 'profile', reason: 'datos_invalidos' },
   ]);
 });
+
+it('wellness con campos null (p. ej. QuickLog offline) preserva sueño y vitales existentes en D1', async () => {
+  await mkUser('u1');
+  const stages = JSON.stringify([['deep', '2026-12-09T00:30:00Z', '2026-12-09T01:20:00Z']]);
+  await applyMutations(env.DB, 'u1', [{
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1,
+    data: {
+      local_date: '2026-12-09', sleep_h: 7.5, bed_time: '23:00', wake_time: '06:30',
+      resting_hr: 54, hrv_ms: 68, deep_min: 50, rem_min: 80, light_min: 300, awake_min: 20,
+      awakenings: 2, sleep_stages: stages, source: 'health_connect', updated_at: T1,
+    },
+  }]);
+  // Llega un registro posterior sin datos de sueño (ej. QuickLog offline con dolor)
+  const r = await applyMutations(env.DB, 'u1', [{
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T2,
+    data: {
+      local_date: '2026-12-09', soreness: 4, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 4 }]),
+      sleep_h: null, bed_time: null, wake_time: null, resting_hr: null, hrv_ms: null,
+      deep_min: null, rem_min: null, light_min: null, awake_min: null, awakenings: null, sleep_stages: null,
+      source: 'manual', updated_at: T2,
+    },
+  }]);
+  expect(r.applied).toEqual(['2026-12-09']);
+  const row = await env.DB.prepare('SELECT * FROM wellness WHERE user_id = ? AND local_date = ?')
+    .bind('u1', '2026-12-09').first<any>();
+  expect(row).toMatchObject({
+    soreness: 4,
+    sleep_h: 7.5,
+    bed_time: '23:00',
+    wake_time: '06:30',
+    resting_hr: 54,
+    hrv_ms: 68,
+    deep_min: 50,
+    rem_min: 80,
+    light_min: 300,
+    awake_min: 20,
+    awakenings: 2,
+    sleep_stages: stages,
+  });
+});

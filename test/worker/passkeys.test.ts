@@ -142,4 +142,14 @@ describe('passkeys', () => {
     expect(await links('')).toEqual([]);
     expect(await links(`${hex}, basura`)).toMatchObject([{ target: { package_name: 'app.brazada', sha256_cert_fingerprints: [hex] } }]);
   });
+
+  it('challenges de login expirados no bloquean /api/auth/passkey/options con 429', async () => {
+    const expired = '2000-01-01T00:00:00.000Z';
+    const stmts = Array.from({ length: 500 }, (_, i) =>
+      env.DB.prepare("INSERT INTO webauthn_challenges (id, kind, user_id, challenge, expires_at) VALUES (?, 'login', NULL, ?, ?)")
+        .bind(`exp_${i}`, `ch_${i}`, expired));
+    for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+    const res = await call('/api/auth/passkey/options', {});
+    expect(res.status).toBe(200);
+  });
 });
