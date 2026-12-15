@@ -444,3 +444,29 @@ it('muestra notas de biofeedback cuando existen en la sugerencia', async () => {
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.')).toBeTruthy();
 });
+
+it('elegir el chip Fútbol en día de natación manda mode sport y activity futbol', async () => {
+  cachedProfile(['natacion', 'futbol']);
+  apiJson.mockResolvedValueOnce(cfgGet(swimResponse.workout)).mockResolvedValueOnce({ ...swimResponse, training_configured: true });
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('radio', { name: 'Fútbol' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar sugerencia' }));
+  await waitFor(() => expect(apiJson).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({ mode: 'sport', activity: 'futbol', duration_min: 60 });
+});
+
+it('sin conexión, elegir Fútbol en día de caminata arma fútbol', async () => {
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  localStorage.setItem('brazada.training_profile', JSON.stringify({
+    activities: ['caminata', 'futbol'],
+    equipment: { natacion: [], gimnasio: [], casa: [] },
+    week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 30, coach: false })),
+    onboarding_state: 'done',
+    updated_at: '2026-12-01T00:00:00Z',
+  }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('heading', { level: 2, name: 'Caminata' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: 'Fútbol' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar sugerencia' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Fútbol' })).toBeTruthy();
+});

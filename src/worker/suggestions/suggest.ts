@@ -23,11 +23,13 @@ import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../sh
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
 import {
+  SPORT_ACTIVITIES,
   allowedPlaces,
   planForDate,
   type Activity,
   type DayActivity,
   type DayPlanEntry,
+  type SportActivity,
   type TrainingProfile,
 } from '../../shared/training-profile';
 import {
@@ -75,7 +77,9 @@ const GYM_PLACES = ['cualquiera', 'casa', 'ligas', 'mancuernas', 'kettlebell', '
 
 export const suggestWorkoutInput = z.object({
   date: z.string().refine(isLocalDate).optional(),
-  mode: z.enum(['auto', 'swim', 'gym', 'casa', 'walk', 'rest']).default('auto'),
+  mode: z.enum(['auto', 'swim', 'gym', 'casa', 'walk', 'sport', 'rest']).default('auto'),
+  /** Deporte pedido; obligatorio con mode 'sport'. */
+  activity: z.enum(SPORT_ACTIVITIES).optional(),
   // Sin valor: minutos del día según el perfil de entrenamiento, o 45.
   duration_min: z.number().int().min(15).max(120).multipleOf(15).optional(),
   focus: z.enum(SWIM_FOCUSES).default('auto'),
@@ -83,8 +87,11 @@ export const suggestWorkoutInput = z.object({
   place: z.enum(GYM_PLACES).default('cualquiera'),
   note: z.string().trim().max(200).optional(),
   exclude_template_id: z.string().max(64).optional(),
-});
+}).refine((v) => v.mode !== 'sport' || v.activity !== undefined, { message: 'falta el deporte', path: ['activity'] });
 export type SuggestWorkoutInput = z.infer<typeof suggestWorkoutInput>;
+
+/** Se pidió un deporte que la persona no tiene en su perfil de entrenamiento. */
+export class SportNotInProfileError extends Error {}
 
 const swimAiOutput = z.object({
   template_id: z.string(),
@@ -979,11 +986,19 @@ export async function generateWorkoutSuggestion(
   const todayPlan = ctx.today_plan;
   const goal = toGoal(ctx.goal);
   const holdProgress = shouldHoldProgress(ctx.constraints);
-  const durationMin = rawInput.duration_min ?? todayPlan?.minutes ?? 45;
+  let durationMin = rawInput.duration_min ?? todayPlan?.minutes ?? 45;
+
+  // Deporte explícito: manda sobre el plan del día, y los minutos del plan solo cuentan si es ese deporte.
+  let sportActivity: SportActivity | null = null;
+  if (rawInput.mode === 'sport' && rawInput.activity) {
+    sportActivity = rawInput.activity;
+    if (training && !training.activities.includes(sportActivity)) throw new SportNotInProfileError(sportActivity);
+    durationMin = rawInput.duration_min ?? (todayPlan?.activity === sportActivity ? todayPlan.minutes : 45);
+  }
 
   // Con perfil, un modo explícito de una actividad desmarcada cae a 'auto'.
   let effectiveMode = rawInput.mode;
-  if (training && effectiveMode !== 'auto' && effectiveMode !== 'rest') {
+  if (training && effectiveMode !== 'auto' && effectiveMode !== 'rest' && effectiveMode !== 'sport') {
     const reqAct = ACTIVITY_BY_MODE[effectiveMode];
     if (!reqAct || !training.activities.includes(reqAct)) effectiveMode = 'auto';
   }
@@ -997,6 +1012,7 @@ export async function generateWorkoutSuggestion(
     } else {
       targetKind = KIND_BY_ACTIVITY[todayPlan.activity];
       restFromPlan = targetKind === 'rest';
+      if (isSportActivity(todayPlan.activity)) sportActivity = todayPlan.activity;
     }
   } else {
     targetKind = effectiveMode;
@@ -1025,6 +1041,7 @@ export async function generateWorkoutSuggestion(
 
   const prefs: SuggestPrefs = {
     mode: effectiveMode,
+    ...(effectiveMode === 'sport' && sportActivity ? { activity: sportActivity } : {}),
     duration_min: durationMin,
     focus: rawInput.focus,
     equipment: swimEquipment,
@@ -1055,8 +1072,8 @@ export async function generateWorkoutSuggestion(
       readiness: ctx.readiness,
       constraints: ctx.constraints,
     });
-  } else if (targetKind === 'sport' && todayPlan && isSportActivity(todayPlan.activity)) {
-    workout = buildSportWorkout(todayPlan.activity, durationMin, ctx.constraints, { goal, lastWalks: ctx.walk_history });
+  } else if (targetKind === 'sport' && sportActivity) {
+    workout = buildSportWorkout(sportActivity, durationMin, ctx.constraints, { goal, lastWalks: ctx.walk_history });
   } else if (targetKind === 'walk') {
     workout = buildWalkSuggestion({
       goal,

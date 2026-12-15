@@ -4,6 +4,7 @@ import type { AppEnv } from '../env';
 import { isLocalDate } from '../../shared/dates';
 import { closeDay, closeDayInput } from './close-day';
 import {
+  SportNotInProfileError,
   generateWorkoutSuggestion,
   getTodayWorkoutSuggestion,
   setSuggestionAccepted,
@@ -26,8 +27,12 @@ suggestionRoutes.post('/workout', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = suggestWorkoutInput.safeParse(body ?? {});
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
-  const res = await generateWorkoutSuggestion({ env: c.env, userId: c.var.userId }, parsed.data);
-  return c.json(res, 201);
+  try {
+    return c.json(await generateWorkoutSuggestion({ env: c.env, userId: c.var.userId }, parsed.data), 201);
+  } catch (e) {
+    if (e instanceof SportNotInProfileError) return c.json({ error: 'datos_invalidos' }, 400);
+    throw e;
+  }
 });
 
 suggestionRoutes.post('/close-day', async (c) => {

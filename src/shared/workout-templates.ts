@@ -3,6 +3,7 @@ import { chooseAutoKind } from './readiness';
 import { BASE_PACE_100_S, estimateSeriesDuration } from './swim';
 import { swimZones } from './css';
 import type { Goal } from './progression';
+import type { SportActivity } from './training-profile';
 
 export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
 export type SwimStroke = 'crol' | 'dorso' | 'pecho' | 'mariposa' | 'combinado' | 'patada' | 'pull' | 'libre';
@@ -10,7 +11,9 @@ export type SwimBlockType = 'calentamiento' | 'tecnica' | 'principal' | 'afloje'
 export type GymPlace = 'cualquiera' | 'casa' | 'ligas' | 'mancuernas' | 'kettlebell' | 'pelota' | 'gimnasio';
 
 export type SuggestPrefs = {
-  mode: 'auto' | 'swim' | 'gym' | 'casa' | 'walk' | 'rest';
+  mode: 'auto' | 'swim' | 'gym' | 'casa' | 'walk' | 'sport' | 'rest';
+  /** Deporte pedido; solo con mode 'sport'. */
+  activity?: SportActivity;
   duration_min: number;
   allowedPlaces?: Set<string>;
   focus?: SwimFocus;

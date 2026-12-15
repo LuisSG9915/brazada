@@ -17,6 +17,7 @@ export type TrainingProfile = {
 };
 
 export const SPORT_ACTIVITIES = ['carrera', 'bici', 'futbol'] as const;
+export type SportActivity = (typeof SPORT_ACTIVITIES)[number];
 const ACTIVITIES = ['natacion', 'gimnasio', 'casa', 'caminata', ...SPORT_ACTIVITIES] as const;
 const unique = <T extends z.ZodType>(item: T) =>
   z.array(item).refine((a) => new Set(a).size === a.length, 'sin duplicados');

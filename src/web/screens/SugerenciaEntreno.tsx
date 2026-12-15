@@ -87,9 +87,9 @@ const ACTIVITY_MODE: Record<DayActivity, SuggestPrefs['mode']> = {
   gimnasio: 'gym',
   casa: 'casa',
   caminata: 'walk',
-  carrera: 'auto',
-  bici: 'auto',
-  futbol: 'auto',
+  carrera: 'sport',
+  bici: 'sport',
+  futbol: 'sport',
   descanso: 'rest',
 };
 const MODE_ACTIVITY: Partial<Record<SuggestPrefs['mode'], Activity>> = {
@@ -98,6 +98,9 @@ const MODE_ACTIVITY: Partial<Record<SuggestPrefs['mode'], Activity>> = {
   casa: 'casa',
   walk: 'caminata',
 };
+/** Modo a pedir para la actividad elegida; un deporte siempre viaja con su `activity`. */
+const modePrefs = (a: DayActivity): Pick<SuggestPrefs, 'mode' | 'activity'> =>
+  isSportActivity(a) ? { mode: 'sport', activity: a } : { mode: ACTIVITY_MODE[a] };
 const PACE_LABEL: Record<'suave' | 'ligero' | 'rapido', string> = {
   suave: 'suave',
   ligero: 'ligero',
@@ -197,6 +200,11 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     yesterdayGymMuscles: [],
   });
 
+  const lastWalks = rawWorkouts
+    .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
+    .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)))
+    .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe == null ? null : Number(w.rpe) }));
+
   const tp = cachedTrainingProfile();
   const hasTp = Boolean(tp && tp.activities.length > 0);
   if (hasTp && tp) {
@@ -204,10 +212,11 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     const tomorrow = planForDate(tp, addDays(date, 1));
     let effectiveMode = prefs.mode;
     if (effectiveMode !== 'auto' && effectiveMode !== 'rest') {
-      const reqAct = MODE_ACTIVITY[effectiveMode];
+      const reqAct = effectiveMode === 'sport' ? prefs.activity : MODE_ACTIVITY[effectiveMode];
       if (!reqAct || !tp.activities.includes(reqAct)) effectiveMode = 'auto';
     }
     const durationMin = prefs.duration_min || plan.minutes || 45;
+    const sportActivity = effectiveMode === 'sport' ? prefs.activity : isSportActivity(plan.activity) ? plan.activity : undefined;
     let targetKind: SuggestPrefs['mode'];
     if (effectiveMode === 'auto') {
       const auto = chooseAutoKind(readiness, constraints, date);
@@ -221,16 +230,11 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
       ? plan.activity : null;
     const protectShoulders = tomorrow.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity;
 
-    const lastWalks = rawWorkouts
-      .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
-      .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)))
-      .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe == null ? null : Number(w.rpe) }));
-
     let workout: SuggestedWorkout;
     if (coachActivity) {
       workout = buildCoachFocus({ activity: coachActivity, minutes: durationMin, readiness, constraints });
-    } else if (targetKind === 'auto' && isSportActivity(plan.activity)) {
-      workout = buildSportWorkout(plan.activity, durationMin, constraints, { goal, lastWalks });
+    } else if (targetKind === 'sport' && sportActivity) {
+      workout = buildSportWorkout(sportActivity, durationMin, constraints, { goal, lastWalks });
     } else if (targetKind === 'walk') {
       workout = buildWalkSuggestion({ goal, dayMinutes: durationMin, lastWalks, constraints });
     } else {
@@ -282,14 +286,16 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     };
   }
 
-  const workout = buildDeterministicSuggestion({
-    date,
-    readiness,
-    constraints,
-    prefs,
-    poolLengthM: poolLen,
-    catalog,
-  });
+  const workout = prefs.mode === 'sport' && prefs.activity
+    ? buildSportWorkout(prefs.activity, prefs.duration_min, constraints, { goal, lastWalks })
+    : buildDeterministicSuggestion({
+      date,
+      readiness,
+      constraints,
+      prefs,
+      poolLengthM: poolLen,
+      catalog,
+    });
 
   return {
     for_date: date,
@@ -348,8 +354,10 @@ export function SugerenciaEntreno({
   }
 
   async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}, cfg: boolean = configured) {
+    const picked = overrides.mode ? { mode: overrides.mode, activity: overrides.activity }
+      : cfg ? (userPickedMode ? modePrefs(activity) : { mode: 'auto' as const }) : { mode };
     const prefs: SuggestPrefs = {
-      mode: overrides.mode ?? (cfg ? (userPickedMode ? ACTIVITY_MODE[activity] : 'auto') : mode),
+      ...picked,
       duration_min: overrides.duration_min ?? duration,
       focus: overrides.focus ?? focus,
       ...(cfg ? {} : {
@@ -897,7 +905,7 @@ export function SugerenciaEntreno({
                 />
 
                 <button type="button" class="btn primary full" disabled={busy}
-                  onClick={() => { if (configured) setUserPickedMode(true); void requestSuggestion(configured ? { mode: ACTIVITY_MODE[activity] } : {}); }}>
+                  onClick={() => { if (configured) setUserPickedMode(true); void requestSuggestion(configured ? modePrefs(activity) : {}); }}>
                   {busy ? 'Generando…' : 'Actualizar sugerencia'}
                 </button>
               </div>
