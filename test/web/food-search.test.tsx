@@ -97,3 +97,25 @@ it('resultados muestran marca y en revisión', async () => {
   expect(await screen.findByText(/Pan tostado clásico · Bimbo/)).toBeTruthy();
   expect(screen.getByText('en revisión')).toBeTruthy();
 });
+
+const CREDITO = 'Datos: USDA FoodData Central y recetas estándar de Brazada';
+
+it('con resultados muestra el crédito fuera de la lista de resultados', async () => {
+  apiJson.mockResolvedValue([pan]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  const credito = await screen.findByText(CREDITO);
+  expect(credito.closest('ul')).toBeNull();
+  expect(credito.closest('li')).toBeNull();
+  expect(credito.closest('button')).toBeNull();
+});
+
+it('sin resultados no muestra el crédito', async () => {
+  apiJson.mockResolvedValue([]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'zzz' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  expect(await screen.findByText(/Nada con ese nombre/)).toBeTruthy();
+  expect(screen.queryByText(CREDITO)).toBeNull();
+});
