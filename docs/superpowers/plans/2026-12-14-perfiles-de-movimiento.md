@@ -37,7 +37,7 @@
 
 ---
 
-### Tarea 1: Persistir `movement_profile`
+### Task 1: Persistir `movement_profile`
 
 **Archivos:**
 - Crear: `migrations/0022_movement_profile.sql`
@@ -55,7 +55,7 @@
 - [ ] **Paso 4:** mismos tests → PASS. `npm test` completo → PASS.
 - [ ] **Paso 5:** commit `feat: columna movement_profile en perfil con sync offline`.
 
-### Tarea 2: Defaults por perfil (función pura)
+### Task 2: Defaults por perfil (función pura)
 
 **Archivos:**
 - Crear: `src/shared/movement-profile.ts`
@@ -85,7 +85,7 @@ export function suggestProfileChange(mp: MovementProfile, recentWorkoutActivitie
 - [ ] **Paso 4:** → PASS.
 - [ ] **Paso 5:** commit `feat: defaults por perfil de movimiento`.
 
-### Tarea 3: Deportes genéricos en `Activity`
+### Task 3: Deportes genéricos en `Activity`
 
 **Archivos:**
 - Modificar: `src/shared/training-profile.ts:3,19`, `src/shared/entities.ts:111`, `src/shared/targets.ts:19-22,145-146`, `src/worker/day/summary.ts:76-80`, `src/web/screens/Hoy.tsx:56-57`, `src/web/screens/CerrarDia.tsx:31`, `src/shared/day-builders.ts:74-76`, `src/web/components/TrainingProfileForm.tsx:11`, `src/web/screens/SugerenciaEntreno.tsx:75,82`, `src/worker/suggestions/suggest.ts:678,686`
@@ -104,7 +104,7 @@ export function suggestProfileChange(mp: MovementProfile, recentWorkoutActivitie
 - [ ] **Paso 4:** tests → PASS; `npm test` → PASS.
 - [ ] **Paso 5:** commit `feat: correr, bici y fútbol como actividades del perfil`.
 
-### Tarea 4: Sugerencia para deporte genérico
+### Task 4: Sugerencia para deporte genérico
 
 **Archivos:**
 - Modificar: `src/shared/day-builders.ts` (junto a `buildWalk`, l.20-34), `src/worker/suggestions/suggest.ts:676,1014-1020`
@@ -123,7 +123,7 @@ export function suggestProfileChange(mp: MovementProfile, recentWorkoutActivitie
 - [ ] **Paso 4:** → PASS; `npm test` → PASS.
 - [ ] **Paso 5:** commit `feat: sugerencia determinista para deportes`.
 
-### Tarea 5: Pasos y minutos activos en el resumen del día
+### Task 5: Pasos y minutos activos en el resumen del día
 
 **Archivos:**
 - Modificar: `src/worker/day/summary.ts:10` (tipo) y `:95` (consulta)
@@ -138,7 +138,7 @@ export function suggestProfileChange(mp: MovementProfile, recentWorkoutActivitie
 - [ ] **Paso 4:** → PASS.
 - [ ] **Paso 5:** commit `feat: pasos, minutos activos y sesiones de la semana en el resumen del día`.
 
-### Tarea 6: Pregunta "¿Cómo te mueves hoy?" en bienvenida
+### Task 6: Pregunta "¿Cómo te mueves hoy?" en bienvenida
 
 **Archivos:**
 - Modificar: `src/web/screens/Bienvenida.tsx` (paso nuevo antes del objetivo, l.57-58; barra a 4 pasos, l.97-98; `save('profile')` l.70), `src/web/screens/BienvenidaSemana.tsx`
@@ -156,7 +156,7 @@ Opciones (copy fijo): `sedentario` "Me muevo poco (caminar, casa, oficina)"; `gy
 - [ ] **Paso 4:** → PASS.
 - [ ] **Paso 5:** commit `feat: bienvenida pregunta cómo se mueve la persona`.
 
-### Tarea 7: Meta de movimiento en Hoy
+### Task 7: Meta de movimiento en Hoy
 
 **Archivos:**
 - Crear: `src/web/components/MovementGoalCard.tsx`
@@ -175,7 +175,7 @@ Copy: pasos → "`7 200` de `6 000` pasos"; sin pasos → "`15` de `20` min acti
 - [ ] **Paso 4:** → PASS.
 - [ ] **Paso 5:** commit `feat: meta de movimiento por perfil en Hoy`.
 
-### Tarea 8: Cambiar perfil y sugerencia de cambio en Perfil
+### Task 8: Cambiar perfil y sugerencia de cambio en Perfil
 
 **Archivos:**
 - Modificar: `src/web/screens/Perfil.tsx` (sección Entrenamiento, ~l.273)
