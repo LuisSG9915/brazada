@@ -11,6 +11,7 @@ vi.mock('preact-iso', async (orig) => ({ ...(await orig<any>()), useLocation: ()
 import { BienvenidaSemana as Bienvenida } from '../../src/web/screens/BienvenidaSemana';
 import { Perfil } from '../../src/web/screens/Perfil';
 import { Hoy } from '../../src/web/screens/Hoy';
+import { localDb } from '../../src/web/db/local';
 import { defaultTrainingProfile } from '../../src/shared/training-profile';
 
 const pending = { ...defaultTrainingProfile(), updated_at: null };
@@ -186,4 +187,37 @@ it('Perfil: el interruptor de modo detalle se guarda y se lee', async () => {
   expect(localStorage.getItem('brazada.detail_mode')).toBe('1');
   fireEvent.click(sw);
   expect(localStorage.getItem('brazada.detail_mode')).toBeNull();
+});
+
+const weekOf = () => (['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const).map((d) => {
+  const act = (screen.getByLabelText(`${d}: actividad`) as unknown as HTMLSelectElement).value;
+  return { act, min: act === 'descanso' ? '' : (screen.getByLabelText(`${d}: minutos`) as unknown as HTMLSelectElement).value };
+});
+async function openWeekWith(mp: string) {
+  await localDb.table('profile').put({ id: 'profile', movement_profile: mp });
+  render(<Bienvenida onDone={vi.fn()} />);
+  await waitFor(() => expect((chip('Gimnasio') as HTMLInputElement).checked || (chip('Caminata') as HTMLInputElement).checked || mp === 'deporte').toBe(true));
+  next(); if (mp === 'gym') next();
+}
+
+it('con perfil gym precarga lun/mié/vie gimnasio 60 min', async () => {
+  await openWeekWith('gym');
+  const w = weekOf();
+  expect([0, 2, 4].map((i) => w[i])).toEqual(Array(3).fill({ act: 'gimnasio', min: '60' }));
+  expect([1, 3, 5, 6].map((i) => w[i].act)).toEqual(Array(4).fill('descanso'));
+});
+
+it('con perfil sedentario precarga lun–vie caminata 30 min', async () => {
+  await openWeekWith('sedentario');
+  const w = weekOf();
+  expect(w.slice(0, 5)).toEqual(Array(5).fill({ act: 'caminata', min: '30' }));
+  expect(w.slice(5).map((d) => d.act)).toEqual(['descanso', 'descanso']);
+});
+
+it('con perfil deporte no precarga y ofrece los deportes nuevos', async () => {
+  await localDb.table('profile').put({ id: 'profile', movement_profile: 'deporte' });
+  render(<Bienvenida onDone={vi.fn()} />);
+  await new Promise((r) => setTimeout(r, 30));
+  for (const l of ['Natación', 'Correr', 'Bici', 'Fútbol']) chip(l);
+  for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata']) expect((chip(l) as HTMLInputElement).checked).toBe(false);
 });

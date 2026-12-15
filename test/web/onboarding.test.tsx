@@ -18,6 +18,7 @@ beforeEach(() => {
     init?.method === 'PUT' ? { ...JSON.parse(String(init.body)), updated_at: 'x' } : path === '/api/training-profile' ? pending : undefined);
 });
 
+const pick = (re: RegExp) => fireEvent.click(screen.getByRole('radio', { name: re }));
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 const input = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
 function fillBody() {
@@ -35,8 +36,24 @@ it('valida los datos del cuerpo', () => {
   expect(bodyDataError({ ...ok, weight_kg: '10' })).toMatch(/peso/);
 });
 
+it('el paso 1 muestra las 3 opciones y no avanza sin elegir', () => {
+  render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
+  expect(screen.getByText('¿Cómo te mueves hoy?')).toBeTruthy();
+  pick(/Me muevo poco \(caminar, casa, oficina\)/);
+  pick(/Voy al gimnasio o entreno en casa/);
+  fireEvent.click(screen.getByRole('radio', { name: /Hago un deporte \(nadar, correr, bici, fútbol…\)/ }));
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuemax')).toBe('4');
+});
+
+it('sin elegir cómo se mueve, Siguiente pide una opción', () => {
+  render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
+  next();
+  expect(screen.getByRole('alert').textContent).toBe('Elige una opción.');
+});
+
 it('no avanza sin objetivo ni con datos inválidos', () => {
   render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
+  pick(/Voy al gimnasio/); next();
   next();
   expect(screen.getByRole('alert').textContent).toMatch(/Elige tu objetivo/);
   fireEvent.click(screen.getByRole('radio', { name: /Ganar músculo/ }));
@@ -45,9 +62,10 @@ it('no avanza sin objetivo ni con datos inválidos', () => {
   expect(screen.getByRole('alert').textContent).toMatch(/Elige una opción/);
 });
 
-it('3 pantallas guardan perfil, peso, nombre y dejan el entrenamiento en "skipped"', async () => {
+it('4 pantallas guardan perfil, peso, nombre y dejan el entrenamiento en "skipped"', async () => {
   const onDone = vi.fn();
   render(<Bienvenida onDone={onDone} onWeek={vi.fn()} />);
+  pick(/Voy al gimnasio/); next();
   fireEvent.click(screen.getByRole('radio', { name: /Ganar músculo/ }));
   next();
   fillBody();
@@ -55,9 +73,10 @@ it('3 pantallas guardan perfil, peso, nombre y dejan el entrenamiento en "skippe
   input('Nombre de tu nutria', 'Nutri');
   fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({ goal: 'ganar', sex: 'M', birth_date: '1991-03-15', height_cm: 178, protein_g_per_kg: 1.8, pool_length_m: 25 }));
+  expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({ movement_profile: 'gym', goal: 'ganar', sex: 'M', birth_date: '1991-03-15', height_cm: 178, protein_g_per_kg: 1.8, pool_length_m: 25 }));
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80, source: 'manual' }));
   expect(localStorage.getItem('brazada.mascot_name')).toBe('Nutri');
+  expect(localStorage.getItem('brazada.movement_profile')).toBe('gym');
   const put = apiJson.mock.calls.find((c) => c[1]?.method === 'PUT')!;
   expect(JSON.parse(put[1].body).onboarding_state).toBe('skipped');
 });
@@ -65,6 +84,7 @@ it('3 pantallas guardan perfil, peso, nombre y dejan el entrenamiento en "skippe
 it('"Armar mi semana" guarda y abre el flujo de entrenos', async () => {
   const onWeek = vi.fn(), onDone = vi.fn();
   render(<Bienvenida onDone={onDone} onWeek={onWeek} />);
+  pick(/Me muevo poco/); next();
   fireEvent.click(screen.getByRole('radio', { name: /Mantener/ }));
   next(); fillBody(); next();
   fireEvent.click(screen.getByRole('button', { name: /Armar mi semana/ }));
@@ -78,6 +98,7 @@ it('si falla el guardado remoto avisa y un reintento no duplica el peso', async 
     return path === '/api/training-profile' ? pending : undefined;
   });
   render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
+  pick(/Me muevo poco/); next();
   fireEvent.click(screen.getByRole('radio', { name: /Mantener/ }));
   next(); fillBody(); next();
   fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
