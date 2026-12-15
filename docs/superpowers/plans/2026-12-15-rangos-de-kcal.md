@@ -51,7 +51,7 @@ export function itemError(i: RangeItem, inputMode?: string | null): number;     
 export function mealError(items: RangeItem[], inputMode?: string | null): number;  // suma directa
 export function dayRange(meals: { kcal: number; kcal_err?: number | null }[]): KcalRange | null;
 export function toRange(mid: number, err: number): KcalRange;
-export function isWide(r: KcalRange): boolean;                   // (high − mid) / mid > 0.10 + 1e-6: sin tolerancia, el 10 % exacto falla por redondeo binario
+export function isWide(r: KcalRange): boolean;                   // high − mid > mid × 0.10 + 0.06: el 10 % exacto no es ancho aunque kcal venga redondeada al entero (medio kcal × 10 % = 0.05)
 export function rangeText(r: KcalRange): string;                 // lo mismo que kcalLabel pero sin ' kcal': "580–870" o "420"
 export function kcalLabel(r: KcalRange): string;                 // "580–870 kcal" o "420 kcal"
 export function remainingLabel(target: number, r: KcalRange): string | null; // null = usar el texto actual
@@ -96,6 +96,8 @@ kcalLabel(toRange(420, 42))                                               // '42
 kcalLabel(toRange(155.3, itemError({ kcal: 155.3, grams: 100, grams_source: 'persona' })))  // '155 kcal'
 const fijos = [155.3, 731.7, 48.9].map((kcal) => ({ kcal, grams: 100, grams_source: 'persona' as const }));
 kcalLabel(toRange(935.9, mealError(fijos)))                               // '936 kcal'
+kcalLabel(toRange(155, 15.53))                                            // '155 kcal' (kcal redondeada, error sin redondear)
+kcalLabel(toRange(9, 0.94))                                               // '9 kcal'; isWide === false
 kcalLabel(toRange(0, 0))                                                  // '0 kcal'
 kcalLabel(toRange(9, 2))                                                  // '9 kcal'
 remainingLabel(2200, dia)                                                 // 'Faltan entre 150 y 650 kcal'
