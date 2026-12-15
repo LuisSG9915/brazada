@@ -7,7 +7,7 @@ type CountFood = { portion_g: number | null; portion_label: string | null; porti
 const NOT_PIECES = new Set(['taza', 'plato', 'vaso', 'cucharada', 'cucharadita', 'litro']);
 
 const MASS = new Set(['g', 'gr', 'gramo', 'kg', 'kilo', 'oz']);
-const VOLUME = new Set(['ml', 'l', 'cl', 'litro']);
+const VOLUME = new Set(['ml', 'l', 'cl']);
 
 /**
  * "1/4 pieza" → cantidad 0.25 y unidad "pieza" (sin acentos y en singular); "1 1/2 taza" → 1.5.

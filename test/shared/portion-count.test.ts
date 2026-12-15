@@ -61,3 +61,10 @@ it('números mixtos: "1 1/2 taza" es 1.5 tazas', () => {
   expect(gramsFromCount(1, 'pieza', { portion_g: 300, portion_label: '1 1/2 taza', portions: [] })).toBeNull();
   expect(gramsFromCount(1, '1/2', { portion_g: 300, portion_label: '1 1/2 taza', portions: [] })).toBeNull();
 });
+it('"litro" es una unidad contable del catálogo', () => {
+  const agua = { portion_g: 240, portion_label: '1 vaso', portions: [{ label: '1 litro', grams: 1000 }] };
+  expect(gramsFromCount(1, 'litro', agua)).toBe(1000);
+  expect(gramsFromCount(2, 'litros', agua)).toBe(2000);
+  expect(gramsFromCount(0.5, 'litro', agua)).toBe(500);
+  expect(gramsFromCount(1, 'pieza', { portion_g: 1000, portion_label: '1 litro', portions: [] })).toBeNull();
+});
