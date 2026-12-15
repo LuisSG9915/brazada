@@ -2,9 +2,10 @@ import { cacheDetailMode } from '../detail-mode';
 import { cacheMascotName } from '../mascot-name';
 import { localDb, save } from './local';
 
-export type MovementProfile = 'sedentario' | 'gym' | 'deporte';
+import { isMovementProfile, type MovementProfile } from '../../shared/movement-profile';
+
+export type { MovementProfile } from '../../shared/movement-profile';
 const MP_KEY = 'brazada.movement_profile';
-const isMovementProfile = (v: unknown): v is MovementProfile => v === 'sedentario' || v === 'gym' || v === 'deporte';
 
 export function getMovementProfile(): MovementProfile | null {
   try {
