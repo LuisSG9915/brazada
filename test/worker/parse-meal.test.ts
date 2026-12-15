@@ -73,6 +73,44 @@ it('un taco (por match_id) devuelve su porción y sus medidas', async () => {
   expect(r.items[0]).toHaveProperty('portion_source');
 });
 
+it('count y unit: los gramos salen de contar la porción, no de la IA', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 3, unit: 'taco' })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0]).toMatchObject({ ai_grams: 300, grams: 300 });
+});
+
+it('count y unit se multiplican por la calibración después de contar', async () => {
+  await login('u1');
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)')
+    .bind('u1', 'usda_2708530', 1.2, 5).run();
+  const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 3, unit: 'taco' })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0].ai_grams).toBe(300);
+  expect(r.items[0].grams).toBeCloseTo(360, 5);
+});
+
+it('count de otra unidad (taza vs taco) usa los gramos de la IA', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 2, unit: 'taza' })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0]).toMatchObject({ ai_grams: 180, grams: 180 });
+});
+
+it('count malformado no rompe el análisis y usa los gramos de la IA', async () => {
+  await login('u1');
+  for (const count of ['tres', -1, 0, 99]) {
+    const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count, unit: 'taco' })]));
+    const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+    expect(r.items[0]).toMatchObject({ ai_grams: 180, grams: 180 });
+  }
+});
+
+it('una respuesta sin count ni unit funciona como antes', () => {
+  expect(modelOutput.safeParse({ items: [item({})], hidden_additions: [], question: null }).success).toBe(true);
+  expect(modelOutput.safeParse({ items: [item({ count: null, unit: null })], hidden_additions: [], question: null }).success).toBe(true);
+});
+
 it('un platillo con medidas extra (por búsqueda de texto) las devuelve parseadas', async () => {
   await login('u1');
   const p = fake(out([item({ name_es: 'pozole', grams: 400 })]));

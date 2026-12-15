@@ -8,7 +8,7 @@ const IGNORED = new Set(
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Singular simple en español: "tamales" → "tamal", "tacos" → "taco". Solo palabras de 4 letras o más. */
-function singular(w: string): string {
+export function singular(w: string): string {
   if (w.length < 4) return w;
   if (/[lrndj]es$/.test(fold(w))) return w.slice(0, -2);
   if (/s$/.test(w)) return w.slice(0, -1);
