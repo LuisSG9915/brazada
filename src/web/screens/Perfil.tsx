@@ -13,6 +13,9 @@ import { IngestTokenCard } from '../components/IngestTokenCard';
 import { HealthConnectCard, isHealthConnectHost } from '../components/HealthConnectCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
+import { addDays } from '../../shared/dates';
+import { MOVEMENT_PROFILES, inferMovementProfile, suggestProfileChange, type MovementProfile } from '../../shared/movement-profile';
+import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/preferences';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 
 type PushSettings = {
@@ -60,6 +63,10 @@ const GOALS: [Goal, string][] = [
   ['ganar', 'Ganar músculo'], ['rendimiento', 'Rendir en el agua'],
 ];
 
+const MP_LABEL: Record<MovementProfile, string> = { sedentario: 'Me muevo poco', gym: 'Gimnasio', deporte: 'Deporte' };
+const MP_HINT_KEY = 'brazada.movement_profile_hint_dismissed';
+const readDismissed = () => { try { return localStorage.getItem(MP_HINT_KEY); } catch { return null; } };
+
 export function Perfil({ onLogout = () => location.assign('/login') }: { onLogout?: () => void } = {}) {
   const [p, setP] = useState({
     sex: '', birth_date: '', height_cm: '', goal: 'mantener' as Goal,
@@ -85,6 +92,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [isReviewer, setIsReviewer] = useState(false);
   const [tp, setTp] = useState<Omit<TrainingProfile, 'updated_at'> | null>(null);
   const [tpBusy, setTpBusy] = useState(false);
+  const [mp, setMp] = useState<MovementProfile | null>(getMovementProfile());
+  const [mpUnsaved, setMpUnsaved] = useState(false);
+  const [recentActs, setRecentActs] = useState<string[]>([]);
+  const [dismissed, setDismissed] = useState<string | null>(readDismissed());
   const [tpMsg, setTpMsg] = useState('');
   const [tpError, setTpError] = useState('');
   const [calItems, setCalItems] = useState<CalibrationItem[] | null>(null);
@@ -98,7 +109,13 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     && 'PushManager' in window;
 
   useEffect(() => {
+    void (async () => {
+      const today = todayLocal();
+      const rows = await localDb.table('workout').where('local_date').between(addDays(today, -13), today, true, true).toArray();
+      setRecentActs(rows.filter((w) => !w.deleted_at && w.activity).map((w) => String(w.activity)));
+    })().catch(() => undefined);
     void localDb.table('profile').get('profile').then((row) => {
+      if (row && !getMovementProfile() && MOVEMENT_PROFILES.includes(row.movement_profile)) setMp(row.movement_profile);
       if (row) setP((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) }) as typeof cur);
     });
     void fetchTrainingProfile().then((t) => {
@@ -283,6 +300,25 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     }
   }
 
+  // Sin perfil guardado ni entrenamiento cargado no se infiere nada: no hay base para afirmar un perfil.
+  const currentMp: MovementProfile | null = mp ?? (tp ? inferMovementProfile(tp.activities) : null);
+  const suggested = currentMp ? suggestProfileChange(currentMp, recentActs) : null;
+
+  async function chooseMp(v: MovementProfile) {
+    // Sin perfil descargado no hay dónde guardar: no se marca ni se cachea como si se hubiera guardado.
+    const saved = await patchProfile({ movement_profile: v });
+    setMpUnsaved(!saved);
+    if (!saved) return;
+    setMp(v);
+    cacheMovementProfile(v);
+  }
+
+  function dismissHint() {
+    if (!suggested) return;
+    try { localStorage.setItem(MP_HINT_KEY, suggested); } catch { /* sin almacenamiento */ }
+    setDismissed(suggested);
+  }
+
   async function logout() {
     setLoggingOut(true);
     try {
@@ -363,6 +399,22 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
 
       <section class="card" aria-label="Entrenamiento">
         <h2>Entrenamiento</h2>
+        <div role="radiogroup" aria-label="¿Cómo te mueves hoy?">
+          {MOVEMENT_PROFILES.map((v) => (
+            <label key={v} class="chip">
+              <input type="radio" name="movement_profile" checked={currentMp === v} onChange={() => void chooseMp(v)} />
+              {MP_LABEL[v]}
+            </label>
+          ))}
+        </div>
+        {mpUnsaved && <p class="muted field-hint" role="status">Conéctate a internet para guardar cómo te mueves.</p>}
+        {suggested && dismissed !== suggested && (
+          <div role="note" class="field-hint">
+            <p>Últimamente entrenas más. ¿Cambiamos tu perfil a «{MP_LABEL[suggested]}»?</p>
+            <button type="button" class="btn primary" onClick={() => void chooseMp(suggested)}>Sí, cambiar</button>
+            <button type="button" class="btn" onClick={dismissHint}>Ahora no</button>
+          </div>
+        )}
         {!tp && <p class="muted field-hint">Conéctate a internet para ver y editar tu entrenamiento.</p>}
         {tp && (
           <>

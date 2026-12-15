@@ -69,6 +69,42 @@ it('lunes de natación con entrenador → kind coach, sin bloques', async () => 
   expect(got.suggestion.workout.kind).toBe('coach');
 });
 
+it('lunes de fútbol → kind sport sin LLM, respeta tope', async () => {
+  await saveTraining({ activities: ['futbol'], days: { 0: { activity: 'futbol', minutes: 60, coach: false } } });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('sport');
+  expect(res.workout.activity).toBe('futbol');
+  expect(res.workout.sport!.minutes).toBe(60);
+  expect(res.workout.sport!.text).not.toContain('RPE');
+  expect(res.source).toBe('deterministic');
+});
+
+it('futbol con sueño malo → rpe ≤ rpe_max', async () => {
+  await saveTraining({ activities: ['futbol'], days: { 0: { activity: 'futbol', minutes: 60, coach: false } } });
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,fatigue,stress,soreness,hooper,pain_regions,updated_at) VALUES ('u1',?,5,2,2,2,3,9,'[]',?)",
+  ).bind(MON, NOW).run();
+  const res = await gen({});
+  expect(res.workout.kind).toBe('sport');
+  expect(res.workout.sport!.rpe).toBeLessThanOrEqual(4);
+  expect(res.workout.sport!.intensity).toBe('suave');
+});
+
+const kneePain = () => env.DB.prepare(
+  "INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,fatigue,stress,soreness,hooper,pain_regions,updated_at) VALUES ('u1',?,8,2,2,2,2,8,?,?)",
+).bind(MON, JSON.stringify([{ region: 'rodilla_der', level: 6 }]), NOW).run();
+
+it('carrera con dolor de rodilla → caminata suave', async () => {
+  await saveTraining({ activities: ['carrera'], days: { 0: { activity: 'carrera', minutes: 60, coach: false } } });
+  await kneePain();
+  const res = await gen({});
+  expect(res.constraints.codes).toContain('sin_impacto_pierna');
+  expect(res.workout).toMatchObject({
+    kind: 'walk', activity: 'caminata', walk: { pace: 'suave' },
+    rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
+  });
+});
+
 it('lunes de caminata → kind walk con minutos ≤ minutos del día', async () => {
   await saveTraining({ activities: ['caminata'], days: { 0: { activity: 'caminata', minutes: 30, coach: false } } });
   const res = await gen({});
@@ -351,4 +387,39 @@ it('peso corporal al tope (25 reps en lagartijas) pasa a variante más difícil 
   const upgraded = res.workout.gym_exercises!.find((e) => e.exercise_id === 'fx_Push-Ups_With_Feet_Elevated')!;
   expect(upgraded.reps).toBe(8);
   expect(upgraded.progression_note).toContain('pasamos a');
+});
+
+const natacionYFutbol = () => saveTraining({
+  activities: ['natacion', 'futbol'],
+  days: { 0: { activity: 'natacion', minutes: 60, coach: false }, 2: { activity: 'futbol', minutes: 90, coach: false } },
+});
+
+it('pedir fútbol en día de natación → kind sport de fútbol, 45 min si no se piden minutos', async () => {
+  await natacionYFutbol();
+  const res = await gen({ mode: 'sport', activity: 'futbol' });
+  expect(res.workout).toMatchObject({ kind: 'sport', activity: 'futbol', sport: { minutes: 45 } });
+  expect(res.source).toBe('deterministic');
+  expect((await gen({ mode: 'sport', activity: 'futbol', duration_min: 30 })).workout.sport!.minutes).toBe(30);
+});
+
+it('pedir fútbol: en descanso también se arma; si el plan es fútbol usa sus minutos', async () => {
+  await natacionYFutbol();
+  const rest = await gen({ date: '2026-12-08', mode: 'sport', activity: 'futbol' });
+  expect(rest.today_plan!.activity).toBe('descanso');
+  expect(rest.workout).toMatchObject({ kind: 'sport', activity: 'futbol' });
+  const same = await gen({ date: '2026-12-09', mode: 'sport', activity: 'futbol' });
+  expect(same.workout.sport!.minutes).toBe(90);
+});
+
+it('POST mode sport: 400 sin activity o con una fuera del perfil; 201 si está', async () => {
+  await natacionYFutbol();
+  const post = (body: unknown) => SELF.fetch('https://x/api/suggestions/workout', {
+    method: 'POST', headers: { cookie: 'sid=s_u1', 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  expect((await post({ date: MON, mode: 'sport' })).status).toBe(400);
+  expect((await post({ date: MON, mode: 'sport', activity: 'bici' })).status).toBe(400);
+  expect((await post({ date: MON, mode: 'sport', activity: 'natacion' })).status).toBe(400);
+  const ok = await post({ date: MON, mode: 'sport', activity: 'futbol' });
+  expect(ok.status).toBe(201);
+  expect(((await ok.json()) as any).workout.activity).toBe('futbol');
 });

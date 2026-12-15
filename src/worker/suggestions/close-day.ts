@@ -139,6 +139,12 @@ export type CloseDayResult =
     }
   | { error: 'perfil_incompleto' | 'sin_alimentos' | 'cuota_ia' };
 
+/** Cómo se lee la actividad en "tu … de mañana". */
+const PLAN_LABEL: Record<DayPlanEntry['activity'], string> = {
+  natacion: 'natación', gimnasio: 'gimnasio', casa: 'rutina en casa', caminata: 'caminata',
+  carrera: 'carrera', bici: 'bici', futbol: 'fútbol', descanso: 'descanso',
+};
+
 /** Construye opciones deterministas (recetas personales + alimentos frecuentes) cuando la IA no responde. */
 export function buildFallbackCloseDayOptions(args: {
   remaining: { kcal: number; protein_g: number; carbs_g: number };
@@ -211,7 +217,7 @@ export function buildFallbackCloseDayOptions(args: {
     };
     const items = withCarbSide(item);
     const why = wantsCarbs
-      ? `Tu receta personal con carbohidratos pensando en tu ${tomorrowPlan!.activity} de mañana.`
+      ? `Tu receta personal con carbohidratos pensando en tu ${PLAN_LABEL[tomorrowPlan!.activity]} de mañana.`
       : 'Tu receta personal para cerrar la proteína del día.';
     tryAdd(r.name, why, items);
   }
@@ -237,7 +243,7 @@ export function buildFallbackCloseDayOptions(args: {
     const items = withCarbSide(item);
     const name = items.length > 1 ? `${f.name_es} con ${items[1].name_es}` : f.name_es;
     const why = wantsCarbs
-      ? `Proteína y carbohidratos para tu ${tomorrowPlan!.activity} de mañana.`
+      ? `Proteína y carbohidratos para tu ${PLAN_LABEL[tomorrowPlan!.activity]} de mañana.`
       : 'Cubre la proteína restante con un alimento habitual.';
     tryAdd(name, why, items);
   }

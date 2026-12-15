@@ -52,7 +52,7 @@ export function acceptanceNote(rows: { kind: string; accepted: number }[]): stri
   }
   const low = [...byKind].filter(([, k]) => k.n >= MIN_DECISIONS && k.yes / k.n < 0.3);
   if (!low.length) return null;
-  const label: Record<string, string> = { swim: 'natación', gym: 'fuerza', walk: 'caminata' };
+  const label: Record<string, string> = { swim: 'natación', gym: 'fuerza', walk: 'caminata', sport: 'deporte' };
   return `Rechaza a menudo las sugerencias de ${low.map(([k]) => label[k] ?? k).join(' y ')}: varía el enfoque respecto a lo habitual.`;
 }
 

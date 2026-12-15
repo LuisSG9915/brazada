@@ -46,6 +46,7 @@ export function bridgeType(t: string): string {
   if (l.startsWith('running')) return 'run';
   if (l.startsWith('walking')) return 'walk';
   if (l.startsWith('cycling') || l.startsWith('biking')) return 'bike';
+  if (l === 'soccer') return 'soccer';
   return l;
 }
 

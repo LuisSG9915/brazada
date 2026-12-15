@@ -3,6 +3,7 @@ import { chooseAutoKind } from './readiness';
 import { BASE_PACE_100_S, estimateSeriesDuration } from './swim';
 import { swimZones } from './css';
 import type { Goal } from './progression';
+import type { SportActivity } from './training-profile';
 
 export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
 export type SwimStroke = 'crol' | 'dorso' | 'pecho' | 'mariposa' | 'combinado' | 'patada' | 'pull' | 'libre';
@@ -10,7 +11,9 @@ export type SwimBlockType = 'calentamiento' | 'tecnica' | 'principal' | 'afloje'
 export type GymPlace = 'cualquiera' | 'casa' | 'ligas' | 'mancuernas' | 'kettlebell' | 'pelota' | 'gimnasio';
 
 export type SuggestPrefs = {
-  mode: 'auto' | 'swim' | 'gym' | 'casa' | 'walk' | 'rest';
+  mode: 'auto' | 'swim' | 'gym' | 'casa' | 'walk' | 'sport' | 'rest';
+  /** Deporte pedido; solo con mode 'sport'. */
+  activity?: SportActivity;
   duration_min: number;
   allowedPlaces?: Set<string>;
   focus?: SwimFocus;
@@ -74,8 +77,17 @@ export type PrehabBlock = {
   exercises: PrehabExercise[];
 };
 
+export type SportSuggestion = {
+  kind: 'sport';
+  activity: string;
+  minutes: number;
+  intensity: 'suave' | 'media' | 'fuerte';
+  rpe: number;
+  text: string;
+};
+
 export type SuggestedWorkout = {
-  kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach';
+  kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport';
   template_id: string;
   title: string;
   focus: string;
@@ -89,8 +101,9 @@ export type SuggestedWorkout = {
   rest_activities?: string[];
   walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };
   coach?: { activity: 'natacion' | 'gimnasio'; focus_es: string };
+  sport?: SportSuggestion;
   tomorrow_note?: string;
-  activity?: 'natacion' | 'gimnasio' | 'casa' | 'caminata';
+  activity?: 'natacion' | 'gimnasio' | 'casa' | 'caminata' | 'carrera' | 'bici' | 'futbol';
 };
 
 export type SwimTemplate = {

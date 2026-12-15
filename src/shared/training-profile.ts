@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export type Activity = 'natacion' | 'gimnasio' | 'casa' | 'caminata';
+export type Activity = 'natacion' | 'gimnasio' | 'casa' | 'caminata' | 'carrera' | 'bici' | 'futbol';
 export type DayActivity = Activity | 'descanso';
 
 export const POOL_EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel', 'tabla'] as const;
@@ -16,7 +16,9 @@ export type TrainingProfile = {
   updated_at: string;
 };
 
-const ACTIVITIES = ['natacion', 'gimnasio', 'casa', 'caminata'] as const;
+export const SPORT_ACTIVITIES = ['carrera', 'bici', 'futbol'] as const;
+export type SportActivity = (typeof SPORT_ACTIVITIES)[number];
+const ACTIVITIES = ['natacion', 'gimnasio', 'casa', 'caminata', ...SPORT_ACTIVITIES] as const;
 const unique = <T extends z.ZodType>(item: T) =>
   z.array(item).refine((a) => new Set(a).size === a.length, 'sin duplicados');
 

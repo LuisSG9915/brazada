@@ -33,6 +33,13 @@ describe('IA de la Ola 3', () => {
     expect(r).toMatchObject({ workout: { distance_m: 1500, rpe: null }, water_ml: 500, pain: [{ region: 'hombro_der' }] });
   });
 
+  it('quick-log conserva fútbol como actividad', async () => {
+    const userId = await user('ql_fut');
+    const { provider } = fake({ workout: { activity: 'futbol', stroke: null, distance_m: null, duration_min: 60, rpe: null }, water_ml: null, pain: [] });
+    const r = await parseQuickLog({ env, userId, provider }, 'Jugué fútbol una hora');
+    expect(r).toMatchObject({ workout: { activity: 'futbol', duration_min: 60 } });
+  });
+
   it('lee la rutina del entrenador', async () => {
     const userId = await user('coach');
     const { provider } = fake({ sets: [{ block: 'principal', reps: 8, distance_m: 50, stroke: 'patada', rest_s: null, send_off_s: 60 }] });

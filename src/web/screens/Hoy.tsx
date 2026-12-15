@@ -15,6 +15,10 @@ import { localStreak } from '../streak';
 import { StreakBadge } from '../components/StreakBadge';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
+import { MovementGoalCard } from '../components/MovementGoalCard';
+import { isMovementProfile, movementDefaults, type MovementProfile } from '../../shared/movement-profile';
+import { mondayOf } from '../../shared/tdee';
+import { getMovementProfile } from '../db/preferences';
 import {
   IconAlert,
   IconCheck,
@@ -38,6 +42,7 @@ type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: stri
 type WaterLog = { id: string; ml: number; logged_at: string };
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
+  steps?: number | null; active_min?: number; sessions_week?: number;
   water_logs?: WaterLog[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
@@ -46,15 +51,15 @@ type Day = {
   sleep_night?: NightSummary | null; // fases y puntuación desde la base local
   meals?: MealSummary[];
   workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
-  workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
+  workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
   planned_projection?: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip?: string | null;
   weekly_buffer?: WeeklyBuffer | null;
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
-const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata' };
-const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata' };
+const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata', carrera: 'correr', bici: 'bici', futbol: 'fútbol' };
+const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata', carrera: 'carrera', bici: 'bici', futbol: 'futbol' };
 /** A partir de esta hora y con al menos esta proteína por cubrir, Hoy ofrece cerrar el día. */
 const CLOSE_DAY_FROM_HOUR = 17;
 const CLOSE_DAY_MIN_PROTEIN_G = 20;
@@ -109,6 +114,9 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
       ...Object.fromEntries(DEVICE_COLS.map((c) => [c, w[c] ?? null])) as DeviceMetrics,
     }));
 
+  const sessionsWeek = await localDb.table('workout').where('local_date').between(mondayOf(date), date, true, true)
+    .filter((w) => !w.deleted_at).count();
+
   const localWellness = await localDb.table('wellness').get(date);
   const cached = (await localDb.meta.get(`day:${date}`))?.value as Day | undefined;
   const cachedSugg = (await localDb.meta.get(`day_suggestion:${date}`))?.value as Day['workout_suggestion'] | undefined;
@@ -133,6 +141,8 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
     water_logs: waterRows,
     meals,
     workouts,
+    steps: cached?.steps ?? null,
+    sessions_week: sessionsWeek,
     avg7: cached?.avg7 ?? { kcal: 0, protein_g: 0 },
     wellness,
     sleep_night: sleepNight,
@@ -143,6 +153,12 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
   };
   const hasData = !!cached || meals.length > 0 || workouts.length > 0 || waterRows.length > 0 || wellness != null || sleepNight != null;
   return { day, hasData };
+}
+
+/** Perfil de movimiento de la base local: respaldo cuando la caché síncrona está vacía. */
+async function storedMovementProfile(): Promise<MovementProfile | null> {
+  const row = await localDb.table('profile').get('profile').catch(() => null);
+  return isMovementProfile(row?.movement_profile) ? row.movement_profile : null;
 }
 
 function gap(rem: number, unit: string, what: string) {
@@ -157,6 +173,7 @@ export function Hoy() {
   const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
   const [day, setDay] = useState<Day | null>(null);
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
+  const [storedMp, setStoredMp] = useState<MovementProfile | null>(null);
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
@@ -165,15 +182,18 @@ export function Hoy() {
   async function load(targetDate = date) {
     const seq = ++loadSeq.current;
     // Stale-while-revalidate: pinta inmediatamente lo guardado en Dexie si existe.
-    const initial = await localDay(targetDate).catch(() => null);
+    const [initial, mpBefore] = await Promise.all([localDay(targetDate).catch(() => null), storedMovementProfile()]);
     if (loadSeq.current !== seq) return;
+    setStoredMp(mpBefore);
     if (initial?.hasData) setDay(initial.day);
 
     try {
       await syncNow().catch(() => undefined);
       if (loadSeq.current !== seq) return;
-      const d = await apiJson<Day>(`/api/day/${targetDate}`);
+      // La sincronización pudo traer otro perfil: se relee junto con el día.
+      const [d, mpAfter] = await Promise.all([apiJson<Day>(`/api/day/${targetDate}`), storedMovementProfile()]);
       if (loadSeq.current !== seq) return;
+      setStoredMp(mpAfter);
       if (!d?.consumed) throw new Error('day_invalido');
       await localDb.meta.put({ key: `day:${targetDate}`, value: d });
       // Las fases y la puntuación viven solo en la base local (el resumen del servidor no las trae).
@@ -283,17 +303,22 @@ export function Hoy() {
     : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const detail = isDetailMode();
+  // Sin perfil guardado ni entrenamiento cargado no se infiere nada: ni tarjeta ni cambio de mascota.
+  const mp = getMovementProfile() ?? storedMp;
+  const goal = mp || tp ? movementDefaults(mp, tp?.activities ?? []).goal : null;
+  // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
+  const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
   const hasMeals = !!day.meals?.length;
   // La empatía va primero: con menos de 6 h de sueño no se celebra ni se empuja.
   const mood: MascotMood = day.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
     : day.workouts?.some((w) => w.kind === 'gym') ? 'strong'
     : day.remaining && day.remaining.protein_g <= 0 ? 'happy'
     : day.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
-    : plan?.activity === 'descanso' ? 'rest' : 'swim';
+    : plan?.activity === 'descanso' ? 'rest' : goal?.kind === 'steps' ? 'happy' : 'swim';
   const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
     : mood === 'strong' ? '¡Buen entreno de fuerza!'
     : mood === 'hydrated' ? '¡Agua al día!'
-    : mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
+    : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
     : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
     : '¡Vas bien! Sigue así.';
@@ -428,6 +453,10 @@ export function Hoy() {
             </details>
           )}
         </section>
+
+        {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
+          <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
+        )}
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
 

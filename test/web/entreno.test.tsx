@@ -290,6 +290,18 @@ it('?tab=caminata&dur=40 abre Otro/Caminata con duración 40 y ?tab=gym abre Eje
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
 
+it('?tab=otro&act=futbol abre Otro/Fútbol y guarda kind other, activity futbol', async () => {
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=otro&act=futbol&dur=60');
+  render(<NuevoEntreno />);
+  expect(screen.getByRole('tab', { name: 'Otro' }).getAttribute('aria-selected')).toBe('true');
+  expect((screen.getByRole('radio', { name: 'Fútbol' }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('60');
+  fireEvent.click(screen.getByRole('radio', { name: /Duro/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'other', activity: 'futbol', duration_min: 60 })));
+  window.history.replaceState(null, '', '/entreno/nuevo');
+});
+
 it('filtro Gimnasio sin conexión incluye barra, máquinas y poleas', async () => {
   await localDb.exercises.bulkPut([
     { id: 'e_b', name: 'Press barra', muscle_groups: ['pecho'], place: 'barra', images: [] },

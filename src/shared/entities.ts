@@ -108,7 +108,7 @@ export const workoutSchema = z.object({
   load_srpe: opt(num), // derivado
   kcal_net: opt(num), // derivado
   kcal_device: opt(num.min(0).max(15_000)),
-  activity: opt(z.enum(['natacion', 'fuerza', 'casa', 'caminata', 'carrera', 'bici', 'otro'])),
+  activity: opt(z.enum(['natacion', 'fuerza', 'casa', 'caminata', 'carrera', 'bici', 'futbol', 'otro'])),
   max_hr: opt(z.number().int().min(30).max(250)),
   steps: opt(z.number().int().min(0).max(200_000)),
   avg_cadence_spm: opt(z.number().int().min(0).max(300)),
@@ -200,6 +200,7 @@ export const profileSchema = z.object({
   plate_diameter_cm: opt(num.min(5).max(60)),
   mascot_name: opt(z.string().trim().min(1).max(20)),
   detail_mode: opt(z.number().int().min(0).max(1)), // 0/1: D1 no tiene booleanos
+  movement_profile: opt(z.enum(['sedentario', 'gym', 'deporte'])),
   updated_at: iso,
 });
 

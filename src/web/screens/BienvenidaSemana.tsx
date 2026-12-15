@@ -3,12 +3,32 @@ import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { defaultTrainingProfile, trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { useBackHandler } from '../back';
+import { localDb } from '../db/local';
+import { getMovementProfile } from '../db/preferences';
+import { isMovementProfile, type MovementProfile } from '../../shared/movement-profile';
 
 type Value = Omit<TrainingProfile, 'updated_at'>;
+
+/** Semana inicial según cómo se mueve la persona; deporte no precarga nada. */
+function preloadWeek(base: Value, mp: MovementProfile): Value {
+  const days: Record<number, 'gimnasio' | 'caminata'> =
+    mp === 'gym' ? { 0: 'gimnasio', 2: 'gimnasio', 4: 'gimnasio' }
+    : mp === 'sedentario' ? { 0: 'caminata', 1: 'caminata', 2: 'caminata', 3: 'caminata', 4: 'caminata' }
+    : {};
+  const activity = mp === 'gym' ? 'gimnasio' : mp === 'sedentario' ? 'caminata' : null;
+  if (!activity) return base;
+  const minutes = mp === 'gym' ? 60 : 30;
+  return {
+    ...base,
+    activities: [activity],
+    week: base.week.map((d, i) => (days[i] ? { activity: days[i], minutes, coach: false } : d)),
+  };
+}
 
 export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
   const [value, setValue] = useState<Value>(defaultTrainingProfile);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const touched = useRef(false);
@@ -16,11 +36,17 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     let off = false;
-    void fetchTrainingProfile().then((p) => {
-      if (off || !p || touched.current) return;
-      const { updated_at: _u, ...rest } = p;
-      setValue(rest);
-    });
+    void (async () => {
+      const p = await fetchTrainingProfile().catch(() => null);
+      const row: any = await localDb.table('profile').get('profile').catch(() => null);
+      if (off) return;
+      if (touched.current) { setReady(true); return; }
+      const base: Value = p ? (({ updated_at: _u, ...rest }) => rest)(p) : defaultTrainingProfile();
+      const isDefault = base.activities.length === 0 && base.week.every((d) => d.activity === 'descanso');
+      const mp = isMovementProfile(row?.movement_profile) ? row.movement_profile : getMovementProfile();
+      setValue(isDefault && mp ? preloadWeek(base, mp) : base);
+      setReady(true);
+    })();
     return () => { off = true; };
   }, []);
 
@@ -58,7 +84,7 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
           <p class="subbar-sub">Paso {shown} de {total}. Así tus sugerencias salen a tu medida.</p>
         </div>
       </header>
-      <section class="card">
+      <section class="card" data-ready={ready ? '1' : undefined}>
         <TrainingProfileForm value={value} onChange={edit} step={step} />
         {error && <p class="error" role="alert">{error}</p>}
         <div class="item-row">

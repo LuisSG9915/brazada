@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate } from '../../src/shared/targets';
+import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate, otherMet } from '../../src/shared/targets';
 
 const profile = { sex: 'M' as const, heightCm: 178, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
 const swim = { kind: 'swim' as const, rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol', srpe: 312 };
@@ -98,4 +98,20 @@ it('plannedExerciseEstimate estima kcal, carbs_bonus y water_ml según actividad
   expect(gymPlan.kcal).toBeGreaterThan(homePlan.kcal);
   expect(gymPlan.water_ml).toBe(450);
   expect(homePlan.carbs_bonus).toBeGreaterThan(0);
+});
+
+it('otherMet futbol: 5.0 / 7.0 / 10.0 por RPE', () => {
+  expect(otherMet(3, 'futbol')).toBe(5.0);
+  expect(otherMet(5, 'futbol')).toBe(7.0);
+  expect(otherMet(8, 'futbol')).toBe(10.0);
+});
+it('plannedExerciseEstimate: carrera proyecta más kcal que caminata', () => {
+  const run = plannedExerciseEstimate({ activity: 'carrera', minutes: 30, coach: false }, 70);
+  const walk = plannedExerciseEstimate({ activity: 'caminata', minutes: 30, coach: false }, 70);
+  expect(run.kcal).toBeGreaterThan(walk.kcal);
+});
+
+it('ACTIVITY_LABEL de workout-metrics etiqueta futbol', async () => {
+  const { ACTIVITY_LABEL } = await import('../../src/shared/workout-metrics');
+  expect(ACTIVITY_LABEL.futbol).toBe('Fútbol');
 });

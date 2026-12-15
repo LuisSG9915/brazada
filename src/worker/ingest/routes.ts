@@ -51,6 +51,8 @@ export function mapWorkoutType(type: string): { kind: 'swim' | 'gym' | 'other'; 
   if (t === 'run' || t === 'running') return { kind: 'other', activity: 'carrera' };
   if (t === 'walk' || t === 'walking') return { kind: 'other', activity: 'caminata' };
   if (t === 'bike' || t === 'cycling') return { kind: 'other', activity: 'bici' };
+  // Exacto: 'americanFootball' y 'australianFootball' son otros deportes.
+  if (t === 'soccer') return { kind: 'other', activity: 'futbol' };
   return { kind: 'other', activity: 'otro' };
 }
 

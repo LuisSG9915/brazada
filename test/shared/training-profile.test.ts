@@ -41,3 +41,15 @@ it('removeEquipment quita solo del lugar indicado', () => {
   expect(r.equipment.natacion).not.toContain('aletas');
   expect(r.equipment.gimnasio).toEqual(p.equipment.gimnasio);
 });
+
+it('trainingProfileInput acepta futbol sin coach y rechaza futbol con coach', () => {
+  const base = defaultTrainingProfile();
+  const mk = (coach: boolean) => ({ ...base, activities: ['futbol'], week: [{ activity: 'futbol', minutes: 60, coach }, ...base.week.slice(1)] });
+  expect(trainingProfileInput.safeParse(mk(false)).success).toBe(true);
+  expect(trainingProfileInput.safeParse(mk(true)).success).toBe(false);
+});
+it('planForDate: día carrera sin carrera en activities es descanso', () => {
+  const p = { ...defaultTrainingProfile(), activities: ['caminata'], updated_at: 'x',
+    week: Array.from({ length: 7 }, () => ({ activity: 'carrera', minutes: 30, coach: false })) } as TrainingProfile;
+  expect(planForDate(p, '2026-12-07')).toEqual({ activity: 'descanso', minutes: 30, coach: false });
+});

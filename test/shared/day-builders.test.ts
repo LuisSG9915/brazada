@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { buildWalkSuggestion, buildCoachFocus, tomorrowNote, availableModes } from '../../src/shared/day-builders';
+import { buildWalkSuggestion, buildCoachFocus, tomorrowNote, availableModes, buildSport, buildSportWorkout } from '../../src/shared/day-builders';
 import type { DerivedConstraints, ReadinessSummary } from '../../src/shared/readiness';
 
 const none = { codes: [], labels_es: [], volume_factor: 1, rpe_max: 8 } as unknown as DerivedConstraints;
@@ -42,4 +42,54 @@ it('mañana natación y hoy casa/gimnasio → nota', () => {
 });
 it('availableModes solo ofrece lo marcado más descanso', () => {
   expect(availableModes(['caminata', 'casa'])).toEqual(['casa', 'caminata', 'descanso']);
+});
+
+it('availableModes incluye deportes marcados', () => {
+  expect(availableModes(['futbol', 'carrera'])).toEqual(['carrera', 'futbol', 'descanso']);
+});
+
+it('deporte: base rpe 6 → media, sin tope', () => {
+  const s = buildSport('carrera', 45, null);
+  expect(s).toMatchObject({ kind: 'sport', activity: 'carrera', minutes: 45, rpe: 6, intensity: 'media' });
+  expect(s.text).toBe('Correr 45 min a ritmo medio');
+});
+it('deporte: tope rpeMax baja a suave', () => {
+  const s = buildSport('futbol', 60, 4);
+  expect(s).toMatchObject({ rpe: 4, intensity: 'suave' });
+  expect(s.text).toBe('Fútbol 60 min, suave');
+});
+it('deporte: rpeMax alto no sube sobre 6; texto sin RPE', () => {
+  const s = buildSport('bici', 30, 9);
+  expect(s.rpe).toBe(6);
+  for (const a of ['carrera', 'bici', 'futbol'] as const) expect(buildSport(a, 30, 3).text).not.toContain('RPE');
+});
+
+const knee = { ...none, codes: ['sin_impacto_pierna'] } as DerivedConstraints;
+
+it.each(['carrera', 'futbol'] as const)('rodilla con dolor: %s se cambia por caminata suave', (a) => {
+  const w = buildSportWorkout(a, 60, knee);
+  expect(w).toMatchObject({
+    kind: 'walk', activity: 'caminata', walk: { pace: 'suave' },
+    rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
+  });
+  expect(w.sport).toBeUndefined();
+  expect(w.target_rpe).toBeLessThanOrEqual(3);
+});
+it('rodilla con dolor: la caminata usa el objetivo y el historial, con tope en los minutos del día', () => {
+  const lastWalks = [{ duration_min: 20, rpe: 7 }];
+  expect(buildSportWorkout('futbol', 60, knee, { goal: 'perder', lastWalks }).walk!.minutes).toBe(20);
+  expect(buildSportWorkout('futbol', 30, knee, { goal: 'perder', lastWalks: [] }).walk!.minutes).toBe(30);
+});
+it('rodilla con dolor: bici sí, pero suave', () => {
+  const w = buildSportWorkout('bici', 60, knee);
+  expect(w).toMatchObject({ kind: 'sport', activity: 'bici', target_rpe: 4, sport: { intensity: 'suave', minutes: 60 } });
+  expect(buildSportWorkout('bici', 60, { ...knee, rpe_max: 3 } as DerivedConstraints).target_rpe).toBe(3);
+});
+it('deporte: volume_factor recorta minutos a múltiplos de 5, mínimo 15', () => {
+  const vf = (volume_factor: number) => ({ ...none, volume_factor }) as DerivedConstraints;
+  const w = buildSportWorkout('futbol', 60, vf(0.75));
+  expect(w).toMatchObject({ estimated_duration_min: 45, sport: { minutes: 45, text: 'Fútbol 45 min a ritmo medio' } });
+  expect(buildSportWorkout('futbol', 45, vf(0.9)).sport!.minutes).toBe(40);
+  expect(buildSportWorkout('futbol', 15, vf(0.7)).sport!.minutes).toBe(15);
+  expect(buildSportWorkout('futbol', 60, vf(1)).sport!.minutes).toBe(60);
 });

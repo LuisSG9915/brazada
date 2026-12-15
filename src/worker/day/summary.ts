@@ -1,5 +1,5 @@
 import { scoped } from '../db/scoped';
-import { addDays, ageOn } from '../../shared/dates';
+import { addDays, ageOn, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
@@ -11,6 +11,9 @@ export type DaySummary = {
   date: string;
   consumed: Nutrients;
   water_ml: number;
+  steps: number | null;
+  active_min: number;
+  sessions_week: number;
   water_logs: { id: string; ml: number; logged_at: string }[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   reason?: 'perfil_incompleto';
@@ -20,7 +23,7 @@ export type DaySummary = {
   workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
-  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
+  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip: string | null;
   weekly_buffer?: WeeklyBuffer | null;
@@ -31,6 +34,9 @@ const PLANNED_LABEL: Record<Exclude<DayActivity, 'descanso'>, string> = {
   gimnasio: 'Incluye tu gimnasio planeado de hoy',
   casa: 'Incluye tu entreno en casa planeado de hoy',
   caminata: 'Incluye tu caminata planeada de hoy',
+  carrera: 'Incluye tu carrera planeada de hoy',
+  bici: 'Incluye tu bici planeada de hoy',
+  futbol: 'Incluye tu fútbol planeado de hoy',
 };
 
 type TrainingProfileRow = {
@@ -80,6 +86,9 @@ function buildFuelingTip(opts: {
   if (todayPlan.activity === 'gimnasio' || todayPlan.activity === 'casa') {
     return 'Pre-entreno: llega con energía con una porción ligera de carbohidratos y agua 45 min antes.';
   }
+  if (todayPlan.activity !== 'caminata') {
+    return 'Antes de entrenar: lleva agua y un snack ligero de carbohidratos si la sesión es larga.';
+  }
   return 'Antes de caminar: lleva agua y, si es larga, un snack ligero.';
 }
 
@@ -107,6 +116,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     adaptiveRes,
     existingTargetRes,
     trainingProfileRes,
+    stepsRes,
+    sessionsWeekRes,
   ] = await db.batch([
     q.stmt(
       `SELECT m.local_date, ${NUTRIENT_SUMS}
@@ -168,6 +179,11 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     q.stmt(
       'SELECT activities, equipment, week, onboarding_state, updated_at FROM training_profiles WHERE user_id = :uid',
     ),
+    q.stmt('SELECT steps FROM daily_steps WHERE user_id = :uid AND local_date = ?', date),
+    q.stmt(
+      'SELECT COUNT(*) AS n FROM workouts WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
+      weekOf(date)[0], date,
+    ),
   ]);
 
   const perDay = perDayRes.results as (Nutrients & { local_date: string })[];
@@ -207,6 +223,9 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     date,
     consumed,
     water_ml: waterMl,
+    steps: (stepsRes.results[0] as { steps: number } | undefined)?.steps ?? null,
+    active_min: Math.round(workouts.reduce((s, w) => s + (w.duration_min ?? 0), 0)),
+    sessions_week: (sessionsWeekRes.results[0] as { n: number } | undefined)?.n ?? 0,
     water_logs: waterLogs,
     targets: null,
     remaining: null,
