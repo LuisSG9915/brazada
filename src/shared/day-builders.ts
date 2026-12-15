@@ -71,7 +71,7 @@ export function tomorrowNote(tomorrow: DayPlanEntry, todayActivity: DayActivity)
   return null;
 }
 
-export function availableModes(activities: Activity[]): ('natacion' | 'gimnasio' | 'casa' | 'caminata' | 'descanso')[] {
-  const order = ['natacion', 'gimnasio', 'casa', 'caminata'] as const;
+export function availableModes(activities: Activity[]): DayActivity[] {
+  const order = ['natacion', 'gimnasio', 'casa', 'caminata', 'carrera', 'bici', 'futbol'] as const;
   return [...order.filter((a) => activities.includes(a)), 'descanso'];
 }

@@ -43,3 +43,7 @@ it('mañana natación y hoy casa/gimnasio → nota', () => {
 it('availableModes solo ofrece lo marcado más descanso', () => {
   expect(availableModes(['caminata', 'casa'])).toEqual(['casa', 'caminata', 'descanso']);
 });
+
+it('availableModes incluye deportes marcados', () => {
+  expect(availableModes(['futbol', 'carrera'])).toEqual(['carrera', 'futbol', 'descanso']);
+});

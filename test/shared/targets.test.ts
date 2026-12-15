@@ -110,3 +110,8 @@ it('plannedExerciseEstimate: carrera proyecta más kcal que caminata', () => {
   const walk = plannedExerciseEstimate({ activity: 'caminata', minutes: 30, coach: false }, 70);
   expect(run.kcal).toBeGreaterThan(walk.kcal);
 });
+
+it('ACTIVITY_LABEL de workout-metrics etiqueta futbol', async () => {
+  const { ACTIVITY_LABEL } = await import('../../src/shared/workout-metrics');
+  expect(ACTIVITY_LABEL.futbol).toBe('Fútbol');
+});

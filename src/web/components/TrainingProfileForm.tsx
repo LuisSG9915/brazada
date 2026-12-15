@@ -17,7 +17,7 @@ export const EQUIP_LABEL: Record<string, string> = {
   barra: 'Barra y discos', maquinas: 'Máquinas', poleas: 'Poleas', mancuernas: 'Mancuernas',
   kettlebell: 'Kettlebell', ligas: 'Ligas', pelota: 'Pelota', tapete: 'Tapete',
 };
-const ALL_ACTIVITIES: Activity[] = ['natacion', 'gimnasio', 'casa', 'caminata'];
+const ALL_ACTIVITIES: Activity[] = ['natacion', 'gimnasio', 'casa', 'caminata', 'carrera', 'bici', 'futbol'];
 const MINUTES = Array.from({ length: 8 }, (_, i) => (i + 1) * 15);
 const POOL_LINE = 'Suponemos que tu alberca tiene aletas, paletas, pull buoy, snorkel y tabla. ¿Falta algo?';
 const GYM_LINE = 'Suponemos que tu gimnasio tiene barra y discos, máquinas, poleas, mancuernas, kettlebell, ligas y pelota. ¿Falta algo?';

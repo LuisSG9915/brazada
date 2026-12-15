@@ -8,7 +8,7 @@ import { newId } from '../../shared/ids';
 import type { QuickLogDraft } from '../../worker/ai/quick-log';
 import { useBackHandler } from '../back';
 
-const ACTIVITY: Record<string, string> = { natacion: 'Natación', fuerza: 'Fuerza', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', otro: 'Entreno' };
+const ACTIVITY: Record<string, string> = { natacion: 'Natación', fuerza: 'Fuerza', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', futbol: 'Fútbol', otro: 'Entreno' };
 const REGION: Record<string, string> = {
   hombro_izq: 'Hombro izquierdo', hombro_der: 'Hombro derecho', cuello: 'Cuello', espalda_baja: 'Espalda baja',
   rodilla_izq: 'Rodilla izquierda', rodilla_der: 'Rodilla derecha', otro: 'Otro',
