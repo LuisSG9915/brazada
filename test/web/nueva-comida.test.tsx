@@ -460,3 +460,60 @@ it('una plantilla estimada conserva origen, confianza y factor', async () => {
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(lastItem()).toMatchObject({ grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.1 });
 });
+
+const ajustada = (over: Record<string, unknown> = {}) => ({
+  id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 75, ai_grams: 100,
+  ai_confidence: 0.9, cal_factor: null, grams_source: 'ajuste', nutrients: tortilla.nutrients, ...over,
+});
+const comidaAjustada = (input_mode: string, item: Record<string, unknown>) => ({
+  id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z', slot: 'comida', input_mode,
+  raw_input: 'tortillas', photo_key: null, cooking_method: null, ai_run_id: null, items: [item],
+});
+
+it('reabrir una comida ajustada: Menos sigue activo y al tocarlo vuelve a la estimación', async () => {
+  mealDetailResult = comidaAjustada('text', ajustada());
+  render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
+  const menos = await screen.findByRole('button', { name: 'Menos' });
+  const grams = screen.getByLabelText('Gramos de Tortilla de maíz') as HTMLInputElement;
+  expect(menos.getAttribute('aria-pressed')).toBe('true');
+  expect(grams.value).toBe('75');
+  fireEvent.click(menos);
+  expect(grams.value).toBe('100');
+  expect(menos.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(lastItem()).toMatchObject({ id: 'mi_1', grams: 100, ai_grams: 100, grams_source: 'texto' });
+});
+
+it('reabrir y guardar sin tocar nada conserva el ajuste', async () => {
+  mealDetailResult = comidaAjustada('text', ajustada());
+  render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
+  await screen.findByRole('button', { name: 'Menos' });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(lastItem()).toMatchObject({ grams: 75, grams_source: 'ajuste' });
+});
+
+it('reabrir una foto ajustada usa el factor aprendido y el origen foto', async () => {
+  mealDetailResult = comidaAjustada('photo', ajustada({ grams: 150, cal_factor: 1.2 }));
+  render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
+  const mas = await screen.findByRole('button', { name: 'Más' });
+  expect(mas.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(mas);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(lastItem()).toMatchObject({ grams: 120, grams_source: 'foto', cal_factor: 1.2 });
+});
+
+it('una copia ajustada sin ai_grams se queda como está', async () => {
+  mealDetailResult = comidaAjustada('text', ajustada({ ai_grams: null }));
+  render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
+  expect(await screen.findByRole('heading', { name: 'Editar comida' })).toBeTruthy();
+  expect(screen.queryByRole('group', { name: '¿Cuánto fue?' })).toBeNull();
+});
+
+it('un peso que escribió la persona no ofrece Menos ni Más', async () => {
+  parseResult = { items: [{ ...tortilla, grams_source: 'persona' }], hidden_additions: [], question: null };
+  await parse('60 g de tortilla');
+  expect(screen.queryByRole('group', { name: '¿Cuánto fue?' })).toBeNull();
+});

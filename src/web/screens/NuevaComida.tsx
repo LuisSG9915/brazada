@@ -5,7 +5,7 @@ import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFul
 import { processPendingAi, syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
-import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
+import { clampGrams, NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
 import { comboFoodSignature, type ComboSuggestion } from '../../shared/combos';
 import { effectiveSource, type GramSource } from '../../shared/kcal-range';
 import type { BarcodeLookup, FoodDraft, FoodPortion, PortionSource } from '../../shared/foods-api';
@@ -265,6 +265,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       setOriginalItemIds(detail.items.map((i) => i.id));
       setItems(detail.items.map((it) => {
         const src = sourceOf({ ...it, cal_factor: it.cal_factor ?? null }, detail.input_mode);
+        // Un ajuste guardado parte otra vez de la estimación: Menos/Más siguen activos y se pueden deshacer.
+        const base = src === 'ajuste' && (it.ai_grams ?? 0) > 0
+          ? {
+            base_grams: clampGrams(Math.round(it.ai_grams! * (it.cal_factor ?? 1))).grams,
+            base_source: detail.input_mode === 'photo' ? ('foto' as const) : ('texto' as const),
+          }
+          : { base_grams: it.grams, base_source: src };
         return {
           key: it.id,
           mealItemId: it.id,
@@ -272,12 +279,11 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
           food_id: it.food_id,
           recipe_id: it.recipe_id,
           grams: it.grams,
-          base_grams: it.grams,
+          ...base,
           ai_grams: it.ai_grams,
           ai_confidence: it.ai_confidence,
           cal_factor: it.cal_factor ?? null,
           grams_source: src,
-          base_source: src,
           per100: per100From(it.nutrients, it.grams),
         };
       }));

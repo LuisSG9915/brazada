@@ -148,7 +148,7 @@ export function ItemEditor({ items, onChange }: Props) {
       </ul>
       {adjustables.length > 0 && (
         <div class="chips" role="group" aria-labelledby="cuanto-fue">
-          <span id="cuanto-fue" class="muted">¿Cuánto fue?</span>
+          <span id="cuanto-fue" class="muted chips-label">¿Cuánto fue?</span>
           {ADJUST.map((a) => (
             <button type="button" class={active === a.label ? 'chip on' : 'chip'} aria-pressed={active === a.label}
               onClick={() => adjust(a.label, a.f)}>{a.label}</button>

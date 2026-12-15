@@ -927,6 +927,10 @@ textarea:focus {
   gap: 0.45rem;
 }
 
+.chips-label {
+  align-self: center;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
