@@ -22,7 +22,7 @@
 | API | Un Cloudflare Worker con Hono, validación con zod |
 | Datos | D1 con Drizzle ORM y FTS5 para buscar alimentos |
 | Archivos | R2 privado; fotos en WebP comprimidas en el cliente y sin EXIF |
-| IA | **Workers AI** (plan Workers Paid) vía AI Gateway: **DeepSeek V4.1 Flash** (`@cf/deepseek-ai/deepseek-v4.1-flash-1017`) para texto y visión, con nivel normal (`reasoning_effort: none`) y fuerte (`high`); Whisper para voz. Sin API keys externas |
+| IA | **Workers AI** (plan Workers Paid) vía AI Gateway: **DeepSeek V4.1 Flash** (`@cf/deepseek-ai/deepseek-v4.1-flash-1214`) para texto y visión, con nivel normal (`reasoning_effort: none`) y fuerte (`high`); Whisper para voz. Sin API keys externas |
 | Tareas programadas | Cron Triggers: metas diarias, TDEE semanal, revisión dominical |
 | Push | Web Push (VAPID), con las suscripciones guardadas en D1 |
 | Auth | Código por email (OTP) + cookie de sesión. Passkeys en una fase posterior |
@@ -469,7 +469,7 @@ La operación es idempotente por `(user_id, source, external_id)`.
 
 ## 10. Decisiones tomadas (2026-12-09)
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
-- IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, para texto y visión; su ID va en la variable `AI_MODEL`.
+- IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1214`, para texto y visión; su ID va en la variable `AI_MODEL`.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
 - Catálogo mexicano (2026-12-15): todo sale de USDA FoodData Central, con tres aportes.
   - 11 platillos que FNDDS ya trae (`data/mx-usda-map.csv`, migración `0024`).
