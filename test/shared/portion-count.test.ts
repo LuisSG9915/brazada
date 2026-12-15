@@ -38,3 +38,26 @@ it('etiqueta sin formato o sin porción no sirve', () => {
   expect(gramsFromCount(2, 'taco', { portion_g: 100, portion_label: 'taco', portions: [] })).toBeNull();
   expect(gramsFromCount(2, 'taco', { portion_g: null, portion_label: null, portions: [] })).toBeNull();
 });
+it('etiqueta en masa: "pieza" usa la porción entera', () => {
+  expect(gramsFromCount(2, 'piezas', { portion_g: 30, portion_label: '30 g', portions: [] })).toBe(60);
+  expect(gramsFromCount(2, 'pieza', { portion_g: 30, portion_label: '30g', portions: [] })).toBe(60);
+  expect(gramsFromCount(1, 'pieza', { portion_g: 100, portion_label: '100 gramos', portions: [] })).toBe(100);
+});
+it('etiqueta en volumen: "pieza" no sirve', () => {
+  expect(gramsFromCount(1, 'pieza', { portion_g: 250, portion_label: '250 ml', portions: [] })).toBeNull();
+  expect(gramsFromCount(1, 'pieza', { portion_g: 250, portion_label: '1 l', portions: [] })).toBeNull();
+});
+it('unidad de masa o volumen pedida siempre es null', () => {
+  const f = { portion_g: 30, portion_label: '30 g', portions: [] };
+  expect(gramsFromCount(2, 'g', f)).toBeNull();
+  expect(gramsFromCount(2, 'gramos', f)).toBeNull();
+  expect(gramsFromCount(2, 'ml', { portion_g: 250, portion_label: '250 ml', portions: [] })).toBeNull();
+});
+it('"1 pieza (30 g)" sigue siendo pieza', () => {
+  expect(gramsFromCount(2, 'piezas', { portion_g: 30, portion_label: '1 pieza (30 g)', portions: [] })).toBe(60);
+});
+it('números mixtos: "1 1/2 taza" es 1.5 tazas', () => {
+  expect(gramsFromCount(2, 'tazas', { portion_g: 300, portion_label: '1 1/2 taza', portions: [] })).toBe(400);
+  expect(gramsFromCount(1, 'pieza', { portion_g: 300, portion_label: '1 1/2 taza', portions: [] })).toBeNull();
+  expect(gramsFromCount(1, '1/2', { portion_g: 300, portion_label: '1 1/2 taza', portions: [] })).toBeNull();
+});
