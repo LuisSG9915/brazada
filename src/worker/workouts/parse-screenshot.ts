@@ -8,7 +8,7 @@ export const parseWorkoutInput = z.object({
 });
 export type ParseWorkoutInput = z.infer<typeof parseWorkoutInput>;
 
-export const ACTIVITIES = ['natacion', 'fuerza', 'caminata', 'carrera', 'bici', 'otro'] as const;
+export const ACTIVITIES = ['natacion', 'fuerza', 'caminata', 'carrera', 'bici', 'futbol', 'otro'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 const n = z.number().nullable();
@@ -103,7 +103,7 @@ Responde SOLO con JSON válido con esta forma, sin texto adicional ni markdown:
 {"activity":string|null,"date":string|null,"start_time":string|null,"duration_min":number|null,"distance_km":number|null,"kcal_active":number|null,"kcal_total":number|null,"avg_hr":number|null,"max_hr":number|null,"steps":number|null,"avg_cadence_spm":number|null,"ascent_m":number|null,"descent_m":number|null,"aerobic_te":number|null,"anaerobic_te":number|null,"vo2max":number|null,"recovery_h":number|null,"hr_zones_min":[number,number,number,number,number]|null,"swolf":number|null,"stroke":string|null,"note":string|null}
 Reglas:
 - Los números pueden usar coma decimal ("3,01 km" -> 3.01) o separador de miles ("3.006 pasos" -> 3006). Usa el contexto.
-- "activity": una de "caminata" (caminata, senderismo, walk), "carrera" (correr, run, trote), "bici" (ciclismo, bike), "natacion" (natación, alberca, aguas abiertas), "fuerza" (fuerza, gimnasio, HIIT), u "otro".
+- "activity": una de "caminata" (caminata, senderismo, walk), "carrera" (correr, run, trote), "bici" (ciclismo, bike), "futbol" (fútbol, soccer; no fútbol americano), "natacion" (natación, alberca, aguas abiertas), "fuerza" (fuerza, gimnasio, HIIT), u "otro".
 - "date": fecha del entreno "YYYY-MM-DD" (la fecha suele venir como día/mes/año). "start_time": hora de inicio "HH:MM" en 24 h.
 - "duration_min": duración total en minutos decimales ("00:50:27" -> 50.45; "1:05:00" -> 65).
 - "distance_km": distancia en km (si viene en metros, conviértela).

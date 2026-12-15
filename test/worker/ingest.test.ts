@@ -37,6 +37,8 @@ it('tipos del puente → actividad de Brazada', () => {
   expect(mapWorkoutType('Run')).toEqual({ kind: 'other', activity: 'carrera' });
   expect(mapWorkoutType('walk')).toEqual({ kind: 'other', activity: 'caminata' });
   expect(mapWorkoutType('cycling')).toEqual({ kind: 'other', activity: 'bici' });
+  expect(mapWorkoutType('soccer')).toEqual({ kind: 'other', activity: 'futbol' });
+  expect(mapWorkoutType('americanFootball')).toEqual({ kind: 'other', activity: 'otro' });
   expect(mapWorkoutType('yoga')).toEqual({ kind: 'other', activity: 'otro' });
 });
 

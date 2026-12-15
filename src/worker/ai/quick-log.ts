@@ -6,7 +6,7 @@ import { runAi } from './run';
 export const quickLogInput = z.object({ text: z.string().trim().min(3).max(500) });
 
 const REGIONS = ['hombro_izq', 'hombro_der', 'cuello', 'espalda_baja', 'rodilla_izq', 'rodilla_der', 'otro'] as const;
-const ACTIVITIES = ['natacion', 'fuerza', 'caminata', 'carrera', 'bici', 'otro'] as const;
+const ACTIVITIES = ['natacion', 'fuerza', 'caminata', 'carrera', 'bici', 'futbol', 'otro'] as const;
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado'] as const;
 
 /** Lo inválido de un campo se descarta sin tirar el resto de la frase. */
@@ -66,7 +66,7 @@ export type QuickLogDraft = {
 };
 
 const SYSTEM = `Separas lo que una persona dicta en México sobre su día en registros. Responde SOLO JSON:
-{"workout":{"activity":"natacion|fuerza|caminata|carrera|bici|otro","stroke":"crol|dorso|pecho|mariposa|combinado|null","distance_m":number|null,"duration_min":number|null,"rpe":number|null}|null,"water_ml":number|null,"pain":[{"region":"hombro_izq|hombro_der|cuello|espalda_baja|rodilla_izq|rodilla_der|otro","level":number}]}
+{"workout":{"activity":"natacion|fuerza|caminata|carrera|bici|futbol|otro","stroke":"crol|dorso|pecho|mariposa|combinado|null","distance_m":number|null,"duration_min":number|null,"rpe":number|null}|null,"water_ml":number|null,"pain":[{"region":"hombro_izq|hombro_der|cuello|espalda_baja|rodilla_izq|rodilla_der|otro","level":number}]}
 Reglas:
 - Usa null (o [] en "pain") en lo que no se mencione. Nunca inventes cantidades.
 - "rpe" del 1 al 10: suave=3, moderado=5, fuerte=7, al máximo=9.

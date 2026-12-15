@@ -56,6 +56,13 @@ it('lee una caminata de Huawei Health y normaliza los datos del reloj', async ()
   expect((r as any).error).toBeUndefined();
 });
 
+it('reconoce un partido de fútbol', async () => {
+  await login('u1');
+  const p = fake(out({ activity: 'futbol', duration_min: 70, avg_hr: 148 }));
+  const r: any = await parseWorkoutScreenshot({ env, userId: 'u1', provider: p }, { image: DATA_URL });
+  expect(r).toMatchObject({ activity: 'futbol', duration_min: 70 });
+});
+
 it('prefiere calorías activas, descarta valores fuera de rango y zonas incompletas', async () => {
   await login('u1');
   const p = fake(out({ duration_min: 30, kcal_active: 250, kcal_total: 400, avg_hr: 999, hr_zones_min: [1, 2], date: '10/12/2026' }));

@@ -54,6 +54,8 @@ it('mapea tipos de Health Connect a los del puente', () => {
   expect(bridgeType('swimmingPool')).toBe('swim_pool');
   expect(bridgeType('traditionalStrengthTraining')).toBe('strength');
   expect(bridgeType('runningTreadmill')).toBe('run');
+  expect(bridgeType('soccer')).toBe('soccer');
+  expect(bridgeType('americanFootball')).not.toBe('soccer');
   expect(bridgeType('yoga')).toBe('yoga');
 });
 
