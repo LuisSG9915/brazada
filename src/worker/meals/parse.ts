@@ -6,7 +6,8 @@ import { runAi } from '../ai/run';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
-import { gramsFromCount } from '../../shared/portion-count';
+import { gramsFromCount, isServingVessel } from '../../shared/portion-count';
+import { matchStatedWeights, statedWeights } from '../../shared/stated-weights';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 import { foodById } from '../foods/queries';
@@ -92,8 +93,8 @@ export type ParsedItem = {
   calibrated?: true;
   /** Factor aplicado a `ai_grams` para proponer `grams` (se guarda en meal_items.cal_factor). */
   cal_factor?: number;
-  /** De dónde salieron los gramos: contados, de la foto o del texto. */
-  grams_source: 'foto' | 'texto' | 'cuenta';
+  /** De dónde salieron los gramos: contados, dichos por la persona, de la foto o del texto. */
+  grams_source: 'foto' | 'texto' | 'cuenta' | 'persona';
   /** Porción del alimento resuelto (la misma con la que el editor ofrece sus botones). */
   portion_g: number | null;
   portion_label: string | null;
@@ -247,29 +248,41 @@ export async function parseMeal(
     }
   }
 
+  // Si la persona contó piezas o platos, los gramos son cuenta × porción; si no, los de la IA.
+  const countedGrams = resolvedItems.map(({ count, unit, food }) => (food
+    ? gramsFromCount(count, unit, {
+      portion_g: food.default_portion_g, portion_label: food.portion_label, portions: parsePortions(food.portions),
+    })
+    : null));
+  // Solo lo que escribió la persona. La pantalla ya repite la aclaración dentro del texto: no se cuenta dos veces.
+  const text = input.text ?? '';
+  const correction = input.refine?.correction ?? '';
+  const written = text.includes(correction) ? text : `${text}\n${correction}`;
+  const stated = matchStatedWeights(
+    resolvedItems.map((r, k) => (countedGrams[k] == null ? r.rawGrams : null)), statedWeights(written),
+  );
+
   function finalize(
-    entry: { name: string; rawGrams: number; count?: number | null; unit?: string | null; confidence: number; food: FoodRow | null },
+    entry: { name: string; rawGrams: number; unit?: string | null; confidence: number; food: FoodRow | null },
+    counted: number | null = null,
+    isStated = false,
   ): ParsedItem {
     const { name, confidence, food } = entry;
-    // Si la persona contó piezas o platos, los gramos son cuenta × porción; si no, los de la IA.
-    const counted = food
-      ? gramsFromCount(entry.count, entry.unit, {
-        portion_g: food.default_portion_g, portion_label: food.portion_label, portions: parsePortions(food.portions),
-      })
-      : null;
     const rawGrams = counted ?? entry.rawGrams;
     // `ai_grams` conserva la estimación original de la IA: es lo que se compara después para aprender el sesgo.
     let adjusted = rawGrams;
     let calFactor: number | null = null;
-    // Una cuenta no es una estimación: el factor aprendido de errores de la IA no se le aplica.
-    if (food && counted == null) {
+    // Una cuenta o un peso dicho no los estimó la IA: el factor aprendido de sus errores no se les aplica.
+    if (food && counted == null && !isStated) {
       const cal = calMap.get(food.id);
       if (cal) { adjusted = rawGrams * cal.factor; calFactor = cal.factor; }
     }
     const { grams, flag: clampFlag } = clampGrams(adjusted);
     const base = {
       name_es: name, grams, ai_grams: rawGrams, confidence,
-      grams_source: counted != null ? ('cuenta' as const) : source === 'photo' ? ('foto' as const) : ('texto' as const),
+      grams_source: isStated ? ('persona' as const)
+        : counted != null && !isServingVessel(entry.unit) ? ('cuenta' as const)
+        : source === 'photo' ? ('foto' as const) : ('texto' as const),
       portion_g: food?.default_portion_g ?? null, portion_label: food?.portion_label ?? null,
       portion_source: food?.portion_source ?? null, portions: parsePortions(food?.portions),
     };
@@ -281,8 +294,8 @@ export async function parseMeal(
     };
   }
 
-  const items = resolvedItems.map(finalize);
-  const hidden = resolvedHidden.map(finalize);
+  const items = resolvedItems.map((r, k) => finalize(r, countedGrams[k], stated.has(k)));
+  const hidden = resolvedHidden.map((r) => finalize(r));
   return {
     items, hidden_additions: hidden, question: res.data.question, ai_run_id: res.runId,
     ...(photoKey ? { photo_key: photoKey } : {}),

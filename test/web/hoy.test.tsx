@@ -509,6 +509,14 @@ it('rango: con la meta dentro del rango dice que está cerca, sin palomita ni "d
   expect(container.querySelector('.ring-value')!.textContent).toBe('≈100');
 });
 
+it('rango: con la meta dentro del rango pero lejos del centro dice que quizá ya llegó, sin palomita ni "done"', async () => {
+  apiJson.mockResolvedValue(rangeDay(1600));
+  render(<Hoy />);
+  const note = (await screen.findByText('Puede que ya hayas llegado a tu meta')).closest('.gap-note')!;
+  expect(note.classList.contains('done')).toBe(false);
+  expect(note.querySelector('svg')).toBeNull();
+});
+
 it('rango: con la meta por debajo del rango queda el texto actual de meta cumplida', async () => {
   apiJson.mockResolvedValue(rangeDay(1400));
   const { container } = render(<Hoy />);

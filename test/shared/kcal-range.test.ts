@@ -26,6 +26,11 @@ describe('effectiveSource', () => {
     expect(effectiveSource({ kcal: 1, grams: 50, ai_grams: 100, grams_source: 'ajuste' })).toBe('ajuste');
     expect(effectiveSource({ kcal: 1, grams: 50, ai_grams: 100, grams_source: 'persona' })).toBe('persona');
   });
+  it('una estimación recortada al tope de gramos sigue siendo estimación', () => {
+    expect(effectiveSource({ kcal: 1, grams: 2000, ai_grams: 2500, grams_source: 'foto' })).toBe('foto');
+    expect(effectiveSource({ kcal: 1, grams: 2000, ai_grams: 1800, cal_factor: 1.2, grams_source: 'texto' })).toBe('texto');
+    expect(effectiveSource({ kcal: 1, grams: 1500, ai_grams: 2500, grams_source: 'foto' })).toBe('persona');
+  });
   it('tolerancia: max(1 g, 2 %)', () => {
     expect(effectiveSource({ kcal: 1, grams: 100.9, ai_grams: 100, grams_source: 'foto' })).toBe('foto');
     expect(effectiveSource({ kcal: 1, grams: 1001, ai_grams: 1000, grams_source: 'foto' })).toBe('foto');
@@ -123,6 +128,14 @@ describe('remainingLabel', () => {
     expect(remainingLabel(1400, dia)).toBeNull();
     expect(remainingLabel(2200, toRange(1800, 90))).toBeNull();
     expect(remainingLabel(500, toRange(100, 15))).toBeNull();
+  });
+  it('meta dentro del rango pero lejos del centro: no dice que está cerca', () => {
+    expect(remainingLabel(1650, toRange(1200, 540))).toBe('Puede que ya hayas llegado a tu meta');
+    expect(remainingLabel(2200, toRange(2900, 800))).toBe('Puede que ya hayas llegado a tu meta');
+  });
+  it('justo a 10 % de la meta todavía es cerca', () => {
+    expect(remainingLabel(2000, toRange(1800, 500))).toBe('Estás cerca de tu meta');
+    expect(remainingLabel(2000, toRange(1799, 500))).toBe('Puede que ya hayas llegado a tu meta');
   });
   it('meta apenas sobre el extremo alto', () => {
     expect(remainingLabel(2100, dia)).toBe('Faltan entre 50 y 550 kcal');

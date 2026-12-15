@@ -1,3 +1,5 @@
+import { clampGrams } from './nutrition';
+
 // Rango de kcal: el valor guardado es el central; el margen depende de dónde salieron los gramos.
 // Los márgenes son supuestos de producto, no datos medidos.
 export const GRAM_SOURCES = ['foto', 'texto', 'cuenta', 'ajuste', 'persona'] as const;
@@ -24,13 +26,16 @@ export const GRAM_ERROR: Record<GramSource, [number, number, number]> = {
 /** Tope cuando la app ya aprendió de esa persona (cal_factor). */
 const CAL_FACTOR_MAX = 0.25;
 const WIDE = 0.1;
+/** Distancia a la meta (fracción de la meta) que todavía es "cerca". */
+const NEAR_TARGET = 0.1;
 
 /** Origen efectivo de los gramos; si alguien los editó, es `persona`. */
 export function effectiveSource(i: RangeItem, inputMode?: string | null): GramSource {
   const hasAi = (i.ai_grams ?? 0) > 0;
   const source: GramSource = i.grams_source ?? (hasAi ? (inputMode === 'photo' ? 'foto' : 'texto') : 'persona');
   if (hasAi && (source === 'foto' || source === 'texto' || source === 'cuenta')) {
-    const expected = i.ai_grams! * (i.cal_factor ?? 1);
+    // Lo propuesto se recorta al tope de gramos: 2500 g de la IA se guardan como 2000 g.
+    const expected = clampGrams(i.ai_grams! * (i.cal_factor ?? 1)).grams;
     if (Math.abs(i.grams - expected) > Math.max(1, expected * 0.02)) return 'persona';
   }
   return source;
@@ -85,7 +90,9 @@ export function kcalLabel(r: KcalRange): string {
 /** null = usar el texto actual. */
 export function remainingLabel(target: number, r: KcalRange): string | null {
   if (!isWide(r) || r.low > target) return null;
-  if (target <= r.high) return 'Estás cerca de tu meta';
+  if (target <= r.high) {
+    return Math.abs(r.mid - target) <= target * NEAR_TARGET ? 'Estás cerca de tu meta' : 'Puede que ya hayas llegado a tu meta';
+  }
   const a = Math.max(0, roundTo(target - r.high, 50));
   const b = roundTo(target - r.low, 50);
   return a === b ? null : `Faltan entre ${a} y ${b} kcal`;

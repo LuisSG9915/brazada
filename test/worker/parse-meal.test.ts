@@ -303,3 +303,66 @@ it('grams_source: cuenta si contó piezas, texto si no, foto con imagen (tambié
   expect(img.items.map((i: any) => i.grams_source)).toEqual(['cuenta', 'foto']);
   expect(img.hidden_additions.map((i: any) => i.grams_source)).toEqual(['foto']);
 });
+
+const IMG = 'data:image/webp;base64,AAAA';
+async function food(id: string, name: string, label: string, grams: number) {
+  await env.DB.prepare(
+    `INSERT INTO foods (id, owner_user_id, source, name_es, kcal, protein_g, carbs_g, fat_g, default_portion_g, portion_label, updated_at)
+     VALUES (?, 'u1', 'user', ?, 100, 10, 10, 2, ?, ?, ?)`,
+  ).bind(id, name, grams, label, NOW).run();
+}
+const sources = (r: any) => r.items.map((i: any) => i.grams_source);
+
+it('un plato o una taza contados siguen siendo estimación; las piezas no', async () => {
+  await login('u1');
+  await food('f_guiso', 'Guiso zzq', '1 plato', 350);
+  await food('f_sopa', 'Sopa zzq', '1 taza', 240);
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)').bind('u1', 'f_guiso', 1.5, 9).run();
+  const plato = fake(out([item({ name_es: 'Guiso zzq', match_id: 'f_guiso', grams: 500, count: 1, unit: 'plato' })]));
+  const foto: any = await parseMeal({ env, userId: 'u1', provider: plato }, { slot: 'comida', image: IMG });
+  expect(foto.items[0]).toMatchObject({ grams: 350, ai_grams: 350, grams_source: 'foto' });
+  expect(foto.items[0].cal_factor).toBeUndefined();
+  const taza = fake(out([item({ name_es: 'Sopa zzq', match_id: 'f_sopa', grams: 300, count: 1, unit: 'taza' })]));
+  const texto: any = await parseMeal({ env, userId: 'u1', provider: taza }, { ...input, text: '1 taza de sopa' });
+  expect(texto.items[0]).toMatchObject({ grams: 240, grams_source: 'texto' });
+  const tacos = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 3, unit: 'tacos' })]));
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: tacos }, { ...input, text: '3 tacos' }))).toEqual(['cuenta']);
+});
+
+it('el peso que escribió la persona es "persona" y no se calibra', async () => {
+  await login('u1');
+  await food('f_pollo', 'Pollo zzq', '1 pieza', 120);
+  const pollo = (grams: number) => fake(out([item({ name_es: 'Pollo zzq', match_id: 'f_pollo', grams })]));
+  const run = (text: string, grams = 200) => parseMeal({ env, userId: 'u1', provider: pollo(grams) }, { ...input, text }) as Promise<any>;
+  expect((await run('200 g de pollo')).items[0]).toMatchObject({ grams: 200, grams_source: 'persona' });
+  expect(sources(await run('pollo'))).toEqual(['texto']);
+  expect(sources(await run('200 g de pollo', 202))).toEqual(['texto']);
+
+  await env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)').bind('u1', 'f_pollo', 1.2, 9).run();
+  const r = await run('200 g de pollo');
+  expect(r.items[0]).toMatchObject({ grams: 200, ai_grams: 200, grams_source: 'persona' });
+  expect(r.items[0].cal_factor).toBeUndefined();
+  expect(r.items[0].calibrated).toBeUndefined();
+  expect((await run('pollo')).items[0]).toMatchObject({ grams: 240, cal_factor: 1.2, grams_source: 'texto' });
+});
+
+it('un peso dicho una vez no alcanza para dos alimentos con los mismos gramos', async () => {
+  await login('u1');
+  const dos = () => fake(out([item({ name_es: 'zzqa', grams: 200 }), item({ name_es: 'zzqb', grams: 200 })]));
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: dos() }, { ...input, text: '200 g de pollo y arroz' }))).toEqual(['texto', 'texto']);
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: dos() }, { ...input, text: '200 g de pollo y 200 g de arroz' }))).toEqual(['persona', 'persona']);
+});
+
+it('peso en la nota de la foto y en la aclaración; nunca el de los ítems previos ni en adiciones ocultas', async () => {
+  await login('u1');
+  const uno = (n = 1) => fake(out(Array.from({ length: n }, (_, k) => item({ name_es: `zzq${k}`, grams: 150 })), { hidden_additions: [{ name_es: 'zzq aceite', grams: 150, reason: 'frito' }] }));
+  const refine = (correction: string) => ({ previous_items: [{ name_es: '150 g de pollo', grams: 150 }], correction });
+  const nota: any = await parseMeal({ env, userId: 'u1', provider: uno() }, { slot: 'comida', image: IMG, text: '150 g de pollo' });
+  expect(sources(nota)).toEqual(['persona']);
+  expect(nota.hidden_additions[0].grams_source).toBe('foto');
+  // Sin nota: solo la aclaración trae el peso.
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: uno() }, { slot: 'comida', image: IMG, refine: refine('eran 150 g') }))).toEqual(['persona']);
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: uno() }, { ...input, text: 'pollo', refine: refine('sin piel') }))).toEqual(['texto']);
+  // La pantalla repite la aclaración dentro del texto: se cuenta una sola vez.
+  expect(sources(await parseMeal({ env, userId: 'u1', provider: uno(2) }, { ...input, text: 'pollo y arroz. 150 g de pollo', refine: refine('150 g de pollo') }))).toEqual(['texto', 'texto']);
+});

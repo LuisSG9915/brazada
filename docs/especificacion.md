@@ -302,10 +302,13 @@ Procesamiento en el servidor:
 |---|---|---|---|
 | `foto` | 35 % | 45 % | 50 % |
 | `texto` (incluye voz) | 25 % | 35 % | 50 % |
-| `cuenta` (piezas) y `ajuste` (Menos/Más) | 20 % | 20 % | 20 % |
-| `persona` (gramos o porción fijados) | 10 % | 10 % | 10 % |
+| `cuenta` (solo piezas) y `ajuste` (Menos/Más) | 20 % | 20 % | 20 % |
+| `persona` (gramos o porción fijados, o un peso escrito por la persona) | 10 % | 10 % | 10 % |
 
 - Con `cal_factor`, foto y texto usan como máximo 25 %. Con 10 % o menos se muestra un solo número.
+- `cuenta` es solo para piezas ("3 tacos"). Un recipiente contado (plato, taza, vaso…) usa los gramos de su medida, pero cuenta como `foto` o `texto`: no se sabe cuánto llevaba.
+- Un peso escrito por la persona ("200 g de pollo", "medio kilo") es `persona` y no lleva factor de calibración. Si el mismo peso coincide con más alimentos que las veces que se escribió, no se marca ninguno.
+- En Hoy, con la meta dentro del rango: "Estás cerca de tu meta" si el valor central está a 10 % o menos de la meta; si no, "Puede que ya hayas llegado a tu meta".
 - Dentro de una comida los márgenes se suman; entre comidas se combinan con la raíz de la suma de cuadrados.
 - `ajuste` no cuenta como muestra de calibración, y `cuenta` solo si la persona la corrigió.
 - **Los márgenes son supuestos de producto, no mediciones.** Al 2026-12-15 había 45 alimentos estimados por la IA y ninguno corregido. Con unas 50 correcciones, comparar `abs(grams / ai_grams − 1)` por origen y confianza con esta tabla y ajustarla.
