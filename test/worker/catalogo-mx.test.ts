@@ -1,0 +1,58 @@
+import { env } from 'cloudflare:test';
+import { it, expect, beforeEach } from 'vitest';
+import { resetDb } from './helpers';
+import { ftsQuery, searchFoods } from '../../src/worker/foods/routes';
+
+beforeEach(resetDb);
+
+it('ftsQuery: grupos con OR entre palabra y singular, AND entre grupos', () => {
+  expect(ftsQuery('2 tacos de bistec')).toBe('("tacos"* OR "taco"*) AND ("bistec"*)');
+  expect(ftsQuery('" OR *')).toBe('("or"*)');
+  expect(ftsQuery('***')).toBeNull();
+});
+
+const CASOS: Array<[string, string]> = [
+  ['2 tacos de bistec', 'usda_2708530'], ['un plato de pozole', 'usda_2707129'],
+  ['licuado de plátano', 'mx_licuado_platano'], ['torta', 'mx_torta_jamon'],
+  ['torta de jamón', 'mx_torta_jamon'], ['molletes', 'mx_mollete'],
+  ['tostadas de tinga', 'mx_tostada_tinga'], ['sopes', 'mx_sope_pollo'],
+  ['huevos con jamón', 'mx_huevo_jamon'], ['huevo a la mexicana', 'mx_huevo_mexicana'],
+  ['picadillo', 'mx_picadillo_papa'], ['pollo con mole', 'mx_mole_pollo'],
+  ['enfrijoladas', 'mx_enfrijoladas'], ['enmoladas', 'mx_enmoladas'],
+  ['sopa azteca', 'mx_sopa_tortilla'], ['esquites', 'mx_esquites'],
+  ['frijoles charros', 'mx_frijoles_charros'], ['arroz con leche', 'mx_arroz_leche'],
+  ['3 tamales', 'usda_2708570'], ['chilaquiles', 'usda_2708505'],
+  ['quesadillas', 'usda_2708591'], ['tortillas', 'usda_2707823'],
+  ['frijoles de olla', 'usda_173735'], ['arroz rojo', 'usda_2709085'],
+  ['una concha', 'usda_2707675'],
+];
+
+for (const [q, id] of CASOS) {
+  it(`"${q}" trae ${id} entre los 3 primeros`, async () => {
+    const hits = await searchFoods(env.DB, 'u1', q, 3);
+    expect(hits.map((h) => h.id)).toContain(id);
+  });
+}
+
+it('"Aceite" trae un aceite como primer resultado', async () => {
+  const hits = await searchFoods(env.DB, 'u1', 'Aceite', 1);
+  expect(hits).toHaveLength(1);
+  expect(hits[0].name_es.toLowerCase()).toContain('aceite');
+});
+
+it('una búsqueda solo de palabras ignoradas usa el texto original y no devuelve todo el catálogo', async () => {
+  const hits = await searchFoods(env.DB, 'u1', 'taza', 50);
+  expect(hits.length).toBeLessThan(50);
+});
+
+it('un alimento propio cuyo nombre son solo palabras ignoradas se encuentra al escribir ese nombre', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')"),
+    env.DB.prepare(
+      `INSERT INTO foods (id, owner_user_id, source, name_es, kcal, protein_g, carbs_g, fat_g, default_portion_g, portion_label, updated_at)
+       VALUES ('own1','u1','user','Una taza',50,1,1,1,100,'1 taza','2026-12-09T12:00:00Z')`,
+    ),
+  ]);
+  const hits = await searchFoods(env.DB, 'u1', 'una taza', 5);
+  expect(hits[0]?.id).toBe('own1');
+});
