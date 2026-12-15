@@ -350,3 +350,41 @@ it('muestra la proyección del plan del día, el fueling_tip y los 6 micronutrie
   expect(micros.textContent).toMatch(/Calcio.*920 mg/);
   expect(micros.textContent).toMatch(/Hierro.*14\.2 mg/);
 });
+
+// --- Meta de movimiento por perfil ---
+const todayDay = () => ({ ...day, date: todayLocal() });
+
+it('usuario sin perfil de movimiento ni actividades ve la tarjeta de pasos', async () => {
+  apiJson.mockResolvedValue({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 0 });
+  render(<Hoy />);
+  expect(await screen.findByText(/7 200 de 6 000 pasos/)).toBeTruthy();
+});
+
+it('sin pasos usa minutos activos y no dice 0 pasos', async () => {
+  apiJson.mockResolvedValue({ ...todayDay(), steps: null, active_min: 15, sessions_week: 0 });
+  render(<Hoy />);
+  expect(await screen.findByText(/15 de 20 min activos/)).toBeTruthy();
+  expect(screen.queryByText(/0 pasos/)).toBeNull();
+});
+
+it('sin active_min ni steps (día viejo o sin red) suma minutos de los entrenos del día', async () => {
+  apiJson.mockResolvedValue({ ...todayDay(), workouts: [{ id: 'w1', kind: 'gym', duration_min: 12.4, rpe: null, kcal_net: null }, { id: 'w2', kind: 'other', duration_min: 3, rpe: null, kcal_net: null }] });
+  render(<Hoy />);
+  expect(await screen.findByText(/15 de 20 min activos/)).toBeTruthy();
+  expect(screen.queryByText(/pasos/)).toBeNull();
+});
+
+it('perfil gym muestra entrenos de la semana', async () => {
+  localStorage.setItem('brazada.movement_profile', 'gym');
+  apiJson.mockResolvedValue({ ...todayDay(), steps: null, active_min: 0, sessions_week: 2 });
+  render(<Hoy />);
+  expect(await screen.findByText(/2 de 3 entrenos esta semana/)).toBeTruthy();
+});
+
+it('perfil gym sin sessions_week no muestra tarjeta con número falso', async () => {
+  localStorage.setItem('brazada.movement_profile', 'gym');
+  apiJson.mockResolvedValue(todayDay());
+  render(<Hoy />);
+  await screen.findByText('Faltan 38 g de proteína');
+  expect(screen.queryByText(/entrenos esta semana/)).toBeNull();
+});

@@ -15,6 +15,9 @@ import { localStreak } from '../streak';
 import { StreakBadge } from '../components/StreakBadge';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
+import { MovementGoalCard } from '../components/MovementGoalCard';
+import { movementDefaults } from '../../shared/movement-profile';
+import { getMovementProfile } from '../db/preferences';
 import {
   IconAlert,
   IconCheck,
@@ -284,17 +287,20 @@ export function Hoy() {
     : '';
   const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const detail = isDetailMode();
+  const movement = movementDefaults(getMovementProfile(), tp?.activities ?? []);
+  // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
+  const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
   const hasMeals = !!day.meals?.length;
   // La empatía va primero: con menos de 6 h de sueño no se celebra ni se empuja.
   const mood: MascotMood = day.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
     : day.workouts?.some((w) => w.kind === 'gym') ? 'strong'
     : day.remaining && day.remaining.protein_g <= 0 ? 'happy'
     : day.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
-    : plan?.activity === 'descanso' ? 'rest' : 'swim';
+    : plan?.activity === 'descanso' ? 'rest' : movement.goal.kind === 'steps' ? 'happy' : 'swim';
   const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
     : mood === 'strong' ? '¡Buen entreno de fuerza!'
     : mood === 'hydrated' ? '¡Agua al día!'
-    : mood === 'happy' ? '¡Meta de proteína lista! Gran día.'
+    : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
     : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
     : '¡Vas bien! Sigue así.';
@@ -429,6 +435,10 @@ export function Hoy() {
             </details>
           )}
         </section>
+
+        {(movement.goal.kind === 'steps' || day.sessions_week != null) && (
+          <MovementGoalCard goal={movement.goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
+        )}
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
 
