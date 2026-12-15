@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { scoped } from '../db/scoped';
+import { SODIUM_UNKNOWN } from '../foods/queries';
 import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
 import { findPatterns, type FindingDay } from '../../shared/findings';
 import { parseSleepStages, scoreAll, stageTotals } from '../../shared/sleep';
@@ -153,7 +154,8 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
               SUM(COALESCE(mi.iron_mg, f.iron_mg * mi.grams / 100.0)) AS iron_mg,
               SUM(COALESCE(mi.potassium_mg, f.potassium_mg * mi.grams / 100.0)) AS potassium_mg,
               SUM(COALESCE(mi.magnesium_mg, f.magnesium_mg * mi.grams / 100.0)) AS magnesium_mg,
-              SUM(COALESCE(mi.sodium_mg, f.sodium_mg * mi.grams / 100.0)) AS sodium_mg,
+              CASE WHEN MAX(${SODIUM_UNKNOWN}) = 1 THEN NULL
+                   ELSE SUM(COALESCE(mi.sodium_mg, f.sodium_mg * mi.grams / 100.0)) END AS sodium_mg,
               MAX(m.eaten_at) AS last_eaten_at
          FROM meals m
          LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL

@@ -19,7 +19,7 @@
 - **No usar SMAE.** Tiene derechos de autor (`docs/especificacion.md` §10). Tampoco la tabla INCMNSZ/CONABIO ni la BAM: no se pudo verificar su licencia. Solo USDA FoodData Central.
 - No editar migraciones aplicadas (`0001`–`0022`) ni añadir filas a `data/seed-foods.csv`: ese archivo genera `0002`.
 - `foods.source` tiene un CHECK (`smae|usda|off|user|ai`) y la tabla tiene triggers FTS: no se reconstruye. Los platillos calculados usan `source='usda'`, `source_ref='receta:<slug>'`, `id='mx_<slug>'`.
-- Valores por 100 g. En platillos calculados `sodium_mg` es siempre NULL: la receta no conoce la sal añadida y un número sería falso. Otro micronutriente es NULL si falta en cualquier ingrediente.
+- Valores por 100 g. En platillos calculados `sodium_mg` es siempre NULL: la receta no conoce la sal añadida y un número sería falso. En `meal_items` se guarda como 0, así que un día con un alimento (o receta) sin sodio conocido da sodio NULL en los hallazgos y «al menos X mg» en Hoy (`sodium_incomplete` en el resumen del día). Otro micronutriente es NULL si falta en cualquier ingrediente.
 - Los `UPDATE` a `foods` ponen `updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`: así el cron vuelve a calcular su embedding (`backfillFoodEmbeddings`, `src/worker/foods/semantic.ts`). Las filas nuevas se indexan solas.
 - Ningún id de alimento existente cambia ni se borra: hay comidas guardadas que los usan.
 - Despliegue: migraciones D1 primero, después `npm run deploy`.

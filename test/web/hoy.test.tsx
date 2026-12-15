@@ -353,6 +353,47 @@ it('muestra la proyección del plan del día, el fueling_tip y los 6 micronutrie
   expect(micros.textContent).toMatch(/Hierro.*14\.2 mg/);
 });
 
+it('sodio: "al menos" cuando el día trae un alimento sin sodio conocido; una respuesta vieja sin el dato se ve como antes', async () => {
+  localStorage.setItem('brazada.detail_mode', '1');
+  const conSodio = { ...day, consumed: { ...day.consumed, sodium_mg: 1850 } };
+  apiJson.mockResolvedValue({ ...conSodio, sodium_incomplete: true });
+  const { unmount } = render(<Hoy />);
+  await screen.findByText('al menos 1850 mg');
+  unmount();
+
+  apiJson.mockResolvedValue(conSodio);
+  await localDb.meta.clear();
+  render(<Hoy />);
+  await screen.findByText('1850 mg');
+  expect(screen.queryByText(/al menos/)).toBeNull();
+});
+
+it('sodio sin conexión: lo decide el alimento guardado en el teléfono, o la última respuesta si no está guardado', async () => {
+  localStorage.setItem('brazada.detail_mode', '1');
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  const d = todayLocal();
+  const item = { kcal: 500, protein_g: 20, carbs_g: 50, fat_g: 20, sodium_mg: 300 };
+  await localDb.foods.bulkPut([{ id: 'con', name_es: 'Huevo', sodium_mg: 120 }, { id: 'sin', name_es: 'Torta', sodium_mg: null }]);
+  await localDb.table('meal').put({ id: 'm', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
+  const ver = async (texto: string) => {
+    const { unmount } = render(<Hoy />);
+    await screen.findByText(/Sin conexión/);
+    expect(screen.getByLabelText('Micronutrientes').textContent).toContain(`Sodio${texto}Potasio`);
+    unmount();
+  };
+  await localDb.table('meal_item').put({ id: 'i', meal_id: 'm', food_id: 'con', grams: 100, ...item });
+  await ver('300 mg');
+  await localDb.table('meal_item').put({ id: 'i', meal_id: 'm', food_id: 'sin', grams: 100, ...item });
+  await ver('al menos 300 mg');
+  await localDb.table('recipe_item').put({ id: 'ri', recipe_id: 'r', food_id: 'sin', grams: 50 });
+  await localDb.table('meal_item').put({ id: 'i', meal_id: 'm', recipe_id: 'r', grams: 100, ...item });
+  await ver('al menos 300 mg');
+  await localDb.table('meal_item').put({ id: 'i', meal_id: 'm', food_id: 'no_guardado', grams: 100, ...item });
+  await ver('300 mg');
+  await localDb.meta.put({ key: `day:${d}`, value: { ...day, date: d, sodium_incomplete: true } });
+  await ver('al menos 300 mg');
+});
+
 // --- Meta de movimiento por perfil ---
 const todayDay = () => ({ ...day, date: todayLocal() });
 const TP_VACIO = { ...defaultTrainingProfile(), onboarding_state: 'done', updated_at: '2026-12-01T00:00:00Z' };

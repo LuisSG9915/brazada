@@ -42,6 +42,7 @@ type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: stri
 type WaterLog = { id: string; ml: number; logged_at: string };
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
+  sodium_incomplete?: boolean; // falta en respuestas guardadas por versiones anteriores
   steps?: number | null; active_min?: number; sessions_week?: number;
   water_logs?: WaterLog[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
@@ -74,8 +75,12 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
     : [];
   const foodIds = [...new Set(rawItems.map((i) => i.food_id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
   const recIds = [...new Set(rawItems.map((i) => i.recipe_id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
-  const foodMap = new Map(
-    (foodIds.length > 0 ? await localDb.foods.where('id').anyOf(foodIds).toArray() : []).map((f) => [f.id, String(f.name_es)]),
+  const ingredientIds = recIds.length > 0
+    ? (await localDb.table('recipe_item').where('recipe_id').anyOf(recIds).toArray()).filter((i) => !i.deleted_at).map((i) => String(i.food_id))
+    : [];
+  const eatenIds = [...new Set([...foodIds, ...ingredientIds])];
+  const foodRows = new Map(
+    (eatenIds.length > 0 ? await localDb.foods.where('id').anyOf(eatenIds).toArray() : []).map((f) => [f.id, f]),
   );
   const recMap = new Map(
     (recIds.length > 0 ? await localDb.table('recipe').where('id').anyOf(recIds).toArray() : []).map((r) => [r.id, String(r.name)]),
@@ -92,7 +97,7 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
         photo_key: (m.photo_key as string | null) ?? null,
         kcal: Math.round(its.reduce((s, i) => s + Number(i.kcal ?? 0), 0)),
         protein_g: round1(its.reduce((s, i) => s + Number(i.protein_g ?? 0), 0)),
-        items: its.map((i) => foodMap.get(String(i.food_id)) ?? recMap.get(String(i.recipe_id)) ?? 'Alimento'),
+        items: its.map((i) => (foodRows.get(String(i.food_id))?.name_es as string | undefined) ?? recMap.get(String(i.recipe_id)) ?? 'Alimento'),
       };
     });
 
@@ -129,6 +134,11 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
     : (cached?.wellness ?? null);
 
   const consumed = sumNutrients(rawItems as unknown as Nutrients[]);
+  // Si el alimento no está guardado en el teléfono, vale lo que dijo la última respuesta del servidor.
+  const sodiumIncomplete = eatenIds.some((id) => {
+    const sodium = foodRows.get(id)?.sodium_mg;
+    return sodium === undefined ? cached?.sodium_incomplete === true : sodium === null;
+  });
   const targets = cached?.targets ?? null;
   const remaining = targets && {
     kcal: targets.kcal - consumed.kcal, protein_g: targets.protein_g - consumed.protein_g,
@@ -137,6 +147,7 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
   const sleepNight = await loadNightSummary(date);
   const day: Day = {
     date, consumed, targets, remaining,
+    sodium_incomplete: sodiumIncomplete,
     water_ml: waterRows.reduce((s, w) => s + w.ml, 0),
     water_logs: waterRows,
     meals,
@@ -444,7 +455,7 @@ export function Hoy() {
               <summary>Micronutrientes</summary>
               <dl class="metric-grid" aria-label="Micronutrientes">
                 <div><dt>Fibra</dt><dd class="num">{round1(day.consumed.fiber_g)} g</dd></div>
-                <div><dt>Sodio</dt><dd class="num">{Math.round(day.consumed.sodium_mg)} mg</dd></div>
+                <div><dt>Sodio</dt><dd class="num">{`${day.sodium_incomplete ? 'al menos ' : ''}${Math.round(day.consumed.sodium_mg)} mg`}</dd></div>
                 <div><dt>Potasio</dt><dd class="num">{Math.round(day.consumed.potassium_mg)} mg</dd></div>
                 <div><dt>Magnesio</dt><dd class="num">{Math.round(day.consumed.magnesium_mg)} mg</dd></div>
                 <div><dt>Calcio</dt><dd class="num">{Math.round(day.consumed.calcium_mg)} mg</dd></div>
