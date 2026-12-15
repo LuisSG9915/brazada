@@ -217,7 +217,30 @@ it('con perfil sedentario precarga lun–vie caminata 30 min', async () => {
 it('con perfil deporte no precarga y ofrece los deportes nuevos', async () => {
   await localDb.table('profile').put({ id: 'profile', movement_profile: 'deporte' });
   render(<Bienvenida onDone={vi.fn()} />);
-  await new Promise((r) => setTimeout(r, 30));
+  await waitFor(() => expect(apiJson).toHaveBeenCalled());
+  await localDb.table('profile').get('profile'); // la lectura local del componente ya se encoló antes
+  for (let i = 0; i < 5; i++) await Promise.resolve();
   for (const l of ['Natación', 'Correr', 'Bici', 'Fútbol']) chip(l);
-  for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata']) expect((chip(l) as HTMLInputElement).checked).toBe(false);
+  for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata', 'Correr', 'Bici', 'Fútbol']) expect((chip(l) as HTMLInputElement).checked).toBe(false);
+  next();
+  expect(weekOf().map((d) => d.act)).toEqual(Array(7).fill('descanso'));
+});
+
+it('no pisa una semana existente aunque el perfil local sea gym', async () => {
+  const week = pending.week.map((d) => ({ ...d }));
+  week[0] = { activity: 'natacion', minutes: 45, coach: false };
+  week[3] = { activity: 'natacion', minutes: 90, coach: false };
+  apiJson.mockImplementation(async (path: string) =>
+    path === '/api/training-profile' ? { ...pending, activities: ['natacion'], week } : undefined);
+  await localDb.table('profile').put({ id: 'profile', movement_profile: 'gym' });
+  render(<Bienvenida onDone={vi.fn()} />);
+  await waitFor(() => expect((chip('Natación') as HTMLInputElement).checked).toBe(true));
+  expect((chip('Gimnasio') as HTMLInputElement).checked).toBe(false);
+  next(); // natación pide equipo de alberca
+  next();
+  const w = weekOf();
+  expect(w[0]).toEqual({ act: 'natacion', min: '45' });
+  expect(w[3]).toEqual({ act: 'natacion', min: '90' });
+  expect(w.map((d) => d.act).filter((a) => a === 'gimnasio')).toHaveLength(0);
+  expect([1, 2, 4, 5, 6].map((i) => w[i].act)).toEqual(Array(5).fill('descanso'));
 });
