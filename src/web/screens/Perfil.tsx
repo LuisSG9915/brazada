@@ -93,6 +93,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [tp, setTp] = useState<Omit<TrainingProfile, 'updated_at'> | null>(null);
   const [tpBusy, setTpBusy] = useState(false);
   const [mp, setMp] = useState<MovementProfile | null>(getMovementProfile());
+  const [mpUnsaved, setMpUnsaved] = useState(false);
   const [recentActs, setRecentActs] = useState<string[]>([]);
   const [dismissed, setDismissed] = useState<string | null>(readDismissed());
   const [tpMsg, setTpMsg] = useState('');
@@ -111,7 +112,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     void (async () => {
       const today = todayLocal();
       const rows = await localDb.table('workout').where('local_date').between(addDays(today, -13), today, true, true).toArray();
-      setRecentActs(rows.filter((w) => !w.deleted_at).map((w) => String(w.activity)));
+      setRecentActs(rows.filter((w) => !w.deleted_at && w.activity).map((w) => String(w.activity)));
     })().catch(() => undefined);
     void localDb.table('profile').get('profile').then((row) => {
       if (row && !getMovementProfile() && MOVEMENT_PROFILES.includes(row.movement_profile)) setMp(row.movement_profile);
@@ -304,8 +305,11 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const suggested = currentMp ? suggestProfileChange(currentMp, recentActs) : null;
 
   async function chooseMp(v: MovementProfile) {
+    // Sin perfil descargado no hay dónde guardar: no se marca ni se cachea como si se hubiera guardado.
+    const saved = await patchProfile({ movement_profile: v });
+    setMpUnsaved(!saved);
+    if (!saved) return;
     setMp(v);
-    await patchProfile({ movement_profile: v });
     cacheMovementProfile(v);
   }
 
@@ -403,6 +407,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
             </label>
           ))}
         </div>
+        {mpUnsaved && <p class="muted field-hint" role="status">Conéctate a internet para guardar cómo te mueves.</p>}
         {suggested && dismissed !== suggested && (
           <div role="note" class="field-hint">
             <p>Últimamente entrenas más. ¿Cambiamos tu perfil a «{MP_LABEL[suggested]}»?</p>

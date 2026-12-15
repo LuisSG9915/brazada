@@ -24,12 +24,15 @@ export function cacheMovementProfile(mp: MovementProfile | null): void {
 /**
  * Mezcla preferencias en el perfil local y las encola. Sin perfil local no hace nada:
  * un perfil parcial borraría en el servidor los datos que aún no se han descargado.
+ * Devuelve si se guardó.
  */
-export async function patchProfile(patch: Record<string, unknown>): Promise<void> {
+export async function patchProfile(patch: Record<string, unknown>): Promise<boolean> {
   try {
     const prev = await localDb.table('profile').get('profile');
-    if (prev) await save('profile', { ...prev, ...patch });
-  } catch { /* sin IndexedDB */ }
+    if (!prev) return false;
+    await save('profile', { ...prev, ...patch });
+    return true;
+  } catch { return false; /* sin IndexedDB */ }
 }
 
 /** Refleja el perfil del servidor en la caché síncrona; sube lo que solo existía en este dispositivo. */

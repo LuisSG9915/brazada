@@ -128,3 +128,30 @@ it('sin perfil guardado, con entrenamiento cargado se infiere: Gimnasio marcado,
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
 });
+
+it('entrenos sin actividad no cuentan como deporte', async () => {
+  await localDb.table('workout').bulkPut([
+    { id: 'w1', activity: null, local_date: todayLocal() },
+    { id: 'w2', local_date: todayLocal() },
+    { id: 'w3', activity: '', local_date: todayLocal() },
+  ]);
+  render(<Perfil />);
+  await screen.findByLabelText('Gimnasio');
+  await settle();
+  expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
+});
+
+it('sin perfil descargado no finge guardar: avisa y no cachea', async () => {
+  await localDb.table('profile').clear();
+  cacheMovementProfile(null);
+  render(<Perfil />);
+  fireEvent.click(await screen.findByLabelText('Gimnasio'));
+  expect(await screen.findByText('Conéctate a internet para guardar cómo te mueves.')).toBeTruthy();
+  expect(getMovementProfile()).toBeNull();
+  expect(radios().some((r) => r.checked)).toBe(false);
+  // En cuanto el perfil llega, elegir de nuevo guarda y quita el aviso.
+  await localDb.table('profile').put({ id: 'profile' });
+  fireEvent.click(screen.getByLabelText('Gimnasio'));
+  await waitFor(() => expect(getMovementProfile()).toBe('gym'));
+  await waitFor(() => expect(screen.queryByText(/Conéctate a internet para guardar cómo/)).toBeNull());
+});
