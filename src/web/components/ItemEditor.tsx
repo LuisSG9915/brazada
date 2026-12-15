@@ -89,7 +89,7 @@ export function ItemEditor({ items, onChange }: Props) {
                   onClick={() => { dropDraft(i.key); update(i.key, { grams: clampGrams(Math.round(i.base_grams * f)).grams }); }}>×{f}</button>
               ))}
               {(i.portions ?? []).filter((p) => p.label !== i.portion_label).map((p) => (
-                <button type="button" class="chip"
+                <button type="button" class="chip" aria-label={`${p.label} de ${i.name_es}`}
                   onClick={() => { dropDraft(i.key); update(i.key, { grams: clampGrams(Math.round(p.grams)).grams }); }}>
                   {p.label}
                 </button>

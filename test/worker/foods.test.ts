@@ -116,7 +116,7 @@ it('porciones: "pozole" trae la medida extra "1 plato grande" 500 g; un alimento
   expect(JSON.parse(pozole[0].portions)).toEqual([{ label: '1 plato grande', grams: 500 }]);
   const arroz = await (await get('/api/foods?q=arroz blanco', h)).json<any[]>();
   expect(JSON.parse(arroz.find((x) => x.id === 'usda_168878').portions)).toEqual([
-    { label: '1 cucharada', grams: 12 }, { label: '1/2 taza', grams: 80 },
+    { label: '1 cucharada', grams: 12 }, // sin '1/2 taza': el botón ½ taza ya sale de la porción por defecto
   ]);
   const tortilla = await (await get('/api/foods?q=tortilla de maiz', h)).json<any[]>();
   const t = tortilla.find((x) => x.name_es === 'Tortilla de maíz');
@@ -132,5 +132,5 @@ it('porciones: el INSERT omite la medida que ya es la porción por defecto', asy
 
 it('porciones: resetDb conserva food_portions del catálogo', async () => {
   const r = await env.DB.prepare('SELECT count(*) n FROM food_portions').first<{ n: number }>();
-  expect(r!.n).toBe(21);
+  expect(r!.n).toBe(19);
 });

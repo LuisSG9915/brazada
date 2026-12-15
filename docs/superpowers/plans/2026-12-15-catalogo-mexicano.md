@@ -153,7 +153,7 @@ Tabla: `food_portions(food_id TEXT NOT NULL REFERENCES foods(id), label TEXT NOT
 
 | Alimentos | Medidas adicionales |
 |---|---|
-| usda_168878, usda_2709085 (arroz) | 1 cucharada 12 g; 1/2 taza 80 g |
+| usda_168878, usda_2709085 (arroz) | 1 cucharada 12 g (½ taza ya sale de la porción por defecto, 1 taza) |
 | usda_173735, usda_175200 (frijoles de olla) | 1 cucharada 15 g; 1 plato 250 g |
 | usda_2707396 (refritos) | 1 cucharada 17 g |
 | usda_2707135, usda_2707128, usda_2709161 (caldos y fideo) | 1 plato 350 g |
@@ -166,7 +166,7 @@ Tabla: `food_portions(food_id TEXT NOT NULL REFERENCES foods(id), label TEXT NOT
 
 - [ ] **Step 1: tests que fallan:** `GET /api/foods?q=pozole` trae `portions` con `1 plato grande`, 500; alimento sin medidas → `portions` nulo o `[]`; el buscador semántico con usuario y sin usuario devuelve la misma forma. Editor: con `portions` aparece el botón "1 cucharada" y al tocarlo fija sus gramos; sin `portions` los botones son los de hoy (los tests actuales siguen pasando sin cambios).
 - [ ] **Step 2:** `npx vitest run test/worker/foods.test.ts test/web/item-editor.test.tsx` → FAIL.
-- [ ] **Step 3:** implementar. `portions` es una subconsulta sobre `f.id` dentro de `FOOD_COLS`; todos los que importan esa constante (`routes.ts`, `barcode.ts`, `review.ts`, `semantic.ts`) ya usan el alias `f`. `sync/apply.ts` tiene otra constante local con el mismo nombre: no se toca. El INSERT omite la medida cuya etiqueta ya sea la porción por defecto del alimento. `fromFood` llena `portions` con `parsePortions(f.portions)`. Los botones nuevos van después de ½, 1, 2 y 3.
+- [ ] **Step 3:** implementar. `portions` es una subconsulta sobre `f.id` dentro de `FOOD_COLS`; todos los que importan esa constante (`routes.ts`, `barcode.ts`, `review.ts`, `semantic.ts`) ya usan el alias `f`. `sync/apply.ts` tiene otra constante local con el mismo nombre: no se toca. El INSERT omite la medida cuya etiqueta ya sea la porción por defecto del alimento. `fromFood` llena `portions` con `parsePortions(f.portions)`. Los botones nuevos van después de ½, 1, 2 y 3, con `aria-label` que nombra el alimento (`1 cucharada de Arroz blanco cocido`).
 - [ ] **Step 4:** tests → PASS; `npx tsc --noEmit` limpio.
 - [ ] **Step 5:** commit `feat: medidas caseras adicionales por alimento`.
 

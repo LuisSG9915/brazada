@@ -9,11 +9,12 @@ CREATE TABLE food_portions (
 );
 
 -- Se omite la medida cuya etiqueta ya es la porción por defecto del alimento
--- (crema, aceites, aguas frescas y chilaquiles ya traen la suya). En caldos, fideo y pozole
+-- (crema, aceites, aguas frescas y chilaquiles ya traen la suya) o una fracción que el editor
+-- ya ofrece (½ taza de arroz, cuya porción es 1 taza). En caldos, fideo y pozole
 -- la porción por defecto es "1 plato", así que la medida mayor se llama "1 plato grande".
 INSERT INTO food_portions (food_id, label, grams, sort) VALUES
-  ('usda_168878',  '1 cucharada', 12, 1), ('usda_168878',  '1/2 taza', 80, 2),
-  ('usda_2709085', '1 cucharada', 12, 1), ('usda_2709085', '1/2 taza', 80, 2),
+  ('usda_168878',  '1 cucharada', 12, 1),
+  ('usda_2709085', '1 cucharada', 12, 1),
   ('usda_173735',  '1 cucharada', 15, 1), ('usda_173735',  '1 plato', 250, 2),
   ('usda_175200',  '1 cucharada', 15, 1), ('usda_175200',  '1 plato', 250, 2),
   ('usda_2707396', '1 cucharada', 17, 1),
