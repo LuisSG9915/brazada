@@ -49,10 +49,22 @@ export function isSportActivity(a: DayActivity): a is (typeof SPORT_ACTIVITIES)[
   return (SPORT_ACTIVITIES as readonly string[]).includes(a);
 }
 
+const RPE_BICI_PIERNA = 4;
+
+/** Deporte del día ajustado al estado: sin impacto con dolor de pierna y con los minutos según `volume_factor`. */
 export function buildSportWorkout(
-  activity: (typeof SPORT_ACTIVITIES)[number], minutes: number, rpeMax: number | null,
+  activity: (typeof SPORT_ACTIVITIES)[number], requestedMinutes: number, constraints: DerivedConstraints,
+  walk: { goal: Goal; lastWalks: { duration_min: number; rpe: number | null }[] } = { goal: 'mantener', lastWalks: [] },
 ): SuggestedWorkout {
-  const sport = buildSport(activity, minutes, rpeMax);
+  const minutes = Math.max(15, Math.round((requestedMinutes * constraints.volume_factor) / 5) * 5);
+  const protectLeg = constraints.codes.includes('sin_impacto_pierna');
+  if (protectLeg && activity !== 'bici') {
+    return {
+      ...buildWalkSuggestion({ ...walk, dayMinutes: minutes, constraints }),
+      rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
+    };
+  }
+  const sport = buildSport(activity, minutes, protectLeg ? Math.min(RPE_BICI_PIERNA, constraints.rpe_max) : constraints.rpe_max);
   return {
     kind: 'sport',
     template_id: 'sport_auto',

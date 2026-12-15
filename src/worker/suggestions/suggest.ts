@@ -1056,7 +1056,7 @@ export async function generateWorkoutSuggestion(
       constraints: ctx.constraints,
     });
   } else if (targetKind === 'sport' && todayPlan && isSportActivity(todayPlan.activity)) {
-    workout = buildSportWorkout(todayPlan.activity, durationMin, ctx.constraints.rpe_max);
+    workout = buildSportWorkout(todayPlan.activity, durationMin, ctx.constraints, { goal, lastWalks: ctx.walk_history });
   } else if (targetKind === 'walk') {
     workout = buildWalkSuggestion({
       goal,

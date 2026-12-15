@@ -90,6 +90,21 @@ it('futbol con sueño malo → rpe ≤ rpe_max', async () => {
   expect(res.workout.sport!.intensity).toBe('suave');
 });
 
+const kneePain = () => env.DB.prepare(
+  "INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,fatigue,stress,soreness,hooper,pain_regions,updated_at) VALUES ('u1',?,8,2,2,2,2,8,?,?)",
+).bind(MON, JSON.stringify([{ region: 'rodilla_der', level: 6 }]), NOW).run();
+
+it('carrera con dolor de rodilla → caminata suave', async () => {
+  await saveTraining({ activities: ['carrera'], days: { 0: { activity: 'carrera', minutes: 60, coach: false } } });
+  await kneePain();
+  const res = await gen({});
+  expect(res.constraints.codes).toContain('sin_impacto_pierna');
+  expect(res.workout).toMatchObject({
+    kind: 'walk', activity: 'caminata', walk: { pace: 'suave' },
+    rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
+  });
+});
+
 it('lunes de caminata → kind walk con minutos ≤ minutos del día', async () => {
   await saveTraining({ activities: ['caminata'], days: { 0: { activity: 'caminata', minutes: 30, coach: false } } });
   const res = await gen({});

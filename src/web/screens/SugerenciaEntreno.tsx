@@ -221,16 +221,17 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
       ? plan.activity : null;
     const protectShoulders = tomorrow.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity;
 
+    const lastWalks = rawWorkouts
+      .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
+      .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)))
+      .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe == null ? null : Number(w.rpe) }));
+
     let workout: SuggestedWorkout;
     if (coachActivity) {
       workout = buildCoachFocus({ activity: coachActivity, minutes: durationMin, readiness, constraints });
     } else if (targetKind === 'auto' && isSportActivity(plan.activity)) {
-      workout = buildSportWorkout(plan.activity, durationMin, constraints.rpe_max);
+      workout = buildSportWorkout(plan.activity, durationMin, constraints, { goal, lastWalks });
     } else if (targetKind === 'walk') {
-      const lastWalks = rawWorkouts
-        .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
-        .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)))
-        .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe == null ? null : Number(w.rpe) }));
       workout = buildWalkSuggestion({ goal, dayMinutes: durationMin, lastWalks, constraints });
     } else {
       const allowed = targetKind === 'casa'
