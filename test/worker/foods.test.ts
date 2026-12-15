@@ -120,7 +120,7 @@ it('porciones: "pozole" trae la medida extra "1 plato grande" 500 g; un alimento
   ]);
   const tortilla = await (await get('/api/foods?q=tortilla de maiz', h)).json<any[]>();
   const t = tortilla.find((x) => x.name_es === 'Tortilla de maíz');
-  expect(t.portions == null || JSON.parse(t.portions).length === 0).toBe(true);
+  expect(t.portions).toBe('[]');
 });
 
 it('porciones: el INSERT omite la medida que ya es la porción por defecto', async () => {
@@ -132,5 +132,5 @@ it('porciones: el INSERT omite la medida que ya es la porción por defecto', asy
 
 it('porciones: resetDb conserva food_portions del catálogo', async () => {
   const r = await env.DB.prepare('SELECT count(*) n FROM food_portions').first<{ n: number }>();
-  expect(r!.n).toBeGreaterThan(20);
+  expect(r!.n).toBe(21);
 });

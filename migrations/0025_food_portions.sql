@@ -21,7 +21,7 @@ INSERT INTO food_portions (food_id, label, grams, sort) VALUES
   ('usda_2707128', '1 plato grande', 350, 1),
   ('usda_2709161', '1 plato grande', 350, 1),
   ('usda_2707129', '1 plato grande', 500, 1),
-  ('usda_171706',  '1 rebanada', 20, 1), ('usda_171706',  '1/2 pieza', 75, 2),
+  ('usda_171706',  '1 rebanada', 20, 1), ('usda_171706',  '1/2 pieza', 100, 2),
   ('usda_2705614', '1 cucharadita', 5, 1),
   ('usda_171411',  '1 cucharadita', 5, 1),
   ('usda_171413',  '1 cucharadita', 5, 1),
