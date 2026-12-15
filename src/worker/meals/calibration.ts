@@ -25,41 +25,80 @@ export function calibrationFactor(ratios: number[]): { factor: number; samples: 
   return { factor: Math.round(factor * 1000) / 1000, samples: ok.length };
 }
 
+export type CalibrationSource = 'photo' | 'text' | 'all';
+
+/** Origen de la estimación: la voz se transcribe a texto, así que cuenta como texto. */
+export const calibrationSource = (inputMode: string): Exclude<CalibrationSource, 'all'> => (inputMode === 'photo' ? 'photo' : 'text');
+
+/**
+ * Aceptación sin editar de gramos ya calibrados: grams ≈ ai_grams × cal_factor.
+ * No es información nueva (repetiría el factor vigente y lo congelaría), así que no cuenta como muestra.
+ */
+export function isUneditedCalibrated(grams: number, aiGrams: number, calFactor: number | null): boolean {
+  if (calFactor == null || !(aiGrams > 0)) return false;
+  const proposed = aiGrams * calFactor;
+  return Math.abs(grams - proposed) <= Math.max(1, proposed * 0.02);
+}
+
+type SampleRow = { user_id: string; food_id: string; input_mode: string; grams: number; ai_grams: number; cal_factor: number | null };
+
+/** Agrupa muestras por (usuario, alimento, origen) y además 'all'; últimas WINDOW por grupo (vienen ordenadas, más recientes primero). */
+export function groupSamples(rows: SampleRow[]): Map<string, { user_id: string; food_id: string; source: CalibrationSource; ratios: number[] }> {
+  const groups = new Map<string, { user_id: string; food_id: string; source: CalibrationSource; ratios: number[] }>();
+  for (const r of rows) {
+    if (isUneditedCalibrated(r.grams, r.ai_grams, r.cal_factor)) continue;
+    const ratio = r.grams / r.ai_grams;
+    for (const source of [calibrationSource(r.input_mode), 'all'] as CalibrationSource[]) {
+      const key = `${r.user_id}\u0000${r.food_id}\u0000${source}`;
+      const g = groups.get(key) ?? { user_id: r.user_id, food_id: r.food_id, source, ratios: [] };
+      if (g.ratios.length < WINDOW) g.ratios.push(ratio);
+      groups.set(key, g);
+    }
+  }
+  return groups;
+}
+
 /**
  * Recalcula `portion_calibration` desde lo que cada persona corrigió: compara `ai_grams` (lo que estimó la IA)
- * con `grams` (el valor final) en comidas hechas por texto, voz o foto. Pasa un `userId` para limitarlo a una persona.
+ * con `grams` (el valor final) en comidas hechas por texto, voz o foto, por origen (foto / texto) y combinado ('all').
+ * Pasa un `userId` para limitarlo a una persona.
  */
 export async function recalcPortionCalibration(db: Env['DB'], userId?: string): Promise<number> {
   const where = userId ? 'AND mi.user_id = ?' : '';
+  // Ventana amplia en SQL (2×WINDOW por alimento) y recorte fino por origen en memoria.
   const rows = await db.prepare(
-    `SELECT user_id, food_id, ratio FROM (
-       SELECT mi.user_id, mi.food_id, mi.grams / mi.ai_grams AS ratio,
+    `SELECT user_id, food_id, input_mode, grams, ai_grams, cal_factor FROM (
+       SELECT mi.user_id, mi.food_id, m.input_mode, mi.grams, mi.ai_grams, mi.cal_factor,
               ROW_NUMBER() OVER (PARTITION BY mi.user_id, mi.food_id ORDER BY m.eaten_at DESC, mi.id DESC) AS rn
          FROM meal_items mi JOIN meals m ON m.id = mi.meal_id AND m.user_id = mi.user_id
         WHERE mi.deleted_at IS NULL AND m.deleted_at IS NULL AND mi.food_id IS NOT NULL
           AND mi.ai_grams > 0 AND mi.grams > 0 AND m.input_mode IN ('text', 'voice', 'photo') ${where}
-     ) WHERE rn <= ${WINDOW}`,
-  ).bind(...(userId ? [userId] : [])).all<{ user_id: string; food_id: string; ratio: number }>();
+     ) WHERE rn <= ${WINDOW * 2}
+     ORDER BY user_id, food_id, rn`,
+  ).bind(...(userId ? [userId] : [])).all<SampleRow>();
 
-  const groups = new Map<string, { user_id: string; food_id: string; ratios: number[] }>();
-  for (const r of rows.results) {
-    const key = `${r.user_id}\u0000${r.food_id}`;
-    const g = groups.get(key) ?? { user_id: r.user_id, food_id: r.food_id, ratios: [] };
-    g.ratios.push(r.ratio);
-    groups.set(key, g);
-  }
-  const upserts = [...groups.values()].flatMap((g) => {
+  const upserts = [...groupSamples(rows.results).values()].flatMap((g) => {
     const c = calibrationFactor(g.ratios);
     return c ? [db.prepare(
-      `INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?, ?, ?, ?)
-       ON CONFLICT (user_id, food_id) DO UPDATE SET factor = excluded.factor, samples = excluded.samples`,
-    ).bind(g.user_id, g.food_id, c.factor, c.samples)] : [];
+      `INSERT INTO portion_calibration (user_id, food_id, source, factor, samples) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, food_id, source) DO UPDATE SET factor = excluded.factor, samples = excluded.samples`,
+    ).bind(g.user_id, g.food_id, g.source, c.factor, c.samples)] : [];
   });
   const stale = userId
     ? db.prepare('DELETE FROM portion_calibration WHERE user_id = ?').bind(userId)
     : db.prepare('DELETE FROM portion_calibration');
   await db.batch([stale, ...upserts]);
   return upserts.length;
+}
+
+/** Elige el factor para un origen: el propio si ya tiene muestras suficientes; si no, el combinado. */
+export function pickCalibration(
+  rows: { source: string; factor: number; samples: number }[], source: Exclude<CalibrationSource, 'all'>,
+): { factor: number; samples: number } | null {
+  const own = rows.find((r) => r.source === source);
+  if (own && own.samples >= MIN_SAMPLES) return own;
+  const all = rows.find((r) => r.source === 'all');
+  return all && all.samples >= MIN_SAMPLES ? all : null;
 }
 
 export type PortionCalibrationItem = {
@@ -76,7 +115,7 @@ export async function listPortionCalibration(db: Env['DB'], userId: string): Pro
     `SELECT pc.food_id, f.name_es, pc.factor, pc.samples
        FROM portion_calibration pc
        LEFT JOIN foods f ON f.id = pc.food_id
-      WHERE pc.user_id = :uid
+      WHERE pc.user_id = :uid AND pc.source = 'all'
       ORDER BY pc.samples DESC, COALESCE(f.name_es, pc.food_id) ASC`,
   );
   return rows.map((r) => ({
@@ -88,7 +127,7 @@ export async function listPortionCalibration(db: Env['DB'], userId: string): Pro
   }));
 }
 
-/** Elimina (resetea) el factor de calibración de un alimento para un usuario. */
+/** Elimina (resetea) el factor de calibración de un alimento para un usuario (todos los orígenes). */
 export async function deletePortionCalibration(db: Env['DB'], userId: string, foodId: string): Promise<boolean> {
   const res = await scoped(db, userId)
     .stmt('DELETE FROM portion_calibration WHERE user_id = :uid AND food_id = ?', foodId)

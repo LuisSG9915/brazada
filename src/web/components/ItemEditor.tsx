@@ -6,7 +6,7 @@ import { useState } from 'preact/hooks';
 
 export type EditItem = {
   key: string; mealItemId?: string; name_es: string; food_id: string | null; recipe_id?: string | null;
-  grams: number; base_grams: number; ai_grams: number | null; ai_confidence: number | null;
+  grams: number; base_grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null;
   per100: Partial<Nutrients> | null; flag?: string;
   portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null;
 };

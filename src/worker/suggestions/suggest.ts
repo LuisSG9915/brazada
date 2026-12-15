@@ -1,3 +1,4 @@
+import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -500,6 +501,18 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     constraints.volume_factor = Math.min(constraints.volume_factor, 0.6);
     constraints.rpe_max = Math.min(constraints.rpe_max, 6);
   }
+
+  // Calibración cerrada: cómo se sintieron las sesiones sugeridas frente a su RPE objetivo (y qué se acepta).
+  const feedback = await loadSuggestionFeedback(db, userId, date);
+  const adj = rpeAdjustment(rpeBias(feedback.pairs));
+  if (adj.rpeDelta < 0) {
+    constraints.rpe_max = Math.max(3, constraints.rpe_max + adj.rpeDelta);
+    constraints.volume_factor = Math.min(constraints.volume_factor, adj.volumeFactor);
+    constraints.labels_es.push('Tus últimas sesiones se sintieron más duras de lo planeado');
+  }
+  if (adj.note) constraints.biofeedback_notes.push(adj.note);
+  const accNote = acceptanceNote(feedback.decisions);
+  if (accNote) constraints.biofeedback_notes.push(accNote);
 
   // CSS efectiva: prueba formal si es reciente; si tiene >6 semanas (o no existe), CSS pasiva de series principales.
   const latestCss = cssHistory[0] ?? null;

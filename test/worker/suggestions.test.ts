@@ -361,7 +361,8 @@ it('loadSuggestionContext elimina el N+1 sobre suggestions en historial de natac
 
   const prepareSpy = vi.spyOn(env.DB, 'prepare');
   const ctx = await loadSuggestionContext(env.DB, 'u1', D);
-  const sugQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM suggestions/i.test(sql));
+  // El historial de natación hace 1 sola consulta IN (...) (la de retroalimentación de RPE es aparte y fija).
+  const sugQueries = prepareSpy.mock.calls.filter(([sql]) => /FROM suggestions[\s\S]*for_date IN/i.test(sql));
   expect(sugQueries).toHaveLength(1);
   expect(sugQueries[0][0]).toMatch(/\bIN\s*\(/i);
   expect(ctx.last_swim).toEqual({ distance_m: 1800, rpe: 7, target_rpe: 7 });

@@ -58,6 +58,8 @@ export const mealItemSchema = z.object({
   grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
   ai_grams: opt(num.min(0).max(10_000)),
   ai_confidence: opt(num.min(0).max(1)),
+  /** Factor de calibración aplicado al proponer los gramos (null = sin calibrar). */
+  cal_factor: opt(num.min(0.5).max(2)),
   ...nutrients, // derivados en servidor
   updated_at: iso,
   deleted_at: opt(iso),

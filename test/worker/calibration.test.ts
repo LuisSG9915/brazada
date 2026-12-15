@@ -22,7 +22,7 @@ async function meal(u: string, ai: number | null, final: number, o: { mode?: str
       .bind(`i${n}`, id, u, o.food ?? TORTILLA, final, ai, NOW, o.delItem ? NOW : null),
   ]);
 }
-const cal = (u: string) => env.DB.prepare('SELECT food_id, factor, samples FROM portion_calibration WHERE user_id = ?').bind(u).all<any>().then((r) => r.results);
+const cal = (u: string) => env.DB.prepare("SELECT food_id, factor, samples FROM portion_calibration WHERE user_id = ? AND source = 'all'").bind(u).all<any>().then((r) => r.results);
 
 beforeEach(resetDb);
 
@@ -38,7 +38,7 @@ it('mediana y factor: resiste atípicos, descarta razones absurdas y acota a 0.5
 it('aprende el factor de comidas por texto, voz y foto', async () => {
   await user('u1');
   for (const mode of ['text', 'voice', 'photo', 'text', 'photo', 'voice']) await meal('u1', 100, 80, { mode });
-  expect(await recalcPortionCalibration(env.DB)).toBe(1);
+  expect(await recalcPortionCalibration(env.DB)).toBe(3); // texto, foto y 'all'
   expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 0.8, samples: 6 }]);
 });
 

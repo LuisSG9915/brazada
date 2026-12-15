@@ -18,7 +18,7 @@ import { Camara } from '../components/Camara';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import { navigateBack, useBackHandler } from '../back';
 
-type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean };
+type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
 type MealDetail = {
@@ -35,7 +35,7 @@ const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as 
 
 const fromParsed = (p: Parsed): EditItem => ({
   key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
-  ai_grams: p.ai_grams, ai_confidence: p.confidence, per100: per100From(p.nutrients, p.grams), flag: p.flag,
+  ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, per100: per100From(p.nutrients, p.grams), flag: p.flag,
 });
 
 async function loadLocalRecipes(): Promise<RecipeLite[]> {
@@ -630,7 +630,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       for (const i of items) {
         await save('meal_item', {
           id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
-          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, ...itemNutrients(i),
+          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, cal_factor: i.cal_factor ?? null, ...itemNutrients(i),
         });
       }
 

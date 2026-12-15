@@ -1,4 +1,4 @@
-import { MIN_SAMPLES } from './calibration';
+import { calibrationSource, pickCalibration } from './calibration';
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
@@ -83,6 +83,8 @@ export type ParsedItem = {
   flag?: 'gramos_fuera_de_rango' | 'sin_coincidencia';
   /** true si los gramos ya llevan el factor de calibración personal de esta persona. */
   calibrated?: true;
+  /** Factor aplicado a `ai_grams` para proponer `grams` (se guarda en meal_items.cal_factor). */
+  cal_factor?: number;
 };
 export type ParseMealResult = {
   items: ParsedItem[];
@@ -209,25 +211,32 @@ export async function parseMeal(
       .map((r) => r.food?.id)
       .filter((id): id is string => Boolean(id)),
   )];
+  // Factor del mismo origen (foto o texto/voz) si ya tiene muestras; si no, el combinado.
+  const source = calibrationSource(input.image ? 'photo' : 'text');
   const calMap = new Map<string, { factor: number; samples: number }>();
   if (foodIds.length > 0) {
     const placeholders = foodIds.map(() => '?').join(', ');
-    const calRows = await sc.all<{ food_id: string; factor: number; samples: number }>(
-      `SELECT food_id, factor, samples FROM portion_calibration
-        WHERE user_id = :uid AND food_id IN (${placeholders})`,
-      ...foodIds,
+    const calRows = await sc.all<{ food_id: string; source: string; factor: number; samples: number }>(
+      `SELECT food_id, source, factor, samples FROM portion_calibration
+        WHERE user_id = :uid AND source IN (?, 'all') AND food_id IN (${placeholders})`,
+      source, ...foodIds,
     );
-    for (const row of calRows) calMap.set(row.food_id, { factor: row.factor, samples: row.samples });
+    const byFood = new Map<string, typeof calRows>();
+    for (const row of calRows) byFood.set(row.food_id, [...(byFood.get(row.food_id) ?? []), row]);
+    for (const [foodId, rows] of byFood) {
+      const picked = pickCalibration(rows, source);
+      if (picked) calMap.set(foodId, picked);
+    }
   }
 
   function finalize(entry: { name: string; rawGrams: number; confidence: number; food: FoodRow | null }): ParsedItem {
     const { name, rawGrams, confidence, food } = entry;
     // `ai_grams` conserva la estimación original de la IA: es lo que se compara después para aprender el sesgo.
     let adjusted = rawGrams;
-    let calibrated = false;
+    let calFactor: number | null = null;
     if (food) {
       const cal = calMap.get(food.id);
-      if (cal && cal.samples >= MIN_SAMPLES) { adjusted = rawGrams * cal.factor; calibrated = true; }
+      if (cal) { adjusted = rawGrams * cal.factor; calFactor = cal.factor; }
     }
     const { grams, flag: clampFlag } = clampGrams(adjusted);
     const base = { name_es: name, grams, ai_grams: rawGrams, confidence };
@@ -235,7 +244,7 @@ export async function parseMeal(
     return {
       ...base, food_id: food.id, nutrients: nutrientsFor(food, grams),
       ...(clampFlag ? { flag: clampFlag } : {}),
-      ...(calibrated ? { calibrated: true as const } : {}),
+      ...(calFactor != null ? { calibrated: true as const, cal_factor: calFactor } : {}),
     };
   }
 
