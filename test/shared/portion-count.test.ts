@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { gramsFromCount } from '../../src/shared/portion-count';
+import { gramsFromCount, isServingVessel } from '../../src/shared/portion-count';
 
 const taco = { portion_g: 100, portion_label: '1 taco', portions: [] };
 
@@ -67,4 +67,13 @@ it('"litro" es una unidad contable del catálogo', () => {
   expect(gramsFromCount(2, 'litros', agua)).toBe(2000);
   expect(gramsFromCount(0.5, 'litro', agua)).toBe(500);
   expect(gramsFromCount(1, 'pieza', { portion_g: 1000, portion_label: '1 litro', portions: [] })).toBeNull();
+});
+
+it('un recipiente o porción servida no es una pieza', () => {
+  for (const u of ['plato', 'Platos', 'platillo', 'taza', 'tazón', 'tazones', 'vaso', 'bowl', 'porción', 'porciones', 'litros']) {
+    expect(isServingVessel(u), u).toBe(true);
+  }
+  for (const u of ['taco', 'pieza', 'cucharada', 'cucharaditas', 'rebanada', '', null, undefined]) {
+    expect(isServingVessel(u), String(u)).toBe(false);
+  }
 });

@@ -5,8 +5,9 @@ import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFul
 import { processPendingAi, syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
-import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
+import { clampGrams, NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
 import { comboFoodSignature, type ComboSuggestion } from '../../shared/combos';
+import { effectiveSource, type GramSource } from '../../shared/kcal-range';
 import type { BarcodeLookup, FoodDraft, FoodPortion, PortionSource } from '../../shared/foods-api';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
@@ -18,28 +19,36 @@ import { Camara } from '../components/Camara';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import { navigateBack, useBackHandler } from '../back';
 
-type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number;
+type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number; grams_source?: GramSource;
   /** Ausentes en respuestas de IA guardadas en cola antes de esta versión. */
   portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null; portions?: FoodPortion[] };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
-type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
+type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number; grams_source?: GramSource | null; ai_confidence?: number | null; cal_factor?: number | null }[]; times: number };
 type MealDetail = {
   id: string; local_date: string; eaten_at: string; slot: Slot;
   input_mode: 'text' | 'voice' | 'photo' | 'favorite' | 'manual';
   raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
   items: {
     id: string; food_id: string | null; recipe_id: string | null; name_es: string;
-    grams: number; ai_grams: number | null; ai_confidence: number | null; nutrients: Nutrients;
+    grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null; nutrients: Nutrients;
   }[];
 };
 type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
 const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
-const fromParsed = (p: Parsed): EditItem => ({
-  key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
-  ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, per100: per100From(p.nutrients, p.grams), flag: p.flag,
-  portion_g: p.portion_g ?? null, portion_label: p.portion_label ?? null, portion_source: p.portion_source ?? null, portions: p.portions ?? [],
-});
+// Sin grams_source (comida vieja, cola de fotos) se deduce del modo; ese origen es el de partida y el que se guarda.
+const sourceOf = (i: { grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null }, mode: string): GramSource =>
+  effectiveSource({ ...i, kcal: 0 }, mode);
+
+const fromParsed = (p: Parsed, mode: string): EditItem => {
+  const src = sourceOf({ grams: p.grams, ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor, grams_source: p.grams_source }, mode);
+  return {
+    key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
+    ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, grams_source: src, base_source: src,
+    per100: per100From(p.nutrients, p.grams), flag: p.flag,
+    portion_g: p.portion_g ?? null, portion_label: p.portion_label ?? null, portion_source: p.portion_source ?? null, portions: p.portions ?? [],
+  };
+};
 
 async function loadLocalRecipes(): Promise<RecipeLite[]> {
   const recipes = (await localDb.table('recipe').toArray()).filter((r) => !r.deleted_at);
@@ -98,6 +107,8 @@ async function loadLocalMeal(editId: string): Promise<MealDetail | null> {
         grams: Number(r.grams),
         ai_grams: (r.ai_grams as number | null) ?? null,
         ai_confidence: (r.ai_confidence as number | null) ?? null,
+        cal_factor: (r.cal_factor as number | null) ?? null,
+        grams_source: (r.grams_source as GramSource | null) ?? null,
         nutrients: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, Number(r[k] ?? 0)])) as Nutrients,
       };
     }),
@@ -252,18 +263,30 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       if (detail.input_mode === 'photo' && detail.raw_input) setPhotoNote(detail.raw_input);
       setEditMeta({ local_date: detail.local_date, eaten_at: detail.eaten_at, raw_input: detail.raw_input });
       setOriginalItemIds(detail.items.map((i) => i.id));
-      setItems(detail.items.map((it) => ({
-        key: it.id,
-        mealItemId: it.id,
-        name_es: it.name_es,
-        food_id: it.food_id,
-        recipe_id: it.recipe_id,
-        grams: it.grams,
-        base_grams: it.grams,
-        ai_grams: it.ai_grams,
-        ai_confidence: it.ai_confidence,
-        per100: per100From(it.nutrients, it.grams),
-      })));
+      setItems(detail.items.map((it) => {
+        const src = sourceOf({ ...it, cal_factor: it.cal_factor ?? null }, detail.input_mode);
+        // Un ajuste guardado parte otra vez de la estimación: Menos/Más siguen activos y se pueden deshacer.
+        const base = src === 'ajuste' && (it.ai_grams ?? 0) > 0
+          ? {
+            base_grams: clampGrams(Math.round(it.ai_grams! * (it.cal_factor ?? 1))).grams,
+            base_source: detail.input_mode === 'photo' ? ('foto' as const) : ('texto' as const),
+          }
+          : { base_grams: it.grams, base_source: src };
+        return {
+          key: it.id,
+          mealItemId: it.id,
+          name_es: it.name_es,
+          food_id: it.food_id,
+          recipe_id: it.recipe_id,
+          grams: it.grams,
+          ...base,
+          ai_grams: it.ai_grams,
+          ai_confidence: it.ai_confidence,
+          cal_factor: it.cal_factor ?? null,
+          grams_source: src,
+          per100: per100From(it.nutrients, it.grams),
+        };
+      }));
       setLoadingEdit(false);
     })();
     return () => { active = false; };
@@ -277,7 +300,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       const r = await apiJson<ParseRes>('/api/meals/parse', { method: 'POST', body: JSON.stringify(body) });
       if (!mountedRef.current) return;
       if (r.error === 'no_entendido') setNote(notUnderstoodMsg);
-      setItems([...r.items, ...r.hidden_additions].map(fromParsed));
+      setItems([...r.items, ...r.hidden_additions].map((p) => fromParsed(p, targetMode)));
       if (r.question) setQuestion(r.question);
       else if ([...r.items, ...r.hidden_additions].some((i) => i.calibrated)) setNote('Ajustamos algunas porciones según lo que has corregido antes. Revisa los gramos.');
       setMode(targetMode);
@@ -487,7 +510,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     if (entry.cooking_method && METHODS.includes(entry.cooking_method as (typeof METHODS)[number])) {
       setMethod(entry.cooking_method as (typeof METHODS)[number]);
     }
-    setItems([...(r.items ?? []), ...(r.hidden_additions ?? [])].map(fromParsed));
+    const queuedMode = entry.photo_data_url ? 'photo' : 'text';
+    setItems([...(r.items ?? []), ...(r.hidden_additions ?? [])].map((p) => fromParsed(p, queuedMode)));
     setAiRunId(r.ai_run_id ?? null);
     setPhotoKey(r.photo_key ?? null);
     setQuestion(r.question ?? null);
@@ -534,9 +558,12 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         const rec = recMap.get(ti.recipe_id);
         if (rec) return fromRecipe(rec, ti.grams);
       }
+      // La plantilla trae el origen, la confianza y el factor: una comida estimada sigue estimada.
+      const src = sourceOf({ grams: ti.grams, ai_grams: null, ai_confidence: ti.ai_confidence ?? null, cal_factor: ti.cal_factor, grams_source: ti.grams_source }, 'favorite');
+      const carried = { ai_confidence: ti.ai_confidence ?? null, cal_factor: ti.cal_factor ?? null, grams_source: src, base_source: src };
       const f = ti.food_id ? cached.get(ti.food_id) : undefined;
-      return f ? fromFood(f, ti.grams)
-        : { key: crypto.randomUUID(), name_es: 'Ingrediente de receta', food_id: null, recipe_id: null, grams: ti.grams, base_grams: ti.grams, ai_grams: null, ai_confidence: null, per100: null, flag: 'sin_coincidencia' };
+      return f ? { ...fromFood(f, ti.grams), ...carried }
+        : { key: crypto.randomUUID(), name_es: 'Ingrediente de receta', food_id: null, recipe_id: null, grams: ti.grams, base_grams: ti.grams, ai_grams: null, per100: null, flag: 'sin_coincidencia', ...carried };
     }));
     setMode('favorite');
   }
@@ -633,7 +660,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       for (const i of items) {
         await save('meal_item', {
           id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
-          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, cal_factor: i.cal_factor ?? null, ...itemNutrients(i),
+          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, cal_factor: i.cal_factor ?? null, grams_source: i.grams_source ?? null, ...itemNutrients(i),
         });
       }
 

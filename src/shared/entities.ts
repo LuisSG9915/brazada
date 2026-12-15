@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isLocalDate } from './dates';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
+import { GRAM_SOURCES } from './kcal-range';
 import type { SyncTable } from '../worker/db/scoped';
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -60,6 +61,8 @@ export const mealItemSchema = z.object({
   ai_confidence: opt(num.min(0).max(1)),
   /** Factor de calibración aplicado al proponer los gramos (null = sin calibrar). */
   cal_factor: opt(num.min(0.5).max(2)),
+  /** De dónde salieron los gramos (null = fila anterior: se deduce). */
+  grams_source: opt(z.enum(GRAM_SOURCES)),
   ...nutrients, // derivados en servidor
   updated_at: iso,
   deleted_at: opt(iso),

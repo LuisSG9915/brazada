@@ -35,10 +35,11 @@ import { queryDate, todayLocal } from '../today';
 import { formatHours } from '../../shared/sleep';
 import { loadNightSummary, type NightSummary } from '../sleep-night';
 import { SleepSummaryCard } from '../components/SleepSummaryCard';
+import { dayRange, isWide, kcalLabel, mealError, rangeText, remainingLabel, toRange, type GramSource } from '../../shared/kcal-range';
 import { SLOT_LABEL, type Slot } from '../slots';
 import { ACTIVITY_LABEL, DEVICE_COLS, ZONE_LABELS, deviceMetricItems, parseZones, type DeviceMetrics } from '../../shared/workout-metrics';
 
-type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] };
+type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[]; kcal_err?: number };
 type WaterLog = { id: string; ml: number; logged_at: string };
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
@@ -98,6 +99,11 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
         kcal: Math.round(its.reduce((s, i) => s + Number(i.kcal ?? 0), 0)),
         protein_g: round1(its.reduce((s, i) => s + Number(i.protein_g ?? 0), 0)),
         items: its.map((i) => (foodRows.get(String(i.food_id))?.name_es as string | undefined) ?? recMap.get(String(i.recipe_id)) ?? 'Alimento'),
+        // Mismo cálculo que el servidor, con lo guardado en el teléfono.
+        kcal_err: mealError(its.map((i) => ({
+          kcal: Number(i.kcal ?? 0), grams: Number(i.grams ?? 0), ai_grams: i.ai_grams ?? null, ai_confidence: i.ai_confidence ?? null,
+          cal_factor: i.cal_factor ?? null, grams_source: (i.grams_source as GramSource | undefined) ?? null,
+        })), m.input_mode as string | undefined),
       };
     });
 
@@ -338,7 +344,12 @@ export function Hoy() {
     { key: 'prot', label: 'Proteína', unit: 'g', consumed: day.consumed.protein_g, target: t?.protein_g ?? null, color: 'var(--float-deep)' },
     { key: 'water', label: 'Agua', unit: 'ml', consumed: day.water_ml, target: t?.water_ml ?? null, color: '#3b9fd1' },
   ];
-  const centerValue = String(t ? Math.max(0, Math.round(t.kcal - day.consumed.kcal)) : Math.round(day.consumed.kcal));
+  // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
+  const dayKcalRange = dayRange(day.meals ?? []);
+  const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
+  const kcalGapNote = kcalRange && t ? remainingLabel(t.kcal, kcalRange) : null;
+  const centerKcal = t ? Math.max(0, Math.round(t.kcal - day.consumed.kcal)) : Math.round(day.consumed.kcal);
+  const centerValue = kcalRange ? `≈${Math.max(0, Math.round(centerKcal / 50) * 50)}` : String(centerKcal);
   const centerLabel = t ? 'kcal restantes' : 'kcal';
   const nextStep = pickNextStep({
     hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
@@ -405,11 +416,11 @@ export function Hoy() {
               <span class="dot" style={{ background: rings[0].color }} aria-hidden="true" />
               <div>
                 <span class="legend-label">Calorías</span>
-                <span class="num legend-num">{Math.round(day.consumed.kcal)}{t ? <span class="muted"> / {Math.round(t.kcal)}</span> : null} kcal</span>
+                <span class="num legend-num">{kcalRange ? rangeText(kcalRange) : Math.round(day.consumed.kcal)}{t ? <span class="muted"> / {Math.round(t.kcal)}</span> : null} kcal</span>
                 {day.remaining && (
-                  <p class={day.remaining.kcal <= 0 ? 'gap-note done' : 'gap-note'}>
-                    {day.remaining.kcal <= 0 && <IconCheck size={14} />}
-                    <span>{gap(day.remaining.kcal, 'kcal', '')}</span>
+                  <p class={day.remaining.kcal <= 0 && !kcalGapNote ? 'gap-note done' : 'gap-note'}>
+                    {day.remaining.kcal <= 0 && !kcalGapNote && <IconCheck size={14} />}
+                    <span>{kcalGapNote ?? gap(day.remaining.kcal, 'kcal', '')}</span>
                   </p>
                 )}
               </div>
@@ -506,7 +517,7 @@ export function Hoy() {
                       <div class="meal-head">
                         <strong>{slotLabel}</strong>
                         <span class="muted">·</span>
-                        <span class="num">{m.kcal} kcal</span>
+                        <span class="num">{m.kcal_err != null ? kcalLabel(toRange(m.kcal, m.kcal_err)) : `${m.kcal} kcal`}</span>
                         <span class="muted">·</span>
                         <span class="num">{m.protein_g} g prot</span>
                       </div>

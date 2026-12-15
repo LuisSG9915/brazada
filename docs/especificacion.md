@@ -128,6 +128,7 @@ CREATE TABLE meal_items (
   grams REAL NOT NULL,
   ai_grams REAL,          -- estimación original de la IA (para calibrar)
   ai_confidence REAL,
+  grams_source TEXT,      -- foto | texto | cuenta | ajuste | persona (migración 0026)
   -- copia de nutrientes calculados al guardar
   kcal REAL NOT NULL, protein_g REAL NOT NULL, carbs_g REAL NOT NULL, fat_g REAL NOT NULL,
   fiber_g REAL, sodium_mg REAL, potassium_mg REAL, magnesium_mg REAL, calcium_mg REAL, iron_mg REAL,
@@ -293,7 +294,25 @@ Procesamiento en el servidor:
 1. Si `match_id` no viene, se busca en FTS5 (personales primero, luego globales). Si no hay coincidencia, se crea un alimento `source='ai'` sin verificar, con macros pedidos en una segunda llamada y marcados para revisión.
 2. Se aplica el factor de `portion_calibration` si tiene al menos 5 muestras.
 3. Se calculan los macros con el catálogo y se devuelve al cliente una lista editable (gramos, ×0.5/×1/×1.5, borrar, agregar).
-4. Al confirmar, se guardan `ai_grams` (estimación) y `grams` (valor final).
+4. Al confirmar, se guardan `ai_grams` (estimación), `grams` (valor final) y `grams_source` (de dónde salieron los gramos).
+
+**Rango de kcal.** Las kcal estimadas se muestran como rango al registrar y en Hoy. El valor guardado es el central y es el que usan las metas, los promedios y el TDEE. Margen hacia cada lado (`GRAM_ERROR` en `src/shared/kcal-range.ts`):
+
+| Origen de los gramos | Confianza ≥ 0.8 | 0.5 a < 0.8 | < 0.5 o sin dato |
+|---|---|---|---|
+| `foto` | 35 % | 45 % | 50 % |
+| `texto` (incluye voz) | 25 % | 35 % | 50 % |
+| `cuenta` (solo piezas) y `ajuste` (Menos/Más) | 20 % | 20 % | 20 % |
+| `persona` (gramos o porción fijados, o un peso escrito por la persona) | 10 % | 10 % | 10 % |
+
+- Con `cal_factor`, foto y texto usan como máximo 25 %. Con 10 % o menos se muestra un solo número.
+- `cuenta` es solo para piezas ("3 tacos"). Un recipiente contado (plato, taza, vaso…) usa los gramos de su medida, pero cuenta como `foto` o `texto`: no se sabe cuánto llevaba.
+- Un peso escrito por la persona ("200 g de pollo", "medio kilo") es `persona` y no lleva factor de calibración. Si el mismo peso coincide con más alimentos que las veces que se escribió, no se marca ninguno.
+- En Hoy, con la meta dentro del rango: "Estás cerca de tu meta" si el valor central está a 10 % o menos de la meta; si no, "Puede que ya hayas llegado a tu meta".
+- Dentro de una comida los márgenes se suman; entre comidas se combinan con la raíz de la suma de cuadrados.
+- `ajuste` no cuenta como muestra de calibración, y `cuenta` solo si la persona la corrigió.
+- **Los márgenes son supuestos de producto, no mediciones.** Al 2026-12-15 había 45 alimentos estimados por la IA y ninguno corregido. Con unas 50 correcciones, comparar `abs(grams / ai_grams − 1)` por origen y confianza con esta tabla y ajustarla.
+- La migración `0026` se aplica antes de desplegar el Worker.
 
 ### 5.2 `suggest_workout`
 

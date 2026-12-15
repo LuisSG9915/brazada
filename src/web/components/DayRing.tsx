@@ -32,7 +32,8 @@ export function DayRing({ rings, centerValue, centerLabel }: { rings: RingSpec[]
         })}
       </svg>
       <div class="ring-center">
-        <span class="ring-value num">{centerValue}</span>
+        {/* El «≈2200» no cabe en el hueco del anillo con la letra de siempre. */}
+        <span class={centerValue.startsWith('≈') ? 'ring-value ring-value-range num' : 'ring-value num'}>{centerValue}</span>
         <span class="ring-caption">{centerLabel}</span>
       </div>
     </div>

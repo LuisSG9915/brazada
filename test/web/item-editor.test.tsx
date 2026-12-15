@@ -88,3 +88,91 @@ it('cambiar de alimento reemplaza los botones de porción y no toca los gramos',
   expect(screen.getByText('≈ 370 g c/u')).toBeTruthy();
   expect(items[0].grams).toBe(45);
 });
+
+// Rango y ajuste de un toque
+const est: EditItem = {
+  ...base, name_es: 'Arroz', grams: 100, base_grams: 100, ai_confidence: 0.9,
+  grams_source: 'texto', base_source: 'texto', per100: { kcal: 400, protein_g: 5 },
+};
+const itemLabel = () => document.querySelector('.item-row .num')!.textContent!;
+const totalText = () => document.querySelector('.total')!.textContent!;
+const EXPLICA = 'Es un rango porque la porción es estimada. Ajusta los gramos y se cierra.';
+
+it('alimento estimado muestra rango y al fijar la porción se cierra', () => {
+  const s = setup(est);
+  expect(itemLabel()).toMatch(/^300–500 kcal/);
+  expect(totalText()).toMatch(/^300–500 kcal/);
+  expect(screen.getByText(EXPLICA)).toBeTruthy();
+  fireEvent.click(screen.getByText('×1'));
+  expect(s.get().grams_source).toBe('persona');
+  expect(itemLabel()).toMatch(/^400 kcal/);
+  expect(totalText()).toMatch(/^400 kcal/);
+  expect(screen.queryByText(EXPLICA)).toBeNull();
+});
+
+it('escribir gramos fija el origen en persona aunque no cambien', () => {
+  const s = setup(est);
+  fireEvent.input(screen.getByLabelText('Gramos de Arroz'), { target: { value: '100' } });
+  expect(s.get().grams_source).toBe('persona');
+});
+
+it('Menos y Más ajustan desde base_grams y se deducen de los alimentos', () => {
+  const s = setup(est);
+  const menos = () => screen.getByRole('button', { name: 'Menos' });
+  const mas = () => screen.getByRole('button', { name: 'Más' });
+  expect(screen.getByRole('group', { name: '¿Cuánto fue?' })).toBeTruthy();
+  expect(menos().getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(menos());
+  expect(s.get()).toMatchObject({ grams: 75, grams_source: 'ajuste', base_grams: 100, base_source: 'texto' });
+  expect(menos().getAttribute('aria-pressed')).toBe('true'); // los botones siguen visibles
+  expect((screen.getByLabelText('Gramos de Arroz') as HTMLInputElement).value).toBe('75');
+  fireEvent.click(menos());
+  expect(s.get()).toMatchObject({ grams: 100, grams_source: 'texto' });
+  expect(menos().getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(menos());
+  fireEvent.click(mas());
+  expect(s.get().grams).toBe(125);
+  expect(mas().getAttribute('aria-pressed')).toBe('true');
+  expect(menos().getAttribute('aria-pressed')).toBe('false');
+});
+
+it('Menos no deja un borrador viejo en el campo de gramos', () => {
+  setup(est);
+  const input = screen.getByLabelText('Gramos de Arroz') as HTMLInputElement;
+  fireEvent.input(input, { target: { value: '' } }); // borrador vacío: aún no fija nada
+  fireEvent.click(screen.getByRole('button', { name: 'Menos' }));
+  expect(input.value).toBe('75');
+});
+
+it('Menos y Más no tocan un alimento que la persona escribió', () => {
+  const s = setup({ ...est, grams_source: 'persona' });
+  expect(screen.queryByRole('group', { name: '¿Cuánto fue?' })).toBeNull();
+  expect(s.get().grams).toBe(100);
+});
+
+it('sin alimentos estimados no existe ¿Cuánto fue?', () => {
+  setup({ ...base, grams_source: 'persona', base_source: 'persona' });
+  expect(screen.queryByText('¿Cuánto fue?')).toBeNull();
+});
+
+it('cambiar de alimento conserva el origen estimado', async () => {
+  vi.resetModules();
+  const pozole = { id: 'p', name_es: 'Pozole', kcal: 80, protein_g: 6, carbs_g: 9, fat_g: 2 } as FoodLite;
+  const search = await import('../../src/web/components/FoodSearch');
+  vi.spyOn(search, 'FoodSearch').mockImplementation(({ onPick }: any) => (
+    <button type="button" onClick={() => onPick(pozole)}>elegir pozole</button>
+  ));
+  const { ItemEditor: Editor } = await import('../../src/web/components/ItemEditor');
+  let items: EditItem[] = [{ ...est }];
+  const onChange = vi.fn((n: EditItem[]) => { items = n; view.rerender(<Editor items={items} onChange={onChange} />); });
+  const view = render(<Editor items={items} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar alimento' }));
+  fireEvent.click(screen.getByRole('button', { name: 'elegir pozole' }));
+  expect(items[0]).toMatchObject({ grams: 100, grams_source: 'texto', base_source: 'texto', base_grams: 100 });
+});
+
+it('un alimento sin nutrientes no rompe el total ni el rango', () => {
+  setup({ ...est, per100: null });
+  expect(totalText()).toMatch(/^0 kcal/);
+  expect(screen.queryByText(EXPLICA)).toBeNull();
+});

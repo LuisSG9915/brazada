@@ -6,8 +6,15 @@ type CountFood = { portion_g: number | null; portion_label: string | null; porti
 /** Unidades que "pieza" no puede sustituir: se miden por volumen, no se cuentan. */
 const NOT_PIECES = new Set(['taza', 'plato', 'vaso', 'cucharada', 'cucharadita', 'litro']);
 
+/** Recipientes y porciones servidas: contarlos no dice cuánto llevan, así que siguen siendo una estimación. */
+const SERVING_VESSELS = new Set(['plato', 'platillo', 'taza', 'tazon', 'vaso', 'bowl', 'porcion', 'litro']);
+
 const MASS = new Set(['g', 'gr', 'gramo', 'kg', 'kilo', 'oz']);
 const VOLUME = new Set(['ml', 'l', 'cl']);
+
+const unitKey = (unit: string) => singular(fold(unit.trim()));
+
+export const isServingVessel = (unit: string | null | undefined): boolean => !!unit && SERVING_VESSELS.has(unitKey(unit));
 
 /**
  * "1/4 pieza" → cantidad 0.25 y unidad "pieza" (sin acentos y en singular); "1 1/2 taza" → 1.5.
@@ -21,7 +28,7 @@ function parseLabel(label: string): { qty: number; unit: string; kind: 'count' |
     : m[4] ? Number(m[4]) / Number(m[5])
     : Number(m[6].replace(',', '.'));
   if (!Number.isFinite(qty) || qty <= 0) return null;
-  const unit = singular(fold(m[7]));
+  const unit = unitKey(m[7]);
   return { qty, unit, kind: MASS.has(unit) ? 'mass' : VOLUME.has(unit) ? 'volume' : 'count' };
 }
 
@@ -36,7 +43,7 @@ export function gramsFromCount(
 ): number | null {
   if (typeof count !== 'number' || !Number.isFinite(count) || count < 0.25 || count > 20) return null;
   if (typeof unit !== 'string' || !unit.trim()) return null;
-  const wanted = singular(fold(unit.trim()));
+  const wanted = unitKey(unit);
   // Masa y volumen ya van en los gramos del modelo: no se cuentan.
   if (MASS.has(wanted) || VOLUME.has(wanted)) return null;
 

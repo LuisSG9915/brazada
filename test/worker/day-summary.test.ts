@@ -149,3 +149,22 @@ it('sodium_incomplete: solo si el día tiene un alimento (o receta) vigente sin 
   ]);
   expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(true);
 });
+
+it('meals[].kcal_err suma el error de cada alimento vigente; sin alimentos es 0', async () => {
+  const item = (id: string, kcal: number, src: string, userId = 'u1') => env.DB.prepare(
+    "INSERT INTO meal_items (id,meal_id,user_id,grams,ai_grams,ai_confidence,grams_source,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,'m1',?,100,?,0.9,?,?,10,10,5,?)",
+  ).bind(id, userId, src === 'persona' ? null : 100, src, kcal, NOW);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u2','u2@x.com',?)").bind(NOW),
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','text',?)").bind(D, NOW, NOW),
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m2','u1',?,?,'cena','manual',?)").bind(D, '2026-12-09T20:00:00Z', NOW),
+    item('i1', 729, 'cuenta'),
+    item('i2', 100, 'persona'),
+    item('i3', 500, 'foto'),
+    item('i4', 500, 'foto', 'u2'),
+  ]);
+  await env.DB.prepare("UPDATE meal_items SET deleted_at = ? WHERE id = 'i3'").bind(NOW).run();
+  const { meals } = await daySummary(env.DB, 'u1', D);
+  expect(meals.find((m) => m.id === 'm1')!.kcal_err).toBeCloseTo(155.8);
+  expect(meals.find((m) => m.id === 'm2')!.kcal_err).toBe(0);
+});
