@@ -180,7 +180,7 @@ Tabla: `food_portions(food_id TEXT NOT NULL REFERENCES foods(id), label TEXT NOT
 **Interfaces:**
 - Produces: `foodTokens(q: string): string[][]`: un grupo por palabra útil, con la palabra y su singular. `ftsQuery(q)` une cada grupo con `OR` y los grupos con `AND`, siempre como prefijo. Sigue devolviendo `null` si no hay letras ni números.
 
-Palabras ignoradas: `un una unos unas uno dos tres cuatro cinco medio media de del la el los las al a con y plato platos taza tazas vaso vasos pieza piezas orden ordenes porcion porciones cucharada cucharadas rebanada rebanadas`, y un número si es la primera palabra. Si no queda ninguna, se usan todas.
+Palabras ignoradas: `un una unos unas uno dos tres cuatro cinco seis siete ocho nueve diez medio media de del la el los las al a con y plato platos taza tazas vaso vasos pieza piezas orden ordenes porcion porciones cucharada cucharadas cucharadita cucharaditas rebanada rebanadas g gr gramos kg kilo ml l litro litros` (no `lata`: distingue alimentos), y un número si es la primera palabra. Si no queda ninguna, se usan todas.
 Singular: `([lrndj])es$` → `$1`; si no, `s$` → vacío; solo en palabras de 4 letras o más.
 
 - [ ] **Step 1: tests que fallan**

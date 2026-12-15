@@ -38,3 +38,18 @@ it('solo números: usa el texto original', () => {
 it('fold quita acentos y pasa a minúsculas', () => {
   expect(fold('Jamón')).toBe('jamon');
 });
+it('ignora unidades de peso y volumen, cucharaditas y números en palabra hasta diez', () => {
+  expect(foodTokens('200 g de arroz')).toEqual([['arroz']]);
+  expect(foodTokens('seis tacos')).toEqual([['tacos', 'taco']]);
+  expect(foodTokens('una cucharadita de azúcar')).toEqual([['azúcar']]);
+  for (const w of ['siete', 'ocho', 'nueve', 'diez', 'gr', 'gramos', 'kg', 'kilo', 'ml', 'l', 'litro', 'litros', 'cucharaditas']) {
+    expect(foodTokens(`${w} de arroz`), w).toEqual([['arroz']]);
+  }
+});
+it('"lata" sí distingue alimentos: no se ignora', () => {
+  expect(foodTokens('atún en lata')).toEqual([['atún'], ['en'], ['lata']]);
+});
+it('solo unidades: usa el texto original', () => {
+  expect(foodTokens('litro')).toEqual([['litro']]);
+  expect(foodTokens('200 g')).toEqual([['200'], ['g']]);
+});
