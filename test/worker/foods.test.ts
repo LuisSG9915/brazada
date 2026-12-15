@@ -93,3 +93,19 @@ it('platillo calculado: "molletes" devuelve mx_mollete con porción casera', asy
   expect(hits[0].portion_label).toBe('1 pieza');
   expect(hits[0].default_portion_g).toBe(120);
 });
+
+it('platillos del USDA: "pozole" y "taco de bistec" ganan', async () => {
+  const h = await login('u1');
+  const pozole = await (await get('/api/foods?q=pozole', h)).json<any[]>();
+  expect(pozole[0].id).toBe('usda_2707129');
+  expect(pozole[0].portion_label).toBe('1 plato');
+  expect(pozole[0].default_portion_g).toBe(367.5);
+  const taco = await (await get('/api/foods?q=taco de bistec', h)).json<any[]>();
+  expect(taco[0].id).toBe('usda_2708530');
+});
+
+it('el taco con queso sigue existiendo y aparece con "taco res queso"', async () => {
+  const h = await login('u1');
+  const hits = await (await get('/api/foods?q=taco res queso', h)).json<any[]>();
+  expect(hits.map((x) => x.id)).toContain('usda_2708515');
+});
