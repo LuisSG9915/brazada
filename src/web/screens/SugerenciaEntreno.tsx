@@ -77,6 +77,9 @@ const ACTIVITY_LABEL: Record<DayActivity, string> = {
   gimnasio: 'Gimnasio',
   casa: 'En casa',
   caminata: 'Caminata',
+  carrera: 'Correr',
+  bici: 'Bici',
+  futbol: 'Fútbol',
   descanso: 'Descanso',
 };
 const ACTIVITY_MODE: Record<DayActivity, SuggestPrefs['mode']> = {
@@ -84,6 +87,9 @@ const ACTIVITY_MODE: Record<DayActivity, SuggestPrefs['mode']> = {
   gimnasio: 'gym',
   casa: 'casa',
   caminata: 'walk',
+  carrera: 'auto',
+  bici: 'auto',
+  futbol: 'auto',
   descanso: 'rest',
 };
 const MODE_ACTIVITY: Partial<Record<SuggestPrefs['mode'], Activity>> = {

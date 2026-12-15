@@ -680,6 +680,9 @@ const KIND_BY_ACTIVITY: Record<DayActivity, TargetKind> = {
   gimnasio: 'gym',
   casa: 'casa',
   caminata: 'walk',
+  carrera: 'walk',
+  bici: 'walk',
+  futbol: 'walk',
   descanso: 'rest',
 };
 

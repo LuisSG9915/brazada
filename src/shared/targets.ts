@@ -20,6 +20,7 @@ export function otherMet(rpe: number, activity?: string | null): number {
   if (activity === 'caminata') return rpe <= 4 ? 3.0 : rpe <= 6 ? 3.8 : 5.0;
   if (activity === 'carrera') return rpe <= 4 ? 7.0 : rpe <= 6 ? 9.0 : 11.0;
   if (activity === 'bici') return rpe <= 4 ? 5.5 : rpe <= 6 ? 7.5 : 10.0;
+  if (activity === 'futbol') return rpe <= 4 ? 5.0 : rpe <= 6 ? 7.0 : 10.0;
   return 4;
 }
 
@@ -143,7 +144,7 @@ export function plannedExerciseEstimate(
     carbShare = 0.45;
     waterPerHour = 350;
   } else {
-    kcal = exerciseKcalNet({ kind: 'other', activity: 'caminata', rpe: 4, durationMin: plan.minutes }, weightKg);
+    kcal = exerciseKcalNet({ kind: 'other', activity: plan.activity, rpe: 4, durationMin: plan.minutes }, weightKg);
     carbShare = 0.4;
     waterPerHour = 300;
   }

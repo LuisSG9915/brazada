@@ -31,6 +31,9 @@ const PLANNED_LABEL: Record<Exclude<DayActivity, 'descanso'>, string> = {
   gimnasio: 'Incluye tu gimnasio planeado de hoy',
   casa: 'Incluye tu entreno en casa planeado de hoy',
   caminata: 'Incluye tu caminata planeada de hoy',
+  carrera: 'Incluye tu carrera planeada de hoy',
+  bici: 'Incluye tu bici planeada de hoy',
+  futbol: 'Incluye tu fútbol planeado de hoy',
 };
 
 type TrainingProfileRow = {
@@ -79,6 +82,9 @@ function buildFuelingTip(opts: {
   }
   if (todayPlan.activity === 'gimnasio' || todayPlan.activity === 'casa') {
     return 'Pre-entreno: llega con energía con una porción ligera de carbohidratos y agua 45 min antes.';
+  }
+  if (todayPlan.activity !== 'caminata') {
+    return 'Antes de entrenar: lleva agua y un snack ligero de carbohidratos si la sesión es larga.';
   }
   return 'Antes de caminar: lleva agua y, si es larga, un snack ligero.';
 }

@@ -53,8 +53,8 @@ type Day = {
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
-const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata' };
-const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata' };
+const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'en casa', caminata: 'caminata', carrera: 'correr', bici: 'bici', futbol: 'fútbol' };
+const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata', carrera: 'carrera', bici: 'bici', futbol: 'futbol' };
 /** A partir de esta hora y con al menos esta proteína por cubrir, Hoy ofrece cerrar el día. */
 const CLOSE_DAY_FROM_HOUR = 17;
 const CLOSE_DAY_MIN_PROTEIN_G = 20;

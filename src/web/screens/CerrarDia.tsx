@@ -28,7 +28,7 @@ type Res = {
 
 const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'entreno en casa', caminata: 'caminata' };
+const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'gimnasio', casa: 'entreno en casa', caminata: 'caminata', carrera: 'correr', bici: 'bici', futbol: 'fútbol' };
 
 function scaleItem(item: Item, newGrams: number): Item {
   const { grams } = clampGrams(Math.round(newGrams));

@@ -9,7 +9,7 @@ type Value = Omit<TrainingProfile, 'updated_at'>;
 type Place = 'natacion' | 'gimnasio' | 'casa';
 
 export const ACTIVITY_LABEL: Record<DayActivity, string> = {
-  natacion: 'Natación', gimnasio: 'Gimnasio', casa: 'En casa', caminata: 'Caminata', descanso: 'Descanso',
+  natacion: 'Natación', gimnasio: 'Gimnasio', casa: 'En casa', caminata: 'Caminata', carrera: 'Correr', bici: 'Bici', futbol: 'Fútbol', descanso: 'Descanso',
 };
 export const DAY_LABEL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const EQUIP_LABEL: Record<string, string> = {
