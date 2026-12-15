@@ -96,3 +96,35 @@ it('daySummary proyecta metas con sesión planeada cuando no hay entreno real y 
 
   batchSpy.mockRestore();
 });
+
+const insWorkout = (id: string, date: string, min: number, deleted = false) =>
+  env.DB.prepare(
+    `INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at,deleted_at) VALUES (?,'u1',?,'swim',?,?,?)`,
+  ).bind(id, date, min, NOW, deleted ? NOW : null).run();
+
+it('daySummary expone steps (daily_steps) o null sin fila', async () => {
+  expect((await daySummary(env.DB, 'u1', D)).steps).toBeNull();
+  await env.DB.prepare("INSERT INTO daily_steps (user_id,local_date,steps,source,updated_at) VALUES ('u1',?,7200,'health_connect',?)")
+    .bind(D, NOW).run();
+  expect((await daySummary(env.DB, 'u1', D)).steps).toBe(7200);
+});
+
+it('daySummary suma active_min de workouts no borrados del día', async () => {
+  expect((await daySummary(env.DB, 'u1', D)).active_min).toBe(0);
+  await insWorkout('a', D, 20);
+  await insWorkout('b', D, 15);
+  await insWorkout('c', D, 40, true);
+  await insWorkout('d', '2026-12-08', 50);
+  expect((await daySummary(env.DB, 'u1', D)).active_min).toBe(35);
+});
+
+it('daySummary cuenta sessions_week lunes-domingo hasta la fecha, sin borrados ni futuro', async () => {
+  // D = miércoles 2026-12-09; semana 12-07..12-13
+  await insWorkout('a', '2026-12-07', 30);
+  await insWorkout('b', '2026-12-09', 30);
+  await insWorkout('c', '2026-12-09', 30);
+  await insWorkout('prev', '2026-12-06', 30);
+  await insWorkout('fut', '2026-12-11', 30);
+  await insWorkout('del', '2026-12-08', 30, true);
+  expect((await daySummary(env.DB, 'u1', D)).sessions_week).toBe(3);
+});

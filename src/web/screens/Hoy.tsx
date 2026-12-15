@@ -38,6 +38,7 @@ type MealSummary = { id: string; slot: string; eaten_at: string; photo_key: stri
 type WaterLog = { id: string; ml: number; logged_at: string };
 type Day = {
   date: string; consumed: Nutrients; water_ml: number;
+  steps?: number | null; active_min?: number; sessions_week?: number;
   water_logs?: WaterLog[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
