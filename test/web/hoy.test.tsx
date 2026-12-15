@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
+import { mondayOf } from '../../src/shared/tdee';
+import { defaultTrainingProfile } from '../../src/shared/training-profile';
 import { todayLocal } from '../../src/web/today';
 import { WATER_EVENT } from '../../src/web/water';
 
@@ -353,22 +355,26 @@ it('muestra la proyección del plan del día, el fueling_tip y los 6 micronutrie
 
 // --- Meta de movimiento por perfil ---
 const todayDay = () => ({ ...day, date: todayLocal() });
+const TP_VACIO = { ...defaultTrainingProfile(), onboarding_state: 'done', updated_at: '2026-12-01T00:00:00Z' };
+/** Responde el día y, aparte, el perfil de entrenamiento (null = no disponible). */
+const mockApi = (d: unknown, tp: unknown) =>
+  apiJson.mockImplementation(async (url: string) => (url === '/api/training-profile' ? tp : d));
 
 it('usuario sin perfil de movimiento ni actividades ve la tarjeta de pasos', async () => {
-  apiJson.mockResolvedValue({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 0 });
+  mockApi({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 0 }, TP_VACIO);
   render(<Hoy />);
   expect(await screen.findByText(/7 200 de 6 000 pasos/)).toBeTruthy();
 });
 
 it('sin pasos usa minutos activos y no dice 0 pasos', async () => {
-  apiJson.mockResolvedValue({ ...todayDay(), steps: null, active_min: 15, sessions_week: 0 });
+  mockApi({ ...todayDay(), steps: null, active_min: 15, sessions_week: 0 }, TP_VACIO);
   render(<Hoy />);
   expect(await screen.findByText(/15 de 20 min activos/)).toBeTruthy();
   expect(screen.queryByText(/0 pasos/)).toBeNull();
 });
 
 it('sin active_min ni steps (día viejo o sin red) suma minutos de los entrenos del día', async () => {
-  apiJson.mockResolvedValue({ ...todayDay(), workouts: [{ id: 'w1', kind: 'gym', duration_min: 12.4, rpe: null, kcal_net: null }, { id: 'w2', kind: 'other', duration_min: 3, rpe: null, kcal_net: null }] });
+  mockApi({ ...todayDay(), workouts: [{ id: 'w1', kind: 'gym', duration_min: 12.4, rpe: null, kcal_net: null }, { id: 'w2', kind: 'other', duration_min: 3, rpe: null, kcal_net: null }] }, TP_VACIO);
   render(<Hoy />);
   expect(await screen.findByText(/15 de 20 min activos/)).toBeTruthy();
   expect(screen.queryByText(/pasos/)).toBeNull();
@@ -387,4 +393,45 @@ it('perfil gym sin sessions_week no muestra tarjeta con número falso', async ()
   render(<Hoy />);
   await screen.findByText('Faltan 38 g de proteína');
   expect(screen.queryByText(/entrenos esta semana/)).toBeNull();
+});
+
+it('sin perfil guardado ni entrenamiento cargado no hay tarjeta y la mascota queda como siempre', async () => {
+  mockApi({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 2 }, null);
+  const { container } = render(<Hoy />);
+  await screen.findByText('Faltan 38 g de proteína');
+  await waitFor(() => expect(apiJson.mock.calls.filter((c) => c[0] === '/api/training-profile').length).toBeGreaterThanOrEqual(2));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(container.querySelector('.movement-goal')).toBeNull();
+  expect(container.querySelector('.mascot-swim')).not.toBeNull();
+});
+
+it('sin caché usa el perfil de movimiento de la base local', async () => {
+  await localDb.table('profile').put({ id: 'profile', movement_profile: 'gym' });
+  mockApi({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 2 }, null);
+  render(<Hoy />);
+  expect(await screen.findByText(/2 de 3 entrenos esta semana/)).toBeTruthy();
+});
+
+it('sin conexión cuenta los entrenos de la semana (lunes a hoy, sin borrados) desde la base local', async () => {
+  localStorage.setItem('brazada.movement_profile', 'gym');
+  const today = todayLocal(), monday = mondayOf(today);
+  const w = { kind: 'gym', duration_min: 40 };
+  await localDb.table('workout').bulkPut([
+    { ...w, id: 'a', local_date: monday },
+    { ...w, id: 'b', local_date: today },
+    { ...w, id: 'c', local_date: today, deleted_at: '2026-12-01T00:00:00Z' },
+    { ...w, id: 'd', local_date: addDays(monday, -1) },
+    { ...w, id: 'e', local_date: addDays(today, 1) },
+  ]);
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  expect(await screen.findByText(/2 de 3 entrenos esta semana/)).toBeTruthy();
+});
+
+it('sin conexión conserva los pasos del último día guardado', async () => {
+  localStorage.setItem('brazada.movement_profile', 'sedentario');
+  await localDb.meta.put({ key: `day:${todayLocal()}`, value: { ...todayDay(), steps: 4200 } });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  expect(await screen.findByText(/4 200 de 6 000 pasos/)).toBeTruthy();
 });
