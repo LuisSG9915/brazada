@@ -5,7 +5,7 @@ import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../.
 import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
 import { useBackHandler } from '../back';
-import { foodTokens } from '../../shared/food-query';
+import { foodTokens, fold } from '../../shared/food-query';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
@@ -20,8 +20,6 @@ export type FoodLite = {
 export async function cacheFoods(foods: FoodLite[]) {
   if (foods.length) await localDb.foods.bulkPut(foods.map((f) => ({ ...f })));
 }
-
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 async function searchLocal(q: string): Promise<FoodLite[]> {
   const groups = foodTokens(q).map((g) => g.map(fold));

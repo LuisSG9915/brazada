@@ -24,7 +24,7 @@ const CASOS: Array<[string, string]> = [
   ['3 tamales', 'usda_2708570'], ['chilaquiles', 'usda_2708505'],
   ['quesadillas', 'usda_2708591'], ['tortillas', 'usda_2707823'],
   ['frijoles de olla', 'usda_173735'], ['arroz rojo', 'usda_2709085'],
-  ['una concha', 'usda_2707675'],
+  ['una concha', 'usda_2707675'], ['1/2 taza de arroz rojo', 'usda_2709085'],
 ];
 
 for (const [q, id] of CASOS) {
@@ -40,9 +40,18 @@ it('"Aceite" trae un aceite como primer resultado', async () => {
   expect(hits[0].name_es.toLowerCase()).toContain('aceite');
 });
 
-it('una búsqueda solo de palabras ignoradas usa el texto original y no devuelve todo el catálogo', async () => {
+it('una búsqueda solo de palabras ignoradas usa el texto original: trae lo que dice "Taza" y nada más', async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')"),
+    env.DB.prepare(
+      `INSERT INTO foods (id, owner_user_id, source, name_es, kcal, protein_g, carbs_g, fat_g, default_portion_g, portion_label, updated_at)
+       VALUES ('own_taza','u1','user','Taza de avena',50,1,1,1,100,'1 taza','2026-12-09T12:00:00Z')`,
+    ),
+  ]);
   const hits = await searchFoods(env.DB, 'u1', 'taza', 50);
-  expect(hits.length).toBeLessThan(50);
+  expect(hits.map((h) => h.id)).toContain('own_taza');
+  expect(hits.every((h) => /taza/i.test(h.name_es))).toBe(true);
+  await expect(searchFoods(env.DB, 'u1', '2', 5)).resolves.toBeDefined();
 });
 
 it('un alimento propio cuyo nombre son solo palabras ignoradas se encuentra al escribir ese nombre', async () => {

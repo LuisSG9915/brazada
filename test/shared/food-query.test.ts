@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { foodTokens } from '../../src/shared/food-query';
+import { foodTokens, fold } from '../../src/shared/food-query';
 
 it('ignora cantidad y conserva palabra y singular', () => {
   expect(foodTokens('2 tacos de bistec')).toEqual([['tacos', 'taco'], ['bistec']]);
@@ -26,4 +26,15 @@ it('un número solo se ignora si es la primera palabra', () => {
 });
 it('sin letras ni números no hay tokens', () => {
   expect(foodTokens('" *')).toEqual([]);
+});
+it('descarta todos los números iniciales', () => {
+  expect(foodTokens('1/2 taza de arroz')).toEqual([['arroz']]);
+  expect(foodTokens('1 1/2 tazas de arroz')).toEqual([['arroz']]);
+  expect(foodTokens('un 1/2 plato de pozole')).toEqual([['pozole']]);
+});
+it('solo números: usa el texto original', () => {
+  expect(foodTokens('2 3')).toEqual([['2'], ['3']]);
+});
+it('fold quita acentos y pasa a minúsculas', () => {
+  expect(fold('Jamón')).toBe('jamon');
 });

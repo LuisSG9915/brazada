@@ -5,7 +5,7 @@ const IGNORED = new Set(
     'cucharada cucharadas rebanada rebanadas').split(' '),
 );
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Singular simple en español: "tamales" → "tamal", "tacos" → "taco". Solo palabras de 4 letras o más. */
 function singular(w: string): string {
@@ -21,7 +21,15 @@ function singular(w: string): string {
  */
 export function foodTokens(q: string): string[][] {
   const words = q.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  let useful = words.filter((w, i) => !IGNORED.has(fold(w)) && !(i === 0 && /^\p{N}+$/u.test(w)));
+  // Un número es cantidad si solo hay palabras ignoradas u otros números antes ("1 1/2 tazas de", "un 1/2 plato").
+  let leading = true;
+  let useful = words.filter((w) => {
+    const num = /^\p{N}+$/u.test(w);
+    if (IGNORED.has(fold(w))) return false;
+    if (num && leading) return false;
+    leading = false;
+    return true;
+  });
   if (!useful.length) useful = words;
   return useful.map((w) => {
     const s = singular(w);
