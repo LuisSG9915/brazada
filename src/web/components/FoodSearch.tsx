@@ -4,6 +4,7 @@ import { localDb } from '../db/local';
 import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../../shared/foods-api';
 import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
+import { useBackHandler } from '../back';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
@@ -33,6 +34,8 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   const [draft, setDraft] = useState<FoodDraft | null>(null);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [inReview, setInReview] = useState<string | null>(null);
+
+  useBackHandler(creating, () => { setCreating(false); setDraft(null); });
 
   async function onCode(code: string) {
     setScanning(false); setScanMsg(null); setInReview(null);

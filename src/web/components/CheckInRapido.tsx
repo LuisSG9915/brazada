@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { navigateBack } from '../back';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { queryDate, todayLocal } from '../today';
@@ -47,6 +48,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   const hasPain = answers.pain === PAIN_YES;
   const canSavePain = answers.sleep != null && answers.energy != null && hasPain;
   const d = queryDate();
+  const backHref = d ? `/?date=${d}` : '/';
 
   async function persist(sleep: number, energy: number, soreness: number, painRegions: string | null) {
     if (saving) return;
@@ -105,7 +107,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   return (
     <main class="screen-enter checkin-quick">
       <header class="subbar">
-        <a class="back-btn" href={d ? `/?date=${d}` : '/'} aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Check-in</h1></div>
       </header>
       <div class="hero-top">

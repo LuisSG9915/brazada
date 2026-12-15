@@ -1,4 +1,11 @@
 export type ManifestIcon = { src: string; sizes: string; type: string; purpose?: string };
+export type ManifestShortcut = {
+  name: string;
+  short_name?: string;
+  description?: string;
+  url: string;
+  icons?: ManifestIcon[];
+};
 
 export const manifest = {
   name: 'Brazada',
@@ -24,4 +31,34 @@ export const manifest = {
       files: [{ name: 'image', accept: ['image/*'] }],
     },
   },
+  shortcuts: [
+    {
+      name: '+250 ml agua',
+      short_name: '+250 ml',
+      description: 'Registra un vaso de agua al instante.',
+      url: '/?quick=water',
+      icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Dictado rápido',
+      short_name: 'Dictado',
+      description: 'Dicta entreno, agua o molestias en una frase.',
+      url: '/?quick=voice',
+      icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Modo piscina',
+      short_name: 'Piscina',
+      description: 'Abre el reloj y bloques para entrenar en alberca.',
+      url: '/entreno/piscina',
+      icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Nueva comida',
+      short_name: 'Comida',
+      description: 'Registra una comida nueva.',
+      url: '/comida',
+      icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
+  ] as ManifestShortcut[],
 };

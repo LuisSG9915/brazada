@@ -5,7 +5,10 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     credentials: 'include',
     headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
   });
-  if (res.status === 401 && !/^\/(login|privacidad)/.test(location.pathname)) location.assign('/login');
+  if (res.status === 401 && !/^\/(login|privacidad)/.test(location.pathname)) {
+    if (typeof location.replace === 'function') location.replace('/login');
+    else location.assign?.('/login');
+  }
   return res;
 }
 

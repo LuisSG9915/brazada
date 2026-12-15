@@ -1,0 +1,221 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/preact';
+
+const saveMock = vi.fn(async (..._a: unknown[]) => {});
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  save: (...a: unknown[]) => saveMock(...a),
+}));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+vi.mock('../../src/web/api', () => ({
+  apiJson: vi.fn(async () => ({ latest: null, history: [] })),
+  apiFetch: vi.fn(),
+}));
+
+import { localDb } from '../../src/web/db/local';
+import { installBackCoordinator } from '../../src/web/back';
+import {
+  ReproductorPiscina,
+  poolMetaKey,
+  SPLASH_HOLD_MS,
+  CSS_TEST_META_KEY,
+  type SwimDraft,
+} from '../../src/web/screens/ReproductorPiscina';
+import { PruebaCSS } from '../../src/web/screens/PruebaCSS';
+
+const draft: SwimDraft = {
+  date: '2026-12-14',
+  workout: {
+    kind: 'swim',
+    title: 'Series CSS',
+    template_id: 'swim-css-1',
+    swim_blocks: [
+      { block: 'calentamiento', reps: 2, distance_m: 100, stroke: 'libre', rest_s: 10, send_off_s: null, equipment: [] },
+      { block: 'principal', reps: 4, distance_m: 100, stroke: 'crol', rest_s: null, send_off_s: 10, equipment: ['paletas'] },
+    ],
+  } as SwimDraft['workout'],
+};
+
+beforeEach(async () => {
+  saveMock.mockClear();
+  sessionStorage.clear();
+  await localDb.meta.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
+
+describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
+  it('intercepta el botón atrás con useBackHandler y no abandona la sesión sin confirmar', async () => {
+    const uninstall = installBackCoordinator(vi.fn());
+    const onDone = vi.fn();
+    try {
+      render(<ReproductorPiscina draft={draft} onDone={onDone} />);
+      expect(screen.getByText('2 × 100 libre')).toBeTruthy();
+
+      // Primer atrás: abre diálogo de confirmación, no llama onDone.
+      expect(window.__brazadaBack?.()).toBe('handled');
+      expect(await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' })).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+
+      // Segundo atrás: cierra el diálogo y sigue en la sesión.
+      expect(window.__brazadaBack?.()).toBe('handled');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(onDone).not.toHaveBeenCalled();
+
+      // Confirmando en el botón "Salir" del diálogo sí llama onDone.
+      expect(window.__brazadaBack?.()).toBe('handled');
+      const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+      const exitBtn = Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!;
+      fireEvent.click(exitBtn);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
+  });
+
+  it('persiste el estado activo en localDb.meta (sin sessionStorage) y lo restaura tras recargar', async () => {
+    const key = poolMetaKey(draft);
+    const { unmount } = render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    await waitFor(() => expect(screen.getByText('4 × 100 crol')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Reloj 60s/i }));
+
+    await waitFor(async () => {
+      const row = await localDb.meta.get(key);
+      expect(row?.value).toMatchObject({ block: 1, done: [2, 0], paceClock: true });
+    });
+    expect(sessionStorage.getItem(key)).toBeNull();
+
+    // Simula cierre de Android WebView y nueva instancia.
+    unmount();
+    render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('4 × 100 crol')).toBeTruthy());
+    expect(screen.getByRole('button', { name: /Reloj 60s: ON/i })).toBeTruthy();
+  });
+
+  it('Modo gotas ignora toques accidentales y requiere mantener pulsado ~600 ms', async () => {
+    vi.useFakeTimers();
+    const onDone = vi.fn();
+    render(<ReproductorPiscina draft={draft} onDone={onDone} />);
+
+    // Activar Modo gotas (un toque cuando está apagado).
+    fireEvent.click(screen.getByRole('button', { name: 'Modo gotas' }));
+    expect(screen.getByText(/Anti-gotas activo/i)).toBeTruthy();
+
+    const advanceBtn = screen.getByRole('button', { name: 'Bloque listo ✓' });
+
+    // Toque simple (gota): ignorado.
+    fireEvent.click(advanceBtn);
+    expect(screen.getByText('2 × 100 libre')).toBeTruthy();
+
+    // Pulsación corta (<600 ms): ignorada.
+    fireEvent.pointerDown(advanceBtn);
+    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS - 150); });
+    fireEvent.pointerUp(advanceBtn);
+    expect(screen.getByText('2 × 100 libre')).toBeTruthy();
+
+    // Pulsación mantenida (>=600 ms): dispara el avance de bloque.
+    fireEvent.pointerDown(advanceBtn);
+    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS); });
+    fireEvent.pointerUp(advanceBtn);
+    expect(screen.getByText('4 × 100 crol')).toBeTruthy();
+  });
+
+  it('muestra pulso visual de pantalla completa 3-2-1 antes de cada salida', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+
+    render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
+    // Pasamos al bloque 2 (send_off_s: 10, 4 reps).
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    expect(screen.getByText('4 × 100 crol')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Salir a nadar'));
+    expect(document.querySelector('.pool-countdown')).toBeNull();
+
+    // A los 7 s transcurridos quedan 3 s para la siguiente salida.
+    act(() => { vi.advanceTimersByTime(7250); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('3');
+
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('2');
+
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('1');
+
+    // Al llegar a 0 dispara la siguiente repetición y limpia el pulso.
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('.pool-countdown')).toBeNull();
+    expect(screen.getByText(/Rep 2\/4/)).toBeTruthy();
+  });
+
+  it('ofrece toggle de reloj olímpico 00–59 s en cifras gigantes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T12:00:42.000Z'));
+
+    render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reloj 60s' }));
+
+    const timer = screen.getByRole('timer', { name: /Reloj olímpico/i });
+    expect(timer.textContent).toBe('42');
+
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(timer.textContent).toBe('47');
+  });
+});
+
+describe('Test CSS guiado en pared (PruebaCSS + CronoPruebaCSS)', () => {
+  it('cronometra 400 m -> descanso configurable (5–10 min) -> 200 m y autocompleta/calcula CSS', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-14T10:00:00.000Z'));
+
+    render(<PruebaCSS />);
+    fireEvent.click(screen.getByRole('button', { name: /Iniciar test guiado en pared/i }));
+
+    // Configurar descanso en 5 min (dentro de 5–10 min).
+    expect(screen.getByRole('button', { name: '5 min' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '10 min' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '5 min' }));
+
+    // Paso 1: 400 m en 6:40 (400 s).
+    fireEvent.click(screen.getByRole('button', { name: 'Salir 400 m' }));
+    act(() => { vi.advanceTimersByTime(400_000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Terminé 400 m' }));
+
+    // Paso 2: descanso de 5 min (300 s) con pulso 3-2-1 al final.
+    expect(screen.getByText(/Descanso \(5 min\)/)).toBeTruthy();
+    expect(screen.getByText(/6:40/)).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(297_250); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('3');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('2');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('1');
+
+    // Al terminar el descanso arranca automáticamente los 200 m.
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(screen.getByText('Nadando 200 m')).toBeTruthy();
+
+    // Paso 3: 200 m en 3:10 (190 s).
+    act(() => { vi.advanceTimersByTime(190_000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Terminé 200 m' }));
+
+    // Regresa a PruebaCSS con campos autocompletados y cálculo CSS (400 - 190) / 2 = 105 s = 1:45 /100 m.
+    vi.useRealTimers();
+    await waitFor(() => {
+      const i400 = screen.getByLabelText(/400 m/) as HTMLInputElement;
+      const i200 = screen.getByLabelText(/200 m/) as HTMLInputElement;
+      expect(i400.value).toBe('6:40');
+      expect(i200.value).toBe('3:10');
+    });
+    expect(screen.getByText('1:45', { selector: 'strong' })).toBeTruthy();
+    expect(await localDb.meta.get(CSS_TEST_META_KEY)).toBeUndefined();
+  });
+});

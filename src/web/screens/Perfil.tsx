@@ -1,6 +1,7 @@
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
+import { navigateBack } from '../back';
 import { clearLocalData, localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { IconBack, IconCheck } from '../components/Icons';
@@ -297,7 +298,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}><IconBack size={20} /></a>
         <div class="subbar-title">
           <h1>Tu perfil</h1>
           <p class="subbar-sub">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>
@@ -358,59 +359,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <button class="btn primary full">Guardar perfil</button>
       </form>
 
-      <section class="card" aria-label="Cómo ver tus datos">
-        <h2>Cómo ver tus datos</h2>
-        <label class="switch-row" for="detail-mode">
-          <input id="detail-mode" type="checkbox" role="switch" checked={detailMode}
-            onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setDetailMode(on); setDetailModeState(on); }} />
-          <span><strong>Modo detalle</strong><br />
-            <span class="muted">Muestra RPE, calidad del sueño, Hooper, ACWR y los datos del reloj (FC, SWOLF, zonas).</span></span>
-        </label>
-      </section>
-
       {isHealthConnectHost() && <HealthConnectCard />}
-      <PasskeyCard />
-      <ExportCard />
-      <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
-      {detailMode && <IngestTokenCard />}
-      {detailMode && (
-        <section class="card" aria-label="Calibración de porciones">
-          <details class="more">
-            <summary>Calibración de porciones</summary>
-            <p class="muted">Ajustes que la app aprende cuando corriges porciones estimadas por IA.</p>
-            {calError && <p class="error" role="alert">{calError}</p>}
-            {!calError && calItems === null && <p class="muted">Cargando…</p>}
-            {!calError && calItems && calItems.length === 0 && (
-              <p class="muted">Aún no hay porciones calibradas.</p>
-            )}
-            {calItems && calItems.length > 0 && (
-              <ul>
-                {calItems.map((item) => (
-                  <li key={item.food_id} class="item-row">
-                    <span>
-                      <strong>{item.name_es}</strong>{' '}
-                      <span class="num">×{item.factor.toFixed(2)}</span>{' '}
-                      <span class="muted">
-                        ({item.samples} {item.samples === 1 ? 'muestra' : 'muestras'}
-                        {!item.active ? ` · requiere ${calMinSamples}` : ''})
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      class="link alert"
-                      aria-label={`Restablecer ${item.name_es}`}
-                      disabled={calBusy === item.food_id}
-                      onClick={() => void resetCalibration(item.food_id)}
-                    >
-                      {calBusy === item.food_id ? '…' : 'Restablecer'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
-        </section>
-      )}
 
       <section class="card" aria-label="Entrenamiento">
         <h2>Entrenamiento</h2>
@@ -430,55 +379,117 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       </section>
 
       <section class="card" aria-label="Recordatorios de comidas">
-        <h2>Recordatorios de comidas</h2>
-        <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
-        {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Brazada como app).</p>}
-        {pushSupported && pushSettings && !pushSettings.configured && (
-          <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
-        )}
-        {pushSupported && pushSettings?.configured && !pushSettings.subscribed && (
-          <button type="button" class="btn primary full" disabled={pushBusy} onClick={enablePush}>
-            {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
-          </button>
-        )}
-        {pushSettings?.subscribed && (
-          <>
-            <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
-            <div class="reminder-list">
-              <div class="reminder-row">
-                <label class="reminder-check">
-                  <input type="checkbox" checked={rem.desayunoOn} onChange={(e) => setRem({ ...rem, desayunoOn: (e.target as HTMLInputElement).checked })} />
-                  <span>Desayuno</span>
-                </label>
-                <input aria-label="Hora recordatorio desayuno" type="time" disabled={!rem.desayunoOn} value={rem.desayuno}
-                  onInput={(e) => setRem({ ...rem, desayuno: (e.target as HTMLInputElement).value })} />
+        <details class="more">
+          <summary>Recordatorios de comidas</summary>
+          <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
+          {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Brazada como app).</p>}
+          {pushSupported && pushSettings && !pushSettings.configured && (
+            <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
+          )}
+          {pushSupported && pushSettings?.configured && !pushSettings.subscribed && (
+            <button type="button" class="btn primary full" disabled={pushBusy} onClick={enablePush}>
+              {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
+            </button>
+          )}
+          {pushSettings?.subscribed && (
+            <>
+              <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
+              <div class="reminder-list">
+                <div class="reminder-row">
+                  <label class="reminder-check">
+                    <input type="checkbox" checked={rem.desayunoOn} onChange={(e) => setRem({ ...rem, desayunoOn: (e.target as HTMLInputElement).checked })} />
+                    <span>Desayuno</span>
+                  </label>
+                  <input aria-label="Hora recordatorio desayuno" type="time" disabled={!rem.desayunoOn} value={rem.desayuno}
+                    onInput={(e) => setRem({ ...rem, desayuno: (e.target as HTMLInputElement).value })} />
+                </div>
+                <div class="reminder-row">
+                  <label class="reminder-check">
+                    <input type="checkbox" checked={rem.comidaOn} onChange={(e) => setRem({ ...rem, comidaOn: (e.target as HTMLInputElement).checked })} />
+                    <span>Comida</span>
+                  </label>
+                  <input aria-label="Hora recordatorio comida" type="time" disabled={!rem.comidaOn} value={rem.comida}
+                    onInput={(e) => setRem({ ...rem, comida: (e.target as HTMLInputElement).value })} />
+                </div>
+                <div class="reminder-row">
+                  <label class="reminder-check">
+                    <input type="checkbox" checked={rem.cenaOn} onChange={(e) => setRem({ ...rem, cenaOn: (e.target as HTMLInputElement).checked })} />
+                    <span>Cena</span>
+                  </label>
+                  <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
+                    onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
+                </div>
               </div>
-              <div class="reminder-row">
-                <label class="reminder-check">
-                  <input type="checkbox" checked={rem.comidaOn} onChange={(e) => setRem({ ...rem, comidaOn: (e.target as HTMLInputElement).checked })} />
-                  <span>Comida</span>
-                </label>
-                <input aria-label="Hora recordatorio comida" type="time" disabled={!rem.comidaOn} value={rem.comida}
-                  onInput={(e) => setRem({ ...rem, comida: (e.target as HTMLInputElement).value })} />
+              <div class="item-row">
+                <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
+                <button type="button" class="btn" disabled={pushBusy} onClick={testPush}>Probar aviso</button>
+                <button type="button" class="link alert" disabled={pushBusy} onClick={disablePush}>Desactivar</button>
               </div>
-              <div class="reminder-row">
-                <label class="reminder-check">
-                  <input type="checkbox" checked={rem.cenaOn} onChange={(e) => setRem({ ...rem, cenaOn: (e.target as HTMLInputElement).checked })} />
-                  <span>Cena</span>
-                </label>
-                <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
-                  onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
-              </div>
-            </div>
-            <div class="item-row">
-              <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
-              <button type="button" class="btn" disabled={pushBusy} onClick={testPush}>Probar aviso</button>
-              <button type="button" class="link alert" disabled={pushBusy} onClick={disablePush}>Desactivar</button>
-            </div>
-          </>
-        )}
-        {pushError && <p class="error" role="alert">{pushError}</p>}
-        {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
+            </>
+          )}
+          {pushError && <p class="error" role="alert">{pushError}</p>}
+          {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
+        </details>
+      </section>
+
+      <section class="card" aria-label="Seguridad y datos">
+        <details class="more">
+          <summary>Seguridad y datos</summary>
+          <PasskeyCard />
+          <ExportCard />
+          <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
+        </details>
+      </section>
+
+      <section class="card" aria-label="Opciones avanzadas">
+        <details class="more">
+          <summary>Opciones avanzadas</summary>
+          <label class="switch-row" for="detail-mode">
+            <input id="detail-mode" type="checkbox" role="switch" checked={detailMode}
+              onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setDetailMode(on); setDetailModeState(on); }} />
+            <span><strong>Modo detalle</strong><br />
+              <span class="muted">Muestra métricas avanzadas y datos del reloj.</span></span>
+          </label>
+          {detailMode && <IngestTokenCard />}
+          {detailMode && (
+            <section class="card" aria-label="Calibración de porciones">
+              <details class="more">
+                <summary>Calibración de porciones</summary>
+                <p class="muted">Ajustes que la app aprende cuando corriges porciones estimadas por IA.</p>
+                {calError && <p class="error" role="alert">{calError}</p>}
+                {!calError && calItems === null && <p class="muted">Cargando…</p>}
+                {!calError && calItems && calItems.length === 0 && (
+                  <p class="muted">Aún no hay porciones calibradas.</p>
+                )}
+                {calItems && calItems.length > 0 && (
+                  <ul>
+                    {calItems.map((item) => (
+                      <li key={item.food_id} class="item-row">
+                        <span>
+                          <strong>{item.name_es}</strong>{' '}
+                          <span class="num">×{item.factor.toFixed(2)}</span>{' '}
+                          <span class="muted">
+                            ({item.samples} {item.samples === 1 ? 'muestra' : 'muestras'}
+                            {!item.active ? ` · requiere ${calMinSamples}` : ''})
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          class="link alert"
+                          aria-label={`Restablecer ${item.name_es}`}
+                          disabled={calBusy === item.food_id}
+                          onClick={() => void resetCalibration(item.food_id)}
+                        >
+                          {calBusy === item.food_id ? '…' : 'Restablecer'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            </section>
+          )}
+        </details>
       </section>
 
       {isReviewer && (

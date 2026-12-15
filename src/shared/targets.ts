@@ -61,6 +61,19 @@ const MIN_MAINTENANCE_KCAL = 1100;
 export const FAT_MIN_G_PER_KG = 0.8;
 export const WATER_ML_PER_KG = 35;
 export const WATER_ML_PER_SWIM_HOUR = 625;
+/** Recarga de carbohidratos tras déficit energético severo de 3 días (g/kg extra). */
+export const CARB_RELOAD_G_PER_KG = 1;
+
+/** Kcal de recarga guardadas en `basis` (para excluirlas al medir el balance y no realimentar el déficit). */
+export function carbReloadKcal(basisJson: string | null | undefined): number {
+  if (!basisJson) return 0;
+  try {
+    const v = (JSON.parse(basisJson) as { carb_reload_kcal?: unknown }).carb_reload_kcal;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export type DailyTargets = {
   kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number;
@@ -140,5 +153,153 @@ export function plannedExerciseEstimate(
     kcal: roundedKcal,
     carbs_bonus: Math.round((roundedKcal * carbShare) / 4),
     water_ml: Math.round(waterPerHour * hours),
+  };
+}
+
+export type WeeklyBufferDay = {
+  date: string;
+  consumedKcal: number;
+  targetKcal: number;
+};
+
+export type WeeklyBufferInput = {
+  /** Días registrados previos en la ventana rodante (hasta 6 días antes de hoy). */
+  days: WeeklyBufferDay[];
+  /** Meta base de hoy. */
+  todayTarget: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+  /** Peso corporal en kg para proteger el piso de grasa (FAT_MIN_G_PER_KG * weightKg). */
+  weightKg: number;
+  /** Días sobre los que se redistribuye suavemente el ajuste (default 3, rango 1–6). */
+  remainingDays?: number;
+  /** Tope diario de ajuste en kcal (default 200, acotado a 150–250 kcal/día). */
+  maxDailyAdjustKcal?: number;
+};
+
+export type WeeklyBuffer = {
+  /** Suma de (consumido - meta) en los días válidos de la ventana rodante. */
+  delta_kcal: number;
+  /** Cantidad de días válidos incluidos. */
+  days_counted: number;
+  /** Ajuste suave sugerido para hoy en kcal (negativo si hubo superávit, positivo si hubo déficit). */
+  daily_adjust_kcal: number;
+  /** Meta calórica ajustada para hoy respetando pisos de proteína y grasa. */
+  adjusted_kcal: number;
+  /** Carbohidratos ajustados para absorber el colchón. */
+  adjusted_carbs_g: number;
+  /** Proteína intacta (>= piso). */
+  protein_g: number;
+  /** Grasa respetando piso >= FAT_MIN_G_PER_KG * weightKg. */
+  fat_g: number;
+  /** Días sobre los que se distribuye el colchón. */
+  remaining_days: number;
+  /** True solo cuando el ajuste merece mostrarse (al menos 2 días y |ajuste| >= 40 kcal). */
+  meaningful: boolean;
+  /** Mensaje breve y sin culpa para la UI (null si !meaningful). */
+  message: string | null;
+};
+
+const WEEKLY_BUFFER_MIN_DAYS = 2;
+const WEEKLY_BUFFER_MIN_DISPLAY_KCAL = 40;
+const WEEKLY_BUFFER_MIN_CAP = 150;
+const WEEKLY_BUFFER_MAX_CAP = 250;
+const WEEKLY_BUFFER_DEFAULT_CAP = 200;
+const WEEKLY_BUFFER_DEFAULT_REMAINING_DAYS = 3;
+
+/**
+ * Colchón calórico semanal rodante: calcula el delta de los últimos días vs meta
+ * y reparte un ajuste suave (tope ±150–250 kcal/día) protegiendo estrictamente
+ * los pisos de proteína y grasa.
+ */
+export function computeWeeklyBuffer(input: WeeklyBufferInput): WeeklyBuffer {
+  const { days, todayTarget, weightKg } = input;
+  const remainingDays = Math.max(1, Math.min(6, Math.round(input.remainingDays ?? WEEKLY_BUFFER_DEFAULT_REMAINING_DAYS)));
+  const cap = Math.max(
+    WEEKLY_BUFFER_MIN_CAP,
+    Math.min(WEEKLY_BUFFER_MAX_CAP, Math.round(input.maxDailyAdjustKcal ?? WEEKLY_BUFFER_DEFAULT_CAP)),
+  );
+
+  const validDays = days
+    .filter((d) => Number.isFinite(d.consumedKcal) && Number.isFinite(d.targetKcal) && d.consumedKcal > 0 && d.targetKcal > 0)
+    .slice(-6);
+
+  const proteinG = Math.max(0, Math.round(todayTarget.protein_g));
+  const baseCarbsG = Math.max(0, Math.round(todayTarget.carbs_g));
+  const baseFatG = Math.max(0, Math.round(todayTarget.fat_g));
+  const baseKcal = Math.max(0, Math.round(todayTarget.kcal));
+  const fatFloorG = Math.max(0, Math.ceil(FAT_MIN_G_PER_KG * Math.max(0, weightKg)));
+
+  if (validDays.length === 0) {
+    return {
+      delta_kcal: 0,
+      days_counted: 0,
+      daily_adjust_kcal: 0,
+      adjusted_kcal: baseKcal,
+      adjusted_carbs_g: baseCarbsG,
+      protein_g: proteinG,
+      fat_g: baseFatG,
+      remaining_days: remainingDays,
+      meaningful: false,
+      message: null,
+    };
+  }
+
+  const deltaKcal = Math.round(validDays.reduce((s, d) => s + (d.consumedKcal - d.targetKcal), 0));
+  const rawAdjust = -deltaKcal / remainingDays;
+  const clampedAdjust = Math.max(-cap, Math.min(cap, Math.round(rawAdjust)));
+
+  // Piso calórico estricto para proteger proteína y grasa mínima.
+  const floorKcal = proteinG * 4 + fatFloorG * 9;
+  let adjustedKcal = baseKcal;
+  let dailyAdjust = 0;
+
+  if (clampedAdjust < 0) {
+    if (baseKcal > floorKcal) {
+      adjustedKcal = Math.max(floorKcal, baseKcal + clampedAdjust);
+      dailyAdjust = adjustedKcal - baseKcal;
+    }
+  } else if (clampedAdjust > 0) {
+    adjustedKcal = baseKcal + clampedAdjust;
+    dailyAdjust = clampedAdjust;
+  }
+
+  let adjustedCarbsG = baseCarbsG;
+  let adjustedFatG = baseFatG;
+
+  if (dailyAdjust > 0) {
+    adjustedCarbsG = baseCarbsG + Math.round(dailyAdjust / 4);
+  } else if (dailyAdjust < 0) {
+    const kcalToCut = -dailyAdjust;
+    const carbCutG = Math.min(baseCarbsG, Math.round(kcalToCut / 4));
+    adjustedCarbsG = Math.max(0, baseCarbsG - carbCutG);
+    const remainingCutKcal = Math.max(0, kcalToCut - carbCutG * 4);
+    const maxFatCutG = Math.max(0, baseFatG - fatFloorG);
+    const fatCutG = Math.min(maxFatCutG, Math.round(remainingCutKcal / 9));
+    adjustedFatG = Math.max(Math.min(baseFatG, fatFloorG), baseFatG - fatCutG);
+  }
+
+  // Normalizar -0 a 0
+  if (dailyAdjust === 0) dailyAdjust = 0;
+
+  const meaningful = validDays.length >= WEEKLY_BUFFER_MIN_DAYS && Math.abs(dailyAdjust) >= WEEKLY_BUFFER_MIN_DISPLAY_KCAL;
+  let message: string | null = null;
+  if (meaningful) {
+    if (dailyAdjust > 0) {
+      message = `Colchón semanal: +${dailyAdjust} kcal disponibles hoy para equilibrar tu semana con calma.`;
+    } else {
+      message = `Colchón semanal: ${dailyAdjust} kcal suaves hoy para equilibrar la semana, cuidando tu proteína.`;
+    }
+  }
+
+  return {
+    delta_kcal: deltaKcal === 0 ? 0 : deltaKcal,
+    days_counted: validDays.length,
+    daily_adjust_kcal: dailyAdjust,
+    adjusted_kcal: adjustedKcal,
+    adjusted_carbs_g: adjustedCarbsG,
+    protein_g: proteinG,
+    fat_g: adjustedFatG,
+    remaining_days: remainingDays,
+    meaningful,
+    message,
   };
 }

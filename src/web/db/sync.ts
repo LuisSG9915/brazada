@@ -1,6 +1,6 @@
 import type { EntityName } from '../../shared/entities';
 import { hydratePreferences } from './preferences';
-import { localDb, localKey, getRejected, listPendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
+import { localDb, localKey, getRejected, claimPendingAi, listPendingAi, releaseStalePendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
 
 // 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
 export const SYNC_BATCH = 50;
@@ -42,8 +42,9 @@ function handleUnauthorized(): void {
   const isJsdomDefault = typeof navigator !== 'undefined'
     && /jsdom/i.test(navigator.userAgent)
     && Object.prototype.toString.call(location) === '[object Location]';
-  if (!isJsdomDefault && typeof location.assign === 'function') {
-    location.assign('/login');
+  if (!isJsdomDefault) {
+    if (typeof location.replace === 'function') location.replace('/login');
+    else if (typeof location.assign === 'function') location.assign('/login');
   }
 }
 
@@ -112,39 +113,65 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
   return { sent, received };
 }
 
-/** Procesa capturas guardadas offline en `pending_ai` llamando a /api/meals/parse. Nunca lanza ni detiene la cola si falla un ítem. */
-export async function processPendingAi(fetchFn: typeof fetch = fetch): Promise<{ processed: number; ready: number; failed: number }> {
+/** Una sola corrida a la vez en esta pestaña; entre pestañas protege el reclamo atómico en Dexie. */
+let pendingAiRun: Promise<{ processed: number; ready: number; failed: number }> | null = null;
+
+/**
+ * Procesa capturas guardadas offline en `pending_ai` (comida → /api/meals/parse, dictado → /api/ai/quick-log).
+ * Manda `Idempotency-Key: <id>`: un reintento tras un corte de red no cobra otra vez la IA. Nunca lanza.
+ */
+export function processPendingAi(fetchFn: typeof fetch = fetch): Promise<{ processed: number; ready: number; failed: number }> {
+  if (!pendingAiRun) {
+    pendingAiRun = runPendingAi(fetchFn).finally(() => { pendingAiRun = null; });
+  }
+  return pendingAiRun;
+}
+
+async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number; ready: number; failed: number }> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { processed: 0, ready: 0, failed: 0 };
   }
+  await releaseStalePendingAi().catch(() => 0);
   const pending = await listPendingAi('pending');
   let processed = 0;
   let ready = 0;
   let failed = 0;
-  for (const item of pending) {
+  for (const queued of pending) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+    const item = await claimPendingAi(queued.id).catch(() => null);
+    if (!item) continue; // otra pestaña/llamada ya lo tomó o lo descartaron
+    const attempts = (item.attempts ?? 0) + 1;
     try {
-      const body: Record<string, unknown> = { slot: item.slot };
-      if (item.text?.trim()) body.text = item.text.trim();
-      if (item.photo_data_url) body.image = item.photo_data_url;
-      if (item.cooking_method && item.cooking_method !== 'ninguno') body.cooking_method = item.cooking_method;
+      const isQuick = item.kind === 'quick_log';
+      const body: Record<string, unknown> = isQuick ? { text: item.text?.trim() ?? '' } : { slot: item.slot };
+      if (!isQuick) {
+        if (item.text?.trim()) body.text = item.text.trim();
+        if (item.photo_data_url) body.image = item.photo_data_url;
+        if (item.cooking_method && item.cooking_method !== 'ninguno') body.cooking_method = item.cooking_method;
+      }
 
-      const res = await fetchFn('/api/meals/parse', {
+      const res = await fetchFn(isQuick ? '/api/ai/quick-log' : '/api/meals/parse', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'idempotency-key': item.id },
         body: JSON.stringify(body),
       });
       if (res.status === 401) {
+        await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined });
         handleUnauthorized();
         break;
+      }
+      if (res.status === 409) {
+        // El servidor aún procesa esta misma clave (otro envío): se reintenta en la siguiente corrida.
+        await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined });
+        continue;
       }
       processed++;
       if (!res.ok) {
         const msg = res.status === 429
           ? 'Llegaste al límite de interpretaciones de hoy.'
           : `No se pudo analizar (${res.status}).`;
-        await updatePendingAi(item.id, { status: 'error', error: msg });
+        await updatePendingAi(item.id, { status: 'error', error: msg, attempts, claimed_at: undefined });
         failed++;
         continue;
       }
@@ -153,20 +180,27 @@ export async function processPendingAi(fetchFn: typeof fetch = fetch): Promise<{
         await updatePendingAi(item.id, {
           status: 'error',
           result: parsed,
-          error: 'No pudimos interpretarlo. Revísalo o usa Buscar.',
+          error: isQuick ? 'No entendí el dictado. Revísalo y vuelve a intentarlo.' : 'No pudimos interpretarlo. Revísalo o usa Buscar.',
+          attempts,
+          claimed_at: undefined,
         });
         failed++;
       } else {
-        await updatePendingAi(item.id, { status: 'ready', result: parsed, error: undefined });
+        await updatePendingAi(item.id, { status: 'ready', result: parsed, error: undefined, claimed_at: undefined });
         ready++;
       }
     } catch (err) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined }).catch(() => undefined);
+        break;
+      }
       processed++;
       failed++;
       await updatePendingAi(item.id, {
         status: 'error',
         error: err instanceof Error && err.message ? err.message : 'No se pudo analizar.',
+        attempts,
+        claimed_at: undefined,
       }).catch(() => undefined);
     }
   }

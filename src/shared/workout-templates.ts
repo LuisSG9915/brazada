@@ -56,6 +56,24 @@ export type SuggestedGymExercise = {
   place?: string | null;
 };
 
+export type PrehabEquipment = 'ligas' | 'poleas' | 'casa';
+
+export type PrehabExercise = {
+  exercise_id?: string;
+  name: string;
+  sets: number;
+  reps: number;
+  rest_s: number;
+  equipment: PrehabEquipment;
+  notes?: string;
+};
+
+export type PrehabBlock = {
+  title: string;
+  duration_min: number;
+  exercises: PrehabExercise[];
+};
+
 export type SuggestedWorkout = {
   kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach';
   template_id: string;
@@ -67,6 +85,7 @@ export type SuggestedWorkout = {
   rationale_es: string;
   swim_blocks?: SuggestedSwimBlock[];
   gym_exercises?: SuggestedGymExercise[];
+  prehab_block?: PrehabBlock;
   rest_activities?: string[];
   walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };
   coach?: { activity: 'natacion' | 'gimnasio'; focus_es: string };
@@ -518,6 +537,94 @@ function blockSendOffS(
   return Math.max(15, Math.ceil(raw / 5) * 5);
 }
 
+/**
+ * Bloque de 5 min de prehab escapular y manguito rotador usando únicamente equipo disponible
+ * en el perfil del usuario (ligas, poleas o peso corporal en casa).
+ */
+export function buildShoulderPrehabBlock(opts?: {
+  allowedPlaces?: Set<string>;
+  place?: GymPlace;
+}): PrehabBlock {
+  let hasBands = false;
+  let hasCable = false;
+  if (opts?.allowedPlaces) {
+    hasBands = opts.allowedPlaces.has('ligas');
+    hasCable = opts.allowedPlaces.has('poleas') || opts.allowedPlaces.has('gimnasio');
+  } else if (opts?.place) {
+    hasBands = opts.place === 'cualquiera' || opts.place === 'ligas' || opts.place === 'gimnasio';
+    hasCable = opts.place === 'cualquiera' || opts.place === 'gimnasio';
+  }
+
+  let exercises: PrehabExercise[];
+  if (hasBands) {
+    exercises = [
+      {
+        exercise_id: 'ex_rot_externa',
+        name: 'Rotación externa con liga',
+        sets: 2,
+        reps: 15,
+        rest_s: 30,
+        equipment: 'ligas',
+        notes: 'Codo pegado al torso, movimiento lento y controlado',
+      },
+      {
+        exercise_id: 'fx_Band_Pull_Apart',
+        name: 'Separación escapular con liga',
+        sets: 2,
+        reps: 15,
+        rest_s: 30,
+        equipment: 'ligas',
+        notes: 'Junta escápulas sin encoger hombros',
+      },
+    ];
+  } else if (hasCable) {
+    exercises = [
+      {
+        exercise_id: 'ex_face_pull',
+        name: 'Face pull en polea',
+        sets: 2,
+        reps: 15,
+        rest_s: 30,
+        equipment: 'poleas',
+        notes: 'Termina con rotación externa suave y escápulas retraídas',
+      },
+      {
+        name: 'Deslizamientos escapulares en pared (wall slides)',
+        sets: 2,
+        reps: 12,
+        rest_s: 30,
+        equipment: 'casa',
+        notes: 'Antebrazos apoyados en pared, controla el rango sin dolor',
+      },
+    ];
+  } else {
+    exercises = [
+      {
+        name: 'Y-T-W escapular en el piso',
+        sets: 2,
+        reps: 10,
+        rest_s: 30,
+        equipment: 'casa',
+        notes: 'Sin peso, eleva brazos controlando escápulas',
+      },
+      {
+        name: 'Deslizamientos escapulares en pared (wall slides)',
+        sets: 2,
+        reps: 12,
+        rest_s: 30,
+        equipment: 'casa',
+        notes: 'Espalda y antebrazos apoyados, movimiento suave',
+      },
+    ];
+  }
+
+  return {
+    title: 'Prehab escapular y manguito rotador (5 min)',
+    duration_min: 5,
+    exercises,
+  };
+}
+
 export function scaleSwimTemplate(
   tpl: SwimTemplate,
   opts: {
@@ -527,6 +634,8 @@ export function scaleSwimTemplate(
     medianSwimM: number | null;
     equipment?: string[];
     cssPace100s?: number | null;
+    allowedPlaces?: Set<string>;
+    place?: GymPlace;
   },
 ): SuggestedWorkout {
   const pool = opts.poolLengthM === 50 ? 50 : 25;
@@ -594,6 +703,10 @@ export function scaleSwimTemplate(
     opts.cssPace100s,
   );
 
+  const prehab = codes.has('prehab_hombro')
+    ? buildShoulderPrehabBlock({ allowedPlaces: opts.allowedPlaces, place: opts.place })
+    : undefined;
+
   return {
     kind: 'swim',
     template_id: tpl.id,
@@ -604,6 +717,7 @@ export function scaleSwimTemplate(
     total_distance_m: totalDistance,
     rationale_es: '',
     swim_blocks: blocks,
+    ...(prehab ? { prehab_block: prehab } : {}),
   };
 }
 
@@ -718,6 +832,9 @@ export function resolveGymTemplate(
   if (exercises.length === 0) return null;
 
   const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
+  const prehab = opts.constraints.codes.includes('prehab_hombro')
+    ? buildShoulderPrehabBlock({ allowedPlaces: opts.allowedPlaces, place: opts.place })
+    : undefined;
 
   return {
     kind: 'gym',
@@ -728,6 +845,7 @@ export function resolveGymTemplate(
     target_rpe: targetRpe,
     rationale_es: '',
     gym_exercises: exercises,
+    ...(prehab ? { prehab_block: prehab } : {}),
   };
 }
 
@@ -843,6 +961,10 @@ export function buildRationaleEs(readiness: ReadinessSummary, constraints: Deriv
   if (back && back.level >= 4) reasons.push(`espalda baja en ${back.level}/10`);
   if (readiness.gym_upper_push_yesterday) reasons.push('ayer trabajaste pecho/hombro');
   if (readiness.high_rpe_streak >= 3) reasons.push(`llevas ${readiness.high_rpe_streak} días seguidos intensos`);
+  if (constraints.codes.includes('deuda_sueno')) reasons.push('deuda de sueño acumulada');
+  if (constraints.codes.includes('recarga_carbs')) reasons.push('déficit energético reciente');
+  if (constraints.codes.includes('monotonia_alta')) reasons.push('monotonía de carga alta');
+  if (constraints.codes.includes('prehab_hombro')) reasons.push('carga alta de hombro en 7 días');
 
   if (kind === 'rest') {
     const why = reasons.length ? reasons.join(', ') : 'acumulación de fatiga reciente';
@@ -920,6 +1042,8 @@ export function buildDeterministicSuggestion(opts: {
     medianSwimM: opts.readiness.median_swim_m,
     equipment: opts.prefs.equipment,
     cssPace100s: opts.cssPace100s,
+    allowedPlaces: opts.prefs.allowedPlaces,
+    place: opts.prefs.place,
   });
   return {
     ...scaled,

@@ -69,6 +69,15 @@ it('un vaso de agua registrado desde la barra se suma sin recargar y se puede de
   await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', 'w9'));
 });
 
+it('permite sumar un vaso de +250 ml en un toque desde la leyenda de Agua', async () => {
+  apiJson.mockResolvedValue({ ...day, date: todayLocal() });
+  render(<Hoy />);
+  await screen.findByText('Faltan 38 g de proteína');
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar 250 ml de agua' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, local_date: todayLocal() })));
+  await waitFor(() => expect(screen.getByText(/1000/)).toBeTruthy());
+});
+
 it('sin check-in de hoy muestra el aviso', async () => {
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
@@ -140,6 +149,11 @@ it('lista los entrenos del día con estilo y distancia y permite eliminar uno', 
   render(<Hoy />);
   expect((await screen.findByText(/Natación \(crol\)/)).textContent).toMatch(/250 m · 8 min.*RPE 5.*55 kcal/);
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminar entreno Natación' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('workout', 'w1'));
 });
 
@@ -169,6 +183,11 @@ it('lista las comidas del día con miniatura, enlace Editar y botón Quitar', as
   expect(screen.getByText(/Pollo, Arroz/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/comida/editar/m1');
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar comida Comida' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar comida Comida' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminar comida Comida' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
 });
 

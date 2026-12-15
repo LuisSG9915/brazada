@@ -16,6 +16,8 @@ import { formatShortDateEs } from '../../shared/dates';
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile } from '../training-profile';
 import { allowedPlaces } from '../../shared/training-profile';
+import { isDetailMode } from '../detail-mode';
+import { navigateBack } from '../back';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
 type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'otro';
@@ -385,18 +387,21 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const tabIndex = Math.max(0, tabs.findIndex(([k]) => k === kind));
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
+  const detail = isDetailMode();
+  const shotActive = Boolean(shot.url || shot.busy || shot.error || shot.parsed);
 
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <button type="button" class="back-btn" onClick={() => navigateBack(backHref)} aria-label="Volver"><IconBack size={20} /></button>
         <div class="subbar-title">
           <h1>Nuevo entreno</h1>
           {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} m · <a href="/perfil">Cambiar</a></p>}
         </div>
       </header>
 
-      <section class="card">
+      <details class="more" open={shotActive}>
+        <summary>Subir captura del reloj (opcional)</summary>
         <div class="photo-drop">
           <div class="photo-drop-head">
             <IconCamera size={20} />
@@ -439,7 +444,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             <p class="muted">Revisa los datos abajo y elige qué tan duro fue antes de guardar.</p>
           </div>
         )}
-      </section>
+      </details>
 
       <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
         <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
@@ -602,10 +607,10 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               <fieldset key={`${g.exercise_id}-${i}`} class="set">
                 <legend>{g.name}</legend>
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
-                <div class="grid3">
+                <div class={detail ? 'grid3' : 'grid2'}>
                   <input aria-label={`Reps ${g.name} ${i + 1}`} placeholder="reps" type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
                   <input aria-label={`Kg ${g.name} ${i + 1}`} placeholder="kg" type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
-                  <input aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
+                  <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="item-row">
                   <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>

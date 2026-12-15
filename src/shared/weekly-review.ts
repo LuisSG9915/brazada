@@ -8,6 +8,8 @@ export const PROTEIN_HIT = 0.9;
 export type WeeklyReviewExtras = {
   avg_sleep_h?: number | null;
   swim_m?: number | null;
+  /** Cambio de cintura (cm) respecto a la medición previa a la semana; negativo = bajó. */
+  waist_delta_cm?: number | null;
 };
 
 export type WeekReview = {
@@ -22,6 +24,8 @@ export type WeekReview = {
   weightDeltaKg: number | null;
   weight_ema_kg: number | null;
   weight_delta_kg: number | null;
+  waist_delta_cm: number | null;
+  recomposition_signal: boolean;
   avg_sleep_h: number | null;
   swim_m: number | null;
   targets: Progress['targets'];
@@ -62,6 +66,15 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
 
   const avg_sleep_h = extras?.avg_sleep_h != null && Number.isFinite(extras.avg_sleep_h) ? round1(extras.avg_sleep_h) : null;
   const swim_m = extras?.swim_m != null && Number.isFinite(extras.swim_m) ? Math.max(0, Math.round(extras.swim_m)) : null;
+  const waist_delta_cm = extras?.waist_delta_cm != null && Number.isFinite(extras.waist_delta_cm) ? round1(extras.waist_delta_cm) : null;
+  const goodProtein = proteinDaysHit != null ? proteinDaysHit >= 4 : (avgProtein != null && avgProtein >= 100);
+  const recomposition_signal = Boolean(
+    waist_delta_cm != null &&
+    waist_delta_cm <= -0.5 &&
+    weight_delta_kg != null &&
+    Math.abs(weight_delta_kg) <= 0.5 &&
+    goodProtein,
+  );
 
   const prev = prevDays.length === 7
     ? { loggedDays: prevDays.filter((d) => d.meals > 0).length, workouts: sum(prevDays.map((d) => d.workouts)) }
@@ -74,12 +87,16 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   if (swim_m != null && swim_m > 0) highlights.push(`Nadaste ${swim_m} m esta semana`);
   if (avg_sleep_h != null) highlights.push(`Promedio de sueño: ${avg_sleep_h} h`);
   if (weightDeltaKg != null && weightDeltaKg !== 0) highlights.push(`Tu peso ${weightDeltaKg < 0 ? 'bajó' : 'subió'} ${Math.abs(weightDeltaKg)} kg`);
+  if (recomposition_signal) {
+    highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
+  }
 
   let tip: string;
   if (loggedDays === 0) tip = 'Esta semana no registraste comidas. Empieza mañana con una sola: ya cuenta.';
   else if (loggedDays < 5) tip = 'Apunta aunque sea una comida al día: con 5 días la tendencia ya es confiable.';
   else if (proteinDaysHit != null && proteinDaysHit < 4) tip = 'Tu reto: sumar proteína en la cena o una colación. Prueba "Cierra tu día".';
   else if (workouts === 0) tip = 'Agenda un entreno corto para la semana que viene, aunque sean 20 minutos.';
+  else if (recomposition_signal) tip = 'Señal de recomposición corporal: mantienes peso mientras bajas cintura con buena proteína. Sigue así.';
   else tip = 'Vas muy bien. Mantén el ritmo la próxima semana.';
 
   let next_week_action: string;
@@ -109,6 +126,8 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
     weightDeltaKg,
     weight_ema_kg,
     weight_delta_kg,
+    waist_delta_cm,
+    recomposition_signal,
     avg_sleep_h,
     swim_m,
     targets: p.targets,

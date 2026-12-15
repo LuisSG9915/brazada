@@ -1,6 +1,6 @@
 import type { Activity, DayActivity, DayPlanEntry } from './training-profile';
 import { nextWalkMinutes, type Goal } from './progression';
-import type { DerivedConstraints, ReadinessSummary } from './readiness';
+import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
 import type { SuggestedWorkout } from './workout-templates';
 
 const SPEED_KMH = { suave: 4, ligero: 5, rapido: 6 } as const;
@@ -13,8 +13,7 @@ export function buildWalkSuggestion(args: {
 }): SuggestedWorkout {
   const { constraints } = args;
   const codes = constraints.codes as string[];
-  const holdProgress = constraints.volume_factor < 0.85
-    || codes.includes('solo_recuperacion') || codes.includes('acwr_alto');
+  const holdProgress = shouldHoldProgress(constraints);
   const next = nextWalkMinutes({
     goal: args.goal, dayMinutes: args.dayMinutes, lastWalks: args.lastWalks, holdProgress,
   });
@@ -43,7 +42,7 @@ export function buildCoachFocus(args: {
   let focus_es: string;
   if (codes.includes('solo_recuperacion') || codes.includes('sugerir_descanso')) {
     focus_es = 'Hoy suave: pide una sesión ligera.';
-  } else if (['sin_paletas', 'sin_empuje_hombro', 'evitar_pecho_hombro'].some((c) => codes.includes(c))) {
+  } else if (['sin_paletas', 'sin_empuje_hombro', 'evitar_pecho_hombro', 'prehab_hombro'].some((c) => codes.includes(c))) {
     focus_es = 'Hoy cuida el hombro: avísale a tu entrenador.';
   } else if (constraints.volume_factor < 1) {
     focus_es = 'Hoy a ritmo moderado.';

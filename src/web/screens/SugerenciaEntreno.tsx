@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { navigateBack } from '../back';
 import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -552,7 +553,7 @@ export function SugerenciaEntreno({
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
         <div class="subbar-title">
           <h1>Entreno sugerido</h1>
           {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} m · <a href="/perfil">Cambiar</a></p>}

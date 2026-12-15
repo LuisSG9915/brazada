@@ -108,3 +108,63 @@ it('detecta hallazgos cruzados v2 (cena tardía, sueño vs SWOLF, carbs vs RPE y
   expect(foundIds).toContain('carbs_rendimiento');
   expect(foundIds).toContain('micronutrientes_bajos');
 });
+
+it('carga pre_workout_carbs_g, water_ml, deep/rem y cintura/peso desde D1 para los nuevos hallazgos', async () => {
+  await user('u1');
+  const stmts = [];
+  for (let i = 0; i < 20; i++) {
+    const date = addDays(END, -19 + i);
+    const high = i % 2 === 0;
+    const preMealId = `mpre_${i}`;
+    const postMealId = `mpost_${i}`;
+    // Entreno a las 14:00Z; comida previa a las 12:00Z, comida posterior a las 18:00Z
+    const preAt = `${date}T12:00:00Z`;
+    const workoutAt = `${date}T14:00:00Z`;
+    const postAt = `${date}T18:00:00Z`;
+    // Fases de sueño: profundo + REM alto en días pares, bajo en días impares
+    const deepEnd = high ? `${date}T05:40:00Z` : `${date}T04:40:00Z`;
+    const remEnd = high ? `${date}T07:30:00Z` : `${date}T05:30:00Z`;
+    const stages = JSON.stringify([
+      ['deep', `${date}T04:00:00Z`, deepEnd],
+      ['rem', deepEnd, remEnd],
+    ]);
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'desayuno','manual',?)",
+      ).bind(preMealId, 'u1', date, preAt, NOW),
+      env.DB.prepare(
+        "INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,?,?,'usda_171287',100,900,75,?,20,1400,?)",
+      ).bind(`ipre_${i}`, preMealId, 'u1', high ? 65 : 10, NOW),
+      env.DB.prepare(
+        "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)",
+      ).bind(postMealId, 'u1', date, postAt, NOW),
+      env.DB.prepare(
+        "INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,?,?,'usda_171287',100,1100,70,80,30,1400,?)",
+      ).bind(`ipost_${i}`, postMealId, 'u1', NOW),
+      env.DB.prepare(
+        "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,distance_m,swolf,rpe,source,updated_at) VALUES (?,'u1',?,?,'swim',45,2000,?,?,'manual',?)",
+      ).bind(`wn_${i}`, date, workoutAt, high ? 39 : 44, high ? 5.5 : 8, NOW),
+      env.DB.prepare(
+        "INSERT INTO water_logs (id,user_id,local_date,ml,logged_at,updated_at) VALUES (?,'u1',?,?,?,?)",
+      ).bind(`wt_${i}`, date, high ? 2800 : 1200, NOW, NOW),
+      env.DB.prepare(
+        "INSERT INTO wellness (user_id,local_date,sleep_h,resting_hr,sleep_stages,source,updated_at) VALUES ('u1',?,7.5,?,?,'health_connect',?)",
+      ).bind(date, high ? 53 : 60, stages, NOW),
+    );
+    if (i === 0 || i === 10 || i === 19) {
+      stmts.push(
+        env.DB.prepare(
+          "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,waist_cm,source,updated_at) VALUES (?,'u1',?,78.0,?,'manual',?)",
+        ).bind(`bm_${i}`, date, i === 0 ? 86.0 : i === 10 ? 85.0 : 83.5, NOW),
+      );
+    }
+  }
+  await env.DB.batch(stmts);
+  const body: any = await (await get('u1')).json();
+  const foundIds = body.findings.map((f: any) => f.id);
+  expect(foundIds).toContain('carbs_pre_entreno');
+  expect(foundIds).toContain('hidratacion_rendimiento');
+  expect(foundIds).toContain('sueno_profundo_rem_entreno');
+  expect(foundIds).toContain('recomposicion_corporal');
+  expect(foundIds).toContain('sodio_alto');
+});

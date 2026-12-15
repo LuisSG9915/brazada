@@ -15,7 +15,7 @@ import { sendWebPush, type PushSubscriptionRow } from './webpush';
 export async function loadWeeklyReviewExtras(db: D1Database, userId: string, end: string): Promise<WeeklyReviewExtras> {
   const q = scoped(db, userId);
   const start = addDays(end, -6);
-  const [sleepRes, swimRes] = await db.batch([
+  const [sleepRes, swimRes, waistRes] = await db.batch([
     q.stmt(
       `SELECT AVG(sleep_h) AS avg_sleep_h FROM wellness
         WHERE user_id = :uid AND deleted_at IS NULL AND sleep_h IS NOT NULL AND local_date BETWEEN ? AND ?`,
@@ -26,12 +26,24 @@ export async function loadWeeklyReviewExtras(db: D1Database, userId: string, end
         WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim' AND local_date BETWEEN ? AND ?`,
       start, end,
     ),
+    q.stmt(
+      `SELECT
+         (SELECT waist_cm FROM body_metrics
+           WHERE user_id = :uid AND deleted_at IS NULL AND waist_cm IS NOT NULL AND local_date BETWEEN ? AND ?
+           ORDER BY local_date DESC, updated_at DESC LIMIT 1) AS waist_now,
+         (SELECT waist_cm FROM body_metrics
+           WHERE user_id = :uid AND deleted_at IS NULL AND waist_cm IS NOT NULL AND local_date < ?
+           ORDER BY local_date DESC, updated_at DESC LIMIT 1) AS waist_base`,
+      start, end, start,
+    ),
   ]);
   const sleepRow = sleepRes.results[0] as { avg_sleep_h: number | null } | undefined;
   const swimRow = swimRes.results[0] as { swim_m: number | null } | undefined;
+  const waistRow = waistRes.results[0] as { waist_now: number | null; waist_base: number | null } | undefined;
   return {
     avg_sleep_h: sleepRow?.avg_sleep_h ?? null,
     swim_m: swimRow?.swim_m ?? 0,
+    waist_delta_cm: waistRow?.waist_now != null && waistRow?.waist_base != null ? waistRow.waist_now - waistRow.waist_base : null,
   };
 }
 

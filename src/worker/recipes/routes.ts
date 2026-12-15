@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type NutrientKey } from '../../shared/nutrition';
+import { addDays, localDate } from '../../shared/dates';
+import { detectComboSuggestions, type LoggedMeal, type SavedRecipeSignature } from '../../shared/combos';
 
 export const recipeRoutes = new Hono<AppEnv>();
+
+const VALID_SLOTS = new Set(['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno']);
+const DEFAULT_TZ = 'America/Mexico_City';
 
 type RecipeRow = { id: string; name: string; yield_g: number; notes: string | null; is_combo: number | null };
 type RecipeItemRow = {
@@ -51,4 +56,80 @@ recipeRoutes.get('/', async (c) => {
       })),
     };
   }));
+});
+
+type MealComboRow = {
+  meal_id: string;
+  slot: string;
+  eaten_at: string;
+  food_id: string | null;
+  recipe_id: string | null;
+  grams: number;
+  name_es: string | null;
+};
+
+recipeRoutes.get('/suggestions', async (c) => {
+  const slotParam = c.req.query('slot');
+  if (slotParam != null && slotParam !== '' && !VALID_SLOTS.has(slotParam)) {
+    return c.json({ error: 'datos_invalidos' }, 400);
+  }
+  const db = scoped(c.env.DB, c.var.userId);
+  const user = await db.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+  const since = addDays(localDate(new Date().toISOString(), user?.tz ?? DEFAULT_TZ), -60);
+
+  const slotClause = slotParam ? ' AND m.slot = ?' : '';
+  const mealParams = slotParam ? [since, slotParam] : [since];
+
+  const [mealRows, existingRecipeRows, existingItemRows] = await Promise.all([
+    db.all<MealComboRow>(
+      `SELECT m.id AS meal_id, m.slot, m.eaten_at, mi.food_id, mi.recipe_id, mi.grams, f.name_es
+         FROM meals m
+         JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
+         LEFT JOIN foods f ON f.id = mi.food_id
+        WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date >= ?${slotClause}
+        ORDER BY m.eaten_at DESC, m.id DESC, mi.id`,
+      ...mealParams,
+    ),
+    db.all<{ id: string; name: string; is_combo: number | null }>(
+      'SELECT id, name, is_combo FROM recipes WHERE user_id = :uid AND deleted_at IS NULL',
+    ),
+    db.all<{ recipe_id: string; food_id: string }>(
+      'SELECT recipe_id, food_id FROM recipe_items WHERE user_id = :uid AND deleted_at IS NULL',
+    ),
+  ]);
+
+  const mealMap = new Map<string, LoggedMeal>();
+  for (const r of mealRows) {
+    let m = mealMap.get(r.meal_id);
+    if (!m) {
+      m = { id: r.meal_id, slot: r.slot, eaten_at: r.eaten_at, items: [] };
+      mealMap.set(r.meal_id, m);
+    }
+    m.items.push({
+      food_id: r.food_id,
+      recipe_id: r.recipe_id,
+      name_es: r.name_es ?? 'Alimento',
+      grams: r.grams,
+    });
+  }
+
+  const foodsByRecipe = new Map<string, string[]>();
+  for (const ri of existingItemRows) {
+    const arr = foodsByRecipe.get(ri.recipe_id) ?? [];
+    arr.push(ri.food_id);
+    foodsByRecipe.set(ri.recipe_id, arr);
+  }
+  const existingRecipes: SavedRecipeSignature[] = existingRecipeRows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    is_combo: r.is_combo,
+    food_ids: foodsByRecipe.get(r.id) ?? [],
+  }));
+
+  const suggestions = detectComboSuggestions({
+    meals: [...mealMap.values()],
+    existingRecipes,
+  });
+
+  return c.json(suggestions);
 });

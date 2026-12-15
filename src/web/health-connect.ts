@@ -201,6 +201,49 @@ export async function hcSync(tz: string): Promise<number> {
   return payloads.length;
 }
 
+/**
+ * Sync rápido tras una sesión guiada: solo entrenos (y su FC) desde `sinceMs`, para que el servidor
+ * fusione la sesión con la del reloj. No mueve la marca del último sync completo. Devuelve cuántos días envió.
+ */
+export async function hcQuickSync(tz: string, sinceMs: number): Promise<number> {
+  const now = Date.now();
+  const start = new Date(Math.min(sinceMs, now) - 3_600_000).toISOString(); // margen: el reloj pudo empezar antes
+  const end = new Date(now).toISOString();
+  const workouts = await readWorkouts(start, end);
+  if (!workouts.length) return 0;
+  const hr = (await inBatches(workouts, (w) =>
+    Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
+  )).flat();
+  const data: DayData = { sleep: [], restingHr: [], hrv: [], hr, workouts, weight: [], steps: {} };
+  // El orden con la outbox no importa: el servidor fusiona tanto al ingerir como al sincronizar el guiado.
+  const days = [...new Set(workouts.map((w) => dayIn(w.startDate, tz)))];
+  const payloads = days.map((day) => buildPayload(day, tz, data)).filter((p): p is Record<string, unknown> => p != null);
+  await inBatches(payloads, async (p) => {
+    const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
+    if (!res.ok) throw new Error(`health-sync ${res.status}`);
+  });
+  if (payloads.length) await syncNow().catch(() => undefined);
+  return payloads.length;
+}
+
+/** Reintentos del sync rápido (el reloj tarda en volcar a Health Connect). */
+export const QUICK_SYNC_DELAYS_MS = [5_000, 3 * 60_000];
+
+/**
+ * Tras guardar una sesión guiada con hora real: en Android con permiso, intenta traer el entreno del reloj
+ * ahora y de nuevo en unos minutos. Silencioso y best-effort (si la app se cierra, lo cubre el sync normal).
+ */
+export function scheduleWatchMerge(tz: string, sessionStartMs: number): void {
+  if (!isHealthConnectHost()) return;
+  for (const delay of QUICK_SYNC_DELAYS_MS) {
+    setTimeout(() => {
+      hcStatus()
+        .then((st) => (st.available && st.authorized ? hcQuickSync(tz, sessionStartMs) : 0))
+        .catch(() => undefined);
+    }, delay);
+  }
+}
+
 /** Al abrir la app: sincroniza en silencio si hay permiso y pasaron ≥6 h. */
 export async function autoSyncHealthConnect(tz: string): Promise<void> {
   if (!isHealthConnectHost()) return;

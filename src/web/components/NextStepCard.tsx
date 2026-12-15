@@ -1,5 +1,9 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconChevronRight, IconMoon, IconSparkles, IconUser, IconUtensils, IconCheck } from './Icons';
+import { addWater } from '../water';
+import { syncNow } from '../db/sync';
+import { queryDate, todayLocal } from '../today';
 
 export type NextStep =
   | { kind: 'perfil' }
@@ -37,7 +41,34 @@ function Shell({ href, icon, children }: { href?: string; icon: ComponentChildre
     : <div class="next-card done">{body}</div>;
 }
 
-export function NextStepCard({ step, fuelingTip }: { step: NextStep; fuelingTip?: string | null }) {
+export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fuelingTip?: string | null; date?: string }) {
+  const [waterBusy, setWaterBusy] = useState(false);
+  const [waterDone, setWaterDone] = useState(false);
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+  }, []);
+
+  async function onQuickWater() {
+    if (waterBusy) return;
+    setWaterBusy(true);
+    try {
+      await addWater(date ?? queryDate() ?? todayLocal(), 500);
+      void syncNow().catch(() => undefined);
+      setWaterDone(true);
+      if (doneTimer.current) clearTimeout(doneTimer.current);
+      doneTimer.current = setTimeout(() => setWaterDone(false), 1800);
+    } finally {
+      setWaterBusy(false);
+    }
+  }
+
+  const activeDate = date ?? queryDate();
+  const postWorkoutHref = activeDate && activeDate !== todayLocal()
+    ? `/comida?slot=post_entreno&date=${activeDate}`
+    : '/comida?slot=post_entreno';
+
   let card: ComponentChildren;
   switch (step.kind) {
     case 'perfil':
@@ -68,7 +99,20 @@ export function NextStepCard({ step, fuelingTip }: { step: NextStep; fuelingTip?
     <>
       {card}
       {fuelingTip && step.kind !== 'perfil' && (
-        <p class="card muted fueling-tip" aria-label="Nutrición para tu entreno">{fuelingTip}</p>
+        <div class="card fueling-tip" aria-label="Nutrición para tu entreno">
+          <p class="muted">{fuelingTip}</p>
+          <div class="chips">
+            <button
+              type="button"
+              class={`chip${waterDone ? ' on' : ''}`}
+              disabled={waterBusy}
+              onClick={() => void onQuickWater()}
+            >
+              {waterDone ? '+500 ml ✓' : '+500 ml'}
+            </button>
+            <a class="chip" href={postWorkoutHref}>Registrar post-entreno</a>
+          </div>
+        </div>
       )}
     </>
   );

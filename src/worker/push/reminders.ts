@@ -20,24 +20,46 @@ export const DEFAULT_REMINDERS = {
   cena_time: '21:30',
 } as const;
 
-const SLOT_MESSAGES: Record<ReminderSlot, PushPayload> = {
+export type PushAction = {
+  action: string;
+  title: string;
+  url?: string;
+};
+
+export type ReminderPushPayload = PushPayload & {
+  actions?: PushAction[];
+};
+
+const SLOT_MESSAGES: Record<ReminderSlot, ReminderPushPayload> = {
   desayuno: {
     title: '¿Ya desayunaste?',
     body: 'No has apuntado tu desayuno de hoy. Toca para registrarlo en segundos.',
     url: '/comida/nueva?slot=desayuno',
     tag: 'brazada-meal-desayuno',
+    actions: [
+      { action: 'log_meal', title: 'Registrar desayuno', url: '/comida/nueva?slot=desayuno' },
+      { action: 'log_water', title: '+250 ml agua', url: '/?quick=water' },
+    ],
   },
   comida: {
     title: '¿Te faltó apuntar la comida?',
     body: 'Aún no registras tu comida de hoy. Toca para apuntarla.',
     url: '/comida/nueva?slot=comida',
     tag: 'brazada-meal-comida',
+    actions: [
+      { action: 'log_meal', title: 'Registrar comida', url: '/comida/nueva?slot=comida' },
+      { action: 'log_water', title: '+250 ml agua', url: '/?quick=water' },
+    ],
   },
   cena: {
     title: '¿Ya cenaste?',
     body: 'No has apuntado tu cena de hoy. Toca para cerrar tu día.',
     url: '/comida/nueva?slot=cena',
     tag: 'brazada-meal-cena',
+    actions: [
+      { action: 'log_meal', title: 'Registrar cena', url: '/comida/nueva?slot=cena' },
+      { action: 'log_water', title: '+250 ml agua', url: '/?quick=water' },
+    ],
   },
 };
 
@@ -140,7 +162,7 @@ export async function runMealReminders(
     u: UserWithSubs,
     today: string,
     slot: string,
-    payload: PushPayload,
+    payload: ReminderPushPayload,
     prunedEndpoints: Set<string>,
   ) {
     let anyOk = false;
@@ -246,6 +268,10 @@ export async function runMealReminders(
               body: `Te faltan ${Math.round(missing)} g de proteína para cerrar tu meta de hoy.`,
               url: '/comida/nueva?slot=cena',
               tag: 'brazada-cierre-dia',
+              actions: [
+                { action: 'close_day', title: 'Cerrar día', url: '/cerrar-dia' },
+                { action: 'log_meal', title: 'Registrar cena', url: '/comida/nueva?slot=cena' },
+              ],
             },
             prunedEndpoints,
           );
@@ -278,6 +304,9 @@ export async function runMealReminders(
             body: 'Llevas 1 pesaje esta semana; registra otro para calibrar tu gasto semanal.',
             url: '/progreso',
             tag: 'brazada-tdee-viernes',
+            actions: [
+              { action: 'log_weight', title: 'Registrar peso', url: '/progreso' },
+            ],
           },
           prunedEndpoints,
         );

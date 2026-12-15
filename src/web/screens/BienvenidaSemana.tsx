@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { defaultTrainingProfile, trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
+import { useBackHandler } from '../back';
 
 type Value = Omit<TrainingProfile, 'updated_at'>;
 
@@ -46,6 +47,8 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
 
   const next = () => setStep(step === 1 && !needsEquip ? 3 : ((step + 1) as 2 | 3));
   const back = () => setStep(step === 3 && !needsEquip ? 1 : ((step - 1) as 1 | 2));
+
+  useBackHandler(step > 1 && !busy, back);
 
   return (
     <main class="screen-enter">

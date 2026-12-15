@@ -3,6 +3,7 @@ import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { loginWithPasskey } from '../passkeys';
 import { apiFetch } from '../api';
 import { IconWave } from '../components/Icons';
+import { useBackHandler } from '../back';
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('');
@@ -10,6 +11,12 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useBackHandler(step === 'code' && !busy, () => {
+    setStep('email');
+    setCode('');
+    setError('');
+  });
 
   async function send(e: Event) {
     e.preventDefault(); setBusy(true); setError('');

@@ -11,9 +11,13 @@ export type Row = Record<string, unknown> & { id: string; updated_at?: string; d
 export type OutboxEntry = { seq?: number; id: string; entity: EntityName; op: 'upsert' | 'delete'; data: Record<string, unknown>; updated_at: string };
 export type MetaEntry = { key: string; value: unknown };
 export type RejectedEntry = { id: string; entity: EntityName; reason: string; at: string };
-export type PendingAiStatus = 'pending' | 'ready' | 'error';
+export type PendingAiStatus = 'pending' | 'processing' | 'ready' | 'error';
+/** meal → /api/meals/parse; quick_log → /api/ai/quick-log (dictado rápido sin señal). */
+export type PendingAiKind = 'meal' | 'quick_log';
 export type PendingAiEntry = {
   id: string;
+  /** Ausente en filas de v5: se trata como 'meal'. */
+  kind?: PendingAiKind;
   local_date: string;
   slot: string;
   text?: string;
@@ -24,7 +28,21 @@ export type PendingAiEntry = {
   status: PendingAiStatus;
   result?: unknown;
   error?: string;
+  /** Envíos fallidos acumulados (red, 5xx, 429…). */
+  attempts?: number;
+  /** Cuándo una pestaña lo reclamó para procesarlo; un reclamo viejo se libera. */
+  claimed_at?: string;
 };
+
+/** Límites de la bandeja offline: las fotos en base64 pesan y IndexedDB no es infinito. */
+export const MAX_PENDING_AI_ITEMS = 20;
+export const MAX_PENDING_AI_BYTES = 15_000_000;
+
+export class PendingAiFullError extends Error {
+  constructor() { super('La bandeja de pendientes está llena. Revisa o descarta algunos antes de agregar más.'); }
+}
+
+const entryBytes = (e: Pick<PendingAiEntry, 'text' | 'photo_data_url'>) => (e.photo_data_url?.length ?? 0) + (e.text?.length ?? 0) * 2;
 
 class LocalDb extends Dexie {
   outbox!: Table<OutboxEntry, number>;
@@ -52,10 +70,13 @@ class LocalDb extends Dexie {
       gym_set: 'id, workout_id, updated_at',
     };
     this.version(4).stores(v4Stores);
-    this.version(5).stores({
-      ...v4Stores,
-      pending_ai: 'id, status, local_date, created_at',
-    });
+    const v5Stores = { ...v4Stores, pending_ai: 'id, status, local_date, created_at' };
+    this.version(5).stores(v5Stores);
+    this.version(6).stores(v5Stores).upgrade((tx) =>
+      tx.table('pending_ai').toCollection().modify((e: PendingAiEntry) => {
+        if (!e.kind) e.kind = 'meal';
+        if (e.attempts == null) e.attempts = 0;
+      }));
   }
 }
 
@@ -113,17 +134,45 @@ export async function enqueuePendingAi(
 ): Promise<PendingAiEntry> {
   const row: PendingAiEntry = {
     ...entry,
+    kind: entry.kind ?? 'meal',
+    attempts: entry.attempts ?? 0,
     created_at: entry.created_at ?? nowIso(),
     status: entry.status ?? 'pending',
   };
-  await localDb.pending_ai.put(row);
+  await localDb.transaction('rw', localDb.pending_ai, async () => {
+    const others = (await localDb.pending_ai.toArray()).filter((e) => e.id !== row.id);
+    const bytes = others.reduce((n, e) => n + entryBytes(e), 0) + entryBytes(row);
+    if (others.length >= MAX_PENDING_AI_ITEMS || bytes > MAX_PENDING_AI_BYTES) throw new PendingAiFullError();
+    await localDb.pending_ai.put(row);
+  });
   requestBackgroundSync();
   return row;
 }
 
-export async function listPendingAi(status?: PendingAiStatus): Promise<PendingAiEntry[]> {
-  if (status) return localDb.pending_ai.where('status').equals(status).sortBy('created_at');
-  return localDb.pending_ai.orderBy('created_at').toArray();
+export async function listPendingAi(status?: PendingAiStatus, kind?: PendingAiKind): Promise<PendingAiEntry[]> {
+  const rows = status
+    ? await localDb.pending_ai.where('status').equals(status).sortBy('created_at')
+    : await localDb.pending_ai.orderBy('created_at').toArray();
+  return kind ? rows.filter((e) => (e.kind ?? 'meal') === kind) : rows;
+}
+
+/** Reclamo atómico (pending → processing): evita que dos pestañas o dos llamadas procesen el mismo ítem. */
+export async function claimPendingAi(id: string): Promise<PendingAiEntry | null> {
+  return localDb.transaction('rw', localDb.pending_ai, async () => {
+    const e = await localDb.pending_ai.get(id);
+    if (!e || e.status !== 'pending') return null;
+    const claimed: PendingAiEntry = { ...e, status: 'processing', claimed_at: nowIso() };
+    await localDb.pending_ai.put(claimed);
+    return claimed;
+  });
+}
+
+/** Libera reclamos que quedaron colgados (la app murió a la mitad). */
+export async function releaseStalePendingAi(maxAgeMs = 2 * 60_000, now = Date.now()): Promise<number> {
+  const stale = (await localDb.pending_ai.where('status').equals('processing').toArray())
+    .filter((e) => !e.claimed_at || now - Date.parse(e.claimed_at) > maxAgeMs);
+  for (const e of stale) await localDb.pending_ai.update(e.id, { status: 'pending', claimed_at: undefined });
+  return stale.length;
 }
 
 export async function updatePendingAi(id: string, patch: Partial<Omit<PendingAiEntry, 'id'>>): Promise<void> {

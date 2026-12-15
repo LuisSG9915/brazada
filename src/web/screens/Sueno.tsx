@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
+import { navigateBack } from '../back';
 import { localDb } from '../db/local';
 import { todayLocal, queryDate } from '../today';
 import { addDays, weekOf, formatShortDateEs } from '../../shared/dates';
@@ -30,6 +32,7 @@ const queryTab = () => {
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 
 export function Sueno() {
+  const { route } = useLocation();
   const today = todayLocal();
   const date = queryDate() ?? today;
   const [night, setNight] = useState<Night | null | undefined>(undefined);
@@ -68,19 +71,24 @@ export function Sueno() {
   const week = weekOf(date).map((d) => ({ date: d, sleep_h: history.find((r) => r.date === d)?.sleep_h ?? null, score: allScores[d] ?? null }));
   const scored = totals ? scoreWithHistory(history, date) : null;
   const prev = `/sueno?date=${addDays(date, -1)}`, next = `/sueno?date=${addDays(date, 1)}`;
+  const backHref = date !== today ? `/?date=${date}` : '/';
+  const replaceNav = (href: string) => (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); route?.(href, true); };
 
   const tab = queryTab();
   const head = (
     <>
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Sueño</h1></div>
       </header>
       <nav class="sleep-tabs" aria-label="Vista">
-        {TABS.map((t) => (
-          <a key={t.label} href={t.param ? `/sueno?view=${t.param}&date=${date}` : `/sueno?date=${date}`}
-            aria-current={t === tab ? 'page' : undefined}>{t.label}</a>
-        ))}
+        {TABS.map((t) => {
+          const tabHref = t.param ? `/sueno?view=${t.param}&date=${date}` : `/sueno?date=${date}`;
+          return (
+            <a key={t.label} href={tabHref} onClick={replaceNav(tabHref)}
+              aria-current={t === tab ? 'page' : undefined}>{t.label}</a>
+          );
+        })}
       </nav>
     </>
   );
@@ -92,10 +100,10 @@ export function Sueno() {
       {head}
 
       <nav class="day-nav" aria-label="Cambiar de noche">
-        <a class="back-btn" href={prev} aria-label="Noche anterior"><IconChevronLeft size={20} /></a>
+        <a class="back-btn" href={prev} aria-label="Noche anterior" onClick={replaceNav(prev)}><IconChevronLeft size={20} /></a>
         <strong>{date === today ? 'Anoche' : formatShortDateEs(date)}</strong>
         {date < today
-          ? <a class="back-btn" href={next} aria-label="Noche siguiente"><IconChevronRight size={20} /></a>
+          ? <a class="back-btn" href={next} aria-label="Noche siguiente" onClick={replaceNav(next)}><IconChevronRight size={20} /></a>
           : <span class="back-btn" aria-hidden="true" style={{ visibility: 'hidden' }} />}
       </nav>
 

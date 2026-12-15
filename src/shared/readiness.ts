@@ -1,5 +1,15 @@
 import { addDays } from './dates';
-import { hooper, srpe, type HooperItems } from './load';
+import {
+  SHOULDER_LOAD_HIGH_THRESHOLD,
+  computeEwmaAcwr,
+  computeMonotonyStrain,
+  computeShoulderSubLoad,
+  hooper,
+  srpe,
+  type HooperItems,
+  type ShoulderGymEntry,
+  type ShoulderSwimEntry,
+} from './load';
 
 export type PainEntry = { region: string; level: number };
 
@@ -12,13 +22,35 @@ export type WorkoutHistoryRow = {
   load_srpe?: number | null;
   recovery_h?: number | null;
   aerobic_te?: number | null;
+  hr_zones?: string | number[] | null;
+  stroke?: string | null;
 };
 
 export type BiofeedbackRange = { lo: number; hi: number };
 
+export type SleepHistoryEntry = {
+  local_date: string;
+  sleep_h?: number | null;
+  deep_min?: number | null;
+  rem_min?: number | null;
+};
+
+export type EnergyBalanceDay = {
+  local_date: string;
+  intake_kcal: number;
+  target_kcal: number;
+  intake_protein_g?: number | null;
+  target_protein_g?: number | null;
+};
+
 export type ConstraintCode =
   | 'solo_recuperacion'
   | 'acwr_alto'
+  | 'monotonia_alta'
+  | 'deuda_sueno'
+  | 'hold_progress'
+  | 'recarga_carbs'
+  | 'prehab_hombro'
   | 'sin_paletas'
   | 'sin_mariposa'
   | 'pull_limitado'
@@ -30,12 +62,27 @@ export type ConstraintCode =
   | 'sugerir_descanso'
   | 'descarga';
 
+export type EnergyBalanceSummary = {
+  days_counted: number;
+  avg_kcal_ratio: number;
+  avg_protein_ratio: number | null;
+  severe_deficit: boolean;
+};
+
 export type ReadinessSummary = {
   sleep_h: number | null;
   hooper: number | null;
   acwr: number | null;
   acute_7d: number;
   chronic_28d: number;
+  ewma_acwr?: number | null;
+  ewma_acute?: number;
+  ewma_chronic?: number;
+  monotony?: number | null;
+  strain?: number | null;
+  sleep_debt_h?: number | null;
+  shoulder_load_7d?: number | null;
+  energy_balance_3d?: EnergyBalanceSummary | null;
   pain: PainEntry[];
   high_rpe_streak: number;
   gym_upper_push_yesterday: boolean;
@@ -82,6 +129,16 @@ export type ReadinessInput = {
   sleep_score?: number | null;
   recovery_h?: number | null;
   last_aerobic_te?: number | null;
+  /** Historial reciente de sueño (3–7 días) para deuda acumulada y déficit de fases. */
+  sleepHistory7d?: SleepHistoryEntry[];
+  /** Rango personal de horas de sueño (lo–hi). */
+  sleep_range?: BiofeedbackRange | null;
+  /** Balance energético y de proteína de los últimos 3 días (ingesta vs meta). */
+  energyBalance3d?: EnergyBalanceDay[];
+  /** Sub-carga regional de hombro en 7 días (si ya se calculó). */
+  shoulderLoad7d?: number | null;
+  /** Entradas crudas de nado y gimnasio en 7 días para calcular la sub-carga de hombro. */
+  shoulderEntries?: { swims: ShoulderSwimEntry[]; gymSets: ShoulderGymEntry[] } | null;
 };
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -186,6 +243,87 @@ function safeHooper(w: WellnessInput | null): number | null {
 }
 
 const isNum = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function computeSleepDebt(
+  history: SleepHistoryEntry[] | undefined,
+  date: string,
+  sleepRange: BiofeedbackRange | null | undefined,
+): { sleepDebtH: number | null; stageDeficit: boolean; severeStageDeficit: boolean } {
+  if (!history || history.length === 0) {
+    return { sleepDebtH: null, stageDeficit: false, severeStageDeficit: false };
+  }
+  const from = addDays(date, -6);
+  const window = history.filter((n) => n.local_date >= from && n.local_date <= date);
+  const withHours = window.filter((n) => isNum(n.sleep_h) && n.sleep_h > 0);
+  if (withHours.length < 3) {
+    return { sleepDebtH: null, stageDeficit: false, severeStageDeficit: false };
+  }
+
+  const targetH = sleepRange && isNum(sleepRange.lo) ? sleepRange.lo : 7.0;
+  const debtSum = withHours.reduce((sum, n) => sum + Math.max(0, targetH - (n.sleep_h as number)), 0);
+  const sleepDebtH = round1(debtSum);
+
+  const deepVals = window.map((n) => n.deep_min).filter(isNum);
+  const remVals = window.map((n) => n.rem_min).filter(isNum);
+  const avgDeep = deepVals.length >= 3 ? deepVals.reduce((a, b) => a + b, 0) / deepVals.length : null;
+  const avgRem = remVals.length >= 3 ? remVals.reduce((a, b) => a + b, 0) / remVals.length : null;
+  const stageDeficit = (avgDeep != null && avgDeep < 45) || (avgRem != null && avgRem < 65);
+  const severeStageDeficit = avgDeep != null && avgDeep < 40 && avgRem != null && avgRem < 55;
+
+  return { sleepDebtH, stageDeficit, severeStageDeficit };
+}
+
+/** Balance energético/proteico de hasta 3 días previos (pasar solo días < `date`). */
+export function computeEnergyBalance3d(
+  days: EnergyBalanceDay[] | undefined,
+  date: string,
+): EnergyBalanceSummary | null {
+  if (!days || days.length === 0) return null;
+  const from = addDays(date, -3);
+  const valid = days
+    .filter((d) => d.local_date >= from && d.local_date <= date && isNum(d.intake_kcal) && isNum(d.target_kcal) && d.intake_kcal > 0 && d.target_kcal > 0)
+    .sort((a, b) => a.local_date.localeCompare(b.local_date))
+    .slice(-3);
+  if (valid.length < 2) return null;
+
+  const intakeKcal = valid.reduce((s, d) => s + d.intake_kcal, 0);
+  const targetKcal = valid.reduce((s, d) => s + d.target_kcal, 0);
+  const avgKcalRatio = round2(intakeKcal / targetKcal);
+
+  const protValid = valid.filter((d) => isNum(d.intake_protein_g) && isNum(d.target_protein_g) && (d.target_protein_g as number) > 0);
+  const avgProteinRatio = protValid.length >= 2
+    ? round2(
+        protValid.reduce((s, d) => s + (d.intake_protein_g as number), 0) /
+          protValid.reduce((s, d) => s + (d.target_protein_g as number), 0),
+      )
+    : null;
+
+  const severeDeficit =
+    avgKcalRatio < 0.8 ||
+    (avgKcalRatio < 0.85 && avgProteinRatio != null && avgProteinRatio < 0.75);
+
+  return {
+    days_counted: valid.length,
+    avg_kcal_ratio: avgKcalRatio,
+    avg_protein_ratio: avgProteinRatio,
+    severe_deficit: severeDeficit,
+  };
+}
+
+/** Indica si el estado del día exige congelar la progresión (carga, sueño o energía). */
+export function shouldHoldProgress(constraints: DerivedConstraints): boolean {
+  const codes = constraints.codes as string[];
+  return (
+    constraints.volume_factor < 0.85 ||
+    codes.includes('solo_recuperacion') ||
+    codes.includes('acwr_alto') ||
+    codes.includes('hold_progress') ||
+    codes.includes('deuda_sueno') ||
+    codes.includes('recarga_carbs')
+  );
+}
 
 export function deriveReadinessAndConstraints(input: ReadinessInput): {
   readiness: ReadinessSummary;
@@ -197,6 +335,8 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   const hooperVal = safeHooper(wellness);
   const pain = parsePainRegions(wellness?.pain_regions);
   const { acwr, acute_7d, chronic_28d } = computeAcwr(workouts28d, date);
+  const ewma = computeEwmaAcwr(workouts28d, date);
+  const mono = computeMonotonyStrain(workouts28d, date);
   const highRpeStreak = computeHighRpeStreak(workouts28d, date);
 
   const hrvMs = isNum(input.hrv_ms) ? input.hrv_ms : isNum(wellness?.hrv_ms) ? wellness.hrv_ms : null;
@@ -204,6 +344,18 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   const sleepScoreVal = isNum(input.sleep_score) ? input.sleep_score : null;
   const recoveryH = isNum(input.recovery_h) ? input.recovery_h : null;
   const lastAerobicTe = isNum(input.last_aerobic_te) ? input.last_aerobic_te : null;
+
+  const { sleepDebtH, stageDeficit, severeStageDeficit } = computeSleepDebt(input.sleepHistory7d, date, input.sleep_range);
+  const energyBalance = computeEnergyBalance3d(input.energyBalance3d, date);
+  const shoulderLoad7d = isNum(input.shoulderLoad7d)
+    ? round1(input.shoulderLoad7d)
+    : input.shoulderEntries
+      ? computeShoulderSubLoad({
+          date,
+          swims: input.shoulderEntries.swims,
+          gymSets: input.shoulderEntries.gymSets,
+        }).total
+      : null;
 
   const normalizedMuscles = yesterdayGymMuscles.map(fold);
   const gymUpperPushYesterday = normalizedMuscles.some((m) => m.includes('pecho') || m.includes('hombro'));
@@ -219,6 +371,11 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     acwr,
     acute_7d,
     chronic_28d,
+    ...(ewma.acwr != null ? { ewma_acwr: ewma.acwr, ewma_acute: ewma.acute, ewma_chronic: ewma.chronic } : {}),
+    ...(mono.load_7d > 0 ? { monotony: mono.monotony, strain: mono.strain } : {}),
+    ...(sleepDebtH != null ? { sleep_debt_h: sleepDebtH } : {}),
+    ...(shoulderLoad7d != null ? { shoulder_load_7d: shoulderLoad7d } : {}),
+    ...(energyBalance != null ? { energy_balance_3d: energyBalance } : {}),
     pain,
     high_rpe_streak: highRpeStreak,
     gym_upper_push_yesterday: gymUpperPushYesterday,
@@ -255,11 +412,19 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     addLabel('Solo técnica o recuperación (RPE ≤ 4)');
   }
 
-  if (acwr != null && acwr > 1.5) {
+  const effectiveAcwr = ewma.acwr ?? acwr;
+  if ((acwr != null && acwr > 1.5) || (ewma.acwr != null && ewma.acwr > 1.5)) {
     codes.add('acwr_alto');
     rpeMax = Math.min(rpeMax, 7);
     volumeFactor = Math.min(volumeFactor, 0.75);
     addLabel('Carga alta (ACWR > 1.5): volumen −25 %');
+  }
+
+  if (mono.load_7d >= 600 && ((mono.monotony >= 2.0 && mono.strain >= 3000) || mono.monotony >= 2.5)) {
+    codes.add('monotonia_alta');
+    rpeMax = Math.min(rpeMax, 7);
+    volumeFactor = Math.min(volumeFactor, 0.9);
+    addLabel('Monotonía de carga alta: varía estímulo y baja 10 % el volumen');
   }
 
   const maxPain = (regions: string[]) =>
@@ -277,6 +442,12 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     codes.add('sin_paletas');
     volumeFactor = Math.min(volumeFactor, 0.9);
     addLabel('Hombro sensible: sin paletas, volumen −10 %');
+  }
+
+  // Sub-carga regional de hombro: dispara prehab proactivo ANTES de que aparezca dolor severo.
+  if (shoulderLoad7d != null && shoulderLoad7d >= SHOULDER_LOAD_HIGH_THRESHOLD && shoulderPain < 4) {
+    codes.add('prehab_hombro');
+    addLabel('Carga alta de hombro en 7 días: incluye 5 min de prehab escapular y manguito');
   }
 
   const kneePain = maxPain(['rodilla_izq', 'rodilla_der']);
@@ -310,7 +481,8 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   let bioVolumeFactor = 1.0;
   let bioSignals = 0;
 
-  if (hrvMs != null && input.hrv_range && isNum(input.hrv_range.lo) && hrvMs < input.hrv_range.lo) {
+  const depressedHrv = Boolean(hrvMs != null && input.hrv_range && isNum(input.hrv_range.lo) && hrvMs < input.hrv_range.lo);
+  if (depressedHrv) {
     bioSignals++;
     bioVolumeFactor = Math.min(bioVolumeFactor, 0.85);
     rpeMax = Math.min(rpeMax, 7);
@@ -350,6 +522,41 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   }
   if (bioSignals > 0) {
     volumeFactor = Math.max(0.65, Math.min(volumeFactor, bioVolumeFactor));
+  }
+
+  // Deuda de sueño multi-día (3–7 días vs rango personal + déficit de fases profundas/REM).
+  if (
+    sleepDebtH != null &&
+    (sleepDebtH >= 3.0 || (sleepDebtH >= 1.5 && stageDeficit) || severeStageDeficit)
+  ) {
+    codes.add('deuda_sueno');
+    codes.add('hold_progress');
+    volumeFactor = Math.min(volumeFactor, 0.85);
+    rpeMax = Math.min(rpeMax, 6);
+    addLabel('Deuda de sueño acumulada: baja 15 % el volumen y mantén la carga');
+    biofeedbackNotes.push(
+      sleepDebtH >= 1.5
+        ? `Acumulas ~${sleepDebtH} h de deuda de sueño en los últimos días: bajamos 15 % el volumen y evitamos subir cargas.`
+        : 'Tus fases de sueño profundo/REM fueron bajas varios días seguidos: bajamos 15 % el volumen y evitamos subir cargas.',
+    );
+  }
+
+  // Balance energético y proteico de 3 días (ingesta vs metas).
+  if (energyBalance && energyBalance.severe_deficit) {
+    const highLoad =
+      (effectiveAcwr != null && effectiveAcwr > 1.3) ||
+      acute_7d >= 1200 ||
+      highRpeStreak >= 2;
+    codes.add('hold_progress');
+    if (highLoad || depressedHrv) {
+      codes.add('recarga_carbs');
+      volumeFactor = Math.min(volumeFactor, 0.85);
+      rpeMax = Math.min(rpeMax, 7);
+      addLabel('Déficit energético con carga alta o VFC baja: mantén progresión y recarga carbohidratos');
+      biofeedbackNotes.push('Tu ingesta de los últimos 3 días quedó por debajo de tu meta junto con carga alta o VFC baja: prioriza carbohidratos y mantén cargas.');
+    } else {
+      addLabel('Déficit energético en los últimos 3 días: mantén cargas sin subir peso');
+    }
   }
 
   return {

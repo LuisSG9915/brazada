@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ErrorBoundary, LocationProvider, Router, Route, lazy, useLocation, useRoute } from 'preact-iso';
 import { Hoy } from './screens/Hoy';
 import { Login } from './screens/Login';
 import { TabBar } from './components/TabBar';
+import { QuickLog } from './components/QuickLog';
 import { watchSwUpdates } from './sw-update';
-import { queryDate, setUserTz } from './today';
-import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync } from './db/sync';
+import { queryDate, setUserTz, todayLocal } from './today';
+import { addWater } from './water';
+import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
 import { autoSyncHealthConnect } from './health-connect';
+import { installNativeShare } from './share-intent';
+import { installBackCoordinator, navigateBack, useBackHandler } from './back';
 
 const Perfil = lazy(() => import('./screens/Perfil').then((m) => m.Perfil));
 const NuevaComida = lazy(() => import('./screens/NuevaComida').then((m) => m.NuevaComida));
@@ -54,29 +58,109 @@ const backUrl = () => {
   return d ? `/?date=${d}` : '/';
 };
 
+function BackCoordinator() {
+  const { route } = useLocation();
+  useEffect(() => installBackCoordinator(route), [route]);
+  return null;
+}
+
+/** Android: lo que otra app comparte con Brazada (foto o texto) abre /compartir. */
+function NativeShare() {
+  const { route } = useLocation();
+  useEffect(() => installNativeShare((path) => route(path)), [route]);
+  return null;
+}
+
+function stripQuickParam(currentUrl: string): string {
+  const parsed = new URL(currentUrl, 'https://brazada.local');
+  parsed.searchParams.delete('quick');
+  const qs = parsed.searchParams.toString();
+  return qs ? `${parsed.pathname}?${qs}` : parsed.pathname;
+}
+
+function QuickActionCoordinator() {
+  const { url, query, route } = useLocation();
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useBackHandler(voiceOpen, () => setVoiceOpen(false));
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (!voiceOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setVoiceOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [voiceOpen]);
+
+  function showToast(msg: string) {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  }
+
+  useEffect(() => {
+    const quick = query?.quick;
+    if (quick !== 'water' && quick !== 'voice') return;
+    route(stripQuickParam(url), true);
+    if (quick === 'water') {
+      void addWater(queryDate() ?? todayLocal(), 250)
+        .then(() => {
+          void syncNow().catch(() => undefined);
+          showToast('+250 ml de agua');
+        })
+        .catch(() => undefined);
+    } else if (quick === 'voice') {
+      setVoiceOpen(true);
+    }
+  }, [url, query?.quick, route]);
+
+  return (
+    <>
+      {voiceOpen && (
+        <div class="sheet-backdrop" onClick={() => setVoiceOpen(false)}>
+          <div class="sheet" role="dialog" aria-modal="true" aria-label="Dictado rápido" onClick={(e) => e.stopPropagation()}>
+            <div class="sheet-head">
+              <strong>Dictado rápido</strong>
+              <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setVoiceOpen(false)}>×</button>
+            </div>
+            <QuickLog
+              date={queryDate() ?? todayLocal()}
+              onBack={() => setVoiceOpen(false)}
+              onDone={(msg) => { setVoiceOpen(false); showToast(msg); }}
+            />
+          </div>
+        </div>
+      )}
+      {toast && <div class="tab-toast" role="status">{toast}</div>}
+    </>
+  );
+}
+
 function LoginRoute() {
   const { route } = useLocation();
   return <Login onDone={() => { void initSession(); route('/', true); }} />;
 }
 
 function PerfilRoute() {
-  return <Perfil onLogout={() => { resetSession(); location.assign('/login'); }} />;
+  return <Perfil onLogout={() => { resetSession(); location.replace('/login'); }} />;
 }
 
 function NuevaComidaRoute() {
-  const { route } = useLocation();
-  return <NuevaComida onDone={() => route(backUrl())} />;
+  return <NuevaComida onDone={() => navigateBack(backUrl())} />;
 }
 
 function EditarComidaRoute(props: { id?: string }) {
-  const { route } = useLocation();
   const { params } = useRoute();
-  return <NuevaComida editId={props.id ?? params.id} onDone={() => route(backUrl())} />;
+  return <NuevaComida editId={props.id ?? params.id} onDone={() => navigateBack(backUrl())} />;
 }
 
 function NuevoEntrenoRoute() {
-  const { route } = useLocation();
-  return <NuevoEntreno onDone={() => route(backUrl())} />;
+  return <NuevoEntreno onDone={() => navigateBack(backUrl())} />;
 }
 
 function SugerenciaEntrenoRoute() {
@@ -85,33 +169,28 @@ function SugerenciaEntrenoRoute() {
 }
 
 function ReproductorRutinaRoute() {
-  const { route } = useLocation();
-  return <ReproductorRutina onDone={() => route(backUrl())} />;
+  return <ReproductorRutina onDone={() => navigateBack(backUrl())} />;
 }
 
 function CheckInRoute() {
-  const { route } = useLocation();
-  return <CheckIn onDone={() => route(backUrl())} />;
+  return <CheckIn onDone={() => navigateBack(backUrl())} />;
 }
 
 function BienvenidaRoute() {
   const { route } = useLocation();
-  return <Bienvenida onDone={() => route('/', true)} onWeek={() => route('/bienvenida/semana')} />;
+  return <Bienvenida onDone={() => navigateBack('/')} onWeek={() => route('/bienvenida/semana')} />;
 }
 
 function BienvenidaSemanaRoute() {
-  const { route } = useLocation();
-  return <BienvenidaSemana onDone={() => route('/', true)} />;
+  return <BienvenidaSemana onDone={() => navigateBack('/')} />;
 }
 
 function CerrarDiaRoute() {
-  const { route } = useLocation();
-  return <CerrarDia onDone={() => route(backUrl())} />;
+  return <CerrarDia onDone={() => navigateBack(backUrl())} />;
 }
 
 function CompartirRoute() {
-  const { route } = useLocation();
-  return <Compartir onDone={() => route('/', true)} />;
+  return <Compartir onDone={() => navigateBack('/')} />;
 }
 
 function NotFound() {
@@ -136,6 +215,9 @@ export function App() {
 
   return (
     <LocationProvider>
+      <BackCoordinator />
+      <NativeShare />
+      <QuickActionCoordinator />
       {activateSw && (
         <div class="banner sw-banner" role="status">
           <span>Hay una versión nueva de Brazada.</span>
@@ -148,11 +230,13 @@ export function App() {
           <Route path="/login" component={LoginRoute} />
           <Route path="/privacidad" component={Privacidad} />
           <Route path="/perfil" component={PerfilRoute} />
+          <Route path="/comida" component={NuevaComidaRoute} />
           <Route path="/comida/nueva" component={NuevaComidaRoute} />
           <Route path="/comida/editar/:id" component={EditarComidaRoute} />
           <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
           <Route path="/entreno/sugerido" component={SugerenciaEntrenoRoute} />
           <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
+          <Route path="/entreno/piscina" component={ReproductorRutinaRoute} />
           <Route path="/checkin" component={CheckInRoute} />
           <Route path="/bienvenida" component={BienvenidaRoute} />
           <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />

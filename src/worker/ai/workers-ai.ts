@@ -13,11 +13,57 @@ export const WORKERS_AI_TIMEOUT_MS: Record<AiTier, number> = {
   strong: 45_000,
 };
 
-export function workersAi(env: Env, timeoutMs?: Partial<Record<AiTier, number>>): AiProvider {
+export type GatewayCacheOptions = {
+  /** TTL de caché en segundos en Cloudflare AI Gateway (`cf-aig-cache-ttl`) para llamadas deterministas/cacheables. */
+  cacheTtl?: number;
+  /** Omite caché en AI Gateway (`cf-aig-skip-cache`). */
+  skipCache?: boolean;
+  /** Clave de caché explícita en AI Gateway (`cf-aig-cache-key`). */
+  cacheKey?: string;
+};
+
+type CacheableAiRequest = AiRequest & GatewayCacheOptions;
+
+/**
+ * Construye las opciones de AI Gateway para `env.AI.run` solo cuando `AI_GATEWAY_ID` está configurado.
+ *
+ * `AI_GATEWAY_ID` se mantiene vacío en `wrangler.jsonc` para evitar fallos en entornos sin gateway;
+ * al configurarlo en producción, los llamadores cacheables pueden pasar `cacheTtl` para enviar
+ * `cf-aig-cache-ttl` (y `gateway.cacheTtl`) al AI Gateway.
+ */
+export function buildGatewayOptions(
+  gatewayId: string | undefined,
+  cache?: GatewayCacheOptions,
+): { gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string }; extraHeaders?: Record<string, string> } | undefined {
+  const id = gatewayId?.trim();
+  if (!id) return undefined;
+  const gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string } = { id };
+  const extraHeaders: Record<string, string> = {};
+  if (cache?.cacheTtl != null && cache.cacheTtl > 0) {
+    const ttl = Math.floor(cache.cacheTtl);
+    gateway.cacheTtl = ttl;
+    extraHeaders['cf-aig-cache-ttl'] = String(ttl);
+  }
+  if (cache?.skipCache) {
+    gateway.skipCache = true;
+    extraHeaders['cf-aig-skip-cache'] = 'true';
+  }
+  if (cache?.cacheKey) {
+    gateway.cacheKey = cache.cacheKey;
+    extraHeaders['cf-aig-cache-key'] = cache.cacheKey;
+  }
+  return Object.keys(extraHeaders).length > 0 ? { gateway, extraHeaders } : { gateway };
+}
+
+export function workersAi(
+  env: Env,
+  timeoutMs?: Partial<Record<AiTier, number>>,
+  defaultCache?: GatewayCacheOptions,
+): AiProvider {
   return {
     name: 'workers-ai',
     model: env.AI_MODEL,
-    async complete(req: AiRequest, tier: AiTier) {
+    async complete(req: CacheableAiRequest, tier: AiTier) {
       const content = req.images?.length
         ? [
             { type: 'text', text: req.user },
@@ -32,7 +78,15 @@ export function workersAi(env: Env, timeoutMs?: Partial<Record<AiTier, number>>)
           ? { type: 'json_schema', json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: true } }
           : { type: 'json_object' },
       };
-      const opts = env.AI_GATEWAY_ID ? { gateway: { id: env.AI_GATEWAY_ID } } : undefined;
+      const cacheOpts: GatewayCacheOptions | undefined =
+        req.cacheTtl != null || req.skipCache != null || req.cacheKey != null || defaultCache
+          ? {
+              cacheTtl: req.cacheTtl ?? defaultCache?.cacheTtl,
+              skipCache: req.skipCache ?? defaultCache?.skipCache,
+              cacheKey: req.cacheKey ?? defaultCache?.cacheKey,
+            }
+          : undefined;
+      const opts = buildGatewayOptions(env.AI_GATEWAY_ID, cacheOpts);
       const limitMs = timeoutMs?.[tier] ?? WORKERS_AI_TIMEOUT_MS[tier];
       const runPromise = (env.AI as unknown as { run: RunFn }).run(env.AI_MODEL, body, opts);
       // Evita unhandledRejection si env.AI.run rechaza después de vencer el timeout.

@@ -1,8 +1,41 @@
 export type SoundMode = 'voice' | 'beeps' | 'mute';
+export type AudioProfile = 'standard' | 'pool';
 export const PLAYER_SOUND_KEY = 'brazada.player_sound';
+export const PLAYER_AUDIO_PROFILE_KEY = 'brazada.player_audio_profile';
+export const PLAYER_MEDIA_KEYS_KEY = 'brazada.player_media_keys';
+
+export type WorkoutMediaSessionOptions = {
+  title: string;
+  artist?: string;
+  album?: string;
+  playbackState?: MediaSessionPlaybackState;
+  onPlay?: () => void;
+  onPause?: () => void;
+  onNext?: () => void;
+  onPrev?: () => void;
+};
+
+export type WorkoutMediaMetadataUpdate = {
+  title?: string;
+  artist?: string;
+  album?: string;
+  playbackState?: MediaSessionPlaybackState;
+};
+
+type ToneOptions = {
+  type?: OscillatorType;
+  gain?: number;
+  attackSec?: number;
+};
 
 let audioCtx: AudioContext | null = null;
 let speechTimer: ReturnType<typeof setTimeout> | null = null;
+let mediaSessionToken = 0;
+let currentMediaMeta: { title: string; artist: string; album: string } | null = null;
+
+export function resetAudioContext(): void {
+  audioCtx = null;
+}
 
 export function loadSoundMode(): SoundMode {
   try {
@@ -17,6 +50,24 @@ export function loadSoundMode(): SoundMode {
 export function saveSoundMode(mode: SoundMode): void {
   try {
     localStorage.setItem(PLAYER_SOUND_KEY, mode);
+  } catch {
+    // almacenamiento no disponible
+  }
+}
+
+export function loadAudioProfile(): AudioProfile {
+  try {
+    const v = localStorage.getItem(PLAYER_AUDIO_PROFILE_KEY);
+    if (v === 'pool' || v === 'standard') return v;
+  } catch {
+    // almacenamiento no disponible
+  }
+  return 'standard';
+}
+
+export function saveAudioProfile(profile: AudioProfile): void {
+  try {
+    localStorage.setItem(PLAYER_AUDIO_PROFILE_KEY, profile);
   } catch {
     // almacenamiento no disponible
   }
@@ -46,15 +97,23 @@ async function ensureResumed(ctx: AudioContext): Promise<boolean> {
   return true;
 }
 
-function scheduleTone(ctx: AudioContext, freq: number, durationMs: number, delayMs: number): void {
+function scheduleTone(
+  ctx: AudioContext,
+  freq: number,
+  durationMs: number,
+  delayMs: number,
+  opts?: ToneOptions,
+): void {
   try {
     const start = ctx.currentTime + delayMs / 1000;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    const peakGain = opts?.gain ?? 0.18;
+    const attackSec = opts?.attackSec ?? 0.015;
+    osc.type = opts?.type ?? 'sine';
     osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(0.18, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(peakGain, start + attackSec);
     gain.gain.exponentialRampToValueAtTime(0.001, start + durationMs / 1000);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -65,16 +124,22 @@ function scheduleTone(ctx: AudioContext, freq: number, durationMs: number, delay
   }
 }
 
-export function playTone(freq: number, durationMs: number, delayMs = 0): void {
+export function playTone(freq: number, durationMs: number, delayMs = 0, opts?: ToneOptions): void {
   const ctx = getContext();
   if (!ctx) return;
   if (ctx.state === 'suspended') {
     void ensureResumed(ctx).then((ok) => {
-      if (ok) scheduleTone(ctx, freq, durationMs, delayMs);
+      if (ok) scheduleTone(ctx, freq, durationMs, delayMs, opts);
     });
     return;
   }
-  scheduleTone(ctx, freq, durationMs, delayMs);
+  scheduleTone(ctx, freq, durationMs, delayMs, opts);
+}
+
+/** Pulso dual de silbato (banda 2.4–3.6 kHz) diseñado para atravesar ruido de alberca/gimnasio y música Bluetooth. */
+function playWhistlePulse(freqA: number, freqB: number, durationMs: number, delayMs = 0, peakGain = 0.28): void {
+  playTone(freqA, durationMs, delayMs, { type: 'triangle', gain: peakGain, attackSec: 0.008 });
+  playTone(freqB, durationMs, delayMs, { type: 'sine', gain: peakGain * 0.85, attackSec: 0.008 });
 }
 
 function vibrate(pattern: number | number[]): void {
@@ -87,28 +152,46 @@ function vibrate(pattern: number | number[]): void {
   }
 }
 
-export function playTick(mode: SoundMode): void {
+export function playTick(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
   if (mode === 'mute') return;
+  if (profile === 'pool') {
+    playWhistlePulse(2400, 2720, 95, 0, 0.28);
+    vibrate(70);
+    return;
+  }
   playTone(720, 90);
   vibrate(50);
 }
 
-export function playGo(mode: SoundMode): void {
+export function playGo(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
   if (mode === 'mute') return;
+  if (profile === 'pool') {
+    playWhistlePulse(2800, 3150, 120, 0, 0.32);
+    playWhistlePulse(3150, 3520, 210, 145, 0.34);
+    vibrate([120, 40, 180]);
+    return;
+  }
   playTone(880, 110, 0);
   playTone(1175, 180, 120);
   vibrate([100, 50, 100]);
 }
 
-export function playDone(mode: SoundMode): void {
+export function playDone(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
   if (mode === 'mute') return;
+  if (profile === 'pool') {
+    playWhistlePulse(2640, 2960, 110, 0, 0.3);
+    playWhistlePulse(2800, 3150, 110, 140, 0.32);
+    playWhistlePulse(3150, 3520, 260, 280, 0.34);
+    vibrate([140, 60, 140, 60, 260]);
+    return;
+  }
   playTone(523, 120, 0);
   playTone(659, 120, 130);
   playTone(784, 240, 260);
   vibrate([120, 60, 120, 60, 200]);
 }
 
-export function speakEs(text: string, mode: SoundMode): void {
+export function speakEs(text: string, mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
   if (mode !== 'voice') return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
   try {
@@ -122,7 +205,11 @@ export function speakEs(text: string, mode: SoundMode): void {
       try {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'es-MX';
-        u.rate = 1.05;
+        u.rate = profile === 'pool' ? 0.98 : 1.05;
+        if (profile === 'pool') {
+          u.volume = 1;
+          u.pitch = 1.05;
+        }
         synth.speak(u);
       } catch {
         // síntesis de voz no disponible
@@ -150,4 +237,184 @@ export function stopSpeech(): void {
   } catch {
     // ignorar
   }
+}
+
+/* ---------------- Media Session API (pantalla bloqueada y audífonos Bluetooth) ---------------- */
+
+/**
+ * Chrome solo entrega los botones de audífonos y de la pantalla bloqueada si hay un elemento de
+ * medios sonando (WebAudio no cuenta) y de ≥5 s. Un WAV silencioso en bucle mantiene la sesión.
+ * Es opcional porque en Android toma el foco de audio y pausa la música de otras apps.
+ */
+let keepAliveAudio: HTMLAudioElement | null = null;
+let silentWavUri: string | null = null;
+
+export function loadMediaKeys(): boolean {
+  try {
+    return localStorage.getItem(PLAYER_MEDIA_KEYS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveMediaKeys(on: boolean): void {
+  try {
+    localStorage.setItem(PLAYER_MEDIA_KEYS_KEY, on ? '1' : '0');
+  } catch {
+    // almacenamiento no disponible
+  }
+}
+
+/** WAV PCM 8 bits mono 8 kHz de 6 s en silencio (muestra 128 = cero). */
+function silentWav(): string {
+  if (silentWavUri) return silentWavUri;
+  const rate = 8000;
+  const samples = rate * 6;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const str = (off: number, t: string) => { for (let i = 0; i < t.length; i++) bytes[off + i] = t.charCodeAt(i); };
+  str(0, 'RIFF'); view.setUint32(4, 36 + samples, true); str(8, 'WAVE');
+  str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  str(36, 'data'); view.setUint32(40, samples, true);
+  bytes.fill(128, 44);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  silentWavUri = `data:audio/wav;base64,${btoa(bin)}`;
+  return silentWavUri;
+}
+
+/** Arranca el audio silencioso que ancla la Media Session (llamar idealmente desde un toque). */
+export function startMediaKeepAlive(): void {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  try {
+    if (!keepAliveAudio) {
+      keepAliveAudio = new Audio(silentWav());
+      keepAliveAudio.loop = true;
+      keepAliveAudio.preload = 'auto';
+    }
+    const p = keepAliveAudio.play() as Promise<void> | undefined;
+    p?.catch?.(() => {
+      // bloqueado por autoplay: se reintenta en el siguiente toque
+    });
+  } catch {
+    // reproducción no soportada
+  }
+}
+
+export function stopMediaKeepAlive(): void {
+  if (!keepAliveAudio) return;
+  try {
+    keepAliveAudio.pause();
+    keepAliveAudio.removeAttribute('src');
+    keepAliveAudio.load();
+  } catch {
+    // ignorar
+  }
+  keepAliveAudio = null;
+}
+
+function getMediaSession(): MediaSession | null {
+  if (typeof navigator === 'undefined') return null;
+  const ms = (navigator as unknown as { mediaSession?: MediaSession }).mediaSession;
+  return ms && typeof ms === 'object' ? ms : null;
+}
+
+function applyMediaMetadata(ms: MediaSession, meta: { title: string; artist: string; album: string }): void {
+  try {
+    const init: MediaMetadataInit = {
+      title: meta.title,
+      artist: meta.artist,
+      album: meta.album,
+    };
+    if (typeof MediaMetadata !== 'undefined') {
+      ms.metadata = new MediaMetadata(init);
+    } else {
+      ms.metadata = init as unknown as MediaMetadata;
+    }
+  } catch {
+    // MediaMetadata no soportado
+  }
+}
+
+function setMediaPlaybackState(ms: MediaSession, state: MediaSessionPlaybackState): void {
+  try {
+    ms.playbackState = state;
+  } catch {
+    // playbackState no soportado
+  }
+}
+
+function safeSetActionHandler(
+  ms: MediaSession,
+  action: MediaSessionAction,
+  handler: MediaSessionActionHandler | null,
+): void {
+  if (typeof ms.setActionHandler !== 'function') return;
+  try {
+    ms.setActionHandler(action, handler);
+  } catch {
+    // acción no soportada por este navegador
+  }
+}
+
+export function setupWorkoutMediaSession(opts: WorkoutMediaSessionOptions): () => void {
+  const ms = getMediaSession();
+  if (!ms) return () => {};
+
+  const token = ++mediaSessionToken;
+  if (loadMediaKeys()) startMediaKeepAlive();
+  currentMediaMeta = {
+    title: opts.title,
+    artist: opts.artist ?? 'Brazada',
+    album: opts.album ?? 'Entreno guiado',
+  };
+  applyMediaMetadata(ms, currentMediaMeta);
+  setMediaPlaybackState(ms, opts.playbackState ?? 'playing');
+
+  safeSetActionHandler(ms, 'play', opts.onPlay ? () => opts.onPlay?.() : null);
+  safeSetActionHandler(ms, 'pause', opts.onPause ? () => opts.onPause?.() : null);
+  safeSetActionHandler(ms, 'nexttrack', opts.onNext ? () => opts.onNext?.() : null);
+  safeSetActionHandler(ms, 'previoustrack', opts.onPrev ? () => opts.onPrev?.() : null);
+
+  return () => {
+    if (mediaSessionToken === token) {
+      clearWorkoutMediaSession();
+    }
+  };
+}
+
+export function updateWorkoutMediaSession(update: WorkoutMediaMetadataUpdate): void {
+  const ms = getMediaSession();
+  if (!ms) return;
+
+  if (update.title !== undefined || update.artist !== undefined || update.album !== undefined) {
+    currentMediaMeta = {
+      title: update.title ?? currentMediaMeta?.title ?? 'Entreno guiado',
+      artist: update.artist ?? currentMediaMeta?.artist ?? 'Brazada',
+      album: update.album ?? currentMediaMeta?.album ?? 'Entreno guiado',
+    };
+    applyMediaMetadata(ms, currentMediaMeta);
+  }
+  if (update.playbackState !== undefined) {
+    setMediaPlaybackState(ms, update.playbackState);
+  }
+}
+
+export function clearWorkoutMediaSession(): void {
+  const ms = getMediaSession();
+  currentMediaMeta = null;
+  stopMediaKeepAlive();
+  if (!ms) return;
+
+  try {
+    ms.metadata = null;
+  } catch {
+    // ignorar
+  }
+  setMediaPlaybackState(ms, 'none');
+  safeSetActionHandler(ms, 'play', null);
+  safeSetActionHandler(ms, 'pause', null);
+  safeSetActionHandler(ms, 'nexttrack', null);
+  safeSetActionHandler(ms, 'previoustrack', null);
 }

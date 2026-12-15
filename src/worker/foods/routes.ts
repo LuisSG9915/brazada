@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
 import { scoped } from '../db/scoped';
 import { addDays, localDate } from '../../shared/dates';
 import { visibleFood } from './visibility';
@@ -9,6 +9,7 @@ import { FOOD_COLS, foodById, type FoodHit } from './queries';
 import { foodValues, insertFood, resolveBarcode, FOOD_COLS_LIST } from './barcode';
 import { isValidBarcode } from '../../shared/barcode';
 import { estimatePortion, imageSchema, portionInput, readLabel } from './ai';
+import { searchFoodsSemantic, upsertFoodEmbedding } from './semantic';
 
 export type { FoodHit };
 
@@ -30,6 +31,29 @@ export async function searchFoods(db: D1Database, userId: string, q: string, lim
   );
 }
 
+/** Busca con FTS5 y cae a búsqueda semántica (Vectorize) cuando FTS5 devuelve 0 o pocos resultados. */
+export async function searchFoodsWithFallback(
+  env: Pick<Env, 'DB' | 'AI' | 'FOODS_INDEX'>,
+  userId: string,
+  q: string,
+  limit = 20,
+): Promise<FoodHit[]> {
+  const fts = await searchFoods(env.DB, userId, q, limit);
+  const weakThreshold = Math.min(3, limit);
+  if (fts.length >= weakThreshold || !env.FOODS_INDEX) return fts;
+  const semantic = await searchFoodsSemantic(env, q, limit, userId);
+  if (!semantic.length) return fts;
+  const seen = new Set(fts.map((f) => f.id));
+  const merged = [...fts];
+  for (const hit of semantic) {
+    if (seen.has(hit.id)) continue;
+    seen.add(hit.id);
+    merged.push(hit);
+    if (merged.length >= limit) break;
+  }
+  return merged;
+}
+
 export async function frequentFoods(db: D1Database, userId: string, sinceDate: string, limit = 30): Promise<FoodHit[]> {
   return scoped(db, userId).all<FoodHit>(
     `SELECT ${FOOD_COLS}, count(*) AS uses FROM meal_items mi
@@ -49,7 +73,7 @@ export const foodRoutes = new Hono<AppEnv>();
 foodRoutes.get('/', async (c) => {
   const q = (c.req.query('q') ?? '').trim();
   if (!ftsQuery(q)) return c.json({ error: 'q_requerido' }, 400);
-  return c.json(await searchFoods(c.env.DB, c.var.userId, q, clampLimit(c.req.query('limit'), 20, 50)));
+  return c.json(await searchFoodsWithFallback(c.env, c.var.userId, q, clampLimit(c.req.query('limit'), 20, 50)));
 });
 
 foodRoutes.get('/frequent', async (c) => {
@@ -99,7 +123,18 @@ foodRoutes.post('/', async (c) => {
     if (key?.startsWith(`labels/${userId}/`)) await c.env.PHOTOS.delete(key);
     r = await insertFood(c.env, userId, { ...data, label_photo_key: null }, { shared: false, source: data.source });
   }
-  return c.json(await foodById(c.env.DB, userId, r.id), 201);
+  const created = await foodById(c.env.DB, userId, r.id);
+  if (created) {
+    await upsertFoodEmbedding(c.env, {
+      id: created.id,
+      name_es: created.name_es,
+      aliases: data.aliases,
+      brand: created.brand,
+      portion_label: created.portion_label,
+      owner_user_id: created.owner === 'mio' ? userId : null,
+    });
+  }
+  return c.json(created, 201);
 });
 
 foodRoutes.put('/:id', async (c) => {
@@ -120,5 +155,16 @@ foodRoutes.put('/:id', async (c) => {
     ...foodValues(data), id,
   );
   if (!r.meta.changes) return c.json({ error: 'no_encontrado' }, 404);
-  return c.json(await foodById(c.env.DB, c.var.userId, id));
+  const updated = await foodById(c.env.DB, c.var.userId, id);
+  if (updated) {
+    await upsertFoodEmbedding(c.env, {
+      id: updated.id,
+      name_es: updated.name_es,
+      aliases: data.aliases,
+      brand: updated.brand,
+      portion_label: updated.portion_label,
+      owner_user_id: updated.owner === 'mio' ? c.var.userId : null,
+    });
+  }
+  return c.json(updated);
 });

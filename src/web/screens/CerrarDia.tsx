@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
-import { save } from '../db/local';
+import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { slotForTime, SLOT_LABEL } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { isoForLocalDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { NUTRIENT_KEYS, clampGrams, sumNutrients, type Nutrients } from '../../shared/nutrition';
+import type { WeeklyBuffer } from '../../shared/targets';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
+import { navigateBack } from '../back';
 
 type Item = { food_id: string | null; recipe_id?: string | null; name_es: string; grams: number; nutrients: Nutrients };
 type Option = { name: string; why: string; items: Item[]; totals: Nutrients };
@@ -18,6 +20,7 @@ type Res = {
   date: string;
   remaining: { kcal: number; protein_g: number; carbs_g: number };
   tomorrow_plan?: TomorrowPlan | null;
+  weekly_buffer?: WeeklyBuffer | null;
   options: Option[];
   reason?: string;
   ai_run_id?: string;
@@ -45,6 +48,19 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
   const [gramsMap, setGramsMap] = useState<Record<string, number>>({});
   const [haveInput, setHaveInput] = useState('');
   const [have, setHave] = useState('');
+  const [cachedBuffer, setCachedBuffer] = useState<WeeklyBuffer | null>(null);
+
+  useEffect(() => {
+    let off = false;
+    localDb.meta.get(`day:${date}`)
+      .then((row) => {
+        if (off) return;
+        const val = row?.value as { weekly_buffer?: WeeklyBuffer | null } | undefined;
+        setCachedBuffer(val?.weekly_buffer ?? null);
+      })
+      .catch(() => { if (!off) setCachedBuffer(null); });
+    return () => { off = true; };
+  }, [date]);
 
   useEffect(() => {
     let off = false;
@@ -99,11 +115,12 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
     onDone();
   }
 
+  const weeklyBuffer = res?.weekly_buffer ?? cachedBuffer;
   const backHref = queryDate() ? `/?date=${queryDate()}` : '/';
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Cierra tu día</h1></div>
       </header>
       <form class="card" onSubmit={(e) => { e.preventDefault(); setHave(haveInput.trim()); }}>
@@ -131,6 +148,9 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
           <p class="muted">Te faltan <span class="num">{Math.round(res.remaining.protein_g)}</span> g de proteína y <span class="num">{Math.round(res.remaining.kcal)}</span> kcal.</p>
           {res.tomorrow_plan && res.tomorrow_plan.activity !== 'descanso' && (
             <p class="muted">Mañana tienes {PLAN_LABEL[res.tomorrow_plan.activity] ?? res.tomorrow_plan.activity} ({res.tomorrow_plan.minutes} min): conviene incluir carbohidratos.</p>
+          )}
+          {weeklyBuffer?.meaningful && weeklyBuffer.message && (
+            <p class="muted" aria-label="Colchón semanal">{weeklyBuffer.message}</p>
           )}
           {res.options.map((o, idx) => {
             const items = currentItems(o, idx);

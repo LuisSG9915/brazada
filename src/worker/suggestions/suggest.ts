@@ -10,11 +10,15 @@ import { newId } from '../../shared/ids';
 import {
   chooseAutoKind,
   deriveReadinessAndConstraints,
+  shouldHoldProgress,
   type DerivedConstraints,
+  type EnergyBalanceDay,
   type ReadinessSummary,
+  type SleepHistoryEntry,
   type WorkoutHistoryRow,
 } from '../../shared/readiness';
-import { parseSleepStages, personalRange, scoreAll } from '../../shared/sleep';
+import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
+import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
 import {
@@ -33,14 +37,20 @@ import {
   isTimedExercise,
   nextGymPrescription,
   swimVolumeFactor,
+  foldMuscle,
+  weeklyEffectiveSetsByMuscle,
+  type EffectiveSetEntry,
   type Goal,
   type LoggedSet,
 } from '../../shared/progression';
 import { swimZones } from '../../shared/css';
-import { loadCssHistory } from '../benchmarks/css';
+import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
+import { carbReloadKcal } from '../../shared/targets';
+import { estimatePassiveCss, isCssTestStale } from '../../shared/swim-analytics';
 import { buildCoachFocus, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
 import {
   buildDeterministicSuggestion,
+  buildShoulderPrehabBlock,
   estimateGymMinutes,
   filterGymTemplates,
   filterSwimTemplates,
@@ -186,7 +196,8 @@ Reglas:
 - Cada "exercise_id" debe existir exactamente en "allowed_exercises". Nunca inventes IDs.
 - "target_rpe" debe ser <= "rpe_max".
 - Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
-- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.`;
+- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.
+- Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.`;
 
 export type SuggestionContext = {
   date: string;
@@ -207,8 +218,10 @@ export type SuggestionContext = {
   /** Caminatas de los últimos 28 días, de la más antigua a la más reciente. */
   walk_history: { duration_min: number; rpe: number | null }[];
   last_swim: { distance_m: number; rpe: number | null; target_rpe: number } | null;
-  /** Ritmo CSS (s por 100 m) de la última prueba 400/200; null si nunca la hizo. */
+  /** Ritmo CSS efectivo (s por 100 m): prueba 400/200 reciente o CSS pasiva si la prueba tiene >6 semanas. */
   css_pace_100_s?: number | null;
+  /** Series efectivas (RIR ≤ 4) por grupo muscular normalizado en los últimos 7 días. */
+  weekly_sets_by_muscle?: Record<string, number>;
 };
 
 export type StoredSuggestionPayload = {
@@ -229,6 +242,8 @@ export async function userToday(db: D1Database, userId: string): Promise<string>
 export async function loadSuggestionContext(db: D1Database, userId: string, date: string): Promise<SuggestionContext> {
   const q = scoped(db, userId);
   const yesterday = addDays(date, -1);
+  const weekAgo = addDays(date, -7);
+  const threeDaysAgo = addDays(date, -3);
 
   const [batchRes, catalogHits, loaded, cssHistory] = await Promise.all([
     db.batch([
@@ -243,7 +258,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         date,
       ),
       q.stmt(
-        `SELECT local_date, kind, duration_min, distance_m, rpe, load_srpe, recovery_h, aerobic_te
+        `SELECT id, local_date, kind, duration_min, distance_m, rpe, load_srpe, recovery_h, aerobic_te, hr_zones, stroke
            FROM workouts
           WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL
           ORDER BY local_date, started_at, id`,
@@ -251,13 +266,42 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         date,
       ),
       q.stmt(
-        `SELECT e.muscle_groups
+        `SELECT w.local_date, e.muscle_groups, gs.rir
            FROM gym_sets gs
            JOIN workouts w ON w.id = gs.workout_id
            JOIN exercises e ON e.id = gs.exercise_id
           WHERE gs.user_id = :uid AND w.user_id = :uid
             AND gs.deleted_at IS NULL AND w.deleted_at IS NULL
-            AND w.local_date = ?`,
+            AND w.local_date BETWEEN ? AND ?`,
+        weekAgo,
+        yesterday,
+      ),
+      q.stmt(
+        `SELECT ss.workout_id, w.local_date, ss.reps, ss.distance_m, ss.stroke, ss.equipment
+           FROM swim_sets ss
+           JOIN workouts w ON w.id = ss.workout_id
+          WHERE ss.user_id = :uid AND w.user_id = :uid
+            AND ss.deleted_at IS NULL AND w.deleted_at IS NULL
+            AND w.local_date BETWEEN ? AND ?`,
+        weekAgo,
+        yesterday,
+      ),
+      q.stmt(
+        `SELECT m.local_date, COALESCE(SUM(mi.kcal), 0) AS intake_kcal, COALESCE(SUM(mi.protein_g), 0) AS intake_protein_g
+           FROM meal_items mi
+           JOIN meals m ON m.id = mi.meal_id
+          WHERE mi.user_id = :uid AND m.user_id = :uid
+            AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
+            AND m.local_date BETWEEN ? AND ?
+          GROUP BY m.local_date`,
+        threeDaysAgo,
+        yesterday,
+      ),
+      q.stmt(
+        `SELECT local_date, kcal, protein_g, basis
+           FROM daily_targets
+          WHERE user_id = :uid AND local_date BETWEEN ? AND ?`,
+        threeDaysAgo,
         yesterday,
       ),
     ]),
@@ -283,23 +327,53 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   };
   const wellnessRows = batchRes[1].results as WellnessRow[];
   const wellness = wellnessRows.find((r) => r.local_date === date) ?? null;
-  const workouts28d = batchRes[2].results as WorkoutHistoryRow[];
-  const muscleRows = batchRes[3].results as { muscle_groups: string }[];
+  const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string })[];
+  const gymSets7dRows = batchRes[3].results as { local_date: string; muscle_groups: string; rir: number | null }[];
+  const swimSets7dRows = batchRes[4].results as {
+    workout_id: string;
+    local_date: string;
+    reps: number;
+    distance_m: number;
+    stroke: string | null;
+    equipment: string | null;
+  }[];
+  const intake3dRows = batchRes[5].results as { local_date: string; intake_kcal: number; intake_protein_g: number }[];
+  const target3dRows = batchRes[6].results as { local_date: string; kcal: number | null; protein_g: number | null; basis: string | null }[];
 
   const priorWellness = wellnessRows.filter((r) => r.local_date < date);
   const hrvRangeRaw = personalRange(priorWellness.map((r) => r.hrv_ms));
   const rhrRangeRaw = personalRange(priorWellness.map((r) => r.resting_hr));
+  const sleepRangeRaw = personalRange(priorWellness.map((r) => r.sleep_h));
   const hrvRange = hrvRangeRaw ? { lo: hrvRangeRaw.low, hi: hrvRangeRaw.high } : null;
   const rhrRange = rhrRangeRaw ? { lo: rhrRangeRaw.low, hi: rhrRangeRaw.high } : null;
+  const sleepRange = sleepRangeRaw ? { lo: sleepRangeRaw.low, hi: sleepRangeRaw.high } : null;
+
+  const parsedWellnessStages = wellnessRows.map((r) => ({
+    row: r,
+    stages: parseSleepStages(r.sleep_stages),
+  }));
   const sleepScores = scoreAll(
-    wellnessRows.map((r) => ({
+    parsedWellnessStages.map(({ row: r, stages }) => ({
       date: r.local_date,
       sleep_h: r.sleep_h,
       bed_time: r.bed_time,
-      stages: parseSleepStages(r.sleep_stages),
+      stages,
     })),
   );
   const latestSleepScore = sleepScores[date]?.score ?? null;
+
+  const sleepFrom = addDays(date, -6);
+  const sleepHistory7d: SleepHistoryEntry[] = parsedWellnessStages
+    .filter(({ row }) => row.local_date >= sleepFrom && row.local_date <= date)
+    .map(({ row, stages }) => {
+      const totals = stages.length > 0 ? stageTotals(stages) : null;
+      return {
+        local_date: row.local_date,
+        sleep_h: row.sleep_h,
+        deep_min: totals ? totals.stages.deep.min : null,
+        rem_min: totals ? totals.stages.rem.min : null,
+      };
+    });
 
   const priorWorkouts = workouts28d
     .filter((w) => w.local_date < date)
@@ -320,15 +394,64 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   }
 
   const yesterdayGymMuscles: string[] = [];
-  for (const r of muscleRows) {
+  const shoulderGymSets: ShoulderGymEntry[] = [];
+  const effectiveSetEntries: EffectiveSetEntry[] = [];
+  for (const r of gymSets7dRows) {
     try {
       const parsed = JSON.parse(r.muscle_groups);
       if (Array.isArray(parsed)) {
-        for (const m of parsed) if (typeof m === 'string') yesterdayGymMuscles.push(m);
+        const muscles = parsed.filter((m): m is string => typeof m === 'string');
+        if (r.local_date === yesterday) {
+          for (const m of muscles) yesterdayGymMuscles.push(m);
+        }
+        if (muscles.length > 0) {
+          shoulderGymSets.push({ local_date: r.local_date, sets: 1, muscle_groups: muscles, rir: r.rir });
+          effectiveSetEntries.push({ muscle_groups: muscles, sets: 1, rir: r.rir });
+        }
       }
     } catch {
       // ignora JSON malformado en ejercicios personales
     }
+  }
+
+  const swimWorkoutIdsWithSets = new Set<string>();
+  const shoulderSwims: ShoulderSwimEntry[] = [];
+  for (const ss of swimSets7dRows) {
+    swimWorkoutIdsWithSets.add(ss.workout_id);
+    const dist = (ss.reps ?? 0) * (ss.distance_m ?? 0);
+    if (dist > 0) {
+      shoulderSwims.push({
+        local_date: ss.local_date,
+        distance_m: dist,
+        stroke: ss.stroke,
+        equipment: ss.equipment,
+      });
+    }
+  }
+  for (const w of workouts28d) {
+    if (w.kind !== 'swim' || w.local_date < weekAgo || w.local_date > yesterday) continue;
+    if (w.id && swimWorkoutIdsWithSets.has(w.id)) continue;
+    if (w.distance_m != null && w.distance_m > 0) {
+      shoulderSwims.push({
+        local_date: w.local_date,
+        distance_m: w.distance_m,
+        stroke: w.stroke ?? 'crol',
+      });
+    }
+  }
+
+  const targetByDate = new Map(target3dRows.map((t) => [t.local_date, t]));
+  const energyBalance3d: EnergyBalanceDay[] = [];
+  for (const row of intake3dRows) {
+    const t = targetByDate.get(row.local_date);
+    if (!t || t.kcal == null || t.kcal <= 0 || row.intake_kcal <= 0) continue;
+    energyBalance3d.push({
+      local_date: row.local_date,
+      intake_kcal: row.intake_kcal,
+      target_kcal: t.kcal - carbReloadKcal(t.basis),
+      intake_protein_g: row.intake_protein_g,
+      target_protein_g: t.protein_g,
+    });
   }
 
   const catalog: CatalogExercise[] = catalogHits.map((x) => ({
@@ -351,6 +474,13 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     sleep_score: latestSleepScore,
     recovery_h: recoveryH,
     last_aerobic_te: lastAerobicTe,
+    sleepHistory7d,
+    sleep_range: sleepRange,
+    energyBalance3d,
+    shoulderEntries:
+      shoulderSwims.length > 0 || shoulderGymSets.length > 0
+        ? { swims: shoulderSwims, gymSets: shoulderGymSets }
+        : null,
   });
 
   // Semanas naturales completas (lunes a domingo): la descarga dura toda la semana en curso.
@@ -371,13 +501,23 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     constraints.rpe_max = Math.min(constraints.rpe_max, 6);
   }
 
+  // CSS efectiva: prueba formal si es reciente; si tiene >6 semanas (o no existe), CSS pasiva de series principales.
+  const latestCss = cssHistory[0] ?? null;
+  const cssRef = latestCss ? { local_date: latestCss.local_date, css_pace_100_s: latestCss.css_pace_100_s } : null;
+  let effectiveCss: number | null = latestCss?.css_pace_100_s ?? null;
+  if (isCssTestStale(cssRef, date)) {
+    const swimSessions = await loadSwimAnalyticsSessions(db, userId, date);
+    effectiveCss = estimatePassiveCss(swimSessions, cssRef, date).effective_css_100_s;
+  }
+
   const training = loaded && loaded.activities.length > 0 ? loaded : null;
   const history = training ? await loadTrainingHistory(db, userId, date, training) : null;
 
   return {
     date,
     pool_length_m: profile?.pool_length_m === 50 ? 50 : 25,
-    css_pace_100_s: cssHistory[0]?.css_pace_100_s ?? null,
+    css_pace_100_s: effectiveCss,
+    weekly_sets_by_muscle: weeklyEffectiveSetsByMuscle(effectiveSetEntries),
     goal: profile?.goal ?? 'mantener',
     has_checkin: Boolean(wellness),
     readiness,
@@ -541,6 +681,9 @@ function toGoal(goal: string): Goal {
   return goal in GOAL_RANGES ? (goal as Goal) : 'mantener';
 }
 
+/** Series efectivas semanales por músculo a partir de las cuales se considera volumen máximo recuperable. */
+export const WEEKLY_SETS_MRV = 20;
+
 /**
  * Selecciona hasta `limit` ejercicios permitidos para el prompt de la IA sin sesgo alfabético:
  * 1) incluye todos los ejercicios presentes en las plantillas candidatas (`gymOptions`),
@@ -552,6 +695,7 @@ export function selectAllowedExercisesForPrompt(
   gymOptions: { resolved: { gym_exercises?: { exercise_id: string }[] } }[],
   historyIds: Iterable<string>,
   limit = 45,
+  weeklySets?: Record<string, number>,
 ): CatalogExercise[] {
   const allowedById = new Map(allowedExercises.map((e) => [e.id, e]));
   const selected: CatalogExercise[] = [];
@@ -600,16 +744,28 @@ export function selectAllowedExercisesForPrompt(
       b.items.push(e);
     }
     const buckets = [...bucketMap.values()];
+    // Series efectivas de la semana: primero músculos poco trabajados; los que ya pasan de 20 (MRV) al final.
+    const weekly = (muscle: string) => weeklySets?.[foldMuscle(muscle)] ?? 0;
+    const over = (muscle: string) => (weekly(muscle) >= WEEKLY_SETS_MRV ? 1 : 0);
     while (selected.length < limit && buckets.length > 0) {
       let bestIdx = 0;
+      let bestO = over(buckets[0].muscle);
       let bestM = muscleCount.get(buckets[0].muscle) ?? 0;
+      let bestW = weekly(buckets[0].muscle);
       let bestP = placeCount.get(buckets[0].place) ?? 0;
       for (let i = 1; i < buckets.length; i++) {
+        const o = over(buckets[i].muscle);
         const m = muscleCount.get(buckets[i].muscle) ?? 0;
+        const w = weekly(buckets[i].muscle);
         const p = placeCount.get(buckets[i].place) ?? 0;
-        if (m < bestM || (m === bestM && p < bestP)) {
+        if (
+          o < bestO ||
+          (o === bestO && (m < bestM || (m === bestM && (w < bestW || (w === bestW && p < bestP)))))
+        ) {
           bestIdx = i;
+          bestO = o;
           bestM = m;
+          bestW = w;
           bestP = p;
         }
       }
@@ -620,12 +776,6 @@ export function selectAllowedExercisesForPrompt(
   }
 
   return selected;
-}
-
-/** Mismo criterio que la caminata: con mal estado del día no se sube la carga. */
-function shouldHoldProgress(constraints: DerivedConstraints): boolean {
-  const codes = constraints.codes as string[];
-  return constraints.volume_factor < 0.85 || codes.includes('solo_recuperacion') || codes.includes('acwr_alto');
 }
 
 /** Sobrescribe la prescripción de cada ejercicio con la progresión según objetivo e historial. */
@@ -1011,6 +1161,7 @@ export async function generateWorkoutSuggestion(
         gymOptions,
         ctx.gym_history.keys(),
         45,
+        ctx.weekly_sets_by_muscle,
       );
       const userPrompt = JSON.stringify({
         date,
@@ -1036,6 +1187,9 @@ export async function generateWorkoutSuggestion(
             rest_s: e.rest_s,
           })),
         })),
+        ...(ctx.weekly_sets_by_muscle && Object.keys(ctx.weekly_sets_by_muscle).length > 0
+          ? { weekly_effective_sets: ctx.weekly_sets_by_muscle }
+          : {}),
         allowed_exercises: promptExercises.map((e) => ({
           id: e.id,
           name: e.name,
@@ -1133,6 +1287,22 @@ export async function generateWorkoutSuggestion(
     else if (training) workout = { ...workout, activity: 'gimnasio' };
   } else if (workout.kind === 'swim' && training) {
     workout = { ...workout, activity: 'natacion' };
+  }
+
+  if (
+    ctx.constraints.codes.includes('prehab_hombro') &&
+    (workout.kind === 'swim' || workout.kind === 'gym') &&
+    !workout.prehab_block
+  ) {
+    const prehabAllowed = gymAllowed ?? (
+      training
+        ? new Set(['casa', ...training.equipment.gimnasio, ...training.equipment.casa])
+        : undefined
+    );
+    workout = {
+      ...workout,
+      prehab_block: buildShoulderPrehabBlock({ allowedPlaces: prehabAllowed, place: prefs.place }),
+    };
   }
 
   if (training && ctx.tomorrow_plan && workout.kind !== 'coach' && workout.kind !== 'rest') {

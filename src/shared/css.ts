@@ -22,10 +22,14 @@ export function cssPace100({ t400_s, t200_s }: CssInput): number {
 
 export type SwimZones = { rapido: number; umbral: number; aerobico: number; tecnica: number };
 
-/** Ritmos objetivo por 100 m a partir de la CSS: aeróbico = CSS + 8 s (spec §5.2). */
+/** Ritmos objetivo por 100 m a partir de la CSS en zonas porcentuales. */
 export function swimZones(css: number): SwimZones {
-  const r = (n: number) => Math.round(n);
-  return { rapido: r(css - 5), umbral: r(css), aerobico: r(css + 8), tecnica: r(css + 12) };
+  return {
+    rapido: Math.round(css * 0.95),
+    umbral: Math.round(css * 1.00),
+    aerobico: Math.round(css * 1.07),
+    tecnica: Math.round(css * 1.11),
+  };
 }
 
 /** 95 → "1:35". */

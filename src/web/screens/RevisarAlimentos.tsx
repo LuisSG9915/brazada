@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { navigateBack, useBackHandler } from '../back';
+import { IconBack } from '../components/Icons';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import type { FoodLite } from '../components/FoodSearch';
 import type { FoodDraft } from '../../shared/foods-api';
@@ -23,6 +25,8 @@ export function RevisarAlimentos() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  useBackHandler(editing !== null, () => setEditing(null));
 
   useEffect(() => {
     apiJson<ReviewItem[]>('/api/foods/review').then(setItems).catch((err) => {
@@ -49,7 +53,7 @@ export function RevisarAlimentos() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/perfil" aria-label="Volver">←</a>
+        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Revisar alimentos</h1></div>
       </header>
       {forbidden && <p class="muted">Solo los revisores pueden ver esta sección.</p>}

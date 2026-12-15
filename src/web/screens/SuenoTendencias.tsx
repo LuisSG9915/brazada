@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
@@ -28,6 +29,7 @@ function periodLabel(view: TrendView, start: string, end: string): string {
 
 /** Tendencias de sueño por semana, mes o año: resumen, duración, puntuación y fases promedio. */
 export function SuenoTendencias({ view, date }: { view: TrendView; date: string }) {
+  const { route } = useLocation();
   const [rows, setRows] = useState<TrendRow[] | null>(null);
   const today = todayLocal();
   const range = trendRange(view, date);
@@ -49,6 +51,9 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
   const agg = rows ? aggregateTrend(rows, view, date) : null;
   const s = agg?.summary;
   const href = (d: string) => `/sueno?view=${VIEW_PARAM[view]}&date=${d}`;
+  const prevHref = href(shiftPeriod(view, date, -1));
+  const nextHref = href(shiftPeriod(view, date, 1));
+  const replaceNav = (target: string) => (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); route?.(target, true); };
   const hasNext = trendRange(view, shiftPeriod(view, date, 1)).start <= today;
   const totals: StageTotals | null = s?.stages
     ? { total_min: STAGE_ORDER.reduce((a, k) => a + s.stages![k].min, 0), stages: s.stages }
@@ -57,10 +62,10 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
   return (
     <>
       <nav class="period-nav" aria-label="Cambiar de periodo">
-        <a class="back-btn" href={href(shiftPeriod(view, date, -1))} aria-label="Periodo anterior"><IconChevronLeft size={20} /></a>
+        <a class="back-btn" href={prevHref} aria-label="Periodo anterior" onClick={replaceNav(prevHref)}><IconChevronLeft size={20} /></a>
         <strong>{periodLabel(view, range.start, range.end)}</strong>
         {hasNext
-          ? <a class="back-btn" href={href(shiftPeriod(view, date, 1))} aria-label="Periodo siguiente"><IconChevronRight size={20} /></a>
+          ? <a class="back-btn" href={nextHref} aria-label="Periodo siguiente" onClick={replaceNav(nextHref)}><IconChevronRight size={20} /></a>
           : <span class="back-btn" aria-hidden="true" style={{ visibility: 'hidden' }} />}
       </nav>
 

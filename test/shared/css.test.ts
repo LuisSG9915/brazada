@@ -6,8 +6,10 @@ it('CSS = (t400 − t200) / 2 por 100 m', () => {
   expect(cssPace100({ t400_s: 401, t200_s: 190 })).toBe(105.5);
 });
 
-it('zonas: aeróbico = CSS + 8 s (spec §5.2)', () => {
-  expect(swimZones(105)).toEqual({ rapido: 100, umbral: 105, aerobico: 113, tecnica: 117 });
+it('zonas porcentuales a partir de CSS (0.95, 1.00, 1.07, 1.11)', () => {
+  expect(swimZones(105)).toEqual({ rapido: 100, umbral: 105, aerobico: 112, tecnica: 117 });
+  expect(swimZones(100)).toEqual({ rapido: 95, umbral: 100, aerobico: 107, tecnica: 111 });
+  expect(swimZones(140)).toEqual({ rapido: 133, umbral: 140, aerobico: 150, tecnica: 155 });
 });
 
 it('valida tiempos plausibles', () => {

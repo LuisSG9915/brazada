@@ -4,7 +4,8 @@ import type { AppEnv } from '../env';
 import { isLocalDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { CSS_PROTOCOL, cssInputError, cssPace100 } from '../../shared/css';
-import { loadCssHistory, type CssResult } from './css';
+import { analyzeSwimProgress } from '../../shared/swim-analytics';
+import { loadCssHistory, loadSwimAnalyticsSessions, type CssResult } from './css';
 import { userToday } from '../suggestions/suggest';
 
 const cssBody = z.object({
@@ -18,6 +19,26 @@ export const benchmarkRoutes = new Hono<AppEnv>();
 benchmarkRoutes.get('/css', async (c) => {
   const history = await loadCssHistory(c.env.DB, c.var.userId);
   return c.json({ latest: history[0] ?? null, history });
+});
+
+benchmarkRoutes.get('/swim-analytics', async (c) => {
+  const queryToday = c.req.query('today');
+  if (queryToday !== undefined && !isLocalDate(queryToday)) {
+    return c.json({ error: 'fecha_invalida' }, 400);
+  }
+  const today = queryToday ?? await userToday(c.env.DB, c.var.userId);
+  const [sessions, cssHistory] = await Promise.all([
+    loadSwimAnalyticsSessions(c.env.DB, c.var.userId, today),
+    loadCssHistory(c.env.DB, c.var.userId, 1),
+  ]);
+
+  const latest = cssHistory[0] ?? null;
+  const report = analyzeSwimProgress({
+    sessions,
+    latestBenchmark: latest ? { local_date: latest.local_date, css_pace_100_s: latest.css_pace_100_s } : null,
+    today,
+  });
+  return c.json(report);
 });
 
 benchmarkRoutes.post('/css', async (c) => {

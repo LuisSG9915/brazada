@@ -8,6 +8,7 @@ import { defaultTrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { DEFAULT_MASCOT_NAME, getMascotName, setMascotName } from '../mascot-name';
 import { todayLocal } from '../today';
+import { useBackHandler } from '../back';
 
 type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 const GOALS: [Goal, string, string][] = [
@@ -36,6 +37,11 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
   const touched = useRef(false);
   const localSaved = useRef(false);
   const upd = (patch: Partial<Form>) => { touched.current = true; setF((cur) => ({ ...cur, ...patch })); };
+
+  useBackHandler(step > 1 && !busy, () => {
+    setError('');
+    setStep((cur) => (cur > 1 ? ((cur - 1) as 1 | 2) : cur));
+  });
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row: any) => {

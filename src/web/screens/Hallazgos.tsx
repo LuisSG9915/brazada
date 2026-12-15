@@ -5,6 +5,7 @@ import type { Finding, FindingCategory } from '../../shared/findings';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
+import { navigateBack } from '../back';
 
 type Res = { days_logged: number; findings: Finding[] };
 
@@ -27,7 +28,7 @@ export function Hallazgos() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/progreso" aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href="/progreso" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/progreso'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Lo que vemos en tus datos</h1></div>
       </header>
       {!res && !error && <div class="sk-card" aria-busy="true" role="status"><span class="sr">Buscando patrones…</span></div>}

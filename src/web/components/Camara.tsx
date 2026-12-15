@@ -3,6 +3,7 @@ import { createPortal } from 'preact/compat';
 import { getDetector } from '../barcode';
 import { isValidBarcode } from '../../shared/barcode';
 import { compressMealPhoto } from '../image';
+import { useBackHandler } from '../back';
 
 type ScanProps = { mode: 'scan'; onCode: (code: string) => void; onClose: () => void };
 type PhotoProps = { mode: 'photo'; onPhoto: (dataUrl: string) => void; onClose: () => void; maxDim?: number };
@@ -27,6 +28,11 @@ export function Camara(props: Props) {
 
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
+
+  useBackHandler(true, () => {
+    stopCamera();
+    onCloseRef.current();
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

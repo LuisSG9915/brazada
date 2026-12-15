@@ -4,7 +4,7 @@ import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { scoped } from '../db/scoped';
 import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
 import { findPatterns, type FindingDay } from '../../shared/findings';
-import { parseSleepStages, scoreAll } from '../../shared/sleep';
+import { parseSleepStages, scoreAll, stageTotals } from '../../shared/sleep';
 import { MIN_LOGGED_DAYS, MIN_WEIGH_INS, mondayOf, tdeeConfidence } from '../../shared/tdee';
 
 export const progressRoutes = new Hono<AppEnv>();
@@ -141,7 +141,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
   const start = addDays(end, -(FINDINGS_DAYS - 1));
   const length = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
 
-  const [userRes, mealsRes, workoutsRes, wellnessRes] = await db.batch([
+  const [userRes, mealsRes, workoutsRes, wellnessRes, preCarbsRes, waterRes, bodyRes] = await db.batch([
     q.stmt('SELECT tz FROM users WHERE id = :uid'),
     q.stmt(
       `SELECT m.local_date,
@@ -184,6 +184,40 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
       start,
       end,
     ),
+    q.stmt(
+      `SELECT w.local_date,
+              COALESCE(SUM(CASE WHEN m.eaten_at < w.first_started_at THEN mi.carbs_g ELSE 0 END), 0) AS pre_workout_carbs_g
+         FROM (
+           SELECT local_date, MIN(started_at) AS first_started_at
+             FROM workouts
+            WHERE user_id = :uid AND deleted_at IS NULL AND started_at IS NOT NULL
+              AND local_date BETWEEN ? AND ?
+            GROUP BY local_date
+         ) w
+         JOIN meals m ON m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date = w.local_date
+         LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
+        GROUP BY w.local_date`,
+      start,
+      end,
+    ),
+    q.stmt(
+      `SELECT local_date, SUM(ml) AS water_ml
+         FROM water_logs
+        WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?
+        GROUP BY local_date`,
+      start,
+      end,
+    ),
+    q.stmt(
+      `SELECT local_date, weight_kg, waist_cm
+         FROM body_metrics
+        WHERE user_id = :uid AND deleted_at IS NULL
+          AND (weight_kg IS NOT NULL OR waist_cm IS NOT NULL)
+          AND local_date BETWEEN ? AND ?
+        ORDER BY local_date ASC, updated_at ASC`,
+      start,
+      end,
+    ),
   ]);
 
   const tz = (userRes.results[0] as { tz?: string } | undefined)?.tz ?? DEFAULT_TZ;
@@ -217,24 +251,48 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
     sleep_stages: string | null;
   };
 
+  type PreCarbRow = { local_date: string; pre_workout_carbs_g: number | null };
+  type WaterRow = { local_date: string; water_ml: number | null };
+  type BodyRow = { local_date: string; weight_kg: number | null; waist_cm: number | null };
+
   const byMeal = new Map((mealsRes.results as MealAgg[]).map((r) => [r.local_date, r]));
   const byWorkout = new Map((workoutsRes.results as WorkoutAgg[]).map((r) => [r.local_date, r]));
+  const byPreCarbs = new Map((preCarbsRes.results as PreCarbRow[]).map((r) => [r.local_date, r.pre_workout_carbs_g]));
+  const byWater = new Map((waterRes.results as WaterRow[]).map((r) => [r.local_date, r.water_ml]));
+  const byBody = new Map<string, { weight_kg: number | null; waist_cm: number | null }>();
+  for (const r of bodyRes.results as BodyRow[]) {
+    const cur = byBody.get(r.local_date) ?? { weight_kg: null, waist_cm: null };
+    if (r.weight_kg != null) cur.weight_kg = r.weight_kg;
+    if (r.waist_cm != null) cur.waist_cm = r.waist_cm;
+    byBody.set(r.local_date, cur);
+  }
   const wellnessRows = wellnessRes.results as WellnessRow[];
   const byWellness = new Map(wellnessRows.map((r) => [r.local_date, r]));
-  const sleepScores = scoreAll(
-    wellnessRows.map((r) => ({
+  const byStages = new Map<string, { deep_min: number; rem_min: number }>();
+  const parsedNights = wellnessRows.map((r) => {
+    const stages = parseSleepStages(r.sleep_stages);
+    if (stages.length > 0) {
+      const totals = stageTotals(stages);
+      byStages.set(r.local_date, { deep_min: totals.stages.deep.min, rem_min: totals.stages.rem.min });
+    }
+    return {
       date: r.local_date,
       sleep_h: r.sleep_h,
       bed_time: r.bed_time,
-      stages: parseSleepStages(r.sleep_stages),
-    })),
-  );
+      stages,
+    };
+  });
+  const sleepScores = scoreAll(parsedNights);
 
   return Array.from({ length }, (_, i) => {
     const date = addDays(start, i);
     const m = byMeal.get(date);
     const w = byWorkout.get(date);
     const wl = byWellness.get(date);
+    const st = byStages.get(date);
+    const preCarb = byPreCarbs.get(date);
+    const water = byWater.get(date);
+    const bm = byBody.get(date);
     return {
       date,
       kcal: Math.round(m?.kcal ?? 0),
@@ -247,6 +305,12 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
       resting_hr: wl?.resting_hr ?? null,
       hrv_ms: wl?.hrv_ms ?? null,
       carbs_g: m?.carbs_g != null ? round1(m.carbs_g) : null,
+      pre_workout_carbs_g: preCarb != null ? round1(preCarb) : null,
+      water_ml: water != null && water > 0 ? Math.round(water) : null,
+      deep_min: st?.deep_min ?? null,
+      rem_min: st?.rem_min ?? null,
+      weight_kg: bm?.weight_kg ?? null,
+      waist_cm: bm?.waist_cm ?? null,
       swim_swolf: w?.swim_swolf != null ? round1(w.swim_swolf) : null,
       workout_rpe: w?.workout_rpe != null ? round1(w.workout_rpe) : null,
       workout_distance_m: w?.workout_distance_m && w.workout_distance_m > 0 ? Math.round(w.workout_distance_m) : null,

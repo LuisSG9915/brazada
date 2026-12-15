@@ -23,6 +23,9 @@ import { healthSyncRoutes, ingestRoutes, ingestTokenRoutes } from './ingest/rout
 import { runWeeklyReview } from './push/weekly-review';
 import { runWeeklyTdee } from './tdee/estimate';
 import { recalcPortionCalibration } from './meals/calibration';
+import { runR2OrphanGc } from './meals/r2-gc';
+import { purgeIdempotencyKeys } from './idempotency';
+import { backfillFoodEmbeddings } from './foods/semantic';
 import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
@@ -90,7 +93,9 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(safeWait('meal-reminders', runMealReminders(env)));
     ctx.waitUntil(safeWait('weekly-review', runWeeklyReview(env)));
-    // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones y se purgan sesiones/códigos expirados.
+    // Backfill incremental de embeddings de alimentos (no-op si FOODS_INDEX no está configurado).
+    ctx.waitUntil(safeWait('food-embeddings', backfillFoodEmbeddings(env)));
+    // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones, se purgan sesiones/códigos expirados y se limpian fotos huérfanas en R2.
     const t = new Date(controller.scheduledTime);
     // Los lunes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior.
     if (t.getUTCDay() === 1 && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
@@ -99,6 +104,8 @@ export default {
     if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) {
       ctx.waitUntil(safeWait('portion-calibration', recalcPortionCalibration(env.DB)));
       ctx.waitUntil(safeWait('purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
+      ctx.waitUntil(safeWait('r2-orphan-gc', runR2OrphanGc(env, { now: t })));
+      ctx.waitUntil(safeWait('purge-idempotency', purgeIdempotencyKeys(env.DB, t)));
     }
   },
 };

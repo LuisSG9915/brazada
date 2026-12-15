@@ -211,7 +211,7 @@ it('la prueba CSS entra al prompt de natación como ritmos por 100 m; sin prueba
   await env.DB.prepare("INSERT INTO benchmarks (id,user_id,protocol,result,local_date) VALUES ('b1','u1','css_400_200',?,?)")
     .bind(JSON.stringify({ t400_s: 400, t200_s: 190, css_pace_100_s: 105 }), '2026-12-01').run();
   await run();
-  expect(prompts.at(-1).ritmos_100m_s).toEqual({ rapido: 100, umbral: 105, aerobico: 113, tecnica: 117 });
+  expect(prompts.at(-1).ritmos_100m_s).toEqual({ rapido: 100, umbral: 105, aerobico: 112, tecnica: 117 });
 });
 
 it('historial de gym agrupa por workout_id más reciente y no mezcla dos sesiones del mismo día', async () => {

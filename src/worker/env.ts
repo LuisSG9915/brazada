@@ -1,6 +1,8 @@
 export type Env = {
   DB: D1Database;
   AI: Ai;
+  /** Índice Vectorize opcional para búsqueda semántica de alimentos (@cf/baai/bge-m3). */
+  FOODS_INDEX?: VectorizeIndex;
   /** Fotos privadas (comida, capturas del reloj): se sirven solo a su dueño. */
   PHOTOS: R2Bucket;
   AI_MODEL: string;

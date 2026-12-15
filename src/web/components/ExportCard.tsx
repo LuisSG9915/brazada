@@ -32,15 +32,8 @@ export function ExportCard() {
     catch (e) { if ((e as Error).name !== 'AbortError') setError('No se pudo exportar. Necesitas señal.'); }
     setBusy(false);
   };
-  // El WebView de Android no descarga blobs ni comparte archivos: un botón que no hace nada sería peor.
-  if (Capacitor.isNativePlatform()) {
-    return (
-      <section class="card" aria-label="Tus datos">
-        <h2>Tus datos</h2>
-        <p class="muted">Para exportar tus datos o el reporte, entra a Brazada desde el navegador.</p>
-      </section>
-    );
-  }
+  // El WebView de Android no descarga blobs ni comparte archivos: ocultamos la tarjeta en lugar de mostrar un callejón sin salida.
+  if (Capacitor.isNativePlatform()) return null;
   return (
     <section class="card" aria-label="Tus datos">
       <h2>Tus datos</h2>

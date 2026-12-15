@@ -9,6 +9,7 @@ import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
+import { navigateBack } from '../back';
 
 const CACHE_KEY = 'progress:last';
 
@@ -21,9 +22,10 @@ function Delta({ now, before, unit }: { now: number; before: number | undefined;
 async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
   const start = addDays(end, -6);
   try {
-    const [wellRows, workRows] = await Promise.all([
+    const [wellRows, workRows, bodyRows] = await Promise.all([
       localDb.table('wellness').where('local_date').between(start, end, true, true).toArray(),
       localDb.table('workout').where('local_date').between(start, end, true, true).toArray(),
+      localDb.table('body_metric').where('local_date').belowOrEqual(end).toArray(),
     ]);
     const sleeps = wellRows
       .filter((w) => !w.deleted_at && typeof w.sleep_h === 'number' && Number.isFinite(w.sleep_h))
@@ -32,7 +34,13 @@ async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
     const swim_m = workRows
       .filter((w) => !w.deleted_at && w.kind === 'swim' && typeof w.distance_m === 'number' && w.distance_m > 0)
       .reduce((s, w) => s + Number(w.distance_m), 0);
-    return { avg_sleep_h, swim_m: swim_m > 0 ? swim_m : null };
+    const waists = bodyRows
+      .filter((b) => !b.deleted_at && typeof b.waist_cm === 'number' && Number.isFinite(b.waist_cm))
+      .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)) || String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')));
+    const waistNow = [...waists].reverse().find((b) => b.local_date >= start);
+    const waistBase = [...waists].reverse().find((b) => b.local_date < start);
+    const waist_delta_cm = waistNow && waistBase ? Number(waistNow.waist_cm) - Number(waistBase.waist_cm) : null;
+    return { avg_sleep_h, swim_m: swim_m > 0 ? swim_m : null, waist_delta_cm };
   } catch {
     return {};
   }
@@ -63,13 +71,18 @@ export function Revision() {
         const extras: WeeklyReviewExtras = {
           avg_sleep_h: p.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
           swim_m: p.swim_m ?? localExtras.swim_m ?? null,
+          waist_delta_cm: p.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
         };
         if (!off) { setR(weekReview(p, extras)); setTdeeStatus(p.tdee_status ?? null); }
       } catch {
         const cached = (await localDb.meta.get(CACHE_KEY))?.value as (Progress & WeeklyReviewExtras) | undefined;
         const localExtras = cached ? await localWeeklyExtras(cached.end) : {};
         const extras: WeeklyReviewExtras = cached
-          ? { avg_sleep_h: cached.avg_sleep_h ?? localExtras.avg_sleep_h ?? null, swim_m: cached.swim_m ?? localExtras.swim_m ?? null }
+          ? {
+            avg_sleep_h: cached.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
+            swim_m: cached.swim_m ?? localExtras.swim_m ?? null,
+            waist_delta_cm: cached.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
+          }
           : {};
         if (!off) { setR(cached ? weekReview(cached, extras) : null); setTdeeStatus(cached?.tdee_status ?? null); setOffline(true); }
       }
@@ -80,11 +93,11 @@ export function Revision() {
 
   const head = (
     <header class="subbar">
-      <a class="back-btn" href="/progreso" aria-label="Volver"><IconBack size={20} /></a>
+      <a class="back-btn" href="/progreso" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/progreso'); }}><IconBack size={20} /></a>
       <div class="subbar-title"><h1>Tu semana</h1></div>
     </header>
   );
-  if (!loaded) return <main aria-busy="true"><span class="sr">Cargando tu semana…</span><div class="sk-card" /><div class="sk-card" /></main>;
+  if (!loaded) return <main aria-busy="true">{head}<span class="sr">Cargando tu semana…</span><div class="sk-card" /><div class="sk-card" /></main>;
   if (!r) {
     return (
       <main>{head}

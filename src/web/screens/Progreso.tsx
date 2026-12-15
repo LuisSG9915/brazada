@@ -10,8 +10,21 @@ import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgre
 import { isDetailMode } from '../detail-mode';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
+import { fmtMmSs } from '../../shared/css';
+import type { SwimAnalyticsReport } from '../../shared/swim-analytics';
 
 const CACHE_KEY = 'progress:last';
+const SWIM_ANALYTICS_CACHE_KEY = 'swim_analytics:last';
+
+function isSwimAnalyticsReport(v: unknown): v is SwimAnalyticsReport {
+  return Boolean(
+    v &&
+    typeof v === 'object' &&
+    typeof (v as SwimAnalyticsReport).summary_es === 'string' &&
+    typeof (v as SwimAnalyticsReport).sessions_analyzed === 'number' &&
+    (v as SwimAnalyticsReport).passive_css != null,
+  );
+}
 const BADGE_ICON: Record<string, typeof IconDrop> = {
   'first-meal': IconUtensils, 'first-workout': IconWave, 'workouts-10': IconWave, 'swim-1k': IconDrop,
 };
@@ -80,8 +93,78 @@ function StreakCalendar({ days }: { days: Progress['days'] }) {
   );
 }
 
+const DRIFT_LABEL: Record<string, string> = {
+  negativo: 'split negativo',
+  estable: 'ritmo estable',
+  leve: 'deriva leve',
+  alto: 'deriva alta',
+};
+
+function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport; detail: boolean }) {
+  const { latest_efficiency: eff, latest_drift: drift, passive_css: css, comparison, zones } = analytics;
+  const badge = detail && css.source === 'pasivo'
+    ? 'CSS pasivo'
+    : detail && comparison.efficiency_delta_pct != null && comparison.efficiency_delta_pct !== 0
+      ? `${comparison.efficiency_delta_pct > 0 ? '+' : ''}${comparison.efficiency_delta_pct}% efic.`
+      : null;
+
+  return (
+    <section class="card" aria-label="Ritmo Invisible">
+      <div class="section-head">
+        <h2>Ritmo Invisible</h2>
+        {badge && <span class="count-pill">{badge}</span>}
+      </div>
+      <p>{analytics.summary_es}</p>
+      {detail && (
+        <ul class="muted">
+          {eff?.aerobic_efficiency != null && (
+            <li>
+              Eficiencia aeróbica: <strong class="num">{eff.aerobic_efficiency.toFixed(4)}</strong> m/s·lpm
+              {comparison.efficiency_delta_pct != null && (
+                <> ({comparison.efficiency_delta_pct >= 0 ? '+' : ''}{comparison.efficiency_delta_pct}% vs referencia)</>
+              )}
+            </li>
+          )}
+          {eff?.normalized_swolf != null && (
+            <li>
+              SWOLF normalizado: <strong class="num">{eff.normalized_swolf}</strong>
+              {comparison.swolf_delta != null && (
+                <> ({comparison.swolf_delta > 0 ? '+' : ''}{comparison.swolf_delta})</>
+              )}
+            </li>
+          )}
+          {drift && (
+            <li>
+              Deriva intra-sesión ({formatShortDateEs(drift.date)}):{' '}
+              <strong class="num">{drift.drift_s >= 0 ? '+' : ''}{drift.drift_s} s/100 m</strong>{' '}
+              ({drift.drift_pct >= 0 ? '+' : ''}{drift.drift_pct}% · {DRIFT_LABEL[drift.status] ?? drift.status})
+            </li>
+          )}
+          {css.source === 'pasivo' && css.estimated_css_100_s != null && (
+            <li>
+              CSS pasivo estimado: <strong class="num">{fmtMmSs(css.estimated_css_100_s)}/100 m</strong>
+              {css.confidence ? ` (confianza ${css.confidence}, ${css.sample_sets} series)` : ''}
+            </li>
+          )}
+          {css.source === 'test' && css.effective_css_100_s != null && (
+            <li>
+              CSS de prueba: <strong class="num">{fmtMmSs(css.effective_css_100_s)}/100 m</strong>
+            </li>
+          )}
+          {zones && (
+            <li>
+              Zonas (% CSS): Rápido {fmtMmSs(zones.rapido)} · Umbral {fmtMmSs(zones.umbral)} · Aeróbico {fmtMmSs(zones.aerobico)} · Técnica {fmtMmSs(zones.tecnica)}
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function Progreso() {
   const [data, setData] = useState<Progress | null>(null);
+  const [swimAnalytics, setSwimAnalytics] = useState<SwimAnalyticsReport | null>(null);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
@@ -101,13 +184,24 @@ export function Progreso() {
   useEffect(() => {
     let off = false;
     (async () => {
+      const today = todayLocal();
       try {
-        const p = await apiJson<Progress>(`/api/progress/${todayLocal()}`);
+        const p = await apiJson<Progress>(`/api/progress/${today}`);
         await localDb.meta.put({ key: CACHE_KEY, value: p });
         if (!off) setData(p);
       } catch {
         const cached = (await localDb.meta.get(CACHE_KEY))?.value as Progress | undefined;
         if (!off) { setData(cached ?? null); setOffline(true); }
+      }
+      try {
+        const sa = await apiJson<unknown>(`/api/benchmarks/swim-analytics?today=${today}`);
+        if (isSwimAnalyticsReport(sa)) {
+          await localDb.meta.put({ key: SWIM_ANALYTICS_CACHE_KEY, value: sa });
+          if (!off) setSwimAnalytics(sa);
+        }
+      } catch {
+        const cachedSa = (await localDb.meta.get(SWIM_ANALYTICS_CACHE_KEY))?.value;
+        if (!off && isSwimAnalyticsReport(cachedSa)) setSwimAnalytics(cachedSa);
       }
       if (!off) setLoaded(true);
     })();
@@ -152,6 +246,7 @@ export function Progreso() {
 
       <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
       <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
+      <a class="card week-link" href="/sueno"><strong>Sueño</strong><span class="muted">Historial, fases y tendencias de descanso →</span></a>
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>
@@ -185,6 +280,10 @@ export function Progreso() {
           : <p class="muted">¡Cruzaste todas las travesías!</p>}
         {trav.done.length > 0 && <ul>{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
       </section>
+
+      {swimAnalytics && swimAnalytics.sessions_analyzed > 0 && (
+        <RitmoInvisible analytics={swimAnalytics} detail={isDetailMode()} />
+      )}
 
       {isDetailMode() && (data.swim_sessions?.length ?? 0) > 0 && <SwimEfficiency sessions={data.swim_sessions!} />}
 

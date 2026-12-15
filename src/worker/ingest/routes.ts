@@ -5,6 +5,7 @@ import { isLocalDate, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { SQL_NOW } from '../sync/apply';
 import { createIngestToken, hasIngestToken, requireIngestToken, revokeIngestToken } from './token';
+import { mergeWatchWorkouts } from '../workouts/merge';
 
 const DEFAULT_TZ = 'America/Mexico_City';
 const MAX_BODY_BYTES = 200_000;
@@ -129,6 +130,9 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   }
 
   if (stmts.length) await db.batch(stmts);
+  // Entrenos del reloj: fusionarlos con la sesión guiada de la misma hora (síncrono, idempotente).
+  const withStart = d.workouts.filter((w) => w.start).map((w) => localDate(w.start, tz));
+  if (withStart.length) await mergeWatchWorkouts(db, userId, withStart);
   return c.json({ ok: true, wellness: d.sleep || d.resting_hr != null || d.hrv_ms != null ? 1 : 0, workouts: d.workouts.length });
 };
 ingestRoutes.post('/health', handleIngest);

@@ -1,3 +1,5 @@
+import { swimZones, type SwimZones } from './css';
+
 /** Ritmo base en movimiento (segundos por 100 m) a esfuerzo moderado (RPE 4–6). */
 export const BASE_PACE_100_S: Record<string, number> = {
   crol: 135,
@@ -10,6 +12,8 @@ export const BASE_PACE_100_S: Record<string, number> = {
   patada: 185,
 };
 
+export type SwimZoneKey = keyof SwimZones;
+
 /** Factor multiplicador de ritmo según RPE (menor = más rápido). */
 export function paceFactor(rpe?: number | null): number {
   if (rpe == null) return 1.0;
@@ -19,12 +23,47 @@ export function paceFactor(rpe?: number | null): number {
   return 0.82;
 }
 
+/** Selecciona la zona porcentual de CSS correspondiente al RPE indicado. */
+export function cssZoneForRpe(rpe?: number | null): SwimZoneKey {
+  if (rpe == null) return 'aerobico';
+  if (rpe <= 3) return 'tecnica';
+  if (rpe <= 6) return 'aerobico';
+  if (rpe <= 8) return 'umbral';
+  return 'rapido';
+}
+
 function pacePer100(stroke?: string | null, rpe?: number | null, cssPace100s?: number | null): number {
   const defaultBase = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
-  const base = cssPace100s != null && Number.isFinite(cssPace100s) && cssPace100s > 0
-    ? (cssPace100s + 8) * (defaultBase / BASE_PACE_100_S.crol)
-    : defaultBase;
-  return base * paceFactor(rpe);
+  if (cssPace100s != null && Number.isFinite(cssPace100s) && cssPace100s > 0) {
+    const zones = swimZones(cssPace100s);
+    const zonePace = zones[cssZoneForRpe(rpe)];
+    return zonePace * (defaultBase / BASE_PACE_100_S.crol);
+  }
+  return defaultBase * paceFactor(rpe);
+}
+
+/**
+ * Calibra la salida (`send_off_s`, en múltiplos de 5 s) usando zonas porcentuales de CSS
+ * cuando se dispone de `cssPace100s`. Retorna `null` sin CSS válida.
+ */
+export function calibrateSendOffS(input: {
+  distanceM: number;
+  stroke?: string | null;
+  zone?: SwimZoneKey;
+  rpe?: number | null;
+  restS?: number | null;
+  cssPace100s?: number | null;
+}): number | null {
+  const { distanceM, stroke, zone, rpe, restS, cssPace100s } = input;
+  if (cssPace100s == null || !Number.isFinite(cssPace100s) || cssPace100s <= 0) return null;
+  if (!Number.isFinite(distanceM) || distanceM <= 0) return null;
+  const zones = swimZones(cssPace100s);
+  const selectedZone = zone ?? cssZoneForRpe(rpe);
+  const defaultBase = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
+  const pace100 = zones[selectedZone] * (defaultBase / BASE_PACE_100_S.crol);
+  const swimSec = (distanceM / 100) * pace100;
+  const rest = restS != null && Number.isFinite(restS) && restS >= 0 ? restS : 15;
+  return Math.max(15, Math.ceil((swimSec + rest) / 5) * 5);
 }
 
 /**

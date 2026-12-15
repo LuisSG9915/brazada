@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 
 const USER_TABLES = [
-  'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
+  'idempotency_keys', 'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
   'meal_items', 'meals', 'recipe_items', 'recipes', 'water_logs', 'portion_calibration', 'swim_sets', 'gym_sets', 'benchmarks',
   'workouts', 'wellness', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions', 'integrations', 'training_profiles', 'daily_steps', 'users',
 ];

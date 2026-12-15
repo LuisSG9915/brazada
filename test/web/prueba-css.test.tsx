@@ -28,7 +28,7 @@ it('calcula el ritmo en vivo, guarda en segundos y muestra las zonas', async () 
   await waitFor(() => expect(screen.getByText(/Guardado/)).toBeTruthy());
   const post = apiJson.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'POST')!;
   expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ t400_s: 400, t200_s: 190 });
-  expect(screen.getByLabelText('Tu ritmo actual').textContent).toMatch(/1:45.*Aeróbico.*1:53/);
+  expect(screen.getByLabelText('Tu ritmo actual').textContent).toMatch(/1:45.*Aeróbico.*1:52/);
 });
 
 it('tiempos imposibles muestran el error y no guardan', async () => {

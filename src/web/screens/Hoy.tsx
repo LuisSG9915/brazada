@@ -13,7 +13,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot, type MascotMood } from '../components/Mascot';
 import { localStreak } from '../streak';
 import { StreakBadge } from '../components/StreakBadge';
-import { WATER_EVENT, type WaterAdded } from '../water';
+import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
 import {
   IconAlert,
@@ -26,6 +26,7 @@ import {
 } from '../components/Icons';
 import { addDays, formatShortDateEs } from '../../shared/dates';
 import { sumNutrients, type Nutrients } from '../../shared/nutrition';
+import type { WeeklyBuffer } from '../../shared/targets';
 import { queryDate, todayLocal } from '../today';
 import { formatHours } from '../../shared/sleep';
 import { loadNightSummary, type NightSummary } from '../sleep-night';
@@ -48,6 +49,7 @@ type Day = {
   workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
   planned_projection?: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip?: string | null;
+  weekly_buffer?: WeeklyBuffer | null;
 };
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios', other: 'Entreno' };
@@ -137,6 +139,7 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
     workout_suggestion: cachedSugg ?? cached?.workout_suggestion ?? null,
     planned_projection: cached?.planned_projection ?? null,
     fueling_tip: cached?.fueling_tip ?? null,
+    weekly_buffer: cached?.weekly_buffer ?? null,
   };
   const hasData = !!cached || meals.length > 0 || workouts.length > 0 || waterRows.length > 0 || wellness != null || sleepNight != null;
   return { day, hasData };
@@ -156,6 +159,7 @@ export function Hoy() {
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
   const loadSeq = useRef(0);
 
   async function load(targetDate = date) {
@@ -225,8 +229,14 @@ export function Hoy() {
   }, [date]);
 
   function stepDate(delta: -1 | 1) {
+    setConfirmDelete(null);
     setNavDir(delta);
     setDate((d) => addDays(d, delta));
+  }
+
+  async function addGlass() {
+    await addWater(date);
+    void syncNow().catch(() => undefined);
   }
 
   async function undoWater(id: string) {
@@ -349,6 +359,11 @@ export function Hoy() {
               {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
             </p>
           )}
+          {day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
+            <p class="muted planned-note" aria-label="Colchón semanal">
+              {day.weekly_buffer.message}
+            </p>
+          )}
           <ul class="ring-legend">
             <li>
               <span class="dot" style={{ background: rings[0].color }} aria-hidden="true" />
@@ -381,11 +396,16 @@ export function Hoy() {
               <div>
                 <span class="legend-label">Agua</span>
                 <span class="num legend-num">{Math.round(day.water_ml)}{t ? <span class="muted"> / {Math.round(t.water_ml)}</span> : null} ml</span>
-                {lastWater && (
-                  <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => void undoWater(lastWater.id)}>
-                    Quitar último vaso (−{lastWater.ml} ml)
+                <div class="meal-actions">
+                  <button type="button" class="link" aria-label="Agregar 250 ml de agua" onClick={() => void addGlass()}>
+                    +250 ml
                   </button>
-                )}
+                  {lastWater && (
+                    <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => void undoWater(lastWater.id)}>
+                      Quitar último vaso (−{lastWater.ml} ml)
+                    </button>
+                  )}
+                </div>
               </div>
             </li>
           </ul>
@@ -409,7 +429,7 @@ export function Hoy() {
           )}
         </section>
 
-        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} />
+        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
 
         {plan && (
           plan.activity === 'descanso'
@@ -453,7 +473,15 @@ export function Hoy() {
                       {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
                       <div class="meal-actions">
                         <a class="link" href={`/comida/editar/${m.id}${suffix}`}>Editar</a>
-                        <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => void deleteMeal(m.id)}>Quitar</button>
+                        {confirmDelete?.kind === 'meal' && confirmDelete.id === m.id ? (
+                          <>
+                            <span class="muted">¿Quitar?</span>
+                            <button type="button" class="link alert" aria-label={`Confirmar eliminar comida ${slotLabel}`} onClick={() => { setConfirmDelete(null); void deleteMeal(m.id); }}>Sí</button>
+                            <button type="button" class="link" onClick={() => setConfirmDelete(null)}>No</button>
+                          </>
+                        ) : (
+                          <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => setConfirmDelete({ kind: 'meal', id: m.id })}>Quitar</button>
+                        )}
                       </div>
                     </div>
                   </li>
@@ -486,7 +514,15 @@ export function Hoy() {
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
                         {detail && w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
                         {w.kcal_net ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
-                      <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => void deleteWorkout(w.id)}>Quitar</button>
+                      {confirmDelete?.kind === 'workout' && confirmDelete.id === w.id ? (
+                        <span class="meal-actions">
+                          <span class="muted">¿Quitar?</span>
+                          <button type="button" class="link alert" aria-label={`Confirmar eliminar entreno ${label}`} onClick={() => { setConfirmDelete(null); void deleteWorkout(w.id); }}>Sí</button>
+                          <button type="button" class="link" onClick={() => setConfirmDelete(null)}>No</button>
+                        </span>
+                      ) : (
+                        <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => setConfirmDelete({ kind: 'workout', id: w.id })}>Quitar</button>
+                      )}
                     </div>
                     {detail && (metrics.length > 0 || zones) && (
                       <details class="more workout-device">

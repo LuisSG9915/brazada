@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { navigateBack, useBackHandler } from '../back';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { compressScreenshot } from '../image';
@@ -37,6 +38,7 @@ const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
 
 export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () => void; detailed?: boolean }) {
   const [showDetail, setShowDetail] = useState(detailed);
+  useBackHandler(!detailed && showDetail, () => setShowDetail(false));
   const [scores, setScores] = useState<Record<string, number | null>>({ sleep_quality: null, fatigue: null, stress: null, soreness: null });
   const [sleep, setSleep] = useState('');
   const [bed, setBed] = useState('');
@@ -226,7 +228,19 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver"><IconBack size={20} /></a>
+        <a
+          class="back-btn"
+          href={backHref}
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!detailed) setShowDetail(false);
+            else navigateBack(backHref);
+          }}
+        >
+          <IconBack size={20} />
+        </a>
         <div class="subbar-title">
           <h1>Check-in</h1>
         </div>

@@ -31,6 +31,7 @@ export const BODYWEIGHT_UPGRADE: Record<string, string> = {
 };
 const MAX_BODYWEIGHT_REPS = 25;
 
+export const foldMuscle = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Isométricos por tiempo (planchas): sus "reps" son segundos y no siguen la doble progresión. */
@@ -45,13 +46,21 @@ export function nextGymPrescription(args: {
 }): GymPrescription {
   const range = GOAL_RANGES[args.goal];
   const base = { sets: range.sets, rir: range.rir, rest_s: range.rest_s };
-  const first = args.last?.[0];
-  if (!args.last || !first || first.reps == null) {
+  const logged = (args.last ?? []).filter(
+    (s): s is LoggedSet & { reps: number } => s.reps != null && Number.isFinite(s.reps) && s.reps > 0,
+  );
+  if (logged.length === 0) {
     return { ...base, reps: range.min, weight_kg: null, progression_note: null };
   }
-  const reps0 = first.reps;
+
   const step = WEIGHT_STEP[args.place];
-  const weight0 = step !== undefined ? first.weight_kg : null;
+  const weights = step !== undefined
+    ? logged.map((s) => s.weight_kg).filter((w): w is number => w != null && Number.isFinite(w) && w > 0)
+    : [];
+  const weight0 = step !== undefined && weights.length > 0 ? Math.max(...weights) : null;
+  const workingSets = weight0 != null ? logged.filter((s) => s.weight_kg === weight0) : logged;
+  const reps0 = Math.max(...workingSets.map((s) => s.reps));
+
   const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
   if (args.deload) {
     // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista y nunca a 0
@@ -69,13 +78,13 @@ export function nextGymPrescription(args: {
   }
   if (args.holdProgress) return repeat;
 
-  const validSets = args.last.filter((s) =>
-    s.reps != null && s.reps >= reps0 && (s.rir == null || s.rir >= range.rir));
-  const completed = validSets.length === args.last.length && validSets.length >= range.sets;
+  const validSets = workingSets.filter((s) =>
+    s.reps >= reps0 && (s.rir == null || s.rir >= range.rir));
+  const completed = validSets.length === workingSets.length && validSets.length >= range.sets;
   if (!completed) return repeat;
 
   const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';
-  const prefix = `La vez pasada ${args.last.length}×${reps0}${withW}`;
+  const prefix = `La vez pasada ${workingSets.length}×${reps0}${withW}`;
 
   if (step === undefined) {
     // Peso corporal / sin peso: sube reps hasta el máximo absoluto.
@@ -86,7 +95,7 @@ export function nextGymPrescription(args: {
   if (reps0 >= range.max) {
     if (weight0 == null) return { ...base, reps: range.max, weight_kg: null, progression_note: null };
     const w = weight0 + step;
-    const rirs = args.last.map((s) => s.rir).filter((r): r is number => r != null);
+    const rirs = workingSets.map((s) => s.rir).filter((r): r is number => r != null);
     const spare = rirs.length ? ` y te sobraron ${Math.min(...rirs)}` : '';
     return { ...base, reps: range.min, weight_kg: w, progression_note: `${prefix}${spare} → ${fmt(w)} kg` };
   }
@@ -145,14 +154,57 @@ export function needsDeload(weeklyLoads: number[]): boolean {
   return weeklyLoads.slice(-3).every((l) => l >= HIGH_WEEK_LOAD || (base >= 600 && l >= base * 1.15));
 }
 
-/** Mejor marca de una sesión: 1RM estimado (Epley) con peso, o repeticiones sin él. */
-function sessionScore(sets: LoggedSet[]): number {
-  return Math.max(0, ...sets.map((s) => (s.weight_kg ? s.weight_kg * (1 + (s.reps ?? 0) / 30) : s.reps ?? 0)));
+/**
+ * 1RM estimado (Epley) ajustado por RIR: `weight * (1 + (reps + rir) / 30)` cuando hay RIR.
+ * Sin peso, devuelve repeticiones efectivas (`reps + rir`).
+ */
+export function e1rmWithRir(set: LoggedSet): number {
+  const reps = set.reps != null && Number.isFinite(set.reps) && set.reps > 0 ? set.reps : 0;
+  if (reps <= 0) return 0;
+  const rir = set.rir != null && Number.isFinite(set.rir) ? Math.max(0, Math.min(10, set.rir)) : 0;
+  const effReps = reps + rir;
+  if (set.weight_kg != null && Number.isFinite(set.weight_kg) && set.weight_kg > 0) {
+    return set.weight_kg * (1 + effReps / 30);
+  }
+  return effReps;
 }
 
-/** Más de 3 sesiones sin superar la marca. `sessions` va de la más reciente a la más antigua. */
+/** Mejor marca de una sesión usando e1RM ajustado por RIR. */
+function sessionScore(sets: LoggedSet[]): number {
+  return Math.max(0, ...sets.map(e1rmWithRir));
+}
+
+/** Más de 3 sesiones sin superar la marca (e1RM ajustado por RIR). `sessions` va de la más reciente a la más antigua. */
 export function isStalled(sessions: LoggedSet[][]): boolean {
   if (sessions.length < 4) return false;
   const baseline = sessionScore(sessions[3]);
   return baseline > 0 && sessions.slice(0, 3).every((s) => sessionScore(s) <= baseline);
+}
+
+export type EffectiveSetEntry = {
+  muscle_groups: string[];
+  sets?: number;
+  rir?: number | null;
+  rpe?: number | null;
+};
+
+/** Serie efectiva (estimulante): RIR ≤ 4 (o RPE ≥ 6 si falta RIR; sin ambos se cuenta como efectiva). */
+export function isEffectiveSet(entry: { rir?: number | null; rpe?: number | null }): boolean {
+  if (entry.rir != null && Number.isFinite(entry.rir)) return entry.rir <= 4;
+  if (entry.rpe != null && Number.isFinite(entry.rpe)) return entry.rpe >= 6;
+  return true;
+}
+
+/** Cuenta series efectivas semanales (RIR ≤ 4) agregadas por grupo muscular normalizado. */
+export function weeklyEffectiveSetsByMuscle(entries: EffectiveSetEntry[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const e of entries) {
+    if (!isEffectiveSet(e)) continue;
+    const sets = e.sets != null && Number.isFinite(e.sets) && e.sets > 0 ? e.sets : 1;
+    const uniqueMuscles = new Set(e.muscle_groups.map((m) => fold(m.trim())).filter(Boolean));
+    for (const m of uniqueMuscles) {
+      counts[m] = (counts[m] ?? 0) + sets;
+    }
+  }
+  return counts;
 }

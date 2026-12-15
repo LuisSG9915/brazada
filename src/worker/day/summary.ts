@@ -1,9 +1,10 @@
 import { scoped } from '../db/scoped';
 import { addDays, ageOn } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
-import { dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WorkoutKind } from '../../shared/targets';
+import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
+import { computeEnergyBalance3d, type EnergyBalanceDay } from '../../shared/readiness';
 import { DEVICE_COLS, type DeviceMetrics } from '../../shared/workout-metrics';
 
 export type DaySummary = {
@@ -22,6 +23,7 @@ export type DaySummary = {
   workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip: string | null;
+  weekly_buffer?: WeeklyBuffer | null;
 };
 
 const PLANNED_LABEL: Record<Exclude<DayActivity, 'descanso'>, string> = {
@@ -159,9 +161,9 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      `SELECT kcal, protein_g, carbs_g, fat_g, water_ml, basis FROM daily_targets
-        WHERE user_id = :uid AND local_date = ?`,
-      date,
+      `SELECT local_date, kcal, protein_g, carbs_g, fat_g, water_ml, basis FROM daily_targets
+        WHERE user_id = :uid AND local_date BETWEEN ? AND ?`,
+      addDays(date, -6), date,
     ),
     q.stmt(
       'SELECT activities, equipment, week, onboarding_state, updated_at FROM training_profiles WHERE user_id = :uid',
@@ -269,10 +271,43 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     }
   }
 
+  const targetRows = existingTargetRes.results as {
+    local_date: string; kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_ml: number | null; basis: string | null;
+  }[];
+
+  // Recarga de carbos: déficit energético severo en los 3 días previos (misma regla que readiness `recarga_carbs`).
+  const energyDays: EnergyBalanceDay[] = [];
+  for (const d of perDay) {
+    if (d.local_date >= date) continue;
+    const row = targetRows.find((r) => r.local_date === d.local_date);
+    if (!row || row.kcal == null || row.kcal <= 0) continue;
+    energyDays.push({
+      local_date: d.local_date,
+      intake_kcal: d.kcal,
+      target_kcal: row.kcal - carbReloadKcal(row.basis),
+      intake_protein_g: d.protein_g,
+      target_protein_g: row.protein_g,
+    });
+  }
+  const energy3d = computeEnergyBalance3d(energyDays, date);
+  if (energy3d?.severe_deficit) {
+    const extraG = Math.round(w.weight_kg * CARB_RELOAD_G_PER_KG);
+    t = {
+      ...t,
+      carbs_g: t.carbs_g + extraG,
+      kcal: t.kcal + extraG * 4,
+      basis: {
+        ...t.basis,
+        carb_reload: true,
+        carb_reload_g: extraG,
+        carb_reload_kcal: extraG * 4,
+        energy_ratio_3d: energy3d.avg_kcal_ratio,
+      },
+    };
+  }
+
   const basisJson = JSON.stringify(t.basis);
-  const existingTarget = (existingTargetRes.results[0] as {
-    kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_ml: number | null; basis: string | null;
-  } | undefined) ?? null;
+  const existingTarget = targetRows.find((r) => r.local_date === date) ?? null;
   const targetUnchanged = existingTarget != null &&
     existingTarget.kcal === t.kcal &&
     existingTarget.protein_g === t.protein_g &&
@@ -302,6 +337,20 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     remainingProteinG: out.remaining.protein_g,
     waterMl,
     waterTargetMl: t.water_ml,
+  });
+  const targetByDate = new Map(targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, r.kcal! - carbReloadKcal(r.basis)]));
+  const pastDays = perDay
+    .filter((d) => d.local_date < date && d.kcal > 0)
+    .sort((a, b) => a.local_date.localeCompare(b.local_date))
+    .map((d) => ({
+      date: d.local_date,
+      consumedKcal: d.kcal,
+      targetKcal: targetByDate.get(d.local_date) ?? baseTargets.kcal,
+    }));
+  out.weekly_buffer = computeWeeklyBuffer({
+    days: pastDays,
+    todayTarget: { kcal: t.kcal, protein_g: t.protein_g, carbs_g: t.carbs_g, fat_g: t.fat_g },
+    weightKg: w.weight_kg,
   });
   return out;
 }

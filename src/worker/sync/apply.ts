@@ -5,6 +5,7 @@ import { localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { srpe, hooper } from '../../shared/load';
 import { exerciseKcalNet } from '../../shared/targets';
+import { DEVICE_METRICS, mergeWatchWorkouts } from '../workouts/merge';
 
 export type Rejection = { id: string; reason: string };
 type Row = Record<string, unknown>;
@@ -112,6 +113,11 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   await derive(db, userId, name, data);
 
   await upsertRow(db, userId, name, data);
+
+  // Sesión guiada con hora real: fusionarla con el entreno del reloj si ya llegó.
+  if (name === 'workout' && data.started_at && data.source === 'manual') {
+    await mergeWatchWorkouts(db, userId, [String(data.local_date)]);
+  }
 }
 
 /** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */
@@ -124,7 +130,8 @@ const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
   wellness: [
     'sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms',
     'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages',
-  ],
+  ],  // Métricas del reloj (fusión o ingesta): una pantalla que no las conoce manda null y no debe borrarlas.
+  workout: [...DEVICE_METRICS],
 };
 
 /**

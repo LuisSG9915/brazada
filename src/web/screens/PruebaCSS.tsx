@@ -4,6 +4,9 @@ import { todayLocal } from '../today';
 import { cssInputError, cssPace100, fmtMmSs, parseMmSs, swimZones } from '../../shared/css';
 import { formatShortDateEs } from '../../shared/dates';
 import { IconBack, IconCheck } from '../components/Icons';
+import { navigateBack } from '../back';
+import { localDb } from '../db/local';
+import { CronoPruebaCSS, CSS_TEST_META_KEY, type CssWallState } from './ReproductorPiscina';
 
 type Result = { id: string; local_date: string; t400_s: number; t200_s: number; css_pace_100_s: number };
 
@@ -79,6 +82,8 @@ export function PruebaCSS() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [wallMode, setWallMode] = useState(false);
+  const [hasPendingWallTest, setHasPendingWallTest] = useState(false);
 
   useEffect(() => {
     apiJson<{ latest: Result | null; history?: Result[] }>('/api/benchmarks/css')
@@ -88,6 +93,19 @@ export function PruebaCSS() {
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (wallMode) return;
+    let cancelled = false;
+    void localDb.meta.get(CSS_TEST_META_KEY)
+      .then((row) => {
+        if (cancelled) return;
+        const savedWall = row?.value as CssWallState | undefined;
+        setHasPendingWallTest(Boolean(savedWall && savedWall.phase && savedWall.phase !== 'ready_400'));
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [wallMode]);
 
   const a = parseMmSs(t400);
   const b = parseMmSs(t200);
@@ -110,10 +128,27 @@ export function PruebaCSS() {
 
   const zones = latest ? swimZones(latest.css_pace_100_s) : null;
   const isStale = latest ? daysBetween(latest.local_date, todayLocal()) > STALE_DAYS : false;
+
+  if (wallMode) {
+    return (
+      <CronoPruebaCSS
+        onComplete={({ t400_s, t200_s }) => {
+          setT400(fmtMmSs(t400_s));
+          setT200(fmtMmSs(t200_s));
+          setError('');
+          setSaved(false);
+          setHasPendingWallTest(false);
+          setWallMode(false);
+        }}
+        onCancel={() => setWallMode(false)}
+      />
+    );
+  }
+
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/perfil" aria-label="Volver"><IconBack size={20} /></a>
+        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Prueba de ritmo (CSS)</h1></div>
       </header>
 
@@ -140,6 +175,9 @@ export function PruebaCSS() {
           <li>Descansa 5–10 minutos.</li>
           <li>Nada 200 m igual de fuerte y anota el tiempo.</li>
         </ol>
+        <button type="button" class="btn secondary full" onClick={() => setWallMode(true)}>
+          {hasPendingWallTest ? 'Retomar test guiado en pared' : 'Iniciar test guiado en pared'}
+        </button>
         <form onSubmit={save}>
           <label>Tiempo de 400 m
             <input inputMode="numeric" placeholder="6:40" value={t400} onInput={(e) => setT400((e.target as HTMLInputElement).value)} /></label>

@@ -1,3 +1,6 @@
+import { IconBack } from '../components/Icons';
+import { navigateBack } from '../back';
+
 /** Correo de contacto para solicitudes de acceso y borrado. Play exige uno visible en la política. */
 const CONTACTO = 'codigos@lectal.app';
 
@@ -5,7 +8,10 @@ const CONTACTO = 'codigos@lectal.app';
 export function Privacidad() {
   return (
     <main class="screen-enter">
-      <h1>Política de privacidad</h1>
+      <header class="subbar">
+        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
+        <div class="subbar-title"><h1>Política de privacidad</h1></div>
+      </header>
       <p class="muted">Última actualización: 12 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">

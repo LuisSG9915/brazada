@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
-import { localDb, save } from '../db/local';
-import { syncNow } from '../db/sync';
+import { enqueuePendingAi, localDb, PendingAiFullError, save } from '../db/local';
+import { processPendingAi, syncNow } from '../db/sync';
+import { SHARED_TEXT_KEY } from '../share-intent';
+import { slotForTime } from '../slots';
 import { compressMealPhoto } from '../image';
 import { IconBack, IconMoon, IconWave } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { formatHours } from '../../shared/sleep';
 import { ACTIVITY_LABEL, rpeFromTe } from '../../shared/workout-metrics';
+import { navigateBack } from '../back';
 
 export const SHARE_CACHE = 'brazada-share';
 export const SHARED_IMAGE_URL = '/__shared_image__';
@@ -66,7 +70,10 @@ async function clearSharedCache(): Promise<void> {
 }
 
 export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
+  const { route } = useLocation();
   const [loading, setLoading] = useState(true);
+  const [sharedText, setSharedText] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
   const [blob, setBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<'' | 'sleep' | 'workout' | 'saving'>('');
@@ -77,6 +84,10 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
     let alive = true;
     let objUrl: string | null = null;
     (async () => {
+      try {
+        const t = (await localDb.meta.get(SHARED_TEXT_KEY))?.value;
+        if (alive && typeof t === 'string' && t.trim()) setSharedText(t);
+      } catch { /* sin almacenamiento */ }
       if (typeof caches === 'undefined') {
         if (alive) setLoading(false);
         return;
@@ -213,13 +224,49 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
 
   async function discard() {
     await clearSharedCache();
+    await localDb.meta.delete(SHARED_TEXT_KEY).catch(() => undefined);
     onDone();
+  }
+
+  /** Foto o texto compartido → bandeja de IA (funciona sin señal; se analiza al volver). */
+  async function toQueue(kind: 'meal' | 'quick_log') {
+    setBusy('saving');
+    setError('');
+    try {
+      const now = new Date();
+      const id = newId();
+      if (kind === 'meal' && blob) {
+        const dataUrl = await compressMealPhoto(blob, 1024, 0.8);
+        await enqueuePendingAi({
+          id, kind: 'meal', local_date: todayLocal(), slot: slotForTime(now.getHours(), now.getMinutes()),
+          photo_data_url: dataUrl, photo_mime: dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/webp',
+        });
+        await clearSharedCache();
+      } else if (sharedText) {
+        await enqueuePendingAi(kind === 'meal'
+          ? { id, kind: 'meal', local_date: todayLocal(), slot: slotForTime(now.getHours(), now.getMinutes()), text: sharedText }
+          : { id, kind: 'quick_log', local_date: todayLocal(), slot: '', text: sharedText });
+        await localDb.meta.delete(SHARED_TEXT_KEY);
+      } else {
+        return;
+      }
+      void processPendingAi().catch(() => undefined);
+      if (kind === 'meal') route('/comida');
+      else {
+        setSharedText(null);
+        setNotice('Listo: lo verás en Dictado rápido para confirmarlo.');
+      }
+    } catch (err) {
+      setError(err instanceof PendingAiFullError ? err.message : 'No se pudo guardar. Intenta de nuevo.');
+    } finally {
+      setBusy('');
+    }
   }
 
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver a Hoy"><IconBack size={20} /></a>
+        <a class="back-btn" href="/" aria-label="Volver a Hoy" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}><IconBack size={20} /></a>
         <div class="subbar-title">
           <h1>Captura compartida</h1>
           <p class="subbar-sub">Elige qué tipo de captura enviaste a Brazada</p>
@@ -232,12 +279,33 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
         </section>
       )}
 
-      {!loading && !previewUrl && (
+      {notice && (
+        <section class="card" role="status">
+          <p>{notice}</p>
+          <p style={{ marginTop: '0.75rem' }}>
+            <a class="btn primary" href="/" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}>Volver a Hoy</a>
+          </p>
+        </section>
+      )}
+
+      {!loading && !previewUrl && sharedText && (
+        <section class="card" aria-label="Texto compartido">
+          <p>{sharedText}</p>
+          <div class="share-actions">
+            <button type="button" class="btn primary" disabled={busy !== ''} onClick={() => void toQueue('meal')}>Registrar como comida</button>
+            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void toQueue('quick_log')}>Entreno, agua o molestia</button>
+            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void discard()}>Descartar</button>
+          </div>
+          {error && <p class="alert" role="alert">{error}</p>}
+        </section>
+      )}
+
+      {!loading && !previewUrl && !sharedText && !notice && (
         <section class="card">
           <p>No hay ninguna captura pendiente.</p>
           <p class="muted">Cuando compartas una captura de sueño o de entreno desde tu teléfono hacia Brazada, aparecerá aquí lista para leerse en un toque.</p>
           <p style={{ marginTop: '0.75rem' }}>
-            <a class="btn primary" href="/">Volver a Hoy</a>
+            <a class="btn primary" href="/" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}>Volver a Hoy</a>
           </p>
         </section>
       )}
@@ -264,6 +332,14 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
               >
                 <IconWave size={18} />
                 <span>{busy === 'workout' ? 'Leyendo entreno…' : 'Es captura de entreno'}</span>
+              </button>
+              <button
+                type="button"
+                class="btn"
+                disabled={busy !== ''}
+                onClick={() => void toQueue('meal')}
+              >
+                <span>Es foto de comida</span>
               </button>
             </div>
             {error && <p class="alert" role="alert">{error}</p>}

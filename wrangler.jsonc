@@ -13,6 +13,8 @@
     { "binding": "PHOTOS", "bucket_name": "brazada-fotos" }
   ],
   "ai": { "binding": "AI" },
+  // Búsqueda semántica de alimentos (índice `brazada-foods`, 1024 dims / cosine para @cf/baai/bge-m3).
+  "vectorize": [{ "binding": "FOODS_INDEX", "index_name": "brazada-foods" }],
   "triggers": {
     "crons": ["*/15 * * * *"]
   },

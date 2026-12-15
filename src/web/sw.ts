@@ -90,8 +90,20 @@ self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') void self.skipWaiting();
 });
 
+type SwPushAction = { action: string; title: string; url?: string };
+type SwPushPayload = { title?: string; body?: string; url?: string; tag?: string; actions?: SwPushAction[] };
+type SwNotificationData = { url?: string; actionUrls?: Record<string, string> };
+
+const PUSH_ACTION_FALLBACK_URLS: Record<string, string> = {
+  log_meal: '/comida/nueva',
+  log_water: '/?quick=water',
+  quick_voice: '/?quick=voice',
+  close_day: '/cerrar-dia',
+  log_weight: '/progreso',
+};
+
 self.addEventListener('push', (event) => {
-  let data: { title?: string; body?: string; url?: string; tag?: string } = {};
+  let data: SwPushPayload = {};
   try {
     data = event.data?.json() ?? {};
   } catch {
@@ -99,20 +111,36 @@ self.addEventListener('push', (event) => {
     if (txt) data = { body: txt };
   }
   const title = data.title || 'Brazada';
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || 'Tienes un recordatorio pendiente.',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: data.tag || 'brazada-reminder',
-      data: { url: data.url || '/comida/nueva' },
-    }),
-  );
+  const actionUrls: Record<string, string> = {};
+  const actions: { action: string; title: string }[] = [];
+  if (Array.isArray(data.actions)) {
+    for (const item of data.actions) {
+      if (!item || typeof item.action !== 'string' || typeof item.title !== 'string') continue;
+      actions.push({ action: item.action, title: item.title });
+      if (typeof item.url === 'string' && item.url.startsWith('/')) {
+        actionUrls[item.action] = item.url;
+      }
+    }
+  }
+  const options: NotificationOptions & { actions?: { action: string; title: string }[] } = {
+    body: data.body || 'Tienes un recordatorio pendiente.',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || 'brazada-reminder',
+    data: { url: data.url || '/comida/nueva', actionUrls } satisfies SwNotificationData,
+    ...(actions.length > 0 ? { actions } : {}),
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const rawUrl = (event.notification.data as { url?: string } | undefined)?.url || '/comida/nueva';
+  if (event.action === 'dismiss') return;
+  const notifData = event.notification.data as SwNotificationData | undefined;
+  const actionUrl = event.action
+    ? notifData?.actionUrls?.[event.action] ?? PUSH_ACTION_FALLBACK_URLS[event.action]
+    : undefined;
+  const rawUrl = actionUrl || notifData?.url || '/comida/nueva';
   const targetUrl = new URL(rawUrl, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {

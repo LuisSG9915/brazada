@@ -7,9 +7,30 @@ import type { SuggestedGymExercise, SuggestedWorkout } from '../../shared/workou
 import { ExerciseImages } from '../components/ExerciseImages';
 import { EFFORTS, EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
-import { queryDate, todayLocal } from '../today';
+import { getUserTz, queryDate, todayLocal } from '../today';
+import { scheduleWatchMerge } from '../health-connect';
 import { ReproductorPiscina } from './ReproductorPiscina';
-import { loadSoundMode, playDone, playGo, playTick, saveSoundMode, speakEs, stopSpeech, type SoundMode } from '../workout-audio';
+import {
+  clearWorkoutMediaSession,
+  loadAudioProfile,
+  loadMediaKeys,
+  loadSoundMode,
+  playDone,
+  playGo,
+  playTick,
+  saveAudioProfile,
+  saveMediaKeys,
+  saveSoundMode,
+  setupWorkoutMediaSession,
+  startMediaKeepAlive,
+  stopMediaKeepAlive,
+  speakEs,
+  stopSpeech,
+  updateWorkoutMediaSession,
+  type AudioProfile,
+  type SoundMode,
+} from '../workout-audio';
+import { navigateBack, useBackHandler } from '../back';
 
 type Phase = 'work' | 'rest' | 'summary';
 type LoggedEntry = {
@@ -32,6 +53,8 @@ type PersistedPlayerState = {
   setIdx: number;
   paused: boolean;
   startedAtMs: number | null;
+  /** Inicio real de la sesión (no se reinicia al pausar/reanudar). */
+  sessionStartedAtMs?: number | null;
   elapsedBaseMs: number;
   logged: LoggedEntry[];
   repsInput: string;
@@ -117,7 +140,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [setIdx, setSetIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>(loadSoundMode);
+  const [audioProfile, setAudioProfile] = useState<AudioProfile>(loadAudioProfile);
+  const [mediaKeys, setMediaKeys] = useState<boolean>(loadMediaKeys);
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
+  const [sessionStartedAtMs, setSessionStartedAtMs] = useState<number | null>(null);
   const [elapsedBaseMs, setElapsedBaseMs] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
 
@@ -148,6 +174,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});
+  const mediaHandlersRef = useRef({
+    onPlay: () => {},
+    onPause: () => {},
+    onNext: () => {},
+    onPrev: () => {},
+  });
   const timedSpokenRef = useRef<number | null>(null);
   const timedCompletedRef = useRef(false);
   const restSpokenRef = useRef<number | null>(null);
@@ -194,6 +226,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setSetIdx(saved.setIdx);
           setPaused(Boolean(saved.paused));
           setStartedAtMs(startMs);
+          setSessionStartedAtMs(typeof saved.sessionStartedAtMs === 'number' ? saved.sessionStartedAtMs : (totalMs > 0 ? now - totalMs : null));
           setElapsedBaseMs(baseMs);
           setElapsedSec(Math.floor(totalMs / 1000));
           setLogged(saved.logged);
@@ -243,6 +276,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setIdx,
       paused,
       startedAtMs,
+      sessionStartedAtMs,
       elapsedBaseMs,
       logged,
       repsInput,
@@ -259,10 +293,15 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       notes,
     });
   }, [
-    loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, elapsedBaseMs,
+    loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
     logged, repsInput, weightInput, rirInput, timedRunning, timedLeft, timedEndAtMs,
     restLeft, restTotal, restEndAtMs, durationMin, rpe, notes,
   ]);
+
+  // Fijar el inicio real de la sesión la primera vez que arranca el cronómetro.
+  useEffect(() => {
+    if (sessionStartedAtMs == null && startedAtMs != null) setSessionStartedAtMs(startedAtMs);
+  }, [startedAtMs, sessionStartedAtMs]);
 
   // Mantener pantalla encendida mientras dura la rutina.
   useEffect(() => {
@@ -319,13 +358,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setTimedLeft(left);
       if (left > 0 && left <= 3 && timedSpokenRef.current !== left) {
         timedSpokenRef.current = left;
-        playTick(sound);
-        speakEs(String(left), sound);
+        playTick(sound, audioProfile);
+        speakEs(String(left), sound, audioProfile);
       } else if (left <= 0) {
         timedCompletedRef.current = true;
         setTimedRunning(false);
         setTimedEndAtMs(null);
-        playGo(sound);
+        playGo(sound, audioProfile);
         completeRef.current();
       }
     };
@@ -339,7 +378,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [phase, timed, timedRunning, paused, timedEndAtMs, sound]);
+  }, [phase, timed, timedRunning, paused, timedEndAtMs, sound, audioProfile]);
 
   // Temporizador de descanso entre series, basado en timestamp objetivo.
   useEffect(() => {
@@ -351,13 +390,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setRestLeft(left);
       if (left > 0 && left <= 3 && restSpokenRef.current !== left) {
         restSpokenRef.current = left;
-        playTick(sound);
-        speakEs(String(left), sound);
+        playTick(sound, audioProfile);
+        speakEs(String(left), sound, audioProfile);
       } else if (left <= 0) {
         restCompletedRef.current = true;
         setRestEndAtMs(null);
-        playGo(sound);
-        speakEs('¡Vamos!', sound);
+        playGo(sound, audioProfile);
+        speakEs('¡Vamos!', sound, audioProfile);
         advanceRestRef.current();
       }
     };
@@ -371,7 +410,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [phase, paused, restEndAtMs, sound]);
+  }, [phase, paused, restEndAtMs, sound, audioProfile]);
 
   function clearSession() {
     clearedSessionRef.current = true;
@@ -427,8 +466,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setRestEndAtMs(null);
     setDurationMin(String(Math.max(1, Math.round(finalSec / 60))));
     setAnnouncement('Rutina terminada.');
-    playDone(sound);
-    speakEs('Rutina terminada. Buen trabajo.', sound);
+    playDone(sound, audioProfile);
+    speakEs('Rutina terminada. Buen trabajo.', sound, audioProfile);
+  }
+
+  function startTimedExercise() {
+    if (!ex || !timed) return;
+    const target = Math.max(1, Number(repsInput) || ex.reps);
+    const seconds = timedLeft <= 0 || !paused ? target : timedLeft;
+    const now = Date.now();
+    setTimedLeft(seconds);
+    setTimedEndAtMs(now + seconds * 1000);
+    timedSpokenRef.current = null;
+    timedCompletedRef.current = false;
+    if (paused || startedAtMs == null) setStartedAtMs(now);
+    setPaused(false);
+    setTimedRunning(true);
+    setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
+    playGo(sound, audioProfile);
+    speakEs(`Empieza, ${seconds} segundos`, sound, audioProfile);
   }
 
   function completeCurrentSet() {
@@ -463,7 +519,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setPaused(false);
     setPhase('rest');
     setAnnouncement(`Descanso de ${restSec} segundos. Sigue ${nextEx.name}.`);
-    speakEs(`Descansa ${restSec} segundos. Sigue ${nextEx.name}.`, sound);
+    speakEs(`Descansa ${restSec} segundos. Sigue ${nextEx.name}.`, sound, audioProfile);
   }
   completeRef.current = completeCurrentSet;
 
@@ -568,8 +624,24 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setSound(next);
     saveSoundMode(next);
     if (next === 'mute') stopSpeech();
-    else if (next === 'beeps') playTick(next);
-    else speakEs('Voz activada', next);
+    else if (next === 'beeps') playTick(next, audioProfile);
+    else speakEs('Voz activada', next, audioProfile);
+  }
+
+  /** Controles de audífonos/pantalla bloqueada: arranca el audio ancla dentro del toque. */
+  function toggleMediaKeys() {
+    const next = !mediaKeys;
+    setMediaKeys(next);
+    saveMediaKeys(next);
+    if (next) startMediaKeepAlive();
+    else stopMediaKeepAlive();
+  }
+
+  function toggleAudioProfile() {
+    const next: AudioProfile = audioProfile === 'pool' ? 'standard' : 'pool';
+    setAudioProfile(next);
+    saveAudioProfile(next);
+    if (sound !== 'mute') playTick(sound, next);
   }
 
   async function saveWorkout(e: Event) {
@@ -592,7 +664,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       await save('workout', {
         id,
         local_date: workoutDate,
-        started_at: null,
+        // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
+        started_at: workoutDate === todayLocal() && sessionStartedAtMs != null ? new Date(sessionStartedAtMs).toISOString() : null,
         kind: 'gym',
         activity: draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
         stroke: null,
@@ -619,6 +692,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         });
       }
       await localDb.meta.delete('workout_draft');
+      if (workoutDate === todayLocal() && sessionStartedAtMs != null) scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
       clearSession();
       await syncNow().catch(() => undefined);
       onDone();
@@ -639,6 +713,66 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setConfirmExit(true);
   }
 
+  const isActiveWorkout = Boolean(draft && ex && !swimDraft && phase !== 'summary');
+  useBackHandler(isActiveWorkout && !confirmExit, () => requestExit());
+  useBackHandler(isActiveWorkout && confirmExit, () => setConfirmExit(false));
+
+  mediaHandlersRef.current = {
+    onPlay: () => {
+      if (paused) {
+        togglePause();
+      } else if (phase === 'work' && timed && !timedRunning) {
+        startTimedExercise();
+      }
+    },
+    onPause: () => {
+      if (!paused) togglePause();
+    },
+    onNext: () => {
+      if (phase === 'work') {
+        completeCurrentSet();
+      } else if (phase === 'rest') {
+        stopSpeech();
+        goToNextAfterRest();
+      }
+    },
+    onPrev: () => {
+      goBackStep();
+    },
+  };
+
+  useEffect(() => {
+    if (!loaded || !isActiveWorkout || !draft || !ex) {
+      clearWorkoutMediaSession();
+      return;
+    }
+    return setupWorkoutMediaSession({
+      title: `${ex.name} · Serie ${setIdx + 1}/${ex.sets}`,
+      artist: draft.workout.title,
+      album: 'Brazada · Rutina guiada',
+      playbackState: paused ? 'paused' : 'playing',
+      onPlay: () => mediaHandlersRef.current.onPlay(),
+      onPause: () => mediaHandlersRef.current.onPause(),
+      onNext: () => mediaHandlersRef.current.onNext(),
+      onPrev: () => mediaHandlersRef.current.onPrev(),
+    });
+  }, [loaded, isActiveWorkout, draft?.workout.title]);
+
+  useEffect(() => {
+    if (!loaded || !isActiveWorkout || !draft || !ex) return;
+    const next = nextStepFor(exIdx, setIdx);
+    const upcoming = next ? exercises[next.exIdx] : null;
+    const title = phase === 'rest'
+      ? `Descanso · Sigue ${upcoming?.name ?? ex.name}`
+      : `${ex.name} · Serie ${setIdx + 1}/${ex.sets}`;
+    updateWorkoutMediaSession({
+      title,
+      artist: draft.workout.title,
+      album: 'Brazada · Rutina guiada',
+      playbackState: paused ? 'paused' : 'playing',
+    });
+  }, [loaded, isActiveWorkout, draft, ex, exIdx, setIdx, phase, paused, exercises]);
+
   if (swimDraft) return <ReproductorPiscina draft={swimDraft} onDone={onDone} />;
 
   if (!loaded) {
@@ -654,7 +788,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return (
       <main class="screen-enter">
         <header class="subbar">
-          <a class="back-btn" href="/entreno/sugerido" aria-label="Volver"><IconBack size={20} /></a>
+          <a class="back-btn" href="/entreno/sugerido" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/entreno/sugerido'); }}><IconBack size={20} /></a>
           <div class="subbar-title">
             <h1>Rutina guiada</h1>
           </div>
@@ -686,6 +820,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             {phase === 'summary' ? 'Resumen' : `Serie ${Math.max(1, currentSetNumber)} de ${totalSets}`} · {formatClock(elapsedSec)}
           </p>
         </div>
+        <button
+          type="button"
+          class="player-sound-btn"
+          aria-pressed={audioProfile === 'pool'}
+          aria-label={`Perfil acústico: ${audioProfile === 'pool' ? 'Alberca (silbato)' : 'Estándar'}`}
+          onClick={toggleAudioProfile}
+        >
+          <span>{audioProfile === 'pool' ? 'Silbato' : 'Estándar'}</span>
+        </button>
+        <button
+          type="button"
+          class="player-sound-btn"
+          aria-pressed={mediaKeys}
+          aria-label="Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)"
+          title="Pausa la música de otras apps"
+          onClick={toggleMediaKeys}
+        >
+          <span>{mediaKeys ? 'Audífonos ✓' : 'Audífonos'}</span>
+        </button>
         <button
           type="button"
           class="player-sound-btn"
@@ -742,21 +895,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                   <button
                     type="button"
                     class="btn primary"
-                    onClick={() => {
-                      const target = Math.max(1, Number(repsInput) || ex.reps);
-                      const seconds = timedLeft <= 0 || !paused ? target : timedLeft;
-                      const now = Date.now();
-                      setTimedLeft(seconds);
-                      setTimedEndAtMs(now + seconds * 1000);
-                      timedSpokenRef.current = null;
-                      timedCompletedRef.current = false;
-                      if (paused || startedAtMs == null) setStartedAtMs(now);
-                      setPaused(false);
-                      setTimedRunning(true);
-                      setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
-                      playGo(sound);
-                      speakEs(`Empieza, ${seconds} segundos`, sound);
-                    }}
+                    onClick={startTimedExercise}
                   >
                     <IconPlay size={17} />
                     <span>{paused ? 'Seguir' : `Empezar ${Number(repsInput) || ex.reps} s`}</span>
