@@ -259,8 +259,13 @@ it('pending_ai helpers encolan, listan, actualizan, borran y se limpian con clea
   expect(await listPendingAi()).toEqual([]);
 
   await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'cena', photo_data_url: 'data:image/webp;base64,AA', photo_mime: 'image/webp' });
+  localStorage.setItem('brazada.movement_profile', 'gym');
+  localStorage.setItem('brazada.movement_profile_hint_dismissed', 'deporte');
   await clearLocalData();
   expect(await localDb.pending_ai.count()).toBe(0);
+  // Nada del perfil de movimiento pasa a la siguiente cuenta en este teléfono.
+  expect(localStorage.getItem('brazada.movement_profile')).toBeNull();
+  expect(localStorage.getItem('brazada.movement_profile_hint_dismissed')).toBeNull();
 });
 
 it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola y respeta offline', async () => {

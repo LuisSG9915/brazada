@@ -44,6 +44,7 @@ export async function hydratePreferences(profile: Record<string, unknown>): Prom
   else if (name) upload.mascot_name = name;
   if (typeof profile.detail_mode === 'number') cacheDetailMode(profile.detail_mode === 1);
   else if (detail === '1') upload.detail_mode = 1;
-  if (isMovementProfile(profile.movement_profile)) cacheMovementProfile(profile.movement_profile);
+  // El servidor manda: sin valor válido se borra la caché (podría ser de otra cuenta).
+  cacheMovementProfile(isMovementProfile(profile.movement_profile) ? profile.movement_profile : null);
   if (Object.keys(upload).length) await patchProfile(upload);
 }
