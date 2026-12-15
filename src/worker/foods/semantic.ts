@@ -99,9 +99,7 @@ export async function searchFoodsSemantic(
     );
   } else {
     rows = (await env.DB.prepare(
-      `SELECT f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.potassium_mg,
-              f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label,
-              f.brand, f.barcode, f.review_status, f.portion_source, 'global' AS owner
+      `SELECT ${FOOD_COLS}
          FROM foods f
         WHERE f.id IN (${placeholders})
           AND f.owner_user_id IS NULL

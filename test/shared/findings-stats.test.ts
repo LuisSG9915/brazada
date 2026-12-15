@@ -61,6 +61,25 @@ describe('sodio en alerta semanal de micronutrientes', () => {
     expect(f!.detail).toContain('2850 mg/día');
   });
 
+  it('sodio alto con días incompletos: lo conocido es un mínimo, así que avisa con "al menos"', () => {
+    const days = build(7, (i) => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 3000, sodium_incomplete: i < 3 }));
+    const f = findPatterns(days).find((x) => x.id === 'sodio_alto');
+    expect(f?.detail).toContain('promediaste al menos 3000 mg/día de sodio');
+    const completos = findPatterns(build(7, () => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 3000, sodium_incomplete: false })));
+    expect(completos.find((x) => x.id === 'sodio_alto')?.detail).toContain('promediaste 3000 mg/día de sodio');
+  });
+
+  it('sodio bajo ignora los días incompletos: solo avisa con 5 o más días completos', () => {
+    const conIncompletos = (n: number) => findPatterns(build(7, (i) => ({
+      has_swim: true, workouts: 1, fiber_g: 25, iron_mg: 12, potassium_mg: 3000, magnesium_mg: 350,
+      sodium_mg: 900, sodium_incomplete: i < n,
+    }))).find((x) => x.id === 'micronutrientes_bajos');
+    expect(conIncompletos(3)).toBeUndefined();
+    expect(conIncompletos(7)).toBeUndefined();
+    expect(conIncompletos(2)?.detail).toContain('sodio (900 mg/día)');
+    expect(conIncompletos(0)?.detail).toContain('sodio (900 mg/día)');
+  });
+
   it('incluye sodio bajo (< 1200 mg/día) en micronutrientes_bajos si hubo natación reciente', () => {
     const days = build(7, (i) => ({
       fiber_g: 25,

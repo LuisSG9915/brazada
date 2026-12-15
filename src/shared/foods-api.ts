@@ -2,6 +2,19 @@
 export type PortionSource = 'etiqueta' | 'off' | 'ia' | 'usuario';
 export type ReviewStatus = 'pendiente' | 'aprobado' | 'oculto';
 
+/** Medida casera adicional de un alimento ("1 cucharada" = 15 g). */
+export type FoodPortion = { label: string; grams: number };
+
+/** Tolera ausente, null, JSON inválido y entradas mal formadas: alimentos viejos del teléfono no traen `portions`. */
+export function parsePortions(raw: unknown): FoodPortion[] {
+  let v: unknown = raw;
+  if (typeof raw === 'string') {
+    try { v = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(v)) return [];
+  return v.filter((p): p is FoodPortion => !!p && typeof p.label === 'string' && p.label !== '' && typeof p.grams === 'number' && p.grams > 0);
+}
+
 export type FoodDraft = Partial<{
   name_es: string; brand: string; barcode: string; kcal: number; protein_g: number;
   carbs_g: number; fat_g: number; fiber_g: number; sodium_mg: number; default_portion_g: number;

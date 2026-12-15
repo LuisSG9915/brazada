@@ -5,11 +5,14 @@ import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../.
 import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
 import { useBackHandler } from '../back';
+import { foodTokens, fold } from '../../shared/food-query';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
   default_portion_g: number | null; portion_label: string | null;
   brand?: string | null; barcode?: string | null; review_status?: ReviewStatus | null; portion_source?: PortionSource | null;
+  /** JSON de medidas adicionales; ausente en alimentos guardados antes de esta versión. */
+  portions?: string | null;
   [k: string]: unknown;
 };
 
@@ -18,11 +21,13 @@ export async function cacheFoods(foods: FoodLite[]) {
   if (foods.length) await localDb.foods.bulkPut(foods.map((f) => ({ ...f })));
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 async function searchLocal(q: string): Promise<FoodLite[]> {
-  const needle = fold(q);
-  return (await localDb.foods.toArray()).filter((f) => fold(String(f.name_es)).includes(needle)).slice(0, 20) as unknown as FoodLite[];
+  const groups = foodTokens(q).map((g) => g.map(fold));
+  if (!groups.length) return [];
+  // Cada palabra útil (o su singular) debe aparecer en el nombre; los alias no se guardan en el teléfono.
+  return (await localDb.foods.toArray())
+    .filter((f) => { const n = fold(String(f.name_es)); return groups.every((g) => g.some((t) => n.includes(t))); })
+    .slice(0, 20) as unknown as FoodLite[];
 }
 
 export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick: (f: FoodLite) => void }) {
@@ -94,6 +99,7 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
           ))}
         </ul>
       )}
+      {hits && hits.length > 0 && <p class="muted"><small>Catálogo base: USDA FoodData Central y recetas estándar de Brazada</small></p>}
       {hits && q.trim() && (
         <p><button type="button" class="btn full" onClick={() => setCreating(true)}>Crear alimento «{q.trim()}»</button></p>
       )}

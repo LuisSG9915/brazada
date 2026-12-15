@@ -48,6 +48,8 @@ export type FindingDay = {
   potassium_mg?: number | null;
   magnesium_mg?: number | null;
   sodium_mg?: number | null;
+  /** El día tiene algún alimento sin sodio conocido: `sodium_mg` es un mínimo. */
+  sodium_incomplete?: boolean;
 };
 
 export type FindingCategory = 'nutricion' | 'sueno' | 'entreno' | 'micronutrientes' | 'habitos';
@@ -535,7 +537,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
         lowParts.push(`magnesio (${Math.round(magAvg)} mg/día)`);
         tips.push('semillas, almendras o leguminosas');
       }
-      const lowSodiumAvg = lowMicro((d) => d.sodium_mg, 1200);
+      // Un mínimo no demuestra que el sodio sea bajo: solo cuentan los días completos.
+      const lowSodiumAvg = lowMicro((d) => (d.sodium_incomplete ? null : d.sodium_mg), 1200);
       if (lowSodiumAvg != null) {
         lowParts.push(`sodio (${Math.round(lowSodiumAvg)} mg/día)`);
         tips.push('una pizca de sal o electrolitos tras nadar');
@@ -552,11 +555,12 @@ export function findPatterns(days: FindingDay[]): Finding[] {
     }
     const highSodiumAvg = highMicro((d) => d.sodium_mg, 2300);
     if (highSodiumAvg != null) {
+      const atLeast = recentLogged.some((d) => isNum(d.sodium_mg) && d.sodium_incomplete) ? 'al menos ' : '';
       out.push({
         id: 'sodio_alto',
         category: 'micronutrientes',
         title: 'Tu consumo de sodio estuvo alto esta semana',
-        detail: `En tus últimos ${recentLogged.length} días registrados promediaste ${Math.round(highSodiumAvg)} mg/día de sodio (referencia orientativa: ≤2300 mg). Puedes moderarlo reduciendo ultraprocesados, embutidos o salsas muy saladas.`,
+        detail: `En tus últimos ${recentLogged.length} días registrados promediaste ${atLeast}${Math.round(highSodiumAvg)} mg/día de sodio (referencia orientativa: ≤2300 mg). Puedes moderarlo reduciendo ultraprocesados, embutidos o salsas muy saladas.`,
         samples: recentLogged.length,
       });
     }

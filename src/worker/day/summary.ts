@@ -1,4 +1,5 @@
 import { scoped } from '../db/scoped';
+import { SODIUM_UNKNOWN } from '../foods/queries';
 import { addDays, ageOn, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
@@ -10,6 +11,8 @@ import { DEVICE_COLS, type DeviceMetrics } from '../../shared/workout-metrics';
 export type DaySummary = {
   date: string;
   consumed: Nutrients;
+  /** El día tiene algún alimento sin sodio conocido: `consumed.sodium_mg` es un mínimo. */
+  sodium_incomplete: boolean;
   water_ml: number;
   steps: number | null;
   active_min: number;
@@ -98,7 +101,7 @@ const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}
 type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number };
 type MealRow = {
   id: string; slot: string; eaten_at: string; photo_key: string | null;
-  kcal: number | null; protein_g: number | null; item_name: string | null;
+  kcal: number | null; protein_g: number | null; item_name: string | null; sodium_unknown: number;
 };
 
 export async function daySummary(db: D1Database, userId: string, date: string): Promise<DaySummary> {
@@ -133,7 +136,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     ),
     q.stmt(
       `SELECT m.id, m.slot, m.eaten_at, m.photo_key,
-              mi.kcal, mi.protein_g, COALESCE(f.name_es, r.name) AS item_name
+              mi.kcal, mi.protein_g, COALESCE(f.name_es, r.name) AS item_name,
+              ${SODIUM_UNKNOWN} AS sodium_unknown
          FROM meals m
          LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
          LEFT JOIN foods f ON f.id = mi.food_id
@@ -222,6 +226,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const out: DaySummary = {
     date,
     consumed,
+    sodium_incomplete: mealRows.some((r) => r.sodium_unknown === 1),
     water_ml: waterMl,
     steps: (stepsRes.results[0] as { steps: number } | undefined)?.steps ?? null,
     active_min: Math.round(workouts.reduce((s, w) => s + (w.duration_min ?? 0), 0)),

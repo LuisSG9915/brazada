@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { scoped } from '../db/scoped';
+import { SODIUM_UNKNOWN } from '../foods/queries';
 import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
 import { findPatterns, type FindingDay } from '../../shared/findings';
 import { parseSleepStages, scoreAll, stageTotals } from '../../shared/sleep';
@@ -154,6 +155,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
               SUM(COALESCE(mi.potassium_mg, f.potassium_mg * mi.grams / 100.0)) AS potassium_mg,
               SUM(COALESCE(mi.magnesium_mg, f.magnesium_mg * mi.grams / 100.0)) AS magnesium_mg,
               SUM(COALESCE(mi.sodium_mg, f.sodium_mg * mi.grams / 100.0)) AS sodium_mg,
+              MAX(${SODIUM_UNKNOWN}) AS sodium_incomplete,
               MAX(m.eaten_at) AS last_eaten_at
          FROM meals m
          LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
@@ -232,6 +234,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
     potassium_mg: number | null;
     magnesium_mg: number | null;
     sodium_mg: number | null;
+    sodium_incomplete: number | null;
     last_eaten_at: string | null;
   };
   type WorkoutAgg = {
@@ -320,6 +323,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
       potassium_mg: m?.potassium_mg != null ? Math.round(m.potassium_mg) : null,
       magnesium_mg: m?.magnesium_mg != null ? Math.round(m.magnesium_mg) : null,
       sodium_mg: m?.sodium_mg != null ? Math.round(m.sodium_mg) : null,
+      sodium_incomplete: m?.sodium_incomplete === 1,
     };
   });
 }

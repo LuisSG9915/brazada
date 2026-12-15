@@ -84,3 +84,53 @@ it('frequent ordena por uso de los últimos 30 días y respeta usuario', async (
   const hits = await (await get('/api/foods/frequent', h)).json<any[]>();
   expect(hits.map((x) => x.id)).toEqual([ids[1], ids[0]]);
 });
+
+it('platillo calculado: "molletes" devuelve mx_mollete con porción casera', async () => {
+  const h = await login('u1');
+  const hits = await (await get('/api/foods?q=molletes', h)).json<any[]>();
+  expect(hits[0].id).toBe('mx_mollete');
+  expect(hits[0].owner).toBe('global');
+  expect(hits[0].portion_label).toBe('1 pieza');
+  expect(hits[0].default_portion_g).toBe(120);
+});
+
+it('platillos del USDA: "pozole" y "taco de bistec" ganan', async () => {
+  const h = await login('u1');
+  const pozole = await (await get('/api/foods?q=pozole', h)).json<any[]>();
+  expect(pozole[0].id).toBe('usda_2707129');
+  expect(pozole[0].portion_label).toBe('1 plato');
+  expect(pozole[0].default_portion_g).toBe(367.5);
+  const taco = await (await get('/api/foods?q=taco de bistec', h)).json<any[]>();
+  expect(taco[0].id).toBe('usda_2708530');
+});
+
+it('el taco con queso sigue existiendo y aparece con "taco res queso"', async () => {
+  const h = await login('u1');
+  const hits = await (await get('/api/foods?q=taco res queso', h)).json<any[]>();
+  expect(hits.map((x) => x.id)).toContain('usda_2708515');
+});
+
+it('porciones: "pozole" trae la medida extra "1 plato grande" 500 g; un alimento sin medidas no trae ninguna', async () => {
+  const h = await login('u1');
+  const pozole = await (await get('/api/foods?q=pozole', h)).json<any[]>();
+  expect(JSON.parse(pozole[0].portions)).toEqual([{ label: '1 plato grande', grams: 500 }]);
+  const arroz = await (await get('/api/foods?q=arroz blanco', h)).json<any[]>();
+  expect(JSON.parse(arroz.find((x) => x.id === 'usda_168878').portions)).toEqual([
+    { label: '1 cucharada', grams: 12 }, // sin '1/2 taza': el botón ½ taza ya sale de la porción por defecto
+  ]);
+  const tortilla = await (await get('/api/foods?q=tortilla de maiz', h)).json<any[]>();
+  const t = tortilla.find((x) => x.name_es === 'Tortilla de maíz');
+  expect(t.portions).toBe('[]');
+});
+
+it('porciones: el INSERT omite la medida que ya es la porción por defecto', async () => {
+  const r = await env.DB.prepare(
+    `SELECT count(*) n FROM food_portions p JOIN foods f ON f.id = p.food_id WHERE p.label = f.portion_label`,
+  ).first<{ n: number }>();
+  expect(r!.n).toBe(0);
+});
+
+it('porciones: resetDb conserva food_portions del catálogo', async () => {
+  const r = await env.DB.prepare('SELECT count(*) n FROM food_portions').first<{ n: number }>();
+  expect(r!.n).toBe(19);
+});

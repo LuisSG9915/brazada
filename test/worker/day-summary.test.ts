@@ -128,3 +128,24 @@ it('daySummary cuenta sessions_week lunes-domingo hasta la fecha, sin borrados n
   await insWorkout('del', '2026-12-08', 30, true);
   expect((await daySummary(env.DB, 'u1', D)).sessions_week).toBe(3);
 });
+
+it('sodium_incomplete: solo si el día tiene un alimento (o receta) vigente sin sodio conocido', async () => {
+  const item = (id: string, food: string | null, recipe: string | null = null) => env.DB.prepare(
+    "INSERT INTO meal_items (id,meal_id,user_id,food_id,recipe_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,'m1','u1',?,?,100,200,10,10,5,0,?)",
+  ).bind(id, food, recipe, NOW);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','manual',?)").bind(D, NOW, NOW),
+    item('i1', 'usda_171287'),
+  ]);
+  expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(false);
+  await item('i2', 'mx_torta_jamon').run();
+  expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(true);
+  await env.DB.prepare("UPDATE meal_items SET deleted_at = ? WHERE id = 'i2'").bind(NOW).run();
+  expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(false);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES ('r1','u1','Mi torta',200,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ri1','r1','u1','mx_torta_jamon',200,?)").bind(NOW),
+    item('i3', null, 'r1'),
+  ]);
+  expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(true);
+});

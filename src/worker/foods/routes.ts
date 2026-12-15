@@ -8,15 +8,20 @@ import { personalFoodSchema } from './schema';
 import { FOOD_COLS, foodById, type FoodHit } from './queries';
 import { foodValues, insertFood, resolveBarcode, FOOD_COLS_LIST } from './barcode';
 import { isValidBarcode } from '../../shared/barcode';
+import { foodTokens } from '../../shared/food-query';
 import { estimatePortion, imageSchema, portionInput, readLabel } from './ai';
 import { searchFoodsSemantic, upsertFoodEmbedding } from './semantic';
 
 export type { FoodHit };
 
-/** Convierte texto libre en una consulta FTS5 segura: cada palabra como prefijo, todas requeridas. */
+/**
+ * Convierte texto libre en una consulta FTS5 segura: ignora cantidades y medidas, cada palabra útil
+ * como prefijo (OR con su singular), todas requeridas.
+ */
 export function ftsQuery(q: string): string | null {
-  const tokens = q.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return tokens.length ? tokens.map((t) => `"${t}"*`).join(' ') : null;
+  const groups = foodTokens(q);
+  if (!groups.length) return null;
+  return groups.map((g) => `(${g.map((t) => `"${t}"*`).join(' OR ')})`).join(' AND ');
 }
 
 /** Busca en el catálogo visible para el usuario: propios primero, luego por relevancia. */

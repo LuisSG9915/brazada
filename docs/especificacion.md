@@ -471,6 +471,16 @@ La operación es idempotente por `(user_id, source, external_id)`.
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
 - IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, para texto y visión; su ID va en la variable `AI_MODEL`.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
+- Catálogo mexicano (2026-12-15): todo sale de USDA FoodData Central, con tres aportes.
+  - 11 platillos que FNDDS ya trae (`data/mx-usda-map.csv`, migración `0024`).
+  - 26 platillos calculados con recetas estándar (`data/mx-recipes.csv`, migración `0023`) a partir de ingredientes USDA que ya están en el catálogo. Llevan `source='usda'`, `source_ref='receta:<slug>'` e `id='mx_<slug>'`.
+  - Medidas caseras extra por alimento en la tabla `food_portions` (migración `0025`).
+  - Los gramos de cada receta y de cada medida son estimaciones de cocina casera, no datos medidos.
+  - El sodio queda vacío en los platillos calculados porque se desconoce la sal añadida. Un día con un alimento sin sodio conocido no cuenta para el hallazgo de sodio bajo; el de sodio alto sí lo usa, con «al menos» en el promedio, y Hoy muestra su sodio como «al menos X mg».
+  - La app muestra el crédito «Catálogo base: USDA FoodData Central y recetas estándar de Brazada» bajo los resultados de búsqueda.
+  - Las migraciones se aplican antes de desplegar el Worker (`food_portions` debe existir cuando llegue el código que la lee).
+  - Para regenerar: `npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql` y `npx tsx scripts/build-mx-usda.ts > migrations/0024_mx_usda.sql`. El segundo requiere `data/usda/fndds-json/surveyDownload.json`, ignorado por git: se descarga de fdc.nal.usda.gov (FNDDS, formato JSON).
+  - Siguen fuera SMAE (derechos de autor) y las tablas INCMNSZ/CONABIO y BAM, cuya licencia no se pudo verificar.
 
 ## 11. Pendientes
 - Decidir los puntos abiertos de §7b antes de iniciar la fase 1.5.

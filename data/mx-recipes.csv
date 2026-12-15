@@ -1,0 +1,27 @@
+slug,name_es,aliases,yield_g,portion_label,ingredients
+torta_jamon,Torta de jamón,torta|torta de jamon con queso,230,1 torta,Pan blanco tipo bolillo:90; Jamón de pierna rebanado:45; Queso fresco:25; Aguacate:25; Jitomate:25; Mayonesa:10; Lechuga romana:10
+mollete,Mollete,molletes,120,1 pieza,Pan blanco tipo bolillo:45; Frijoles refritos:45; Queso chihuahua:30
+tostada_tinga,Tostada de tinga de pollo,tostada de pollo,115,1 tostada,Tostada de maíz:13; Pechuga de pollo asada:35; Jitomate:20; Cebolla:10; Frijoles refritos:15; Crema ácida:10; Queso fresco:7; Aceite vegetal (soya):3; Lechuga romana:2
+tostada_frijol,Tostada de frijol con queso,tostada,75,1 tostada,Tostada de maíz:13; Frijoles refritos:35; Queso fresco:12; Lechuga romana:10; Crema ácida:5
+sope_pollo,Sope con pollo,sope preparado|sopes,130,1 sope,Sope o gordita sola:55; Frijoles refritos:20; Pechuga de pollo asada:30; Crema ácida:8; Queso fresco:8; Lechuga romana:9
+sincronizada,Sincronizada,quesadilla de jamón|gringa de jamón,130,1 pieza,Tortilla de harina:70; Jamón de pierna rebanado:30; Queso asadero:30
+huevo_mexicana,Huevos a la mexicana,huevo a la mexicana|huevo con jitomate,165,1 plato,Huevo entero crudo:100; Jitomate:45; Cebolla:15; Chile serrano:5; Aceite vegetal (soya):7
+huevo_jamon,Huevo con jamón,huevos con jamón,130,1 plato,Huevo entero crudo:100; Jamón de pierna rebanado:35; Aceite vegetal (soya):5
+huevo_chorizo,Huevo con chorizo,huevos con chorizo,135,1 plato,Huevo entero crudo:100; Chorizo de cerdo crudo:45
+tinga,Tinga de pollo,pollo en tinga,200,1 plato,Pechuga de pollo asada:110; Jitomate:70; Cebolla:40; Aceite vegetal (soya):8
+bistec_mexicana,Bistec a la mexicana,carne a la mexicana|res a la mexicana,220,1 plato,Bistec de res asado (sirloin):120; Jitomate:80; Cebolla:30; Chile serrano:5; Aceite vegetal (soya):8
+mole_pollo,Pollo con mole,mole con pollo|pollo en mole,220,1 plato,Muslo de pollo guisado:120; Mole:100
+picadillo_papa,Picadillo con papa,picadillo|carne molida guisada,200,1 plato,Carne molida de res 85/15 cocida:90; Papa cocida:60; Zanahoria cruda:25; Jitomate:45; Cebolla:15; Aceite vegetal (soya):4
+calabacitas,Calabacitas con elote y queso,calabacitas a la mexicana|calabacitas guisadas,190,1 plato,Calabacita cocida:110; Elote cocido:35; Jitomate:30; Cebolla:10; Queso fresco:20; Aceite vegetal (soya):5
+nopales_huevo,Nopales con huevo,huevo con nopales,180,1 plato,Nopales cocidos:90; Huevo entero crudo:80; Cebolla:15; Jitomate:15; Aceite vegetal (soya):5
+ensalada_nopales,Ensalada de nopales,nopalitos,150,1 plato,Nopales cocidos:100; Jitomate:30; Cebolla:12; Queso fresco:15
+frijoles_charros,Frijoles charros,puercos con chorizo,240,1 plato,Frijoles pintos cocidos:140; Tocino frito:10; Chorizo de cerdo crudo:15; Jitomate:25; Cebolla:10; Agua natural:50
+esquites,Esquites,esquite|elote en vaso,180,1 vaso,Elote cocido:150; Mayonesa:15; Queso añejo:12; Jugo de limón:5
+elote_preparado,Elote preparado,elote con mayonesa y queso,150,1 pieza,Elote cocido:120; Mayonesa:14; Queso añejo:14
+licuado_platano,Licuado de plátano,licuado|licuado de platano con leche,350,1 vaso,Leche semidescremada 2%:245; Plátano:100; Azúcar:8
+licuado_fresa,Licuado de fresa,licuado de fresas con leche,350,1 vaso,Leche semidescremada 2%:245; Fresas:100; Azúcar:8
+arroz_leche,Arroz con leche,arroz dulce,200,1 vaso,Arroz blanco cocido:80; Leche entera:130; Azúcar:20
+sopa_tortilla,Sopa de tortilla,sopa azteca,330,1 plato,Caldo de pollo:240; Totopos:25; Jitomate:40; Aguacate:20; Queso fresco:15; Crema ácida:10
+entomatadas,Entomatadas de queso,entomatadas,240,1 plato,Tortilla de maíz:90; Salsa roja casera:90; Queso fresco:45; Crema ácida:15; Aceite vegetal (soya):8
+enfrijoladas,Enfrijoladas,enfrijolada,250,1 plato,Tortilla de maíz:90; Frijoles refritos:120; Queso fresco:30; Crema ácida:15; Aceite vegetal (soya):8
+enmoladas,Enmoladas de pollo,enmoladas|enchiladas de mole,270,1 plato,Tortilla de maíz:90; Mole:100; Pechuga de pollo asada:60; Queso fresco:15; Crema ácida:12
