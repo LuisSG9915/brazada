@@ -120,6 +120,12 @@ describe('cotas numéricas y longitudes máximas', () => {
     expect(bodyMetricSchema.safeParse({ ...base, weight_kg: 75.5, waist_cm: 82 }).success).toBe(true);
   });
 
+  it('profileSchema: movement_profile acepta perfiles válidos o ausencia', () => {
+    expect(profileSchema.safeParse({ movement_profile: 'gym', updated_at: ISO }).success).toBe(true);
+    expect(profileSchema.safeParse({ movement_profile: 'atleta', updated_at: ISO }).success).toBe(false);
+    expect(profileSchema.safeParse({ updated_at: ISO }).success).toBe(true);
+  });
+
   it('profileSchema: height_cm, protein_g_per_kg, pool_length_m > 0', () => {
     expect(profileSchema.safeParse({ height_cm: 40, updated_at: ISO }).success).toBe(false);
     expect(profileSchema.safeParse({ height_cm: 270, updated_at: ISO }).success).toBe(false);

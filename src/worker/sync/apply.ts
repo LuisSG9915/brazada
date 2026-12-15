@@ -125,7 +125,7 @@ export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 /** Columnas que un cliente antiguo (o una pantalla que no las conoce) no debe borrar al mandar null. */
 const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
-  profile: ['mascot_name', 'detail_mode'],
+  profile: ['mascot_name', 'detail_mode', 'movement_profile'],
   recipe: ['is_combo'],
   // Al editar una comida, una pantalla que no conoce el factor manda null y no debe borrarlo.
   meal_item: ['cal_factor'],

@@ -200,6 +200,7 @@ export const profileSchema = z.object({
   plate_diameter_cm: opt(num.min(5).max(60)),
   mascot_name: opt(z.string().trim().min(1).max(20)),
   detail_mode: opt(z.number().int().min(0).max(1)), // 0/1: D1 no tiene booleanos
+  movement_profile: opt(z.enum(['sedentario', 'gym', 'deporte'])),
   updated_at: iso,
 });
 
