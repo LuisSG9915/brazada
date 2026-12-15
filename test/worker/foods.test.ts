@@ -109,3 +109,28 @@ it('el taco con queso sigue existiendo y aparece con "taco res queso"', async ()
   const hits = await (await get('/api/foods?q=taco res queso', h)).json<any[]>();
   expect(hits.map((x) => x.id)).toContain('usda_2708515');
 });
+
+it('porciones: "pozole" trae la medida extra "1 plato grande" 500 g; un alimento sin medidas no trae ninguna', async () => {
+  const h = await login('u1');
+  const pozole = await (await get('/api/foods?q=pozole', h)).json<any[]>();
+  expect(JSON.parse(pozole[0].portions)).toEqual([{ label: '1 plato grande', grams: 500 }]);
+  const arroz = await (await get('/api/foods?q=arroz blanco', h)).json<any[]>();
+  expect(JSON.parse(arroz.find((x) => x.id === 'usda_168878').portions)).toEqual([
+    { label: '1 cucharada', grams: 12 }, { label: '1/2 taza', grams: 80 },
+  ]);
+  const tortilla = await (await get('/api/foods?q=tortilla de maiz', h)).json<any[]>();
+  const t = tortilla.find((x) => x.name_es === 'Tortilla de maíz');
+  expect(t.portions == null || JSON.parse(t.portions).length === 0).toBe(true);
+});
+
+it('porciones: el INSERT omite la medida que ya es la porción por defecto', async () => {
+  const r = await env.DB.prepare(
+    `SELECT count(*) n FROM food_portions p JOIN foods f ON f.id = p.food_id WHERE p.label = f.portion_label`,
+  ).first<{ n: number }>();
+  expect(r!.n).toBe(0);
+});
+
+it('porciones: resetDb conserva food_portions del catálogo', async () => {
+  const r = await env.DB.prepare('SELECT count(*) n FROM food_portions').first<{ n: number }>();
+  expect(r!.n).toBeGreaterThan(20);
+});

@@ -10,6 +10,8 @@ export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
   default_portion_g: number | null; portion_label: string | null;
   brand?: string | null; barcode?: string | null; review_status?: ReviewStatus | null; portion_source?: PortionSource | null;
+  /** JSON de medidas adicionales; ausente en alimentos guardados antes de esta versión. */
+  portions?: string | null;
   [k: string]: unknown;
 };
 

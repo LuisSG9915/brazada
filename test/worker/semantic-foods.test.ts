@@ -134,3 +134,12 @@ it('parseMeal usa fallback semántico para reducir sin_coincidencia en platillos
   expect(res.items[0].flag).toBeUndefined();
   expect(res.items[0].nutrients).not.toBeNull();
 });
+
+it('searchFoodsSemantic con y sin usuario devuelve la misma forma, con portions', async () => {
+  await seedUser('u1');
+  const idx = makeFakeIndex([{ id: 'usda_2707129', score: 0.9 }]);
+  const conUsuario = await searchFoodsSemantic({ DB: env.DB, AI: makeFakeAi(), FOODS_INDEX: idx }, 'pozole', 5, 'u1');
+  const sinUsuario = await searchFoodsSemantic({ DB: env.DB, AI: makeFakeAi(), FOODS_INDEX: idx }, 'pozole', 5);
+  expect(Object.keys(sinUsuario[0]).sort()).toEqual(Object.keys(conUsuario[0]).sort());
+  expect(JSON.parse(sinUsuario[0].portions!)).toEqual([{ label: '1 plato grande', grams: 500 }]);
+});

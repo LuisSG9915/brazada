@@ -1,6 +1,8 @@
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/preact';
-import { ItemEditor, type EditItem } from '../../src/web/components/ItemEditor';
+import { ItemEditor, fromFood, type EditItem } from '../../src/web/components/ItemEditor';
+import type { FoodLite } from '../../src/web/components/FoodSearch';
+import { parsePortions } from '../../src/shared/foods-api';
 
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => []), apiFetch: vi.fn() }));
 
@@ -41,4 +43,26 @@ it('sin porción conserva ×0.5 ×1 ×1.5', () => {
   setup(base);
   for (const t of ['×0.5', '×1', '×1.5']) expect(screen.getByText(t)).toBeTruthy();
   expect(screen.queryByText(/c\/u/)).toBeNull();
+});
+
+it('con portions aparecen botones extra que fijan sus gramos', () => {
+  const s = setup({
+    ...base, portion_g: 15, portion_label: '1 plato', portion_source: 'usuario',
+    portions: [{ label: '1 cucharada', grams: 12 }, { label: '1/2 taza', grams: 80 }],
+  });
+  for (const t of ['½ plato', '1 plato', '2 platos', '3 platos', '1 cucharada', '1/2 taza']) expect(screen.getByRole('button', { name: t })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '1 cucharada' }));
+  expect(s.get().grams).toBe(12);
+  expect((screen.getByLabelText('Gramos de Galleta') as HTMLInputElement).value).toBe('12');
+});
+
+it('portions con JSON inválido o ausente no rompe: fromFood tolera alimentos viejos del teléfono', () => {
+  expect(parsePortions(undefined)).toEqual([]);
+  expect(parsePortions(null)).toEqual([]);
+  expect(parsePortions('{no json')).toEqual([]);
+  expect(parsePortions('[{"label":"1 taza","grams":80},{"label":"x","grams":-1}]')).toEqual([{ label: '1 taza', grams: 80 }]);
+  const viejo = { id: 'f', name_es: 'Viejo', kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, default_portion_g: 10, portion_label: '1 pieza' } as FoodLite;
+  expect(fromFood(viejo).portions).toEqual([]);
+  const nuevo = { ...viejo, portions: '[{"label":"1 taza","grams":80}]' } as FoodLite;
+  expect(fromFood(nuevo).portions).toEqual([{ label: '1 taza', grams: 80 }]);
 });

@@ -1,7 +1,7 @@
 import { NUTRIENT_KEYS, clampGrams, nutrientsFor, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { FoodSearch, type FoodLite } from './FoodSearch';
 import { portionCountLabel } from '../../shared/barcode';
-import type { PortionSource } from '../../shared/foods-api';
+import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { useState } from 'preact/hooks';
 
 export type EditItem = {
@@ -9,6 +9,8 @@ export type EditItem = {
   grams: number; base_grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null;
   per100: Partial<Nutrients> | null; flag?: string;
   portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null;
+  /** Medidas caseras adicionales (cucharada, taza...) además de la porción por defecto. */
+  portions?: FoodPortion[];
 };
 
 export type RecipeLite = {
@@ -30,7 +32,7 @@ export function fromFood(f: FoodLite, grams = f.default_portion_g ?? 100): EditI
   return {
     key: crypto.randomUUID(), name_es: f.name_es, food_id: f.id, recipe_id: null,
     grams, base_grams: grams, ai_grams: null, ai_confidence: null, per100: f,
-    portion_g: f.default_portion_g, portion_label: f.portion_label, portion_source: f.portion_source ?? null,
+    portion_g: f.default_portion_g, portion_label: f.portion_label, portion_source: f.portion_source ?? null, portions: parsePortions(f.portions),
   };
 }
 
@@ -85,6 +87,12 @@ export function ItemEditor({ items, onChange }: Props) {
               ) : [0.5, 1, 1.5].map((f) => (
                 <button type="button" class="chip" aria-label={`×${f} ${i.name_es}`}
                   onClick={() => { dropDraft(i.key); update(i.key, { grams: clampGrams(Math.round(i.base_grams * f)).grams }); }}>×{f}</button>
+              ))}
+              {(i.portions ?? []).filter((p) => p.label !== i.portion_label).map((p) => (
+                <button type="button" class="chip"
+                  onClick={() => { dropDraft(i.key); update(i.key, { grams: clampGrams(Math.round(p.grams)).grams }); }}>
+                  {p.label}
+                </button>
               ))}
               {i.portion_label && i.portion_g ? <span class="muted">{i.portion_source === 'ia' ? '≈ ' : ''}{i.portion_g} g c/u</span> : null}
             </div>
