@@ -476,7 +476,7 @@ La operación es idempotente por `(user_id, source, external_id)`.
   - 26 platillos calculados con recetas estándar (`data/mx-recipes.csv`, migración `0023`) a partir de ingredientes USDA que ya están en el catálogo. Llevan `source='usda'`, `source_ref='receta:<slug>'` e `id='mx_<slug>'`.
   - Medidas caseras extra por alimento en la tabla `food_portions` (migración `0025`).
   - Los gramos de cada receta y de cada medida son estimaciones de cocina casera, no datos medidos.
-  - El sodio queda vacío en los platillos calculados porque se desconoce la sal añadida. Un día con un alimento sin sodio conocido no cuenta para los hallazgos de sodio, y Hoy muestra su sodio como «al menos X mg».
+  - El sodio queda vacío en los platillos calculados porque se desconoce la sal añadida. Un día con un alimento sin sodio conocido no cuenta para el hallazgo de sodio bajo; el de sodio alto sí lo usa, con «al menos» en el promedio, y Hoy muestra su sodio como «al menos X mg».
   - La app muestra el crédito «Catálogo base: USDA FoodData Central y recetas estándar de Brazada» bajo los resultados de búsqueda.
   - Las migraciones se aplican antes de desplegar el Worker (`food_portions` debe existir cuando llegue el código que la lee).
   - Para regenerar: `npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql` y `npx tsx scripts/build-mx-usda.ts > migrations/0024_mx_usda.sql`. El segundo requiere `data/usda/fndds-json/surveyDownload.json`, ignorado por git: se descarga de fdc.nal.usda.gov (FNDDS, formato JSON).

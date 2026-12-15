@@ -170,7 +170,7 @@ it('carga pre_workout_carbs_g, water_ml, deep/rem y cintura/peso desde D1 para l
   expect(foundIds).toContain('sodio_alto');
 });
 
-it('sodio: un día con un alimento sin sodio conocido queda nulo; los borrados no cuentan y los demás días suman', async () => {
+it('sodio: cada día suma lo conocido y marca si algún alimento vigente no tiene sodio conocido', async () => {
   await user('u1');
   const item = (id: string, mealId: string, ref: { food?: string; recipe?: string }, sodium: number, deleted: string | null = null) =>
     env.DB.prepare(
@@ -190,11 +190,9 @@ it('sodio: un día con un alimento sin sodio conocido queda nulo; los borrados n
     mealRow('d3', addDays(END, -3)), item('a3', 'd3', { food: 'usda_171287' }, 900), item('b3', 'd3', { recipe: 'r_con' }, 60),
   ]);
   const days = new Map((await loadFindingDays(env.DB, 'u1', END)).map((d) => [d.date, d]));
-  expect(days.get(END)!.sodium_mg).toBeNull();
+  const sodio = (i: number) => { const d = days.get(addDays(END, -i))!; return [d.sodium_mg, d.sodium_incomplete]; };
   expect(days.get(END)!.kcal).toBe(1000);
-  expect(days.get(addDays(END, -1))!.sodium_mg).toBe(900);
-  expect(days.get(addDays(END, -2))!.sodium_mg).toBeNull();
-  expect(days.get(addDays(END, -3))!.sodium_mg).toBe(960);
+  expect([0, 1, 2, 3].map(sodio)).toEqual([[900, true], [900, false], [900, true], [960, false]]);
 });
 
 it('sodio bajo no salta si los días incluyen platillos sin sodio conocido', async () => {
