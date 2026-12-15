@@ -24,7 +24,7 @@ import { ExerciseImages } from '../components/ExerciseImages';
 import { IconAlert, IconBack, IconCheck, IconPlay, IconRefresh, IconSparkles, IconWifiOff } from '../components/Icons';
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } from '../training-profile';
-import { availableModes, buildCoachFocus, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
+import { availableModes, buildCoachFocus, buildSportWorkout, buildWalkSuggestion, isSportActivity, tomorrowNote } from '../../shared/day-builders';
 import { allowedPlaces, planForDate, type Activity, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, type Goal } from '../../shared/progression';
@@ -155,6 +155,8 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
     summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min`;
   } else if (w.kind === 'walk' && w.walk) {
     summary = `${w.walk.minutes} min · ≈${w.walk.distance_km} km`;
+  } else if (w.kind === 'sport' && w.sport) {
+    summary = w.sport.text;
   } else if (w.kind === 'coach' && w.coach) {
     summary = `${w.coach.focus_es} · ~${w.estimated_duration_min} min`;
   }
@@ -222,6 +224,8 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     let workout: SuggestedWorkout;
     if (coachActivity) {
       workout = buildCoachFocus({ activity: coachActivity, minutes: durationMin, readiness, constraints });
+    } else if (targetKind === 'auto' && isSportActivity(plan.activity)) {
+      workout = buildSportWorkout(plan.activity, durationMin, constraints.rpe_max);
     } else if (targetKind === 'walk') {
       const lastWalks = rawWorkouts
         .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
@@ -490,7 +494,9 @@ export function SugerenciaEntreno({
 
   function registerHref(w: SuggestedWorkout): string {
     const q = new URLSearchParams();
-    if (w.kind === 'walk') {
+    if (w.kind === 'sport') {
+      q.set('dur', String(w.sport?.minutes ?? w.estimated_duration_min));
+    } else if (w.kind === 'walk') {
       q.set('tab', 'caminata');
       q.set('dur', String(w.walk?.minutes ?? w.estimated_duration_min));
     } else if (w.kind === 'coach' && w.coach?.activity === 'gimnasio') {
@@ -657,6 +663,12 @@ export function SugerenciaEntreno({
               </p>
             )}
 
+            {data.workout.kind === 'sport' && data.workout.sport && (
+              <p class="sugg-walk">
+                <strong class="num">{data.workout.sport.text}</strong>
+              </p>
+            )}
+
             {data.workout.kind === 'coach' && data.workout.coach && (
               <div class="sugg-coach">
                 <p class="sugg-coach-focus"><strong>{data.workout.coach.focus_es}</strong></p>
@@ -665,10 +677,10 @@ export function SugerenciaEntreno({
               </div>
             )}
 
-            {data.workout.kind === 'walk' && (
+            {(data.workout.kind === 'walk' || data.workout.kind === 'sport') && (
               <button type="button" class="btn primary full" disabled={busy} onClick={registerAndGo}>
                 <IconCheck size={17} />
-                <span>Registrar caminata</span>
+                <span>{data.workout.kind === 'sport' ? 'Registrar entreno' : 'Registrar caminata'}</span>
               </button>
             )}
 
@@ -761,7 +773,7 @@ export function SugerenciaEntreno({
                     <span>{data.workout.kind === 'swim' ? 'Modo piscina' : 'Empezar rutina'}</span>
                   </button>
                 )}
-                {data.workout.kind !== 'coach' && data.workout.kind !== 'walk' && (
+                {data.workout.kind !== 'coach' && data.workout.kind !== 'walk' && data.workout.kind !== 'sport' && (
                   <button
                     type="button"
                     class={hasGuided(data.workout) ? 'btn full' : 'btn primary full'}

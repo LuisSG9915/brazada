@@ -20,7 +20,7 @@ export type DaySummary = {
   workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
-  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach'; title: string; summary: string; accepted: number | null } | null;
+  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip: string | null;
   weekly_buffer?: WeeklyBuffer | null;

@@ -69,6 +69,16 @@ it('lunes de natación con entrenador → kind coach, sin bloques', async () => 
   expect(got.suggestion.workout.kind).toBe('coach');
 });
 
+it('lunes de fútbol → kind sport sin LLM, respeta tope', async () => {
+  await saveTraining({ activities: ['futbol'], days: { 0: { activity: 'futbol', minutes: 60, coach: false } } });
+  const res = await gen({});
+  expect(res.workout.kind).toBe('sport');
+  expect(res.workout.activity).toBe('futbol');
+  expect(res.workout.sport!.minutes).toBe(60);
+  expect(res.workout.sport!.text).not.toContain('RPE');
+  expect(res.source).toBe('deterministic');
+});
+
 it('lunes de caminata → kind walk con minutos ≤ minutos del día', async () => {
   await saveTraining({ activities: ['caminata'], days: { 0: { activity: 'caminata', minutes: 30, coach: false } } });
   const res = await gen({});

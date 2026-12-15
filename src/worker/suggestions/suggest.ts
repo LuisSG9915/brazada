@@ -48,7 +48,7 @@ import { swimZones } from '../../shared/css';
 import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
 import { carbReloadKcal } from '../../shared/targets';
 import { estimatePassiveCss, isCssTestStale } from '../../shared/swim-analytics';
-import { buildCoachFocus, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
+import { buildCoachFocus, buildSportWorkout, isSportActivity, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
 import {
   buildDeterministicSuggestion,
   buildShoulderPrehabBlock,
@@ -673,16 +673,16 @@ function parseStoredSuggestion(row: {
   }
 }
 
-type TargetKind = 'swim' | 'gym' | 'casa' | 'walk' | 'rest';
+type TargetKind = 'swim' | 'gym' | 'casa' | 'walk' | 'sport' | 'rest';
 
 const KIND_BY_ACTIVITY: Record<DayActivity, TargetKind> = {
   natacion: 'swim',
   gimnasio: 'gym',
   casa: 'casa',
   caminata: 'walk',
-  carrera: 'walk',
-  bici: 'walk',
-  futbol: 'walk',
+  carrera: 'sport',
+  bici: 'sport',
+  futbol: 'sport',
   descanso: 'rest',
 };
 
@@ -1055,6 +1055,8 @@ export async function generateWorkoutSuggestion(
       readiness: ctx.readiness,
       constraints: ctx.constraints,
     });
+  } else if (targetKind === 'sport' && todayPlan && isSportActivity(todayPlan.activity)) {
+    workout = buildSportWorkout(todayPlan.activity, durationMin, ctx.constraints.rpe_max);
   } else if (targetKind === 'walk') {
     workout = buildWalkSuggestion({
       goal,
@@ -1273,7 +1275,7 @@ export async function generateWorkoutSuggestion(
       date,
       readiness: { ...ctx.readiness, median_swim_m: medianSwimM },
       constraints: ctx.constraints,
-      prefs: { ...prefs, mode: targetKind },
+      prefs: { ...prefs, mode: targetKind === 'sport' ? 'auto' : targetKind },
       poolLengthM: ctx.pool_length_m,
       catalog: ctx.catalog,
       cssPace100s: ctx.css_pace_100_s ?? null,
@@ -1393,6 +1395,8 @@ export function summarizeWorkoutSuggestion(row: {
       summary = `${count} ejercicios · ~${w.estimated_duration_min} min`;
     } else if (w.kind === 'walk') {
       summary = `Caminata · ${w.walk?.minutes ?? w.estimated_duration_min} min`;
+    } else if (w.kind === 'sport') {
+      summary = w.sport?.text ?? `${w.estimated_duration_min} min`;
     } else if (w.kind === 'coach') {
       summary = 'Clase con entrenador';
     }

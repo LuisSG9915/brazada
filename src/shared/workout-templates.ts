@@ -74,8 +74,17 @@ export type PrehabBlock = {
   exercises: PrehabExercise[];
 };
 
+export type SportSuggestion = {
+  kind: 'sport';
+  activity: string;
+  minutes: number;
+  intensity: 'suave' | 'media' | 'fuerte';
+  rpe: number;
+  text: string;
+};
+
 export type SuggestedWorkout = {
-  kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach';
+  kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport';
   template_id: string;
   title: string;
   focus: string;
@@ -89,8 +98,9 @@ export type SuggestedWorkout = {
   rest_activities?: string[];
   walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };
   coach?: { activity: 'natacion' | 'gimnasio'; focus_es: string };
+  sport?: SportSuggestion;
   tomorrow_note?: string;
-  activity?: 'natacion' | 'gimnasio' | 'casa' | 'caminata';
+  activity?: 'natacion' | 'gimnasio' | 'casa' | 'caminata' | 'carrera' | 'bici' | 'futbol';
 };
 
 export type SwimTemplate = {

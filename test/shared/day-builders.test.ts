@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { buildWalkSuggestion, buildCoachFocus, tomorrowNote, availableModes } from '../../src/shared/day-builders';
+import { buildWalkSuggestion, buildCoachFocus, tomorrowNote, availableModes, buildSport } from '../../src/shared/day-builders';
 import type { DerivedConstraints, ReadinessSummary } from '../../src/shared/readiness';
 
 const none = { codes: [], labels_es: [], volume_factor: 1, rpe_max: 8 } as unknown as DerivedConstraints;
@@ -46,4 +46,20 @@ it('availableModes solo ofrece lo marcado más descanso', () => {
 
 it('availableModes incluye deportes marcados', () => {
   expect(availableModes(['futbol', 'carrera'])).toEqual(['carrera', 'futbol', 'descanso']);
+});
+
+it('deporte: base rpe 6 → media, sin tope', () => {
+  const s = buildSport('carrera', 45, null);
+  expect(s).toMatchObject({ kind: 'sport', activity: 'carrera', minutes: 45, rpe: 6, intensity: 'media' });
+  expect(s.text).toBe('Correr 45 min a ritmo medio');
+});
+it('deporte: tope rpeMax baja a suave', () => {
+  const s = buildSport('futbol', 60, 4);
+  expect(s).toMatchObject({ rpe: 4, intensity: 'suave' });
+  expect(s.text).toBe('Fútbol 60 min, suave');
+});
+it('deporte: rpeMax alto no sube sobre 6; texto sin RPE', () => {
+  const s = buildSport('bici', 30, 9);
+  expect(s.rpe).toBe(6);
+  for (const a of ['carrera', 'bici', 'futbol'] as const) expect(buildSport(a, 30, 3).text).not.toContain('RPE');
 });

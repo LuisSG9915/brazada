@@ -1,7 +1,7 @@
-import type { Activity, DayActivity, DayPlanEntry } from './training-profile';
+import { SPORT_ACTIVITIES, type Activity, type DayActivity, type DayPlanEntry } from './training-profile';
 import { nextWalkMinutes, type Goal } from './progression';
 import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
-import type { SuggestedWorkout } from './workout-templates';
+import type { SportSuggestion, SuggestedWorkout } from './workout-templates';
 
 const SPEED_KMH = { suave: 4, ligero: 5, rapido: 6 } as const;
 const PACE_RPE = { suave: 3, ligero: 4, rapido: 5 } as const;
@@ -30,6 +30,39 @@ export function buildWalkSuggestion(args: {
     rationale_es: next.note ? `${base} ${next.note}.` : base,
     walk: { minutes: next.minutes, distance_km, pace },
     activity: 'caminata',
+  };
+}
+
+const SPORT_NAME = { carrera: 'Correr', bici: 'Bici', futbol: 'Fútbol' } as const;
+
+export function buildSport(
+  activity: (typeof SPORT_ACTIVITIES)[number], minutes: number, rpeMax: number | null,
+): SportSuggestion {
+  const rpe = rpeMax == null ? 6 : Math.min(6, rpeMax);
+  const intensity = rpe <= 4 ? 'suave' : rpe <= 6 ? 'media' : 'fuerte';
+  const name = SPORT_NAME[activity];
+  const text = intensity === 'media' ? `${name} ${minutes} min a ritmo medio` : `${name} ${minutes} min, ${intensity}`;
+  return { kind: 'sport', activity, minutes, intensity, rpe, text };
+}
+
+export function isSportActivity(a: DayActivity): a is (typeof SPORT_ACTIVITIES)[number] {
+  return (SPORT_ACTIVITIES as readonly string[]).includes(a);
+}
+
+export function buildSportWorkout(
+  activity: (typeof SPORT_ACTIVITIES)[number], minutes: number, rpeMax: number | null,
+): SuggestedWorkout {
+  const sport = buildSport(activity, minutes, rpeMax);
+  return {
+    kind: 'sport',
+    template_id: 'sport_auto',
+    title: SPORT_NAME[activity],
+    focus: sport.text,
+    estimated_duration_min: sport.minutes,
+    target_rpe: sport.rpe,
+    rationale_es: sport.text,
+    sport,
+    activity,
   };
 }
 
