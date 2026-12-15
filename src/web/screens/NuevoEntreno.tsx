@@ -20,7 +20,7 @@ import { isDetailMode } from '../detail-mode';
 import { navigateBack } from '../back';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
-type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'otro';
+type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'futbol' | 'otro';
 /** Respuesta de /api/workouts/parse-screenshot. */
 type ParsedWorkout = {
   activity: string | null; date: string | null; start_time: string | null; duration_min: number | null; distance_m: number | null;
@@ -31,7 +31,7 @@ type ParsedWorkout = {
 };
 /** Datos del reloj que no tienen campo propio en el formulario. */
 type Watch = Pick<DeviceMetrics, 'max_hr' | 'steps' | 'avg_cadence_spm' | 'ascent_m' | 'descent_m' | 'aerobic_te' | 'anaerobic_te' | 'vo2max' | 'recovery_h'> & { hr_zones?: number[] | null };
-const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'otro'];
+const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
 type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string };
@@ -101,7 +101,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const initTab = !isDraftInit ? initParams?.get('tab') : null;
   const initDur = !isDraftInit ? initParams?.get('dur') : null;
   const [kind, setKind] = useState<Kind>(
-    initTab === 'gym' ? 'gym' : initTab === 'casa' ? 'casa' : initTab === 'caminata' ? 'otro' : 'rapida',
+    initTab === 'gym' ? 'gym' : initTab === 'casa' ? 'casa' : initTab === 'caminata' || initTab === 'otro' ? 'otro' : 'rapida',
   );
   const [pool, setPool] = useState(25);
   const [f, setF] = useState({
@@ -117,7 +117,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [exOffline, setExOffline] = useState(false);
   const [fromDraft, setFromDraft] = useState(false);
   const [error, setError] = useState('');
-  const [activity, setActivity] = useState<OtherActivity>('caminata');
+  const initAct = initTab === 'otro' && (OTHER_ACTIVITIES as string[]).includes(initParams?.get('act') ?? '') ? (initParams!.get('act') as OtherActivity) : 'caminata';
+  const [activity, setActivity] = useState<OtherActivity>(initAct);
   const [km, setKm] = useState('');
   const [date, setDate] = useState(() => queryDate() ?? todayLocal());
   const [watch, setWatch] = useState<Watch | null>(null);
@@ -145,6 +146,11 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         if (tab === 'gym') setKind('gym');
         else if (tab === 'casa') setKind('casa');
         else if (tab === 'caminata') { setKind('otro'); setActivity('caminata'); }
+        else if (tab === 'otro') {
+          const act = params?.get('act');
+          setKind('otro');
+          if (act && (OTHER_ACTIVITIES as string[]).includes(act)) setActivity(act as OtherActivity);
+        }
         const dur = params?.get('dur');
         if (dur && Number(dur) > 0) setF((cur) => ({ ...cur, duration: dur }));
         return;

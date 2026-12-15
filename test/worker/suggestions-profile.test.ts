@@ -79,6 +79,17 @@ it('lunes de fútbol → kind sport sin LLM, respeta tope', async () => {
   expect(res.source).toBe('deterministic');
 });
 
+it('futbol con sueño malo → rpe ≤ rpe_max', async () => {
+  await saveTraining({ activities: ['futbol'], days: { 0: { activity: 'futbol', minutes: 60, coach: false } } });
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,fatigue,stress,soreness,hooper,pain_regions,updated_at) VALUES ('u1',?,5,2,2,2,3,9,'[]',?)",
+  ).bind(MON, NOW).run();
+  const res = await gen({});
+  expect(res.workout.kind).toBe('sport');
+  expect(res.workout.sport!.rpe).toBeLessThanOrEqual(4);
+  expect(res.workout.sport!.intensity).toBe('suave');
+});
+
 it('lunes de caminata → kind walk con minutos ≤ minutos del día', async () => {
   await saveTraining({ activities: ['caminata'], days: { 0: { activity: 'caminata', minutes: 30, coach: false } } });
   const res = await gen({});

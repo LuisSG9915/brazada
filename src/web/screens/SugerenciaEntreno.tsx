@@ -495,6 +495,8 @@ export function SugerenciaEntreno({
   function registerHref(w: SuggestedWorkout): string {
     const q = new URLSearchParams();
     if (w.kind === 'sport') {
+      q.set('tab', 'otro');
+      if (w.sport?.activity) q.set('act', w.sport.activity);
       q.set('dur', String(w.sport?.minutes ?? w.estimated_duration_min));
     } else if (w.kind === 'walk') {
       q.set('tab', 'caminata');

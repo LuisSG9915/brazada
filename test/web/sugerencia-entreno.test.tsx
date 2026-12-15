@@ -307,6 +307,18 @@ it('Registrar caminata marca aceptada y navega a /entreno/nuevo con pestaña de 
   expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', { method: 'PATCH', body: JSON.stringify({ accepted: 1 }) });
 });
 
+it('Registrar entreno de deporte navega con tab=otro&act=futbol&dur', async () => {
+  const onUseDraft = vi.fn();
+  apiJson.mockResolvedValue(cfgGet({
+    kind: 'sport', template_id: 'sport_auto', title: 'Fútbol', focus: 'x', estimated_duration_min: 60, target_rpe: 6,
+    rationale_es: 'Fútbol 60 min a ritmo medio', sport: { kind: 'sport', activity: 'futbol', minutes: 60, intensity: 'media', rpe: 6, text: 'Fútbol 60 min a ritmo medio' },
+    activity: 'futbol',
+  }, { activity: 'futbol', minutes: 60, coach: false }));
+  render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Registrar entreno/ }));
+  expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo?tab=otro&act=futbol&dur=60');
+});
+
 it('primer POST con today_plan presente sigue mandando mode auto para respetar descanso por estado', async () => {
   cachedProfile(['natacion']);
   apiJson
