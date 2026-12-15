@@ -143,3 +143,27 @@ it('GET /api/meals/calibration lista factores del usuario y DELETE /api/meals/ca
   expect(await cal('u2')).toEqual([{ food_id: TORTILLA, factor: 0.6, samples: 10 }]);
   expect(await cal('u1')).toEqual([{ food_id: 'usda_171287', factor: 1.2, samples: 3 }]);
 });
+
+/** Como `meal`, con el origen de los gramos. */
+async function mealSrc(u: string, ai: number, final: number, src: string, calFactor: number | null = null) {
+  await meal(u, ai, final);
+  await env.DB.prepare('UPDATE meal_items SET grams_source=?, cal_factor=? WHERE id=?').bind(src, calFactor, `i${n}`).run();
+}
+
+it('las cuentas sin editar no cuentan como muestras; una cuenta corregida sí', async () => {
+  await user('u1');
+  for (let i = 0; i < 5; i++) await mealSrc('u1', 100, 150, 'foto');
+  for (let i = 0; i < 6; i++) await mealSrc('u1', 100, 100, 'cuenta');
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 1.5, samples: 5 }]);
+  await mealSrc('u1', 100, 150, 'cuenta'); // contada y luego corregida
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 1.5, samples: 6 }]);
+});
+
+it('las muestras de un ajuste de toda la comida no cambian el factor', async () => {
+  await user('u1');
+  for (let i = 0; i < 6; i++) await mealSrc('u1', 100, 80, 'ajuste');
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([]);
+});

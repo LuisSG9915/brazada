@@ -92,6 +92,8 @@ export type ParsedItem = {
   calibrated?: true;
   /** Factor aplicado a `ai_grams` para proponer `grams` (se guarda en meal_items.cal_factor). */
   cal_factor?: number;
+  /** De dónde salieron los gramos: contados, de la foto o del texto. */
+  grams_source: 'foto' | 'texto' | 'cuenta';
   /** Porción del alimento resuelto (la misma con la que el editor ofrece sus botones). */
   portion_g: number | null;
   portion_label: string | null;
@@ -267,6 +269,7 @@ export async function parseMeal(
     const { grams, flag: clampFlag } = clampGrams(adjusted);
     const base = {
       name_es: name, grams, ai_grams: rawGrams, confidence,
+      grams_source: counted != null ? ('cuenta' as const) : source === 'photo' ? ('foto' as const) : ('texto' as const),
       portion_g: food?.default_portion_g ?? null, portion_label: food?.portion_label ?? null,
       portion_source: food?.portion_source ?? null, portions: parsePortions(food?.portions),
     };

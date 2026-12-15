@@ -40,13 +40,16 @@ export function isUneditedCalibrated(grams: number, aiGrams: number, calFactor: 
   return Math.abs(grams - proposed) <= Math.max(1, proposed * 0.02);
 }
 
-type SampleRow = { user_id: string; food_id: string; input_mode: string; grams: number; ai_grams: number; cal_factor: number | null };
+type SampleRow = { user_id: string; food_id: string; input_mode: string; grams: number; ai_grams: number; cal_factor: number | null; grams_source?: string | null };
 
 /** Agrupa muestras por (usuario, alimento, origen) y además 'all'; últimas WINDOW por grupo (vienen ordenadas, más recientes primero). */
 export function groupSamples(rows: SampleRow[]): Map<string, { user_id: string; food_id: string; source: CalibrationSource; ratios: number[] }> {
   const groups = new Map<string, { user_id: string; food_id: string; source: CalibrationSource; ratios: number[] }>();
   for (const r of rows) {
     if (isUneditedCalibrated(r.grams, r.ai_grams, r.cal_factor)) continue;
+    // Un toque para toda la comida no dice nada fiable de cada alimento; una cuenta sin editar tampoco.
+    if (r.grams_source === 'ajuste') continue;
+    if (r.grams_source === 'cuenta' && isUneditedCalibrated(r.grams, r.ai_grams, 1)) continue;
     const ratio = r.grams / r.ai_grams;
     for (const source of [calibrationSource(r.input_mode), 'all'] as CalibrationSource[]) {
       const key = `${r.user_id}\u0000${r.food_id}\u0000${source}`;
@@ -67,8 +70,8 @@ export async function recalcPortionCalibration(db: Env['DB'], userId?: string): 
   const where = userId ? 'AND mi.user_id = ?' : '';
   // Ventana amplia en SQL (2×WINDOW por alimento) y recorte fino por origen en memoria.
   const rows = await db.prepare(
-    `SELECT user_id, food_id, input_mode, grams, ai_grams, cal_factor FROM (
-       SELECT mi.user_id, mi.food_id, m.input_mode, mi.grams, mi.ai_grams, mi.cal_factor,
+    `SELECT user_id, food_id, input_mode, grams, ai_grams, cal_factor, grams_source FROM (
+       SELECT mi.user_id, mi.food_id, m.input_mode, mi.grams, mi.ai_grams, mi.cal_factor, mi.grams_source,
               ROW_NUMBER() OVER (PARTITION BY mi.user_id, mi.food_id ORDER BY m.eaten_at DESC, mi.id DESC) AS rn
          FROM meal_items mi JOIN meals m ON m.id = mi.meal_id AND m.user_id = mi.user_id
         WHERE mi.deleted_at IS NULL AND m.deleted_at IS NULL AND mi.food_id IS NOT NULL

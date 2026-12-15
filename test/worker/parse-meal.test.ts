@@ -287,3 +287,19 @@ it('modelOutput acota items a máx 30 y hidden_additions a máx 20', () => {
   };
   expect(modelOutput.safeParse(maxAllowed).success).toBe(true);
 });
+
+it('grams_source: cuenta si contó piezas, texto si no, foto con imagen (también en hidden_additions)', async () => {
+  await login('u1');
+  const counted = item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 3, unit: 'taco' });
+  const plain = item({ name_es: 'Tortilla de maíz', match_id: 'usda_2707823', grams: 60, count: null, unit: null });
+  const hidden = { name_es: 'zzqxw aceite', grams: 5, reason: 'frito' };
+  const txt: any = await parseMeal({ env, userId: 'u1', provider: fake(out([counted, plain], { hidden_additions: [hidden] })) }, input);
+  expect(txt.items.map((i: any) => i.grams_source)).toEqual(['cuenta', 'texto']);
+  expect(txt.hidden_additions.map((i: any) => i.grams_source)).toEqual(['texto']);
+  const img: any = await parseMeal(
+    { env, userId: 'u1', provider: fake(out([counted, plain], { hidden_additions: [hidden] })) },
+    { ...input, image: 'data:image/webp;base64,AAAA' },
+  );
+  expect(img.items.map((i: any) => i.grams_source)).toEqual(['cuenta', 'foto']);
+  expect(img.hidden_additions.map((i: any) => i.grams_source)).toEqual(['foto']);
+});

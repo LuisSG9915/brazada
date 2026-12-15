@@ -84,7 +84,7 @@ it('templates agrupa 3 desayunos iguales como times:3', async () => {
   expect(r.status).toBe(200);
   const list = await r.json<any[]>();
   expect(list).toHaveLength(2);
-  expect(list[0]).toEqual({ label: 'Tortilla de maíz', times: 3, items: [{ food_id: TORTILLA, recipe_id: null, grams: 62 }] });
+  expect(list[0]).toEqual({ label: 'Tortilla de maíz', times: 3, items: [{ food_id: TORTILLA, recipe_id: null, grams: 62, grams_source: 'persona', ai_confidence: null, cal_factor: null }] });
   expect(list[1].times).toBe(1);
 });
 
@@ -118,4 +118,62 @@ it('meal_item de receta de 350 g sobre rendimiento de 1800 g calcula kcal vía s
   const mi = await env.DB.prepare('SELECT kcal FROM meal_items WHERE id=?').bind('mi1').first<any>();
   expect(mi.kcal).toBeCloseTo(expected, 5);
   expect(expected).toBeGreaterThan(0);
+});
+
+async function addItem(id: string, mealId: string, o: Record<string, unknown>) {
+  const c = { ai_grams: null, ai_confidence: null, cal_factor: null, grams_source: null, grams: 100, ...o };
+  await env.DB.prepare(
+    `INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,ai_grams,ai_confidence,cal_factor,grams_source,kcal,protein_g,carbs_g,fat_g,updated_at)
+     VALUES (?,?,'u1',?,?,?,?,?,?,100,1,2,3,?)`,
+  ).bind(id, mealId, TORTILLA, c.grams, c.ai_grams, c.ai_confidence, c.cal_factor, c.grams_source, NOW).run();
+}
+const setMode = (id: string, mode: string) => env.DB.prepare('UPDATE meals SET input_mode=? WHERE id=?').bind(mode, id).run();
+const repeatBody = { from_date: '2026-12-01', slot: 'desayuno', to_date: '2026-12-09', eaten_at: '2026-12-09T15:00:00Z' };
+
+it('repeat conserva origen, confianza y factor, y deja ai_grams null', async () => {
+  const h = await mkUser('u1');
+  await addMeal('u1', 'm1', '2026-12-01', 'desayuno', []);
+  await addItem('a', 'm1', { grams: 96, grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: 80 });
+  const { meal_id } = await (await post(h, '/api/meals/repeat', repeatBody)).json<{ meal_id: string }>();
+  const c = await env.DB.prepare('SELECT * FROM meal_items WHERE meal_id=?').bind(meal_id).first<any>();
+  expect(c).toMatchObject({ grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: null });
+});
+
+it('repeat de filas viejas deduce el origen con el input_mode de su comida, también al fusionar comidas', async () => {
+  const h = await mkUser('u1');
+  await addMeal('u1', 'm1', '2026-12-01', 'desayuno', []);
+  await addMeal('u1', 'm2', '2026-12-01', 'desayuno', []);
+  await setMode('m1', 'text'); await setMode('m2', 'photo');
+  await addItem('a', 'm1', { ai_grams: 100 });
+  await addItem('b', 'm2', { ai_grams: 100 });
+  await addItem('c', 'm2', { ai_grams: 100, grams: 150 }); // editada a mano
+  await addItem('d', 'm1', {}); // sin ai_grams
+  const { meal_id } = await (await post(h, '/api/meals/repeat', repeatBody)).json<{ meal_id: string }>();
+  const rows = (await env.DB.prepare('SELECT grams, grams_source FROM meal_items WHERE meal_id=? ORDER BY grams, grams_source').bind(meal_id).all<any>()).results;
+  expect(rows.map((r) => r.grams_source).sort()).toEqual(['foto', 'persona', 'persona', 'texto']);
+  expect(rows.find((r) => r.grams === 150)!.grams_source).toBe('persona');
+});
+
+it('templates devuelve origen, confianza y factor de la comida más reciente del grupo', async () => {
+  const h = await mkUser('u1');
+  const t = today();
+  await addMeal('u1', 'old', addDays(t, -3), 'desayuno', []);
+  await addMeal('u1', 'new', addDays(t, -1), 'desayuno', []);
+  await addItem('o', 'old', { grams: 100, grams_source: 'texto', ai_grams: 100 });
+  await addItem('n', 'new', { grams: 100, grams_source: 'foto', ai_grams: 100, ai_confidence: 0.7, cal_factor: null });
+  const list = await (await get(h, '/api/meals/templates?slot=desayuno')).json<any[]>();
+  expect(list).toHaveLength(1);
+  expect(list[0].times).toBe(2);
+  expect(list[0].items[0]).toEqual({
+    food_id: TORTILLA, recipe_id: null, grams: 100, grams_source: 'foto', ai_confidence: 0.7, cal_factor: null,
+  });
+});
+
+it('templates deduce el origen de filas viejas con el input_mode de su comida', async () => {
+  const h = await mkUser('u1');
+  await addMeal('u1', 'm', addDays(today(), -1), 'desayuno', []);
+  await setMode('m', 'photo');
+  await addItem('a', 'm', { ai_grams: 100 });
+  const list = await (await get(h, '/api/meals/templates?slot=desayuno')).json<any[]>();
+  expect(list[0].items[0].grams_source).toBe('foto');
 });

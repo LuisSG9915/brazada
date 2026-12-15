@@ -452,3 +452,20 @@ it('wellness con campos null (p. ej. QuickLog offline) preserva sueño y vitales
     sleep_stages: stages,
   });
 });
+
+it('grams_source viaja entre teléfonos con ai_grams, ai_confidence y cal_factor; un null posterior no lo borra', async () => {
+  await mkUser('u1');
+  const full = { grams_source: 'cuenta', ai_grams: 300, ai_confidence: 0.9, cal_factor: 1.2 };
+  await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1', full)]);
+  const pulled = (await changesSince(env.DB, 'u1', null)).changes.find((c) => c.entity === 'meal_item')!;
+  expect(pulled.data).toMatchObject(full);
+  const r = await applyMutations(env.DB, 'u1', [mealItem('i1', 'm1', { grams_source: null }, T2)]);
+  expect(r.applied).toEqual(['i1']);
+  expect((await row('SELECT grams_source FROM meal_items WHERE id=?', 'i1')).grams_source).toBe('cuenta');
+});
+
+it('grams_source desconocido se rechaza como datos_invalidos', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1', { grams_source: 'magia' })]);
+  expect(r.rejected).toEqual([{ id: 'i1', reason: 'datos_invalidos' }]);
+});
