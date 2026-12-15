@@ -158,7 +158,7 @@ Tabla: `food_portions(food_id TEXT NOT NULL REFERENCES foods(id), label TEXT NOT
 | usda_2707396 (refritos) | 1 cucharada 17 g |
 | usda_2707135, usda_2707128, usda_2709161 (caldos y fideo) | 1 plato 350 g |
 | usda_2707129 (pozole) | 1 plato grande 500 g |
-| usda_171706 (aguacate) | 1 rebanada 20 g; 1/2 pieza 75 g |
+| usda_171706 (aguacate) | 1 rebanada 20 g; 1/2 pieza 100 g |
 | usda_2705614 (crema) | 1 cucharadita 5 g; 1 cucharada 15 g |
 | usda_171411, usda_171413, usda_172336 (aceites) | 1 cucharadita 5 g; 1 cucharada 14 g |
 | usda_2710569, usda_2710602 (aguas frescas) | 1 vaso 250 g; 1 litro 1000 g |
