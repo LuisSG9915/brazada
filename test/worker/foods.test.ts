@@ -84,3 +84,12 @@ it('frequent ordena por uso de los últimos 30 días y respeta usuario', async (
   const hits = await (await get('/api/foods/frequent', h)).json<any[]>();
   expect(hits.map((x) => x.id)).toEqual([ids[1], ids[0]]);
 });
+
+it('platillo calculado: "molletes" devuelve mx_mollete con porción casera', async () => {
+  const h = await login('u1');
+  const hits = await (await get('/api/foods?q=molletes', h)).json<any[]>();
+  expect(hits[0].id).toBe('mx_mollete');
+  expect(hits[0].owner).toBe('global');
+  expect(hits[0].portion_label).toBe('1 pieza');
+  expect(hits[0].default_portion_g).toBe(120);
+});
