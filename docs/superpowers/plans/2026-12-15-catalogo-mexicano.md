@@ -119,9 +119,21 @@ const KCAL = { torta_jamon: 551, mollete: 296, sope_pollo: 252, mole_pollo: 309,
 | 2707343 | Egg burrito | Burrito de huevo | burrito de machaca con huevo | 1 pieza |
 | 2708597 | Quesadilla, egg | Quesadilla de huevo | | 1 pieza |
 
-Gramos de la porción: el `gramWeight` de `foodPortions` del propio alimento. Para piezas, la descripción que empieza por `1 taco|1 gordita|1 chile|1 burrito|1 quesadilla` (si hay tamaños, `medium`; si no, la primera). Pozole: 1.5 × la porción `1 cup`. Licuado: 1.5 × `1 cup`. Si no existe esa medida, el script falla con el `fdcId`; no se inventa un peso.
+Gramos de la porción: columnas `usda_portion` y `factor` de `data/mx-usda-map.csv`; el script busca en `foodPortions` el `portionDescription` exacto y multiplica `gramWeight` por `factor`. Si no existe, falla con el `fdcId`; no se inventa un peso. El archivo descargado es `data/usda/fndds-json/surveyDownload.json` (`SurveyFoods[]`, nutrientes por `nutrient.number`: 208 kcal, 203 proteína, 205 carbohidratos, 204 grasa, 291 fibra, 307 sodio, 306 potasio, 304 magnesio, 301 calcio, 303 hierro).
 
-- [ ] **Step 1: tests que fallan:** la selección de porción con un JSON de ejemplo de tres alimentos (pieza con tamaños, taza × 1.5, sin medida → throw); `q=pozole` → primero `usda_2707129`; `q=taco de bistec` → primero `usda_2708530`; `usda_2708515` sigue existiendo y aparece con `q=taco res queso`.
+| fdcId | usda_portion | factor | gramos esperados |
+|---|---|---|---|
+| 2707129 | 1 cup | 1.5 | 367.5 |
+| 2705512 | 1 cup | 1.5 | 324 |
+| 2708530, 2708529, 2708532 | 1 small/regular | 1 | 100 |
+| 2708521 | 1 small/regular | 1 | 105 |
+| 2708583 | 1 item, any size | 1 | 125 |
+| 2708586 | 1 item, any size | 1 | 175 |
+| 2710044 | 1 chili | 1 | 143 |
+| 2707343 | 1 item, any size | 1 | 180 |
+| 2708597 | 1 full circle | 1 | 140 |
+
+- [ ] **Step 1: tests que fallan:** la selección de porción con un JSON de ejemplo de tres alimentos (medida exacta, taza × 1.5, sin medida → throw con el fdcId); los gramos de la tabla anterior contra la migración generada; la migración generada se compara con la comprometida solo si el JSON existe (está ignorado por git); `q=pozole` → primero `usda_2707129`; `q=taco de bistec` → primero `usda_2708530`; `usda_2708515` sigue existiendo y aparece con `q=taco res queso`.
 - [ ] **Step 2:** `npx vitest run test/shared/mx-usda.test.ts test/worker/foods.test.ts` → FAIL.
 - [ ] **Step 3:** implementar. La migración actualiza aliases para que el taco sin queso gane: `usda_2708515` → `taco de res con queso taco de asada con queso`; `usda_2708517` → `taco de cerdo con queso gringa taco de carnitas con queso`; `usda_2708519` → `taco de pollo con queso tacos de tinga con queso`.
 - [ ] **Step 4:** tests → PASS; `npm test` termina con código 0.
@@ -215,7 +227,7 @@ ftsQuery('" OR *')                   // '("or"*)'
 - Consumes: `FoodPortion` (Tarea 3), campos de porción (Tarea 5).
 - Produces: `gramsFromCount(count: number | null | undefined, unit: string | null | undefined, food: { portion_g: number | null; portion_label: string | null; portions: FoodPortion[] }): number | null`. El modelo devuelve además `count: number|null` y `unit: string|null`; en zod son `.nullish()`.
 
-Regla: la unidad de una etiqueta es la palabra que sigue a `1 `. Si `unit` en singular coincide con la unidad de alguna medida, gramos = `count` × esa medida. Si `unit` es `pieza`, sirve la porción por defecto salvo que su unidad sea `taza|plato|vaso|cucharada|cucharadita|litro`. En otro caso, o con `count` fuera de 0.25–20, devuelve null y se usan los gramos de la IA.
+Regla: una etiqueta es `cantidad unidad …`, con cantidad entera o fracción (`1 taco`, `3 piezas`, `1/4 pieza`, `1/2 taza`); los gramos de una unidad son los de la medida entre esa cantidad. Las comparaciones usan el singular en ambos lados y, entre medidas con la misma unidad, gana la primera (la porción por defecto va primero). Una etiqueta sin ese formato no tiene unidad y no sirve para contar. Si `unit` en singular coincide con la unidad de alguna medida, gramos = `count` × los gramos de una unidad. Si `unit` es `pieza`, sirve la porción por defecto salvo que su unidad sea `taza|plato|vaso|cucharada|cucharadita|litro`. En otro caso, o con `count` fuera de 0.25–20, devuelve null y se usan los gramos de la IA.
 
 - [ ] **Step 1: tests que fallan**
 ```ts
@@ -224,6 +236,9 @@ gramsFromCount(3, 'tacos', taco)   // 300
 gramsFromCount(3, 'pieza', taco)   // 300
 gramsFromCount(3, 'pieza', { portion_g: 158, portion_label: '1 taza', portions: [] }) // null
 gramsFromCount(2, 'platos', { portion_g: 240, portion_label: '1 taza', portions: [{ label: '1 plato', grams: 350 }] }) // 700
+gramsFromCount(1, 'pieza', { portion_g: 50, portion_label: '1/4 pieza', portions: [] })   // 200
+gramsFromCount(2, 'piezas', { portion_g: 280, portion_label: '3 piezas', portions: [] })   // 186.67 (toBeCloseTo)
+gramsFromCount(1, 'pieza', { portion_g: 120, portion_label: '1/2 taza', portions: [] })    // null
 gramsFromCount(null, 'taco', taco) // null
 gramsFromCount(50, 'taco', taco)   // null
 ```
