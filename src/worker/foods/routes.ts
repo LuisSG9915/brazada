@@ -31,7 +31,7 @@ export async function searchFoods(db: D1Database, userId: string, q: string, lim
   return scoped(db, userId).all<FoodHit>(
     `SELECT ${FOOD_COLS} FROM foods_fts JOIN foods f ON f.rowid = foods_fts.rowid
      WHERE foods_fts MATCH ? AND ${visibleFood('f')}
-     ORDER BY (f.owner_user_id IS NULL), bm25(foods_fts, 5.0, 1.0) LIMIT ?`,
+     ORDER BY (f.owner_user_id IS NULL), bm25(foods_fts) LIMIT ?`,
     match, limit,
   );
 }

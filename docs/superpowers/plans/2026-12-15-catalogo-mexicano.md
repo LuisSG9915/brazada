@@ -65,7 +65,7 @@
 | calabacitas | Calabacitas con elote y queso | calabacitas a la mexicana\|calabacitas guisadas | 190 | 1 plato | Calabacita cocida:110; Elote cocido:35; Jitomate:30; Cebolla:10; Queso fresco:20; Aceite vegetal (soya):5 |
 | nopales_huevo | Nopales con huevo | huevo con nopales | 180 | 1 plato | Nopales cocidos:90; Huevo entero crudo:80; Cebolla:15; Jitomate:15; Aceite vegetal (soya):5 |
 | ensalada_nopales | Ensalada de nopales | nopalitos | 150 | 1 plato | Nopales cocidos:100; Jitomate:30; Cebolla:12; Queso fresco:15 |
-| frijoles_charros | Frijoles charros | frijoles puercos\|frijoles con chorizo | 240 | 1 plato | Frijoles pintos cocidos:140; Tocino frito:10; Chorizo de cerdo crudo:15; Jitomate:25; Cebolla:10; Agua natural:50 |
+| frijoles_charros | Frijoles charros | puercos con chorizo | 240 | 1 plato | Frijoles pintos cocidos:140; Tocino frito:10; Chorizo de cerdo crudo:15; Jitomate:25; Cebolla:10; Agua natural:50 |
 | esquites | Esquites | esquite\|elote en vaso | 180 | 1 vaso | Elote cocido:150; Mayonesa:15; Queso añejo:12; Jugo de limón:5 |
 | elote_preparado | Elote preparado | elote con mayonesa y queso | 150 | 1 pieza | Elote cocido:120; Mayonesa:14; Queso añejo:14 |
 | licuado_platano | Licuado de plátano | licuado\|licuado de platano con leche | 350 | 1 vaso | Leche semidescremada 2%:245; Plátano:100; Azúcar:8 |
@@ -89,7 +89,7 @@ const KCAL = { torta_jamon: 551, mollete: 296, sope_pollo: 252, mole_pollo: 309,
 ```
   En `foods.test.ts`: `GET /api/foods?q=molletes` → primer resultado `mx_mollete`, `owner:'global'`, `portion_label:'1 pieza'`, `default_portion_g:120`.
 - [ ] **Step 2:** `npx vitest run test/shared/mx-recipes.test.ts test/worker/foods.test.ts` → FAIL.
-- [ ] **Step 3:** implementar. La migración empieza con `UPDATE foods SET aliases = ... ` para quitar alias que ahora roban resultados: `usda_2708568` pierde `enmoladas entomatadas`. Después, los 26 INSERT. Comando: `npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql`.
+- [ ] **Step 3:** implementar. La migración empieza con `UPDATE foods SET aliases = ... ` para quitar alias que ahora roban resultados: `usda_2708568` pierde `enmoladas entomatadas`. También añade el nombre genérico, conservando los alias previos: `usda_173735` gana `frijoles` y `usda_173424` gana `huevos huevos cocidos`. Después, los 26 INSERT. Comando: `npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql`.
 - [ ] **Step 4:** tests → PASS; `npm test` termina con código 0.
 - [ ] **Step 5:** commit `feat: 26 platillos mexicanos calculados con recetas estándar`.
 
@@ -109,14 +109,14 @@ const KCAL = { torta_jamon: 551, mollete: 296, sope_pollo: 252, mole_pollo: 309,
 |---|---|---|---|---|
 | 2707129 | Soup, pozole | Pozole | pozole rojo\|pozole verde\|pozole blanco\|posole | 1 plato |
 | 2705512 | Licuado or Batido | Licuado de fruta con leche | batido\|licuado de frutas | 1 vaso |
-| 2708530 | Taco, meat, no cheese | Taco de carne | taco de bistec\|taco de asada\|taco de suadero\|taco al pastor\|taco de guisado | 1 taco |
+| 2708530 | Taco, meat, no cheese | Taco de carne | taco de bistec\|taco de asada\|taco de suadero\|taco al pastor\|taco de guisado\|taco\|tacos\|tacos de carne | 1 taco |
 | 2708529 | Taco, fish | Taco de pescado | taco estilo baja\|taco de camarón | 1 taco |
 | 2708532 | Taco, with beans, no cheese | Taco de frijol | taco de frijoles | 1 taco |
 | 2708521 | Taco, corn tortilla, with beans, cheese | Taco de frijol con queso | | 1 taco |
 | 2708583 | Gordita, cheese only | Gordita de queso | | 1 pieza |
 | 2708586 | Gordita, meat, with beans | Gordita de carne con frijol | gordita de chicharrón | 1 pieza |
 | 2710044 | Chiles rellenos, filled with meat and cheese | Chile relleno de carne y queso | chile relleno de picadillo | 1 pieza |
-| 2707343 | Egg burrito | Burrito de huevo | burrito de machaca con huevo | 1 pieza |
+| 2707343 | Egg burrito | Burrito de huevo | | 1 pieza |
 | 2708597 | Quesadilla, egg | Quesadilla de huevo | | 1 pieza |
 
 Gramos de la porción: columnas `usda_portion` y `factor` de `data/mx-usda-map.csv`; el script busca en `foodPortions` el `portionDescription` exacto y multiplica `gramWeight` por `factor`. Si no existe, falla con el `fdcId`; no se inventa un peso. El archivo descargado es `data/usda/fndds-json/surveyDownload.json` (`SurveyFoods[]`, nutrientes por `nutrient.number`: 208 kcal, 203 proteína, 205 carbohidratos, 204 grasa, 291 fibra, 307 sodio, 306 potasio, 304 magnesio, 301 calcio, 303 hierro).
@@ -192,11 +192,12 @@ foodTokens('taza')                   // [['taza']]
 ftsQuery('2 tacos de bistec')        // '("tacos"* OR "taco"*) AND ("bistec"*)'
 ftsQuery('" OR *')                   // '("or"*)'
 ```
-  `catalogo-mx.test.ts` es la prueba de aceptación: cada consulta debe traer el id esperado entre los 3 primeros de `searchFoods`:
+  `catalogo-mx.test.ts` es la prueba de aceptación: cada consulta debe traer el id esperado como primer resultado de `searchFoods` (la IA usa solo el primero):
   `2 tacos de bistec`→usda_2708530 · `un plato de pozole`→usda_2707129 · `licuado de plátano`→mx_licuado_platano · `torta`→mx_torta_jamon · `torta de jamón`→mx_torta_jamon · `molletes`→mx_mollete · `tostadas de tinga`→mx_tostada_tinga · `sopes`→mx_sope_pollo · `huevos con jamón`→mx_huevo_jamon · `huevo a la mexicana`→mx_huevo_mexicana · `picadillo`→mx_picadillo_papa · `pollo con mole`→mx_mole_pollo · `enfrijoladas`→mx_enfrijoladas · `enmoladas`→mx_enmoladas · `sopa azteca`→mx_sopa_tortilla · `esquites`→mx_esquites · `frijoles charros`→mx_frijoles_charros · `arroz con leche`→mx_arroz_leche · `3 tamales`→usda_2708570 · `chilaquiles`→usda_2708505 · `quesadillas`→usda_2708591 · `tortillas`→usda_2707823 · `frijoles de olla`→usda_173735 · `arroz rojo`→usda_2709085 · `una concha`→usda_2707675.
+  Nombres genéricos, también como primer resultado: `huevo`→usda_173424 o usda_171287 · `huevos`→usda_173424 · `pollo`→usda_171477 o usda_172388 · `papa`→usda_170438 · `avena`→usda_173904 · `carne`→usda_174034 · `cerdo`→usda_167820 · `crema`→usda_2705614 · `queso`→usda_172223 · `frijoles`→usda_173735 · `taco` y `tacos`→usda_2708530 · `quesadilla`→usda_2708591.
   Además `searchFoods('Aceite', 1)` devuelve un aceite: la IA lo usa para la grasa oculta.
 - [ ] **Step 2:** `npx vitest run test/shared/food-query.test.ts test/worker/catalogo-mx.test.ts` → FAIL.
-- [ ] **Step 3:** implementar. En `searchFoods`, ordenar con `bm25(foods_fts, 5.0, 1.0)` para que el nombre pese más que los alias; los alimentos propios siguen primero. `searchLocal` exige que cada grupo aparezca en el nombre. Si una consulta de aceptación falla, se corrigen los alias en la migración aún no aplicada, no la prueba.
+- [ ] **Step 3:** implementar. En `searchFoods`, ordenar con `bm25(foods_fts)` sin pesos: dar más peso al nombre hacía que "papa" trajera Papaya y "avena", Leche de avena; los alimentos propios siguen primero. `searchLocal` exige que cada grupo aparezca en el nombre. Si una consulta de aceptación falla, se corrigen los alias en la migración aún no aplicada, no la prueba.
 - [ ] **Step 4:** tests → PASS, incluidos los de `close-day` (usa `ftsQuery`); `npm test` termina con código 0.
 - [ ] **Step 5:** commit `feat: la búsqueda ignora cantidades y medidas y entiende plurales`.
 

@@ -28,11 +28,40 @@ const CASOS: Array<[string, string]> = [
 ];
 
 for (const [q, id] of CASOS) {
-  it(`"${q}" trae ${id} entre los 3 primeros`, async () => {
-    const hits = await searchFoods(env.DB, 'u1', q, 3);
-    expect(hits.map((h) => h.id)).toContain(id);
+  it(`"${q}" trae ${id} como primer resultado`, async () => {
+    const hits = await searchFoods(env.DB, 'u1', q, 1);
+    expect(hits.map((h) => h.id)).toEqual([id]);
   });
 }
+
+// La IA usa solo el primer resultado: un nombre genérico debe dar el alimento que una persona esperaría.
+const GENERICOS: Array<[string, string[]]> = [
+  ['huevo', ['usda_173424', 'usda_171287']], // cocido o crudo: huevo solo
+  ['huevos', ['usda_173424']],
+  ['pollo', ['usda_171477', 'usda_172388']], // pechuga o muslo asados
+  ['papa', ['usda_170438']], ['avena', ['usda_173904']], ['carne', ['usda_174034']],
+  ['cerdo', ['usda_167820']], ['crema', ['usda_2705614']], ['queso', ['usda_172223']],
+  ['frijoles', ['usda_173735']], ['taco', ['usda_2708530']], ['tacos', ['usda_2708530']],
+  ['quesadilla', ['usda_2708591']],
+];
+
+for (const [q, ids] of GENERICOS) {
+  it(`genérico "${q}": el primer resultado es ${ids.join(' o ')}`, async () => {
+    const hits = await searchFoods(env.DB, 'u1', q, 1);
+    expect(hits).toHaveLength(1);
+    expect(ids).toContain(hits[0].id);
+  });
+}
+
+it('"frijoles puercos" y "frijoles con chorizo" siguen encontrando los frijoles charros', async () => {
+  for (const q of ['frijoles puercos', 'frijoles con chorizo']) {
+    expect((await searchFoods(env.DB, 'u1', q, 1))[0]?.id, q).toBe('mx_frijoles_charros');
+  }
+});
+
+it('"burrito de machaca con huevo" no trae el burrito de huevo sin carne', async () => {
+  expect((await searchFoods(env.DB, 'u1', 'burrito de machaca con huevo', 5)).map((h) => h.id)).not.toContain('usda_2707343');
+});
 
 it('"Aceite" trae un aceite como primer resultado', async () => {
   const hits = await searchFoods(env.DB, 'u1', 'Aceite', 1);
