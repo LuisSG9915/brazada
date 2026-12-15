@@ -99,6 +99,8 @@ describe('etiquetas', () => {
     expect(kcalLabel(toRange(935.9, mealError(fijos)))).toBe('936 kcal');
     expect(kcalLabel(toRange(0, 0))).toBe('0 kcal');
     expect(kcalLabel(toRange(9, 2))).toBe('9 kcal');
+    expect(kcalLabel(toRange(155, 15.53))).toBe('155 kcal');
+    expect(kcalLabel(toRange(9, 0.94))).toBe('9 kcal');
   });
   it('low nunca baja de 0', () => {
     expect(toRange(100, 500).low).toBe(0);
@@ -108,6 +110,9 @@ describe('etiquetas', () => {
     expect(isWide(toRange(420, 42))).toBe(false);
     expect(isWide(toRange(420, 43))).toBe(true);
     expect(isWide(toRange(0, 0))).toBe(false);
+    expect(isWide(toRange(155, 15.53))).toBe(false);
+    expect(isWide(toRange(9, 0.94))).toBe(false);
+    expect(isWide(toRange(9, 2))).toBe(true);
   });
 });
 

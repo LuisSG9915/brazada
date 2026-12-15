@@ -63,9 +63,9 @@ export function dayRange(meals: { kcal: number; kcal_err?: number | null }[]): K
   return toRange(mid, err);
 }
 
-/** Sin tolerancia el 10 % exacto falla por redondeo binario. */
+/** El 0.06 absorbe que kcal venga redondeada al entero (medio kcal × 10 % = 0.05) y el redondeo binario. */
 export function isWide(r: KcalRange): boolean {
-  return r.mid > 0 && (r.high - r.mid) / r.mid > WIDE + 1e-6;
+  return r.mid > 0 && r.high - r.mid > r.mid * WIDE + 0.06;
 }
 
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
