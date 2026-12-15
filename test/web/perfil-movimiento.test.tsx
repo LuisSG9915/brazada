@@ -17,6 +17,7 @@ import { localDb } from '../../src/web/db/local';
 import { getMovementProfile, cacheMovementProfile } from '../../src/web/db/preferences';
 import { todayLocal } from '../../src/web/today';
 import { addDays } from '../../src/shared/dates';
+import { defaultTrainingProfile } from '../../src/shared/training-profile';
 
 // Espera señales observables (fetch del entrenamiento y lectura de Dexie) antes de afirmar un negativo.
 async function settle() {
@@ -120,11 +121,11 @@ it('sin perfil guardado, con entrenamiento cargado se infiere: Gimnasio marcado,
   await localDb.table('profile').put({ id: 'profile' });
   cacheMovementProfile(null);
   apiJson.mockImplementation(async (url: string) => url === '/api/training-profile'
-    ? { week: [], activities: ['gimnasio'], onboarding_state: 'done', updated_at: 'x' } : undefined);
+    ? { ...defaultTrainingProfile(), activities: ['gimnasio'], onboarding_state: 'done', updated_at: 'x' } : undefined);
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
   render(<Perfil />);
-  await waitFor(() => expect((screen.getByLabelText('Gimnasio') as HTMLInputElement).checked).toBe(true));
+  await waitFor(() => expect((screen.getByRole('radio', { name: 'Gimnasio' }) as HTMLInputElement).checked).toBe(true));
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
 });
