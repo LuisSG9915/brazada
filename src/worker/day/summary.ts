@@ -6,6 +6,7 @@ import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
 import { computeEnergyBalance3d, type EnergyBalanceDay } from '../../shared/readiness';
+import { mealError, type GramSource, type RangeItem } from '../../shared/kcal-range';
 import { DEVICE_COLS, type DeviceMetrics } from '../../shared/workout-metrics';
 
 export type DaySummary = {
@@ -22,7 +23,9 @@ export type DaySummary = {
   reason?: 'perfil_incompleto';
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   avg7: { kcal: number; protein_g: number };
-  meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] }[];
+  meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[];
+    /** Error de kcal hacia cada lado, sin redondear; solo para mostrar el rango. */
+    kcal_err?: number }[];
   workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
   wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
   weight_kg: number | null;
@@ -101,7 +104,9 @@ const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}
 type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number };
 type MealRow = {
   id: string; slot: string; eaten_at: string; photo_key: string | null;
+  input_mode: string; item_id: string | null;
   kcal: number | null; protein_g: number | null; item_name: string | null; sodium_unknown: number;
+  grams: number | null; ai_grams: number | null; ai_confidence: number | null; cal_factor: number | null; grams_source: GramSource | null;
 };
 
 export async function daySummary(db: D1Database, userId: string, date: string): Promise<DaySummary> {
@@ -135,8 +140,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      `SELECT m.id, m.slot, m.eaten_at, m.photo_key,
-              mi.kcal, mi.protein_g, COALESCE(f.name_es, r.name) AS item_name,
+      `SELECT m.id, m.slot, m.eaten_at, m.photo_key, m.input_mode, mi.id AS item_id,
+              mi.kcal, mi.protein_g, mi.grams, mi.ai_grams, mi.ai_confidence, mi.cal_factor, mi.grams_source, COALESCE(f.name_es, r.name) AS item_name,
               ${SODIUM_UNKNOWN} AS sodium_unknown
          FROM meals m
          LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
@@ -203,15 +208,21 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const waterLogs = waterLogsRes.results as { id: string; ml: number; logged_at: string }[];
   const waterMl = waterLogs.reduce((s, r) => s + r.ml, 0);
   const mealRows = mealRowsRes.results as MealRow[];
-  const mealMap = new Map<string, { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[] }>();
+  const mealMap = new Map<string, { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[]; input_mode: string; rangeItems: RangeItem[] }>();
   for (const r of mealRows) {
-    const m = mealMap.get(r.id) ?? { id: r.id, slot: r.slot, eaten_at: r.eaten_at, photo_key: r.photo_key, kcal: 0, protein_g: 0, items: [] };
+    const m = mealMap.get(r.id) ?? { id: r.id, slot: r.slot, eaten_at: r.eaten_at, photo_key: r.photo_key, kcal: 0, protein_g: 0, items: [], input_mode: r.input_mode, rangeItems: [] };
+    // La comida sin alimentos llega como una fila con todo null.
+    if (r.item_id != null) {
+      m.rangeItems.push({ kcal: r.kcal ?? 0, grams: r.grams ?? 0, ai_grams: r.ai_grams, ai_confidence: r.ai_confidence, cal_factor: r.cal_factor, grams_source: r.grams_source });
+    }
     if (r.kcal != null) m.kcal += r.kcal;
     if (r.protein_g != null) m.protein_g += r.protein_g;
     if (r.item_name) m.items.push(r.item_name);
     mealMap.set(r.id, m);
   }
-  const meals = [...mealMap.values()].map((m) => ({ ...m, kcal: Math.round(m.kcal), protein_g: round1(m.protein_g) }));
+  const meals = [...mealMap.values()].map(({ input_mode, rangeItems, ...m }) => ({
+    ...m, kcal: Math.round(m.kcal), protein_g: round1(m.protein_g), kcal_err: mealError(rangeItems, input_mode),
+  }));
   const workouts = workoutsRes.results as ({
     id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; moving_min: number | null;
     rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null;

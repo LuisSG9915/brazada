@@ -476,3 +476,79 @@ it('sin conexión conserva los pasos del último día guardado', async () => {
   render(<Hoy />);
   expect(await screen.findByText(/4 200 de 6 000 pasos/)).toBeTruthy();
 });
+
+// Día de 500, 700 y 600 kcal estimadas: 1800 kcal con rango 1550–2050.
+const rangeMeals = [
+  { id: 'r1', slot: 'desayuno', eaten_at: '2026-12-09T08:00:00Z', photo_key: null, kcal: 500, protein_g: 20, items: ['Avena'], kcal_err: 125 },
+  { id: 'r2', slot: 'comida', eaten_at: '2026-12-09T14:00:00Z', photo_key: null, kcal: 700, protein_g: 30, items: ['Tacos'], kcal_err: 175 },
+  { id: 'r3', slot: 'cena', eaten_at: '2026-12-09T20:00:00Z', photo_key: null, kcal: 600, protein_g: 25, items: ['Sopa'], kcal_err: 150 },
+];
+const rangeDay = (target: number) => ({
+  ...day,
+  consumed: { ...day.consumed, kcal: 1800 },
+  targets: { ...day.targets, kcal: target },
+  remaining: { ...day.remaining, kcal: target - 1800 },
+  meals: rangeMeals,
+});
+
+it('rango: leyenda, faltante, centro del anillo y lista de comidas con la meta fuera del rango', async () => {
+  apiJson.mockResolvedValue(rangeDay(2200));
+  const { container } = render(<Hoy />);
+  expect(await screen.findByText('Faltan entre 150 y 650 kcal')).toBeTruthy();
+  expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 / 2200 kcal');
+  expect(container.querySelector('.ring-value')!.textContent).toBe('≈400');
+  expect(screen.getByText('380–630 kcal')).toBeTruthy();
+});
+
+it('rango: con la meta dentro del rango dice que está cerca, sin palomita ni "done"', async () => {
+  apiJson.mockResolvedValue(rangeDay(1900));
+  const { container } = render(<Hoy />);
+  const note = (await screen.findByText('Estás cerca de tu meta')).closest('.gap-note')!;
+  expect(note.classList.contains('done')).toBe(false);
+  expect(note.querySelector('svg')).toBeNull();
+  expect(container.querySelector('.ring-value')!.textContent).toBe('≈100');
+});
+
+it('rango: con la meta por debajo del rango queda el texto actual de meta cumplida', async () => {
+  apiJson.mockResolvedValue(rangeDay(1400));
+  const { container } = render(<Hoy />);
+  const note = (await screen.findByText('Meta de kcal cumplida (+400 kcal)')).closest('.gap-note')!;
+  expect(note.classList.contains('done')).toBe(true);
+  expect(container.querySelector('.ring-value')!.textContent).toBe('≈0');
+});
+
+it('rango: sin meta el centro muestra lo consumido con ≈', async () => {
+  apiJson.mockResolvedValue({ ...rangeDay(2200), targets: null, remaining: null, reason: 'perfil_incompleto' });
+  const { container } = render(<Hoy />);
+  await screen.findByText('380–630 kcal');
+  expect(container.querySelector('.ring-value')!.textContent).toBe('≈1800');
+  expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 kcal');
+});
+
+it('rango: sin conexión, las mismas comidas en la base local dan los mismos textos', async () => {
+  const d = todayLocal();
+  const slots = [['r1', 'desayuno', 500], ['r2', 'comida', 700], ['r3', 'cena', 600]] as const;
+  for (const [id, slot, kcal] of slots) {
+    await localDb.table('meal').put({ id, local_date: d, eaten_at: `${d}T1${slots.findIndex((s) => s[0] === id)}:00:00Z`, slot, input_mode: 'text' });
+    await localDb.table('meal_item').put({
+      id: `i_${id}`, meal_id: id, grams: 100, ai_grams: 100, ai_confidence: 0.9, grams_source: 'texto', kcal, protein_g: 10, carbs_g: 10, fat_g: 5,
+    });
+  }
+  await localDb.meta.put({ key: `day:${d}`, value: { ...rangeDay(2200), date: d } });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  const { container } = render(<Hoy />);
+  expect(await screen.findByText('Faltan entre 150 y 650 kcal')).toBeTruthy();
+  expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 / 2200 kcal');
+  expect(container.querySelector('.ring-value')!.textContent).toBe('≈400');
+  expect(screen.getByText('380–630 kcal')).toBeTruthy();
+});
+
+it('rango: una respuesta guardada sin kcal_err se ve igual que hoy', async () => {
+  const sinErr = rangeMeals.map(({ kcal_err: _e, ...m }) => m);
+  apiJson.mockResolvedValue({ ...day, meals: sinErr });
+  const { container } = render(<Hoy />);
+  expect(await screen.findByText('Faltan 906 kcal')).toBeTruthy();
+  expect(container.querySelector('.legend-num')!.textContent).toBe('1500 / 2406 kcal');
+  expect(container.querySelector('.ring-value')!.textContent).toBe('906');
+  expect(screen.getByText('500 kcal')).toBeTruthy();
+});
