@@ -299,8 +299,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     }
   }
 
-  const currentMp: MovementProfile = mp ?? inferMovementProfile(tp?.activities ?? []);
-  const suggested = suggestProfileChange(currentMp, recentActs);
+  // Sin perfil guardado ni entrenamiento cargado no se infiere nada: no hay base para afirmar un perfil.
+  const currentMp: MovementProfile | null = mp ?? (tp ? inferMovementProfile(tp.activities) : null);
+  const suggested = currentMp ? suggestProfileChange(currentMp, recentActs) : null;
 
   async function chooseMp(v: MovementProfile) {
     setMp(v);
