@@ -56,13 +56,14 @@ export function composeDish(recipe: MxRecipe, foods: Map<string, Record<string, 
 
 /**
  * Alias de alimentos existentes (texto completo: lo que no esté aquí se pierde).
- * Las enchiladas ceden `enmoladas entomatadas` a los platillos calculados; frijoles y huevo ganan
+ * Las enchiladas ceden `enmoladas entomatadas` a los platillos calculados; frijoles, huevo y cerdo refuerzan
  * su nombre genérico para ser el primer resultado, que es el que usa la IA.
  */
 const ALIAS_FIXES: Record<string, string> = {
   usda_2708568: 'enchiladas',
   usda_173735: 'frijol negro frijoles de olla negros frijoles',
   usda_173424: 'huevo duro huevo hervido huevos huevos cocidos',
+  usda_167820: 'cerdo puerco lomo puerco',
 };
 
 export function buildMxSql(recipesCsv: string, seedCsv: string): string {

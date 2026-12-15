@@ -40,7 +40,7 @@ const GENERICOS: Array<[string, string[]]> = [
   ['huevos', ['usda_173424']],
   ['pollo', ['usda_171477', 'usda_172388']], // pechuga o muslo asados
   ['papa', ['usda_170438']], ['avena', ['usda_173904']], ['carne', ['usda_174034']],
-  ['cerdo', ['usda_167820']], ['crema', ['usda_2705614']], ['queso', ['usda_172223']],
+  ['cerdo', ['usda_167820']], ['puerco', ['usda_167820']], ['crema', ['usda_2705614']], ['queso', ['usda_172223']],
   ['frijoles', ['usda_173735']], ['taco', ['usda_2708530']], ['tacos', ['usda_2708530']],
   ['quesadilla', ['usda_2708591']],
 ];
