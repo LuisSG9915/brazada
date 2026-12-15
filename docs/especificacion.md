@@ -477,7 +477,8 @@ La operación es idempotente por `(user_id, source, external_id)`.
   - Medidas caseras extra por alimento en la tabla `food_portions` (migración `0025`).
   - Los gramos de cada receta y de cada medida son estimaciones de cocina casera, no datos medidos.
   - El sodio queda vacío en los platillos calculados porque se desconoce la sal añadida. Un día con un alimento sin sodio conocido no cuenta para los hallazgos de sodio, y Hoy muestra su sodio como «al menos X mg».
-  - La app muestra el crédito «Datos: USDA FoodData Central y recetas estándar de Brazada» bajo los resultados de búsqueda.
+  - La app muestra el crédito «Catálogo base: USDA FoodData Central y recetas estándar de Brazada» bajo los resultados de búsqueda.
+  - Las migraciones se aplican antes de desplegar el Worker (`food_portions` debe existir cuando llegue el código que la lee).
   - Para regenerar: `npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql` y `npx tsx scripts/build-mx-usda.ts > migrations/0024_mx_usda.sql`. El segundo requiere `data/usda/fndds-json/surveyDownload.json`, ignorado por git: se descarga de fdc.nal.usda.gov (FNDDS, formato JSON).
   - Siguen fuera SMAE (derechos de autor) y las tablas INCMNSZ/CONABIO y BAM, cuya licencia no se pudo verificar.
 

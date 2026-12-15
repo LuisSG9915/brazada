@@ -254,7 +254,7 @@ gramsFromCount(50, 'taco', taco)   // null
 
 ### Task 7: Comprobación en producción
 
-**Files:** Modify: `docs/especificacion.md` §10 (fuentes, recetas estándar y por qué el sodio va vacío), `src/web/components/FoodSearch.tsx` (crédito bajo los resultados: `Datos: USDA FoodData Central y recetas estándar de Brazada`). Test: `test/web/food-search.test.tsx`.
+**Files:** Modify: `docs/especificacion.md` §10 (fuentes, recetas estándar y por qué el sodio va vacío), `src/web/components/FoodSearch.tsx` (crédito bajo los resultados: `Catálogo base: USDA FoodData Central y recetas estándar de Brazada`). Test: `test/web/food-search.test.tsx`.
 
 - [ ] **Step 0:** test del crédito visible con resultados, implementarlo y hacer commit `feat: crédito a USDA FoodData Central`.
 

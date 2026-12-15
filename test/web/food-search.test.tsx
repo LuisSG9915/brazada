@@ -98,7 +98,7 @@ it('resultados muestran marca y en revisión', async () => {
   expect(screen.getByText('en revisión')).toBeTruthy();
 });
 
-const CREDITO = 'Datos: USDA FoodData Central y recetas estándar de Brazada';
+const CREDITO = 'Catálogo base: USDA FoodData Central y recetas estándar de Brazada';
 
 it('con resultados muestra el crédito fuera de la lista de resultados', async () => {
   apiJson.mockResolvedValue([pan]);
