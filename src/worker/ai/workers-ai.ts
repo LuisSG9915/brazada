@@ -27,8 +27,8 @@ type CacheableAiRequest = AiRequest & GatewayCacheOptions;
 /**
  * Construye las opciones de AI Gateway para `env.AI.run` solo cuando `AI_GATEWAY_ID` está configurado.
  *
- * `AI_GATEWAY_ID` se mantiene vacío en `wrangler.jsonc` para evitar fallos en entornos sin gateway;
- * al configurarlo en producción, los llamadores cacheables pueden pasar `cacheTtl` para enviar
+ * Producción usa `default`: Cloudflare crea ese gateway solo en la primera petición del binding.
+ * Vacío = sin gateway. Los llamadores cacheables pueden pasar `cacheTtl` para enviar
  * `cf-aig-cache-ttl` (y `gateway.cacheTtl`) al AI Gateway.
  */
 export function buildGatewayOptions(
@@ -38,7 +38,9 @@ export function buildGatewayOptions(
   const id = gatewayId?.trim();
   if (!id) return undefined;
   const gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string } = { id };
-  const extraHeaders: Record<string, string> = {};
+  // Los prompts llevan fotos de comida y datos de salud: el gateway registra métricas (tokens, costo, latencia)
+  // pero no el contenido, para no dejar una copia fuera de la cuenta del usuario.
+  const extraHeaders: Record<string, string> = { 'cf-aig-collect-log-payload': 'false' };
   if (cache?.cacheTtl != null && cache.cacheTtl > 0) {
     const ttl = Math.floor(cache.cacheTtl);
     gateway.cacheTtl = ttl;
@@ -52,7 +54,7 @@ export function buildGatewayOptions(
     gateway.cacheKey = cache.cacheKey;
     extraHeaders['cf-aig-cache-key'] = cache.cacheKey;
   }
-  return Object.keys(extraHeaders).length > 0 ? { gateway, extraHeaders } : { gateway };
+  return { gateway, extraHeaders };
 }
 
 export function workersAi(

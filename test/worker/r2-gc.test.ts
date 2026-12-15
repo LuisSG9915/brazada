@@ -108,10 +108,10 @@ describe('runR2OrphanGc', () => {
 describe('AI Gateway cache options', () => {
   it('omite opciones cuando AI_GATEWAY_ID está vacío y agrega cf-aig-cache-ttl cuando se configura', async () => {
     expect(buildGatewayOptions('', { cacheTtl: 3600 })).toBeUndefined();
-    expect(buildGatewayOptions('brazada')).toEqual({ gateway: { id: 'brazada' } });
+    expect(buildGatewayOptions('brazada')).toEqual({ gateway: { id: 'brazada' }, extraHeaders: { 'cf-aig-collect-log-payload': 'false' } });
     expect(buildGatewayOptions('brazada', { cacheTtl: 3600 })).toEqual({
       gateway: { id: 'brazada', cacheTtl: 3600 },
-      extraHeaders: { 'cf-aig-cache-ttl': '3600' },
+      extraHeaders: { 'cf-aig-collect-log-payload': 'false', 'cf-aig-cache-ttl': '3600' },
     });
 
     const run = vi.fn(async () => ({ choices: [{ message: { content: '{"ok":true}' } }] }));
@@ -120,7 +120,7 @@ describe('AI Gateway cache options', () => {
     const [, , opts] = run.mock.calls[0] as any[];
     expect(opts).toEqual({
       gateway: { id: 'brazada', cacheTtl: 600 },
-      extraHeaders: { 'cf-aig-cache-ttl': '600' },
+      extraHeaders: { 'cf-aig-collect-log-payload': 'false', 'cf-aig-cache-ttl': '600' },
     });
   });
 });

@@ -111,7 +111,7 @@ it('workersAi: modelo AI_MODEL, reasoning none/high, json_schema strict, gateway
     max_completion_tokens: 2048, reasoning_effort: 'none',
     response_format: { type: 'json_schema', json_schema: { name: 'n', schema: { type: 'object' }, strict: true } },
   });
-  expect(opts).toEqual({ gateway: { id: 'brazada' } });
+  expect(opts).toEqual({ gateway: { id: 'brazada' }, extraHeaders: { 'cf-aig-collect-log-payload': 'false' } });
 
   const b = fakeEnv({ AI_GATEWAY_ID: '' });
   await workersAi(b.e).complete({ system: 'S', user: 'U' }, 'strong');
