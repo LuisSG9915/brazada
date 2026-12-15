@@ -193,10 +193,11 @@ const weekOf = () => (['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'S�
   const act = (screen.getByLabelText(`${d}: actividad`) as unknown as HTMLSelectElement).value;
   return { act, min: act === 'descanso' ? '' : (screen.getByLabelText(`${d}: minutos`) as unknown as HTMLSelectElement).value };
 });
+const waitReady = () => waitFor(() => expect(document.querySelector('[data-ready="1"]')).not.toBeNull());
 async function openWeekWith(mp: string) {
   await localDb.table('profile').put({ id: 'profile', movement_profile: mp });
   render(<Bienvenida onDone={vi.fn()} />);
-  await waitFor(() => expect((chip('Gimnasio') as HTMLInputElement).checked || (chip('Caminata') as HTMLInputElement).checked || mp === 'deporte').toBe(true));
+  await waitReady();
   next(); if (mp === 'gym') next();
 }
 
@@ -217,9 +218,7 @@ it('con perfil sedentario precarga lun–vie caminata 30 min', async () => {
 it('con perfil deporte no precarga y ofrece los deportes nuevos', async () => {
   await localDb.table('profile').put({ id: 'profile', movement_profile: 'deporte' });
   render(<Bienvenida onDone={vi.fn()} />);
-  await waitFor(() => expect(apiJson).toHaveBeenCalled());
-  await localDb.table('profile').get('profile'); // la lectura local del componente ya se encoló antes
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  await waitReady();
   for (const l of ['Natación', 'Correr', 'Bici', 'Fútbol']) chip(l);
   for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata', 'Correr', 'Bici', 'Fútbol']) expect((chip(l) as HTMLInputElement).checked).toBe(false);
   next();
@@ -234,7 +233,8 @@ it('no pisa una semana existente aunque el perfil local sea gym', async () => {
     path === '/api/training-profile' ? { ...pending, activities: ['natacion'], week } : undefined);
   await localDb.table('profile').put({ id: 'profile', movement_profile: 'gym' });
   render(<Bienvenida onDone={vi.fn()} />);
-  await waitFor(() => expect((chip('Natación') as HTMLInputElement).checked).toBe(true));
+  await waitReady();
+  expect((chip('Natación') as HTMLInputElement).checked).toBe(true);
   expect((chip('Gimnasio') as HTMLInputElement).checked).toBe(false);
   next(); // natación pide equipo de alberca
   next();

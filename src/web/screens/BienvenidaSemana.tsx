@@ -28,6 +28,7 @@ function preloadWeek(base: Value, mp: MovementProfile): Value {
 export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
   const [value, setValue] = useState<Value>(defaultTrainingProfile);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const touched = useRef(false);
@@ -38,11 +39,13 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
     void (async () => {
       const p = await fetchTrainingProfile().catch(() => null);
       const row: any = await localDb.table('profile').get('profile').catch(() => null);
-      if (off || touched.current) return;
+      if (off) return;
+      if (touched.current) { setReady(true); return; }
       const base: Value = p ? (({ updated_at: _u, ...rest }) => rest)(p) : defaultTrainingProfile();
       const isDefault = base.activities.length === 0 && base.week.every((d) => d.activity === 'descanso');
       const mp = isMovementProfile(row?.movement_profile) ? row.movement_profile : getMovementProfile();
       setValue(isDefault && mp ? preloadWeek(base, mp) : base);
+      setReady(true);
     })();
     return () => { off = true; };
   }, []);
@@ -81,7 +84,7 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
           <p class="subbar-sub">Paso {shown} de {total}. Así tus sugerencias salen a tu medida.</p>
         </div>
       </header>
-      <section class="card">
+      <section class="card" data-ready={ready ? '1' : undefined}>
         <TrainingProfileForm value={value} onChange={edit} step={step} />
         {error && <p class="error" role="alert">{error}</p>}
         <div class="item-row">
