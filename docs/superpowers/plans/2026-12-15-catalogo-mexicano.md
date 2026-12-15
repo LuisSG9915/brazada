@@ -243,11 +243,12 @@ gramsFromCount(1, 'pieza', { portion_g: 120, portion_label: '1/2 taza', portions
 gramsFromCount(null, 'taco', taco) // null
 gramsFromCount(50, 'taco', taco)   // null
 ```
-  En `parse-meal.test.ts`: la IA responde `grams:180, count:3, unit:'taco'` → `ai_grams` y `grams` iguales a 3 × la porción; con una calibración de 1.2, `grams` es 1.2 veces `ai_grams`; una respuesta sin `count` ni `unit` funciona como hoy.
+  En `parse-meal.test.ts`: la IA responde `grams:180, count:3, unit:'taco'` → `ai_grams` y `grams` iguales a 3 × la porción; con una calibración guardada, los gramos contados no cambian (`cal_factor` nulo, sin `calibrated`): el factor corrige estimaciones de la IA, no cuentas; con `count` y `unit` nulos se respetan los gramos de la IA; una respuesta sin `count` ni `unit` funciona como hoy.
 - [ ] **Step 2:** `npx vitest run test/shared/portion-count.test.ts test/worker/parse-meal.test.ts` → FAIL.
 - [ ] **Step 3:** implementar. Añadir a `SYSTEM`, literal:
   - `- Si es un platillo conocido (pozole, torta, chilaquiles, enchiladas, taco, licuado…), devuelve UN solo alimento con el nombre del platillo; no lo separes en ingredientes ni agregues aceite en "hidden_additions" por él.`
   - `- "count" y "unit" son la cantidad que la persona dijo o que se puede contar en la foto (3 y "taco", 1 y "plato"). Si no se puede contar, usa null en ambos. "grams" va siempre.`
+  - `- Si la persona dio el peso o el tamaño (200 g, grande, chico), "count" y "unit" son null y "grams" respeta lo que dijo.`
 - [ ] **Step 4:** tests → PASS; `npm test` termina con código 0.
 - [ ] **Step 5:** commit `feat: las cantidades contadas usan el peso de la porción`.
 

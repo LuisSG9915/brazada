@@ -80,14 +80,26 @@ it('count y unit: los gramos salen de contar la porción, no de la IA', async ()
   expect(r.items[0]).toMatchObject({ ai_grams: 300, grams: 300 });
 });
 
-it('count y unit se multiplican por la calibración después de contar', async () => {
+it('los gramos contados no se calibran: el factor corrige estimaciones de la IA, no cuentas', async () => {
   await login('u1');
   await env.DB.prepare('INSERT INTO portion_calibration (user_id, food_id, factor, samples) VALUES (?,?,?,?)')
-    .bind('u1', 'usda_2708530', 1.2, 5).run();
+    .bind('u1', 'usda_2708530', 1.67, 5).run();
   const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: 3, unit: 'taco' })]));
   const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
-  expect(r.items[0].ai_grams).toBe(300);
-  expect(r.items[0].grams).toBeCloseTo(360, 5);
+  expect(r.items[0]).toMatchObject({ ai_grams: 300, grams: 300 });
+  expect(r.items[0].calibrated).toBeUndefined();
+  expect(r.items[0].cal_factor ?? null).toBeNull();
+});
+
+it('el peso que dijo la persona gana: regla en el prompt, y con count y unit nulos se respetan los gramos', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 180, count: null, unit: null })]));
+  const complete = vi.spyOn(p, 'complete');
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, { ...input, text: '3 tacos de 60 g' });
+  expect(JSON.stringify(complete.mock.calls[0])).toContain(JSON.stringify(
+    '- Si la persona dio el peso o el tamaño (200 g, grande, chico), "count" y "unit" son null y "grams" respeta lo que dijo.',
+  ).slice(1, -1));
+  expect(r.items[0]).toMatchObject({ ai_grams: 180, grams: 180 });
 });
 
 it('count de otra unidad (taza vs taco) usa los gramos de la IA', async () => {
