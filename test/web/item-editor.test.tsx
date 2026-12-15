@@ -66,3 +66,23 @@ it('portions con JSON inválido o ausente no rompe: fromFood tolera alimentos vi
   const nuevo = { ...viejo, portions: '[{"label":"1 taza","grams":80}]' } as FoodLite;
   expect(fromFood(nuevo).portions).toEqual([{ label: '1 taza', grams: 80 }]);
 });
+
+it('cambiar de alimento reemplaza los botones de porción y no toca los gramos', async () => {
+  vi.resetModules();
+  const pozole = { id: 'p', name_es: 'Pozole', kcal: 80, protein_g: 6, carbs_g: 9, fat_g: 2, default_portion_g: 370, portion_label: '1 plato', portion_source: 'ia', portions: '[{"label":"1 plato grande","grams":500}]' } as FoodLite;
+  const search = await import('../../src/web/components/FoodSearch');
+  vi.spyOn(search, 'FoodSearch').mockImplementation(({ onPick }: any) => (
+    <button type="button" onClick={() => onPick(pozole)}>elegir pozole</button>
+  ));
+  const { ItemEditor: Editor } = await import('../../src/web/components/ItemEditor');
+  let items: EditItem[] = [{ ...base, name_es: 'Tortilla de maíz', grams: 45, portion_g: 30, portion_label: '1 tortilla', portion_source: 'off', portions: [{ label: '1 paquete', grams: 300 }] }];
+  const onChange = vi.fn((n: EditItem[]) => { items = n; view.rerender(<Editor items={items} onChange={onChange} />); });
+  const view = render(<Editor items={items} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar alimento' }));
+  fireEvent.click(screen.getByRole('button', { name: 'elegir pozole' }));
+  expect(screen.queryByRole('button', { name: '1 paquete' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '2 tortillas' })).toBeNull();
+  for (const t of ['½ plato', '1 plato', '2 platos', '1 plato grande']) expect(screen.getByRole('button', { name: t })).toBeTruthy();
+  expect(screen.getByText('≈ 370 g c/u')).toBeTruthy();
+  expect(items[0].grams).toBe(45);
+});

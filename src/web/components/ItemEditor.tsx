@@ -106,7 +106,12 @@ export function ItemEditor({ items, onChange }: Props) {
             </div>
             {picking === i.key && (
               <FoodSearch initial={i.name_es} onPick={(f) => {
-                update(i.key, { name_es: f.name_es, food_id: f.id, recipe_id: null, per100: f, flag: undefined });
+                // Las porciones son del alimento nuevo; los gramos ya escritos no cambian.
+                update(i.key, {
+                  name_es: f.name_es, food_id: f.id, recipe_id: null, per100: f, flag: undefined,
+                  portion_g: f.default_portion_g, portion_label: f.portion_label,
+                  portion_source: f.portion_source ?? null, portions: parsePortions(f.portions),
+                });
                 setPicking(null);
               }} />
             )}

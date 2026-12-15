@@ -7,7 +7,7 @@ import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
 import { comboFoodSignature, type ComboSuggestion } from '../../shared/combos';
-import type { BarcodeLookup, FoodDraft } from '../../shared/foods-api';
+import type { BarcodeLookup, FoodDraft, FoodPortion, PortionSource } from '../../shared/foods-api';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
@@ -18,7 +18,9 @@ import { Camara } from '../components/Camara';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import { navigateBack, useBackHandler } from '../back';
 
-type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number };
+type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number;
+  /** Ausentes en respuestas de IA guardadas en cola antes de esta versión. */
+  portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null; portions?: FoodPortion[] };
 type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
 type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number }[]; times: number };
 type MealDetail = {
@@ -36,6 +38,7 @@ const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as 
 const fromParsed = (p: Parsed): EditItem => ({
   key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
   ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, per100: per100From(p.nutrients, p.grams), flag: p.flag,
+  portion_g: p.portion_g ?? null, portion_label: p.portion_label ?? null, portion_source: p.portion_source ?? null, portions: p.portions ?? [],
 });
 
 async function loadLocalRecipes(): Promise<RecipeLite[]> {

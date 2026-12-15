@@ -64,6 +64,31 @@ it('nombre sin coincidencia → food_id null, flag sin_coincidencia', async () =
   expect(r.items[0]).toMatchObject({ food_id: null, nutrients: null, flag: 'sin_coincidencia', grams: 80 });
 });
 
+it('un taco (por match_id) devuelve su porción y sus medidas', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'Taco', match_id: 'usda_2708530', grams: 200 })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0]).toMatchObject({ food_id: 'usda_2708530', portion_label: '1 taco', portion_g: 100, grams: 200 });
+  expect(Array.isArray(r.items[0].portions)).toBe(true);
+  expect(r.items[0]).toHaveProperty('portion_source');
+});
+
+it('un platillo con medidas extra (por búsqueda de texto) las devuelve parseadas', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'pozole', grams: 400 })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0].food_id).toBe('usda_2707129');
+  expect(r.items[0].portion_label).toBe('1 plato');
+  expect(r.items[0].portions).toContainEqual({ label: '1 plato grande', grams: 500 });
+});
+
+it('sin coincidencia: porción nula y portions []', async () => {
+  await login('u1');
+  const p = fake(out([item({ name_es: 'zzqxw', grams: 80 })]));
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, input);
+  expect(r.items[0]).toMatchObject({ portion_g: null, portion_label: null, portion_source: null, portions: [] });
+});
+
 it('hidden_additions se resuelven igual', async () => {
   await login('u1');
   const p = fake(out([item({ name_es: 'Huevo', match_id: 'usda_171287' })],
