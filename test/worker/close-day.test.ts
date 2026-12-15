@@ -1,7 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
-import { closeDay } from '../../src/worker/suggestions/close-day';
+import { buildFallbackCloseDayOptions, closeDay } from '../../src/worker/suggestions/close-day';
 import type { AiProvider } from '../../src/worker/ai/provider';
 
 const NOW = '2026-12-09T12:00:00Z';
@@ -185,4 +185,21 @@ it('despensa: "atun" encuentra "Atún" del catálogo y no sugiere combos', async
   await closeDay({ env, userId: 'u_have', provider: spy }, { date: D, time_local: '20:10', have: 'atun' });
   expect(prompt).toContain('f_atun');
   expect(prompt).not.toContain('combo1');
+});
+
+it.each([
+  ['natacion', 'natación'], ['gimnasio', 'gimnasio'], ['casa', 'rutina en casa'], ['caminata', 'caminata'],
+  ['carrera', 'carrera'], ['bici', 'bici'], ['futbol', 'fútbol'],
+] as const)('las opciones sin IA nombran %s como «%s»', (activity, label) => {
+  const per = { kcal: 150, protein_g: 20, carbs_g: 5, fat_g: 5, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, magnesium_mg: 0, calcium_mg: 0, iron_mg: 0 };
+  const options = buildFallbackCloseDayOptions({
+    remaining: { kcal: 500, protein_g: 30, carbs_g: 40 },
+    usual: [{ id: 'f1', name_es: 'Atún', default_portion_g: 100, ...per }] as any,
+    recipes: [{ id: 'r1', name: 'Guiso', yield_g: 300, per100: per }] as any,
+    tomorrowPlan: { activity, minutes: 60, coach: false },
+  });
+  expect(options.map((o) => o.why)).toEqual([
+    `Tu receta personal con carbohidratos pensando en tu ${label} de mañana.`,
+    `Proteína y carbohidratos para tu ${label} de mañana.`,
+  ]);
 });

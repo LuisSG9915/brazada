@@ -28,6 +28,7 @@ it('acceptanceNote solo con ≥6 decisiones y tasa baja; nunca excluye', () => {
   const rows = (kind: string, yes: number, no: number) => [...Array(yes).fill({ kind, accepted: 1 }), ...Array(no).fill({ kind, accepted: 0 })];
   expect(acceptanceNote(rows('swim', 0, 5))).toBeNull();
   expect(acceptanceNote(rows('swim', 1, 6))).toMatch(/natación/);
+  expect(acceptanceNote(rows('sport', 1, 6))).toContain('sugerencias de deporte:');
   expect(acceptanceNote(rows('gym', 4, 3))).toBeNull();
 });
 
