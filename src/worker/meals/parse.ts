@@ -11,6 +11,7 @@ import { matchStatedWeights, statedWeights } from '../../shared/stated-weights';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 import { foodById } from '../foods/queries';
+import { proteinConflict, sharesProtein } from '../../shared/protein';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { searchFoodsSemantic } from '../foods/semantic';
 
@@ -84,6 +85,8 @@ export const modelJsonSchema = {
 export type ParsedItem = {
   name_es: string;
   food_id: string | null;
+  /** Nombre del alimento del catálogo que da las kcal; `name_es` es el que dio la IA. */
+  food_name?: string;
   grams: number;
   ai_grams: number;
   confidence: number;
@@ -187,16 +190,29 @@ export async function parseMeal(
 
   const sc = scoped(db, userId);
 
+  /** Nombre y alias de cada alimento, para saber qué proteína es. */
+  async function foodTexts(foods: FoodRow[]): Promise<Map<string, string>> {
+    if (!foods.length) return new Map();
+    const rows = await db.prepare(`SELECT id, aliases FROM foods WHERE id IN (${foods.map(() => '?').join(', ')})`)
+      .bind(...foods.map((f) => f.id)).all<{ id: string; aliases: string | null }>();
+    const aliases = new Map(rows.results.map((r) => [r.id, r.aliases ?? '']));
+    return new Map(foods.map((f) => [f.id, `${f.name_es} ${aliases.get(f.id) ?? ''}`]));
+  }
+
   async function resolveFood(name: string, matchId: string | null): Promise<FoodRow | null> {
-    let food: FoodRow | null = null;
     if (matchId) {
-      food = freqIds.has(matchId)
+      const match = freqIds.has(matchId)
         ? frequent.find((f) => f.id === matchId)!
         : await foodById(db, userId, matchId);
+      if (match && !proteinConflict(name, (await foodTexts([match])).get(match.id)!)) return match;
     }
-    if (!food) food = (await searchFoods(db, userId, name, 1))[0] ?? null;
-    if (!food) food = (await searchFoodsSemantic(env, name, 1, userId))[0] ?? null;
-    return food;
+    const exact = (await searchFoods(db, userId, name, 1))[0];
+    if (exact) return exact;
+    // Un parecido nunca cambia la proteína: atún no se registra como pollo.
+    const similar = await searchFoodsSemantic(env, name, 5, userId);
+    const texts = await foodTexts(similar);
+    const allowed = similar.filter((f) => !proteinConflict(name, texts.get(f.id)!));
+    return allowed.find((f) => sharesProtein(name, texts.get(f.id)!)) ?? allowed[0] ?? null;
   }
 
   let photoKey: string | undefined;
@@ -288,7 +304,7 @@ export async function parseMeal(
     };
     if (!food) return { ...base, food_id: null, nutrients: null, flag: 'sin_coincidencia' };
     return {
-      ...base, food_id: food.id, nutrients: nutrientsFor(food, grams),
+      ...base, food_id: food.id, food_name: food.name_es, nutrients: nutrientsFor(food, grams),
       ...(clampFlag ? { flag: clampFlag } : {}),
       ...(calFactor != null ? { calibrated: true as const, cal_factor: calFactor } : {}),
     };

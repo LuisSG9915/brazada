@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { resetDb } from './helpers';
+import { makeFakeAi, makeFakeIndex, resetDb } from './helpers';
 import { modelOutput, parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { localDate } from '../../src/shared/dates';
@@ -365,4 +365,58 @@ it('peso en la nota de la foto y en la aclaración; nunca el de los ítems previ
   expect(sources(await parseMeal({ env, userId: 'u1', provider: uno() }, { ...input, text: 'pollo', refine: refine('sin piel') }))).toEqual(['texto']);
   // La pantalla repite la aclaración dentro del texto: se cuenta una sola vez.
   expect(sources(await parseMeal({ env, userId: 'u1', provider: uno(2) }, { ...input, text: 'pollo y arroz. 150 g de pollo', refine: refine('150 g de pollo') }))).toEqual(['texto', 'texto']);
+});
+
+/** Analiza un alimento con un índice de parecidos falso. */
+async function parseSimilar(o: any, matches: Array<{ id: string; score: number }> = []): Promise<any> {
+  await login('u1');
+  const fakeEnv = { ...env, AI: makeFakeAi(), FOODS_INDEX: makeFakeIndex(matches) } as any;
+  return parseMeal({ env: fakeEnv, userId: 'u1', provider: fake(out([item(o)])) }, input);
+}
+
+it('un parecido con otra proteína se descarta y gana el que la comparte', async () => {
+  const r = await parseSimilar({ name_es: 'Cazuela de atún zzq' }, [
+    { id: 'usda_172389', score: 0.9 }, // Muslo de pollo guisado
+    { id: 'mx_calabacitas', score: 0.85 }, // sin proteína
+    { id: 'usda_173709', score: 0.7 }, // Atún en agua drenado
+  ]);
+  expect(r.items[0]).toMatchObject({ food_id: 'usda_173709', food_name: 'Atún en agua drenado' });
+});
+
+it('sin un parecido que comparta la proteína se usa el que no menciona ninguna', async () => {
+  const r = await parseSimilar({ name_es: 'Cazuela de atún zzq' }, [
+    { id: 'usda_172389', score: 0.9 }, { id: 'mx_calabacitas', score: 0.85 },
+  ]);
+  expect(r.items[0]).toMatchObject({ food_id: 'mx_calabacitas', food_name: 'Calabacitas con elote y queso' });
+});
+
+it('si todos los parecidos son de otra proteína, la persona elige', async () => {
+  const r = await parseSimilar({ name_es: 'Cazuela de atún zzq' }, [{ id: 'usda_172389', score: 0.9 }]);
+  expect(r.items[0]).toMatchObject({ food_id: null, flag: 'sin_coincidencia' });
+  expect(r.items[0].food_name).toBeUndefined();
+});
+
+it('un parecido de atún sirve para "pescado"', async () => {
+  const r = await parseSimilar({ name_es: 'Cazuela de pescado zzq' }, [{ id: 'usda_2706828', score: 0.9 }]);
+  expect(r.items[0].food_id).toBe('usda_2706828'); // Ensalada de atún: un pescado
+});
+
+it('un match_id con otra proteína se ignora', async () => {
+  const r = await parseSimilar({ name_es: 'Atún a la mexicana', match_id: 'usda_172389' });
+  expect(r.items[0].food_id).toBe('mx_atun_mexicana');
+});
+
+it('un match_id cuyo nombre no menciona proteína se respeta', async () => {
+  const r = await parseSimilar({ name_es: 'Chilaquiles con pollo', match_id: 'usda_2708505' });
+  expect(r.items[0].food_id).toBe('usda_2708505');
+});
+
+it('los alias del alimento también cuentan: un parecido cuyo alias es de pollo no sirve para atún', async () => {
+  await login('u1');
+  await env.DB.prepare(
+    "INSERT INTO foods (id, owner_user_id, source, name_es, aliases, kcal, protein_g, carbs_g, fat_g, updated_at) VALUES ('casa_u1','u1','user','Guisado de la casa','pollo',150,15,5,8,?)",
+  ).bind(NOW).run();
+  const fakeEnv = { ...env, AI: makeFakeAi(), FOODS_INDEX: makeFakeIndex([{ id: 'casa_u1', score: 0.9 }]) } as any;
+  const r: any = await parseMeal({ env: fakeEnv, userId: 'u1', provider: fake(out([item({ name_es: 'Cazuela de atún zzq' })])) }, input);
+  expect(r.items[0].food_id).toBeNull();
 });

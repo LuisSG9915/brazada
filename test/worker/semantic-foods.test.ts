@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { resetDb } from './helpers';
+import { makeFakeAi, makeFakeIndex, resetDb } from './helpers';
 import {
   FOOD_EMBEDDING_MODEL,
   embedFoodText,
@@ -17,20 +17,6 @@ async function seedUser(userId: string) {
   await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)')
     .bind(userId, `${userId}@x.com`, NOW)
     .run();
-}
-
-function makeFakeAi(vec: number[] = [0.1, 0.2, 0.3]) {
-  const run = vi.fn(async () => ({ data: [vec] }));
-  return { run } as unknown as Ai & { run: ReturnType<typeof vi.fn> };
-}
-
-function makeFakeIndex(matches: Array<{ id: string; score: number }>) {
-  const query = vi.fn(async () => ({ count: matches.length, matches }));
-  const upsert = vi.fn(async (vectors: unknown[]) => ({ count: vectors.length, ids: [] }));
-  return { query, upsert } as unknown as VectorizeIndex & {
-    query: ReturnType<typeof vi.fn>;
-    upsert: ReturnType<typeof vi.fn>;
-  };
 }
 
 beforeEach(resetDb);

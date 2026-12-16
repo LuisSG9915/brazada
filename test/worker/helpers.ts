@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test';
+import { vi } from 'vitest';
 
 const USER_TABLES = [
   'idempotency_keys', 'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
@@ -13,4 +14,20 @@ export async function resetDb() {
     env.DB.prepare('DELETE FROM foods WHERE owner_user_id IS NOT NULL OR created_by IS NOT NULL'),
     env.DB.prepare('DELETE FROM exercises WHERE owner_user_id IS NOT NULL'),
   ]);
+}
+
+/** IA falsa que devuelve siempre el mismo embedding. */
+export function makeFakeAi(vec: number[] = [0.1, 0.2, 0.3]) {
+  const run = vi.fn(async () => ({ data: [vec] }));
+  return { run } as unknown as Ai & { run: ReturnType<typeof vi.fn> };
+}
+
+/** Índice falso de Vectorize con estas coincidencias. */
+export function makeFakeIndex(matches: Array<{ id: string; score: number }>) {
+  const query = vi.fn(async () => ({ count: matches.length, matches }));
+  const upsert = vi.fn(async (vectors: unknown[]) => ({ count: vectors.length, ids: [] }));
+  return { query, upsert } as unknown as VectorizeIndex & {
+    query: ReturnType<typeof vi.fn>;
+    upsert: ReturnType<typeof vi.fn>;
+  };
 }
