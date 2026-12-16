@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/preact';
-import { ItemEditor, fromFood, type EditItem } from '../../src/web/components/ItemEditor';
+import { ItemEditor, fromFood, fromRecipe, type EditItem } from '../../src/web/components/ItemEditor';
 import type { FoodLite } from '../../src/web/components/FoodSearch';
 import { parsePortions } from '../../src/shared/foods-api';
 
@@ -175,4 +175,55 @@ it('un alimento sin nutrientes no rompe el total ni el rango', () => {
   setup({ ...est, per100: null });
   expect(totalText()).toMatch(/^0 kcal/);
   expect(screen.queryByText(EXPLICA)).toBeNull();
+});
+
+const guisado: EditItem = { ...est, name_es: 'Pollo guisado', food_name: 'Muslo de pollo guisado', ai_name: 'Pollo guisado', ai_food_id: 'usda_172389' };
+
+it('muestra con qué alimento se calculó solo si es otro nombre', () => {
+  setup(guisado);
+  expect(screen.getByText('Calculado con: Muslo de pollo guisado')).toBeTruthy();
+});
+
+it.each([['solo cambian acentos', 'POLLO GUISADO'], ['no se sabe', undefined]])('no muestra "Calculado con" si %s', (_caso, food_name) => {
+  setup({ ...guisado, food_name });
+  expect(screen.queryByText(/Calculado con/)).toBeNull();
+});
+
+it('elegir otro alimento lo marca como elegido y conserva lo que propuso la IA', async () => {
+  vi.resetModules();
+  const search = await import('../../src/web/components/FoodSearch');
+  vi.spyOn(search, 'FoodSearch').mockImplementation(({ onPick }: any) => (
+    <button type="button" onClick={() => onPick({ id: 'mx_atun_mexicana', name_es: 'Atún a la mexicana', kcal: 93, protein_g: 11, carbs_g: 2, fat_g: 4 })}>elegir atún</button>
+  ));
+  const { ItemEditor: Editor } = await import('../../src/web/components/ItemEditor');
+  let items: EditItem[] = [guisado];
+  const onChange = vi.fn((n: EditItem[]) => { items = n; view.rerender(<Editor items={items} onChange={onChange} />); });
+  const view = render(<Editor items={items} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar alimento' }));
+  fireEvent.click(screen.getByRole('button', { name: 'elegir atún' }));
+  expect(items[0]).toMatchObject({ food_id: 'mx_atun_mexicana', food_picked: true, ai_name: 'Pollo guisado', ai_food_id: 'usda_172389' });
+  expect(screen.queryByText(/Calculado con/)).toBeNull();
+});
+
+it('recuerda que la persona tocó los gramos; deshacer Menos lo olvida', () => {
+  const s = setup(est);
+  fireEvent.click(screen.getByRole('button', { name: 'Menos' }));
+  expect(s.get().grams_touched).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Menos' }));
+  expect(s.get().grams_touched).toBe(false);
+  fireEvent.input(screen.getByLabelText('Gramos de Arroz'), { target: { value: '90' } });
+  expect(s.get().grams_touched).toBe(true);
+});
+
+it('lo que la persona agrega cuenta como elegido y con gramos suyos', () => {
+  const f = { id: 'p', name_es: 'Pozole', kcal: 80, protein_g: 6, carbs_g: 9, fat_g: 2 } as FoodLite;
+  expect(fromFood(f)).toMatchObject({ food_picked: true, grams_touched: true });
+  expect(fromRecipe({ id: 'r', name: 'Salsa', yield_g: 100, per100: {} as any })).toMatchObject({ food_picked: true, grams_touched: true });
+});
+
+it('disabled bloquea campos y botones', () => {
+  render(<ItemEditor items={[est]} onChange={vi.fn()} disabled />);
+  for (const el of [screen.getByLabelText('Gramos de Arroz'), screen.getByRole('button', { name: 'Cambiar alimento' }), screen.getByRole('button', { name: 'Menos' })]) {
+    expect(el.closest('fieldset')!.disabled).toBe(true);
+  }
 });
