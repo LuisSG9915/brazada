@@ -76,3 +76,18 @@ it('buildSeedSql(seed-foods.csv) no cambia 0002', () => {
 it('buildMxSql coincide con migrations/0023_mx_recipes.sql', () => {
   expect(buildMxSql(recipesCsv, seedCsv)).toBe(readFileSync('migrations/0023_mx_recipes.sql', 'utf8'));
 });
+
+const recipes2Csv = readFileSync('data/mx-recipes-2.csv', 'utf8');
+
+it('0027 sale de mx-recipes-2.csv y no repite las correcciones de alias', () => {
+  const sql = buildMxSql(recipes2Csv, seedCsv, { source: 'data/mx-recipes-2.csv', aliasFixes: {} });
+  expect(sql).toBe(readFileSync('migrations/0027_mx_recipes_2.sql', 'utf8'));
+  expect(sql).not.toContain('UPDATE foods');
+});
+
+it('atún a la mexicana: unas 196 kcal y 24 g de proteína por plato', () => {
+  const d = composeDish(parseRecipes(recipes2Csv)[0], foods);
+  expect(d).toMatchObject({ id: 'mx_atun_mexicana', default_portion_g: '210', portion_label: '1 plato' });
+  expect(Number(d.kcal) * 2.1).toBeCloseTo(196, -1);
+  expect(Number(d.protein_g) * 2.1).toBeCloseTo(24, 0);
+});

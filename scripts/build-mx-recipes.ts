@@ -1,8 +1,14 @@
 // Uso: npx tsx scripts/build-mx-recipes.ts > migrations/0023_mx_recipes.sql
+//      npx tsx scripts/build-mx-recipes.ts data/mx-recipes-2.csv > migrations/0027_mx_recipes_2.sql
 import { readFileSync } from 'node:fs';
 import { buildMxSql } from './mx-lib';
 
+const source = process.argv[2];
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
 process.stdout.write(buildMxSql(
-  readFileSync(new URL('../data/mx-recipes.csv', import.meta.url), 'utf8'),
-  readFileSync(new URL('../data/seed-foods.csv', import.meta.url), 'utf8'),
+  read(source ?? 'data/mx-recipes.csv'),
+  read('data/seed-foods.csv'),
+  // Las correcciones de alias ya las aplicó 0023.
+  source ? { source, aliasFixes: {} } : {},
 ));

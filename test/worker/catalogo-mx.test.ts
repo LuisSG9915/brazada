@@ -24,6 +24,7 @@ const CASOS: Array<[string, string]> = [
   ['3 tamales', 'usda_2708570'], ['chilaquiles', 'usda_2708505'],
   ['quesadillas', 'usda_2708591'], ['tortillas', 'usda_2707823'],
   ['frijoles de olla', 'usda_173735'], ['arroz rojo', 'usda_2709085'],
+  ['atún a la mexicana', 'mx_atun_mexicana'], ['atún guisado', 'mx_atun_mexicana'],
   ['una concha', 'usda_2707675'], ['1/2 taza de arroz rojo', 'usda_2709085'],
 ];
 
@@ -43,6 +44,7 @@ const GENERICOS: Array<[string, string[]]> = [
   ['cerdo', ['usda_167820']], ['puerco', ['usda_167820']], ['crema', ['usda_2705614']], ['queso', ['usda_172223']],
   ['frijoles', ['usda_173735']], ['taco', ['usda_2708530']], ['tacos', ['usda_2708530']],
   ['quesadilla', ['usda_2708591']],
+  ['atún', ['usda_173709']],
 ];
 
 for (const [q, ids] of GENERICOS) {

@@ -1,0 +1,2 @@
+-- Generado por scripts/build-mx-recipes.ts desde data/mx-recipes-2.csv. No editar a mano.
+INSERT INTO foods (id, owner_user_id, source, source_ref, name_es, aliases, kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, potassium_mg, magnesium_mg, calcium_mg, iron_mg, default_portion_g, portion_label, verified, updated_at) VALUES ('mx_atun_mexicana', NULL, 'usda', 'receta:atun_mexicana', 'Atún a la mexicana', 'atún guisado guisado de atún atún con jitomate', 93.49, 11.53, 2.38, 4.44, 0.63, NULL, 194.64, 18, 15.57, 1.06, 210, '1 plato', 1, '2026-12-15T00:00:00Z');
