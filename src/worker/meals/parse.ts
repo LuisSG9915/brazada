@@ -213,13 +213,13 @@ export async function parseMeal(
 
   const sc = scoped(db, userId);
 
-  /** Nombre y alias de cada alimento, para saber qué proteína es. */
+  /** Texto que dice qué proteína es cada alimento: su nombre o, si no la menciona, también sus alias. */
   async function foodTexts(foods: FoodRow[]): Promise<Map<string, string>> {
     if (!foods.length) return new Map();
     const rows = await db.prepare(`SELECT id, aliases FROM foods WHERE id IN (${foods.map(() => '?').join(', ')})`)
       .bind(...foods.map((f) => f.id)).all<{ id: string; aliases: string | null }>();
     const aliases = new Map(rows.results.map((r) => [r.id, r.aliases ?? '']));
-    return new Map(foods.map((f) => [f.id, `${f.name_es} ${aliases.get(f.id) ?? ''}`]));
+    return new Map(foods.map((f) => [f.id, proteinsOf(f.name_es).size ? f.name_es : `${f.name_es} ${aliases.get(f.id) ?? ''}`]));
   }
 
   async function resolveFood(name: string, matchId: string | null): Promise<FoodRow | null> {
@@ -239,8 +239,8 @@ export async function parseMeal(
   }
 
   let photoKey: string | undefined;
-  // Una aclaración analiza la misma foto: ya está guardada desde el primer análisis.
-  if (input.image && !input.refine && env.PHOTOS) {
+  // Una aclaración analiza la misma foto, ya guardada; salvo que el primer análisis no diera alimentos: ese no la guarda.
+  if (input.image && !input.refine?.previous_items.length && env.PHOTOS) {
     const { bytes, contentType, ext } = decodeDataUrl(input.image);
     // Con clave de idempotencia la foto tiene nombre fijo: un reintento la sobrescribe en vez de dejar huérfanas.
     photoKey = `${userId}/${deps.idempotencyKey ? `idem_${deps.idempotencyKey}` : newId()}.${ext}`;

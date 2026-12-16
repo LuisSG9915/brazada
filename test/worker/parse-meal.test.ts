@@ -455,3 +455,13 @@ it('no pregunta por la proteína con texto ni después de una aclaración', asyn
   const refine = { previous_items: [], correction: 'sin aceite' };
   expect(((await parseMeal({ env, userId: 'u1', provider: p() }, { slot: 'comida', image: IMG, refine })) as any).question).toBeNull();
 });
+
+it.each([
+  ['Atún sellado zzq', 'Tilapia%'], // su alias dice "pescado"
+  ['Carne molida de pavo zzq', 'Carne molida de res%'],
+])('"%s" no se registra como otro animal por una palabra genérica', async (name_es, like) => {
+  const f = (await env.DB.prepare('SELECT id FROM foods WHERE owner_user_id IS NULL AND name_es LIKE ? LIMIT 1').bind(like).first<any>())!;
+  expect(f).toBeTruthy();
+  const r = await parseSimilar({ name_es }, [{ id: f.id, score: 0.9 }]);
+  expect(r.items[0].food_id).toBeNull();
+});

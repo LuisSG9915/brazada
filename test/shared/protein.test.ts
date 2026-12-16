@@ -11,6 +11,8 @@ it('reconoce proteínas por palabra completa', () => {
   expect(of('Enchiladas sin carne')).toEqual([]);
   expect(of('Huevos con chorizo')).toEqual(['cerdo', 'huevo']);
   expect(of('Camarones al ajo')).toEqual(['mariscos']);
+  expect(of('Bisteces a la mexicana')).toEqual(['res']);
+  expect(of('Bisté encebollado')).toEqual(['res']);
 });
 
 it.each([
@@ -24,6 +26,11 @@ it.each([
   ['Taco de carne', 'Taco de pollo con queso', true],
   ['Taco de atún', 'Taco de pescado', false],
   ['Huevo con chorizo', 'Huevo cocido', false],
+  // La palabra genérica no hace compatibles a dos animales distintos.
+  ['Carne molida de pavo', 'Carne molida de res', true],
+  ['Carne de cerdo en salsa verde', 'Carne de res', true],
+  ['Pescado: atún sellado', 'Filete de pescado tilapia', true],
+  ['Carne de res', 'Taco de carne', false],
 ])('conflicto entre "%s" y "%s": %s', (a, b, esperado) => {
   expect(proteinConflict(a, b)).toBe(esperado);
   expect(proteinConflict(b, a)).toBe(esperado);

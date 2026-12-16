@@ -5,7 +5,7 @@ import type { EditItem } from './components/ItemEditor';
 export type RefinedItem = { item: EditItem; ref?: number | null };
 
 const AMOUNT_WORDS = new Set(
-  'mitad medio media doble triple tercio cuarto docena dos tres cuatro cinco seis siete ocho nueve diez mas menos'.split(' '),
+  'mitad medio media doble triple tercio cuarto docena dos tres cuatro cinco seis siete ocho nueve diez'.split(' '),
 );
 
 /** true si la aclaración habla de cantidades: entonces los gramos nuevos ganan a los que ajustó la persona. */

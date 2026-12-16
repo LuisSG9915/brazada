@@ -7,7 +7,7 @@ export type Protein =
 /** Palabra (sin acentos, en singular) → proteína que nombra. */
 const WORDS = new Map<string, Protein>([
   ['pollo', 'pollo'], ['pechuga', 'pollo'], ['pavo', 'pavo'],
-  ['res', 'res'], ['bistec', 'res'], ['arrachera', 'res'],
+  ['res', 'res'], ['bistec', 'res'], ['bistece', 'res'], ['biste', 'res'], ['arrachera', 'res'],
   ['cerdo', 'cerdo'], ['puerco', 'cerdo'], ['jamon', 'cerdo'], ['chorizo', 'cerdo'], ['tocino', 'cerdo'], ['carnita', 'cerdo'],
   ['pescado', 'pescado'], ['atun', 'atun'], ['salmon', 'salmon'], ['tilapia', 'tilapia'], ['mojarra', 'mojarra'], ['sardina', 'sardina'],
   ['marisco', 'mariscos'], ['camaron', 'mariscos'],
@@ -33,6 +33,9 @@ export function proteinsOf(text: string): Set<Protein> {
     if (words.includes('jamon')) found.delete('cerdo');
     if (words.includes('pechuga') && !words.includes('pollo')) found.delete('pollo');
   }
+  // Si ya dice qué animal es, la palabra genérica no aporta: "carne de pavo" no es compatible con res.
+  if ((['pollo', 'pavo', 'res', 'cerdo'] as const).some((p) => found.has(p))) found.delete('carne');
+  if (GENERIC.pescado!.some((p) => found.has(p))) found.delete('pescado');
   return found;
 }
 

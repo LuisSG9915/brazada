@@ -75,7 +75,7 @@ it('un ref repetido o fuera de rango cuenta como nuevo', () => {
 
 it('mentionsAmount reconoce cantidades', () => {
   for (const t of ['eran 150 g', '2 tortillas', 'la mitad', 'medio plato', 'el doble', 'dos tacos']) expect(mentionsAmount(t), t).toBe(true);
-  for (const t of ['es atún', 'sin aceite']) expect(mentionsAmount(t), t).toBe(false);
+  for (const t of ['es atún', 'sin aceite', 'es atún, nada más']) expect(mentionsAmount(t), t).toBe(false);
 });
 
 it('si la IA devolvió los mismos gramos que se le enviaron, quedan los de la pantalla', () => {

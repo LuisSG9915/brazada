@@ -690,13 +690,15 @@ it('un resultado en cola de una versión anterior se abre, se aclara y se guarda
 });
 
 it('si la foto no dio alimentos, aclarar manda la lista vacía', async () => {
-  await analizarFoto({ items: [], error: 'no_entendido' });
-  parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null };
+  await analizarFoto({ items: [], error: 'no_entendido', photo_key: undefined });
+  parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null, photo_key: 'u1/segunda.webp' };
   fireEvent.click(await screen.findByRole('button', ALGO_MAL));
   escribir('es atún');
   enviar();
   await screen.findByText('Atún a la mexicana');
   expect(parseBodies()[1].refine).toEqual({ previous_items: [], correction: 'es atún' });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
 });
 
 it('la pregunta no tapa el aviso de porciones ajustadas', async () => {
@@ -732,4 +734,54 @@ it('usar una comida repetida quita la pregunta de la foto', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Lo de siempre/ }));
   await waitFor(() => expect(screen.queryByText('Pollo guisado')).toBeNull());
   expect(screen.queryByText('¿Maíz o harina?')).toBeNull();
+});
+
+it.each([
+  ['una comida repetida', async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Lo de siempre/ }));
+    await waitFor(() => expect(screen.queryByText('Pollo guisado')).toBeNull());
+  }],
+  ['un resultado de la cola', async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Revisar y guardar' }));
+    await screen.findByText('Tortilla de maíz');
+  }],
+  ['otra foto', async () => {
+    compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB');
+    await elegirFoto();
+    await waitFor(() => expect((screen.getByAltText('Vista previa de la comida') as HTMLImageElement).src).toContain('BBBB'));
+  }],
+])('una aclaración que llega tarde se ignora si ya se abrió %s', async (_caso, cambiar) => {
+  templatesResult = [{ label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] }];
+  await enqueuePendingAi({ id: 'pai_3', local_date: '2026-12-09', slot: 'comida', text: '2 tortillas', status: 'ready',
+    result: { items: [tortilla], hidden_additions: [], question: null } } as any);
+  await analizarFoto({ items: [guisado] });
+  fireEvent.click(await screen.findByRole('button', ALGO_MAL));
+  let responder!: (v: any) => void;
+  apiJson.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
+  escribir('es atún');
+  enviar();
+  await waitFor(() => expect(parseBodies()).toHaveLength(2));
+  await cambiar();
+  responder({ items: [atun], hidden_additions: [], question: null });
+  await waitFor(() => expect(document.querySelector<HTMLFieldSetElement>('.items-fields')!.disabled).toBe(false));
+  expect(screen.queryByText('Atún a la mexicana')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  expect(nota()).toBe('');
+});
+
+it('al editar una comida, la pregunta sobre una foto nueva sí se muestra', async () => {
+  mealDetailResult = {
+    id: 'm_edit', local_date: '2026-12-09', eaten_at: '2026-12-09T14:00:00Z', slot: 'comida', input_mode: 'manual', raw_input: null,
+    photo_key: null, cooking_method: null, ai_run_id: null,
+    items: [{ id: 'i1', food_id: 'usda_172389', recipe_id: null, name_es: 'Muslo de pollo guisado', grams: 220, ai_grams: null, ai_confidence: null, nutrients: tortilla.nutrients }],
+  };
+  parseResult = { items: [tortilla], hidden_additions: [], question: '¿Maíz o harina?' };
+  render(<NuevaComida editId="m_edit" />);
+  await screen.findByText('Muslo de pollo guisado');
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  await elegirFoto();
+  await screen.findByAltText('Vista previa de la comida');
+  fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
+  expect(await screen.findByText('¿Maíz o harina?')).toBeTruthy();
 });

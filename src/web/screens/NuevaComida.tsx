@@ -167,6 +167,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [clarifying, setClarifying] = useState(false);
   /** Foto de la que salieron los alimentos: con otra en pantalla no se puede aclarar. */
   const [analyzedPhoto, setAnalyzedPhoto] = useState<string | null>(null);
+  /** Cambia al abrir otra foto o lista: una respuesta pedida antes ya no aplica. */
+  const parseRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [asRecipe, setAsRecipe] = useState(false);
@@ -311,14 +313,16 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
   useBackHandler(Boolean(creatingDraft), () => setCreatingDraft(null));
 
-  /** Pide el análisis; si falla, avisa y devuelve null sin tocar lo que hay en pantalla. */
+  /** Pide el análisis; si falla, avisa y devuelve null. Si mientras tanto cambió la foto o la lista, la respuesta se ignora. */
   async function requestParse(body: Record<string, unknown>): Promise<ParseRes | null> {
+    const request = parseRequest.current;
+    const stale = () => !mountedRef.current || request !== parseRequest.current;
     setBusy(true); setNote('');
     try {
       const r = await apiJson<ParseRes>('/api/meals/parse', { method: 'POST', body: JSON.stringify(body) });
-      return mountedRef.current ? r : null;
+      return stale() ? null : r;
     } catch (err) {
-      if (!mountedRef.current) return null;
+      if (stale()) return null;
       const status = (err as { status?: number }).status;
       setNote(status === 429 ? 'Llegaste al límite de interpretaciones de hoy. Usa Frecuentes o Buscar.'
         : 'La interpretación necesita conexión. Usa Frecuentes o Buscar.');
@@ -446,7 +450,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     setQuestion(r.question);
     setClarification('');
     setClarifying(false);
-    // La foto ya se guardó con el primer análisis: photoKey no cambia.
+    // Normalmente la foto ya se guardó con el primer análisis y esta respuesta no trae otra.
+    setPhotoKey((cur) => cur ?? r.photo_key ?? null);
     if (r.ai_run_id) setAiRunId(r.ai_run_id);
   }
 
@@ -457,6 +462,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   }
 
   function onCameraPhoto(dataUrl: string) {
+    parseRequest.current++;
     setNote(''); setPhotoKey(null); setAnalyzedPhoto(null); setPhotoDataUrl(dataUrl); setCameraMode(null); setTab('foto');
   }
 
@@ -482,6 +488,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    parseRequest.current++;
     setCompressing(true); setNote(''); setPhotoKey(null); setAnalyzedPhoto(null);
     try {
       setPhotoDataUrl(await compressMealPhoto(file));
@@ -536,6 +543,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   function reviewPendingAi(entry: PendingAiEntry) {
     const r = entry.result as ParseRes | undefined;
     if (!r) return;
+    parseRequest.current++;
     setActivePendingId(entry.id);
     if (Object.hasOwn(SLOT_LABEL, entry.slot)) setSlot(entry.slot as Slot);
     if (entry.photo_data_url) {
@@ -594,6 +602,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   async function useTemplate(t: Template) {
     const cached = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
     const recMap = new Map(recipes.map((r) => [r.id, r]));
+    parseRequest.current++;
     setItems(t.items.map((ti) => {
       if (ti.recipe_id) {
         const rec = recMap.get(ti.recipe_id);
@@ -666,8 +675,9 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const hasRecipeItem = items.some((i) => !!i.recipe_id);
   const blocked = items.length === 0 || items.some((i) => i.flag === 'sin_coincidencia' || (!i.food_id && !i.recipe_id));
 
-  const canClarifyPhoto = mode === 'photo' && !editId && Boolean(photoDataUrl) && analyzedPhoto === photoDataUrl;
-  const openQuestion = mode === 'photo' && !canClarifyPhoto ? null : question;
+  const photoIsAnalyzed = Boolean(photoDataUrl) && analyzedPhoto === photoDataUrl;
+  const canClarifyPhoto = mode === 'photo' && !editId && photoIsAnalyzed;
+  const openQuestion = mode === 'photo' && !photoIsAnalyzed ? null : question;
 
   async function submit() {
     if (savingRef.current || busy) return;
@@ -930,7 +940,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
             {photoDataUrl && (
               <div class="photo-preview">
                 <img src={photoDataUrl} alt="Vista previa de la comida" />
-                <button type="button" class="link alert" onClick={() => { setPhotoDataUrl(null); setPhotoKey(null); setAnalyzedPhoto(null); }}>Quitar foto</button>
+                <button type="button" class="link alert" onClick={() => { parseRequest.current++; setPhotoDataUrl(null); setPhotoKey(null); setAnalyzedPhoto(null); }}>Quitar foto</button>
               </div>
             )}
             <label for="photo-note">Nota opcional</label>

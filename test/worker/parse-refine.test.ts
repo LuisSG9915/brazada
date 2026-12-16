@@ -24,13 +24,13 @@ const food = (o: any) => ({ name_es: 'x', match_id: null, grams: 100, confidence
 
 beforeEach(resetDb);
 
-async function refine(reply: any) {
+async function refine(reply: any, previous: any[] = [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }, { ref: 1, name_es: 'Aceite', grams: 8 }]) {
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')").run();
   let sent: any;
   const provider = { name: 'fake', model: 'fake', async complete(req: any) { sent = req; return { text: JSON.stringify(reply) }; } };
   const parsed = parseMealInput.parse({
     slot: 'comida', image: IMG, text: 'es atún',
-    refine: { previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }, { ref: 1, name_es: 'Aceite', grams: 8 }], correction: 'es atún' },
+    refine: { previous_items: previous, correction: 'es atún' },
   });
   const r: any = await parseMeal({ env, userId: 'u1', provider }, parsed);
   return { r, user: JSON.parse(sent.user), sent };
@@ -60,4 +60,9 @@ it('el esquema estricto exige ref en alimentos y adiciones', () => {
     expect(list.items.required).toContain('ref');
     expect((list.items.properties as any).ref).toEqual({ type: ['integer', 'null'] });
   }
+});
+
+it('si el primer análisis no dio alimentos, la aclaración sí guarda la foto', async () => {
+  const { r } = await refine({ items: [food({ name_es: 'Atún a la mexicana' })], hidden_additions: [], question: null }, []);
+  expect(r.photo_key).toMatch(/^u1\//);
 });
