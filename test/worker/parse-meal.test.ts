@@ -420,3 +420,38 @@ it('los alias del alimento también cuentan: un parecido cuyo alias es de pollo 
   const r: any = await parseMeal({ env: fakeEnv, userId: 'u1', provider: fake(out([item({ name_es: 'Cazuela de atún zzq' })])) }, input);
   expect(r.items[0].food_id).toBeNull();
 });
+
+const PREGUNTA = '¿Es correcto «Pollo guisado»? Si no, escribe qué es.';
+const pollo = (confidence: number, o: any = {}) => item({ name_es: 'Pollo guisado', confidence, ...o });
+
+it.each([
+  ['duda de la proteína', [pollo(0.62)], {}, PREGUNTA],
+  ['sin duda', [pollo(0.75)], {}, null],
+  ['justo en el límite', [pollo(0.7)], {}, null],
+  ['sin proteína', [item({ name_es: 'Cebolla', confidence: 0.4 })], {}, null],
+  ['no visible', [pollo(0.5, { visible: false })], {}, null],
+  ['la nota ya dice la proteína', [pollo(0.62)], { text: 'es pollo' }, null],
+  ['la nota habla de otra cosa', [pollo(0.62)], { text: 'sin aceite' }, PREGUNTA],
+  ['pregunta por el de menor confianza', [item({ name_es: 'Huevo cocido', confidence: 0.65 }), pollo(0.5)], {}, PREGUNTA],
+])('pregunta en fotos: %s', async (_caso, items, extra, esperado) => {
+  await login('u1');
+  const r: any = await parseMeal({ env, userId: 'u1', provider: fake(out(items)) }, { slot: 'comida', image: IMG, ...extra });
+  expect(r.question).toBe(esperado);
+});
+
+it('la pregunta de la IA se respeta y una vacía cuenta como ninguna', async () => {
+  await login('u1');
+  const ask = async (question: string) => ((await parseMeal(
+    { env, userId: 'u1', provider: fake(out([pollo(0.5)], { question })) }, { slot: 'comida', image: IMG },
+  )) as any).question;
+  expect(await ask('¿Maíz o harina?')).toBe('¿Maíz o harina?');
+  expect(await ask(' ')).toBe(PREGUNTA);
+});
+
+it('no pregunta por la proteína con texto ni después de una aclaración', async () => {
+  await login('u1');
+  const p = () => fake(out([pollo(0.5)]));
+  expect(((await parseMeal({ env, userId: 'u1', provider: p() }, input)) as any).question).toBeNull();
+  const refine = { previous_items: [], correction: 'sin aceite' };
+  expect(((await parseMeal({ env, userId: 'u1', provider: p() }, { slot: 'comida', image: IMG, refine })) as any).question).toBeNull();
+});
