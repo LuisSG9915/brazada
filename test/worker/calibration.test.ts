@@ -167,3 +167,29 @@ it('las muestras de un ajuste de toda la comida no cambian el factor', async () 
   await recalcPortionCalibration(env.DB);
   expect(await cal('u1')).toEqual([]);
 });
+
+/** Como `meal`, con lo que propuso la IA al principio. */
+async function mealAi(aiName: string | null, aiFood: string | null, at?: string) {
+  await meal('u1', 100, 80, at ? { at } : {});
+  await env.DB.prepare('UPDATE meal_items SET ai_name=?, ai_food_id=? WHERE id=?').bind(aiName, aiFood, `i${n}`).run();
+}
+
+it.each([
+  ['fila anterior, sin dato', null, null, true],
+  ['la IA acertó el alimento', 'Tortilla', TORTILLA, true],
+  ['la persona lo cambió', 'Pollo guisado', 'usda_172389', false],
+  ['la IA no encontró alimento', 'Cosa rara', null, false],
+])('un alimento cambiado no enseña porciones: %s', async (_caso, aiName, aiFood, cuenta) => {
+  await user('u1');
+  for (let i = 0; i < MIN_SAMPLES; i++) await mealAi(aiName, aiFood);
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual(cuenta ? [{ food_id: TORTILLA, factor: 0.8, samples: MIN_SAMPLES }] : []);
+});
+
+it('los alimentos cambiados no ocupan lugar en la ventana de muestras', async () => {
+  await user('u1');
+  for (let i = 0; i < MIN_SAMPLES; i++) await mealAi('Tortilla', TORTILLA, `2026-12-08T10:0${i}:00Z`);
+  for (let i = 0; i < 60; i++) await mealAi('Pollo guisado', 'usda_172389', `2026-12-09T10:${String(i).padStart(2, '0')}:00Z`);
+  await recalcPortionCalibration(env.DB);
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 0.8, samples: MIN_SAMPLES }]);
+});

@@ -127,8 +127,8 @@ export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
   profile: ['mascot_name', 'detail_mode', 'movement_profile'],
   recipe: ['is_combo'],
-  // Al editar una comida, una pantalla que no conoce el factor ni el origen manda null y no debe borrarlos.
-  meal_item: ['cal_factor', 'grams_source'],
+  // Al editar una comida, una pantalla que no conoce estos datos manda null y no debe borrarlos.
+  meal_item: ['cal_factor', 'grams_source', 'ai_name', 'ai_food_id'],
   wellness: [
     'sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms',
     'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages',

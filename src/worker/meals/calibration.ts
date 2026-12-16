@@ -75,7 +75,9 @@ export async function recalcPortionCalibration(db: Env['DB'], userId?: string): 
               ROW_NUMBER() OVER (PARTITION BY mi.user_id, mi.food_id ORDER BY m.eaten_at DESC, mi.id DESC) AS rn
          FROM meal_items mi JOIN meals m ON m.id = mi.meal_id AND m.user_id = mi.user_id
         WHERE mi.deleted_at IS NULL AND m.deleted_at IS NULL AND mi.food_id IS NOT NULL
-          AND mi.ai_grams > 0 AND mi.grams > 0 AND m.input_mode IN ('text', 'voice', 'photo') ${where}
+          AND mi.ai_grams > 0 AND mi.grams > 0 AND m.input_mode IN ('text', 'voice', 'photo')
+          -- Gramos estimados para otro alimento no enseñan nada de este.
+          AND (mi.ai_name IS NULL OR mi.ai_food_id = mi.food_id) ${where}
      ) WHERE rn <= ${WINDOW * 2}
      ORDER BY user_id, food_id, rn`,
   ).bind(...(userId ? [userId] : [])).all<SampleRow>();

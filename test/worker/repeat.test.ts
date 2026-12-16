@@ -134,9 +134,11 @@ it('repeat conserva origen, confianza y factor, y deja ai_grams null', async () 
   const h = await mkUser('u1');
   await addMeal('u1', 'm1', '2026-12-01', 'desayuno', []);
   await addItem('a', 'm1', { grams: 96, grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: 80 });
+  // El error de la IA se cuenta una vez: la copia no lo repite.
+  await env.DB.prepare("UPDATE meal_items SET ai_name='Pollo guisado', ai_food_id='usda_172389' WHERE id='a'").run();
   const { meal_id } = await (await post(h, '/api/meals/repeat', repeatBody)).json<{ meal_id: string }>();
   const c = await env.DB.prepare('SELECT * FROM meal_items WHERE meal_id=?').bind(meal_id).first<any>();
-  expect(c).toMatchObject({ grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: null });
+  expect(c).toMatchObject({ grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: null, ai_name: null, ai_food_id: null });
 });
 
 it('repeat de filas viejas deduce el origen con el input_mode de su comida, también al fusionar comidas', async () => {

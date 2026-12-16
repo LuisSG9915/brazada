@@ -469,3 +469,22 @@ it('grams_source desconocido se rechaza como datos_invalidos', async () => {
   const r = await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1', { grams_source: 'magia' })]);
   expect(r.rejected).toEqual([{ id: 'i1', reason: 'datos_invalidos' }]);
 });
+
+it('lo que propuso la IA viaja entre teléfonos y un null posterior no lo borra', async () => {
+  await mkUser('u1');
+  const ai = { ai_name: 'Pollo guisado', ai_food_id: 'usda_172389' };
+  await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1', ai)]);
+  const pulled = (await changesSince(env.DB, 'u1', null)).changes.find((c) => c.entity === 'meal_item')!;
+  expect(pulled.data).toMatchObject(ai);
+  await applyMutations(env.DB, 'u1', [mealItem('i1', 'm1', { ai_name: null, ai_food_id: null }, T2)]);
+  expect(await row('SELECT ai_name, ai_food_id FROM meal_items WHERE id=?', 'i1')).toEqual(ai);
+});
+
+it('ai_name admite 200 caracteres y rechaza más', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    meal('m1'), mealItem('i1', 'm1', { ai_name: 'a'.repeat(200) }), mealItem('i2', 'm1', { ai_name: 'a'.repeat(201) }),
+  ]);
+  expect(r.applied).toContain('i1');
+  expect(r.rejected).toEqual([{ id: 'i2', reason: 'datos_invalidos' }]);
+});

@@ -51,6 +51,9 @@ export const mealSchema = z.object({
   deleted_at: opt(iso),
 });
 
+/** Tope de `ai_name`; la pantalla recorta antes de guardar para que un nombre largo no rechace la fila. */
+export const AI_NAME_MAX = 200;
+
 export const mealItemSchema = z.object({
   id,
   meal_id: id,
@@ -63,6 +66,9 @@ export const mealItemSchema = z.object({
   cal_factor: opt(num.min(0.5).max(2)),
   /** De dónde salieron los gramos (null = fila anterior: se deduce). */
   grams_source: opt(z.enum(GRAM_SOURCES)),
+  /** Nombre y alimento que la IA propuso primero (null = fila anterior o alimento que no vino de la IA). */
+  ai_name: opt(z.string().max(AI_NAME_MAX)),
+  ai_food_id: opt(id),
   ...nutrients, // derivados en servidor
   updated_at: iso,
   deleted_at: opt(iso),
