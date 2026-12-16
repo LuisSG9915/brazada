@@ -1,33 +1,70 @@
 # Corrección de platillos — Plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Estado:** implementado en `main` el 2026-12-15 (commits `863e90d` a `8e5fee4`). Este plan queda como registro: no volver a ejecutar las tareas. Las casillas no se marcaron durante el trabajo. El código se apartó del texto en las reglas de «Diferencias con el código»; ahí vale el código. Falta confirmar los pasos de producción del final.
 
-**Goal:** que un platillo mal identificado en una foto se note y se corrija antes de guardar, sin perder lo que la persona ya cambió.
+**Problema:** una foto de atún a la mexicana quedó registrada como "Muslo de pollo guisado" y la persona lo notó después, en Hoy, con las kcal ya contadas.
 
-**Architecture:** una función compartida reconoce proteínas en un nombre. El Worker la usa para preguntar cuando hay duda y para descartar alimentos parecidos con otra proteína. La pantalla fusiona cada aclaración con la lista actual mediante una función pura, y cada alimento guardado recuerda lo que la IA propuso primero.
+**Goal:** que Brazada pregunte cuando la IA duda de la proteína de un platillo en una foto, y que siempre se pueda aclarar después de una foto, antes de guardar y sin perder lo que la persona ya cambió.
+
+**Architecture:** una función compartida reconoce proteínas en un nombre. El Worker la usa para preguntar, solo en fotos, cuando la confianza es baja. También la usa para descartar alimentos del catálogo con otra proteína, elegidos por la IA o por parecido; esto aplica a foto, texto, voz y adiciones ocultas. La pantalla fusiona cada aclaración con la lista actual mediante una función pura. Cada alimento guardado conserva lo que la IA propuso primero, y los alimentos cambiados dejan de contar para las porciones aprendidas. Se agrega "Atún a la mexicana" al catálogo.
 
 **Tech Stack:** Preact + Dexie (web), Hono Worker + D1 + Vectorize, zod, vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-15-correccion-de-platillos-design.md` (aprobado el 2026-12-15).
+**Spec:** [diseño de la corrección de platillos](../specs/2026-12-15-correccion-de-platillos-design.md) (aprobado el 2026-12-15). Ahí están las [no-metas](../specs/2026-12-15-correccion-de-platillos-design.md#no-metas), los [enfoques considerados](../specs/2026-12-15-correccion-de-platillos-design.md#enfoques-considerados) y [cómo se mide](../specs/2026-12-15-correccion-de-platillos-design.md#cómo-se-mide). Se descartó cambiar solo la instrucción de la IA, porque ya pregunta de forma irregular.
+
+**Fuera de alcance:** mejorar el reconocimiento de la IA y una función para corregir comidas ya guardadas.
 
 ## Global Constraints
 
-- `PROTEIN_ASK_BELOW = 0.7`. La pregunta nunca bloquea Guardar.
-- Copia exacta: `¿Es correcto «{nombre}»? Si no, escribe qué es.` · `¿Algo no es correcto?` · `Está bien` · `Omitir` · `Calculado con: {alimento}` · ejemplo de la nota `Ej. es atún, sin aceite` · ejemplo de la aclaración `Ej. es atún`.
-- Nunca se cambia un alimento que la persona eligió o agregó.
-- Migraciones nuevas `0027` y `0028`; no se edita ninguna anterior y `0023` debe seguir idéntica a lo que genera su script.
-- Campos nuevos opcionales en la pantalla: la cola sin conexión guarda respuestas viejas.
-- No tocar `confidence`, el rango de kcal ni sus márgenes.
-- Trabajar en la rama `feat/correccion-platillos`. Agregar a cada commit solo los archivos de la tarea: hay archivos ajenos sin seguimiento en el repositorio.
-- Aplicar migraciones en producción y desplegar queda fuera de las tareas: requiere el visto bueno de la persona.
+- Se pregunta por la proteína si `confidence` es menor que `PROTEIN_ASK_BELOW = 0.7`, con las demás condiciones de §1 del diseño. La pregunta nunca bloquea Guardar.
+- Los textos de la interfaz son exactos (tabla de abajo). La pantalla reconoce la pregunta de Brazada comparando la frase completa: si cambia, debe cambiar igual en el Worker y en la web.
+- Una aclaración nunca cambia un alimento que la persona eligió o agregó. Los gramos que la persona ajustó se conservan, salvo que la aclaración mencione una cantidad de ese alimento y la IA los haya cambiado.
+- Migraciones nuevas: `0027_mx_recipes_2.sql` y `0028_ai_original.sql`. No se edita ninguna anterior.
+- `0023_mx_recipes.sql` debe seguir idéntica a lo que genera `scripts/build-mx-recipes.ts`.
+- Los campos nuevos son opcionales en la pantalla, porque la cola sin conexión puede contener resultados de una versión anterior.
+- No cambiar cómo se calculan `confidence`, el rango de kcal ni sus márgenes.
+- El trabajo se hizo en la rama `feat/correccion-platillos`, ya integrada en `main`.
+- Aplicar migraciones en producción y desplegar queda fuera de las tareas: requiere la aprobación del responsable del repositorio.
+
+| Texto | Dónde y cuándo aparece |
+|---|---|
+| `¿Es correcto «{nombre}»? Si no, escribe qué es.` | Pregunta de Brazada, generada por el Worker |
+| `Está bien` | Botón que cierra la pregunta de Brazada |
+| `Omitir` | Botón que cierra una pregunta de la IA |
+| `¿Algo no es correcto?` | Enlace después de una foto, cuando no hay pregunta |
+| `Calculado con: {alimento}` | En cada alimento, si el del catálogo tiene otro nombre |
+| `Ej. es atún, sin aceite` | Ejemplo en la nota, que se escribe antes de analizar |
+| `Ej. es atún` | Ejemplo en la aclaración, que se escribe después de analizar |
 
 ## Review Focus
 
-1. Dos alimentos con el mismo nombre en la lista: cada uno se empareja una sola vez. Prueba en Tarea 6.
+1. Dos alimentos con el mismo nombre en la lista: cada uno se empareja una sola vez con un alimento de la aclaración. Prueba en Tarea 6.
 2. Se elige otra foto sin analizarla: no se puede aclarar con los alimentos de la anterior. Prueba en Tarea 7.
 3. Resultado en cola de una versión anterior, sin `food_name` ni `ref`: se abre y se guarda. Prueba en Tarea 7.
 4. La aclaración falla y se reintenta: la lista sigue igual y la nota no se duplica. Prueba en Tarea 7.
-5. Platillo con dos proteínas ("huevo con chorizo"): basta con compartir una. Prueba en Tarea 1.
+5. Platillo con dos proteínas ("huevo con chorizo"): un alimento del catálogo se acepta si comparte al menos una. Prueba en Tarea 1.
+6. Texto o voz con conflicto de proteína: el alimento sale como `sin_coincidencia` si no queda otro candidato. La regla está en `resolveFood`, común a todas las entradas. Prueba en Tarea 3.
+7. Alimento cambiado por la persona: sus gramos no alteran las porciones aprendidas. Prueba en Tarea 5.
+
+## Límites conocidos
+
+- 0.7 es un supuesto basado en una sola foto. Se ajusta con las siguientes 20 comidas con foto. Aclarar suele reemplazar la confianza original, así que hay que anotarla a mano antes de aclarar.
+- Una proteína que no está en la lista de sinónimos no genera pregunta ni conflicto.
+- Un error con confianza de 0.7 o más no genera pregunta. La persona puede notarlo por el nombre del platillo o, si aparece, por `Calculado con`, y corregirlo con `¿Algo no es correcto?`.
+- Un platillo con dos proteínas puede quedar con un alimento que solo tiene una: "Huevo con chorizo" como "Huevo cocido". `Calculado con` lo deja ver.
+- A qué alimento se refiere una cantidad se deduce de las palabras de la aclaración. "2 tacos de pollo" también puede cambiar los gramos ajustados de "Pollo guisado". "La mitad de arroz y frijoles" solo cambia el arroz ajustado.
+- Si la aclaración cambia el alimento, los gramos que la persona corrija después no enseñan porciones, aunque la estimación ya fuera para el alimento correcto.
+- Cada aclaración gasta un uso de la cuota diaria, o dos si la primera respuesta de la IA es inválida.
+
+## Diferencias con el código
+
+Las reglas vigentes están en `docs/especificacion.md` §5.1. El código se apartó de las tareas en esto, incluidas las correcciones del 2026-12-16:
+
+- **Tarea 1:** `carne` y `pescado` no cuentan si el nombre ya dice el animal. "Pechuga de pavo" es pavo. También se reconocen `bisteces` y `bisté`. Además de `sin`, cuentan como negación `no` y `ni`.
+- **Tarea 3:** si el nombre del alimento ya menciona proteína, sus alias solo suman animales concretos, no `carne` ni `pescado`.
+- **Tarea 4:** la pantalla envía `has_photo`, y una aclaración guarda la foto si todavía no estaba guardada.
+- **Tarea 6:** si la IA repite los gramos enviados, no cuentan como estimación nueva. Con el mismo nombre, el alimento se conserva solo si tenía `food_id`. El aviso `sin_coincidencia` sigue al alimento y `gramos_fuera_de_rango`, a los gramos. Lo agregado a mano también marca `grams_touched` y no guarda `ai_grams`. Una cantidad solo cambia los gramos ajustados del alimento al que se refiere. El factor aprendido no se aplica dos veces. Menos y Más no impiden que una aclaración quite un alimento.
+- **Tarea 7:** una respuesta se ignora si mientras tanto se abrió otra foto o lista. Guardar se deshabilita durante la espera. Solo el enlace exige que no haya `editId`; la pregunta sobre una foto nueva también se muestra al editar. Un alimento con `food_picked` deja de contar para la pregunta de Brazada.
 
 ---
 
@@ -283,7 +320,7 @@ Zod: `z.number().int().nullish().catch(null)` en `items` y `hidden_additions`. J
 
 - [ ] **Step 4: Implementar la pregunta y no volver a subir la foto**
 
-La regla se evalúa sobre `res.data.items` con `visible: true`, después de validar la respuesta. La nota "ya lo dice" si `sharesProtein(nota, nombre)`.
+La regla de §1 del diseño se evalúa sobre `res.data.items` con `visible: true`, después de validar la respuesta. No se pregunta si `sharesProtein(nota, nombre)` es verdadero. Con `refine` y alimentos previos, la foto no se guarda otra vez y la respuesta no trae `photo_key`.
 
 - [ ] **Step 5: Comprobar que pasan**
 
@@ -379,7 +416,8 @@ git commit -m "fix: cambiar de alimento ya no altera las porciones aprendidas"
 | Aceite con `grams_touched` que la IA no devuelve | `es atún` | se conserva |
 | `ref: null` y un nombre nuevo | `y 2 tortillas` | se agrega al final |
 | Dos `Tortilla` previas y dos devueltas sin `ref` | `es atún` | dos, cada una con su `key` |
-| `ref` repetido o fuera de rango | `es atún` | el segundo cuenta como nuevo; no falla |
+| `ref` repetido | `es atún` | el primero usa el previo; el segundo se intenta emparejar por nombre con otro previo y, si no, cuenta como nuevo |
+| `ref` fuera de rango | `es atún` | se intenta emparejar por nombre y, si no, cuenta como nuevo; no falla |
 
 `mentionsAmount`: verdadero para `eran 150 g`, `2 tortillas`, `la mitad`, `medio plato`, `el doble` y `dos tacos`; falso para `es atún` y `sin aceite`.
 
@@ -493,8 +531,9 @@ git add docs/especificacion.md
 git commit -m "docs: aclaración de platillos y regla de proteína"
 ```
 
-## Después de las tareas (con visto bueno de la persona)
+## Después de las tareas (con aprobación del responsable del repositorio)
 
 1. Aplicar `0027` y `0028` en producción.
 2. Desplegar Worker y web.
-3. Repetir el análisis de la foto del atún y corregir a mano la comida del 2026-12-15, que sigue registrada como pollo.
+3. Repetir el análisis de la foto del atún. La IA nunca dijo atún en 5 intentos, así que volver a ver pollo no es un fallo. Si lo propone con confianza menor que 0.7 y no hace su propia pregunta, debe aparecer la de Brazada. Al aclarar `es atún`, la lista debe mostrar el atún.
+4. Corregir a mano la comida del 2026-12-15, que sigue registrada como pollo.
