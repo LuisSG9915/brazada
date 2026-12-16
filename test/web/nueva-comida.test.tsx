@@ -11,6 +11,7 @@ let parseResult: any;
 let recipesResult: any[] = [];
 let templatesResult: any[] = [];
 let mealDetailResult: any = null;
+let foodsResult: any[] = [];
 const barcodeResult = {
   status: 'found',
   food: {
@@ -24,6 +25,7 @@ const apiJson = vi.fn(async (path: string, _init?: RequestInit): Promise<any> =>
   if (path.startsWith('/api/meals/templates')) return templatesResult;
   if (path === '/api/meals/m_edit') return mealDetailResult;
   if (path.startsWith('/api/foods/barcode/')) return barcodeResult;
+  if (path === '/api/foods/frequent' || path.startsWith('/api/foods?')) return foodsResult;
   return [];
 });
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
@@ -64,6 +66,7 @@ beforeEach(async () => {
   recipesResult = [];
   templatesResult = [];
   mealDetailResult = null;
+  foodsResult = [];
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   await Promise.all(localDb.tables.map((t) => t.clear()));
 });
@@ -516,4 +519,217 @@ it('un peso que escribió la persona no ofrece Menos ni Más', async () => {
   parseResult = { items: [{ ...tortilla, grams_source: 'persona' }], hidden_additions: [], question: null };
   await parse('60 g de tortilla');
   expect(screen.queryByRole('group', { name: '¿Cuánto fue?' })).toBeNull();
+});
+
+// Aclarar qué platillo es después de una foto
+const guisado = { ...tortilla, name_es: 'Pollo guisado', food_id: 'usda_172389', food_name: 'Muslo de pollo guisado', grams: 220, ai_grams: 220, confidence: 0.62, grams_source: 'foto' };
+const atun = { ...tortilla, name_es: 'Atún a la mexicana', food_id: 'mx_atun_mexicana', food_name: 'Atún a la mexicana', grams: 210, ai_grams: 210, confidence: 0.9, grams_source: 'foto', ref: 0 };
+const PREGUNTA = '¿Es correcto «Pollo guisado»? Si no, escribe qué es.';
+const ALGO_MAL = { name: '¿Algo no es correcto?' };
+const parseBodies = () => apiJson.mock.calls.filter(([p]) => p === '/api/meals/parse').map(([, init]) => JSON.parse(String(init!.body)));
+const fallaParse = (err: unknown) => apiJson.mockImplementationOnce(async () => { throw err; });
+
+async function elegirFoto() {
+  const file = new File(['abc'], 'plato.jpg', { type: 'image/jpeg' });
+  fireEvent.change(screen.getByLabelText('Foto de tu comida'), { target: { files: [file] } });
+}
+async function analizarFoto(result: any, nota = '') {
+  parseResult = { hidden_additions: [], question: null, ai_run_id: 'run_1', photo_key: 'u1/abc.webp', ...result };
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
+  await elegirFoto();
+  await screen.findByAltText('Vista previa de la comida');
+  if (nota) fireEvent.input(screen.getByLabelText('Nota opcional'), { target: { value: nota } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
+  await screen.findByRole('button', { name: 'Analizar foto' });
+  await waitFor(() => expect(parseBodies()).toHaveLength(1));
+}
+const escribir = (t: string) => fireEvent.input(screen.getByLabelText('Responder aclaración'), { target: { value: t } });
+const enviar = () => fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+const nota = () => (screen.getByLabelText('Nota opcional') as HTMLInputElement).value;
+
+it('después de una foto se puede aclarar aunque no haya pregunta', async () => {
+  await analizarFoto({ items: [guisado] });
+  expect(screen.queryByLabelText('Responder aclaración')).toBeNull();
+  fireEvent.click(await screen.findByRole('button', ALGO_MAL));
+  expect(screen.getByLabelText('Responder aclaración')).toBeTruthy();
+});
+
+it('con texto o al editar una comida guardada no se ofrece aclarar la foto', async () => {
+  await parse();
+  expect(screen.queryByRole('button', ALGO_MAL)).toBeNull();
+  cleanup();
+  mealDetailResult = {
+    id: 'm_edit', local_date: '2026-12-09', eaten_at: '2026-12-09T14:00:00Z', slot: 'comida', input_mode: 'photo', raw_input: null,
+    photo_key: 'u1/abc.webp', cooking_method: null, ai_run_id: null,
+    items: [{ id: 'i1', food_id: 'usda_172389', recipe_id: null, name_es: 'Muslo de pollo guisado', grams: 220, ai_grams: 220, ai_confidence: 0.6, nutrients: tortilla.nutrients }],
+  };
+  render(<NuevaComida editId="m_edit" />);
+  await screen.findByText('Muslo de pollo guisado');
+  expect(screen.queryByRole('button', ALGO_MAL)).toBeNull();
+});
+
+it('"Está bien" cierra la pregunta de Brazada y nunca bloquea Guardar', async () => {
+  await analizarFoto({ items: [guisado], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  expect((screen.getByRole('button', { name: 'Guardar comida' }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Está bien' }));
+  expect(screen.queryByText(PREGUNTA)).toBeNull();
+});
+
+it('una pregunta de la IA se puede omitir', async () => {
+  await analizarFoto({ items: [tortilla], question: '¿Maíz o harina?' });
+  await screen.findByText('¿Maíz o harina?');
+  expect(screen.queryByRole('button', { name: 'Está bien' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Omitir' }));
+  expect(screen.queryByText('¿Maíz o harina?')).toBeNull();
+});
+
+it('aclarar cambia el platillo y guarda la foto y lo que la IA propuso primero', async () => {
+  await analizarFoto({ items: [guisado], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  parseResult = { items: [atun], hidden_additions: [], question: null, ai_run_id: 'run_2' };
+  escribir('es atún');
+  enviar();
+  expect(await screen.findByText('Atún a la mexicana')).toBeTruthy();
+  expect(screen.queryByText('Pollo guisado')).toBeNull();
+  expect(screen.queryByLabelText('Responder aclaración')).toBeNull();
+  expect(parseBodies()[1]).toMatchObject({
+    image: 'data:image/webp;base64,AAAA', text: 'es atún',
+    refine: { previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }], correction: 'es atún' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/abc.webp', raw_input: 'es atún' })));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({
+    food_id: 'mx_atun_mexicana', grams: 210, ai_name: 'Pollo guisado', ai_food_id: 'usda_172389',
+  })));
+});
+
+it('lo que la persona agregó sigue en la lista después de aclarar', async () => {
+  foodsResult = [barcodeResult.food];
+  await analizarFoto({ items: [guisado] });
+  await screen.findByText('Pollo guisado');
+  fireEvent.click(screen.getByRole('tab', { name: 'Frecuentes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Yogurt griego natural' }));
+  parseResult = { items: [atun], hidden_additions: [], question: null };
+  fireEvent.click(screen.getByRole('button', ALGO_MAL));
+  escribir('es atún');
+  enviar();
+  await screen.findByText('Atún a la mexicana');
+  expect(screen.getByLabelText('Gramos de Yogurt griego natural')).toBeTruthy();
+});
+
+it.each([
+  ['error de red', () => fallaParse(new Error('red'))],
+  ['límite diario', () => fallaParse(Object.assign(new Error('429'), { status: 429 }))],
+  ['sin alimentos', () => { parseResult = { items: [], hidden_additions: [], question: null, error: 'no_entendido' }; }],
+])('una aclaración fallida no cambia nada y se puede reintentar: %s', async (_caso, falla) => {
+  await analizarFoto({ items: [guisado], question: PREGUNTA }, 'sin aceite');
+  await screen.findByText(PREGUNTA);
+  falla();
+  escribir('es atún');
+  enviar();
+  await waitFor(() => expect(parseBodies()).toHaveLength(2));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByText('Pollo guisado')).toBeTruthy();
+  expect(screen.getByText(PREGUNTA)).toBeTruthy();
+  expect(nota()).toBe('sin aceite');
+  expect((screen.getByLabelText('Responder aclaración') as HTMLInputElement).value).toBe('es atún');
+  expect(document.querySelector('p.banner[role="status"]')).toBeTruthy();
+  parseResult = { items: [atun], hidden_additions: [], question: null };
+  enviar();
+  await screen.findByText('Atún a la mexicana');
+  expect(parseBodies()[2].text).toBe('sin aceite. es atún');
+  expect(nota()).toBe('sin aceite. es atún');
+});
+
+it.each([
+  ['elegir otra foto', async () => { compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB'); await elegirFoto(); }],
+  ['quitar la foto', async () => { fireEvent.click(screen.getByRole('button', { name: 'Quitar foto' })); }],
+])('%s quita la pregunta y el enlace de la anterior', async (_caso, cambiar) => {
+  await analizarFoto({ items: [guisado], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  await cambiar();
+  await waitFor(() => expect(screen.queryByText(PREGUNTA)).toBeNull());
+  expect(screen.queryByRole('button', ALGO_MAL)).toBeNull();
+});
+
+it('el editor queda deshabilitado mientras llega la aclaración', async () => {
+  await analizarFoto({ items: [guisado] });
+  fireEvent.click(await screen.findByRole('button', ALGO_MAL));
+  let responder!: (v: any) => void;
+  apiJson.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
+  escribir('es atún');
+  enviar();
+  const editor = () => screen.getByLabelText(/^Gramos de/).closest('fieldset')!;
+  await waitFor(() => expect(editor().disabled).toBe(true));
+  responder({ items: [atun], hidden_additions: [], question: null });
+  await screen.findByText('Atún a la mexicana');
+  await waitFor(() => expect(editor().disabled).toBe(false));
+});
+
+it('un nombre muy largo de la IA se guarda recortado a 200', async () => {
+  await analizarFoto({ items: [{ ...guisado, name_es: 'a'.repeat(300) }] });
+  await screen.findByRole('button', ALGO_MAL);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ ai_name: 'a'.repeat(200) })));
+});
+
+it('un resultado en cola de una versión anterior se abre, se aclara y se guarda', async () => {
+  await enqueuePendingAi({
+    id: 'pai_2', local_date: '2026-12-09', slot: 'comida', photo_data_url: 'data:image/webp;base64,COLA', photo_mime: 'image/webp', status: 'ready',
+    result: { items: [tortilla], hidden_additions: [], question: null, photo_key: 'u1/cola.webp' },
+  } as any);
+  render(<NuevaComida />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Revisar y guardar' }));
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  expect(screen.queryByText(/Calculado con/)).toBeNull();
+  expect(screen.getByRole('button', ALGO_MAL)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ ai_name: 'Tortilla de maíz', ai_food_id: 'usda_2707823' })));
+});
+
+it('si la foto no dio alimentos, aclarar manda la lista vacía', async () => {
+  await analizarFoto({ items: [], error: 'no_entendido' });
+  parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null };
+  fireEvent.click(await screen.findByRole('button', ALGO_MAL));
+  escribir('es atún');
+  enviar();
+  await screen.findByText('Atún a la mexicana');
+  expect(parseBodies()[1].refine).toEqual({ previous_items: [], correction: 'es atún' });
+});
+
+it('la pregunta no tapa el aviso de porciones ajustadas', async () => {
+  await analizarFoto({ items: [{ ...guisado, calibrated: true }], question: PREGUNTA });
+  expect(await screen.findByText(PREGUNTA)).toBeTruthy();
+  expect(screen.getByText(/Ajustamos algunas porciones/)).toBeTruthy();
+});
+
+it('quitar el alimento de la pregunta de Brazada la cierra; tocar sus gramos no', async () => {
+  await analizarFoto({ items: [guisado, tortilla], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  fireEvent.input(screen.getByLabelText('Gramos de Pollo guisado'), { target: { value: '200' } });
+  expect(screen.getByText(PREGUNTA)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Pollo guisado' }));
+  expect(screen.queryByText(PREGUNTA)).toBeNull();
+});
+
+it('cambiar el alimento de la pregunta de Brazada la cierra', async () => {
+  foodsResult = [barcodeResult.food];
+  await analizarFoto({ items: [guisado], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar alimento' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Yogurt griego natural/ }));
+  expect(screen.queryByText(PREGUNTA)).toBeNull();
+});
+
+it('usar una comida repetida quita la pregunta de la foto', async () => {
+  templatesResult = [{ label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] }];
+  await analizarFoto({ items: [guisado], question: '¿Maíz o harina?' });
+  await screen.findByText('¿Maíz o harina?');
+  fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Lo de siempre/ }));
+  await waitFor(() => expect(screen.queryByText('Pollo guisado')).toBeNull());
+  expect(screen.queryByText('¿Maíz o harina?')).toBeNull();
 });
