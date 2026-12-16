@@ -6,7 +6,7 @@ export type FoodHit = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
   fiber_g: number | null; sodium_mg: number | null; potassium_mg: number | null; magnesium_mg: number | null;
   calcium_mg: number | null; iron_mg: number | null;
-  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio';
+  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio'; verified: number;
   brand: string | null; barcode: string | null; review_status: ReviewStatus | null; portion_source: PortionSource | null;
   /** JSON `[{label, grams}]` de `food_portions`, ordenado por `sort`; parsear con `parsePortions`. */
   portions: string | null;
@@ -14,7 +14,7 @@ export type FoodHit = {
 
 /** Requiere `:uid` (usar con `scoped`). Un compartido pendiente u oculto visible solo lo ve su creador: es 'mio'. */
 export const FOOD_COLS = `f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.potassium_mg,
-  f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label,
+  f.magnesium_mg, f.calcium_mg, f.iron_mg, f.default_portion_g, f.portion_label, f.verified,
   f.brand, f.barcode, f.review_status, f.portion_source,
   (SELECT json_group_array(json_object('label', p.label, 'grams', p.grams))
      FROM (SELECT label, grams FROM food_portions WHERE food_id = f.id ORDER BY sort) p) AS portions,

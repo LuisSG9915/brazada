@@ -9,6 +9,6 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 process.stdout.write(buildMxSql(
   read(source ?? 'data/mx-recipes.csv'),
   read('data/seed-foods.csv'),
-  // Las correcciones de alias ya las aplicó 0023.
-  source ? { source, aliasFixes: {} } : {},
+  // Las correcciones de alias ya las aplicó 0023. Los platillos son estimados (verified 0).
+  source ? { source, aliasFixes: {}, estimated: true } : { estimated: true },
 ));

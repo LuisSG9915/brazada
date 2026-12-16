@@ -35,8 +35,8 @@ export function parseCsv(text: string): Record<string, string>[] {
 const sqlText = (s: string) => (s === '' ? 'NULL' : `'${s.replace(/'/g, "''")}'`);
 const sqlNum = (s: string) => (s === '' ? 'NULL' : String(Number(s)));
 
-/** INSERT de una fila global (owner NULL, verificado). `aliases` llega separado por `|` y se guarda con espacios. */
-export function insertFoodSql(r: Record<string, string>, updatedAt: string): string {
+/** INSERT de una fila global (owner NULL). `estimated` marca verified=0 para platillos calculados con recetas. `aliases` llega separado por `|` y se guarda con espacios. */
+export function insertFoodSql(r: Record<string, string>, updatedAt: string, opts: { estimated?: boolean } = {}): string {
   for (const k of REQUIRED_NUMERIC) {
     if (r[k] === '' || Number.isNaN(Number(r[k]))) throw new Error(`fila ${r.id}: falta ${k}`);
   }
@@ -45,7 +45,7 @@ export function insertFoodSql(r: Record<string, string>, updatedAt: string): str
     sqlText(r.id), 'NULL', sqlText(r.source), sqlText(r.source_ref), sqlText(r.name_es), `'${aliases.replace(/'/g, "''")}'`,
     ...['kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'sodium_mg', 'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_mg', 'default_portion_g']
       .map((k) => (NUMERIC.has(k) ? sqlNum(r[k]) : sqlText(r[k]))),
-    sqlText(r.portion_label), '1', `'${updatedAt}'`,
+    sqlText(r.portion_label), opts.estimated ? '0' : '1', `'${updatedAt}'`,
   ];
   return (
     'INSERT INTO foods (id, owner_user_id, source, source_ref, name_es, aliases, kcal, protein_g, carbs_g, fat_g, fiber_g, ' +

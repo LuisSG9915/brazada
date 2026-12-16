@@ -34,6 +34,20 @@ it('guarda perfil con diámetro de plato y, si se captura, el peso', async () =>
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }));
 });
 
+it('guarda contexto clínico y embarazo bloquea objetivos de déficit', async () => {
+  render(<Perfil />);
+  fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Embarazo' }));
+  fireEvent.input(screen.getByLabelText('Medicamentos que tomas (opcional)'), { target: { value: 'Ácido fólico' } });
+  const goal = screen.getByLabelText('Objetivo') as unknown as HTMLSelectElement;
+  expect([...goal.options].map((o) => o.value)).not.toContain('perder');
+  expect(screen.getByText(/En embarazo o lactancia no calculamos metas para bajar de peso/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
+    allergies: '["leche"]', conditions: '["embarazo"]', medications: 'Ácido fólico',
+  })));
+});
+
 it('ofrece exportar tus datos', async () => {
   render(<Perfil />);
   expect(await screen.findByText('Tus datos')).toBeTruthy();
@@ -174,6 +188,32 @@ it('en Modo Detalle muestra Calibración de porciones y permite restablecer un a
   );
   await waitFor(() => expect(screen.queryByText('Tortilla de maíz')).toBeNull());
   expect(screen.getByText('Huevo cocido')).toBeTruthy();
+});
+
+it('en Modo Detalle muestra la Precisión de la IA', async () => {
+  setDetailMode(true);
+  apiJson.mockImplementation(async (path: string) => {
+    if (path === '/api/meals/calibration') return { min_samples: 5, items: [] };
+    if (path === '/api/meals/accuracy') {
+      return {
+        totalItems: 12, unchanged: 4, excluded: 1, correctedSamples: 7,
+        groups: [
+          { source: 'foto', bucket: 'alta', n: 5, medianAbs: 0.2, p90Abs: 0.42, medianSigned: 0.15, configuredMargin: 0.35, suggestedMargin: 0.45, enough: true },
+          { source: 'texto', bucket: 'baja', n: 2, medianAbs: 0.3, p90Abs: 0.35, medianSigned: -0.1, configuredMargin: 0.5, suggestedMargin: null, enough: false },
+        ],
+        misidentified: { total: 10, changed: 2, rate: 0.2 },
+      };
+    }
+    if (path === '/api/integrations/ingest-token') return { configured: false };
+    return undefined;
+  });
+  render(<Perfil />);
+  const section = await screen.findByLabelText('Precisión de la IA');
+  expect(await screen.findByText(/7 correcciones analizadas de 12/)).toBeTruthy();
+  expect(section.textContent).toMatch(/error mediano 20 %/);
+  expect(section.textContent).toMatch(/sugerido 45 %/);
+  expect(section.textContent).toMatch(/muestras insuficientes/);
+  expect(section.textContent).toMatch(/Platillos mal identificados: 2 de 10 \(20 %\)/);
 });
 
 it('sin Modo Detalle oculta la sección de Calibración de porciones', () => {

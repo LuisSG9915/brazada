@@ -16,7 +16,7 @@ export function Privacidad() {
 
       <section class="card" aria-label="Qué datos usamos">
         <h2>Qué datos usa Brazada</h2>
-        <p>Brazada registra tu comida, entrenos, sueño y bienestar para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins) se guardan en tu cuenta.</p>
+        <p>Brazada registra tu comida, entrenos, sueño y bienestar para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins) se guardan en tu cuenta. Opcionalmente puedes guardar alergias, condiciones de salud y medicamentos para mostrarte avisos de seguridad; puedes omitirlos o borrarlos cuando quieras.</p>
         <p>Para crear tu cuenta usamos tu correo electrónico. En tu perfil puedes indicar sexo, fecha de nacimiento, estatura y peso para calcular tus objetivos. Si dictas una comida, la grabación de voz se envía a nuestro servidor solo para transcribirla a texto. Al iniciar sesión guardamos el tipo de dispositivo y navegador (user-agent) de la sesión.</p>
       </section>
 
@@ -35,7 +35,7 @@ export function Privacidad() {
 
       <section class="card" aria-label="Control">
         <h2>Tu control</h2>
-        <p>Puedes editar o borrar tus registros dentro de la app. Para pedir una copia o el borrado completo de tu cuenta y de los datos de salud asociados, escríbenos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}. Borramos tus datos en un plazo máximo de 30 días.</p>
+        <p>Puedes exportar una copia de tus datos (JSON y CSV) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
       </section>
 
       <p><a href="/">Volver a Brazada</a></p>

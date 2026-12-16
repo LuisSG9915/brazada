@@ -31,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ShareIntentPlugin.class);
+        registerPlugin(ExportPlugin.class);
         super.onCreate(savedInstanceState);
         handleShareIntent(getIntent());
         // Passkeys dentro del WebView: el dominio debe listar esta app en /.well-known/assetlinks.json.

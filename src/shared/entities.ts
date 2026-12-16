@@ -210,6 +210,12 @@ export const profileSchema = z.object({
   mascot_name: opt(z.string().trim().min(1).max(20)),
   detail_mode: opt(z.number().int().min(0).max(1)), // 0/1: D1 no tiene booleanos
   movement_profile: opt(z.enum(['sedentario', 'gym', 'deporte'])),
+  ed_screen_positive: opt(z.number().int().min(0).max(1)),
+  ed_screen_at: opt(iso),
+  health_disclaimer_at: opt(iso),
+  allergies: opt(z.string().max(500)),
+  conditions: opt(z.string().max(500)),
+  medications: opt(z.string().max(300)),
   updated_at: iso,
 });
 

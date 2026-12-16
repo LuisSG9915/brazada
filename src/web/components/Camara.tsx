@@ -4,6 +4,7 @@ import { getDetector } from '../barcode';
 import { isValidBarcode } from '../../shared/barcode';
 import { compressMealPhoto } from '../image';
 import { useBackHandler } from '../back';
+import { useDialogFocus } from '../a11y';
 
 type ScanProps = { mode: 'scan'; onCode: (code: string) => void; onClose: () => void };
 type PhotoProps = { mode: 'photo'; onPhoto: (dataUrl: string) => void; onClose: () => void; maxDim?: number };
@@ -34,16 +35,10 @@ export function Camara(props: Props) {
     onCloseRef.current();
   });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        stopCamera();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, () => {
+    stopCamera();
+    onCloseRef.current();
+  });
 
   useEffect(() => {
     let alive = true;
@@ -124,7 +119,7 @@ export function Camara(props: Props) {
   }
 
   return createPortal(
-    <div class="camara" role="dialog" aria-modal="true" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'}>
+    <div ref={dialogRef} class="camara" role="dialog" aria-modal="true" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'} tabIndex={-1}>
       {!fallback && <video ref={videoRef} class="camara-video" playsInline muted autoPlay />}
       {!fallback && props.mode === 'scan' && <div class="camara-guia" aria-hidden="true" />}
       <div class="camara-panel">

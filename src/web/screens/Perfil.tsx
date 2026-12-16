@@ -9,6 +9,7 @@ import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { PasskeyCard } from '../components/PasskeyCard';
 import { ExportCard } from '../components/ExportCard';
+import { DeleteAccountCard } from '../components/DeleteAccountCard';
 import { IngestTokenCard } from '../components/IngestTokenCard';
 import { HealthConnectCard, isHealthConnectHost } from '../components/HealthConnectCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
@@ -17,6 +18,14 @@ import { addDays } from '../../shared/dates';
 import { MOVEMENT_PROFILES, inferMovementProfile, suggestProfileChange, type MovementProfile } from '../../shared/movement-profile';
 import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/preferences';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
+import { ageFromBirthDate, goalBlockedReason, type SafetyContext } from '../../shared/safety';
+import type { AccuracyBucket, AccuracyGroup, AccuracyReport, AccuracySource } from '../../shared/accuracy';
+import {
+  ALLERGY_OPTIONS, CONDITION_OPTIONS, CONDITION_NOTES, MEDICATION_MAX, conditionLabel,
+  hasPregnancyOrLactation, parseAllergies, parseConditions, serializeAllergies, serializeConditions,
+  type ConditionId,
+} from '../../shared/clinical';
+import { PREGNANCY_SUPPORT_MESSAGE } from '../../shared/safety';
 
 type PushSettings = {
   configured: boolean;
@@ -64,6 +73,10 @@ const GOALS: [Goal, string][] = [
 ];
 
 const MP_LABEL: Record<MovementProfile, string> = { sedentario: 'Me muevo poco', gym: 'Gimnasio', deporte: 'Deporte' };
+const ACC_SOURCE: Record<AccuracySource, string> = { foto: 'Foto', texto: 'Texto o voz', cuenta: 'Cuenta' };
+const ACC_BUCKET: Record<AccuracyBucket, string> = { alta: 'confianza alta', media: 'confianza media', baja: 'confianza baja o sin dato' };
+const pct = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)} %`);
+const accLine = (g: AccuracyGroup) => `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g.bucket]}: ${g.n} ${g.n === 1 ? 'corrección' : 'correcciones'}, error mediano ${pct(g.medianAbs)}, p90 ${pct(g.p90Abs)}, margen actual ${pct(g.configuredMargin)}${g.suggestedMargin != null && g.suggestedMargin !== g.configuredMargin ? `, sugerido ${pct(g.suggestedMargin)}` : ''}`;
 const MP_HINT_KEY = 'brazada.movement_profile_hint_dismissed';
 const readDismissed = () => { try { return localStorage.getItem(MP_HINT_KEY); } catch { return null; } };
 
@@ -73,6 +86,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     protein_g_per_kg: '1.8', pool_length_m: '25', plate_diameter_cm: '',
   });
   const [weight, setWeight] = useState('');
+  const [screeningPositive, setScreeningPositive] = useState(false);
+  const [allergies, setAllergies] = useState<string[]>([]);
+  const [conditions, setConditions] = useState<string[]>([]);
+  const [medications, setMedications] = useState('');
   const [detailMode, setDetailModeState] = useState(isDetailMode);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -102,6 +119,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [calMinSamples, setCalMinSamples] = useState(5);
   const [calBusy, setCalBusy] = useState<string | null>(null);
   const [calError, setCalError] = useState('');
+  const [accuracy, setAccuracy] = useState<AccuracyReport | null>(null);
+  const [accuracyError, setAccuracyError] = useState('');
 
   const pushSupported = typeof window !== 'undefined'
     && 'Notification' in window
@@ -116,7 +135,23 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     })().catch(() => undefined);
     void localDb.table('profile').get('profile').then((row) => {
       if (row && !getMovementProfile() && MOVEMENT_PROFILES.includes(row.movement_profile)) setMp(row.movement_profile);
-      if (row) setP((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) }) as typeof cur);
+      if (row) {
+        const pos = row.ed_screen_positive === 1 || row.ed_screen_positive === true;
+        const conds = parseConditions(row.conditions);
+        setScreeningPositive(pos);
+        setAllergies(parseAllergies(row.allergies));
+        setConditions(conds);
+        setMedications(typeof row.medications === 'string' ? row.medications : '');
+        setP((cur) => {
+          const next = { ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) } as typeof cur;
+          const ctx: SafetyContext = {
+            age: ageFromBirthDate(next.birth_date, todayLocal()), edScreenPositive: pos,
+            pregnantOrLactating: hasPregnancyOrLactation(conds),
+          };
+          if (next.goal && goalBlockedReason(next.goal, ctx)) next.goal = 'mantener';
+          return next;
+        });
+      }
     });
     void fetchTrainingProfile().then((t) => {
       if (t) { const { updated_at: _u, ...rest } = t; setTp(rest); }
@@ -161,6 +196,15 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       .catch(() => {
         if (!off) setCalError('No se pudo cargar la calibración. Verifica tu conexión.');
       });
+    setAccuracyError('');
+    apiJson<AccuracyReport>('/api/meals/accuracy')
+      .then((r) => {
+        if (off || !r || !Array.isArray(r.groups)) return;
+        setAccuracy(r);
+      })
+      .catch(() => {
+        if (!off) setAccuracyError('No se pudo cargar la precisión. Verifica tu conexión.');
+      });
     return () => { off = true; };
   }, [detailMode]);
 
@@ -187,12 +231,23 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) { setError('El diámetro del plato va de 10 a 45 cm.'); return; }
     }
+    const safetyCtx: SafetyContext = {
+      age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive,
+      pregnantOrLactating: hasPregnancyOrLactation(conditions),
+    };
+    if (goalBlockedReason(p.goal, safetyCtx)) {
+      setError('Por tu seguridad, ese objetivo no está disponible. Elige mantener o rendir.');
+      return;
+    }
     const prev = (await localDb.table('profile').get('profile')) ?? {};
     await save('profile', {
       ...prev,
       sex: p.sex || null, birth_date: p.birth_date || null, height_cm: p.height_cm ? Number(p.height_cm) : null,
       goal: p.goal, protein_g_per_kg: protein, pool_length_m: Number(p.pool_length_m),
       plate_diameter_cm: p.plate_diameter_cm ? Number(p.plate_diameter_cm) : null,
+      allergies: serializeAllergies(allergies),
+      conditions: serializeConditions(conditions),
+      medications: medications.trim().slice(0, MEDICATION_MAX) || null,
     });
     if (weight) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(weight), source: 'manual' });
     await syncNow().catch(() => undefined);
@@ -331,6 +386,12 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     }
   }
 
+  const safetyCtx: SafetyContext = {
+    age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive,
+    pregnantOrLactating: hasPregnancyOrLactation(conditions),
+  };
+  const blockReason = goalBlockedReason('perder', safetyCtx);
+
   return (
     <main class="screen-enter">
       <header class="subbar">
@@ -370,8 +431,17 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           <h2>Metas y alberca</h2>
           <label for="goal">Objetivo</label>
           <select id="goal" value={p.goal} onChange={set('goal')}>
-            {GOALS.map(([v, l]) => <option value={v}>{l}</option>)}
+            {GOALS.filter(([v]) => !goalBlockedReason(v, safetyCtx)).map(([v, l]) => <option value={v}>{l}</option>)}
           </select>
+          {blockReason === 'menor' && (
+            <p class="muted field-hint" role="note">Menor de 18 años: no calculamos metas para bajar de peso.</p>
+          )}
+          {blockReason === 'embarazo' && (
+            <p class="muted field-hint" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
+          )}
+          {screeningPositive && (
+            <p class="muted field-hint" role="note">Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con un profesional.</p>
+          )}
           <div class="grid2">
             <div>
               <label for="protein">Proteína (g por kg)</label>
@@ -388,6 +458,44 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
             onInput={set('plate_diameter_cm')} />
           <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
+        </section>
+
+        <section class="card" aria-label="Contexto clínico">
+          <h2>Contexto clínico</h2>
+          <p class="muted">Opcional. Lo usamos para avisos de seguridad; no sustituye la atención médica.</p>
+          <fieldset>
+            <legend>Alergias alimentarias</legend>
+            <div class="quick-opts n3" role="group" aria-label="Alergias alimentarias">
+              {ALLERGY_OPTIONS.map((o) => {
+                const on = allergies.includes(o.id);
+                return (
+                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
+                    onClick={() => setAllergies(on ? allergies.filter((x) => x !== o.id) : [...allergies, o.id])}>{o.label}</button>
+                );
+              })}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Condiciones</legend>
+            <div class="quick-opts n3" role="group" aria-label="Condiciones de salud">
+              {CONDITION_OPTIONS.map((o) => {
+                const on = conditions.includes(o.id);
+                return (
+                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
+                    onClick={() => setConditions(on ? conditions.filter((x) => x !== o.id) : [...conditions, o.id])}>{o.label}</button>
+                );
+              })}
+            </div>
+          </fieldset>
+          {conditions.length > 0 && (
+            <ul>
+              {conditions.map((id) => <li key={id} class="muted">{conditionLabel(id)}: {CONDITION_NOTES[id as ConditionId]}</li>)}
+            </ul>
+          )}
+          <label for="meds">Medicamentos que tomas (opcional)</label>
+          <input id="meds" type="text" maxLength={MEDICATION_MAX} value={medications}
+            placeholder="Ninguno" onInput={(e) => setMedications((e.target as HTMLInputElement).value)} />
+          <p class="muted">La app no revisa interacciones.</p>
         </section>
 
         {error && <p class="error" role="alert">{error}</p>}
@@ -484,6 +592,14 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         </details>
       </section>
 
+      <section class="card" aria-label="Aviso de salud">
+        <h2>Salud</h2>
+        <p class="muted">Brazada no es un dispositivo médico ni sustituye la atención de un profesional de la salud.</p>
+        <p><a href="/salud">Leer el aviso de salud</a></p>
+      </section>
+
+      <DeleteAccountCard onDeleted={onLogout} />
+
       <section class="card" aria-label="Seguridad y datos">
         <details class="more">
           <summary>Seguridad y datos</summary>
@@ -537,6 +653,38 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
                       </li>
                     ))}
                   </ul>
+                )}
+              </details>
+            </section>
+          )}
+          {detailMode && (
+            <section class="card" aria-label="Precisión de la IA">
+              <details class="more">
+                <summary>Precisión de la IA</summary>
+                <p class="muted">Compara lo que estimó la IA con los gramos que dejaste al corregir. Los márgenes de kcal son supuestos hasta juntar muestras suficientes (mínimo 5 por grupo).</p>
+                {accuracyError && <p class="error" role="alert">{accuracyError}</p>}
+                {!accuracyError && accuracy === null && <p class="muted">Cargando…</p>}
+                {accuracy && (
+                  <>
+                    <p class="muted">
+                      {accuracy.correctedSamples} {accuracy.correctedSamples === 1 ? 'corrección analizada' : 'correcciones analizadas'} de {accuracy.totalItems} {accuracy.totalItems === 1 ? 'ítem' : 'ítems'} estimados por IA.
+                    </p>
+                    {accuracy.groups.length === 0 && <p class="muted">Aún no hay correcciones de gramos para medir el error.</p>}
+                    {accuracy.groups.length > 0 && (
+                      <ul>
+                        {accuracy.groups.map((g) => (
+                          <li key={`${g.source}-${g.bucket}`} class="muted">
+                            {accLine(g)}{!g.enough ? ' · muestras insuficientes' : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {accuracy.misidentified.total > 0 && (
+                      <p class="muted">
+                        Platillos mal identificados: {accuracy.misidentified.changed} de {accuracy.misidentified.total} ({pct(accuracy.misidentified.rate)}).
+                      </p>
+                    )}
+                  </>
                 )}
               </details>
             </section>

@@ -7,6 +7,7 @@ import { fmtMmSs } from '../../shared/css';
 import type { SuggestedSwimBlock, SuggestedWorkout } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
 import { useBackHandler } from '../back';
+import { useDialogFocus } from '../a11y';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { scheduleWatchMerge } from '../health-connect';
 import {
@@ -246,6 +247,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   const isActive = s.phase !== 'summary';
   useBackHandler(isActive && !confirmExit, () => setConfirmExit(true));
   useBackHandler(isActive && confirmExit, () => setConfirmExit(false));
+  const exitDialogRef = useDialogFocus<HTMLDivElement>(confirmExit, () => setConfirmExit(false));
 
   useEffect(() => {
     if (s.phase === 'summary') return;
@@ -532,7 +534,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       )}
 
       {confirmExit && (
-        <div class="pool-modal" role="dialog" aria-modal="true" aria-label="Confirmar salida de piscina">
+        <div ref={exitDialogRef} class="pool-modal" role="dialog" aria-modal="true" aria-label="Confirmar salida de piscina" tabIndex={-1}>
           <div class="pool-modal-box">
             <h2>¿Salir del modo piscina?</h2>
             <p>Tu progreso queda guardado para continuar después.</p>
@@ -632,6 +634,7 @@ export function CronoPruebaCSS({
     else onCancel();
   });
   useBackHandler(confirmExit, () => setConfirmExit(false));
+  const exitDialogRef = useDialogFocus<HTMLDivElement>(confirmExit, () => setConfirmExit(false));
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -828,7 +831,7 @@ export function CronoPruebaCSS({
       )}
 
       {confirmExit && (
-        <div class="pool-modal" role="dialog" aria-modal="true" aria-label="Confirmar salida del test CSS">
+        <div ref={exitDialogRef} class="pool-modal" role="dialog" aria-modal="true" aria-label="Confirmar salida del test CSS" tabIndex={-1}>
           <div class="pool-modal-box">
             <h2>¿Salir del test CSS?</h2>
             <p>Puedes volver después o descartar el cronómetro actual.</p>

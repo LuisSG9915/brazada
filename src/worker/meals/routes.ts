@@ -11,6 +11,7 @@ import { newId } from '../../shared/ids';
 import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS } from '../../shared/nutrition';
 import { effectiveSource, type GramSource, type RangeItem } from '../../shared/kcal-range';
+import { buildAccuracyReport, type AccuracyRow } from '../../shared/accuracy';
 
 export const mealRoutes = new Hono<AppEnv>();
 
@@ -151,6 +152,18 @@ mealRoutes.get('/photo/:uid/:file', async (c) => {
       'cache-control': 'private, max-age=31536000, immutable',
     },
   });
+});
+
+mealRoutes.get('/accuracy', async (c) => {
+  const rows = await scoped(c.env.DB, c.var.userId).all<AccuracyRow>(
+    `SELECT m.input_mode, mi.grams, mi.ai_grams, mi.ai_confidence, mi.cal_factor, mi.grams_source,
+            mi.food_id, mi.ai_food_id, mi.ai_name
+       FROM meal_items mi JOIN meals m ON m.id = mi.meal_id AND m.user_id = mi.user_id
+      WHERE mi.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
+        AND m.input_mode IN ('text', 'voice', 'photo') AND mi.ai_grams > 0 AND mi.grams > 0
+      ORDER BY m.eaten_at DESC, mi.id DESC`,
+  );
+  return c.json(buildAccuracyReport(rows));
 });
 
 mealRoutes.get('/calibration', async (c) => {

@@ -66,5 +66,6 @@ it('el ajuste por objetivo y el suelo de mantenimiento siguen aplicando con TDEE
   const lose = dailyTargets({ profile: { ...profile, goal: 'perder' }, weightKg: 80, age: 35, workouts: [], adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 } });
   expect(lose.kcal).toBe(Math.round(2600 * 0.85));
   const floor = dailyTargets({ profile, weightKg: 80, age: 35, workouts: [], adaptive: { tdeeKcal: 1300, exerciseAvgKcal: 900 } });
-  expect(floor.kcal).toBe(1100);
+  expect(floor.kcal).toBe(1500);
+  expect(floor.basis).toMatchObject({ safety_floor: 1500, safety_floor_applied: true });
 });

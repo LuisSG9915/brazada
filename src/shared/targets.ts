@@ -1,4 +1,6 @@
 import type { DayPlanEntry } from './training-profile';
+import { effectiveGoal, kcalSafetyFloor } from './safety';
+import { hasPregnancyOrLactation, parseConditions } from './clinical';
 
 export type Sex = 'M' | 'F';
 export type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
@@ -82,7 +84,12 @@ export type DailyTargets = {
 };
 
 export function dailyTargets(input: {
-  profile: { sex: Sex; heightCm: number; goal: Goal; protein_g_per_kg: number };
+  profile: {
+    sex: Sex; heightCm: number; goal: Goal; protein_g_per_kg: number;
+    ed_screen_positive?: number | boolean | null;
+    /** JSON de condiciones clínicas (embarazo, lactancia, etc.). */
+    conditions?: string | null;
+  };
   weightKg: number;
   age: number;
   workouts: (WorkoutInput & { srpe: number })[];
@@ -93,12 +100,20 @@ export function dailyTargets(input: {
   const base = bmr({ sex: profile.sex, weightKg: kg, heightCm: profile.heightCm, age });
   const exercise = workouts.reduce((s, w) => s + exerciseKcalNet(w, kg), 0);
   const loadClass = dayLoadClass(workouts.reduce((s, w) => s + w.srpe, 0));
-  const adjust = GOAL_ADJUST[profile.goal];
+  const safetyCtx = {
+    age,
+    edScreenPositive: profile.ed_screen_positive === 1 || profile.ed_screen_positive === true,
+    pregnantOrLactating: hasPregnancyOrLactation(parseConditions(profile.conditions)),
+  };
+  const goal = effectiveGoal(profile.goal, safetyCtx);
+  const adjust = GOAL_ADJUST[goal];
 
   const maintenance = adaptive
     ? Math.max(MIN_MAINTENANCE_KCAL, adaptive.tdeeKcal - adaptive.exerciseAvgKcal) + exercise
     : base * 1.2 + exercise;
-  const kcal = Math.round(maintenance * (1 + adjust));
+  const rawKcal = Math.round(maintenance * (1 + adjust));
+  const safetyFloor = kcalSafetyFloor(profile.sex, age);
+  const kcal = Math.max(rawKcal, safetyFloor);
   const protein = Math.round(profile.protein_g_per_kg * kg);
   const fatMin = FAT_MIN_G_PER_KG * kg;
   const carbs = Math.max(0, Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)));
@@ -108,7 +123,12 @@ export function dailyTargets(input: {
 
   return {
     kcal, protein_g: protein, carbs_g: carbs, fat_g: fat, water_ml: water,
-    basis: { bmr: base, tdee_source: adaptive ? 'adaptive' : 'formula', exercise_kcal: Math.round(exercise), load_class: loadClass, goal_adjust: adjust, weight_kg: kg },
+    basis: {
+      bmr: base, tdee_source: adaptive ? 'adaptive' : 'formula', exercise_kcal: Math.round(exercise),
+      load_class: loadClass, goal_adjust: adjust, goal_requested: profile.goal, goal_effective: goal,
+      weight_kg: kg, safety_floor: safetyFloor, safety_override: goal !== profile.goal,
+      safety_floor_applied: kcal > rawKcal,
+    },
   };
 }
 
@@ -174,6 +194,8 @@ export type WeeklyBufferInput = {
   remainingDays?: number;
   /** Tope diario de ajuste en kcal (default 200, acotado a 150–250 kcal/día). */
   maxDailyAdjustKcal?: number;
+  /** Piso calórico de seguridad (además del piso de proteína y grasa). */
+  kcalFloor?: number;
 };
 
 export type WeeklyBuffer = {
@@ -248,8 +270,8 @@ export function computeWeeklyBuffer(input: WeeklyBufferInput): WeeklyBuffer {
   const rawAdjust = -deltaKcal / remainingDays;
   const clampedAdjust = Math.max(-cap, Math.min(cap, Math.round(rawAdjust)));
 
-  // Piso calórico estricto para proteger proteína y grasa mínima.
-  const floorKcal = proteinG * 4 + fatFloorG * 9;
+  // Piso calórico estricto para proteger proteína y grasa mínima (y el piso de seguridad si se indica).
+  const floorKcal = Math.max(proteinG * 4 + fatFloorG * 9, input.kcalFloor ?? 0);
   let adjustedKcal = baseKcal;
   let dailyAdjust = 0;
 

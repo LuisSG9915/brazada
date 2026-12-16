@@ -5,6 +5,7 @@ import { queryDate, todayLocal } from '../today';
 import { addWater } from '../water';
 import { QuickLog } from './QuickLog';
 import { useBackHandler } from '../back';
+import { useDialogFocus } from '../a11y';
 
 /** Rutas donde se muestra la barra: las pantallas principales, no los formularios. */
 const TAB_PATHS = ['/', '/progreso'];
@@ -19,14 +20,8 @@ export function TabBar() {
   useEffect(() => setOpen(false), [path]);
   useEffect(() => { if (!open) setDictating(false); }, [open]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
-
   const visible = TAB_PATHS.includes(path);
+  const dialogRef = useDialogFocus(visible && open, () => setOpen(false));
   useBackHandler(visible && open, () => setOpen(false));
   useBackHandler(visible && open && dictating, () => setDictating(false));
 
@@ -61,7 +56,7 @@ export function TabBar() {
     <>
       {open && (
         <div class="sheet-backdrop" onClick={() => setOpen(false)}>
-          <div class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" onClick={(e) => e.stopPropagation()}>
+          <div ref={dialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div class="sheet-head">
               <strong>{dictating ? 'Dictado rápido' : 'Registrar'}</strong>
               <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setOpen(false)}>×</button>

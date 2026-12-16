@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { addDays, formatShortDateEs, isLocalDate, localDate } from '../../shared/dates';
 import { scoped, type Scoped } from '../db/scoped';
+import { allergyLabel, conditionLabel, parseAllergies, parseConditions } from '../../shared/clinical';
 
 export const exportRoutes = new Hono<AppEnv>();
 
@@ -88,9 +89,14 @@ exportRoutes.get('/csv/:table', async (c) => {
 });
 
 const esc = (v: unknown) => String(v ?? '–').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
-const table = (head: string[], rows: unknown[][]) => (rows.length
-  ? `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-  : '<p>Sin registros.</p>');
+const table = (caption: string, head: string[], rows: unknown[][]) => (rows.length
+  ? `<table><caption>${esc(caption)}</caption><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  : `<p class="muted">${esc(caption)}: sin registros.</p>`);
+
+const GOAL_LABEL: Record<string, string> = {
+  perder: 'Bajar grasa', mantener: 'Mantener', recomposicion: 'Recomposición', ganar: 'Ganar músculo', rendimiento: 'Rendimiento',
+};
+const num1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-MX');
 
 /** Reporte de 4 semanas para entrenador o nutriólogo; se imprime o se guarda como PDF desde el navegador. */
 exportRoutes.get('/report/:end', async (c) => {
@@ -98,6 +104,10 @@ exportRoutes.get('/report/:end', async (c) => {
   if (!isLocalDate(end)) return c.json({ error: 'fecha_invalida' }, 400);
   const start = addDays(end, -27);
   const q = scoped(c.env.DB, c.var.userId);
+  const profile = await q.first<{
+    goal: string | null; allergies: string | null; conditions: string | null; medications: string | null;
+  }>('SELECT goal, allergies, conditions, medications FROM profiles WHERE user_id = :uid');
+  const user = await q.first<{ email: string }>('SELECT email FROM users WHERE id = :uid');
   const food = await q.all<Row>(
     `SELECT m.local_date AS d, ROUND(SUM(mi.kcal)) AS kcal, ROUND(SUM(mi.protein_g)) AS prot, ROUND(SUM(mi.carbs_g)) AS carbs, ROUND(SUM(mi.fat_g)) AS fat
        FROM meals m JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
@@ -112,14 +122,99 @@ exportRoutes.get('/report/:end', async (c) => {
     `SELECT local_date AS d, weight_kg FROM body_metrics
       WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL AND local_date BETWEEN ? AND ? ORDER BY local_date`, start, end);
   const day = (r: Row) => formatShortDateEs(String(r.d));
-  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+  const avgKcal = avg(food.map((r) => Number(r.kcal)).filter(Number.isFinite));
+  const avgProt = avg(food.map((r) => Number(r.prot)).filter(Number.isFinite));
+  const workoutMin = workouts.reduce((s, r) => s + (Number(r.duration_min) || 0), 0);
+  const sleepAvg = avg(body.map((r) => Number(r.sleep_h)).filter((n) => Number.isFinite(n) && n > 0));
+  const firstWeight = weights.length ? Number(weights[0].weight_kg) : null;
+  const lastWeight = weights.length ? Number(weights[weights.length - 1].weight_kg) : null;
+  const weightChange = firstWeight != null && lastWeight != null && weights.length >= 2 ? lastWeight - firstWeight : null;
+  const allergies = parseAllergies(profile?.allergies).map(allergyLabel);
+  const conditions = parseConditions(profile?.conditions).map(conditionLabel);
+  const meds = profile?.medications?.trim();
+
+  const kpi = (label: string, value: string) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const html = `<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>Brazada · reporte ${start} a ${end}</title>
-<style>body{font:14px/1.4 system-ui,sans-serif;margin:24px;color:#102a33}table{border-collapse:collapse;width:100%;margin-bottom:24px}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}h2{break-after:avoid}</style>
-<h1>Reporte de 4 semanas</h1><p>${formatShortDateEs(start)} – ${formatShortDateEs(end)}. Para imprimir o guardar como PDF usa el menú del navegador.</p>
-<h2>Peso</h2>${table(['Día', 'kg'], weights.map((r) => [day(r), r.weight_kg]))}
-<h2>Alimentación</h2>${table(['Día', 'kcal', 'Proteína (g)', 'Carbos (g)', 'Grasa (g)'], food.map((r) => [day(r), r.kcal, r.prot, r.carbs, r.fat]))}
-<h2>Entrenos</h2>${table(['Día', 'Actividad', 'Min', 'Metros', 'RPE', 'Carga', 'FC', 'SWOLF'], workouts.map((r) => [day(r), r.activity, r.duration_min, r.distance_m, r.rpe, r.load_srpe, r.avg_hr, r.swolf]))}
-<h2>Sueño y recuperación</h2>${table(['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'], body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]))}
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.5 system-ui,-apple-system,sans-serif;margin:0 auto;padding:24px;max-width:960px;color:#102a33;background:#fff}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{margin:28px 0 8px;font-size:1.15rem;border-bottom:2px solid #196b85;padding-bottom:4px;break-after:avoid}
+p{margin:6px 0}
+.muted{color:#486069}
+dl.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+dl.kpis div{border:1px solid #b8cccc;border-radius:10px;padding:10px 12px}
+dl.kpis dt{font-size:.85rem;color:#486069}
+dl.kpis dd{margin:2px 0 0;font-weight:700;font-size:1.05rem}
+table{border-collapse:collapse;width:100%;margin-bottom:20px;font-size:.92rem}
+caption{caption-side:top;text-align:left;font-weight:700;padding-bottom:6px}
+th,td{border:1px solid #b8cccc;padding:6px 8px;text-align:left;vertical-align:top}
+thead th{background:#eef5f4}
+footer{margin-top:32px;padding-top:12px;border-top:1px solid #b8cccc;font-size:.85rem;color:#486069}
+@media print{body{padding:0;max-width:none}tr{break-inside:avoid}a{color:inherit;text-decoration:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Reporte de 4 semanas</h1>
+<p class="muted">${formatShortDateEs(start)} – ${formatShortDateEs(end)} · Generado el ${end}</p>
+${user?.email ? `<p class="muted">Cuenta: ${esc(user.email)}</p>` : ''}
+</header>
+
+<section aria-labelledby="resumen">
+<h2 id="resumen">Resumen</h2>
+<dl class="kpis">
+${kpi('Días con registro de comida', String(food.length))}
+${kpi('Promedio de kcal por día registrado', avgKcal == null ? '–' : String(Math.round(avgKcal)))}
+${kpi('Promedio de proteína (g)', avgProt == null ? '–' : num1(avgProt))}
+${kpi('Peso inicial → final', weights.length === 0 ? '–' : weights.length === 1 ? `${num1(lastWeight!)} kg` : `${num1(firstWeight!)} → ${num1(lastWeight!)} kg${weightChange != null ? ` (${weightChange > 0 ? '+' : ''}${num1(weightChange)} kg)` : ''}`)}
+${kpi('Entrenos', `${workouts.length}${workouts.length ? ` · ${Math.round(workoutMin)} min` : ''}`)}
+${kpi('Sueño promedio (h)', sleepAvg == null ? '–' : num1(sleepAvg))}
+</dl>
+<p class="muted">Los datos son autorreportados en Brazada; los promedios usan solo días con registro.</p>
+</section>
+
+<section aria-labelledby="contexto">
+<h2 id="contexto">Contexto</h2>
+<p><strong>Objetivo:</strong> ${esc(GOAL_LABEL[profile?.goal ?? ''] ?? 'Sin definir')}</p>
+<p><strong>Alergias:</strong> ${allergies.length ? esc(allergies.join(', ')) : 'Sin datos capturados'}</p>
+<p><strong>Condiciones:</strong> ${conditions.length ? esc(conditions.join(', ')) : 'Sin datos capturados'}</p>
+<p><strong>Medicamentos:</strong> ${meds ? esc(meds) : 'Sin datos capturados'}</p>
+<p class="muted">Contexto declarado por la persona; no verificado clínicamente. La app no revisa interacciones.</p>
+</section>
+
+<section aria-labelledby="peso">
+<h2 id="peso">Peso</h2>
+${table('Peso por día', ['Día', 'kg'], weights.map((r) => [day(r), r.weight_kg]))}
+</section>
+<section aria-labelledby="alimentacion">
+<h2 id="alimentacion">Alimentación</h2>
+${table('Alimentación por día', ['Día', 'kcal', 'Proteína (g)', 'Carbos (g)', 'Grasa (g)'], food.map((r) => [day(r), r.kcal, r.prot, r.carbs, r.fat]))}
+</section>
+<section aria-labelledby="entrenos">
+<h2 id="entrenos">Entrenos</h2>
+${table('Entrenos por día', ['Día', 'Actividad', 'Min', 'Metros', 'RPE', 'Carga', 'FC', 'SWOLF'], workouts.map((r) => [day(r), r.activity, r.duration_min, r.distance_m, r.rpe, r.load_srpe, r.avg_hr, r.swolf]))}
+</section>
+<section aria-labelledby="sueno">
+<h2 id="sueno">Sueño y recuperación</h2>
+${table('Sueño y recuperación por día', ['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'], body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]))}
+</section>
+
+<footer>
+<p><strong>Brazada no es un dispositivo médico</strong> ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud. Estimaciones y metas son orientativas; si hay síntomas de riesgo o dudas clínicas, consulta a un profesional.</p>
+<p>Para imprimir o guardar como PDF usa el menú del navegador.</p>
+</footer>
+</main>
+</body>
 </html>`;
   return c.body(html, 200, {
     ...SECURITY,

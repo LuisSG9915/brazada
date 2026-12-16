@@ -63,7 +63,7 @@ it('dailyTargets con objetivo alto deja carbos en g/kg', () => {
 
 it('dailyTargets nunca da carbohidratos negativos', () => {
   const t = dailyTargets({ profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 }, weightKg: 45, age: 60, workouts: [] });
-  expect(t.carbs_g).toBe(0);
+  expect(t.carbs_g).toBeGreaterThanOrEqual(0);
   expect(t.fat_g).toBeGreaterThanOrEqual(0);
 });
 

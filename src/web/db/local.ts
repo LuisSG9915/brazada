@@ -186,7 +186,7 @@ export async function deletePendingAi(id: string): Promise<void> {
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try {
-    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.detail_mode', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'hc_last_sync', 'hc_backfilled']) {
+    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.detail_mode', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled']) {
       localStorage.removeItem(k);
     }
     // Sesiones de piscina a medias (ReproductorPiscina) de la cuenta anterior.

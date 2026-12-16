@@ -3,6 +3,7 @@ import { SODIUM_UNKNOWN } from '../foods/queries';
 import { addDays, ageOn, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
+import { kcalSafetyFloor } from '../../shared/safety';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
 import { computeEnergyBalance3d, type EnergyBalanceDay } from '../../shared/readiness';
@@ -101,7 +102,7 @@ function buildFuelingTip(opts: {
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}`).join(', ');
 
-type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number };
+type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number; ed_screen_positive: number | null; conditions: string | null };
 type MealRow = {
   id: string; slot: string; eaten_at: string; photo_key: string | null;
   input_mode: string; item_id: string | null;
@@ -166,7 +167,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      'SELECT sex, birth_date, height_cm, goal, protein_g_per_kg FROM profiles WHERE user_id = :uid',
+      'SELECT sex, birth_date, height_cm, goal, protein_g_per_kg, ed_screen_positive, conditions FROM profiles WHERE user_id = :uid',
     ),
     q.stmt(
       `SELECT id, output, accepted FROM suggestions
@@ -267,11 +268,16 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   }
 
   const adaptive = (adaptiveRes.results[0] as { tdee_kcal: number; exercise_avg_kcal: number | null } | undefined) ?? null;
+  const age = ageOn(profile.birth_date, date);
   const baseTargets = dailyTargets({
     adaptive: adaptive ? { tdeeKcal: adaptive.tdee_kcal, exerciseAvgKcal: adaptive.exercise_avg_kcal ?? 0 } : null,
-    profile: { sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener', protein_g_per_kg: profile.protein_g_per_kg },
+    profile: {
+      sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener',
+      protein_g_per_kg: profile.protein_g_per_kg, ed_screen_positive: profile.ed_screen_positive,
+      conditions: profile.conditions,
+    },
     weightKg: w.weight_kg,
-    age: ageOn(profile.birth_date, date),
+    age,
     workouts: workouts.map((x) => ({
       kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, activity: x.activity, srpe: x.load_srpe ?? 0,
     })),
@@ -386,6 +392,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     days: pastDays,
     todayTarget: { kcal: t.kcal, protein_g: t.protein_g, carbs_g: t.carbs_g, fat_g: t.fat_g },
     weightKg: w.weight_kg,
+    kcalFloor: kcalSafetyFloor(profile.sex, age),
   });
   return out;
 }

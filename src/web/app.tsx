@@ -11,6 +11,7 @@ import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/s
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
+import { useDialogFocus } from './a11y';
 
 const Perfil = lazy(() => import('./screens/Perfil').then((m) => m.Perfil));
 const NuevaComida = lazy(() => import('./screens/NuevaComida').then((m) => m.NuevaComida));
@@ -27,6 +28,7 @@ const Revision = lazy(() => import('./screens/Revision').then((m) => m.Revision)
 const PruebaCSS = lazy(() => import('./screens/PruebaCSS').then((m) => m.PruebaCSS));
 const Hallazgos = lazy(() => import('./screens/Hallazgos').then((m) => m.Hallazgos));
 const Privacidad = lazy(() => import('./screens/Privacidad').then((m) => m.Privacidad));
+const AvisoSalud = lazy(() => import('./screens/AvisoSalud').then((m) => m.AvisoSalud));
 const Sueno = lazy(() => import('./screens/Sueno').then((m) => m.Sueno));
 const Compartir = lazy(() => import('./screens/Compartir').then((m) => m.Compartir));
 
@@ -85,17 +87,11 @@ function QuickActionCoordinator() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useBackHandler(voiceOpen, () => setVoiceOpen(false));
+  const voiceDialogRef = useDialogFocus(voiceOpen, () => setVoiceOpen(false));
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
-
-  useEffect(() => {
-    if (!voiceOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setVoiceOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [voiceOpen]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -123,7 +119,7 @@ function QuickActionCoordinator() {
     <>
       {voiceOpen && (
         <div class="sheet-backdrop" onClick={() => setVoiceOpen(false)}>
-          <div class="sheet" role="dialog" aria-modal="true" aria-label="Dictado rápido" onClick={(e) => e.stopPropagation()}>
+          <div ref={voiceDialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Dictado rápido" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div class="sheet-head">
               <strong>Dictado rápido</strong>
               <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setVoiceOpen(false)}>×</button>
@@ -224,11 +220,14 @@ export function App() {
           <button type="button" class="btn primary" onClick={() => activateSw()}>Actualizar</button>
         </div>
       )}
+      <a class="skip-link" href="#contenido">Saltar al contenido</a>
       <ErrorBoundary>
+        <div id="contenido" tabIndex={-1}>
         <Router>
           <Route path="/" component={Hoy} />
           <Route path="/login" component={LoginRoute} />
           <Route path="/privacidad" component={Privacidad} />
+          <Route path="/salud" component={AvisoSalud} />
           <Route path="/perfil" component={PerfilRoute} />
           <Route path="/comida" component={NuevaComidaRoute} />
           <Route path="/comida/nueva" component={NuevaComidaRoute} />
@@ -250,6 +249,7 @@ export function App() {
           <Route path="/compartir" component={CompartirRoute} />
           <Route default component={NotFound} />
         </Router>
+        </div>
       </ErrorBoundary>
       <TabBar />
     </LocationProvider>

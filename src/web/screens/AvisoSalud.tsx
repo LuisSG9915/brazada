@@ -1,0 +1,40 @@
+import { IconBack } from '../components/Icons';
+import { navigateBack } from '../back';
+
+/** Aviso de salud público. Explica límites de la app y cuándo buscar ayuda profesional. */
+export function AvisoSalud() {
+  return (
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
+        <div class="subbar-title"><h1>Aviso de salud</h1></div>
+      </header>
+
+      <section class="card" aria-label="Qué es Brazada">
+        <h2>Qué es y qué no es Brazada</h2>
+        <p>Brazada es una herramienta para llevar tu registro de comidas, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud.</strong></p>
+        <p>Las metas de calorías, proteína y ejercicio son estimaciones calculadas con fórmulas generales. No consideran embarazo, lactancia, medicamentos, enfermedades ni alergias.</p>
+      </section>
+
+      <section class="card" aria-label="Cuándo buscar ayuda">
+        <h2>Cuándo buscar ayuda profesional</h2>
+        <p>Si tienes dolor en el pecho, te falta el aire, te desmayas o sientes mareos intensos durante el ejercicio, detente y busca atención médica de inmediato. En México puedes llamar al <strong>911</strong>.</p>
+        <p>Si te preocupa tu relación con la comida o con tu cuerpo (atracones, vómitos, restricción severa, miedo intenso a subir de peso), habla con un profesional de la salud mental o de la nutrición con experiencia en trastornos de la conducta alimentaria. No estás solo/a.</p>
+        <p>Si tienes una lesión o un dolor que no mejora, consulta a un médico o fisioterapeuta antes de seguir entrenando.</p>
+      </section>
+
+      <section class="card" aria-label="Menores y objetivos">
+        <h2>Menores y objetivos de peso</h2>
+        <p>En personas menores de 18 años Brazada no calcula metas para bajar de peso ni déficits calóricos: el crecimiento y la salud requieren acompañamiento profesional.</p>
+        <p>Ninguna meta diaria de la app debe estar por debajo de los pisos de seguridad que aplicamos. Si sientes que la app te empuja a comer menos de lo saludable, escríbenos o busca apoyo profesional.</p>
+      </section>
+
+      <section class="card" aria-label="Tus datos">
+        <h2>Tus datos</h2>
+        <p>Consulta cómo tratamos tus datos de salud en nuestra <a href="/privacidad">política de privacidad</a>.</p>
+      </section>
+
+      <p><a href="/">Volver a Brazada</a></p>
+    </main>
+  );
+}

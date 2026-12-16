@@ -63,6 +63,36 @@ it('in_review muestra aviso y botón Crear alimento', async () => {
   expect(JSON.parse((await screen.findByTestId('nuevo')).textContent!).d).toEqual({ barcode: '7501055300075' });
 });
 
+it('marca como estimados los platillos globales sin verificar y no los alimentos propios', async () => {
+  apiJson.mockResolvedValueOnce([
+    { id: 'mx_mollete', name_es: 'Mollete', kcal: 246, protein_g: 11, carbs_g: 27, fat_g: 10, default_portion_g: 120, portion_label: '1 pieza', verified: 0, owner: 'global' },
+    { id: 'usda_manzana', name_es: 'Manzana', kcal: 52, protein_g: 0.3, carbs_g: 14, fat_g: 0.2, default_portion_g: 180, portion_label: '1 pieza', verified: 1, owner: 'global' },
+    { id: 'mio', name_es: 'Mi pan', kcal: 250, protein_g: 8, carbs_g: 40, fat_g: 4, default_portion_g: 30, portion_label: '1 rebanada', verified: 0, owner: 'mio' },
+  ]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  const mollete = await screen.findByRole('button', { name: /Mollete/ });
+  expect(mollete.textContent).toMatch(/estimado/);
+  expect(screen.getByRole('button', { name: /Manzana/ }).textContent).not.toMatch(/estimado/);
+  expect(screen.getByRole('button', { name: /Mi pan/ }).textContent).not.toMatch(/estimado/);
+});
+
+it('avisa cuando un resultado contiene un alérgeno del perfil', async () => {
+  await localDb.table('profile').put({ id: 'profile', allergies: '["leche"]' });
+  apiJson.mockResolvedValueOnce([
+    { id: 'queso', name_es: 'Queso panela', kcal: 240, protein_g: 18, carbs_g: 3, fat_g: 18, default_portion_g: 30, portion_label: '1 rebanada', verified: 1, owner: 'global' },
+    { id: 'manzana', name_es: 'Manzana', kcal: 52, protein_g: 0.3, carbs_g: 14, fat_g: 0.2, default_portion_g: 180, portion_label: '1 pieza', verified: 1, owner: 'global' },
+  ]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+  const queso = await screen.findByRole('button', { name: /Queso panela/ });
+  await waitFor(() => expect(queso.textContent).toMatch(/contiene Leche/));
+  expect(screen.getByRole('button', { name: /Manzana/ }).textContent).not.toMatch(/contiene/);
+  await localDb.table('profile').clear();
+});
+
 it('sin red usa el caché local por código', async () => {
   await localDb.foods.put({ ...pan });
   apiJson.mockRejectedValue(new TypeError('fail'));

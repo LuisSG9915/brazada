@@ -170,8 +170,30 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--float);
+  outline: 3px solid var(--lane);
   outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--foam);
+}
+
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 0.5rem;
+  z-index: 2000;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--r-md);
+  background: var(--foam);
+  color: var(--ink);
+  font: 700 1rem var(--text);
+  box-shadow: var(--shadow-pill);
+}
+
+.skip-link:focus {
+  left: 0.5rem;
+}
+
+#contenido:focus {
+  outline: none;
 }
 
 /* Controles táctiles sin flash ni selección accidental */
@@ -617,6 +639,12 @@ button,
 
 .btn.full {
   width: 100%;
+}
+
+.btn.danger {
+  border-color: var(--alert);
+  color: var(--alert);
+  background: var(--alert-soft);
 }
 
 .btn:active:not(:disabled) {

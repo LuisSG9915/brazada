@@ -1,10 +1,21 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useState } from 'preact/hooks';
 import { apiFetch } from '../api';
 import { todayLocal } from '../today';
 
-/** En la app Android `a[download]` no hace nada: se comparte el archivo; en el navegador se descarga. */
-async function fetchAndSave(url: string, name: string) {
+interface NativeExportPlugin {
+  shareFile(opts: { path: string; filename: string; mimeType: string }): Promise<{ shared: boolean }>;
+}
+const NativeExport = registerPlugin<NativeExportPlugin>('Export');
+
+const isAndroidNative = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+
+/** En Android el WebView no descarga blobs: el plugin nativo baja el archivo con la cookie de sesión y lo comparte. */
+async function fetchAndSave(url: string, name: string, mimeType: string) {
+  if (isAndroidNative()) {
+    await NativeExport.shareFile({ path: url, filename: name, mimeType });
+    return;
+  }
   const res = await apiFetch(url);
   if (!res.ok) throw new Error(String(res.status));
   const blob = await res.blob();
@@ -25,23 +36,24 @@ const CSVS = [['meal_items', 'Comidas'], ['workouts', 'Entrenos'], ['wellness', 
 export function ExportCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const get = async (url: string, name: string) => {
+  const get = async (url: string, name: string, mimeType: string) => {
     if (busy) return;
     setError(''); setBusy(true);
-    try { await fetchAndSave(url, name); }
+    try { await fetchAndSave(url, name, mimeType); }
     catch (e) { if ((e as Error).name !== 'AbortError') setError('No se pudo exportar. Necesitas señal.'); }
     setBusy(false);
   };
-  // El WebView de Android no descarga blobs ni comparte archivos: ocultamos la tarjeta en lugar de mostrar un callejón sin salida.
-  if (Capacitor.isNativePlatform()) return null;
   return (
     <section class="card" aria-label="Tus datos">
       <h2>Tus datos</h2>
-      <button type="button" class="btn full" disabled={busy} onClick={() => void get(`/api/export/report/${todayLocal()}`, 'brazada-reporte.html')}>Reporte de 4 semanas</button>
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get(`/api/export/report/${todayLocal()}`, 'brazada-reporte.html', 'text/html')}>Reporte de 4 semanas</button>
       <p class="muted">Para tu entrenador o nutriólogo. Ábrelo e imprímelo o guárdalo como PDF.</p>
-      <button type="button" class="btn full" disabled={busy} onClick={() => void get('/api/export/data.json', 'brazada-datos.json')}>Todo en JSON</button>
+      {!isAndroidNative() && (
+        <p><a href={`/api/export/report/${todayLocal()}`} target="_blank" rel="noopener">Abrir reporte para imprimir</a></p>
+      )}
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get('/api/export/data.json', 'brazada-datos.json', 'application/json')}>Todo en JSON</button>
       {CSVS.map(([t, label]) => (
-        <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `brazada-${t}.csv`)}>{label} (CSV)</button>
+        <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `brazada-${t}.csv`, 'text/csv')}>{label} (CSV)</button>
       ))}
       {error && <p class="error" role="alert">{error}</p>}
     </section>

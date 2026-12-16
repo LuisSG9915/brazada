@@ -207,14 +207,13 @@ describe('back navigation coordinator', () => {
 
   it('Bienvenida: atrás en paso 2 regresa al paso 1', () => {
     render(<Bienvenida onDone={() => {}} onWeek={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' }));
     fireEvent.click(screen.getByRole('radio', { name: /Me muevo poco/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    fireEvent.click(screen.getByRole('radio', { name: /Mantener/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.getByText('Cuéntanos de ti')).toBeTruthy();
 
     act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
-    expect(screen.getByText('¡Hola! ¿Cuál es tu objetivo?')).toBeTruthy();
+    expect(screen.getByText('¿Cómo te mueves hoy?')).toBeTruthy();
   });
 
   it('Camara: atrás cierra la cámara invocando onClose', () => {

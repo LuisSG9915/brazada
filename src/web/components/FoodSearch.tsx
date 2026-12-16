@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../../shared/foods-api';
@@ -6,11 +6,14 @@ import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
 import { useBackHandler } from '../back';
 import { foodTokens, fold } from '../../shared/food-query';
+import { allergyLabel, matchesAllergens, parseAllergies } from '../../shared/clinical';
 
 export type FoodLite = {
   id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
   default_portion_g: number | null; portion_label: string | null;
   brand?: string | null; barcode?: string | null; review_status?: ReviewStatus | null; portion_source?: PortionSource | null;
+  /** 0 = estimado (platillos calculados con recetas); 1 = dato de catálogo verificado. */
+  verified?: number | null; owner?: 'global' | 'mio';
   /** JSON de medidas adicionales; ausente en alimentos guardados antes de esta versión. */
   portions?: string | null;
   [k: string]: unknown;
@@ -39,8 +42,15 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   const [draft, setDraft] = useState<FoodDraft | null>(null);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [inReview, setInReview] = useState<string | null>(null);
+  const [allergies, setAllergies] = useState<string[]>([]);
 
   useBackHandler(creating, () => { setCreating(false); setDraft(null); });
+
+  useEffect(() => {
+    void localDb.table('profile').get('profile').then((row) => {
+      if (row) setAllergies(parseAllergies(row.allergies));
+    }).catch(() => undefined);
+  }, []);
 
   async function onCode(code: string) {
     setScanning(false); setScanMsg(null); setInReview(null);
@@ -92,11 +102,14 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
       {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>}
       {hits && hits.length > 0 && (
         <ul class="hits">
-          {hits.map((f) => (
-            <li key={f.id}><button type="button" class="hit" onClick={() => onPick(f)}>
-              {f.brand ? `${f.name_es} · ${f.brand}` : f.name_es}{f.review_status === 'pendiente' && <> <span class="muted">en revisión</span></>} <span class="muted num">{Math.round(f.kcal)} kcal/100 g{f.portion_label ? ` · ${f.portion_label}` : ''}</span>
-            </button></li>
-          ))}
+          {hits.map((f) => {
+            const found = matchesAllergens(f.name_es, allergies);
+            return (
+              <li key={f.id}><button type="button" class="hit" onClick={() => onPick(f)}>
+                {f.brand ? `${f.name_es} · ${f.brand}` : f.name_es}{f.review_status === 'pendiente' && <> <span class="muted">en revisión</span></>}{f.verified === 0 && f.owner !== 'mio' && <> <span class="muted">estimado</span></>}{found.length > 0 && <> <span class="alert">contiene {found.map(allergyLabel).join(', ')}</span></>} <span class="muted num">{Math.round(f.kcal)} kcal/100 g{f.portion_label ? ` · ${f.portion_label}` : ''}</span>
+              </button></li>
+            );
+          })}
         </ul>
       )}
       {hits && hits.length > 0 && <p class="muted"><small>Catálogo base: USDA FoodData Central y recetas estándar de Brazada</small></p>}

@@ -14,6 +14,12 @@ const KCAL: Record<string, number> = {
   torta_jamon: 551, mollete: 296, sope_pollo: 252, mole_pollo: 309, licuado_platano: 242, esquites: 292, enfrijoladas: 494,
 };
 
+it('los platillos calculados se generan como estimados (verified 0) cuando se pide', () => {
+  const sql = buildMxSql(recipesCsv, seedCsv, { estimated: true });
+  expect(sql).toContain(", 0, '2026-12-15T00:00:00Z');");
+  expect(buildSeedSql(seedCsv)).toMatch(/, 1, '2026-12-09T00:00:00Z'\);/);
+});
+
 it('hay 26 platillos con slugs únicos', () => {
   expect(recipes).toHaveLength(26);
   expect(new Set(recipes.map((r) => r.slug)).size).toBe(26);

@@ -67,13 +67,13 @@ const ALIAS_FIXES: Record<string, string> = {
 };
 
 export function buildMxSql(
-  recipesCsv: string, seedCsv: string, opts: { source?: string; aliasFixes?: Record<string, string> } = {},
+  recipesCsv: string, seedCsv: string, opts: { source?: string; aliasFixes?: Record<string, string>; estimated?: boolean } = {},
 ): string {
   const foods = new Map(parseCsv(seedCsv).map((r) => [r.name_es, r]));
   const lines = [`-- Generado por scripts/build-mx-recipes.ts desde ${opts.source ?? 'data/mx-recipes.csv'}. No editar a mano.`];
   for (const [id, aliases] of Object.entries(opts.aliasFixes ?? ALIAS_FIXES)) {
     lines.push(`UPDATE foods SET aliases = '${aliases}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${id}';`);
   }
-  for (const recipe of parseRecipes(recipesCsv)) lines.push(insertFoodSql(composeDish(recipe, foods), MX_UPDATED_AT));
+  for (const recipe of parseRecipes(recipesCsv)) lines.push(insertFoodSql(composeDish(recipe, foods), MX_UPDATED_AT, { estimated: opts.estimated }));
   return lines.join('\n') + '\n';
 }

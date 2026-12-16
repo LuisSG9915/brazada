@@ -45,6 +45,26 @@ it('Agua guarda un water_log, avisa a la pantalla y cierra la hoja', async () =>
   window.removeEventListener(WATER_EVENT, seen);
 });
 
+it('la hoja mueve el foco, lo atrapa con Tab y lo devuelve al cerrar', async () => {
+  mount();
+  const fab = screen.getByRole('button', { name: 'Registrar' });
+  fab.focus();
+  fireEvent.click(fab);
+  const dialog = screen.getByRole('dialog', { name: 'Registrar' });
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  const items = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
+  const first = items[0], last = items[items.length - 1];
+  last.focus();
+  fireEvent.keyDown(window, { key: 'Tab' });
+  expect(document.activeElement).toBe(first);
+  first.focus();
+  fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(fab));
+});
+
 it('la hoja de Registrar tiene aria-modal="true" y se cierra con Escape', () => {
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
