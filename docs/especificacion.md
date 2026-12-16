@@ -129,6 +129,8 @@ CREATE TABLE meal_items (
   ai_grams REAL,          -- estimación original de la IA (para calibrar)
   ai_confidence REAL,
   grams_source TEXT,      -- foto | texto | cuenta | ajuste | persona (migración 0026)
+  ai_name TEXT,           -- nombre que propuso la IA en el primer análisis (migración 0028)
+  ai_food_id TEXT,        -- alimento que se le asignó entonces; no cambia al corregir ni al aclarar
   -- copia de nutrientes calculados al guardar
   kcal REAL NOT NULL, protein_g REAL NOT NULL, carbs_g REAL NOT NULL, fat_g REAL NOT NULL,
   fiber_g REAL, sodium_mg REAL, potassium_mg REAL, magnesium_mg REAL, calcium_mg REAL, iron_mg REAL,
@@ -314,6 +316,17 @@ Procesamiento en el servidor:
 - **Los márgenes son supuestos de producto, no mediciones.** Al 2026-12-15 había 45 alimentos estimados por la IA y ninguno corregido. Con unas 50 correcciones, comparar `abs(grams / ai_grams − 1)` por origen y confianza con esta tabla y ajustarla.
 - La migración `0026` se aplica antes de desplegar el Worker.
 
+**Platillo mal identificado.** Una foto puede confundir la proteína (atún registrado como pollo). Reglas:
+
+- **Pregunta.** Si la IA no preguntó nada y un alimento visible con proteína en el nombre tiene confianza menor a 0.7 (`PROTEIN_ASK_BELOW`), se pregunta `¿Es correcto «{nombre}»? Si no, escribe qué es.` por el de menor confianza. No se pregunta si la nota ya dice esa proteína, ni con texto, ni después de una aclaración. Nunca bloquea Guardar.
+- **0.7 es un supuesto, no una medición.** Sale de repetir 5 veces una sola foto, con confianzas de 0.45 a 0.62. Se revisa comparando `ai_food_id` con `food_id` cuando haya más correcciones.
+- **Aclarar.** Después de una foto siempre se puede tocar «¿Algo no es correcto?». La petición lleva `refine: { previous_items: [{ ref, name_es, grams }], correction }` y la IA devuelve en `ref` de qué alimento previo viene cada uno (`null` si es nuevo). No se vuelve a guardar la foto.
+- **Unión con la lista** (`src/web/refine-merge.ts`). Nunca se cambia un alimento que la persona eligió o agregó. Los gramos que tocó se conservan, salvo que la aclaración mencione una cantidad y la IA los haya cambiado. Una aclaración fallida o sin alimentos no cambia nada.
+- **Otra proteína no sirve** (`src/shared/protein.ts`). Se descartan el `match_id` y los parecidos semánticos cuyo nombre o alias mencione una proteína incompatible; entre los que quedan se prefiere el que la comparte. Si no queda ninguno, sale como `sin_coincidencia`.
+- **Alimento usado.** La respuesta incluye `food_name` y el editor muestra «Calculado con: X» si difiere del nombre de la IA.
+- **Registro del error.** `ai_name` y `ai_food_id` guardan el primer análisis. Son nulos en filas anteriores a la migración `0028` y en lo que no vino de la IA; repetir una comida no los copia. La calibración ignora las filas con `ai_name` cuyo `ai_food_id` no es el `food_id` final.
+- La migración `0028` se aplica antes de desplegar el Worker.
+
 ### 5.2 `suggest_workout`
 
 Las reglas (§6.4) calculan antes las restricciones y filtran la biblioteca de plantillas. El modelo solo elige y ajusta.
@@ -490,9 +503,10 @@ La operación es idempotente por `(user_id, source, external_id)`.
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
 - IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1214`, para texto y visión; su ID va en la variable `AI_MODEL`.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
-- Catálogo mexicano (2026-12-15): todo sale de USDA FoodData Central, con tres aportes.
+- Catálogo mexicano (2026-12-15): todo sale de USDA FoodData Central, con cuatro aportes.
   - 11 platillos que FNDDS ya trae (`data/mx-usda-map.csv`, migración `0024`).
   - 26 platillos calculados con recetas estándar (`data/mx-recipes.csv`, migración `0023`) a partir de ingredientes USDA que ya están en el catálogo. Llevan `source='usda'`, `source_ref='receta:<slug>'` e `id='mx_<slug>'`.
+  - Atún a la mexicana, calculado igual, en un archivo aparte para no reescribir `0023` (`data/mx-recipes-2.csv`, migración `0027`). Se regenera con `npx tsx scripts/build-mx-recipes.ts data/mx-recipes-2.csv > migrations/0027_mx_recipes_2.sql`.
   - Medidas caseras extra por alimento en la tabla `food_portions` (migración `0025`).
   - Los gramos de cada receta y de cada medida son estimaciones de cocina casera, no datos medidos.
   - El sodio queda vacío en los platillos calculados porque se desconoce la sal añadida. Un día con un alimento sin sodio conocido no cuenta para el hallazgo de sodio bajo; el de sodio alto sí lo usa, con «al menos» en el promedio, y Hoy muestra su sodio como «al menos X mg».
