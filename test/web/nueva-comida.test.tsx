@@ -596,7 +596,7 @@ it('aclarar cambia el platillo y guarda la foto y lo que la IA propuso primero',
   expect(screen.queryByLabelText('Responder aclaración')).toBeNull();
   expect(parseBodies()[1]).toMatchObject({
     image: 'data:image/webp;base64,AAAA', text: 'es atún',
-    refine: { previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }], correction: 'es atún' },
+    refine: { previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }], correction: 'es atún', has_photo: true },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/abc.webp', raw_input: 'es atún' })));
@@ -696,7 +696,38 @@ it('si la foto no dio alimentos, aclarar manda la lista vacía', async () => {
   escribir('es atún');
   enviar();
   await screen.findByText('Atún a la mexicana');
-  expect(parseBodies()[1].refine).toEqual({ previous_items: [], correction: 'es atún' });
+  expect(parseBodies()[1].refine).toEqual({ previous_items: [], correction: 'es atún', has_photo: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
+});
+
+it('si la foto no dio alimentos y se agregó uno a mano, aclarar avisa que falta guardar la foto', async () => {
+  foodsResult = [barcodeResult.food];
+  await analizarFoto({ items: [], error: 'no_entendido', photo_key: undefined });
+  fireEvent.click(screen.getByRole('tab', { name: 'Frecuentes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Yogurt griego natural' }));
+  parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null, photo_key: 'u1/segunda.webp' };
+  fireEvent.click(screen.getByRole('button', ALGO_MAL));
+  escribir('es atún');
+  enviar();
+  await screen.findByText('Atún a la mexicana');
+  expect(parseBodies()[1].refine).toMatchObject({ previous_items: [{ ref: 0, name_es: 'Yogurt griego natural' }], has_photo: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
+});
+
+it('si una aclaración guardó la foto pero no dio alimentos, la siguiente no la vuelve a subir', async () => {
+  await analizarFoto({ items: [], error: 'no_entendido', photo_key: undefined });
+  parseResult = { items: [], hidden_additions: [], question: null, photo_key: 'u1/segunda.webp' };
+  fireEvent.click(await screen.findByRole('button', ALGO_MAL));
+  escribir('es atún');
+  enviar();
+  await waitFor(() => expect(parseBodies()).toHaveLength(2));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false));
+  parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null };
+  enviar();
+  await screen.findByText('Atún a la mexicana');
+  expect(parseBodies()[2].refine.has_photo).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
 });

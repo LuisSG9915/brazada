@@ -1,5 +1,5 @@
 /** Palabras que describen cuánto o en qué medida, no qué alimento es. Se comparan sin acentos. */
-const IGNORED = new Set(
+export const IGNORED = new Set(
   ('un una unos unas uno dos tres cuatro cinco seis siete ocho nueve diez medio media de del la el los las al a con y ' +
     'plato platos taza tazas vaso vasos pieza piezas orden ordenes porcion porciones ' +
     'cucharada cucharadas cucharadita cucharaditas rebanada rebanadas ' +

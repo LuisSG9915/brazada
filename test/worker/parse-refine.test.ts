@@ -24,13 +24,13 @@ const food = (o: any) => ({ name_es: 'x', match_id: null, grams: 100, confidence
 
 beforeEach(resetDb);
 
-async function refine(reply: any, previous: any[] = [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }, { ref: 1, name_es: 'Aceite', grams: 8 }]) {
+async function refine(reply: any, previous: any[] = [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }, { ref: 1, name_es: 'Aceite', grams: 8 }], extra: any = {}) {
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')").run();
   let sent: any;
   const provider = { name: 'fake', model: 'fake', async complete(req: any) { sent = req; return { text: JSON.stringify(reply) }; } };
   const parsed = parseMealInput.parse({
     slot: 'comida', image: IMG, text: 'es atún',
-    refine: { previous_items: previous, correction: 'es atún' },
+    refine: { previous_items: previous, correction: 'es atún', ...extra },
   });
   const r: any = await parseMeal({ env, userId: 'u1', provider }, parsed);
   return { r, user: JSON.parse(sent.user), sent };
@@ -65,4 +65,14 @@ it('el esquema estricto exige ref en alimentos y adiciones', () => {
 it('si el primer análisis no dio alimentos, la aclaración sí guarda la foto', async () => {
   const { r } = await refine({ items: [food({ name_es: 'Atún a la mexicana' })], hidden_additions: [], question: null }, []);
   expect(r.photo_key).toMatch(/^u1\//);
+});
+
+it.each([
+  ['la pantalla no tiene foto guardada', undefined, false, true],
+  ['la pantalla ya tiene foto guardada', undefined, true, false],
+  ['no hay alimentos, pero la foto ya se guardó', [], true, false],
+])('has_photo decide si se guarda: %s', async (_caso, previous, has_photo, guarda) => {
+  const { r, user } = await refine({ items: [food({ name_es: 'Atún a la mexicana' })], hidden_additions: [], question: null }, previous, { has_photo });
+  expect(Boolean(r.photo_key)).toBe(guarda);
+  expect(JSON.stringify(user)).not.toContain('has_photo');
 });

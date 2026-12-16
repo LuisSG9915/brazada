@@ -434,10 +434,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       refine: {
         previous_items: sent.map((i, ref) => ({ ref, name_es: i.name_es.trim().slice(0, 80), grams: Math.min(5000, Math.max(0, Math.round(i.grams))) })),
         correction: answer,
+        ...(isPhoto ? { has_photo: Boolean(photoKey) } : {}),
       },
       ...(method !== 'ninguno' ? { cooking_method: method } : {}),
     });
     if (!r) return;
+    // Normalmente la foto ya se guardó con el primer análisis y esta respuesta no trae otra.
+    setPhotoKey((cur) => cur ?? r.photo_key ?? null);
     const parsed = parsedItems(r);
     if (parsed.length === 0) {
       setNote(isPhoto ? PHOTO_NOT_UNDERSTOOD : TEXT_NOT_UNDERSTOOD);
@@ -450,8 +453,6 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     setQuestion(r.question);
     setClarification('');
     setClarifying(false);
-    // Normalmente la foto ya se guardó con el primer análisis y esta respuesta no trae otra.
-    setPhotoKey((cur) => cur ?? r.photo_key ?? null);
     if (r.ai_run_id) setAiRunId(r.ai_run_id);
   }
 

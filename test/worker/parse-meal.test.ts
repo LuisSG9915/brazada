@@ -431,6 +431,7 @@ it.each([
   ['sin proteína', [item({ name_es: 'Cebolla', confidence: 0.4 })], {}, null],
   ['no visible', [pollo(0.5, { visible: false })], {}, null],
   ['la nota ya dice la proteína', [pollo(0.62)], { text: 'es pollo' }, null],
+  ['la nota niega la proteína', [pollo(0.62)], { text: 'no es pollo' }, PREGUNTA],
   ['la nota habla de otra cosa', [pollo(0.62)], { text: 'sin aceite' }, PREGUNTA],
   ['pregunta por el de menor confianza', [item({ name_es: 'Huevo cocido', confidence: 0.65 }), pollo(0.5)], {}, PREGUNTA],
 ])('pregunta en fotos: %s', async (_caso, items, extra, esperado) => {
@@ -464,4 +465,14 @@ it.each([
   expect(f).toBeTruthy();
   const r = await parseSimilar({ name_es }, [{ id: f.id, score: 0.9 }]);
   expect(r.items[0].food_id).toBeNull();
+});
+
+it('"Mojarra frita" acepta la tilapia del catálogo, que tiene ese alias', async () => {
+  const similar = await parseSimilar({ name_es: 'Mojarra frita zzq' }, [{ id: 'usda_175177', score: 0.9 }]);
+  expect(similar.items[0].food_id).toBe('usda_175177');
+});
+
+it('un match_id de tilapia sirve para mojarra', async () => {
+  const r = await parseSimilar({ name_es: 'Mojarra frita zzq', match_id: 'usda_175177' });
+  expect(r.items[0].food_id).toBe('usda_175177');
 });

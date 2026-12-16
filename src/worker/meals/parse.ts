@@ -11,7 +11,7 @@ import { matchStatedWeights, statedWeights } from '../../shared/stated-weights';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 import { foodById } from '../foods/queries';
-import { proteinConflict, proteinsOf, sharesProtein } from '../../shared/protein';
+import { foodProteins, proteinConflict, proteinsOf, sharesProtein, type Protein } from '../../shared/protein';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { searchFoodsSemantic } from '../foods/semantic';
 
@@ -31,6 +31,8 @@ export const parseMealInput = z.object({
       name_es: z.string().trim().min(1).max(80), grams: z.number().min(0).max(5000),
     })).max(30),
     correction: z.string().trim().min(1).max(200),
+    /** La pantalla ya tiene guardada esta foto. No viene de versiones anteriores de la app. */
+    has_photo: z.boolean().optional(),
   }).optional(),
 }).refine((d) => Boolean(d.text?.length || d.image), { message: 'text_o_imagen_requerido' });
 export type ParseMealInput = z.infer<typeof parseMealInput>;
@@ -213,13 +215,13 @@ export async function parseMeal(
 
   const sc = scoped(db, userId);
 
-  /** Texto que dice qué proteína es cada alimento: su nombre o, si no la menciona, también sus alias. */
-  async function foodTexts(foods: FoodRow[]): Promise<Map<string, string>> {
+  /** Proteínas de cada alimento, según su nombre y sus alias. */
+  async function proteinsById(foods: FoodRow[]): Promise<Map<string, Set<Protein>>> {
     if (!foods.length) return new Map();
     const rows = await db.prepare(`SELECT id, aliases FROM foods WHERE id IN (${foods.map(() => '?').join(', ')})`)
       .bind(...foods.map((f) => f.id)).all<{ id: string; aliases: string | null }>();
     const aliases = new Map(rows.results.map((r) => [r.id, r.aliases ?? '']));
-    return new Map(foods.map((f) => [f.id, proteinsOf(f.name_es).size ? f.name_es : `${f.name_es} ${aliases.get(f.id) ?? ''}`]));
+    return new Map(foods.map((f) => [f.id, foodProteins(f.name_es, aliases.get(f.id) ?? '')]));
   }
 
   async function resolveFood(name: string, matchId: string | null): Promise<FoodRow | null> {
@@ -227,20 +229,22 @@ export async function parseMeal(
       const match = freqIds.has(matchId)
         ? frequent.find((f) => f.id === matchId)!
         : await foodById(db, userId, matchId);
-      if (match && !proteinConflict(name, (await foodTexts([match])).get(match.id)!)) return match;
+      if (match && !proteinConflict(name, (await proteinsById([match])).get(match.id)!)) return match;
     }
     const exact = (await searchFoods(db, userId, name, 1))[0];
     if (exact) return exact;
     // Un parecido nunca cambia la proteína: atún no se registra como pollo.
     const similar = await searchFoodsSemantic(env, name, 5, userId);
-    const texts = await foodTexts(similar);
-    const allowed = similar.filter((f) => !proteinConflict(name, texts.get(f.id)!));
-    return allowed.find((f) => sharesProtein(name, texts.get(f.id)!)) ?? allowed[0] ?? null;
+    const proteins = await proteinsById(similar);
+    const allowed = similar.filter((f) => !proteinConflict(name, proteins.get(f.id)!));
+    return allowed.find((f) => sharesProtein(name, proteins.get(f.id)!)) ?? allowed[0] ?? null;
   }
 
   let photoKey: string | undefined;
-  // Una aclaración analiza la misma foto, ya guardada; salvo que el primer análisis no diera alimentos: ese no la guarda.
-  if (input.image && !input.refine?.previous_items.length && env.PHOTOS) {
+  // Una aclaración analiza la misma foto, que suele estar guardada. La pantalla lo indica con has_photo;
+  // si no viene (versión anterior), se supone que falta cuando el primer análisis no dio alimentos.
+  const alreadySaved = input.refine ? input.refine.has_photo ?? input.refine.previous_items.length > 0 : false;
+  if (input.image && !alreadySaved && env.PHOTOS) {
     const { bytes, contentType, ext } = decodeDataUrl(input.image);
     // Con clave de idempotencia la foto tiene nombre fijo: un reintento la sobrescribe en vez de dejar huérfanas.
     photoKey = `${userId}/${deps.idempotencyKey ? `idem_${deps.idempotencyKey}` : newId()}.${ext}`;

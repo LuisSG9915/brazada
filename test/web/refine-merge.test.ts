@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import type { EditItem } from '../../src/web/components/ItemEditor';
 import { mentionsAmount, mergeRefined } from '../../src/web/refine-merge';
+import { isUneditedCalibrated } from '../../src/worker/meals/calibration';
 
 const mk = (o: Partial<EditItem>): EditItem => ({
   key: 'x', name_es: 'X', food_id: 'fx', grams: 100, base_grams: 100, ai_grams: 100, ai_confidence: 0.6,
@@ -91,4 +92,76 @@ it('si la IA devolvió los mismos gramos que se le enviaron, quedan los de la pa
 it('un peso escrito en la aclaración cierra la estimación aunque coincida', () => {
   const next = mk({ key: 'n', name_es: 'Pollo guisado', grams: 220, base_grams: 220, ai_grams: 220, grams_source: 'persona', base_source: 'persona' });
   expect(mergeRefined([pollo], ['a'], [{ item: next, ref: 0 }], 'sí eran 220 g')[0].grams_source).toBe('persona');
+});
+
+it('una cantidad relativa no aplica dos veces el factor aprendido', () => {
+  // En pantalla hay 48 g (60 × 0.8). La IA devuelve 24 y el servidor le aplica el factor otra vez: 19.
+  const prev = mk({ key: 'a', name_es: 'Tortilla', grams: 48, base_grams: 48, ai_grams: 60, cal_factor: 0.8 });
+  const next = mk({ key: 'n', name_es: 'Tortilla', grams: 19.2, base_grams: 19.2, ai_grams: 24, cal_factor: 0.8 });
+  const [r] = mergeRefined([prev], ['a'], [{ item: next, ref: 0 }], 'la mitad');
+  expect(r).toMatchObject({ grams: 24, base_grams: 24, ai_grams: 30, cal_factor: 0.8 });
+  // No es una corrección de la persona: no debe contar como muestra.
+  expect(isUneditedCalibrated(r.grams, r.ai_grams!, r.cal_factor!)).toBe(true);
+});
+
+it('gramos escritos por la persona: la mitad es la mitad, aunque haya un factor', () => {
+  const prev = mk({ key: 'a', name_es: 'Arroz', grams: 180, base_grams: 150, ai_grams: 150, grams_source: 'persona', grams_touched: true });
+  const next = mk({ key: 'n', name_es: 'Arroz blanco', grams: 108, base_grams: 108, ai_grams: 90, cal_factor: 1.2 });
+  expect(mergeRefined([prev], ['a'], [{ item: next, ref: 0 }], 'la mitad')[0]).toMatchObject({ grams: 90, base_grams: 90, cal_factor: null });
+});
+
+it('si la aclaración cambia el alimento, vale el factor del nuevo', () => {
+  const next = { ...atun(168), ai_grams: 210, cal_factor: 0.8 };
+  expect(mergeRefined([pollo], ['a'], [{ item: next, ref: 0 }], 'es atún')[0]).toMatchObject({ grams: 168, ai_grams: 210, cal_factor: 0.8 });
+});
+
+it('el aviso de gramos se calcula con los gramos que quedan', () => {
+  const prev = mk({ key: 'a', grams: 48, base_grams: 48, ai_grams: 60, cal_factor: 0.8 });
+  const bajo = mk({ key: 'n', grams: 1, base_grams: 1, ai_grams: 1.2, cal_factor: 0.8, flag: 'gramos_fuera_de_rango' });
+  expect(mergeRefined([prev], ['a'], [{ item: bajo, ref: 0 }], 'casi nada, la mitad')[0]).toMatchObject({ grams: 1.2, flag: undefined });
+});
+
+const touched = (key: string, name_es: string, grams = 180) =>
+  mk({ key, name_es, food_id: `f_${key}`, grams, base_grams: grams, ai_grams: 120, grams_source: 'persona', grams_touched: true });
+const back = (p: EditItem, grams: number, ref: number) =>
+  ({ item: { ...p, key: `n_${p.key}`, grams, base_grams: grams, ai_grams: grams, grams_source: 'foto' as const, grams_touched: undefined }, ref });
+
+it.each([
+  ['y 2 tortillas', [180, 180]],
+  ['es atún y 2 tortillas', [180, 180]],
+  ['y un cuarto de pan', [180, 180]],
+  ['y media tortilla', [180, 180]],
+  ['eran un cuarto de taza', [90, 90]],
+  ['medio plato', [90, 90]],
+  ['la mitad del arroz', [90, 180]],
+  ['el arroz eran 1.5 tazas', [90, 180]],
+  ['el arroz está bien, eran 90 g de frijoles', [180, 90]],
+  ['la mitad', [90, 90]],
+  ['eran como 90 g', [90, 90]],
+])('"%s" solo cambia los gramos ajustados de lo que nombra', (correction, expected) => {
+  const arroz = touched('a', 'Arroz'); const frijol = touched('b', 'Frijoles');
+  const r = mergeRefined([arroz, frijol], ['a', 'b'], [back(arroz, 90, 0), back(frijol, 90, 1)], correction);
+  expect(r.map((i) => i.grams)).toEqual(expected);
+});
+
+it('si corrige el platillo y su cantidad, los demás ajustados no cambian', () => {
+  const prev = touched('a', 'Pollo guisado'); const arroz = touched('b', 'Arroz');
+  const r = mergeRefined([prev, arroz], ['a', 'b'], [{ item: atun(150), ref: 0 }, back(arroz, 90, 1)], 'es atún, eran 150 g');
+  expect(r.map((i) => i.grams)).toEqual([150, 180]);
+});
+
+it('"sin aceite" lo quita tras tocar Menos o Más, pero no si la persona escribió sus gramos', () => {
+  const run = (grams_source: 'ajuste' | 'persona') => mergeRefined(
+    [pollo, { ...aceite, grams_source, grams_touched: true }], ['a', 'b'], [{ item: { ...pollo, key: 'n' }, ref: 0 }], 'sin aceite',
+  ).map((i) => i.key);
+  expect(run('ajuste')).toEqual(['a']);
+  expect(run('persona')).toEqual(['a', 'b']);
+});
+
+it('un alimento agregado a mano no guarda una estimación de la IA', () => {
+  const manual = mk({ key: 'm', name_es: 'Yogurt', grams: 100, base_grams: 100, ai_grams: null, ai_confidence: null,
+    grams_source: 'persona', base_source: 'persona', food_picked: true, grams_touched: true });
+  const [r] = mergeRefined([manual], ['m'], [back(manual, 200, 0)], 'fue el doble');
+  expect(r).toMatchObject({ grams: 200, ai_grams: null, cal_factor: null });
+  expect(mergeRefined([r], ['m'], [back(r, 400, 0)], 'el doble')[0]).toMatchObject({ grams: 400, ai_grams: null });
 });
