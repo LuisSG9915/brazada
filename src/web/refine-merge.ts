@@ -17,7 +17,9 @@ const nameKey = (i: EditItem) => fold(i.name_es.trim());
 function mergeItem(prev: EditItem, next: EditItem, amounts: boolean): EditItem {
   const keepFood = prev.food_picked || prev.recipe_id || (prev.food_id && nameKey(prev) === nameKey(next));
   const food = keepFood ? prev : next;
-  const grams = prev.grams_touched && !amounts ? prev : next;
+  // La IA repitió los gramos que se le enviaron: no son una estimación nueva y el servidor ya los volvió a calibrar.
+  const echoed = next.ai_grams === Math.round(prev.grams) && (next.grams_source === 'foto' || next.grams_source === 'texto');
+  const grams = (prev.grams_touched && !amounts) || (echoed && (prev.grams_touched || keepFood)) ? prev : next;
   return {
     ...food,
     key: prev.key, mealItemId: prev.mealItemId,

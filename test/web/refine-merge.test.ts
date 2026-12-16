@@ -77,3 +77,18 @@ it('mentionsAmount reconoce cantidades', () => {
   for (const t of ['eran 150 g', '2 tortillas', 'la mitad', 'medio plato', 'el doble', 'dos tacos']) expect(mentionsAmount(t), t).toBe(true);
   for (const t of ['es atún', 'sin aceite']) expect(mentionsAmount(t), t).toBe(false);
 });
+
+it('si la IA devolvió los mismos gramos que se le enviaron, quedan los de la pantalla', () => {
+  // 48 g ya traían el factor 0.8; el servidor lo aplica otra vez a los 48 devueltos.
+  const prev = mk({ key: 'a', name_es: 'Tortilla', grams: 48, base_grams: 48, ai_grams: 60, cal_factor: 0.8 });
+  const eco = mk({ key: 'n', name_es: 'Tortilla', grams: 38, base_grams: 38, ai_grams: 48, cal_factor: 0.8 });
+  expect(mergeRefined([prev], ['a'], [{ item: eco, ref: 0 }], 'sin aceite')[0]).toMatchObject({ grams: 48, base_grams: 48, ai_grams: 60 });
+  // Mencionar la cantidad de otro alimento tampoco cambia los gramos que tocó la persona.
+  const tocado = { ...prev, grams_touched: true, grams_source: 'persona' as const };
+  expect(mergeRefined([tocado], ['a'], [{ item: eco, ref: 0 }], 'y 2 tacos')[0]).toMatchObject({ grams: 48, grams_source: 'persona' });
+});
+
+it('un peso escrito en la aclaración cierra la estimación aunque coincida', () => {
+  const next = mk({ key: 'n', name_es: 'Pollo guisado', grams: 220, base_grams: 220, ai_grams: 220, grams_source: 'persona', base_source: 'persona' });
+  expect(mergeRefined([pollo], ['a'], [{ item: next, ref: 0 }], 'sí eran 220 g')[0].grams_source).toBe('persona');
+});
