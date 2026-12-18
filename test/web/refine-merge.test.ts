@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import type { EditItem } from '../../src/web/components/ItemEditor';
-import { mentionsAmount, mergeRefined } from '../../src/web/refine-merge';
+import { mentionsAmount, mergeRefined, correctionNeedsPhoto } from '../../src/web/refine-merge';
 import { isUneditedCalibrated } from '../../src/worker/meals/calibration';
 
 const mk = (o: Partial<EditItem>): EditItem => ({
@@ -164,4 +164,18 @@ it('un alimento agregado a mano no guarda una estimación de la IA', () => {
   const [r] = mergeRefined([manual], ['m'], [back(manual, 200, 0)], 'fue el doble');
   expect(r).toMatchObject({ grams: 200, ai_grams: null, cal_factor: null });
   expect(mergeRefined([r], ['m'], [back(r, 400, 0)], 'el doble')[0]).toMatchObject({ grams: 400, ai_grams: null });
+});
+
+it('correctionNeedsPhoto: solo cantidades/tamaño no piden la foto', () => {
+  // Correcciones de cantidad sobre lo ya listado: la foto no aporta nada.
+  for (const c of ['la mitad', 'mitad', 'eran 200 g', 'son 150 gramos', 'más grande', 'menos', 'fue el doble', 'la mitad del arroz']) {
+    expect(correctionNeedsPhoto(c, ['Pollo guisado', 'Arroz']), c).toBe(false);
+  }
+  // Nombran un alimento que no está en la lista: la foto ayuda a estimar o re-identificar.
+  for (const c of ['es atún', 'y 2 tortillas', 'también jugo de naranja', 'no es pollo, es pavo']) {
+    expect(correctionNeedsPhoto(c, ['Pollo guisado', 'Arroz']), c).toBe(true);
+  }
+  // Un alimento que sí está en la lista, aunque se nombre, es cantidad: no hace falta la foto.
+  expect(correctionNeedsPhoto('más arroz', ['Pollo guisado', 'Arroz'])).toBe(false);
+  expect(correctionNeedsPhoto('sin aceite', ['Pollo guisado'])).toBe(true); // 'aceite' nombra alimento
 });

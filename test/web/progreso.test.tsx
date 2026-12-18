@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/preact';
+import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 import { todayLocal } from '../../src/web/today';
 
@@ -78,6 +78,53 @@ it('nivel máximo: barra completa, sin siguiente nivel y todos los accesorios', 
   expect(card.textContent).toMatch(/¡nivel máximo!/);
   expect((card.querySelector('progress') as HTMLProgressElement).value).toBe(100);
   expect(screen.getByLabelText('Medalla: conseguido')).toBeTruthy();
+});
+
+it('métricas avanzadas: CSS, VO₂, zonas y VFC al abrirlas, sin modo detalle', async () => {
+  apiJson.mockImplementation(async (url: string) => {
+    if (url.startsWith('/api/benchmarks/css')) {
+      return { latest: { id: 'b1', local_date: '2026-12-01', t400_s: 400, t200_s: 204, css_pace_100_s: 112 }, history: [] };
+    }
+    return data();
+  });
+  await localDb.table('workout').put({
+    id: 'w_adv', local_date: '2026-12-10', kind: 'swim', duration_min: 40,
+    vo2max: 52.3, hr_zones: JSON.stringify([10, 20, 15, 5, 2]),
+  });
+  await localDb.table('wellness').put({ id: '2026-12-15', local_date: '2026-12-15', hrv_ms: 62, resting_hr: 54 });
+  render(<Progreso />);
+  await screen.findByText(/Métricas avanzadas/);
+  fireEvent.click(screen.getByText(/Métricas avanzadas/));
+  await waitFor(() => expect(document.querySelector('.adv-grid')?.textContent).toMatch(/1:52/));
+  const grid = document.querySelector('.adv-grid')!.textContent!;
+  expect(grid).toMatch(/52\.3/); // VO₂ máximo
+  expect(grid).toMatch(/Aeróbica básica: 10 min/);
+  expect(grid).toMatch(/VFC 62 ms/);
+  expect(grid).toMatch(/FC en reposo 54 lpm/);
+  expect(screen.getByRole('link', { name: /Hacer la prueba o ver tu evolución/ })).toBeTruthy();
+});
+
+it('métricas avanzadas sin red: el CSS sale de la caché local', async () => {
+  await localDb.meta.put({ key: 'progress:last', value: data() });
+  await localDb.meta.put({ key: 'benchmarks:css', value: { local_date: '2026-11-20', css_pace_100_s: 118 } });
+  apiJson.mockRejectedValue(new Error('offline'));
+  render(<Progreso />);
+  await screen.findByText(/Métricas avanzadas/);
+  fireEvent.click(screen.getByText(/Métricas avanzadas/));
+  await waitFor(() => expect(document.querySelector('.adv-grid')?.textContent).toMatch(/1:58/));
+});
+
+it('métricas avanzadas sin datos: mensajes honestos en cada métrica', async () => {
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  await screen.findByText(/Métricas avanzadas/);
+  fireEvent.click(screen.getByText(/Métricas avanzadas/));
+  await waitFor(() => expect(document.querySelector('.adv-grid')).toBeTruthy());
+  const grid = document.querySelector('.adv-grid')!.textContent!;
+  expect(grid).toMatch(/Todavía no hiciste la prueba CSS/);
+  expect(grid).toMatch(/aún no ha reportado VO₂ máximo/);
+  expect(grid).toMatch(/No hay un entreno con zonas registradas/);
+  expect(grid).toMatch(/Aún no hay VFC ni FC en reposo registradas/);
 });
 
 it('muestra tarjeta de estado del TDEE adaptativo (calibrado y en calibración)', async () => {

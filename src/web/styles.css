@@ -2559,6 +2559,14 @@ a.plan-line:active {
 .ciclo-field legend { font-weight: 700; margin-bottom: 0.4rem; }
 .ciclo-field label { display: block; font-weight: 700; margin-bottom: 0.3rem; }
 
+/* ── Métricas avanzadas (Progreso, sin modo detalle) ───── */
+.adv-metrics summary { font-weight: 700; cursor: pointer; }
+.adv-metrics .adv-grid { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
+.adv-metrics h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+.adv-metrics p { margin: 0 0 0.3rem; }
+.adv-zones { list-style: none; margin: 0; padding: 0; }
+.adv-zones li { margin: 0.15rem 0; }
+
 /* ── Respiración (/respiracion) ─────────────────────────── */
 .breath-stage { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; text-align: center; }
 .breath-circle {

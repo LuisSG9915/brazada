@@ -8,6 +8,7 @@ import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
 import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
 import { MASCOT_GEAR, mascotFor } from '../../shared/mascot';
+import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
@@ -323,6 +324,8 @@ export function Progreso() {
       )}
 
       {isDetailMode() && (data.swim_sessions?.length ?? 0) > 0 && <SwimEfficiency sessions={data.swim_sessions!} />}
+
+      <AdvancedMetrics />
 
       <section class="card" aria-label="Insignias">
         <h2>Insignias <span class="count-pill">{earned}/{badges.length}</span></h2>

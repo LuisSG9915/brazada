@@ -310,9 +310,33 @@ export function scheduleWatchMerge(tz: string, sessionStartMs: number): void {
   }
 }
 
-/** Al abrir la app: sincroniza en silencio si hay permiso y pasaron ≥6 h. */
+let watchCleanup: (() => void) | null = null;
+
+/**
+ * Reintentos del sync de Health Connect al volver la señal o el primer plano (mismo
+ * throttle de 6 h de `autoSyncHealthConnect`): reduce los huecos cuando la app queda
+ * abierta o se reanuda sin reiniciar la sesión. Idempotente.
+ */
+export function startHealthConnectWatch(tz: string): void {
+  if (watchCleanup || typeof window === 'undefined' || !isHealthConnectHost()) return;
+  const onOnline = () => { void autoSyncHealthConnect(tz); };
+  const onVis = () => { if (document.visibilityState === 'visible') void autoSyncHealthConnect(tz); };
+  window.addEventListener('online', onOnline);
+  document.addEventListener('visibilitychange', onVis);
+  watchCleanup = () => {
+    window.removeEventListener('online', onOnline);
+    document.removeEventListener('visibilitychange', onVis);
+    watchCleanup = null;
+  };
+}
+
+/** Quita los reintentos registrados por `startHealthConnectWatch` (pruebas). */
+export function stopHealthConnectWatch(): void { watchCleanup?.(); }
+
+/** Al abrir la app: sincroniza en silencio si hay permiso y pasaron ≥6 h; deja vigías para los reintentos. */
 export async function autoSyncHealthConnect(tz: string): Promise<void> {
   if (!isHealthConnectHost()) return;
+  startHealthConnectWatch(tz);
   const last = lastSync();
   if (last && Date.now() - last < AUTO_SYNC_MIN_MS) return;
   try {

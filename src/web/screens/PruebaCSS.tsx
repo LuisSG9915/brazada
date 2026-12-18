@@ -6,7 +6,7 @@ import { formatShortDateEs } from '../../shared/dates';
 import { IconBack, IconCheck } from '../components/Icons';
 import { navigateBack } from '../back';
 import { localDb } from '../db/local';
-import { CronoPruebaCSS, CSS_TEST_META_KEY, type CssWallState } from './ReproductorPiscina';
+import { CronoPruebaCSS, CSS_TEST_META_KEY, type CssWallState } from './CronoPruebaCSS';
 
 type Result = { id: string; local_date: string; t400_s: number; t200_s: number; css_pace_100_s: number };
 

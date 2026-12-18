@@ -6,6 +6,7 @@ dist/
 *.log
 data/usda/
 data/fedb/
+data/fotos/
 *.apk
 .DS_Store
 android/.idea/

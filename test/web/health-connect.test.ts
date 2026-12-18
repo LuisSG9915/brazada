@@ -27,7 +27,7 @@ vi.mock('@capgo/capacitor-health', () => ({ Health }));
 vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: (...a: any[]) => syncNow(...a) }));
 
-import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect, loadHcDiag } from '../../src/web/health-connect';
+import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect, loadHcDiag, startHealthConnectWatch, stopHealthConnectWatch } from '../../src/web/health-connect';
 import { HealthConnectCard } from '../../src/web/components/HealthConnectCard';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
@@ -37,6 +37,7 @@ const TZ = 'America/Mexico_City';
 const s = (o: any) => ({ dataType: 'sleep', unit: 'minute', value: 0, ...o });
 
 beforeEach(async () => {
+  stopHealthConnectWatch();
   localStorage.clear();
   await localDb.table('wellness').clear();
   await localDb.meta.clear();
@@ -180,6 +181,50 @@ it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez',
 
   await autoSyncHealthConnect(TZ);
   expect(syncNow).toHaveBeenCalledTimes(1);
+});
+
+it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena los repetidos', async () => {
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  Health.readSamples.mockResolvedValue({ samples: [] });
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+  localStorage.setItem('hc_backfilled', '1');
+
+  startHealthConnectWatch(TZ);
+  window.dispatchEvent(new Event('online'));
+  await waitFor(() => expect(syncNow).toHaveBeenCalledTimes(1));
+  expect(localStorage.getItem('hc_last_sync')).toBeTruthy();
+
+  // Segunda señal dentro de las 6 h: el throttle evita sincronizar otra vez.
+  window.dispatchEvent(new Event('online'));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(syncNow).toHaveBeenCalledTimes(1);
+
+  // Pasadas las 6 h, el vigía sí vuelve a sincronizar.
+  localStorage.setItem('hc_last_sync', String(Date.now() - 7 * 3_600_000));
+  window.dispatchEvent(new Event('online'));
+  await waitFor(() => expect(syncNow).toHaveBeenCalledTimes(2));
+  stopHealthConnectWatch();
+});
+
+it('stopHealthConnectWatch deja de reintentar', async () => {
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  Health.readSamples.mockResolvedValue({ samples: [] });
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+  localStorage.setItem('hc_backfilled', '1');
+
+  startHealthConnectWatch(TZ);
+  stopHealthConnectWatch();
+  window.dispatchEvent(new Event('online'));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(syncNow).not.toHaveBeenCalled();
 });
 
 it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar ahora', async () => {

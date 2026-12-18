@@ -18,10 +18,10 @@ import { installBackCoordinator } from '../../src/web/back';
 import {
   ReproductorPiscina,
   poolMetaKey,
-  SPLASH_HOLD_MS,
-  CSS_TEST_META_KEY,
   type SwimDraft,
 } from '../../src/web/screens/ReproductorPiscina';
+import { SPLASH_HOLD_MS } from '../../src/web/components/HoldButton';
+import { CSS_TEST_META_KEY } from '../../src/web/screens/CronoPruebaCSS';
 import { PruebaCSS } from '../../src/web/screens/PruebaCSS';
 
 const draft: SwimDraft = {

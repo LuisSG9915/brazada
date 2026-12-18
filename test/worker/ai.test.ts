@@ -121,6 +121,17 @@ it('workersAi: modelo AI_MODEL, reasoning none/high, json_schema strict, gateway
   expect(opts2).toBeUndefined();
 });
 
+it('workersAi: un pedido con cacheTtl activa el caché del AI Gateway', async () => {
+  const { run, e } = fakeEnv({ AI_GATEWAY_ID: 'default' });
+  const p = workersAi(e);
+  await p.complete({ system: 'S', user: 'U', cacheTtl: 86_400 }, 'standard');
+  const [, , opts] = run.mock.calls[0] as any[];
+  expect(opts).toEqual({
+    gateway: { id: 'default', cacheTtl: 86_400 },
+    extraHeaders: { 'cf-aig-collect-log-payload': 'false', 'cf-aig-cache-ttl': '86400' },
+  });
+});
+
 it('workersAi: con imágenes manda content como partes text + image_url', async () => {
   const { run, e } = fakeEnv();
   await workersAi(e).complete({ system: 'S', user: 'U', images: ['data:image/webp;base64,AAA'] }, 'standard');

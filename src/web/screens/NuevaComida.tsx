@@ -1,148 +1,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
-import { startRecording, voiceSupported, type Recording } from '../voice';
+import { voiceSupported } from '../voice';
+import { useVoiceInput } from '../voice-input';
 import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFullError, remove, save, updatePendingAi, type PendingAiEntry } from '../db/local';
 import { processPendingAi, syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
-import { clampGrams, NUTRIENT_KEYS, recipePer100, zeroNutrients, type Nutrients } from '../../shared/nutrition';
+import { clampGrams, zeroNutrients } from '../../shared/nutrition';
 import { comboFoodSignature, type ComboSuggestion } from '../../shared/combos';
-import { effectiveSource, type GramSource } from '../../shared/kcal-range';
-import type { BarcodeLookup, FoodDraft, FoodPortion, PortionSource } from '../../shared/foods-api';
+import type { BarcodeLookup, FoodDraft } from '../../shared/foods-api';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
-import { mergeRefined, type RefinedItem } from '../refine-merge';
-import { AI_NAME_MAX } from '../../shared/entities';
-import { proteinAskPhrase } from '../../shared/protein';
+import { mergeRefined, correctionNeedsPhoto, type RefinedItem } from '../refine-merge';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
-import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
+import { SLOT_LABEL, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
 import { Camara } from '../components/Camara';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import { navigateBack, useBackHandler } from '../back';
+import {
+  METHODS, PHOTO_NOT_UNDERSTOOD, TEXT_NOT_UNDERSTOOD, askedItem, calibratedNote, fromParsed,
+  initialSlot, loadLocalMeal, loadLocalRecipes, parsedItems, sourceOf,
+  type MealDetail, type ParseRes, type Tab, type Template,
+} from '../meal-model';
+import { PendingAiCard } from '../components/PendingAiCard';
+import { ComboSuggestionCard } from '../components/ComboSuggestionCard';
+import { RepeatTab } from '../components/RepeatTab';
+import { FrequentTab } from '../components/FrequentTab';
+import { CookingMethodPicker } from '../components/CookingMethodPicker';
 
-type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number; grams_source?: GramSource;
-  /** Ausentes en respuestas de IA guardadas en cola antes de esta versión. */
-  portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null; portions?: FoodPortion[];
-  food_name?: string; ref?: number | null };
-type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
-type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number; grams_source?: GramSource | null; ai_confidence?: number | null; cal_factor?: number | null }[]; times: number };
-type MealDetail = {
-  id: string; local_date: string; eaten_at: string; slot: Slot;
-  input_mode: 'text' | 'voice' | 'photo' | 'favorite' | 'manual';
-  raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
-  items: {
-    id: string; food_id: string | null; recipe_id: string | null; name_es: string;
-    grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null; nutrients: Nutrients;
-  }[];
-};
-type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
-const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
-// Sin grams_source (comida vieja, cola de fotos) se deduce del modo; ese origen es el de partida y el que se guarda.
-const sourceOf = (i: { grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null }, mode: string): GramSource =>
-  effectiveSource({ ...i, kcal: 0 }, mode);
-
-const fromParsed = (p: Parsed, mode: string): EditItem => {
-  const src = sourceOf({ grams: p.grams, ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor, grams_source: p.grams_source }, mode);
-  return {
-    key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
-    ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, grams_source: src, base_source: src,
-    per100: per100From(p.nutrients, p.grams), flag: p.flag,
-    portion_g: p.portion_g ?? null, portion_label: p.portion_label ?? null, portion_source: p.portion_source ?? null, portions: p.portions ?? [],
-    food_name: p.food_name, ai_name: p.name_es.slice(0, AI_NAME_MAX), ai_food_id: p.food_id,
-  };
-};
-
-const PHOTO_NOT_UNDERSTOOD = 'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.';
-const TEXT_NOT_UNDERSTOOD = 'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.';
-const CALIBRATED_NOTE = 'Ajustamos algunas porciones según lo que has corregido antes. Revisa los gramos.';
-
-const parsedItems = (r: ParseRes): Parsed[] => [...(r.items ?? []), ...(r.hidden_additions ?? [])];
-const calibratedNote = (r: ParseRes) => (parsedItems(r).some((i) => i.calibrated) ? CALIBRATED_NOTE : '');
-/** Alimento por el que pregunta Brazada (no la IA); undefined si ya no está o la persona lo cambió. */
-const askedItem = (question: string | null, items: EditItem[]) =>
-  items.find((i) => !i.food_picked && question === proteinAskPhrase(i.name_es));
-
-async function loadLocalRecipes(): Promise<RecipeLite[]> {
-  const recipes = (await localDb.table('recipe').toArray()).filter((r) => !r.deleted_at);
-  if (recipes.length === 0) return [];
-  const recipeItems = (await localDb.table('recipe_item').toArray()).filter((ri) => !ri.deleted_at);
-  const foodMap = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
-  return recipes.map((r) => {
-    const rows = recipeItems.filter((ri) => ri.recipe_id === r.id);
-    const resolved = rows.map((ri) => ({ ri, food: foodMap.get(String(ri.food_id)) }));
-    const yieldG = Number(r.yield_g);
-    const valid = resolved.every((x) => !!x.food);
-    const per100 = yieldG > 0 && rows.length > 0 && valid
-      ? recipePer100(resolved.map((x) => ({ per100: x.food!, grams: Number(x.ri.grams) })), yieldG)
-      : zeroNutrients();
-    return {
-      id: String(r.id),
-      name: String(r.name),
-      yield_g: yieldG,
-      is_combo: (r.is_combo as number | null | undefined) ?? null,
-      per100,
-      items: resolved.map((x) => ({
-        id: String(x.ri.id),
-        food_id: String(x.ri.food_id),
-        name_es: x.food?.name_es ?? 'Alimento',
-        grams: Number(x.ri.grams),
-        per100: x.food ?? undefined,
-      })),
-    };
-  });
-}
-
-async function loadLocalMeal(editId: string): Promise<MealDetail | null> {
-  const meal = await localDb.table('meal').get(editId);
-  if (!meal || meal.deleted_at) return null;
-  const rawItems = (await localDb.table('meal_item').toArray()).filter((i) => i.meal_id === editId && !i.deleted_at);
-  const foodMap = new Map((await localDb.foods.toArray()).map((f) => [f.id, f]));
-  const recMap = new Map((await localDb.table('recipe').toArray()).map((r) => [r.id, r]));
-  return {
-    id: String(meal.id),
-    local_date: String(meal.local_date),
-    eaten_at: String(meal.eaten_at),
-    slot: meal.slot as Slot,
-    input_mode: (meal.input_mode as MealDetail['input_mode']) ?? 'manual',
-    raw_input: (meal.raw_input as string | null) ?? null,
-    photo_key: (meal.photo_key as string | null) ?? null,
-    cooking_method: (meal.cooking_method as string | null) ?? null,
-    ai_run_id: (meal.ai_run_id as string | null) ?? null,
-    items: rawItems.map((r) => {
-      const f = r.food_id ? foodMap.get(String(r.food_id)) : undefined;
-      const rec = r.recipe_id ? recMap.get(String(r.recipe_id)) : undefined;
-      return {
-        id: String(r.id),
-        food_id: (r.food_id as string | null) ?? null,
-        recipe_id: (r.recipe_id as string | null) ?? null,
-        name_es: String(f?.name_es ?? rec?.name ?? 'Alimento'),
-        grams: Number(r.grams),
-        ai_grams: (r.ai_grams as number | null) ?? null,
-        ai_confidence: (r.ai_confidence as number | null) ?? null,
-        cal_factor: (r.cal_factor as number | null) ?? null,
-        grams_source: (r.grams_source as GramSource | null) ?? null,
-        nutrients: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, Number(r[k] ?? 0)])) as Nutrients,
-      };
-    }),
-  };
-}
-
-export function slotFromSearch(search: string): Slot | null {
-  const raw = new URLSearchParams(search).get('slot')?.trim().toLowerCase();
-  return raw && Object.hasOwn(SLOT_LABEL, raw) ? (raw as Slot) : null;
-}
-
-function initialSlot(): Slot {
-  if (typeof location !== 'undefined') {
-    const fromUrl = slotFromSearch(location.search);
-    if (fromUrl) return fromUrl;
-  }
-  const now = new Date();
-  return slotForTime(now.getHours(), now.getMinutes());
-}
 
 export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
   const [slot, setSlot] = useState<Slot>(initialSlot);
@@ -157,8 +45,6 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
   const [mode, setMode] = useState<'text' | 'voice' | 'photo' | 'favorite' | 'manual'>('manual');
-  const [recording, setRecording] = useState<Recording | null>(null);
-  const [transcribing, setTranscribing] = useState(false);
   const [viaVoice, setViaVoice] = useState(false);
   const [aiRunId, setAiRunId] = useState<string | null>(null);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
@@ -190,9 +76,15 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
   const [editError, setEditError] = useState('');
 
-  const recordingRef = useRef<Recording | null>(null);
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
+  // Dictado: graba, transcribe y entrega el texto en el campo; los errores van a la nota.
+  const { recording, transcribing, toggleVoice: toggleVoiceRaw } = useVoiceInput(
+    (t) => { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${t}`.slice(0, 500)); setViaVoice(true); },
+    setNote,
+  );
+  /** Dictar empieza limpiando la nota anterior. */
+  const toggleVoice = () => { setNote(''); void toggleVoiceRaw(); };
 
   async function refreshPendingAi() {
     try {
@@ -203,11 +95,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      recordingRef.current?.cancel();
-      recordingRef.current = null;
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
   useEffect(() => {
@@ -345,50 +233,6 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     setAnalyzedPhoto(targetMode === 'photo' ? String(body.image) : null);
   }
 
-  async function finishRecording(rec: Recording) {
-    if (recordingRef.current !== rec) return;
-    recordingRef.current = null;
-    setRecording(null);
-    setTranscribing(true);
-    try {
-      const audio = await rec.stop();
-      const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
-      if (!mountedRef.current) return;
-      if (r.text) { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${r.text}`.slice(0, 500)); setViaVoice(true); }
-      else setNote('No te entendimos. Intenta hablar más cerca del micrófono o escríbelo.');
-    } catch (err) {
-      if (!mountedRef.current) return;
-      const status = (err as { status?: number }).status;
-      setNote(status === 429 ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.' : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.');
-    } finally { if (mountedRef.current) setTranscribing(false); }
-  }
-
-  async function toggleVoice() {
-    setNote('');
-    if (recordingRef.current) {
-      await finishRecording(recordingRef.current);
-      return;
-    }
-    try {
-      let autoStopped = false;
-      let started: Recording | null = null;
-      const rec = await startRecording(() => {
-        if (started) void finishRecording(started);
-        else autoStopped = true;
-      });
-      started = rec;
-      if (!mountedRef.current) {
-        rec.cancel();
-        return;
-      }
-      recordingRef.current = rec;
-      setRecording(rec);
-      if (autoStopped) void finishRecording(rec);
-    } catch {
-      if (mountedRef.current) setNote('No pudimos usar el micrófono. Revisa el permiso del navegador o escríbelo.');
-    }
-  }
-
   async function interpret(e: Event) {
     e.preventDefault();
     if (!text.trim()) return;
@@ -428,8 +272,10 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     const base = (isPhoto ? photoNote : text).trim();
     const combined = [base, answer].filter(Boolean).join('. ').slice(0, 500);
     const sent = items.filter((i) => i.name_es.trim()).slice(0, 30);
+    // Una aclaración solo de cantidades no necesita la foto: no se reenvía al modelo.
+    const withPhoto = isPhoto && correctionNeedsPhoto(answer, sent.map((i) => i.name_es));
     const r = await requestParse({
-      ...(isPhoto ? { image: photoDataUrl } : {}),
+      ...(withPhoto ? { image: photoDataUrl } : {}),
       text: combined,
       slot,
       refine: {
@@ -752,7 +598,6 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const tabIndex = Math.max(0, tabs.findIndex(([t]) => t === tab));
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
-  const methodLabel = method === 'ninguno' ? null : method[0].toUpperCase() + method.slice(1);
   const savedComboSigs = new Set(
     recipes.map((r) => comboFoodSignature((r.items ?? []).map((i) => i.food_id))).filter(Boolean),
   );
@@ -816,37 +661,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       {cameraMode === 'photo' && <Camara mode="photo" maxDim={1024} onPhoto={onCameraPhoto} onClose={() => setCameraMode(null)} />}
       {cameraMode === 'scan' && <Camara mode="scan" onCode={(c) => void onBarcode(c)} onClose={() => setCameraMode(null)} />}
 
-      {!editId && pendingAi.length > 0 && (
-        <section class="card" aria-label="Pendientes de análisis">
-          <div class="section-head">
-            <h2>Pendientes de análisis</h2>
-          </div>
-          <ul class="hits">
-            {pendingAi.map((entry) => (
-              <li key={entry.id} class="recipe-row">
-                <div>
-                  <strong>{entry.text || 'Foto de comida'}</strong>{' '}
-                  <span class="muted">· {SLOT_LABEL[entry.slot as Slot] ?? entry.slot}</span>
-                  <div class="muted">
-                    {entry.status === 'pending' && 'Pendiente de conexión'}
-                    {entry.status === 'processing' && 'Analizando…'}
-                    {entry.status === 'ready' && 'Lista para confirmar'}
-                    {entry.status === 'error' && (entry.error || 'No se pudo analizar')}
-                  </div>
-                </div>
-                <div class="chips">
-                  {entry.status === 'ready' && (
-                    <button type="button" class="btn primary" onClick={() => reviewPendingAi(entry)}>Revisar y guardar</button>
-                  )}
-                  {entry.status === 'error' && (
-                    <button type="button" class="btn" onClick={() => void retryPendingAi(entry)}>Reintentar</button>
-                  )}
-                  <button type="button" class="link alert" onClick={() => void discardPendingAi(entry.id)}>Descartar</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {!editId && (
+        <PendingAiCard
+          entries={pendingAi}
+          onReview={reviewPendingAi}
+          onRetry={(entry) => void retryPendingAi(entry)}
+          onDiscard={(id) => void discardPendingAi(id)}
+        />
       )}
 
       <section class="card">
@@ -857,31 +678,13 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       </section>
 
       {topComboSuggestion && (
-        <section class="card" aria-label="Combo sugerido">
-          <div class="recipe-row">
-            <div>
-              <strong>{topComboSuggestion.suggested_name}</strong>{' '}
-              <span class="muted">· {topComboSuggestion.count} veces en {SLOT_LABEL[slot].toLowerCase()}</span>
-            </div>
-            <div class="chips">
-              <button
-                type="button"
-                class="btn"
-                disabled={savingComboKey !== null}
-                onClick={() => void saveComboSuggestion(topComboSuggestion)}
-              >
-                {savingComboKey === topComboSuggestion.key ? 'Guardando…' : 'Guardar como combo'}
-              </button>
-              <button
-                type="button"
-                class="link"
-                onClick={() => setDismissedCombos((cur) => [...cur, topComboSuggestion.key])}
-              >
-                Ahora no
-              </button>
-            </div>
-          </div>
-        </section>
+        <ComboSuggestionCard
+          suggestion={topComboSuggestion}
+          slot={slot}
+          savingKey={savingComboKey}
+          onSave={(s) => void saveComboSuggestion(s)}
+          onDismiss={(key) => setDismissedCombos((cur) => [...cur, key])}
+        />
       )}
 
       <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
@@ -913,13 +716,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
                 <span aria-hidden="true">🏷️</span> <span>Código de barras</span>
               </button>
             </div>
-            <details class="more" open={method !== 'ninguno'}>
-              <summary>{methodLabel ? `Cómo se cocinó: ${methodLabel}` : 'Cómo se cocinó (opcional)'}</summary>
-              <label for="method">Cómo se cocinó</label>
-              <select id="method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
-                {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
-              </select>
-            </details>
+            <CookingMethodPicker id="method" method={method} onMethod={setMethod} />
             <button class="btn primary full" disabled={busy || !text.trim()}>
               {busy ? 'Interpretando…' : !isOnline ? 'Guardar para analizar después' : 'Interpretar'}
             </button>
@@ -948,13 +745,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
             <label for="photo-note">Nota opcional</label>
             <input id="photo-note" maxLength={500} value={photoNote} placeholder="Ej. es atún, sin aceite"
               onInput={(e) => setPhotoNote((e.target as HTMLInputElement).value)} />
-            <details class="more" open={method !== 'ninguno'}>
-              <summary>{methodLabel ? `Cómo se cocinó: ${methodLabel}` : 'Cómo se cocinó (opcional)'}</summary>
-              <label for="photo-method">Cómo se cocinó</label>
-              <select id="photo-method" value={method} onChange={(e) => setMethod((e.target as HTMLSelectElement).value as typeof method)}>
-                {METHODS.map((m) => <option value={m}>{m === 'ninguno' ? 'No sé / varios' : m[0].toUpperCase() + m.slice(1)}</option>)}
-              </select>
-            </details>
+            <CookingMethodPicker id="photo-method" method={method} onMethod={setMethod} />
             <button class="btn primary full" disabled={busy || compressing || !photoDataUrl}>
               {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : !isOnline ? 'Guardar para analizar después' : 'Analizar foto'}
             </button>
@@ -962,42 +753,18 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         </div>
       )}
       {tab === 'repetir' && (
-        <div key="repetir" class="card tab-panel">
-          {!editId && <p><button type="button" class="btn primary full" onClick={sameAsYesterday}>Igual que ayer</button></p>}
-          {templates.length === 0 && <p class="muted">Aquí aparecerán las combinaciones que más repites en este horario.</p>}
-          {templates.length > 0 && (
-            <ul class="hits">{templates.map((t) => (
-              <li key={t.label}><button type="button" class="hit" onClick={() => useTemplate(t)}>{t.label} <span class="muted">({t.times} veces)</span></button></li>
-            ))}</ul>
-          )}
-          <div class="section-head">
-            <h2>Mis recetas</h2>
-          </div>
-          {recipes.length === 0 && <p class="muted">Guarda una comida como receta para repetirla en un toque.</p>}
-          {recipes.length > 0 && (
-            <ul class="hits">{recipes.map((r) => (
-              <li key={r.id} class="recipe-row">
-                <button type="button" class="hit" onClick={() => void addRecipe(r)}>
-                  {r.name}{r.is_combo ? ' · combo' : ''} <span class="muted num">({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)</span>
-                </button>
-                <button type="button" class="link alert" aria-label={`Eliminar receta ${r.name}`} onClick={() => void deleteRecipe(r)}>Eliminar</button>
-              </li>
-            ))}</ul>
-          )}
-        </div>
+        <RepeatTab
+          showSameAsYesterday={!editId}
+          onSameAsYesterday={sameAsYesterday}
+          templates={templates}
+          onUseTemplate={useTemplate}
+          recipes={recipes}
+          onAddRecipe={(r) => void addRecipe(r)}
+          onDeleteRecipe={(r) => void deleteRecipe(r)}
+        />
       )}
       {tab === 'frecuentes' && (
-        <div key="frecuentes" class="card tab-panel">
-          {recipes.some((r) => r.is_combo) && (
-            <div class="chips" aria-label="Combos">
-              {recipes.filter((r) => r.is_combo).map((r) => <button key={r.id} type="button" class="chip" onClick={() => void addRecipe(r)}>+ {r.name}</button>)}
-            </div>
-          )}
-          <div class="chips">
-            {frequent.length === 0 && <p class="muted">Tus alimentos más usados aparecerán aquí.</p>}
-            {frequent.map((f) => <button key={f.id} type="button" class="chip" onClick={() => add(f)}>{f.name_es}</button>)}
-          </div>
-        </div>
+        <FrequentTab recipes={recipes} frequent={frequent} onAddFood={add} onAddRecipe={(r) => void addRecipe(r)} />
       )}
       {tab === 'buscar' && (
         <div key="buscar" class="card tab-panel">

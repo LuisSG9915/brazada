@@ -605,6 +605,17 @@ it('aclarar cambia el platillo y guarda la foto y lo que la IA propuso primero',
   })));
 });
 
+it('una aclaración solo de cantidades no reenvía la foto al modelo', async () => {
+  await analizarFoto({ items: [guisado], question: PREGUNTA });
+  await screen.findByText(PREGUNTA);
+  parseResult = { items: [{ ...guisado, grams: 110, ai_grams: 110, ref: 0 }], hidden_additions: [], question: null, ai_run_id: 'run_2' };
+  escribir('la mitad');
+  enviar();
+  await waitFor(() => expect(parseBodies()).toHaveLength(2));
+  expect(parseBodies()[1]).not.toHaveProperty('image');
+  expect(parseBodies()[1].refine).toMatchObject({ correction: 'la mitad', has_photo: true });
+});
+
 it('lo que la persona agregó sigue en la lista después de aclarar', async () => {
   foodsResult = [barcodeResult.food];
   await analizarFoto({ items: [guisado] });

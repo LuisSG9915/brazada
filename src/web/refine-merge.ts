@@ -17,6 +17,31 @@ export const mentionsAmount = (text: string): boolean =>
 const foodWords = (text: string): string[] => (fold(text).match(/\p{L}{3,}/gu) ?? [])
   .filter((w) => !IGNORED.has(w) && !AMOUNT_WORDS.has(w) && w !== 'sin').map(singular);
 
+/** Palabras que en una aclaración no nombran alimentos: coplas, cantidad, tamaño y muletillas. */
+const NON_FOOD_WORDS = new Set([
+  ...IGNORED, ...AMOUNT_WORDS,
+  'es', 'era', 'eran', 'son', 'fue', 'fueron', 'esta', 'estan', 'estaba', 'estaban', 'fui', 'iba',
+  'mas', 'menos', 'grande', 'grandes', 'chico', 'chica', 'chicos', 'chicas', 'pequeno', 'pequena',
+  'aproximadamente', 'alrededor', 'cerca', 'como', 'quizas', 'creo', 'creia', 'vale', 'bien', 'mal',
+  'mucho', 'mucha', 'muchos', 'muchas', 'poco', 'poca', 'todo', 'toda', 'todos', 'todas',
+  'solo', 'solamente', 'nada', 'total', 'quedo', 'quedaron', 'por', 'para', 'hasta', 'desde', 'hay',
+]);
+
+/**
+ * ¿La aclaración puede nombrar un alimento? Si menciona algo que no es medida, cantidad,
+ * copla ni tamaño, y no está ya en la lista, la foto ayuda a estimarlo o re-identificarlo.
+ * Una corrección solo de cantidad ("la mitad", "eran 200 g", "más grande") no la necesita
+ * y evita reenviar la imagen al modelo.
+ */
+export function correctionNeedsPhoto(correction: string, itemNames: string[]): boolean {
+  const known = new Set(itemNames.flatMap(foodWords));
+  return (fold(correction).match(/[\p{L}\p{N}]+/gu) ?? []).some((w) => {
+    if (!/\p{L}{3,}/u.test(w)) return false; // números y letras sueltas no nombran alimentos
+    if (NON_FOOD_WORDS.has(w)) return false;
+    return !known.has(singular(w));
+  });
+}
+
 /** "2 tortillas" o "un cuarto de pan": una cantidad de algo. "150 g", "medio plato" o "la mitad" no. */
 const countsFood = (text: string): boolean =>
   [...fold(text).matchAll(/(?:\p{N}|\b(?:una?|medi[oa]|cuarto|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez))(?=\s+(?:de\s+)?(\p{L}+))/gu)]

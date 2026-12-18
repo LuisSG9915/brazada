@@ -3,9 +3,9 @@ import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { isTimedExercise } from '../../shared/progression';
-import type { SuggestedGymExercise, SuggestedWorkout } from '../../shared/workout-templates';
+import type { SuggestedGymExercise } from '../../shared/workout-templates';
 import { ExerciseImages } from '../components/ExerciseImages';
-import { EFFORTS, EffortPicker } from '../components/EffortPicker';
+import { EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { scheduleWatchMerge } from '../health-connect';
@@ -31,105 +31,11 @@ import {
   type SoundMode,
 } from '../workout-audio';
 import { navigateBack, useBackHandler } from '../back';
-
-type Phase = 'work' | 'rest' | 'summary';
-type LoggedEntry = {
-  exercise_id: string;
-  name: string;
-  reps: string;
-  weight_kg: string;
-  rir: string;
-};
-
-type Draft = {
-  date?: string;
-  suggestionId?: string | null;
-  workout: SuggestedWorkout;
-};
-
-type PersistedPlayerState = {
-  phase: Phase;
-  exIdx: number;
-  setIdx: number;
-  paused: boolean;
-  startedAtMs: number | null;
-  /** Inicio real de la sesión (no se reinicia al pausar/reanudar). */
-  sessionStartedAtMs?: number | null;
-  elapsedBaseMs: number;
-  logged: LoggedEntry[];
-  repsInput: string;
-  weightInput: string;
-  rirInput: string;
-  timedRunning: boolean;
-  timedLeft: number;
-  timedEndAtMs: number | null;
-  restLeft: number;
-  restTotal: number;
-  restEndAtMs: number | null;
-  durationMin: string;
-  rpe: number | null;
-  notes: string;
-};
-
-const SOUND_LABEL: Record<SoundMode, string> = {
-  voice: 'Voz',
-  beeps: 'Pitidos',
-  mute: 'Silencio',
-};
-const SOUND_ORDER: SoundMode[] = ['voice', 'beeps', 'mute'];
-
-const n = (v: string) => (v.trim() === '' ? null : Number(v));
-
-function sessionKeyFor(d: Draft): string {
-  const date = d.date ?? queryDate() ?? todayLocal();
-  const id = d.workout.template_id || d.workout.title || 'rutina';
-  return `brazada.player_state.${date}.${id}`;
-}
-
-function readPersistedState(key: string): PersistedPlayerState | null {
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedPlayerState>;
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.logged)) return null;
-    if (typeof parsed.exIdx !== 'number' || typeof parsed.setIdx !== 'number') return null;
-    if (parsed.phase !== 'work' && parsed.phase !== 'rest' && parsed.phase !== 'summary') return null;
-    return parsed as PersistedPlayerState;
-  } catch {
-    return null;
-  }
-}
-
-function writePersistedState(key: string, state: PersistedPlayerState): void {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(state));
-  } catch {
-    // sessionStorage no disponible o lleno
-  }
-}
-
-function clearPersistedState(key: string): void {
-  try {
-    sessionStorage.removeItem(key);
-  } catch {
-    // ignorar
-  }
-}
-
-function formatClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${String(rem).padStart(2, '0')}`;
-}
-
-function nearestEffort(rpe: number): number {
-  let best = EFFORTS[0].rpe;
-  for (const e of EFFORTS) {
-    if (Math.abs(e.rpe - rpe) < Math.abs(best - rpe)) best = e.rpe;
-  }
-  return best;
-}
+import {
+  SOUND_LABEL, SOUND_ORDER, clearPersistedState, formatClock, nearestEffort, n,
+  readPersistedState, sessionKeyFor, writePersistedState,
+  type Draft, type LoggedEntry, type PersistedPlayerState, type Phase,
+} from '../rutina-player';
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
   const [swimDraft, setSwimDraft] = useState<Draft | null>(null);

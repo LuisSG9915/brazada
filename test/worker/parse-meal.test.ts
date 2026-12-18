@@ -29,6 +29,17 @@ const input = { text: 'algo', slot: 'comida' as const };
 
 beforeEach(resetDb);
 
+it('el pedido de análisis lleva cacheTtl de 24 h para el AI Gateway', async () => {
+  await login('u1');
+  let captured: { cacheTtl?: number } | undefined;
+  const p: AiProvider = {
+    name: 'fake', model: 'fake',
+    async complete(req) { captured = req; return { text: out([]) }; },
+  };
+  await parseMeal({ env, userId: 'u1', provider: p }, { ...input, text: '2 tortillas' });
+  expect(captured?.cacheTtl).toBe(86_400);
+});
+
 it('"2 tortillas y 2 huevos" → 2 ítems con food_id y nutrientes calculados', async () => {
   await login('u1');
   const p = fake(out([

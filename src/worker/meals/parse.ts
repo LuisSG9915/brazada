@@ -205,6 +205,9 @@ export async function parseMeal(
       user: userMsg,
       jsonSchema: { name: 'parse_meal', schema: modelJsonSchema },
       ...(input.image ? { images: [input.image] } : {}),
+      // El mismo pedido idéntico (foto + texto + contexto) dentro de 24 h lo sirve el AI
+      // Gateway desde caché: un doble envío no vuelve a cobrar el modelo.
+      cacheTtl: 86_400,
     },
     modelOutput,
   );
