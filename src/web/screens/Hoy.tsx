@@ -6,22 +6,25 @@ import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile 
 import { planForDate, type TrainingProfile } from '../../shared/training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { syncNow } from '../db/sync';
-import { MacroBar } from '../components/MacroBar';
-import { DayRing, type RingSpec } from '../components/DayRing';
 import { isDetailMode } from '../detail-mode';
-import { getMascotName } from '../mascot-name';
-import { Mascot, type MascotMood } from '../components/Mascot';
+import type { MascotMood } from '../components/Mascot';
+import { Diorama } from '../components/Diorama';
+import { DayBand } from '../components/DayBand';
+import { NutritionCard } from '../components/NutritionCard';
+import { TrainingCard } from '../components/TrainingCard';
+import { RestCard } from '../components/RestCard';
+import { FindingCard } from '../components/FindingCard';
+import { Vestidor } from '../components/Vestidor';
+import { refreshTali, useTali } from '../tali';
+import { useEnergy } from '../use-energy';
+import { sceneProps } from '../../shared/scene';
 import { localStreak } from '../streak';
-import { mascotFor, type MascotGear } from '../../shared/mascot';
-import type { Progress } from '../../shared/progress';
 import { updateWidget } from '../widget';
-import { widgetPayload, type WidgetEnergyLevel } from '../../shared/widget';
-import { ENERGY_EVENT } from '../components/EnergyCard';
+import { widgetPayload } from '../../shared/widget';
 import { StreakBadge } from '../components/StreakBadge';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
-import { MoodPicker } from '../components/MoodPicker';
-import { EnergyCard } from '../components/EnergyCard';
+import { MoodPicker, MOOD_SAVED_EVENT } from '../components/MoodPicker';
 import { MovementGoalCard } from '../components/MovementGoalCard';
 import { isMovementProfile, movementDefaults, type MovementProfile } from '../../shared/movement-profile';
 import { getMovementProfile } from '../db/preferences';
@@ -30,17 +33,14 @@ import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
-  IconMoon,
   IconUser,
   IconWifiOff,
 } from '../components/Icons';
 import { addDays, formatShortDateEs } from '../../shared/dates';
 import { queryDate, todayLocal } from '../today';
-import { formatHours } from '../../shared/sleep';
-import { localDay, round1, type Day } from '../day-local';
+import { localDay, type Day } from '../day-local';
 import { loadNightSummary } from '../sleep-night';
-import { SleepSummaryCard } from '../components/SleepSummaryCard';
-import { dayRange, isWide, kcalLabel, rangeText, remainingLabel, toRange } from '../../shared/kcal-range';
+import { dayRange, isWide, kcalLabel, toRange } from '../../shared/kcal-range';
 import { SLOT_LABEL, type Slot } from '../slots';
 import { ACTIVITY_LABEL, ZONE_LABELS, deviceMetricItems, parseZones } from '../../shared/workout-metrics';
 
@@ -57,11 +57,6 @@ async function storedMovementProfile(): Promise<MovementProfile | null> {
   return isMovementProfile(row?.movement_profile) ? row.movement_profile : null;
 }
 
-function gap(rem: number, unit: string, what: string) {
-  const r = Math.round(rem);
-  return r > 0 ? `Faltan ${r} ${unit}${what}` : `Meta de ${what.replace(/^ de /, '') || unit} cumplida (+${-r} ${unit})`;
-}
-
 export function Hoy() {
   const { route } = useLocation();
   const today = todayLocal();
@@ -73,6 +68,9 @@ export function Hoy() {
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
+  const [dressing, setDressing] = useState(false);
+  /** La primera carga terminó (con o sin red): lo secundario se pide después. */
+  const [settled, setSettled] = useState(false);
   const loadSeq = useRef(0);
 
   async function load(targetDate = date) {
@@ -105,7 +103,9 @@ export function Hoy() {
       setOffline(true);
     }
     const rej = await getRejected();
-    if (loadSeq.current === seq) setRejected(rej);
+    if (loadSeq.current !== seq) return;
+    setRejected(rej);
+    setSettled(true);
   }
   useEffect(() => {
     void load(date);
@@ -115,27 +115,10 @@ export function Hoy() {
   // Se recalcula cuando cambia lo que se muestra del día (una comida nueva puede sumar un día).
   const mealCount = day?.meals?.length ?? 0;
   useEffect(() => { void localStreak(todayLocal()).then(setStreak).catch(() => setStreak(0)); }, [mealCount]);
-  // Accesorios y nivel de la mascota desde el progreso cacheado: se ven también sin red.
-  const [mascot, setMascot] = useState<{ gear: readonly MascotGear[]; level: number }>({ gear: [], level: 1 });
-  useEffect(() => {
-    void (async () => {
-      const cached = (await localDb.meta.get('progress:last'))?.value as Progress | undefined;
-      if (cached?.totals) {
-        const m = mascotFor(cached.totals);
-        setMascot({ gear: m.gear, level: m.level });
-      }
-    })().catch(() => undefined);
-  }, []);
-  // El widget nativo espeja el estado del día: energía desde la tarjeta, resto del día y racha.
-  const [energyWidget, setEnergyWidget] = useState<{ score: number | null; level: WidgetEnergyLevel | null } | null>(null);
-  useEffect(() => {
-    const onEnergy = (e: Event) => {
-      const d = (e as CustomEvent<{ date: string; score: number | null; level: WidgetEnergyLevel | null }>).detail;
-      if (d?.date === date) setEnergyWidget({ score: d.score, level: d.level });
-    };
-    window.addEventListener(ENERGY_EVENT, onEnergy);
-    return () => window.removeEventListener(ENERGY_EVENT, onEnergy);
-  }, [date]);
+  const tali = useTali();
+  useEffect(() => { if (settled) void refreshTali(); }, [settled]);
+  const energy = useEnergy(date, day);
+  const mascotLevel = tali.state?.level ?? 1;
   useEffect(() => {
     if (!day) return;
     void updateWidget(widgetPayload({
@@ -145,11 +128,11 @@ export function Hoy() {
       waterMl: day.water_ml,
       waterTargetMl: day.targets?.water_ml ?? null,
       streak,
-      mascotLevel: mascot.level,
-      energyScore: energyWidget?.score ?? null,
-      energyLevel: energyWidget?.level ?? null,
+      mascotLevel,
+      energyScore: energy?.score ?? null,
+      energyLevel: energy?.level ?? null,
     }));
-  }, [day, streak, mascot.level, energyWidget, date]);
+  }, [day, streak, mascotLevel, energy, date]);
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile().then((p) => {
@@ -173,7 +156,17 @@ export function Hoy() {
     window.addEventListener(WATER_EVENT, onWater);
     const onDay = (e: Event) => { if ((e as CustomEvent<string>).detail === date) void load(date); };
     window.addEventListener(DAY_CHANGED_EVENT, onDay);
+    // Los brotes del diorama aparecen al guardar el ánimo, sin recargar el día.
+    const onMood = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== date) return;
+      void localDb.table('wellness').get(date).then((row) => {
+        if (!row) return;
+        setDay((d) => d && d.date === date ? { ...d, wellness: { hooper: null, sleep_h: null, ...d.wellness, mood: row.mood ?? null } } : d);
+      }).catch(() => undefined);
+    };
+    window.addEventListener(MOOD_SAVED_EVENT, onMood);
     return () => {
+      window.removeEventListener(MOOD_SAVED_EVENT, onMood);
       window.removeEventListener(WATER_EVENT, onWater);
       window.removeEventListener(DAY_CHANGED_EVENT, onDay);
     };
@@ -232,7 +225,6 @@ export function Hoy() {
       ? `${heading}: descanso`
       : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
-  const lastWater = day.water_logs && day.water_logs.length > 0 ? day.water_logs[day.water_logs.length - 1] : null;
   const detail = isDetailMode();
   // Sin perfil guardado ni entrenamiento cargado no se infiere nada: ni tarjeta ni cambio de mascota.
   const mp = getMovementProfile() ?? storedMp;
@@ -253,24 +245,17 @@ export function Hoy() {
     : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
     : '¡Vas bien! Sigue así.';
-  const rings: RingSpec[] = [
-    { key: 'kcal', label: 'Calorías', unit: 'kcal', consumed: day.consumed.kcal, target: t?.kcal ?? null, color: 'var(--lane)' },
-    { key: 'prot', label: 'Proteína', unit: 'g', consumed: day.consumed.protein_g, target: t?.protein_g ?? null, color: 'var(--float-deep)' },
-    { key: 'water', label: 'Agua', unit: 'ml', consumed: day.water_ml, target: t?.water_ml ?? null, color: '#3b9fd1' },
-  ];
   // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
   const dayKcalRange = dayRange(day.meals ?? []);
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
-  const kcalGapNote = kcalRange && t ? remainingLabel(t.kcal, kcalRange) : null;
-  const centerKcal = t ? Math.max(0, Math.round(t.kcal - day.consumed.kcal)) : Math.round(day.consumed.kcal);
-  const centerValue = kcalRange ? `≈${Math.max(0, Math.round(centerKcal / 50) * 50)}` : String(centerKcal);
-  const centerLabel = t ? 'kcal restantes' : 'kcal';
   const nextStep = pickNextStep({
     hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
     workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
     closeProteinG: date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
       ? Math.round(day.remaining.protein_g) : null,
   });
+  const items = sceneProps(day);
+  const registered = [items.food && 'comida', items.workout && 'entreno', items.recovery && 'cómo te sientes'].filter(Boolean).join(', ');
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';
 
   return (
@@ -308,114 +293,40 @@ export function Hoy() {
             <button type="button" class="btn" onClick={async () => { await clearRejected(); setRejected([]); }}>Entendido</button>
           </div>
         )}
-        <section class="card hero-card day-hero" aria-label="Metas principales">
-          <div class="hero-top">
-            <Mascot mood={mood} name={getMascotName()} gear={mascot.gear} />
-            <p class="mascot-bubble">{mascotMsg}</p>
-          </div>
+        <div class="scene">
+          <Diorama isToday={date === today} items={items} mood={mood} onMascot={() => setDressing(true)} />
+          <DayBand energy={energy} proteinG={day.consumed.protein_g} proteinTargetG={t?.protein_g ?? null}
+            kcal={day.consumed.kcal} kcalTarget={t?.kcal ?? null} kcalRange={kcalRange} />
+          <p class="sr">{registered ? `Ya registraste: ${registered}.` : 'Aún no hay registros este día.'}</p>
+        </div>
+        <div class="tali-says">
+          <p class="mascot-bubble">{mascotMsg}</p>
           <StreakBadge streak={streak} />
-          <DayRing rings={rings} centerValue={centerValue} centerLabel={centerLabel} />
-          {day.planned_projection?.active && (
-            <p class="muted planned-note">
-              {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
-            </p>
-          )}
-          {day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
-            <p class="muted planned-note" aria-label="Colchón semanal">
-              {day.weekly_buffer.message}
-            </p>
-          )}
-          <ul class="ring-legend">
-            <li>
-              <span class="dot" style={{ background: rings[0].color }} aria-hidden="true" />
-              <div>
-                <span class="legend-label">Calorías</span>
-                <span class="num legend-num">{kcalRange ? rangeText(kcalRange) : Math.round(day.consumed.kcal)}{t ? <span class="muted"> / {Math.round(t.kcal)}</span> : null} kcal</span>
-                {day.remaining && (
-                  <p class={day.remaining.kcal <= 0 && !kcalGapNote ? 'gap-note done' : 'gap-note'}>
-                    {day.remaining.kcal <= 0 && !kcalGapNote && <IconCheck size={14} />}
-                    <span>{kcalGapNote ?? gap(day.remaining.kcal, 'kcal', '')}</span>
-                  </p>
-                )}
-              </div>
-            </li>
-            <li>
-              <span class="dot" style={{ background: rings[1].color }} aria-hidden="true" />
-              <div>
-                <span class="legend-label">Proteína</span>
-                <span class="num legend-num">{Math.round(day.consumed.protein_g)}{t ? <span class="muted"> / {Math.round(t.protein_g)}</span> : null} g</span>
-                {day.remaining && (
-                  <p class={day.remaining.protein_g <= 0 ? 'gap-note done' : 'gap-note'}>
-                    {day.remaining.protein_g <= 0 && <IconCheck size={14} />}
-                    <span>{gap(day.remaining.protein_g, 'g', ' de proteína')}</span>
-                  </p>
-                )}
-              </div>
-            </li>
-            <li>
-              <span class="dot" style={{ background: rings[2].color }} aria-hidden="true" />
-              <div>
-                <span class="legend-label">Agua</span>
-                <span class="num legend-num">{Math.round(day.water_ml)}{t ? <span class="muted"> / {Math.round(t.water_ml)}</span> : null} ml</span>
-                <div class="meal-actions">
-                  <button type="button" class="link" aria-label="Agregar 250 ml de agua" onClick={() => void addGlass()}>
-                    +250 ml
-                  </button>
-                  {lastWater && (
-                    <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => void undoWater(lastWater.id)}>
-                      Quitar último vaso (−{lastWater.ml} ml)
-                    </button>
-                  )}
-                </div>
-              </div>
-            </li>
-          </ul>
-          <details class="more more-macros">
-            <summary>Carbohidratos y grasa</summary>
-            <MacroBar small label="Carbohidratos" unit="g" consumed={day.consumed.carbs_g} target={t?.carbs_g ?? null} />
-            <MacroBar small label="Grasa" unit="g" consumed={day.consumed.fat_g} target={t?.fat_g ?? null} />
-          </details>
-          {detail && (
-            <details class="more more-micros">
-              <summary>Micronutrientes</summary>
-              <dl class="metric-grid" aria-label="Micronutrientes">
-                <div><dt>Fibra</dt><dd class="num">{round1(day.consumed.fiber_g)} g</dd></div>
-                <div><dt>Sodio</dt><dd class="num">{`${day.sodium_incomplete ? 'al menos ' : ''}${Math.round(day.consumed.sodium_mg)} mg`}</dd></div>
-                <div><dt>Potasio</dt><dd class="num">{Math.round(day.consumed.potassium_mg)} mg</dd></div>
-                <div><dt>Magnesio</dt><dd class="num">{Math.round(day.consumed.magnesium_mg)} mg</dd></div>
-                <div><dt>Calcio</dt><dd class="num">{Math.round(day.consumed.calcium_mg)} mg</dd></div>
-                <div><dt>Hierro</dt><dd class="num">{round1(day.consumed.iron_mg)} mg</dd></div>
-              </dl>
-            </details>
-          )}
-        </section>
-
-        <MoodPicker date={date} />
-        <EnergyCard date={date} />
-        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
-
-        {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
-          <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
-        )}
+        </div>
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
 
-        {plan && (
-          plan.activity === 'descanso'
-            ? <p class="card plan-line">{planText}</p>
-            : <a class="card plan-line" href={`/entreno/sugerido${suffix}`}>{planText}{planDone ? ' · ✓ hecho' : ''}</a>
-        )}
+        <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
+          onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
+        <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
+          <TrainingCard
+            workouts={day.workouts ?? []}
+            plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
+            suggestion={nextStep.kind === 'entreno' ? null : day.workout_suggestion?.title ?? null}
+            href={`/entreno/sugerido${suffix}`}
+            onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
+          />
+          <RestCard wellness={day.wellness} night={day.sleep_night} energy={energy} detail={detail} suffix={suffix}
+            askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
+        </div>
 
-        {day.wellness?.sleep_h != null && day.sleep_night && (
-          <SleepSummaryCard href={`/sueno${suffix}`} sleepH={day.wellness.sleep_h} segments={day.sleep_night.segments} score={day.sleep_night.score} />
+        {settled && date === today && <FindingCard today={today} />}
+
+        <MoodPicker date={date} />
+        {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
+          <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
         )}
-        {day.wellness?.sleep_h != null && !day.sleep_night && (
-          <a class="card sleep-card" href={`/sueno${suffix}`}>
-            <span class="sleep-icon"><IconMoon size={18} /></span>
-            <p class="sleep-line">Anoche dormiste <span class="num">{formatHours(day.wellness.sleep_h)}</span>
-              {detail && day.wellness.sleep_quality ? <span class="muted"> · calidad {day.wellness.sleep_quality} de 7 (1 = muy bien)</span> : null}</p>
-          </a>
-        )}
+        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
 
         {!!day.meals?.length && (
           <section aria-label="Comidas">
@@ -461,7 +372,7 @@ export function Hoy() {
         )}
 
         {!!day.workouts?.length && (
-          <section aria-label="Entrenos">
+          <section id="entrenos" aria-label="Entrenos">
             <div class="section-head">
               <h2>Entrenos</h2>
               <span class="count-pill">{day.workouts.length}</span>
@@ -525,7 +436,7 @@ export function Hoy() {
           <span><span class="num">{day.avg7.kcal}</span> kcal · <span class="num">{day.avg7.protein_g} g</span> proteína</span>
         </div>
       </div>
-
+      <Vestidor open={dressing} onClose={() => setDressing(false)} />
     </main>
   );
 }

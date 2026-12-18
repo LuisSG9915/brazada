@@ -491,12 +491,12 @@ const rangeDay = (target: number) => ({
   meals: rangeMeals,
 });
 
-it('rango: leyenda, faltante, centro del anillo y lista de comidas con la meta fuera del rango', async () => {
+it('rango: leyenda, faltante, cifra de la banda y lista de comidas con la meta fuera del rango', async () => {
   apiJson.mockResolvedValue(rangeDay(2200));
   const { container } = render(<Hoy />);
   expect(await screen.findByText('Faltan entre 150 y 650 kcal')).toBeTruthy();
   expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 / 2200 kcal');
-  expect(container.querySelector('.ring-value')!.textContent).toBe('≈400');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('≈400');
   expect(screen.getByText('380–630 kcal')).toBeTruthy();
 });
 
@@ -506,7 +506,7 @@ it('rango: con la meta dentro del rango dice que está cerca, sin palomita ni "d
   const note = (await screen.findByText('Estás cerca de tu meta')).closest('.gap-note')!;
   expect(note.classList.contains('done')).toBe(false);
   expect(note.querySelector('svg')).toBeNull();
-  expect(container.querySelector('.ring-value')!.textContent).toBe('≈100');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('Cerca');
 });
 
 it('rango: con la meta dentro del rango pero lejos del centro dice que quizá ya llegó, sin palomita ni "done"', async () => {
@@ -522,14 +522,14 @@ it('rango: con la meta por debajo del rango queda el texto actual de meta cumpli
   const { container } = render(<Hoy />);
   const note = (await screen.findByText('Meta de kcal cumplida (+400 kcal)')).closest('.gap-note')!;
   expect(note.classList.contains('done')).toBe(true);
-  expect(container.querySelector('.ring-value')!.textContent).toBe('≈0');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('≈+400');
 });
 
 it('rango: sin meta el centro muestra lo consumido con ≈', async () => {
   apiJson.mockResolvedValue({ ...rangeDay(2200), targets: null, remaining: null, reason: 'perfil_incompleto' });
   const { container } = render(<Hoy />);
   await screen.findByText('380–630 kcal');
-  expect(container.querySelector('.ring-value')!.textContent).toBe('≈1800');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('≈1800');
   expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 kcal');
 });
 
@@ -547,7 +547,7 @@ it('rango: sin conexión, las mismas comidas en la base local dan los mismos tex
   const { container } = render(<Hoy />);
   expect(await screen.findByText('Faltan entre 150 y 650 kcal')).toBeTruthy();
   expect(container.querySelector('.legend-num')!.textContent).toBe('1550–2050 / 2200 kcal');
-  expect(container.querySelector('.ring-value')!.textContent).toBe('≈400');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('≈400');
   expect(screen.getByText('380–630 kcal')).toBeTruthy();
 });
 
@@ -591,7 +591,7 @@ it('la mascota de Hoy muestra los accesorios del progreso cacheado sin red', asy
   await waitFor(() => expect(container.querySelector('.mascot-gear')).toBeTruthy());
 });
 
-it('EnergyCard: con 5 días de base muestra puntaje y nivel sin red', async () => {
+it('energía: con 5 días de base muestra puntaje y nivel sin red', async () => {
   const today = todayLocal();
   await localDb.table('wellness').bulkPut([
     ...Array.from({ length: 5 }, (_, i) => ({ id: addDays(today, -1 - i), local_date: addDays(today, -1 - i), hrv_ms: 60, resting_hr: 55 })),
@@ -604,11 +604,12 @@ it('EnergyCard: con 5 días de base muestra puntaje y nivel sin red', async () =
   expect(screen.queryByText(/diagnóstico médico/)).toBeTruthy();
 });
 
-it('EnergyCard: sin datos del día no muestra tarjeta', async () => {
+it('energía: sin datos del día muestra — y ningún nivel', async () => {
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   await screen.findByText('Faltan 38 g de proteína');
-  expect(screen.queryByText('Energía')).toBeNull();
+  expect(document.querySelector('.band-energy')!.textContent).toBe('—');
+  expect(screen.queryByText(/^Energía (alta|normal|baja)$/)).toBeNull();
   expect(screen.queryByText(/diagnóstico médico/)).toBeNull();
 });
 
@@ -618,6 +619,6 @@ it('rango: una respuesta guardada sin kcal_err se ve igual que hoy', async () =>
   const { container } = render(<Hoy />);
   expect(await screen.findByText('Faltan 906 kcal')).toBeTruthy();
   expect(container.querySelector('.legend-num')!.textContent).toBe('1500 / 2406 kcal');
-  expect(container.querySelector('.ring-value')!.textContent).toBe('906');
+  expect(container.querySelector('.band-kcal')!.textContent).toBe('906');
   expect(screen.getByText('500 kcal')).toBeTruthy();
 });
