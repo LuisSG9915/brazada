@@ -61,7 +61,7 @@ it('cyclePhase reparte menstruación, folicular, ovulación y lutea', () => {
 
 it('sin registros: resumen vacío', () => {
   expect(cycleSummary([], '2026-12-27')).toEqual({
-    starts: [], avgLength: null, min: null, max: null, nextPeriod: null, dayOfCycle: null, phase: null,
+    starts: [], avgLength: null, min: null, max: null, nextPeriod: null, daysLate: null, dayOfCycle: null, phase: null,
   });
 });
 
@@ -77,4 +77,23 @@ it('días solo con síntomas (flujo null) no cuentan como periodo', () => {
   const s = cycleSummary([log('2026-12-20', null, { symptoms: '["colicos"]' }), log('2026-12-21', null)], '2026-12-22');
   expect(s.starts).toEqual([]);
   expect(s.dayOfCycle).toBeNull();
+});
+
+it('un día sin registrar a mitad del periodo no abre otro; dos días sí', () => {
+  expect(periodStarts([log('2026-11-29', 2), log('2026-11-30', 2), log('2026-12-02', 1)])).toEqual(['2026-11-29']);
+  expect(periodStarts([log('2026-11-29', 2), log('2026-11-30', 0), log('2026-12-01', 1)])).toEqual(['2026-11-29']);
+  expect(periodStarts([log('2026-11-29', 2), log('2026-12-02', 1)])).toEqual(['2026-11-29', '2026-12-02']);
+});
+
+it('con retraso: cuenta los días y deja de estimar fase', () => {
+  const logs = [log('2026-11-01', 2), log('2026-11-29', 2)]; // promedio 28, se espera el 27 de diciembre
+  expect(cycleSummary(logs, '2026-12-26')).toMatchObject({ daysLate: 0, phase: 'lutea' });
+  expect(cycleSummary(logs, '2026-12-27')).toMatchObject({ daysLate: 0, phase: null });
+  expect(cycleSummary(logs, '2026-12-30')).toMatchObject({ nextPeriod: '2026-12-27', daysLate: 3, phase: null });
+});
+
+it('cycleSummary ignora registros posteriores a la fecha', () => {
+  const s = cycleSummary([log('2026-12-01', 2), log('2026-12-28', 2)], '2026-12-10');
+  expect(s.starts).toEqual(['2026-12-01']);
+  expect(s.dayOfCycle).toBe(10);
 });

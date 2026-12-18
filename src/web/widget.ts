@@ -3,6 +3,7 @@ import { widgetJson, type WidgetPayload } from '../shared/widget';
 
 interface WidgetPlugin {
   update(options: { payload: string }): Promise<void>;
+  clear(): Promise<void>;
 }
 
 const Widget = registerPlugin<WidgetPlugin>('Widget');
@@ -15,5 +16,13 @@ export async function updateWidget(payload: WidgetPayload): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await Widget.update({ payload: widgetJson(payload) });
+  } catch { /* best-effort */ }
+}
+
+/** Borra lo que muestra el widget (cerrar sesión o eliminar la cuenta). No-op en la web. */
+export async function clearWidget(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await Widget.clear();
   } catch { /* best-effort */ }
 }

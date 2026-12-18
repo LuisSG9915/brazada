@@ -10,7 +10,7 @@ vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 import { Ciclo } from '../../src/web/screens/Ciclo';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
-import { formatShortDateEs } from '../../src/shared/dates';
+import { addDays, formatShortDateEs } from '../../src/shared/dates';
 
 beforeEach(async () => {
   save.mockClear();
@@ -26,9 +26,9 @@ it('sin registros muestra el aviso vacío y el disclaimer', async () => {
 
 it('con dos periodos muestra promedio, próximo periodo y día del ciclo', async () => {
   await localDb.table('cycle_log').bulkPut([
-    { id: 'c1', local_date: '2026-11-01', flow: 2, updated_at: '2026-11-01T00:00:00Z' },
-    { id: 'c2', local_date: '2026-11-29', flow: 2, updated_at: '2026-11-29T00:00:00Z' },
-    { id: 'c3', local_date: '2026-12-27', flow: 1, updated_at: '2026-12-27T00:00:00Z' },
+    { id: 'c1', local_date: addDays(todayLocal(), -58), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'c2', local_date: addDays(todayLocal(), -30), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'c3', local_date: addDays(todayLocal(), -2), flow: 1, updated_at: '2026-11-01T00:00:00Z' },
   ]);
   render(<Ciclo />);
   const resumen = await screen.findByText(/promedio/);
@@ -75,4 +75,29 @@ it('el calendario navega de mes y marca los días con sangrado', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
   // El título cambia al mes anterior y hoy deja de estar en el mes mostrado.
   await waitFor(() => expect(screen.queryByRole('button', { name: new RegExp(`${formatShortDateEs(today)}: sangrado`) })).toBeNull());
+});
+
+it('con retraso dice la fecha esperada y no muestra fase ni un próximo periodo ya pasado', async () => {
+  const today = todayLocal();
+  await localDb.table('cycle_log').bulkPut([
+    { id: 'c1', local_date: addDays(today, -60), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'c2', local_date: addDays(today, -32), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+  ]);
+  render(<Ciclo />);
+  const resumen = await screen.findByText(/promedio/);
+  expect(resumen.textContent).toContain(`se esperaba el ${formatShortDateEs(addDays(today, -4))}`);
+  expect(resumen.textContent).toMatch(/hace 4 días/);
+  expect(resumen.textContent).not.toMatch(/próximo periodo estimado/);
+  expect(screen.queryByText(/Fase/)).toBeNull();
+});
+
+it('más de 45 días sin inicio: sugiere revisar registros en vez de contar retraso', async () => {
+  const today = todayLocal();
+  await localDb.table('cycle_log').bulkPut([
+    { id: 'c1', local_date: addDays(today, -100), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+    { id: 'c2', local_date: addDays(today, -72), flow: 2, updated_at: '2026-11-01T00:00:00Z' },
+  ]);
+  render(<Ciclo />);
+  expect(await screen.findByText(/Más de 45 días sin un inicio registrado/)).toBeTruthy();
+  expect(screen.queryByText(/se esperaba/)).toBeNull();
 });

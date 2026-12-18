@@ -207,4 +207,6 @@ export async function clearLocalData(): Promise<void> {
     for (const k of Object.keys(sessionStorage)) if (k.startsWith('brazada.pool:')) sessionStorage.removeItem(k);
   } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
+  // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.
+  await import('../widget').then((m) => m.clearWidget()).catch(() => undefined);
 }

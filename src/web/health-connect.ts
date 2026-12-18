@@ -215,6 +215,15 @@ async function readSteps(tz: string, startDate: string, endDate: string): Promis
 export async function hcSync(tz: string): Promise<HcSyncResult> {
   const now = Date.now();
   const last = lastSync();
+  const missingPermission = await missingReadPermissions();
+  // Un permiso recién concedido: su historial nunca se leyó, así que se vuelve a pedir completo.
+  const before = (await loadHcDiag())?.missingPermission ?? [];
+  if (before.some((t) => !missingPermission.includes(t))) {
+    try { localStorage.removeItem(LS_BACKFILL); } catch { /* sin almacenamiento */ }
+  }
+  /** Sin permiso, esa lectura queda vacía y el resto se sincroniza; cualquier otro fallo es un error. */
+  const optional = <T,>(type: (typeof READ)[number], read: Promise<T[]>): Promise<T[]> =>
+    read.catch((e) => { if (missingPermission.includes(type)) return []; throw e; });
   const backfilled = (() => { try { return localStorage.getItem(LS_BACKFILL) === '1'; } catch { return false; } })();
   const windowDays = backfilled ? WINDOW_DAYS : BACKFILL_DAYS;
   const since = Math.max(backfilled && last ? last - 2 * DAY_MS : 0, now - windowDays * DAY_MS);
@@ -226,12 +235,15 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
   let error: string | null = null;
   try {
     const [sleep, restingHr, hrv, workouts] = await Promise.all([
-      readAll('sleep', start, end), readAll('restingHeartRate', start, end), readAll('heartRateVariability', start, end), readWorkouts(start, end),
+      optional('sleep', readAll('sleep', start, end)),
+      optional('restingHeartRate', readAll('restingHeartRate', start, end)),
+      optional('heartRateVariability', readAll('heartRateVariability', start, end)),
+      optional('workouts', readWorkouts(start, end)),
     ]);
     // FC solo dentro de la ventana de cada entreno: el día entero son miles de muestras.
-    const hr = (await inBatches(workouts, (w) =>
+    const hr = (await inBatches(workouts, (w) => optional('heartRate',
       Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
-    )).flat();
+    ))).flat();
 
     // Sin permiso de peso o pasos, el resto se sincroniza igual.
     const weight = await readAll('weight', start, end).catch(() => []);
@@ -256,7 +268,6 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
     error = e instanceof Error && e.message ? e.message : String(e);
   }
 
-  const missingPermission = await missingReadPermissions();
   // La marca del último sync solo avanza si todo se subió: si no, la siguiente ventana dejaría huecos.
   if (!error) {
     try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }

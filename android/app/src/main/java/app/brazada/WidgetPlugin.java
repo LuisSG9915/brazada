@@ -31,4 +31,13 @@ public class WidgetPlugin extends Plugin {
         BrazadaWidget.refresh(ctx);
         call.resolve();
     }
+
+    /** Borra el estado guardado (cerrar sesión o eliminar la cuenta); el widget vuelve a los guiones. */
+    @PluginMethod
+    public void clear(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_PAYLOAD).apply();
+        BrazadaWidget.refresh(ctx);
+        call.resolve();
+    }
 }

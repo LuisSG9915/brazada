@@ -86,10 +86,38 @@ it('planWeek fuera del plan: semana null y días vacíos', () => {
   expect(v.days).toEqual([]);
 });
 
-it('planWeek sin perfil: días sin sesión y cuentas en cero', () => {
-  const v = planWeek(null, plan(), '2026-12-09', []);
-  expect(v.plannedCount).toBe(0);
-  expect(v.doneCount).toBe(0);
+it('planWeek sin perfil: la meta son los días por semana y cuenta días con entreno', () => {
+  const v = planWeek(null, plan(), '2026-12-09', [
+    { local_date: '2026-12-08', activity: 'fuerza' },
+    { local_date: '2026-12-08', activity: 'caminata' }, // mismo día: cuenta una vez
+    { local_date: '2026-12-06', activity: 'fuerza' }, // antes del plan
+  ]);
+  expect(v.plannedCount).toBe(3);
+  expect(v.doneCount).toBe(1);
   expect(v.days).toHaveLength(7);
-  expect(v.days.every((d) => d.session === null && !d.done)).toBe(true);
+  expect(v.days.every((d) => d.session === null)).toBe(true);
+  expect(v.days.filter((d) => d.done).map((d) => d.date)).toEqual(['2026-12-08']);
+});
+
+it('planWeek usa bloques de 7 días desde el inicio, aunque empiece a media semana', () => {
+  const p = plan({ start_date: '2026-12-16' }); // miércoles
+  for (const d of ['2026-12-16', '2026-12-20', '2026-12-22']) {
+    const v = planWeek(PERFIL, p, d, []);
+    expect(v.week).toBe(1);
+    expect(v.days[0].date).toBe('2026-12-16');
+    expect(v.days[6].date).toBe('2026-12-22');
+  }
+  expect(planWeek(PERFIL, p, '2026-12-23', [])).toMatchObject({ week: 2, days: [{ date: '2026-12-23' }, {}, {}, {}, {}, {}, {}] });
+});
+
+it('planWeek: days_per_week es el tope; las sesiones hechas tienen prioridad', () => {
+  const p = plan({ days_per_week: 1 });
+  const antes = planWeek(PERFIL, p, '2026-12-09', []);
+  expect(antes.plannedCount).toBe(1);
+  expect(antes.days[0].session?.activity).toBe('natacion');
+  expect(antes.days[2].session).toBeNull();
+  const despues = planWeek(PERFIL, p, '2026-12-09', [{ local_date: '2026-12-09', activity: 'fuerza' }]);
+  expect(despues).toMatchObject({ plannedCount: 1, doneCount: 1 });
+  expect(despues.days[0].session).toBeNull();
+  expect(despues.days[2]).toMatchObject({ done: true });
 });

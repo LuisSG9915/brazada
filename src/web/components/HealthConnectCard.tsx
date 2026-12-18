@@ -4,6 +4,11 @@ import { addDays } from '../../shared/dates';
 import { localDb, getRejected } from '../db/local';
 import { hcConnect, hcStatus, hcSync, isHealthConnectHost, lastSync, loadHcDiag, type HcSyncResult } from '../health-connect';
 
+const PERMISSION_LABEL: Record<string, string> = {
+  sleep: 'sueño', restingHeartRate: 'FC en reposo', heartRateVariability: 'VFC', heartRate: 'frecuencia cardíaca',
+  workouts: 'entrenos', weight: 'peso', steps: 'pasos',
+};
+
 /** Días de los últimos 7 con datos del reloj (sueño, FC reposo o VFC) en la base local. */
 async function daysWithDataLast7(): Promise<number> {
   const today = todayLocal();
@@ -45,13 +50,16 @@ export function HealthConnectCard() {
       if (connect && !(await hcConnect())) { setMsg('No diste permiso. Puedes activarlo en Health Connect.'); setBusy(false); return; }
       const r = await hcSync(getUserTz());
       setDiag(r); setLast(lastSync());
-      // El botón de peso y pasos solo se oculta si de verdad ya hay permiso.
+      // El botón de permisos solo se oculta si de verdad ya hay permiso.
       if (connect) await hcStatus().then((s) => setMissing(Boolean(s.missing))).catch(() => undefined);
       if (r.error) {
         setMsg('No se pudo completar la sincronización. Puedes reintentar.');
       } else {
         setState('on');
-        setMsg(r.days ? `Listo: ${r.days} ${r.days === 1 ? 'día' : 'días'} con datos.` : 'Sin datos nuevos en Health Connect.');
+        // Android deja de mostrar el diálogo tras varias negativas: entonces solo se activa en sus ajustes.
+        setMsg(connect && r.missingPermission.length
+          ? 'Aún faltan permisos. Actívalos en los ajustes de Health Connect.'
+          : r.days ? `Listo: ${r.days} ${r.days === 1 ? 'día' : 'días'} con datos.` : 'Sin datos nuevos en Health Connect.');
       }
       await refreshLocal();
     } catch { setMsg('No se pudo sincronizar. Revisa tu conexión e intenta de nuevo.'); }
@@ -59,6 +67,7 @@ export function HealthConnectCard() {
   }
 
   const hasError = Boolean(diag?.error);
+  const denied = diag?.missingPermission ?? [];
   return (
     <section class="card" aria-label="Health Connect">
       <h2>Health Connect</h2>
@@ -76,6 +85,9 @@ export function HealthConnectCard() {
           {hasError && (
             <p class="error" role="status">Último error: {diag?.error}</p>
           )}
+          {denied.length > 0 && (
+            <p class="muted">Sin permiso para leer: {denied.map((t) => PERMISSION_LABEL[t] ?? t).join(', ')}.</p>
+          )}
           {pending > 0 && (
             <p class="muted"><span class="num">{pending}</span> {pending === 1 ? 'registro espera' : 'registros esperan'} sincronización con el servidor.</p>
           )}
@@ -90,8 +102,8 @@ export function HealthConnectCard() {
         </>
       )}
       {msg && <p class="muted" role="status">{msg}</p>}
-      {state === 'on' && missing && (
-        <button type="button" class="btn full" disabled={busy} onClick={() => void run(true)}>Permitir peso y pasos</button>
+      {state === 'on' && (missing || denied.length > 0) && (
+        <button type="button" class="btn full" disabled={busy} onClick={() => void run(true)}>Permitir datos faltantes</button>
       )}
     </section>
   );

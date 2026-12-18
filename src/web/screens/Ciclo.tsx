@@ -6,7 +6,7 @@ import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
 import {
-  CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, type CycleLogRow,
+  CYCLE_MAX_DAYS, CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, type CycleLogRow,
 } from '../../shared/cycle';
 import { IconBack, IconChevronLeft, IconChevronRight } from '../components/Icons';
 
@@ -59,6 +59,9 @@ export function Ciclo() {
 
   const logByDate = new Map(logs.map((l) => [l.local_date, l]));
   const summary = cycleSummary(logs, today);
+  // Más allá del ciclo válido más largo lo probable es que falten registros, no un retraso.
+  const stale = summary.dayOfCycle != null && summary.dayOfCycle - 1 > CYCLE_MAX_DAYS;
+  const late = summary.daysLate ?? 0;
 
   const [year, mon] = month.split('-').map(Number);
   const firstWeekday = (new Date(`${month}-01T12:00:00Z`).getUTCDay() + 6) % 7; // lunes = 0
@@ -114,11 +117,14 @@ export function Ciclo() {
               <p class="muted">
                 Ciclos de <span class="num">{summary.min}</span> a <span class="num">{summary.max}</span> días ·
                 promedio <span class="num">{summary.avgLength}</span> días
-                {summary.nextPeriod ? <> · próximo periodo estimado: {formatShortDateEs(summary.nextPeriod)}</> : null}
+                {summary.nextPeriod && !stale ? (late > 0
+                  ? <> · se esperaba el {formatShortDateEs(summary.nextPeriod)}, hace <span class="num">{late}</span> {late === 1 ? 'día' : 'días'}</>
+                  : <> · próximo periodo estimado: {formatShortDateEs(summary.nextPeriod)}</>) : null}
               </p>
             ) : (
               <p class="muted">Con dos periodos registrados calculo tu promedio y el próximo periodo estimado.</p>
             )}
+            {stale && <p class="muted">Más de {CYCLE_MAX_DAYS} días sin un inicio registrado. Revisa si falta alguno en el calendario.</p>}
           </>
         )}
         <p class="muted ciclo-disclaimer">{CYCLEDisclaimer}</p>

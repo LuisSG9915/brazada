@@ -86,3 +86,15 @@ it('un plan archivado no se muestra como activo', async () => {
   expect(await screen.findByRole('heading', { name: 'Crear un plan' })).toBeTruthy();
   expect(screen.queryByText('Viejo')).toBeNull();
 });
+
+it('sin perfil de entrenamiento muestra avance por días y no dice Descanso', async () => {
+  const today = todayLocal();
+  await localDb.table('plan').put({
+    id: 'p1', name: 'Libre', goal: null, start_date: today, weeks: 4, days_per_week: 2, status: 'activo', updated_at: '2026-12-01T00:00:00Z',
+  });
+  await localDb.table('workout').put({ id: 'w1', local_date: today, kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: '2026-12-01T00:00:00Z' });
+  render(<Plan />);
+  await waitFor(() => expect(screen.getByText(/Avance:/).textContent).toMatch(/1 de 2 sesiones/));
+  expect(screen.getByText(/Entreno registrado/)).toBeTruthy();
+  expect(screen.queryByText('Descanso')).toBeNull();
+});

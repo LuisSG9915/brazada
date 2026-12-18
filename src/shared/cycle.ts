@@ -50,7 +50,8 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 
 /**
  * Inicios de periodo: primer día de cada tanda de días con flujo > 0.
- * Días consecutivos con flujo son el mismo periodo; un hueco abre uno nuevo.
+ * Un solo día intermedio sin flujo o sin registrar sigue siendo el mismo periodo;
+ * un hueco de dos días o más abre uno nuevo.
  */
 export function periodStarts(logs: CycleLogRow[]): string[] {
   const live = logs
@@ -59,7 +60,7 @@ export function periodStarts(logs: CycleLogRow[]): string[] {
   const starts: string[] = [];
   let prev: string | null = null;
   for (const l of live) {
-    if (prev === null || daysBetween(prev, l.local_date) > 1) starts.push(l.local_date);
+    if (prev === null || daysBetween(prev, l.local_date) > 2) starts.push(l.local_date);
     prev = l.local_date;
   }
   return starts;
@@ -74,6 +75,8 @@ export type CycleSummary = {
   max: number | null;
   /** Próximo periodo estimado desde el último inicio; null sin promedio. */
   nextPeriod: string | null;
+  /** Días pasados desde la fecha estimada sin un inicio nuevo (0 si aún no llega); null sin estimación. */
+  daysLate: number | null;
   /** Día del ciclo (1-based) respecto al último inicio; null si no hay inicio o la fecha es anterior. */
   dayOfCycle: number | null;
   /** Fase estimada; null sin promedio de ciclos (hace falta al menos un ciclo completo). */
@@ -84,7 +87,8 @@ export type CycleSummary = {
 export function cyclePhase(date: string, lastStart: string | null, avgLength: number | null): CyclePhase | null {
   if (!lastStart || avgLength == null) return null;
   const d = daysBetween(lastStart, date);
-  if (d < 0) return null;
+  // Pasada la fecha estimada del próximo periodo ya no hay base para estimar la fase.
+  if (d < 0 || d >= avgLength) return null;
   if (d <= 4) return 'menstruacion';
   const ovulation = Math.round(avgLength / 2);
   if (d >= ovulation - 2 && d <= ovulation + 2) return 'ovulacion';
@@ -93,7 +97,7 @@ export function cyclePhase(date: string, lastStart: string | null, avgLength: nu
 
 /** Resumen del ciclo a partir de los registros vigentes hasta `date`. */
 export function cycleSummary(logs: CycleLogRow[], date: string): CycleSummary {
-  const starts = periodStarts(logs);
+  const starts = periodStarts(logs.filter((l) => l.local_date <= date));
   const lengths: number[] = [];
   for (let i = 1; i < starts.length; i++) {
     const len = daysBetween(starts[i - 1], starts[i]);
@@ -102,12 +106,14 @@ export function cycleSummary(logs: CycleLogRow[], date: string): CycleSummary {
   const avgLength = lengths.length ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length) : null;
   const lastStart = starts.length ? starts[starts.length - 1] : null;
   const d = lastStart ? daysBetween(lastStart, date) : null;
+  const nextPeriod = lastStart && avgLength ? addDays(lastStart, avgLength) : null;
   return {
     starts,
     avgLength,
     min: lengths.length ? Math.min(...lengths) : null,
     max: lengths.length ? Math.max(...lengths) : null,
-    nextPeriod: lastStart && avgLength ? addDays(lastStart, avgLength) : null,
+    nextPeriod,
+    daysLate: nextPeriod ? Math.max(0, daysBetween(nextPeriod, date)) : null,
     dayOfCycle: d != null && d >= 0 ? d + 1 : null,
     phase: cyclePhase(date, lastStart, avgLength),
   };

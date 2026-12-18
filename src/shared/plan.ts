@@ -1,5 +1,4 @@
 import { addDays } from './dates';
-import { mondayOf } from './tdee';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from './training-profile';
 
 /**
@@ -56,6 +55,12 @@ export function weekNumberFor(plan: Pick<PlanRow, 'start_date' | 'weeks'>, date:
   return Math.floor(daysBetween(plan.start_date, date) / 7) + 1;
 }
 
+/** Primer día de la semana del plan que contiene `date` (bloques de 7 días desde el inicio); null fuera del plan. */
+export function planWeekStart(plan: Pick<PlanRow, 'start_date' | 'weeks'>, date: string): string | null {
+  const week = weekNumberFor(plan, date);
+  return week == null ? null : addDays(plan.start_date, (week - 1) * 7);
+}
+
 /**
  * Foco de la semana dentro del plan: base al inicio (al menos 1 semana), carga en el
  * cuerpo, consolidación antes del final y descarga en la última semana.
@@ -73,15 +78,17 @@ export type PlanDay = { date: string; session: DayPlanEntry | null; done: boolea
 export type PlanWeekView = {
   week: number | null;
   focus: PlanWeekFocus | null;
-  /** Lunes a domingo de la semana calendario de `date`. */
+  /** Los 7 días de la semana del plan que contiene `date`. */
   days: PlanDay[];
   doneCount: number;
   plannedCount: number;
 };
 
 /**
- * Semana en curso (lunes a domingo) con la sesión que el perfil tiene para cada día y si
- * ese día ya hay un entreno registrado de esa actividad. Sin perfil, los días van sin sesión.
+ * Semana en curso del plan (7 días desde su inicio) con las sesiones que el perfil tiene para
+ * cada día, hasta `days_per_week`: primero las ya hechas y luego por fecha, así saltar un día y
+ * entrenar otro también cuenta. Sin sesiones en el perfil, la meta son `days_per_week` días con
+ * cualquier entreno.
  */
 export function planWeek(
   profile: TrainingProfile | null,
@@ -90,17 +97,25 @@ export function planWeek(
   workouts: { local_date: string; activity: string | null }[],
 ): PlanWeekView {
   const week = weekNumberFor(plan, date);
-  if (week == null) return { week: null, focus: null, days: [], doneCount: 0, plannedCount: 0 };
-  const monday = mondayOf(date);
-  const days: PlanDay[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(monday, i);
+  const start = planWeekStart(plan, date);
+  if (week == null || start == null) return { week: null, focus: null, days: [], doneCount: 0, plannedCount: 0 };
+  const focus = weekFocus(week, plan.weeks);
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const all: PlanDay[] = dates.map((d) => {
     const session = profile && profile.activities.length > 0 ? planForDate(profile, d) : null;
-    const active = session != null && session.activity !== 'descanso';
-    const done = active && workouts.some((w) => w.local_date === d && w.activity === PLAN_WORKOUT[session.activity as Exclude<DayActivity, 'descanso'>]);
-    days.push({ date: d, session, done });
+    const done = session != null && session.activity !== 'descanso'
+      && workouts.some((w) => w.local_date === d && w.activity === PLAN_WORKOUT[session.activity as Exclude<DayActivity, 'descanso'>]);
+    return { date: d, session, done };
+  });
+  const active = all.filter((x) => x.session != null && x.session.activity !== 'descanso');
+
+  if (active.length === 0) {
+    const days = dates.map((d) => ({ date: d, session: null, done: workouts.some((w) => w.local_date === d) }));
+    const doneCount = Math.min(days.filter((x) => x.done).length, plan.days_per_week);
+    return { week, focus, days, doneCount, plannedCount: plan.days_per_week };
   }
-  const plannedCount = days.filter((x) => x.session != null && x.session.activity !== 'descanso').length;
-  const doneCount = days.filter((x) => x.done).length;
-  return { week, focus: weekFocus(week, plan.weeks), days, doneCount, plannedCount };
+
+  const chosen = new Set([...active.filter((x) => x.done), ...active.filter((x) => !x.done)].slice(0, plan.days_per_week));
+  const days = all.map((x) => (active.includes(x) && !chosen.has(x) ? { date: x.date, session: null, done: false } : x));
+  return { week, focus, days, doneCount: days.filter((x) => x.done).length, plannedCount: chosen.size };
 }

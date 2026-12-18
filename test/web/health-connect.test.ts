@@ -279,3 +279,46 @@ it('buildPayload incluye el último peso y los pasos del día', async () => {
   });
   expect(p).toMatchObject({ weight_kg: 70.4, steps: 8123 });
 });
+
+const ALL = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps'];
+/** FC en reposo de hoy; la VFC falla como lo hace el plugin sin permiso. */
+function hrvFails() {
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => {
+    if (dataType === 'heartRateVariability') throw new Error('SecurityException');
+    return { samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [] };
+  });
+  apiFetch.mockImplementation(async () => new Response('{}', { status: 200 }));
+}
+
+it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL.filter((t) => t !== 'heartRateVariability') });
+  hrvFails();
+  render(h(HealthConnectCard, {}));
+  fireEvent.click(await screen.findByRole('button', { name: 'Sincronizar ahora' }));
+  expect(await screen.findByText('Listo: 1 día con datos.')).toBeTruthy();
+  expect(screen.getByText(/Sin permiso para leer: VFC/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Permitir datos faltantes' })).toBeTruthy();
+});
+
+it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la marca', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
+  hrvFails();
+  expect(await hcSync(TZ)).toMatchObject({ error: 'SecurityException', missingPermission: [] });
+  expect(localStorage.getItem('hc_last_sync')).toBeNull();
+});
+
+it('al conceder un permiso que faltaba se vuelve a leer el historial de 90 días', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_last_sync', String(Date.now()));
+  await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 1, error: null, missingPermission: ['heartRateVariability'], at: 'x' } });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
+  apiFetch.mockImplementation(async () => new Response('{}', { status: 200 }));
+  await hcSync(TZ);
+  const oldest = Math.min(...Health.readSamples.mock.calls.filter(([o]) => o.dataType === 'heartRateVariability').map(([o]) => Date.parse(o.startDate)));
+  expect(Date.now() - oldest).toBeGreaterThan(85 * 86_400_000);
+  expect(localStorage.getItem('hc_backfilled')).toBe('1');
+});

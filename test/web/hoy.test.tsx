@@ -29,6 +29,9 @@ vi.mock('../../src/web/db/local', async (orig) => ({
 }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
+const updateWidget = vi.fn(async (_p: { date: string; water_ml: number }) => {});
+vi.mock('../../src/web/widget', () => ({ updateWidget: (p: { date: string; water_ml: number }) => updateWidget(p), clearWidget: vi.fn(async () => {}) }));
+
 import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
 
@@ -621,4 +624,19 @@ it('rango: una respuesta guardada sin kcal_err se ve igual que hoy', async () =>
   expect(container.querySelector('.legend-num')!.textContent).toBe('1500 / 2406 kcal');
   expect(container.querySelector('.band-kcal')!.textContent).toBe('906');
   expect(screen.getByText('500 kcal')).toBeTruthy();
+});
+
+it('el widget solo recibe el día de hoy, no los días pasados que se consultan', async () => {
+  const today = todayLocal();
+  updateWidget.mockClear();
+  apiJson.mockImplementation(async (path: string) => (path.startsWith('/api/day/')
+    ? { ...day, date: path.slice(-10), water_ml: path.endsWith(today) ? 750 : 111 } : null));
+  render(<Hoy />);
+  await waitFor(() => expect(updateWidget).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
+  await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${addDays(today, -1)}`));
+  await new Promise((r) => setTimeout(r, 50));
+  fireEvent.click(screen.getByRole('button', { name: 'Día siguiente' }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(updateWidget.mock.calls.every(([p]) => p.date === today && p.water_ml !== 111)).toBe(true);
 });

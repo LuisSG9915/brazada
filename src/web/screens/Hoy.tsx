@@ -120,7 +120,8 @@ export function Hoy() {
   const energy = useEnergy(date, day);
   const mascotLevel = tali.state?.level ?? 1;
   useEffect(() => {
-    if (!day) return;
+    // El widget no muestra fecha: solo recibe hoy, no un día pasado ni el anterior a medio cargar.
+    if (!day || day.date !== date || date !== todayLocal()) return;
     void updateWidget(widgetPayload({
       date,
       kcalRemaining: day.remaining?.kcal ?? null,

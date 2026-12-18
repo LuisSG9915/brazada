@@ -5,8 +5,7 @@ import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { mondayOf } from '../../shared/tdee';
-import { FOCUS_LABEL, activePlan, planEnd, planWeek, type PlanRow } from '../../shared/plan';
+import { FOCUS_LABEL, activePlan, planEnd, planWeek, planWeekStart, type PlanRow } from '../../shared/plan';
 import { cachedTrainingProfile, fetchTrainingProfile } from '../training-profile';
 import type { TrainingProfile } from '../../shared/training-profile';
 import { IconBack } from '../components/Icons';
@@ -50,13 +49,13 @@ export function Plan() {
   // Entrenos de la semana en curso para el avance (se recalcula al volver a la pantalla).
   const [weekDone, setWeekDone] = useState<{ local_date: string; activity: string | null }[]>([]);
   useEffect(() => {
-    if (!plan) return;
-    const monday = mondayOf(date);
-    void localDb.table('workout').where('local_date').between(monday, addDays(monday, 6), true, true)
+    const from = plan && planWeekStart(plan, date);
+    if (!from) return;
+    void localDb.table('workout').where('local_date').between(from, addDays(from, 6), true, true)
       .toArray()
       .then((rows) => setWeekDone(rows.filter((w) => !w.deleted_at).map((w) => ({ local_date: String(w.local_date), activity: (w.activity as string | null) ?? null }))))
       .catch(() => undefined);
-  }, [plan?.id, date]);
+  }, [plan?.id, plan?.start_date, date]);
 
   const view = plan ? planWeek(profile, plan, date, weekDone) : null;
 
@@ -122,7 +121,9 @@ export function Plan() {
             {view.days.map((d) => (
               <li key={d.date} class={d.done ? 'plan-day done' : 'plan-day'}>
                 <span class="plan-day-when"><strong>{dowLabel(d.date)}</strong> {formatShortDateEs(d.date)}</span>
-                {d.session && d.session.activity !== 'descanso' ? (
+                {!d.session ? (
+                  <span class="muted">{d.done ? 'Entreno registrado ✓' : 'Libre'}</span>
+                ) : d.session.activity !== 'descanso' ? (
                   <span class="plan-day-what">
                     {ACTIVITY_LABEL[d.session.activity] ?? d.session.activity} · <span class="num">{d.session.minutes}</span> min
                     {d.done ? ' ✓' : <> · <a class="link" href={`/entreno/sugerido?date=${d.date}`}>Entreno sugerido →</a></>}
@@ -164,7 +165,7 @@ export function Plan() {
             onInput={(e) => setDaysPerWeek((e.target as HTMLInputElement).value)} />
           <button type="submit" class="btn primary full" disabled={busy}>Crear plan</button>
         </form>
-        <p class="muted">Las sesiones del día salen de tu perfil de entrenamiento; el avance cuenta los entrenos que registras.</p>
+        <p class="muted">Las sesiones salen de tu perfil de entrenamiento, hasta los días por semana que elijas; el avance cuenta los entrenos que registras.</p>
       </section>
     </main>
   );

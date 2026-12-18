@@ -23,7 +23,11 @@ export function MoodPicker({ date }: { date: string }) {
   const [mood, setMood] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const savedNote = useRef<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  /** Fecha a la vista: una escritura que termina tarde no toca la nota de otro día. */
+  const shownDate = useRef(date);
+  shownDate.current = date;
+  /** Escrituras en fila: cada una parte de lo que dejó la anterior y ninguna se descarta. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
@@ -42,25 +46,21 @@ export function MoodPicker({ date }: { date: string }) {
   }, [date]);
 
   /** `mood_note` es KEEP_IF_NULL: un null conserva la nota vieja, así que limpiarla manda ''. */
-  async function persist(nextMood: number | null, nextNote: string) {
-    if (saving) return;
-    setSaving(true);
-    try {
+  function persist(patch: { mood?: number; mood_note: string }) {
+    queue.current = queue.current.then(async () => {
       const prev = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
       await save('wellness', {
         ...(prev ?? {}),
         local_date: date,
-        mood: nextMood,
-        mood_note: nextNote,
+        ...patch,
         source: typeof prev?.source === 'string' ? prev.source : 'manual',
         deleted_at: null,
       });
-      savedNote.current = nextNote;
+      if (shownDate.current === date) savedNote.current = patch.mood_note;
       window.dispatchEvent(new CustomEvent(MOOD_SAVED_EVENT, { detail: date }));
-      await syncNow().catch(() => undefined);
-    } finally {
-      setSaving(false);
-    }
+      // Fuera de la fila: con mala señal, sincronizar no debe frenar el siguiente guardado.
+      void syncNow().catch(() => undefined);
+    }).catch((e) => { console.error('ánimo: no se pudo guardar', e); });
   }
 
   const noteId = `mood-note-${date}`;
@@ -75,8 +75,7 @@ export function MoodPicker({ date }: { date: string }) {
             class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
             aria-pressed={mood === m.value}
             aria-label={m.label}
-            disabled={saving}
-            onClick={() => { setMood(m.value); void persist(m.value, note.trim()); }}
+            onClick={() => { setMood(m.value); persist({ mood: m.value, mood_note: note.trim() }); }}
           >
             <span class="mood-emoji" aria-hidden="true">{m.emoji}</span>
             <span class="mood-label">{m.label}</span>
@@ -95,7 +94,7 @@ export function MoodPicker({ date }: { date: string }) {
             onInput={(e) => setNote((e.target as HTMLInputElement).value)}
             onBlur={() => {
               const trimmed = note.trim();
-              if (trimmed !== savedNote.current) void persist(mood, trimmed);
+              if (trimmed !== savedNote.current) persist({ mood_note: trimmed });
             }}
           />
         </div>
