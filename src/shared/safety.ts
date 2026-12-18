@@ -1,5 +1,6 @@
 import { ageOn } from './dates';
 import { hasPregnancyOrLactation } from './clinical';
+import { CRISIS_RESOURCES_LINE } from './crisis';
 
 /** Edad mínima para objetivos de déficit calórico. */
 export const ADULT_AGE = 18;
@@ -23,9 +24,23 @@ export type SafetyContext = {
   edScreenPositive: boolean;
   /** Embarazo o lactancia: no se calculan déficits. */
   pregnantOrLactating?: boolean;
+  /** IMC (kg/m²) si se conocen peso y estatura; null si no. */
+  bmi?: number | null;
 };
 
-export type SafetyBlock = 'menor' | 'embarazo' | 'cribado' | null;
+export type SafetyBlock = 'menor' | 'embarazo' | 'cribado' | 'bajo_peso' | null;
+
+/** IMC mínimo para permitir objetivos de déficit (OMS: bajo peso < 18.5). */
+export const BMI_MIN_FOR_DEFICIT = 18.5;
+
+export function bmiOf(weightKg: number | null | undefined, heightCm: number | null | undefined): number | null {
+  if (!weightKg || !heightCm || weightKg <= 0 || heightCm <= 0) return null;
+  const m = heightCm / 100;
+  return weightKg / (m * m);
+}
+
+export const LOW_WEIGHT_MESSAGE =
+  'Con tu peso y estatura actuales no calculamos metas para bajar de peso. Elige mantener, ganar o rendir y, si tienes dudas, consulta a un profesional de salud.';
 
 const DEFICIT_GOALS = new Set(['perder', 'recomposicion']);
 
@@ -35,6 +50,7 @@ export function goalBlockedReason(goal: string, ctx: SafetyContext): SafetyBlock
   if (ctx.age != null && ctx.age < ADULT_AGE) return 'menor';
   if (ctx.pregnantOrLactating) return 'embarazo';
   if (ctx.edScreenPositive) return 'cribado';
+  if (ctx.bmi != null && ctx.bmi < BMI_MIN_FOR_DEFICIT) return 'bajo_peso';
   return null;
 }
 
@@ -60,4 +76,4 @@ export function ageFromBirthDate(birthDate: string | null | undefined, today: st
 }
 
 export const ED_SUPPORT_MESSAGE =
-  'Tus respuestas sugieren que sería bueno hablar con un profesional de la salud (psicólogo/a, psiquiatra o nutriólogo/a con experiencia en trastornos de la conducta alimentaria). No calcularemos metas para bajar de peso; la app puede ayudarte a mantener hábitos y entrenar.';
+  'Tus respuestas sugieren que sería bueno hablar con un profesional de la salud (psicólogo/a, psiquiatra o nutriólogo/a con experiencia en trastornos de la conducta alimentaria). No calcularemos metas para bajar de peso; la app puede ayudarte a mantener hábitos y entrenar. ' + CRISIS_RESOURCES_LINE;

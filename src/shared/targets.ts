@@ -1,5 +1,5 @@
 import type { DayPlanEntry } from './training-profile';
-import { effectiveGoal, kcalSafetyFloor } from './safety';
+import { bmiOf, effectiveGoal, kcalSafetyFloor } from './safety';
 import { hasPregnancyOrLactation, parseConditions } from './clinical';
 
 export type Sex = 'M' | 'F';
@@ -63,6 +63,8 @@ export const GOAL_ADJUST: Record<Goal, number> = {
 const MIN_MAINTENANCE_KCAL = 1100;
 export const FAT_MIN_G_PER_KG = 0.8;
 export const WATER_ML_PER_KG = 35;
+/** Enfermedad renal: proteína conservadora (g/kg) y sin meta de agua; el ajuste real lo define su profesional. */
+export const RENAL_PROTEIN_G_PER_KG = 0.8;
 export const WATER_ML_PER_SWIM_HOUR = 625;
 /** Recarga de carbohidratos tras déficit energético severo de 3 días (g/kg extra). */
 export const CARB_RELOAD_G_PER_KG = 1;
@@ -104,6 +106,7 @@ export function dailyTargets(input: {
     age,
     edScreenPositive: profile.ed_screen_positive === 1 || profile.ed_screen_positive === true,
     pregnantOrLactating: hasPregnancyOrLactation(parseConditions(profile.conditions)),
+    bmi: bmiOf(kg, profile.heightCm),
   };
   const goal = effectiveGoal(profile.goal, safetyCtx);
   const adjust = GOAL_ADJUST[goal];
@@ -114,12 +117,14 @@ export function dailyTargets(input: {
   const rawKcal = Math.round(maintenance * (1 + adjust));
   const safetyFloor = kcalSafetyFloor(profile.sex, age);
   const kcal = Math.max(rawKcal, safetyFloor);
-  const protein = Math.round(profile.protein_g_per_kg * kg);
+  const renal = parseConditions(profile.conditions).includes('renal');
+  const protein = Math.round((renal ? Math.min(profile.protein_g_per_kg, RENAL_PROTEIN_G_PER_KG) : profile.protein_g_per_kg) * kg);
   const fatMin = FAT_MIN_G_PER_KG * kg;
   const carbs = Math.max(0, Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)));
   const fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));
   const swimMinutes = workouts.filter((w) => w.kind === 'swim').reduce((s, w) => s + w.durationMin, 0);
-  const water = Math.round(WATER_ML_PER_KG * kg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
+  // 0 = sin meta de agua (la UI lo trata como sin objetivo).
+  const water = renal ? 0 : Math.round(WATER_ML_PER_KG * kg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
 
   return {
     kcal, protein_g: protein, carbs_g: carbs, fat_g: fat, water_ml: water,

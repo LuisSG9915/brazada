@@ -1,4 +1,5 @@
 import { cacheDetailMode } from '../detail-mode';
+import { cacheGentleMode } from '../gentle-mode';
 import { cacheMascotName } from '../mascot-name';
 import { localDb, save } from './local';
 
@@ -45,6 +46,7 @@ export async function hydratePreferences(profile: Record<string, unknown>): Prom
   } catch { /* sin almacenamiento */ }
   if (typeof profile.mascot_name === 'string') cacheMascotName(profile.mascot_name);
   else if (name) upload.mascot_name = name;
+  cacheGentleMode(profile.ed_screen_positive === 1);
   if (typeof profile.detail_mode === 'number') cacheDetailMode(profile.detail_mode === 1);
   else if (detail === '1') upload.detail_mode = 1;
   // El servidor manda: sin valor válido se borra la caché (podría ser de otra cuenta).

@@ -4,6 +4,10 @@ export const CRISIS_SUPPORT_MESSAGE =
   + 'En México, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis). Si estás en peligro inmediato, llama al 911. '
   + 'No voy a darte metas ni cifras ahora; aquí seguiré para cuando quieras retomar tus hábitos.';
 
+/** Línea breve de recursos para anexar a avisos de apoyo (México). Verificar el número antes de publicar. */
+export const CRISIS_RESOURCES_LINE =
+  'Si te sientes mal o en crisis, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis); en peligro inmediato, llama al 911.';
+
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** Patrones deterministas de autolesión, purga o restricción extrema (texto ya sin tildes). */

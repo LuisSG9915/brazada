@@ -1,5 +1,6 @@
 import { isWide, rangeText, remainingLabel, type KcalRange } from '../../shared/kcal-range';
 import { round1, type Day } from '../day-local';
+import { isGentleMode } from '../gentle-mode';
 import { IconCamera, IconCheck, IconPlus } from './Icons';
 import { MacroBar } from './MacroBar';
 
@@ -51,13 +52,13 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
         </div>
       </div>
       <ul class="nutri-list">
-        <Row label="Calorías" unit="kcal" value={range ? rangeText(range) : Math.round(c.kcal)} target={t?.kcal ?? null} pct={pct(c.kcal, t?.kcal)} color="var(--terra)">
+        {!isGentleMode() && <Row label="Calorías" unit="kcal" value={range ? rangeText(range) : Math.round(c.kcal)} target={t?.kcal ?? null} pct={pct(c.kcal, t?.kcal)} color="var(--terra)">
           {day.remaining && note(day.remaining.kcal <= 0 && !kcalNote, kcalNote ?? gap(day.remaining.kcal, 'kcal', ''))}
-        </Row>
+        </Row>}
         <Row label="Proteína" unit="g" value={Math.round(c.protein_g)} target={t?.protein_g ?? null} pct={pct(c.protein_g, t?.protein_g)} color="var(--olive)">
           {day.remaining && note(day.remaining.protein_g <= 0, gap(day.remaining.protein_g, 'g', ' de proteína'))}
         </Row>
-        <Row label="Agua" unit="ml" value={Math.round(day.water_ml)} target={t?.water_ml ?? null} pct={pct(day.water_ml, t?.water_ml)} color="var(--night)">
+        <Row label="Agua" unit="ml" value={Math.round(day.water_ml)} target={t?.water_ml || null} pct={pct(day.water_ml, t?.water_ml || undefined)} color="var(--night)">
           <div class="meal-actions">
             <button type="button" class="link" aria-label="Agregar 250 ml de agua" onClick={onAddWater}>+250 ml</button>
             {lastWater && (

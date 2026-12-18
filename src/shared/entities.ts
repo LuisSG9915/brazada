@@ -255,6 +255,8 @@ export const profileSchema = z.object({
   ed_screen_positive: opt(z.number().int().min(0).max(1)),
   ed_screen_at: opt(iso),
   health_disclaimer_at: opt(iso),
+  health_consent_at: opt(iso),
+  health_consent_version: opt(z.string().max(20)),
   allergies: opt(z.string().max(500)),
   conditions: opt(z.string().max(500)),
   medications: opt(z.string().max(300)),

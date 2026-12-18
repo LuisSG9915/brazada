@@ -21,7 +21,7 @@ beforeEach(() => {
 const pick = (re: RegExp) => fireEvent.click(screen.getByRole('radio', { name: re }));
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 const input = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
-const acceptDisclaimer = () => fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' }));
+const acceptDisclaimer = () => { fireEvent.click(screen.getByRole('checkbox')); fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' })); };
 function fillBody(birth = '1991-03-15') {
   fireEvent.click(screen.getByRole('radio', { name: 'Hombre' }));
   input('Fecha de nacimiento', birth); input('Estatura (cm)', '178'); input('Peso (kg)', '80');

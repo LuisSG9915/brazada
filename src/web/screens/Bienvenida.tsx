@@ -1,3 +1,4 @@
+import { cacheGentleMode } from '../gentle-mode';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -13,7 +14,7 @@ import { isMovementProfile, type MovementProfile } from '../../shared/movement-p
 import { useBackHandler } from '../back';
 import {
   ED_SCREEN_QUESTIONS, ED_SUPPORT_MESSAGE, PREGNANCY_SUPPORT_MESSAGE, ageFromBirthDate, edScreenPositive,
-  goalBlockedReason, type SafetyContext,
+  goalBlockedReason, bmiOf, LOW_WEIGHT_MESSAGE, type SafetyContext,
 } from '../../shared/safety';
 import {
   ALLERGY_OPTIONS, CONDITION_OPTIONS, MEDICATION_MAX, hasPregnancyOrLactation, serializeAllergies, serializeConditions,
@@ -35,6 +36,8 @@ type Form = {
   movement: MovementProfile | ''; goal: Goal | ''; sex: 'M' | 'F' | ''; birth_date: string; height_cm: string; weight_kg: string; mascot: string;
   allergies: string[]; conditions: string[]; medications: string;
 };
+/** Versión del texto de consentimiento; súbela si cambia el alcance del tratamiento de datos. */
+const CONSENT_VERSION = '2026-12-18';
 const TOTAL_STEPS = 7;
 
 /** Valida la pantalla de datos del cuerpo: lo necesario para calcular las metas. */
@@ -83,14 +86,19 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     });
   }, []);
 
+  const [consent, setConsent] = useState(false);
   const age = ageFromBirthDate(f.birth_date, todayLocal());
   const positive = edScreenPositive(screening);
   const pregnantOrLactating = hasPregnancyOrLactation(f.conditions);
-  const safetyCtx: SafetyContext = { age, edScreenPositive: positive, pregnantOrLactating };
+  const bmi = bmiOf(Number(f.weight_kg) || null, Number(f.height_cm) || null);
+  const safetyCtx: SafetyContext = { age, edScreenPositive: positive, pregnantOrLactating, bmi };
   const allowedGoals = GOALS.filter(([v]) => !goalBlockedReason(v, safetyCtx));
 
   function next() {
-    if (step === 1) { setError(''); setStep(2); return; }
+    if (step === 1) {
+      if (!consent) { setError('Para continuar, acepta el tratamiento de tus datos de salud.'); return; }
+      setError(''); setStep(2); return;
+    }
     if (step === 2) { if (!f.movement) { setError('Elige una opción.'); return; } setError(''); setStep(3); return; }
     if (step === 3) {
       const msg = bodyDataError(f);
@@ -100,7 +108,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     if (step === 4) { setError(''); setStep(5); return; }
     if (step === 5) {
       if (!screeningComplete(screening)) { setError('Responde las 5 preguntas para continuar.'); return; }
-      const ctx: SafetyContext = { age, edScreenPositive: edScreenPositive(screening), pregnantOrLactating };
+      const ctx: SafetyContext = { age, edScreenPositive: edScreenPositive(screening), pregnantOrLactating, bmi };
       if (f.goal && goalBlockedReason(f.goal, ctx)) upd({ goal: '' });
       setError(''); setStep(6); return;
     }
@@ -118,6 +126,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       if (!localSaved.current) {
         const prev: any = (await localDb.table('profile').get('profile')) ?? {};
         const now = new Date().toISOString();
+        cacheGentleMode(edScreenPositive(screening));
         await save('profile', {
           ...prev,
           mascot_name: f.mascot.trim().slice(0, 20) || DEFAULT_MASCOT_NAME,
@@ -128,6 +137,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           ed_screen_positive: positive ? 1 : 0,
           ed_screen_at: now,
           health_disclaimer_at: now,
+          health_consent_at: now, health_consent_version: CONSENT_VERSION,
           allergies: serializeAllergies(f.allergies),
           conditions: serializeConditions(f.conditions),
           medications: f.medications.trim().slice(0, MEDICATION_MAX) || null,
@@ -169,6 +179,10 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
             <p>Si tienes dolor en el pecho, te falta el aire o te desmayas, busca atención médica de inmediato (en México, <strong>911</strong>).</p>
             <p><a href="/salud" target="_blank" rel="noopener">Leer el aviso de salud completo</a></p>
           </div>
+          <label class="check-row" for="ob-consent" style="text-align:left;display:flex;gap:10px;align-items:flex-start">
+            <input id="ob-consent" type="checkbox" checked={consent} onChange={(e) => { setConsent((e.target as HTMLInputElement).checked); setError(''); }} />
+            <span>Acepto que Tali Fitness trate mis datos de salud (comidas, peso, sueño, ánimo, ciclo y los que conecte desde Health Connect) para darme metas y sugerencias, según la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Puedo borrar mi cuenta y mis datos cuando quiera.</span>
+          </label>
           <p class="muted">Al continuar confirmas que leíste este aviso.</p>
         </section>
       )}
@@ -276,6 +290,9 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           )}
           {blockReason === 'embarazo' && (
             <p class="muted" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
+          )}
+          {blockReason === 'bajo_peso' && (
+            <p class="muted" role="note">{LOW_WEIGHT_MESSAGE}</p>
           )}
           {blockReason === 'cribado' && (
             <p class="muted" role="note">{ED_SUPPORT_MESSAGE}</p>

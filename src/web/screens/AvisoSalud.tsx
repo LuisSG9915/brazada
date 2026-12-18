@@ -1,3 +1,4 @@
+import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
 
@@ -21,6 +22,7 @@ export function AvisoSalud() {
         <h2>Cuándo buscar ayuda profesional</h2>
         <p>Si tienes dolor en el pecho, te falta el aire, te desmayas o sientes mareos intensos durante el ejercicio, detente y busca atención médica de inmediato. En México puedes llamar al <strong>911</strong>.</p>
         <p>Si te preocupa tu relación con la comida o con tu cuerpo (atracones, vómitos, restricción severa, miedo intenso a subir de peso), habla con un profesional de la salud mental o de la nutrición con experiencia en trastornos de la conducta alimentaria. No estás solo/a.</p>
+        <p>{CRISIS_RESOURCES_LINE}</p>
         <p>Si tienes una lesión o un dolor que no mejora, consulta a un médico o fisioterapeuta antes de seguir entrenando.</p>
       </section>
 

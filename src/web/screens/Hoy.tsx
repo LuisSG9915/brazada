@@ -197,7 +197,7 @@ export function Hoy() {
   const mood: MascotMood = day?.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
     : day?.workouts?.some((w) => w.kind === 'gym') ? 'strong'
     : day?.remaining && day.remaining.protein_g <= 0 ? 'happy'
-    : day?.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
+    : day?.targets && day.targets.water_ml > 0 && day.water_ml >= day.targets.water_ml ? 'hydrated'
     : plan?.activity === 'descanso' ? 'rest' : goal?.kind === 'steps' ? 'happy' : 'swim';
   const mascotLevel = tali.state?.level ?? 1;
   const gearKey = tali.worn.join(',');

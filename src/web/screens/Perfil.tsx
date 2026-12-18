@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
@@ -18,7 +19,9 @@ import { addDays } from '../../shared/dates';
 import { MOVEMENT_PROFILES, inferMovementProfile, suggestProfileChange, type MovementProfile } from '../../shared/movement-profile';
 import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/preferences';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
-import { ageFromBirthDate, goalBlockedReason, type SafetyContext } from '../../shared/safety';
+import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
+import { cacheGentleMode } from '../gentle-mode';
+import { ageFromBirthDate, bmiOf, goalBlockedReason, LOW_WEIGHT_MESSAGE, type SafetyContext } from '../../shared/safety';
 import type { AccuracyBucket, AccuracyGroup, AccuracyReport, AccuracySource } from '../../shared/accuracy';
 import {
   ALLERGY_OPTIONS, CONDITION_OPTIONS, CONDITION_NOTES, MEDICATION_MAX, conditionLabel,
@@ -139,6 +142,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         const pos = row.ed_screen_positive === 1 || row.ed_screen_positive === true;
         const conds = parseConditions(row.conditions);
         setScreeningPositive(pos);
+        cacheGentleMode(pos);
         setAllergies(parseAllergies(row.allergies));
         setConditions(conds);
         setMedications(typeof row.medications === 'string' ? row.medications : '');
@@ -226,7 +230,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   async function submit(e: Event) {
     e.preventDefault(); setError(''); setMsg('');
     const protein = Number(p.protein_g_per_kg);
-    if (!(protein >= 1.6 && protein <= 2.2)) { setError('La proteína va de 1.6 a 2.2 g por kg.'); return; }
+    const protMin = conditions.includes('renal') ? 0.5 : 1.6;
+    if (!(protein >= protMin && protein <= 2.2)) { setError(`La proteína va de ${protMin} a 2.2 g por kg.`); return; }
     if (p.plate_diameter_cm) {
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) { setError('El diámetro del plato va de 10 a 45 cm.'); return; }
@@ -234,6 +239,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     const safetyCtx: SafetyContext = {
       age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive,
       pregnantOrLactating: hasPregnancyOrLactation(conditions),
+      bmi: bmiOf(Number(weight) || null, Number(p.height_cm) || null),
     };
     if (goalBlockedReason(p.goal, safetyCtx)) {
       setError('Por tu seguridad, ese objetivo no está disponible. Elige mantener o rendir.');
@@ -389,6 +395,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const safetyCtx: SafetyContext = {
     age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive,
     pregnantOrLactating: hasPregnancyOrLactation(conditions),
+    bmi: bmiOf(Number(weight) || null, Number(p.height_cm) || null),
   };
   const blockReason = goalBlockedReason('perder', safetyCtx);
 
@@ -439,8 +446,11 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           {blockReason === 'embarazo' && (
             <p class="muted field-hint" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
           )}
+          {blockReason === 'bajo_peso' && (
+            <p class="muted field-hint" role="note">{LOW_WEIGHT_MESSAGE}</p>
+          )}
           {screeningPositive && (
-            <p class="muted field-hint" role="note">Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con un profesional.</p>
+            <p class="muted field-hint" role="note">Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con un profesional. {CRISIS_RESOURCES_LINE}</p>
           )}
           <div class="grid2">
             <div>
@@ -544,7 +554,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <details class="more">
           <summary>Recordatorios de comidas</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
-          {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
+          {!pushSupported && <p class="muted field-hint">{Capacitor.isNativePlatform()
+            ? 'Los recordatorios por notificación aún no están disponibles en la app de Android.'
+            : 'Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).'}</p>}
           {pushSupported && pushSettings && !pushSettings.configured && (
             <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
           )}
