@@ -200,7 +200,7 @@ export async function deletePendingAi(id: string): Promise<void> {
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try {
-    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
+    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
       localStorage.removeItem(k);
     }
     // Sesiones de piscina a medias (ReproductorPiscina) de la cuenta anterior.
@@ -209,4 +209,6 @@ export async function clearLocalData(): Promise<void> {
   setUserTz(null);
   // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.
   await import('../widget').then((m) => m.clearWidget()).catch(() => undefined);
+  // Recordatorios locales de la cuenta anterior.
+  await import('../local-reminders').then((m) => m.cancelLocalReminders()).catch(() => undefined);
 }

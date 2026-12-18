@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
@@ -29,6 +28,9 @@ import {
   type ConditionId,
 } from '../../shared/clinical';
 import { PREGNANCY_SUPPORT_MESSAGE } from '../../shared/safety';
+import {
+  getLocalReminders, isNativeReminders, requestReminderPermission, saveLocalReminders, testLocalReminder,
+} from '../local-reminders';
 
 type PushSettings = {
   configured: boolean;
@@ -106,6 +108,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     cenaOn: true,
     cena: '21:30',
   });
+  const native = isNativeReminders();
+  const [localOn, setLocalOn] = useState(() => native && getLocalReminders().on);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
   const [pushError, setPushError] = useState('');
@@ -168,7 +172,16 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         // Sin conexión: el enlace de revisión simplemente no aparece.
       }
     })();
+    if (native) {
+      const c = getLocalReminders();
+      setRem({
+        desayunoOn: Boolean(c.desayuno), desayuno: c.desayuno ?? '11:00',
+        comidaOn: Boolean(c.comida), comida: c.comida ?? '16:00',
+        cenaOn: Boolean(c.cena), cena: c.cena ?? '21:30',
+      });
+    }
     void (async () => {
+      if (native) return;
       try {
         const s = await apiJson<PushSettings>('/api/push/settings');
         if (!s || typeof s.configured !== 'boolean') return;
@@ -260,6 +273,27 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     setMsg('Perfil guardado.');
   }
 
+  const localConfig = (on: boolean) => ({
+    on, desayuno: rem.desayunoOn ? rem.desayuno : null, comida: rem.comidaOn ? rem.comida : null, cena: rem.cenaOn ? rem.cena : null,
+  });
+
+  async function enableLocal() {
+    setPushBusy(true); setPushMsg(''); setPushError('');
+    try {
+      if (!(await requestReminderPermission())) {
+        setPushError('No diste permiso para notificaciones. Actívalo en los ajustes de Android para Tali Fitness.');
+        return;
+      }
+      await saveLocalReminders(localConfig(true));
+      setLocalOn(true);
+      setPushMsg('Recordatorios activados en este teléfono.');
+    } catch {
+      setPushError('No se pudieron activar los recordatorios.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function enablePush() {
     if (!pushSupported || !pushSettings?.vapidPublicKey) return;
     setPushBusy(true); setPushMsg(''); setPushError('');
@@ -294,6 +328,11 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   async function saveReminders() {
     setPushBusy(true); setPushMsg(''); setPushError('');
     try {
+      if (native) {
+        await saveLocalReminders(localConfig(localOn));
+        setPushMsg('Horarios de recordatorios guardados.');
+        return;
+      }
       const payload = {
         enabled: rem.desayunoOn || rem.comidaOn || rem.cenaOn,
         desayuno_time: rem.desayunoOn ? rem.desayuno : null,
@@ -312,6 +351,11 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   async function testPush() {
     setPushBusy(true); setPushMsg(''); setPushError('');
     try {
+      if (native) {
+        if (await testLocalReminder()) setPushMsg('Te llegará un aviso de prueba en unos segundos.');
+        else setPushError('No diste permiso para notificaciones.');
+        return;
+      }
       const r = await apiJson<{ sent: number }>('/api/push/test', { method: 'POST', body: '{}' });
       setPushMsg(r.sent > 0 ? 'Te enviamos un aviso de prueba.' : 'No se pudo entregar el aviso.');
     } catch {
@@ -324,6 +368,12 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   async function disablePush() {
     setPushBusy(true); setPushMsg(''); setPushError('');
     try {
+      if (native) {
+        await saveLocalReminders(localConfig(false));
+        setLocalOn(false);
+        setPushMsg('Recordatorios desactivados en este teléfono.');
+        return;
+      }
       let endpoint: string | undefined;
       if (pushSupported) {
         const reg = await navigator.serviceWorker.ready;
@@ -554,9 +604,12 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <details class="more">
           <summary>Recordatorios de comidas</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
-          {!pushSupported && <p class="muted field-hint">{Capacitor.isNativePlatform()
-            ? 'Los recordatorios por notificación aún no están disponibles en la app de Android.'
-            : 'Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).'}</p>}
+          {!native && !pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
+          {native && !localOn && (
+            <button type="button" class="btn primary full" disabled={pushBusy} onClick={enableLocal}>
+              {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
+            </button>
+          )}
           {pushSupported && pushSettings && !pushSettings.configured && (
             <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
           )}
@@ -565,7 +618,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
               {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
             </button>
           )}
-          {pushSettings?.subscribed && (
+          {(native ? localOn : pushSettings?.subscribed) && (
             <>
               <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
               <div class="reminder-list">

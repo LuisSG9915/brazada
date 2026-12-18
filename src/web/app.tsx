@@ -10,6 +10,7 @@ import { addWater } from './water';
 import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
+import { installReminderTapHandler } from './local-reminders';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
 import { useDialogFocus } from './a11y';
 
@@ -74,6 +75,7 @@ function BackCoordinator() {
 function NativeShare() {
   const { route } = useLocation();
   useEffect(() => installNativeShare((path) => route(path)), [route]);
+  useEffect(() => installReminderTapHandler((path) => route(path)), [route]);
   return null;
 }
 
