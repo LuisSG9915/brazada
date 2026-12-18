@@ -84,5 +84,5 @@ it('en Android el reporte y CSV también pasan por el plugin nativo', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Reporte de 4 semanas' }));
   await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-reporte.html', mimeType: 'text/html' })));
   fireEvent.click(screen.getByRole('button', { name: 'Peso (CSV)' }));
-  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'brazada-body_metrics.csv', mimeType: 'text/csv' })));
+  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-body_metrics.csv', mimeType: 'text/csv' })));
 });
