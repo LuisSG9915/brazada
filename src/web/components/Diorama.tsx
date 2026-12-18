@@ -12,13 +12,14 @@ const SKY: Record<SceneTime, { top: string; bottom: string; back: string; front:
 
 const localHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: getUserTz(), hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
 
-/** Hora local de la persona; se pone al día al volver a la app. */
+/** Hora local de la persona; se pone al día cada minuto y al volver a la app. */
 function useLocalHour(): number {
   const [hour, setHour] = useState(localHour);
   useEffect(() => {
     const update = () => { if (document.visibilityState === 'visible') setHour(localHour()); };
     document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
+    const timer = setInterval(update, 60_000);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', update); };
   }, []);
   return hour;
 }
