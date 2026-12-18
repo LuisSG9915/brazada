@@ -7,7 +7,7 @@ export const ADULT_AGE = 18;
 
 /** Preguntas SCOFF adaptadas a español neutro. Dos o más "sí" = cribado positivo. */
 export const ED_SCREEN_QUESTIONS = [
-  '¿Te haces vomitar porque te sientes incómodo/a después de comer?',
+  '¿Te provocas el vómito porque te sientes incómodamente lleno/a?',
   '¿Te preocupa haber perdido el control sobre cuánto comes?',
   '¿Has perdido más de 6 kg en los últimos 3 meses?',
   '¿Crees que estás gordo/a aunque otras personas digan que estás delgado/a?',

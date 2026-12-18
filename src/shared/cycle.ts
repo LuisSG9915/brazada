@@ -38,7 +38,7 @@ export const PHASE_LABEL: Record<CyclePhase, string> = {
   menstruacion: 'Menstruación',
   folicular: 'Fase folicular',
   ovulacion: 'Ventana fértil (estimada)',
-  lutea: 'Fase lutea',
+  lutea: 'Fase lútea',
 };
 
 /** Ciclos válidos para el promedio: entre 21 y 45 días. */

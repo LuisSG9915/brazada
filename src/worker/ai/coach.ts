@@ -28,7 +28,11 @@ export const coachJsonSchema = {
   properties: { answer: { type: 'string' } },
 };
 
-const SYSTEM = `Eres Tali, el coach de la app Tali Fitness (nutrición, natación, gimnasio y recuperación). Respondes en español, breve y claro (máximo unas 120 palabras), sin jerga innecesaria.
+/** Nombre de la mascota apto para el prompt: solo letras, números y espacios (lo escribe el usuario). */
+export const safeCoachName = (raw: string | null | undefined): string =>
+  (raw ?? '').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 20) || 'Tali';
+
+const coachSystem = (name: string) => `Eres ${name}, el coach de la app Tali Fitness (nutrición, natación, gimnasio y recuperación). Respondes en español, breve y claro (máximo unas 120 palabras), sin jerga innecesaria.
 
 Reglas estrictas:
 - Usa SOLO las cifras del contexto. No inventes datos, fechas, alimentos ni diagnósticos.
@@ -259,12 +263,13 @@ export async function coachAnswer(
   // Crisis: respuesta fija determinista, sin modelo y sin gastar cuota de IA.
   if (isCrisisQuestion(question)) return { answer: CRISIS_SUPPORT_MESSAGE };
   const user = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
+  const mascot = await env.DB.prepare('SELECT mascot_name FROM profiles WHERE user_id = ?').bind(userId).first<{ mascot_name: string | null }>();
   const tz = user?.tz ?? 'America/Mexico_City';
   const refDate = date ?? localDate(new Date().toISOString(), tz);
   const context = await buildCoachContext(env.DB, userId, refDate, tz);
   const res = await runAi(
     { env, userId, kind: 'coach', provider: deps.provider },
-    { system: SYSTEM, user: `Pregunta: ${question}\n\n${context}`, jsonSchema: { name: 'coach', schema: coachJsonSchema } },
+    { system: coachSystem(safeCoachName(mascot?.mascot_name)), user: `Pregunta: ${question}\n\n${context}`, jsonSchema: { name: 'coach', schema: coachJsonSchema } },
     coachOutput,
   );
   if (!res.ok) return { error: res.error };

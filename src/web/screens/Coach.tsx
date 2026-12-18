@@ -3,6 +3,7 @@ import { navigateBack } from '../back';
 import { apiJson } from '../api';
 import { IconBack } from '../components/Icons';
 import { newId } from '../../shared/ids';
+import { getMascotName } from '../mascot-name';
 
 const SUGERENCIAS = [
   '¿Cómo voy esta semana?',
@@ -17,6 +18,7 @@ const SUGERENCIAS = [
  * reales del usuario (sueño, entrenos, comida, recuperación); no es atención médica.
  */
 export function Coach() {
+  const name = getMascotName();
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState('');
   const [answer, setAnswer] = useState('');
@@ -31,7 +33,7 @@ export function Coach() {
     setError('');
     setAnswer('');
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setError('Preguntar a Tali necesita señal. Todo lo demás de la app funciona sin conexión.');
+      setError(`Preguntar a ${name} necesita señal. Todo lo demás de la app funciona sin conexión.`);
       setPhase('idle');
       return;
     }
@@ -65,11 +67,11 @@ export function Coach() {
         <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/'); }}>
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Preguntar a Tali</h1></div>
+        <div class="subbar-title"><h1>Preguntar a {name}</h1></div>
       </header>
 
       <section class="card">
-        <p class="muted">Tali responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
+        <p class="muted">{name} responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
         <form onSubmit={(e) => { e.preventDefault(); void ask(question); }}>
           <label for="coach-q">Tu pregunta</label>
           <textarea
@@ -102,8 +104,8 @@ export function Coach() {
       )}
 
       {answer && (
-        <section class="card coach-answer" aria-label="Respuesta de Tali">
-          <h2>Tali responde</h2>
+        <section class="card coach-answer" aria-label={`Respuesta de ${name}`}>
+          <h2>{name} responde</h2>
           <p class="muted coach-asked">Preguntaste: {asked}</p>
           <p>{answer}</p>
         </section>

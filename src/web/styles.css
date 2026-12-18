@@ -2455,7 +2455,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .hypno svg { width: 100%; height: auto; display: block; }
 .hypno-lane { stroke: var(--border); stroke-width: 1; }
 .hypno-link { stroke: var(--border-strong); stroke-width: 1.5; }
-.hypno-tick { font-size: 10px; fill: var(--muted); }
+.hypno-tick { font-size: 12px; fill: var(--muted); }
 .stage-awake { fill: var(--stage-awake); background: var(--stage-awake); }
 .stage-rem { fill: var(--stage-rem); background: var(--stage-rem); }
 .stage-light { fill: var(--stage-light); background: var(--stage-light); }
@@ -2539,7 +2539,7 @@ a.wn-cell:active { transform: scale(0.96); }
 .trend-bar.band-low { fill: var(--alert); }
 .trend-bar.band-fair { fill: var(--float); }
 .trend-bar.band-good, .trend-bar.band-great { fill: var(--ok); }
-.trend-tick { font-size: 9px; fill: var(--muted); }
+.trend-tick { font-size: 12px; fill: var(--muted); }
 .trend-empty { margin: 0.4rem 0 0; font-size: 0.85rem; }
 .trend-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .trend-stats li { display: flex; flex-direction: column; gap: 0.1rem; }
