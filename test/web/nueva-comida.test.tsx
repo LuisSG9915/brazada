@@ -827,3 +827,27 @@ it('al editar una comida, la pregunta sobre una foto nueva sí se muestra', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
   expect(await screen.findByText('¿Maíz o harina?')).toBeTruthy();
 });
+
+it('?captura=foto abre la cámara una sola vez y conserva la fecha', async () => {
+  history.replaceState({ previo: 1 }, '', '/comida/nueva?captura=foto&date=2026-12-01');
+  const first = render(<NuevaComida />);
+  expect(screen.getByTestId('camara').getAttribute('data-mode')).toBe('photo');
+  expect(location.search).toBe('?date=2026-12-01');
+  expect(history.state).toEqual({ previo: 1 });
+  fireEvent.click(screen.getByText('mock-cerrar'));
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Foto');
+  first.unmount();
+  // Recargar: el parámetro ya se consumió.
+  render(<NuevaComida />);
+  expect(screen.queryByTestId('camara')).toBeNull();
+  history.replaceState(null, '', '/');
+});
+
+it('?captura=voz deja listo el campo de texto y no graba solo', async () => {
+  history.replaceState(null, '', '/comida/nueva?captura=voz');
+  render(<NuevaComida />);
+  await waitFor(() => expect(document.activeElement?.closest('form')?.contains(screen.getByLabelText('¿Qué comiste?'))).toBe(true));
+  expect(screen.queryByText('Detener')).toBeNull();
+  expect(location.search).toBe('');
+  history.replaceState(null, '', '/');
+});

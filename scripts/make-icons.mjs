@@ -1,52 +1,38 @@
-// Genera los íconos PNG (sin dependencias): fondo azul de carril con una corchera de flotadores amarillos.
+// Genera los íconos y pantallas de inicio desde store-assets/tali-icon.svg: Tali sobre papel.
 // Uso: node scripts/make-icons.mjs
-import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const LANE = hex('#1d6e86'), INK = hex('#12303a'), FLOAT = hex('#f0b93a'), FOAM = hex('#ffffff');
+const PAPER = '#f7f3eb';
+const svg = readFileSync('store-assets/tali-icon.svg');
+const RES = 'android/app/src/main/res';
 
-function crc32(buf) {
-  let c, crc = 0xffffffff;
-  for (const b of buf) { c = (crc ^ b) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-function chunk(type, data) {
-  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type), data]);
-  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
-  return Buffer.concat([len, td, crc]);
-}
-function png(size, pixel) {
-  const raw = Buffer.alloc((size * 3 + 1) * size);
-  for (let y = 0; y < size; y++) {
-    raw[y * (size * 3 + 1)] = 0;
-    for (let x = 0; x < size; x++) raw.set(pixel(x / size, y / size), y * (size * 3 + 1) + 1 + x * 3);
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+/** `scale` es el alto de Tali respecto al lado menor; `round` recorta en círculo. */
+async function icon(path, width, height, scale, { transparent = false, round = false } = {}) {
+  const h = Math.round(Math.min(width, height) * scale);
+  const tali = await sharp(svg, { density: 72 * Math.max(1, h / 100) }).resize({ height: h }).png().toBuffer();
+  const layers = [{ input: tali, gravity: 'centre' }];
+  if (round) layers.push({ input: Buffer.from(`<svg width="${width}" height="${height}"><circle cx="${width / 2}" cy="${height / 2}" r="${width / 2}"/></svg>`), blend: 'dest-in' });
+  const out = sharp({ create: { width, height, channels: 4, background: transparent ? { r: 0, g: 0, b: 0, alpha: 0 } : PAPER } }).composite(layers).png();
+  await (transparent || round ? out : sharp(await out.toBuffer()).removeAlpha().png()).toFile(path);
 }
 
-/** Tres carriles; la corchera central con 5 flotadores, 3 encendidos. `pad` encoge el dibujo para la zona segura maskable. */
-function design(pad) {
-  return (u, v) => {
-    const x = (u - pad) / (1 - 2 * pad), y = (v - pad) / (1 - 2 * pad);
-    if (x < 0 || x > 1 || y < 0 || y > 1) return LANE;
-    for (const ly of [0.22, 0.78]) if (Math.abs(y - ly) < 0.018) return INK;
-    const n = 5, r = 0.075;
-    for (let i = 0; i < n; i++) {
-      const cx = 0.14 + i * (0.72 / (n - 1));
-      if ((x - cx) ** 2 + (y - 0.5) ** 2 < r * r) return i < 3 ? FLOAT : FOAM;
-    }
-    if (Math.abs(y - 0.5) < 0.012) return FOAM;
-    return LANE;
-  };
-}
-
-mkdirSync('public/icons', { recursive: true });
-writeFileSync('public/icons/icon-192.png', png(192, design(0.06)));
-writeFileSync('public/icons/icon-512.png', png(512, design(0.06)));
-writeFileSync('public/icons/icon-maskable-512.png', png(512, design(0.2)));
-writeFileSync('public/apple-touch-icon.png', png(180, design(0.06)));
-console.log('íconos escritos en public/icons');
+await Promise.all([
+  icon('public/icons/icon-192.png', 192, 192, 0.76),
+  icon('public/icons/icon-512.png', 512, 512, 0.76),
+  icon('public/icons/icon-maskable-512.png', 512, 512, 0.58),
+  icon('public/apple-touch-icon.png', 180, 180, 0.74),
+  icon('store-assets/icon-512.png', 512, 512, 0.76),
+  ...Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }).flatMap(([d, k]) => [
+    icon(`${RES}/mipmap-${d}/ic_launcher.png`, 48 * k, 48 * k, 0.76),
+    icon(`${RES}/mipmap-${d}/ic_launcher_round.png`, 48 * k, 48 * k, 0.66, { round: true }),
+    // Capa adaptativa: Android recorta hasta el 61 % central.
+    icon(`${RES}/mipmap-${d}/ic_launcher_foreground.png`, 108 * k, 108 * k, 0.48, { transparent: true }),
+  ]),
+  ...Object.entries({ mdpi: [480, 320], hdpi: [800, 480], xhdpi: [1280, 720], xxhdpi: [1600, 960], xxxhdpi: [1920, 1280] }).flatMap(([d, [l, s]]) => [
+    icon(`${RES}/drawable-land-${d}/splash.png`, l, s, 0.3),
+    icon(`${RES}/drawable-port-${d}/splash.png`, s, l, 0.3),
+  ]),
+  icon(`${RES}/drawable/splash.png`, 480, 320, 0.3),
+]);
+console.log('íconos de Tali escritos');

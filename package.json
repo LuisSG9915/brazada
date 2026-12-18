@@ -43,6 +43,7 @@
     "@testing-library/preact": "^3.2.6",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

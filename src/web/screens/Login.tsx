@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { loginWithPasskey } from '../passkeys';
 import { apiFetch } from '../api';
-import { IconWave } from '../components/Icons';
+import { Mascot } from '../components/Mascot';
 import { useBackHandler } from '../back';
 
 export function Login({ onDone }: { onDone: () => void }) {
@@ -61,7 +61,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   return (
     <main class="login-shell screen-enter">
       <div class="login-brand">
-        <span class="login-badge"><IconWave size={22} /></span>
+        <Mascot mood="happy" size={72} level={1} gear={[]} />
         <div>
           <h1>Tali Fitness</h1>
           <p class="muted">Comida, entrenos y descanso en un solo lugar.</p>

@@ -71,7 +71,7 @@ export function Diorama({ isToday, items, mood, onMascot }: { isToday: boolean; 
           </g>
         )}
         {items.recovery && (
-          <g data-item="recovery" stroke={time === 'night' ? '#a9c3a6' : '#3f5b42'} stroke-width="2" fill="none" stroke-linecap="round">
+          <g data-item="recovery" transform="translate(0 -18)" stroke={time === 'night' ? '#a9c3a6' : '#3f5b42'} stroke-width="2" fill="none" stroke-linecap="round">
             <path d="M122 172 Q122 163 116 160 M122 172 Q122 163 128 161 M268 170 Q268 161 262 158 M268 170 Q268 161 274 159" />
             <g fill="#fde68a" stroke="none"><circle cx="122" cy="157" r="3.5" /><circle cx="268" cy="155" r="3.5" /></g>
           </g>

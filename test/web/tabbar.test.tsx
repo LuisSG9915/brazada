@@ -73,3 +73,15 @@ it('la hoja de Registrar tiene aria-modal="true" y se cierra con Escape', () => 
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: 'Registrar' })).toBeNull();
 });
+
+it('la hoja ofrece primero foto y dictado de comida, también en un día pasado', () => {
+  history.replaceState(null, '', '/?date=2026-12-01');
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  const links = [...screen.getByRole('dialog').querySelectorAll('a')];
+  expect(links.slice(0, 2).map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['Foto de comida', '/comida/nueva?captura=foto&date=2026-12-01'],
+    ['Dictar comida', '/comida/nueva?captura=voz&date=2026-12-01'],
+  ]);
+  expect(screen.getByRole('button', { name: 'Dictado rápido' })).toBeTruthy();
+});

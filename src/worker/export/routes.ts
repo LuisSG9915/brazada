@@ -150,7 +150,7 @@ exportRoutes.get('/report/:end', async (c) => {
 *{box-sizing:border-box}
 body{font:15px/1.5 system-ui,-apple-system,sans-serif;margin:0 auto;padding:24px;max-width:960px;color:#102a33;background:#fff}
 h1{font-size:1.6rem;margin:0 0 4px}
-h2{margin:28px 0 8px;font-size:1.15rem;border-bottom:2px solid #196b85;padding-bottom:4px;break-after:avoid}
+h2{margin:28px 0 8px;font-size:1.15rem;border-bottom:2px solid #4f6f52;padding-bottom:4px;break-after:avoid}
 p{margin:6px 0}
 .muted{color:#486069}
 dl.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}

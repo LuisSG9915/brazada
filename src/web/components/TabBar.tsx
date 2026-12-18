@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
-import { IconChart, IconCheck, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
+import { IconCamera, IconMic, IconChart, IconCheck, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
 import { queryDate, todayLocal } from '../today';
 import { addWater } from '../water';
 import { QuickLog } from './QuickLog';
@@ -69,6 +69,8 @@ export function TabBar() {
               />
             ) : (
               <>
+                <a class="sheet-card sheet-card-hero" href={`/comida/nueva?captura=foto${date ? `&date=${date}` : ''}`}><IconCamera size={26} /><span>Foto de comida</span></a>
+                <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`}><IconMic size={26} /><span>Dictar comida</span></a>
                 <a class="sheet-card" href={`/comida/nueva${suffix}`}><IconUtensils size={26} /><span>Comida</span></a>
                 <a class="sheet-card" href={`/entreno/nuevo${suffix}`}><IconWave size={26} /><span>Entreno</span></a>
                 <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label="+250 ml de agua">

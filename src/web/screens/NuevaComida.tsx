@@ -12,7 +12,7 @@ import type { BarcodeLookup, FoodDraft } from '../../shared/foods-api';
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { mergeRefined, correctionNeedsPhoto, type RefinedItem } from '../refine-merge';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
-import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
+import { IconBack, IconBarcode, IconCamera, IconMic, IconWifiOff } from '../components/Icons';
 import { SLOT_LABEL, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { compressMealPhoto } from '../image';
@@ -32,13 +32,27 @@ import { CookingMethodPicker } from '../components/CookingMethodPicker';
 
 
 
+/**
+ * Lee `?captura=foto|voz` y lo quita de la URL en el mismo paso, antes de que la cámara apile su
+ * propia entrada de historial: así no se reabre al recargar ni al volver.
+ */
+function takeCaptureParam(): 'foto' | 'voz' | null {
+  const url = new URL(location.href);
+  const value = url.searchParams.get('captura');
+  if (value == null) return null;
+  url.searchParams.delete('captura');
+  history.replaceState(history.state, '', `${url.pathname}${url.search}`);
+  return value === 'foto' || value === 'voz' ? value : null;
+}
+
 export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
   const [slot, setSlot] = useState<Slot>(initialSlot);
-  const [tab, setTab] = useState<Tab>(editId ? 'buscar' : 'texto');
+  const [capture] = useState(() => (editId ? null : takeCaptureParam()));
+  const [tab, setTab] = useState<Tab>(editId ? 'buscar' : capture === 'foto' ? 'foto' : 'texto');
   const [text, setText] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState('');
-  const [cameraMode, setCameraMode] = useState<'photo' | 'scan' | null>(null);
+  const [cameraMode, setCameraMode] = useState<'photo' | 'scan' | null>(capture === 'foto' ? 'photo' : null);
   const [creatingDraft, setCreatingDraft] = useState<FoodDraft | null>(null);
   const [barcodeInReview, setBarcodeInReview] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
@@ -97,6 +111,12 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+
+  // "Dictar comida": el foco queda en el botón de dictado; grabar siempre lo decide la persona.
+  const textFormRef = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    if (capture === 'voz') textFormRef.current?.querySelector<HTMLElement>('.voice-btn:not([disabled]), textarea')?.focus();
+  }, [capture]);
 
   useEffect(() => {
     if (!editId) void refreshPendingAi();
@@ -696,24 +716,24 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
       {tab === 'texto' && (
         <div key="texto" class="card tab-panel">
-          <form onSubmit={interpret}>
+          <form ref={textFormRef} onSubmit={interpret}>
             {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Puedes guardarlo para analizar en cuanto vuelva la señal, o usar Repetir, Frecuentes o Buscar.</span></p>}
             <label for="meal-text">¿Qué comiste?</label>
             <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
-            <div class="chips" role="group" aria-label="Entrada rápida">
+            <div class="chips quick-entry" role="group" aria-label="Entrada rápida">
               {voiceSupported() && (
                 <button type="button" class={recording ? 'btn voice-btn recording' : 'btn voice-btn'} disabled={!isOnline || busy || transcribing}
                   aria-pressed={!!recording} onClick={() => void toggleVoice()}>
-                  <span aria-hidden="true">{recording ? '⏹' : '🎙️'}</span>
+                  <IconMic size={20} />
                   <span>{recording ? 'Detener' : transcribing ? 'Transcribiendo…' : 'Dictar'}</span>
                 </button>
               )}
               <button type="button" class="btn" disabled={busy || compressing} onClick={() => setCameraMode('photo')}>
-                <span aria-hidden="true">📷</span> <span>Foto</span>
+                <IconCamera size={20} /><span>Foto</span>
               </button>
               <button type="button" class="btn" disabled={busy} onClick={() => setCameraMode('scan')}>
-                <span aria-hidden="true">🏷️</span> <span>Código de barras</span>
+                <IconBarcode size={20} /><span>Código de barras</span>
               </button>
             </div>
             <CookingMethodPicker id="method" method={method} onMethod={setMethod} />

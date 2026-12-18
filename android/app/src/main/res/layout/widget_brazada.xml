@@ -12,7 +12,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Tali"
-        android:textColor="#196B85"
+        android:textColor="#A3441F"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -22,7 +22,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="– kcal"
-        android:textColor="#102A33"
+        android:textColor="#2D2A26"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -31,7 +31,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="– proteína"
-        android:textColor="#102A33"
+        android:textColor="#2D2A26"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -40,7 +40,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="– agua"
-        android:textColor="#2E4B55"
+        android:textColor="#4A453E"
         android:textSize="13sp" />
 
     <TextView
@@ -48,6 +48,6 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="#486069"
+        android:textColor="#666057"
         android:textSize="12sp" />
 </LinearLayout>

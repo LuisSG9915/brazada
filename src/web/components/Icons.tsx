@@ -213,3 +213,19 @@ export function IconFlame({ size = 18, class: cls }: IconProps = {}) {
     </svg>
   );
 }
+
+export function IconBarcode({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <path d="M4 6v12M8 6v12M11 6v12M15 6v12M17.5 6v12M20 6v12" />
+    </svg>
+  );
+}
+
+export function IconMic({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
+}
