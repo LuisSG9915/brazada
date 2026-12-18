@@ -368,7 +368,7 @@ o `{ "type": "sleep", "sleep_h": 7.2, "deep_min": 85, "score": 81, "resting_hr":
 
 ### 5.5 `coach` (Coach IA, "Preguntar a Braza")
 `POST /api/ai/coach` con `{ question, date? }` (zod; idempotencia por `Idempotency-Key`; cuota de `ai_runs` con `kind: 'coach'`, sin proveedor ni cuota nuevos).
-El Worker arma el contexto de los últimos 28 días (`src/worker/ai/coach.ts`): kcal/proteína del día contra metas, entrenos, sueño, VFC/FC en reposo, Hooper/ánimo, peso, TDEE adaptativo, ACWR/monotonía/strain y alimentos más frecuentes. **No** se envían datos clínicos (alergias, condiciones, medicamentos).
+El Worker arma el contexto de los últimos 28 días (`src/worker/ai/coach.ts`): kcal/proteína del día contra metas, entrenos, sueño, VFC/FC en reposo, Hooper/ánimo, peso, TDEE adaptativo, ACWR/monotonía/strain, recuperación para entrenar (RPE máximo, volumen y avisos, los mismos del entreno sugerido; los avisos pueden reflejar dolor reportado), plan multi-semana activo (semana, foco, avance y pendientes) y alimentos más frecuentes. **No** se envían datos clínicos (alergias, condiciones, medicamentos) ni el ciclo menstrual.
 Salida validada: `{ answer }` (texto). El prompt exige español conciso, citar solo cifras del contexto, decir cuando falta información, no dar diagnóstico médico y derivar a un profesional ante señales de trastorno alimentario o emergencia.
 
 ## 6. Reglas determinísticas

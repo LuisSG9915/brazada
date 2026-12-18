@@ -2,6 +2,7 @@ import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
 import { coachAnswer } from '../../src/worker/ai/coach';
+import { loadSuggestionContext } from '../../src/worker/suggestions/suggest';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { newId } from '../../src/shared/ids';
 import { localDate } from '../../src/shared/dates';
@@ -119,4 +120,70 @@ it('misma Idempotency-Key devuelve la respuesta guardada sin reejecutar la IA', 
   expect(await r2.json()).toEqual(b1);
   // La segunda petición no volvió a llamar al proveedor: sigue habiendo una sola fila de ia_runs.
   expect((await env.DB.prepare("SELECT count(*) n FROM ai_runs WHERE user_id='u1'").first<any>()).n).toBe(1);
+});
+
+/** Pregunta con un proveedor falso y devuelve el contexto que recibió la IA. */
+async function contextFor(date = D, u = 'u1'): Promise<string> {
+  const cap: { req?: { system: string; user: string } } = {};
+  await coachAnswer({ env, userId: u, provider: fake('ok', cap) }, '¿Me conviene entrenar hoy?', date);
+  return cap.req!.user;
+}
+const insertPlan = (id: string, u: string, name: string, start: string, o: { days?: number; status?: string; deleted?: string | null } = {}) =>
+  env.DB.prepare('INSERT INTO plans (id,user_id,name,goal,start_date,weeks,days_per_week,status,updated_at,deleted_at) VALUES (?,?,?,?,?,4,?,?,?,?)')
+    .bind(id, u, name, 'rendimiento', start, o.days ?? 3, o.status ?? 'activo', NOW, o.deleted ?? null);
+const insertProfile = (u = 'u1') => {
+  const rest = { activity: 'descanso', minutes: 30, coach: false };
+  const week = [{ activity: 'natacion', minutes: 60, coach: false }, rest, rest, rest, { activity: 'gimnasio', minutes: 45, coach: false }, rest, rest];
+  return env.DB.prepare("INSERT INTO training_profiles (user_id,activities,equipment,week,onboarding_state,updated_at) VALUES (?,?,?,?,'done',?)")
+    .bind(u, JSON.stringify(['natacion', 'gimnasio']), JSON.stringify({ natacion: [], gimnasio: [], casa: [] }), JSON.stringify(week), NOW);
+};
+
+it('readiness: manda el esfuerzo y volumen recomendados con sus motivos, iguales a los del entreno sugerido', async () => {
+  await user();
+  await env.DB.prepare('INSERT INTO wellness (user_id,local_date,sleep_h,hooper,updated_at) VALUES (?,?,5,10,?)').bind('u1', D, NOW).run();
+  const ctx = await contextFor();
+  const { constraints } = await loadSuggestionContext(env.DB, 'u1', D);
+  expect(constraints.rpe_max).toBe(4);
+  expect(ctx).toContain(`Recuperación para entrenar (${D}): RPE máximo ${constraints.rpe_max}, volumen ${Math.round(constraints.volume_factor * 100)} % de lo habitual`);
+  for (const l of constraints.labels_es) expect(ctx).toContain(l);
+});
+
+it('readiness: sin check-in ni entrenos dice que no hay datos, sin recomendar esfuerzo', async () => {
+  await user();
+  const ctx = await contextFor();
+  expect(ctx).toContain('Recuperación para entrenar: sin datos suficientes');
+  expect(ctx).not.toContain('RPE máximo');
+});
+
+it('plan activo: semana, foco, avance y sesiones pendientes; ignora los de otros, archivados y borrados', async () => {
+  await user();
+  await user('u2');
+  await env.DB.batch([
+    insertProfile(),
+    insertPlan('p1', 'u1', 'Primavera', '2026-12-07'),
+    insertPlan('p2', 'u1', 'Archivado', '2026-12-08', { status: 'archivado' }),
+    insertPlan('p3', 'u1', 'Borrado', '2026-12-08', { deleted: NOW }),
+    insertPlan('p4', 'u2', 'Ajeno', '2026-12-08'),
+    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,activity,duration_min,rpe,updated_at) VALUES ('w1','u1','2026-12-07','swim','natacion',52,6,?)").bind(NOW),
+  ]);
+  const ctx = await contextFor();
+  expect(ctx).toContain('Plan activo: "Primavera", objetivo: rendimiento, semana 1 de 4 (del 2026-12-07 al 2027-01-03)');
+  expect(ctx).toContain('Semana base');
+  expect(ctx).toContain('1 de 2 sesiones hechas esta semana');
+  expect(ctx).toContain('Pendientes: 2026-12-11 gimnasio 45 min');
+  expect(ctx).not.toMatch(/Archivado|Borrado|Ajeno/);
+});
+
+it('plan: distingue sin plan, por empezar y terminado', async () => {
+  await user();
+  expect(await contextFor()).toContain('Plan de entrenamiento: ninguno activo.');
+  await insertPlan('p1', 'u1', 'Futuro', '2026-12-14').run();
+  expect(await contextFor('2026-12-09')).toContain('empieza el 2026-12-14');
+  expect(await contextFor('2027-02-01')).toContain('terminó el 2027-01-10');
+});
+
+it('el ciclo menstrual no se envía a la IA', async () => {
+  await user();
+  await env.DB.prepare("INSERT INTO cycle_logs (id,user_id,local_date,flow,symptoms,notes,updated_at) VALUES ('c1','u1',?,3,'[\"colicos\"]','nota privada',?)").bind(D, NOW).run();
+  expect(await contextFor()).not.toMatch(/ciclo|menstru|colicos|nota privada/i);
 });
