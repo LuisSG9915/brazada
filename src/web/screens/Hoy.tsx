@@ -392,7 +392,7 @@ export function Hoy() {
 
         <MoodPicker date={date} />
         <EnergyCard date={date} />
-        <a class="card week-link" href="/coach"><strong>Preguntar a Braza</strong><span class="muted">Coach IA con tus datos reales →</span></a>
+        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
 
         {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
           <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />

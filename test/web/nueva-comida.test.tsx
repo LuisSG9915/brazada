@@ -569,7 +569,7 @@ it('con texto o al editar una comida guardada no se ofrece aclarar la foto', asy
   expect(screen.queryByRole('button', ALGO_MAL)).toBeNull();
 });
 
-it('"Está bien" cierra la pregunta de Brazada y nunca bloquea Guardar', async () => {
+it('"Está bien" cierra la pregunta de Tali Fitness y nunca bloquea Guardar', async () => {
   await analizarFoto({ items: [guisado], question: PREGUNTA });
   await screen.findByText(PREGUNTA);
   expect((screen.getByRole('button', { name: 'Guardar comida' }) as HTMLButtonElement).disabled).toBe(false);
@@ -749,7 +749,7 @@ it('la pregunta no tapa el aviso de porciones ajustadas', async () => {
   expect(screen.getByText(/Ajustamos algunas porciones/)).toBeTruthy();
 });
 
-it('quitar el alimento de la pregunta de Brazada la cierra; tocar sus gramos no', async () => {
+it('quitar el alimento de la pregunta de Tali Fitness la cierra; tocar sus gramos no', async () => {
   await analizarFoto({ items: [guisado, tortilla], question: PREGUNTA });
   await screen.findByText(PREGUNTA);
   fireEvent.input(screen.getByLabelText('Gramos de Pollo guisado'), { target: { value: '200' } });
@@ -758,7 +758,7 @@ it('quitar el alimento de la pregunta de Brazada la cierra; tocar sus gramos no'
   expect(screen.queryByText(PREGUNTA)).toBeNull();
 });
 
-it('cambiar el alimento de la pregunta de Brazada la cierra', async () => {
+it('cambiar el alimento de la pregunta de Tali Fitness la cierra', async () => {
   foodsResult = [barcodeResult.food];
   await analizarFoto({ items: [guisado], question: PREGUNTA });
   await screen.findByText(PREGUNTA);

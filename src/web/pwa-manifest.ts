@@ -1,3 +1,5 @@
+import { APP_NAME, APP_SHORT_NAME } from '../shared/brand';
+
 export type ManifestIcon = { src: string; sizes: string; type: string; purpose?: string };
 export type ManifestShortcut = {
   name: string;
@@ -8,8 +10,8 @@ export type ManifestShortcut = {
 };
 
 export const manifest = {
-  name: 'Brazada',
-  short_name: 'Brazada',
+  name: APP_NAME,
+  short_name: APP_SHORT_NAME,
   description: 'Comida, natación, gimnasio y descanso en un solo lugar.',
   lang: 'es-MX',
   start_url: '/',

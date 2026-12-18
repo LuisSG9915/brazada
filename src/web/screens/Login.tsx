@@ -63,7 +63,7 @@ export function Login({ onDone }: { onDone: () => void }) {
       <div class="login-brand">
         <span class="login-badge"><IconWave size={22} /></span>
         <div>
-          <h1>Brazada</h1>
+          <h1>Tali Fitness</h1>
           <p class="muted">Comida, entrenos y descanso en un solo lugar.</p>
         </div>
       </div>

@@ -80,7 +80,7 @@ exportRoutes.get('/data.json', async (c) => {
   const date = await today(q);
   const meta = { exported_at: new Date().toISOString(), ...(truncated.length ? { truncated_tables: truncated } : {}) };
   return c.body(JSON.stringify({ ...meta, ...out }, null, 2), 200,
-    download(`brazada-${date}.json`, 'application/json'));
+    download(`tali-fitness-${date}.json`, 'application/json'));
 });
 
 exportRoutes.get('/csv/:table', async (c) => {
@@ -88,7 +88,7 @@ exportRoutes.get('/csv/:table', async (c) => {
   if (!Object.hasOwn(TABLES, table)) return c.json({ error: 'tabla_desconocida' }, 404);
   const q = scoped(c.env.DB, c.var.userId);
   // BOM: Excel abre los acentos bien.
-  return c.body(`﻿${toCsv((await readTable(q, TABLES[table])).rows)}`, 200, download(`brazada-${table}.csv`, 'text/csv'));
+  return c.body(`﻿${toCsv((await readTable(q, TABLES[table])).rows)}`, 200, download(`tali-fitness-${table}.csv`, 'text/csv'));
 });
 
 const esc = (v: unknown) => String(v ?? '–').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
@@ -145,7 +145,7 @@ exportRoutes.get('/report/:end', async (c) => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Brazada · reporte ${start} a ${end}</title>
+<title>Tali Fitness · reporte ${start} a ${end}</title>
 <style>
 *{box-sizing:border-box}
 body{font:15px/1.5 system-ui,-apple-system,sans-serif;margin:0 auto;padding:24px;max-width:960px;color:#102a33;background:#fff}
@@ -183,7 +183,7 @@ ${kpi('Peso inicial → final', weights.length === 0 ? '–' : weights.length ==
 ${kpi('Entrenos', `${workouts.length}${workouts.length ? ` · ${Math.round(workoutMin)} min` : ''}`)}
 ${kpi('Sueño promedio (h)', sleepAvg == null ? '–' : num1(sleepAvg))}
 </dl>
-<p class="muted">Los datos son autorreportados en Brazada; los promedios usan solo días con registro.</p>
+<p class="muted">Los datos son autorreportados en Tali Fitness; los promedios usan solo días con registro.</p>
 </section>
 
 <section aria-labelledby="contexto">
@@ -213,7 +213,7 @@ ${table('Sueño y recuperación por día', ['Día', 'Sueño (h)', 'FC reposo', '
 </section>
 
 <footer>
-<p><strong>Brazada no es un dispositivo médico</strong> ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud. Estimaciones y metas son orientativas; si hay síntomas de riesgo o dudas clínicas, consulta a un profesional.</p>
+<p><strong>Tali Fitness no es un dispositivo médico</strong> ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud. Estimaciones y metas son orientativas; si hay síntomas de riesgo o dudas clínicas, consulta a un profesional.</p>
 <p>Para imprimir o guardar como PDF usa el menú del navegador.</p>
 </footer>
 </main>

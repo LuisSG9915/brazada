@@ -207,7 +207,7 @@ async function readSteps(tz: string, startDate: string, endDate: string): Promis
 }
 
 /**
- * Sincroniza con Brazada: la primera vez trae hasta 90 días de historial; después, los últimos 7.
+ * Sincroniza con Tali Fitness: la primera vez trae hasta 90 días de historial; después, los últimos 7.
  * Devuelve un resultado estructurado (días, muestras, error, permisos faltantes) y lo guarda como
  * diagnóstico (`hc_diag`). Los errores de red o del servidor no se lanzan: quedan en `error` y la
  * marca de "última sincronización" no avanza, para que el siguiente reintento no deje huecos.

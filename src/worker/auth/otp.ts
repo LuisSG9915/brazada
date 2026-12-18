@@ -82,7 +82,7 @@ async function sendCode(env: Env, email: string, code: string) {
     body: JSON.stringify({
       from: env.MAIL_FROM,
       to: email,
-      subject: `Tu código de Brazada: ${code}`,
+      subject: `Tu código de Tali Fitness: ${code}`,
       text: `Tu código es ${code}. Vence en 10 minutos.`,
     }),
     signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),

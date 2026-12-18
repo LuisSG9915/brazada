@@ -1,10 +1,17 @@
 import { patchProfile } from './db/preferences';
-export const DEFAULT_MASCOT_NAME = 'Braza';
+export const DEFAULT_MASCOT_NAME = 'Tali';
+/** Nombre predeterminado de la mascota anterior: quien lo tiene guardado nunca lo personalizó. */
+const OLD_DEFAULT_NAME = 'Braza';
 const KEY = 'brazada.mascot_name';
+
+export function normalizeMascotName(name: string | null | undefined): string {
+  const clean = (name ?? '').trim().slice(0, 20);
+  return clean && clean !== OLD_DEFAULT_NAME ? clean : DEFAULT_MASCOT_NAME;
+}
 
 export function getMascotName(): string {
   try {
-    return (typeof localStorage !== 'undefined' && localStorage.getItem(KEY)?.trim()) || DEFAULT_MASCOT_NAME;
+    return normalizeMascotName(typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null);
   } catch {
     return DEFAULT_MASCOT_NAME;
   }
@@ -12,9 +19,9 @@ export function getMascotName(): string {
 
 /** Solo caché local (p. ej. al recibir el perfil del servidor). */
 export function cacheMascotName(name: string): void {
-  const clean = name.trim().slice(0, 20);
+  const clean = normalizeMascotName(name);
   try {
-    if (clean && clean !== DEFAULT_MASCOT_NAME) localStorage.setItem(KEY, clean);
+    if (clean !== DEFAULT_MASCOT_NAME) localStorage.setItem(KEY, clean);
     else localStorage.removeItem(KEY);
   } catch { /* sin almacenamiento */ }
 }

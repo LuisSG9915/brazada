@@ -110,7 +110,7 @@ self.addEventListener('push', (event) => {
     const txt = event.data?.text();
     if (txt) data = { body: txt };
   }
-  const title = data.title || 'Brazada';
+  const title = data.title || 'Tali Fitness';
   const actionUrls: Record<string, string> = {};
   const actions: { action: string; title: string }[] = [];
   if (Array.isArray(data.actions)) {

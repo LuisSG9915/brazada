@@ -79,7 +79,7 @@ export function regularity(bedTimes: (string | null)[]): number | null {
 }
 
 /**
- * Puntuación propia de Brazada (no clínica). Pesos: duración 45, profundo 15, REM 15, continuidad 15, regularidad 10.
+ * Puntuación propia de Tali Fitness (no clínica). Pesos: duración 45, profundo 15, REM 15, continuidad 15, regularidad 10.
  * Sin historial para regularidad, esos 10 puntos se reparten proporcionalmente. null sin duración o sin fases.
  */
 export function sleepScore(night: ScoreNight, window: (string | null)[] = []): SleepScore | null {

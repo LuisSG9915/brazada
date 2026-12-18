@@ -11,7 +11,7 @@ async function daysWithDataLast7(): Promise<number> {
   return rows.filter((r) => !r.deleted_at && (r.sleep_h != null || r.resting_hr != null || r.hrv_ms != null)).length;
 }
 
-/** Health Connect (solo en la app Android): lee sueño, FC, VFC y entrenos del reloj y los manda a Brazada. */
+/** Health Connect (solo en la app Android): lee sueño, FC, VFC y entrenos del reloj y los manda a Tali Fitness. */
 export function HealthConnectCard() {
   const [state, setState] = useState<'loading' | 'unavailable' | 'off' | 'on'>('loading');
   const [busy, setBusy] = useState(false);

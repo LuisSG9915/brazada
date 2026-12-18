@@ -272,7 +272,7 @@ describe('workout-audio — Media Session API lifecycle', () => {
       const teardown = setupWorkoutMediaSession({
         title: 'Lagartijas · Serie 1/2',
         artist: 'Fuerza manos libres',
-        album: 'Brazada',
+        album: 'Tali Fitness',
         playbackState: 'playing',
         onPlay,
         onPause,
@@ -283,7 +283,7 @@ describe('workout-audio — Media Session API lifecycle', () => {
       expect(ms.mediaSession.metadata).toMatchObject({
         title: 'Lagartijas · Serie 1/2',
         artist: 'Fuerza manos libres',
-        album: 'Brazada',
+        album: 'Tali Fitness',
       });
       expect(ms.mediaSession.playbackState).toBe('playing');
 
@@ -300,7 +300,7 @@ describe('workout-audio — Media Session API lifecycle', () => {
       expect(ms.mediaSession.metadata).toMatchObject({
         title: 'Descanso · Sigue Plancha',
         artist: 'Fuerza manos libres',
-        album: 'Brazada',
+        album: 'Tali Fitness',
       });
       expect(ms.mediaSession.playbackState).toBe('paused');
 

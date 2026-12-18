@@ -13,7 +13,7 @@ const SUGERENCIAS = [
 ];
 
 /**
- * Coach IA ("Preguntar a Braza"): la única pantalla que requiere red. Responde con datos
+ * Coach IA ("Preguntar a Tali"): la única pantalla que requiere red. Responde con datos
  * reales del usuario (sueño, entrenos, comida, recuperación); no es atención médica.
  */
 export function Coach() {
@@ -31,7 +31,7 @@ export function Coach() {
     setError('');
     setAnswer('');
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setError('Preguntar a Braza necesita señal. Todo lo demás de la app funciona sin conexión.');
+      setError('Preguntar a Tali necesita señal. Todo lo demás de la app funciona sin conexión.');
       setPhase('idle');
       return;
     }
@@ -65,11 +65,11 @@ export function Coach() {
         <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/'); }}>
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Preguntar a Braza</h1></div>
+        <div class="subbar-title"><h1>Preguntar a Tali</h1></div>
       </header>
 
       <section class="card">
-        <p class="muted">Braza responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
+        <p class="muted">Tali responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
         <form onSubmit={(e) => { e.preventDefault(); void ask(question); }}>
           <label for="coach-q">Tu pregunta</label>
           <textarea
@@ -102,8 +102,8 @@ export function Coach() {
       )}
 
       {answer && (
-        <section class="card coach-answer" aria-label="Respuesta de Braza">
-          <h2>Braza responde</h2>
+        <section class="card coach-answer" aria-label="Respuesta de Tali">
+          <h2>Tali responde</h2>
           <p class="muted coach-asked">Preguntaste: {asked}</p>
           <p>{answer}</p>
         </section>

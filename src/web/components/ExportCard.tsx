@@ -46,14 +46,14 @@ export function ExportCard() {
   return (
     <section class="card" aria-label="Tus datos">
       <h2>Tus datos</h2>
-      <button type="button" class="btn full" disabled={busy} onClick={() => void get(`/api/export/report/${todayLocal()}`, 'brazada-reporte.html', 'text/html')}>Reporte de 4 semanas</button>
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get(`/api/export/report/${todayLocal()}`, 'tali-fitness-reporte.html', 'text/html')}>Reporte de 4 semanas</button>
       <p class="muted">Para tu entrenador o nutriólogo. Ábrelo e imprímelo o guárdalo como PDF.</p>
       {!isAndroidNative() && (
         <p><a href={`/api/export/report/${todayLocal()}`} target="_blank" rel="noopener">Abrir reporte para imprimir</a></p>
       )}
-      <button type="button" class="btn full" disabled={busy} onClick={() => void get('/api/export/data.json', 'brazada-datos.json', 'application/json')}>Todo en JSON</button>
+      <button type="button" class="btn full" disabled={busy} onClick={() => void get('/api/export/data.json', 'tali-fitness-datos.json', 'application/json')}>Todo en JSON</button>
       {CSVS.map(([t, label]) => (
-        <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `brazada-${t}.csv`, 'text/csv')}>{label} (CSV)</button>
+        <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `tali-fitness-${t}.csv`, 'text/csv')}>{label} (CSV)</button>
       ))}
       {error && <p class="error" role="alert">{error}</p>}
     </section>

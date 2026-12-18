@@ -544,7 +544,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <details class="more">
           <summary>Recordatorios de comidas</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
-          {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Brazada como app).</p>}
+          {!pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
           {pushSupported && pushSettings && !pushSettings.configured && (
             <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
           )}
@@ -596,7 +596,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
 
       <section class="card" aria-label="Aviso de salud">
         <h2>Salud</h2>
-        <p class="muted">Brazada no es un dispositivo médico ni sustituye la atención de un profesional de la salud.</p>
+        <p class="muted">Tali Fitness no es un dispositivo médico ni sustituye la atención de un profesional de la salud.</p>
         <p><a href="/salud">Leer el aviso de salud</a></p>
       </section>
 

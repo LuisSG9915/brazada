@@ -40,7 +40,7 @@ export function SleepScoreCard({ result, avg }: { result: SleepScore; avg: numbe
           </li>
         ))}
       </ul>
-      <p class="muted field-hint">Puntuación propia de Brazada, no es un diagnóstico.</p>
+      <p class="muted field-hint">Puntuación propia de Tali Fitness, no es un diagnóstico.</p>
     </section>
   );
 }

@@ -50,7 +50,7 @@ export const CALIBRATED_NOTE = 'Ajustamos algunas porciones según lo que has co
 
 export const parsedItems = (r: ParseRes): Parsed[] => [...(r.items ?? []), ...(r.hidden_additions ?? [])];
 export const calibratedNote = (r: ParseRes) => (parsedItems(r).some((i) => i.calibrated) ? CALIBRATED_NOTE : '');
-/** Alimento por el que pregunta Brazada (no la IA); undefined si ya no está o la persona lo cambió. */
+/** Alimento por el que pregunta Tali Fitness (no la IA); undefined si ya no está o la persona lo cambió. */
 export const askedItem = (question: string | null, items: EditItem[]) =>
   items.find((i) => !i.food_picked && question === proteinAskPhrase(i.name_es));
 

@@ -27,7 +27,7 @@ it('una pregunta sugerida se envía con clave de idempotencia y muestra la respu
     headers: expect.objectContaining({ 'idempotency-key': expect.any(String) }),
   })));
   expect(await screen.findByText('Vas bien esta semana.')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Braza responde' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Tali responde' })).toBeTruthy();
   expect(screen.getByText(/Preguntaste: ¿Cómo voy esta semana\?/)).toBeTruthy();
 });
 

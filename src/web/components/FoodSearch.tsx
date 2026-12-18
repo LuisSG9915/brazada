@@ -112,7 +112,7 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
           })}
         </ul>
       )}
-      {hits && hits.length > 0 && <p class="muted"><small>Catálogo base: USDA FoodData Central y recetas estándar de Brazada</small></p>}
+      {hits && hits.length > 0 && <p class="muted"><small>Catálogo base: USDA FoodData Central y recetas estándar de Tali Fitness</small></p>}
       {hits && q.trim() && (
         <p><button type="button" class="btn full" onClick={() => setCreating(true)}>Crear alimento «{q.trim()}»</button></p>
       )}

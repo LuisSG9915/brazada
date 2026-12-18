@@ -179,7 +179,7 @@ pushRoutes.post('/test', async (c) => {
       const res = await sendWebPush(
         sub,
         {
-          title: 'Recordatorios de Brazada activos',
+          title: 'Recordatorios de Tali Fitness activos',
           body: 'Así te avisaremos si olvidas apuntar una comida.',
           url: '/comida/nueva',
           tag: 'brazada-test',

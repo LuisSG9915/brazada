@@ -70,7 +70,7 @@ passkeyRoutes.post('/register/options', async (c) => {
   const mine = (await c.env.DB.prepare('SELECT id FROM passkeys WHERE user_id = ?').bind(userId).all<{ id: string }>()).results;
   if (mine.length >= MAX_PASSKEYS) return c.json({ error: 'demasiadas_passkeys' }, 409);
   const options = await generateRegistrationOptions({
-    rpName: 'Brazada',
+    rpName: 'Tali Fitness',
     rpID: c.env.WEBAUTHN_RP_ID,
     userName: user.email,
     userID: isoUint8Array.fromUTF8String(userId),

@@ -31,7 +31,7 @@ const workouts = (u: string) => env.DB.prepare('SELECT * FROM workouts WHERE use
 
 beforeEach(resetDb);
 
-it('tipos del puente → actividad de Brazada', () => {
+it('tipos del puente → actividad de Tali Fitness', () => {
   expect(mapWorkoutType('swim_pool')).toEqual({ kind: 'swim', activity: 'natacion' });
   expect(mapWorkoutType('strength')).toEqual({ kind: 'gym', activity: 'fuerza' });
   expect(mapWorkoutType('Run')).toEqual({ kind: 'other', activity: 'carrera' });

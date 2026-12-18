@@ -18,7 +18,7 @@ aiRoutes.post('/quick-log', async (c) => {
   });
 });
 
-/** Coach IA ("Preguntar a Braza"): responde con datos reales del usuario; cuota de `ai_runs` y clave de idempotencia. */
+/** Coach IA ("Preguntar a Tali"): responde con datos reales del usuario; cuota de `ai_runs` y clave de idempotencia. */
 aiRoutes.post('/coach', async (c) => {
   const input = coachInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);

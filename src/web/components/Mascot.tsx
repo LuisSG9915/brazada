@@ -44,8 +44,8 @@ function Gear({ gear }: { gear: readonly MascotGear[] }) {
   );
 }
 
-/** La nutria (por defecto "Braza"). Ilustración propia en SVG; poses estáticas. */
-export function Mascot({ mood, size = 84, name = 'Braza', gear }: Props) {
+/** La nutria (por defecto "Tali"). Ilustración propia en SVG; poses estáticas. */
+export function Mascot({ mood, size = 84, name = 'Tali', gear }: Props) {
   const resting = mood === 'rest' || mood === 'sleepy';
   const cheerful = mood === 'happy' || mood === 'hydrated' || mood === 'strong' || mood === 'celebrating';
   const eyes = resting

@@ -269,7 +269,7 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
         <a class="back-btn" href="/" aria-label="Volver a Hoy" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}><IconBack size={20} /></a>
         <div class="subbar-title">
           <h1>Captura compartida</h1>
-          <p class="subbar-sub">Elige qué tipo de captura enviaste a Brazada</p>
+          <p class="subbar-sub">Elige qué tipo de captura enviaste a Tali Fitness</p>
         </div>
       </header>
 
@@ -303,7 +303,7 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
       {!loading && !previewUrl && !sharedText && !notice && (
         <section class="card">
           <p>No hay ninguna captura pendiente.</p>
-          <p class="muted">Cuando compartas una captura de sueño o de entreno desde tu teléfono hacia Brazada, aparecerá aquí lista para leerse en un toque.</p>
+          <p class="muted">Cuando compartas una captura de sueño o de entreno desde tu teléfono hacia Tali Fitness, aparecerá aquí lista para leerse en un toque.</p>
           <p style={{ marginTop: '0.75rem' }}>
             <a class="btn primary" href="/" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}>Volver a Hoy</a>
           </p>

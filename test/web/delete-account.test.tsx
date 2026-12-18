@@ -72,7 +72,7 @@ it('en Android la exportación usa el plugin nativo en lugar de ocultarse', asyn
   expect(screen.getByText('Tus datos')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Todo en JSON' }));
   await waitFor(() => expect(shareFile).toHaveBeenCalledWith({
-    path: '/api/export/data.json', filename: 'brazada-datos.json', mimeType: 'application/json',
+    path: '/api/export/data.json', filename: 'tali-fitness-datos.json', mimeType: 'application/json',
   }));
   expect(apiFetch).not.toHaveBeenCalled();
 });
@@ -82,7 +82,7 @@ it('en Android el reporte y CSV también pasan por el plugin nativo', async () =
   shareFile.mockResolvedValue({ shared: true });
   render(<ExportCard />);
   fireEvent.click(screen.getByRole('button', { name: 'Reporte de 4 semanas' }));
-  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'brazada-reporte.html', mimeType: 'text/html' })));
+  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-reporte.html', mimeType: 'text/html' })));
   fireEvent.click(screen.getByRole('button', { name: 'Peso (CSV)' }));
   await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'brazada-body_metrics.csv', mimeType: 'text/csv' })));
 });

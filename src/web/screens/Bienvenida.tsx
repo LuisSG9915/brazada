@@ -164,7 +164,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           <Mascot mood="swim" size={96} name={name} />
           <h1>Antes de empezar</h1>
           <div class="card" style="text-align:left">
-            <p>Brazada te ayuda a llevar tu comida, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la atención de un profesional de la salud.</strong></p>
+            <p>Tali Fitness te ayuda a llevar tu comida, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la atención de un profesional de la salud.</strong></p>
             <p>Las metas son estimaciones con fórmulas generales y no consideran embarazo, lactancia, medicamentos, enfermedades ni alergias.</p>
             <p>Si tienes dolor en el pecho, te falta el aire o te desmayas, busca atención médica de inmediato (en México, <strong>911</strong>).</p>
             <p><a href="/salud" target="_blank" rel="noopener">Leer el aviso de salud completo</a></p>
@@ -294,9 +294,9 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       {step === 7 && (
         <section class="onb-step">
           <Mascot mood="happy" size={110} name={name} />
-          <h1>Ponle nombre a tu nutria</h1>
+          <h1>Ponle nombre a tu Tali</h1>
           <p class="muted">Te acompañará en tu día a día.</p>
-          <label for="ob-name" class="sr">Nombre de tu nutria</label>
+          <label for="ob-name" class="sr">Nombre de tu Tali</label>
           <input id="ob-name" type="text" maxLength={20} value={f.mascot} placeholder={DEFAULT_MASCOT_NAME}
             onInput={(e) => upd({ mascot: (e.target as HTMLInputElement).value })} />
         </section>

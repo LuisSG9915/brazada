@@ -366,7 +366,7 @@ export function setupWorkoutMediaSession(opts: WorkoutMediaSessionOptions): () =
   if (loadMediaKeys()) startMediaKeepAlive();
   currentMediaMeta = {
     title: opts.title,
-    artist: opts.artist ?? 'Brazada',
+    artist: opts.artist ?? 'Tali Fitness',
     album: opts.album ?? 'Entreno guiado',
   };
   applyMediaMetadata(ms, currentMediaMeta);
@@ -391,7 +391,7 @@ export function updateWorkoutMediaSession(update: WorkoutMediaMetadataUpdate): v
   if (update.title !== undefined || update.artist !== undefined || update.album !== undefined) {
     currentMediaMeta = {
       title: update.title ?? currentMediaMeta?.title ?? 'Entreno guiado',
-      artist: update.artist ?? currentMediaMeta?.artist ?? 'Brazada',
+      artist: update.artist ?? currentMediaMeta?.artist ?? 'Tali Fitness',
       album: update.album ?? currentMediaMeta?.album ?? 'Entreno guiado',
     };
     applyMediaMetadata(ms, currentMediaMeta);

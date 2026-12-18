@@ -7,7 +7,7 @@ if (!url) throw new Error('Define BRAZADA_URL (https://tu-dominio) para configur
 
 const config: CapacitorConfig = {
   appId: 'app.brazada',
-  appName: 'Brazada',
+  appName: 'Tali Fitness',
   webDir: 'dist/client',
   server: { url, androidScheme: 'https' },
 };

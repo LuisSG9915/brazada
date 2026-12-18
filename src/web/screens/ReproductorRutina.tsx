@@ -655,7 +655,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return setupWorkoutMediaSession({
       title: `${ex.name} · Serie ${setIdx + 1}/${ex.sets}`,
       artist: draft.workout.title,
-      album: 'Brazada · Rutina guiada',
+      album: 'Tali Fitness · Rutina guiada',
       playbackState: paused ? 'paused' : 'playing',
       onPlay: () => mediaHandlersRef.current.onPlay(),
       onPause: () => mediaHandlersRef.current.onPause(),
@@ -674,7 +674,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     updateWorkoutMediaSession({
       title,
       artist: draft.workout.title,
-      album: 'Brazada · Rutina guiada',
+      album: 'Tali Fitness · Rutina guiada',
       playbackState: paused ? 'paused' : 'playing',
     });
   }, [loaded, isActiveWorkout, draft, ex, exIdx, setIdx, phase, paused, exercises]);

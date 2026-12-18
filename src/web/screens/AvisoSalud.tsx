@@ -10,9 +10,9 @@ export function AvisoSalud() {
         <div class="subbar-title"><h1>Aviso de salud</h1></div>
       </header>
 
-      <section class="card" aria-label="Qué es Brazada">
-        <h2>Qué es y qué no es Brazada</h2>
-        <p>Brazada es una herramienta para llevar tu registro de comidas, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud.</strong></p>
+      <section class="card" aria-label="Qué es Tali Fitness">
+        <h2>Qué es y qué no es Tali Fitness</h2>
+        <p>Tali Fitness es una herramienta para llevar tu registro de comidas, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud.</strong></p>
         <p>Las metas de calorías, proteína y ejercicio son estimaciones calculadas con fórmulas generales. No consideran embarazo, lactancia, medicamentos, enfermedades ni alergias.</p>
         <p>La energía, el ánimo y la fase del ciclo menstrual son estimaciones de bienestar; el registro del ciclo <strong>no es un método anticonceptivo</strong>. El Coach IA responde con tus datos registrados pero no es un profesional de la salud, y los ejercicios de respiración acompañan tu descanso: ninguno trata ni diagnostica condiciones médicas.</p>
       </section>
@@ -26,7 +26,7 @@ export function AvisoSalud() {
 
       <section class="card" aria-label="Menores y objetivos">
         <h2>Menores y objetivos de peso</h2>
-        <p>En personas menores de 18 años Brazada no calcula metas para bajar de peso ni déficits calóricos: el crecimiento y la salud requieren acompañamiento profesional.</p>
+        <p>En personas menores de 18 años Tali Fitness no calcula metas para bajar de peso ni déficits calóricos: el crecimiento y la salud requieren acompañamiento profesional.</p>
         <p>Ninguna meta diaria de la app debe estar por debajo de los pisos de seguridad que aplicamos. Si sientes que la app te empuja a comer menos de lo saludable, escríbenos o busca apoyo profesional.</p>
       </section>
 
@@ -35,7 +35,7 @@ export function AvisoSalud() {
         <p>Consulta cómo tratamos tus datos de salud en nuestra <a href="/privacidad">política de privacidad</a>.</p>
       </section>
 
-      <p><a href="/">Volver a Brazada</a></p>
+      <p><a href="/">Volver a Tali Fitness</a></p>
     </main>
   );
 }

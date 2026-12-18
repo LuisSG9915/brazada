@@ -15,14 +15,14 @@ export function Privacidad() {
       <p class="muted">Última actualización: 18 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">
-        <h2>Qué datos usa Brazada</h2>
-        <p>Brazada registra tu comida, entrenos, sueño y bienestar (ánimo, energía y ciclo menstrual) para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins, días de tu ciclo, sesiones de respiración y planes) se guardan en tu cuenta. Opcionalmente puedes guardar alergias, condiciones de salud y medicamentos para mostrarte avisos de seguridad; puedes omitirlos o borrarlos cuando quieras.</p>
+        <h2>Qué datos usa Tali Fitness</h2>
+        <p>Tali Fitness registra tu comida, entrenos, sueño y bienestar (ánimo, energía y ciclo menstrual) para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins, días de tu ciclo, sesiones de respiración y planes) se guardan en tu cuenta. Opcionalmente puedes guardar alergias, condiciones de salud y medicamentos para mostrarte avisos de seguridad; puedes omitirlos o borrarlos cuando quieras.</p>
         <p>Para crear tu cuenta usamos tu correo electrónico. En tu perfil puedes indicar sexo, fecha de nacimiento, estatura y peso para calcular tus objetivos. Si dictas una comida, la grabación de voz se envía a nuestro servidor solo para transcribirla a texto. Al iniciar sesión guardamos el tipo de dispositivo y navegador (user-agent) de la sesión.</p>
       </section>
 
       <section class="card" aria-label="Health Connect">
         <h2>Datos de Health Connect (Android)</h2>
-        <p>Si conectas Health Connect, Brazada solo <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, ejercicio (entrenos), distancia y calorías activas. Nunca escribe en Health Connect.</p>
+        <p>Si conectas Health Connect, Tali Fitness solo <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, ejercicio (entrenos), distancia y calorías activas. Nunca escribe en Health Connect.</p>
         <p>Usamos esos datos únicamente para mostrarte tu sueño, recuperación y entrenos en la app y para ajustar tus sugerencias de entrenamiento. Se envían a nuestro servidor por conexión cifrada (HTTPS) y se guardan en tu cuenta.</p>
         <p>No vendemos tus datos, no los compartimos con terceros, no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Puedes revocar el permiso en cualquier momento desde Health Connect; dejamos de leer de inmediato.</p>
       </section>
@@ -38,7 +38,7 @@ export function Privacidad() {
         <p>Puedes exportar una copia de tus datos (JSON y CSV) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
       </section>
 
-      <p><a href="/">Volver a Brazada</a></p>
+      <p><a href="/">Volver a Tali Fitness</a></p>
     </main>
   );
 }

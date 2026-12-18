@@ -70,7 +70,7 @@ function BackCoordinator() {
   return null;
 }
 
-/** Android: lo que otra app comparte con Brazada (foto o texto) abre /compartir. */
+/** Android: lo que otra app comparte con Tali Fitness (foto o texto) abre /compartir. */
 function NativeShare() {
   const { route } = useLocation();
   useEffect(() => installNativeShare((path) => route(path)), [route]);
@@ -220,7 +220,7 @@ export function App() {
       <QuickActionCoordinator />
       {activateSw && (
         <div class="banner sw-banner" role="status">
-          <span>Hay una versión nueva de Brazada.</span>
+          <span>Hay una versión nueva de Tali Fitness.</span>
           <button type="button" class="btn primary" onClick={() => activateSw()}>Actualizar</button>
         </div>
       )}

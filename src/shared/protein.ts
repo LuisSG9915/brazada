@@ -88,7 +88,7 @@ export function proteinConflict(name: Named, food: Named): boolean {
 }
 
 /**
- * La pregunta de Brazada sobre una proteína dudosa. El Worker la genera con esta función
+ * La pregunta de Tali Fitness sobre una proteína dudosa. El Worker la genera con esta función
  * y la pantalla la reconoce comparando con ella: el texto vive en un solo lugar.
  */
 export const proteinAskPhrase = (name: string): string => `¿Es correcto «${name}»? Si no, escribe qué es.`;

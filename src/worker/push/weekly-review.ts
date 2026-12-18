@@ -217,7 +217,7 @@ export async function runWeeklyReview(
     let anyOk = false;
     for (const sub of subs) {
       try {
-        const res = await sendFn(sub, { title: 'Tu semana en Brazada', body: weekPushBody(review), url: '/revision', tag: 'brazada-week' }, vapid);
+        const res = await sendFn(sub, { title: 'Tu semana en Tali Fitness', body: weekPushBody(review), url: '/revision', tag: 'brazada-week' }, vapid);
         if (res.gone) {
           await env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?').bind(userId, sub.endpoint).run();
           pruned++;

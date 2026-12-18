@@ -43,7 +43,7 @@ export const ingestInput = z.object({
 });
 export type IngestInput = z.infer<typeof ingestInput>;
 
-/** Tipo del puente → (kind, activity) de Brazada. */
+/** Tipo del puente → (kind, activity) de Tali Fitness. */
 export function mapWorkoutType(type: string): { kind: 'swim' | 'gym' | 'other'; activity: string } {
   const t = type.toLowerCase();
   if (t.startsWith('swim')) return { kind: 'swim', activity: 'natacion' };

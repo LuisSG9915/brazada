@@ -90,7 +90,7 @@ it('6 pantallas guardan perfil, peso, nombre, cribado y aviso; entrenamiento en 
   answerScreening(); next();
   fireEvent.click(screen.getByRole('radio', { name: /Ganar músculo/ }));
   next();
-  input('Nombre de tu nutria', 'Nutri');
+  input('Nombre de tu Tali', 'Nutri');
   fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
