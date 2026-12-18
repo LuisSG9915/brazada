@@ -12,6 +12,10 @@ const input = (over: Partial<WidgetInput> = {}): WidgetInput => ({
   mascotLevel: 2,
   energyScore: 72.6,
   energyLevel: 'normal',
+  kcalTarget: 2156.4,
+  proteinTargetG: 136.04,
+  mood: 'swim',
+  gear: ['headband', 'coffee'],
   ...over,
 });
 
@@ -28,6 +32,10 @@ it('arma el payload con redondeos estables para el widget', () => {
     level: 2,
     energy: 73,
     energy_level: 'normal',
+    kcal_target: 2156,
+    protein_target_g: 136,
+    mood: 'swim',
+    gear: ['headband', 'coffee'],
     updated_at: '2026-12-17T12:00:00.000Z',
   });
 });
@@ -61,4 +69,15 @@ it('kcal negativas (meta superada) se conservan para que el widget lo celebren',
 it('widgetJson serializa el payload completo', () => {
   const p = widgetPayload(input(), '2026-12-17T12:00:00.000Z');
   expect(JSON.parse(widgetJson(p))).toEqual(p);
+});
+
+it('sin meta, o con meta 0, no hay barra que calcular', () => {
+  const p = widgetPayload(input({ kcalTarget: null, proteinTargetG: 0 }));
+  expect(p.kcal_target).toBeNull();
+  expect(p.protein_target_g).toBeNull();
+});
+
+it('con energía baja Tali descansa, salvo que ya tenga sueño', () => {
+  expect(widgetPayload(input({ energyLevel: 'baja', mood: 'strong' })).mood).toBe('rest');
+  expect(widgetPayload(input({ energyLevel: 'baja', mood: 'sleepy' })).mood).toBe('sleepy');
 });

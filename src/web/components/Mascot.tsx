@@ -1,9 +1,9 @@
 import { useId } from 'preact/hooks';
-import type { MascotGear } from '../../shared/mascot';
+import type { MascotGear, MascotMood } from '../../shared/mascot';
 import { DEFAULT_MASCOT_NAME } from '../mascot-name';
 import { useTali } from '../tali';
 
-export type MascotMood = 'happy' | 'swim' | 'rest' | 'hydrated' | 'sleepy' | 'strong' | 'celebrating';
+export type { MascotMood };
 
 const LABEL: Record<MascotMood, string> = {
   happy: 'contenta', swim: 'despierta', rest: 'descansando', hydrated: 'hidratada',
@@ -65,7 +65,8 @@ type Props = {
   level?: number; gear?: readonly MascotGear[];
 };
 
-/** Tali. Ilustración propia en SVG; el nivel añade brote, halo, marcas, anillo y dorado. */
+/** Tali. Ilustración propia en SVG; el nivel añade brote, halo, marcas, anillo y dorado.
+ * El widget Android repite estos trazos en `TaliBitmap.java`: si cambian aquí, cambiarlos allá. */
 export function Mascot({ mood, size = 84, name = DEFAULT_MASCOT_NAME, level, gear }: Props) {
   const tali = useTali();
   const id = useId();

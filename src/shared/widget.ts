@@ -4,7 +4,7 @@
  * Connect). Función pura y probada; la llamada nativa vive en `src/web/widget.ts`.
  */
 
-import { MASCOT_MAX_LEVEL } from './mascot';
+import { MASCOT_MAX_LEVEL, type MascotGear, type MascotMood } from './mascot';
 
 export type WidgetEnergyLevel = 'alta' | 'normal' | 'baja';
 
@@ -22,6 +22,12 @@ export type WidgetInput = {
   mascotLevel: number;
   energyScore: number | null;
   energyLevel: WidgetEnergyLevel | null;
+  /** Metas del día: con lo restante dan el avance de cada barra. */
+  kcalTarget: number | null;
+  proteinTargetG: number | null;
+  /** Ánimo de Tali en Hoy y accesorios que lleva puestos. */
+  mood: MascotMood;
+  gear: readonly MascotGear[];
 };
 
 export type WidgetPayload = {
@@ -35,10 +41,15 @@ export type WidgetPayload = {
   level: number;
   energy: number | null;
   energy_level: WidgetEnergyLevel | null;
+  kcal_target: number | null;
+  protein_target_g: number | null;
+  mood: MascotMood;
+  gear: MascotGear[];
   updated_at: string;
 };
 
 const int = (n: number) => Math.round(n);
+const target = (n: number | null) => (n != null && n > 0 ? int(n) : null);
 
 /** Arma el payload del widget con valores acotados y redondeados (lo que se manda es texto estable). */
 export function widgetPayload(input: WidgetInput, updatedAt?: string): WidgetPayload {
@@ -53,6 +64,11 @@ export function widgetPayload(input: WidgetInput, updatedAt?: string): WidgetPay
     level: Math.min(MASCOT_MAX_LEVEL, Math.max(1, int(input.mascotLevel))),
     energy: input.energyScore == null ? null : Math.min(100, Math.max(0, int(input.energyScore))),
     energy_level: input.energyLevel,
+    kcal_target: target(input.kcalTarget),
+    protein_target_g: target(input.proteinTargetG),
+    // La energía se lee justo debajo de Tali: si es baja, Tali descansa.
+    mood: input.energyLevel === 'baja' && input.mood !== 'sleepy' ? 'rest' : input.mood,
+    gear: [...input.gear],
     updated_at: updatedAt ?? new Date().toISOString(),
   };
 }

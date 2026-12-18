@@ -118,23 +118,6 @@ export function Hoy() {
   const tali = useTali();
   useEffect(() => { if (settled) void refreshTali(); }, [settled]);
   const energy = useEnergy(date, day);
-  const mascotLevel = tali.state?.level ?? 1;
-  useEffect(() => {
-    // El widget solo recibe hoy, no un día pasado ni el anterior a medio cargar.
-    if (!day || day.date !== date || date !== todayLocal()) return;
-    void updateWidget(widgetPayload({
-      date,
-      tz: getUserTz(),
-      kcalRemaining: day.remaining?.kcal ?? null,
-      proteinRemainingG: day.remaining?.protein_g ?? null,
-      waterMl: day.water_ml,
-      waterTargetMl: day.targets?.water_ml ?? null,
-      streak,
-      mascotLevel,
-      energyScore: energy?.score ?? null,
-      energyLevel: energy?.level ?? null,
-    }));
-  }, [day, streak, mascotLevel, energy, date]);
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile().then((p) => {
@@ -206,6 +189,39 @@ export function Hoy() {
   const suffix = date !== today ? `?date=${date}` : '';
   const heading = date === today ? 'Hoy' : date === addDays(today, -1) ? 'Ayer' : formatShortDateEs(date);
 
+  const plan = tp && tp.activities.length > 0 ? planForDate(tp, date) : null;
+  // Sin perfil guardado ni entrenamiento cargado no se infiere nada: ni tarjeta ni cambio de mascota.
+  const mp = getMovementProfile() ?? storedMp;
+  const goal = mp || tp ? movementDefaults(mp, tp?.activities ?? []).goal : null;
+  // La empatía va primero: con menos de 6 h de sueño no se celebra ni se empuja.
+  const mood: MascotMood = day?.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
+    : day?.workouts?.some((w) => w.kind === 'gym') ? 'strong'
+    : day?.remaining && day.remaining.protein_g <= 0 ? 'happy'
+    : day?.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
+    : plan?.activity === 'descanso' ? 'rest' : goal?.kind === 'steps' ? 'happy' : 'swim';
+  const mascotLevel = tali.state?.level ?? 1;
+  const gearKey = tali.worn.join(',');
+  useEffect(() => {
+    // El widget solo recibe hoy, no un día pasado ni el anterior a medio cargar.
+    if (!day || day.date !== date || date !== todayLocal() || !tali.loaded) return;
+    void updateWidget(widgetPayload({
+      date,
+      tz: getUserTz(),
+      kcalRemaining: day.remaining?.kcal ?? null,
+      proteinRemainingG: day.remaining?.protein_g ?? null,
+      waterMl: day.water_ml,
+      waterTargetMl: day.targets?.water_ml ?? null,
+      streak,
+      mascotLevel,
+      energyScore: energy?.score ?? null,
+      energyLevel: energy?.level ?? null,
+      kcalTarget: day.targets?.kcal ?? null,
+      proteinTargetG: day.targets?.protein_g ?? null,
+      mood,
+      gear: tali.worn,
+    }));
+  }, [day, streak, mascotLevel, energy, date, mood, tali.loaded, gearKey]);
+
   if (!day) {
     return (
       <main aria-busy="true">
@@ -219,7 +235,6 @@ export function Hoy() {
     );
   }
   const t = day.targets;
-  const plan = tp && tp.activities.length > 0 ? planForDate(tp, date) : null;
   const planDone = !!plan && plan.activity !== 'descanso'
     && !!day.workouts?.some((w) => w.activity === PLAN_WORKOUT[plan.activity]);
   const planText = plan
@@ -228,18 +243,9 @@ export function Hoy() {
       : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
   const detail = isDetailMode();
-  // Sin perfil guardado ni entrenamiento cargado no se infiere nada: ni tarjeta ni cambio de mascota.
-  const mp = getMovementProfile() ?? storedMp;
-  const goal = mp || tp ? movementDefaults(mp, tp?.activities ?? []).goal : null;
   // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
   const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
   const hasMeals = !!day.meals?.length;
-  // La empatía va primero: con menos de 6 h de sueño no se celebra ni se empuja.
-  const mood: MascotMood = day.wellness?.sleep_h != null && day.wellness.sleep_h < 6 ? 'sleepy'
-    : day.workouts?.some((w) => w.kind === 'gym') ? 'strong'
-    : day.remaining && day.remaining.protein_g <= 0 ? 'happy'
-    : day.targets && day.water_ml >= day.targets.water_ml ? 'hydrated'
-    : plan?.activity === 'descanso' ? 'rest' : goal?.kind === 'steps' ? 'happy' : 'swim';
   const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
     : mood === 'strong' ? '¡Buen entreno de fuerza!'
     : mood === 'hydrated' ? '¡Agua al día!'

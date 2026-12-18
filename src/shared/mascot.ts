@@ -5,6 +5,7 @@ import type { Progress } from './progress';
  * (constancia real, sin monedas ni tienda). 6 niveles y 7 accesorios propios.
  */
 
+export type MascotMood = 'happy' | 'swim' | 'rest' | 'hydrated' | 'sleepy' | 'strong' | 'celebrating';
 export type MascotGear = 'goggles' | 'coffee' | 'headband' | 'dumbbell' | 'chef' | 'mask' | 'crown';
 /** Zona donde va cada accesorio: se lleva como máximo uno por zona. */
 export type GearZone = 'cabeza' | 'frente' | 'mano';

@@ -4,50 +4,158 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:padding="12dp">
 
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Tali"
-        android:textColor="#A3441F"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+    <LinearLayout
+        android:layout_width="88dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="12dp"
+        android:gravity="center"
+        android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/widget_kcal"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="– kcal"
-        android:textColor="#2D2A26"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/widget_tali"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scaleType="fitCenter" />
 
-    <TextView
-        android:id="@+id/widget_protein"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="– proteína"
-        android:textColor="#2D2A26"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_energy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="#2D2A26"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/widget_water"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="– agua"
-        android:textColor="#4A453E"
-        android:textSize="13sp" />
+        <TextView
+            android:id="@+id/widget_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="#666057"
+            android:textSize="12sp" />
+    </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_stats"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#666057"
-        android:textSize="12sp" />
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Calorías"
+                android:textColor="#666057"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_kcal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="–"
+                android:textColor="#2D2A26"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_kcal_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="7dp"
+            android:layout_marginTop="2dp"
+            android:importantForAccessibility="no"
+            android:maxHeight="7dp"
+            android:minHeight="7dp"
+            android:progressDrawable="@drawable/widget_bar_kcal" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Proteína"
+                android:textColor="#666057"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_protein"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="–"
+                android:textColor="#2D2A26"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_protein_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="7dp"
+            android:layout_marginTop="2dp"
+            android:importantForAccessibility="no"
+            android:maxHeight="7dp"
+            android:minHeight="7dp"
+            android:progressDrawable="@drawable/widget_bar_protein" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Agua"
+                android:textColor="#666057"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_water"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="–"
+                android:textColor="#2D2A26"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_water_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="7dp"
+            android:layout_marginTop="2dp"
+            android:importantForAccessibility="no"
+            android:maxHeight="7dp"
+            android:minHeight="7dp"
+            android:progressDrawable="@drawable/widget_bar_water" />
+    </LinearLayout>
 </LinearLayout>

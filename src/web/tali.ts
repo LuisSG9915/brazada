@@ -57,18 +57,21 @@ function equip(zone: GearZone, gear: MascotGear | null): void {
   notifyTali();
 }
 
-export function useTali(): { state: MascotState | null; worn: MascotGear[]; equip: typeof equip } {
+export function useTali(): { state: MascotState | null; loaded: boolean; worn: MascotGear[]; equip: typeof equip } {
   const [state, setState] = useState<MascotState | null>(null);
+  // Distingue "aún leyendo" de "sin progreso descargado": en ambos `state` es null.
+  const [loaded, setLoaded] = useState(false);
   const [choice, setChoice] = useState<GearChoice>(readGearChoice);
   useEffect(() => {
     let alive = true;
     const load = () => {
       setChoice(readGearChoice());
-      void readTali().then((s) => { if (alive) setState(s); }).catch(() => undefined);
+      void readTali().then((s) => { if (alive) setState(s); }).catch(() => undefined)
+        .then(() => { if (alive) setLoaded(true); });
     };
     load();
     window.addEventListener(TALI_EVENT, load);
     return () => { alive = false; window.removeEventListener(TALI_EVENT, load); };
   }, []);
-  return { state, worn: wornGear(state?.level ?? 1, choice), equip };
+  return { state, loaded, worn: wornGear(state?.level ?? 1, choice), equip };
 }

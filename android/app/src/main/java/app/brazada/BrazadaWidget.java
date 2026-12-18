@@ -7,13 +7,18 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
 import android.widget.RemoteViews;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Widget de inicio: espeja el último día abierto en Brazada (kcal y proteína restantes,
- * agua, racha, nivel de la mascota y energía). Al cambiar el día pasa a guiones hasta que
- * se abra la app. Al tocar abre la app. Solo lectura:
+ * Widget de inicio: espeja el último día abierto en Brazada. Tali con su ánimo, nivel y
+ * accesorios, energía, racha y barras de calorías, proteína y agua. Al cambiar el día las
+ * barras se vacían hasta que se abra la app. Al tocar abre la app. Solo lectura:
  * no sincroniza, no lee Health Connect y no tiene botones de escritura.
  */
 public class BrazadaWidget extends AppWidgetProvider {
@@ -22,12 +27,15 @@ public class BrazadaWidget extends AppWidgetProvider {
     /** Margen de la alarma: es el mínimo que Android respeta sin pedir permiso de alarmas exactas. */
     private static final long ALARM_WINDOW_MS = 10 * 60_000L;
 
+    /** Desde este ancho caben Tali y las barras lado a lado (3 celdas). */
+    private static final int WIDE_MIN_DP = 180;
+
     /** Refresca todas las instancias del widget (lo llama el plugin tras guardar el payload). */
     static void refresh(Context ctx) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, BrazadaWidget.class));
         if (ids.length == 0) return;
-        mgr.updateAppWidget(ids, render(ctx));
+        for (int id : ids) mgr.updateAppWidget(id, render(ctx, mgr.getAppWidgetOptions(id)));
         scheduleDayChange(ctx);
     }
 
@@ -39,8 +47,16 @@ public class BrazadaWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        appWidgetManager.updateAppWidget(appWidgetIds, render(context));
+        for (int id : appWidgetIds) {
+            appWidgetManager.updateAppWidget(id, render(context, appWidgetManager.getAppWidgetOptions(id)));
+        }
         scheduleDayChange(context);
+    }
+
+    /** Al cambiar de tamaño puede tocar el otro diseño. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager mgr, int id, Bundle options) {
+        mgr.updateAppWidget(id, render(context, options));
     }
 
     @Override
@@ -73,26 +89,45 @@ public class BrazadaWidget extends AppWidgetProvider {
         }
     }
 
-    private static RemoteViews render(Context ctx) {
-        RemoteViews views = new RemoteViews(ctx.getPackageName(), R.layout.widget_brazada);
-        String kcal = "– kcal";
-        String protein = "– proteína";
-        String water = "– agua";
-        String stats = "";
-        JSONObject o = payload(ctx);
-        if (WidgetDay.isToday(o.optString("date"), o.optString("tz"), System.currentTimeMillis())) {
-            kcal = remaining(o, "kcal_remaining", "kcal");
-            protein = remaining(o, "protein_remaining_g", "g proteína");
-            water = water(o);
-            stats = stats(o);
-        } else if (o.length() > 0) {
-            // Datos de otro día: mejor guiones que cifras que ya no valen.
-            stats = "Abre Tali para ver hoy";
+    private static RemoteViews render(Context ctx, Bundle options) {
+        boolean wide = options != null && options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= WIDE_MIN_DP;
+        return render(ctx, wide, payload(ctx), System.currentTimeMillis());
+    }
+
+    static RemoteViews render(Context ctx, boolean wide, JSONObject o, long nowMs) {
+        RemoteViews views = new RemoteViews(ctx.getPackageName(),
+                wide ? R.layout.widget_brazada : R.layout.widget_brazada_compact);
+        boolean today = WidgetDay.isToday(o.optString("date"), o.optString("tz"), nowMs);
+        int level = o.optInt("level", 1);
+        // El ánimo es del día guardado: en otro día Tali vuelve al neutro, con su nivel y accesorios.
+        String mood = today ? o.optString("mood", "swim") : "swim";
+        views.setImageViewBitmap(R.id.widget_tali, TaliBitmap.draw(mood, level, gear(o)));
+        views.setContentDescription(R.id.widget_tali,
+                "Tali" + (TaliBitmap.resting(mood) ? ", descansando" : "") + ", nivel " + level);
+
+        if (today) {
+            double kcal = o.optDouble("kcal_remaining");
+            double protein = o.optDouble("protein_remaining_g");
+            double water = o.optDouble("water_ml", 0);
+            double waterTarget = o.optDouble("water_target_ml");
+            bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, WidgetBars.missing(kcal, ""),
+                    WidgetBars.progress(kcal, o.optDouble("kcal_target")));
+            bar(views, R.id.widget_protein, R.id.widget_protein_bar, WidgetBars.missing(protein, " g"),
+                    WidgetBars.progress(protein, o.optDouble("protein_target_g")));
+            bar(views, R.id.widget_water, R.id.widget_water_bar, WidgetBars.water(water, waterTarget),
+                    WidgetBars.progress(waterTarget - water, waterTarget));
+            int streak = o.optInt("streak", 0);
+            views.setTextViewText(R.id.widget_energy, "Energía " + (o.isNull("energy") ? "–" : o.optInt("energy")));
+            views.setTextViewText(R.id.widget_note, "Racha " + streak + (streak == 1 ? " día" : " días"));
+        } else {
+            // Sin datos o de otro día: mejor barras vacías que cifras que ya no valen.
+            bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, "–", 0);
+            bar(views, R.id.widget_protein, R.id.widget_protein_bar, "–", 0);
+            bar(views, R.id.widget_water, R.id.widget_water_bar, "–", 0);
+            views.setTextViewText(R.id.widget_note, "Abre Tali para ver hoy");
         }
-        views.setTextViewText(R.id.widget_kcal, kcal);
-        views.setTextViewText(R.id.widget_protein, protein);
-        views.setTextViewText(R.id.widget_water, water);
-        views.setTextViewText(R.id.widget_stats, stats);
+        views.setViewVisibility(R.id.widget_energy, today ? View.VISIBLE : View.GONE);
+
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         views.setOnClickPendingIntent(R.id.widget_root,
@@ -100,38 +135,16 @@ public class BrazadaWidget extends AppWidgetProvider {
         return views;
     }
 
-    /** Restantes con palomita si la meta ya se cumplió; guion si el dato falta. */
-    private static String remaining(JSONObject o, String key, String suffix) {
-        try {
-            if (o.isNull(key)) return "– " + suffix;
-            double v = o.getDouble(key);
-            return (v <= 0 ? "✓ " : Math.round(v) + " ") + suffix;
-        } catch (Exception e) {
-            return "– " + suffix;
-        }
+    private static void bar(RemoteViews views, int textId, int barId, String text, int progress) {
+        views.setTextViewText(textId, text);
+        views.setViewVisibility(barId, progress == WidgetBars.NO_BAR ? View.INVISIBLE : View.VISIBLE);
+        views.setProgressBar(barId, WidgetBars.MAX, Math.max(0, progress), false);
     }
 
-    private static String water(JSONObject o) {
-        try {
-            long ml = Math.round(o.optDouble("water_ml", 0));
-            if (o.isNull("water_target_ml")) return ml + " ml";
-            return ml + " / " + Math.round(o.getDouble("water_target_ml")) + " ml";
-        } catch (Exception e) {
-            return "– agua";
-        }
-    }
-
-    private static String stats(JSONObject o) {
-        try {
-            int streak = o.optInt("streak", 0);
-            int level = o.optInt("level", 1);
-            StringBuilder sb = new StringBuilder();
-            sb.append(streak).append(streak == 1 ? " día" : " días");
-            sb.append(" · Nv ").append(level);
-            if (!o.isNull("energy")) sb.append(" · Energía ").append(o.optInt("energy"));
-            return sb.toString();
-        } catch (Exception e) {
-            return "";
-        }
+    private static List<String> gear(JSONObject o) {
+        List<String> out = new ArrayList<>();
+        JSONArray gear = o.optJSONArray("gear");
+        for (int i = 0; gear != null && i < gear.length(); i++) out.add(gear.optString(i));
+        return out;
     }
 }

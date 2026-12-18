@@ -29,8 +29,8 @@ vi.mock('../../src/web/db/local', async (orig) => ({
 }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
-const updateWidget = vi.fn(async (_p: { date: string; water_ml: number }) => {});
-vi.mock('../../src/web/widget', () => ({ updateWidget: (p: { date: string; water_ml: number }) => updateWidget(p), clearWidget: vi.fn(async () => {}) }));
+const updateWidget = vi.fn(async (_p: { date: string; water_ml: number; [k: string]: unknown }) => {});
+vi.mock('../../src/web/widget', () => ({ updateWidget: (p: { date: string; water_ml: number; [k: string]: unknown }) => updateWidget(p), clearWidget: vi.fn(async () => {}) }));
 
 import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
@@ -639,4 +639,23 @@ it('el widget solo recibe el día de hoy, no los días pasados que se consultan'
   fireEvent.click(screen.getByRole('button', { name: 'Día siguiente' }));
   await new Promise((r) => setTimeout(r, 50));
   expect(updateWidget.mock.calls.every(([p]) => p.date === today && p.water_ml !== 111)).toBe(true);
+});
+
+it('el widget recibe metas, ánimo, nivel y accesorios, y no se reenvía si nada cambia', async () => {
+  updateWidget.mockClear();
+  await localDb.meta.put({ key: 'mascot:peak_xp', value: 500 });
+  apiJson.mockImplementation(async (path: string) => (path.startsWith('/api/day/') ? { ...day, date: path.slice(-10) } : null));
+  render(<Hoy />);
+  await waitFor(() => expect(updateWidget).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 80));
+  // Nunca pasa por el nivel 1 mientras carga el progreso.
+  expect(updateWidget.mock.calls.every(([p]) => p.level === 3)).toBe(true);
+  expect(updateWidget.mock.calls.at(-1)![0]).toMatchObject({
+    kcal_target: day.targets.kcal, protein_target_g: day.targets.protein_g, mood: expect.any(String), gear: ['headband', 'coffee'],
+  });
+  const n = updateWidget.mock.calls.length;
+  window.dispatchEvent(new Event('brazada:tali'));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(updateWidget.mock.calls.length).toBe(n);
+  await localDb.meta.delete('mascot:peak_xp');
 });
