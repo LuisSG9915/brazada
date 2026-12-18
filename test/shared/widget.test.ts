@@ -3,6 +3,7 @@ import { widgetJson, widgetPayload, type WidgetInput } from '../../src/shared/wi
 
 const input = (over: Partial<WidgetInput> = {}): WidgetInput => ({
   date: '2026-12-17',
+  tz: 'America/Mexico_City',
   kcalRemaining: 906.4,
   proteinRemainingG: 38.26,
   waterMl: 750.6,
@@ -18,6 +19,7 @@ it('arma el payload con redondeos estables para el widget', () => {
   const p = widgetPayload(input(), '2026-12-17T12:00:00.000Z');
   expect(p).toEqual({
     date: '2026-12-17',
+    tz: 'America/Mexico_City',
     kcal_remaining: 906,
     protein_remaining_g: 38.3,
     water_ml: 751,

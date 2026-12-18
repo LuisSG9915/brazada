@@ -1,5 +1,6 @@
 package app.brazada;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -11,21 +12,65 @@ import org.json.JSONObject;
 
 /**
  * Widget de inicio: espeja el último día abierto en Brazada (kcal y proteína restantes,
- * agua, racha, nivel de la mascota y energía). Al tocar abre la app. Solo lectura:
+ * agua, racha, nivel de la mascota y energía). Al cambiar el día pasa a guiones hasta que
+ * se abra la app. Al tocar abre la app. Solo lectura:
  * no sincroniza, no lee Health Connect y no tiene botones de escritura.
  */
 public class BrazadaWidget extends AppWidgetProvider {
+
+    private static final String ACTION_DAY_CHANGED = "app.brazada.WIDGET_DAY_CHANGED";
+    /** Margen de la alarma: es el mínimo que Android respeta sin pedir permiso de alarmas exactas. */
+    private static final long ALARM_WINDOW_MS = 10 * 60_000L;
 
     /** Refresca todas las instancias del widget (lo llama el plugin tras guardar el payload). */
     static void refresh(Context ctx) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, BrazadaWidget.class));
-        if (ids.length > 0) mgr.updateAppWidget(ids, render(ctx));
+        if (ids.length == 0) return;
+        mgr.updateAppWidget(ids, render(ctx));
+        scheduleDayChange(ctx);
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (ACTION_DAY_CHANGED.equals(intent.getAction())) refresh(context);
+        else super.onReceive(context, intent);
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         appWidgetManager.updateAppWidget(appWidgetIds, render(context));
+        scheduleDayChange(context);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms != null) alarms.cancel(dayChangeIntent(context));
+    }
+
+    /** Repinta al empezar el día siguiente. No despierta el teléfono: si duerme, corre al encenderse. */
+    private static void scheduleDayChange(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        long at = WidgetDay.nextMidnight(payload(ctx).optString("tz"), System.currentTimeMillis());
+        alarms.setWindow(AlarmManager.RTC, at, ALARM_WINDOW_MS, dayChangeIntent(ctx));
+    }
+
+    private static PendingIntent dayChangeIntent(Context ctx) {
+        Intent intent = new Intent(ctx, BrazadaWidget.class).setAction(ACTION_DAY_CHANGED);
+        return PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Último estado guardado; vacío si no hay o no se puede leer. */
+    private static JSONObject payload(Context ctx) {
+        try {
+            String json = ctx.getSharedPreferences(WidgetPlugin.PREFS, Context.MODE_PRIVATE)
+                    .getString(WidgetPlugin.KEY_PAYLOAD, null);
+            return json == null ? new JSONObject() : new JSONObject(json);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
     }
 
     private static RemoteViews render(Context ctx) {
@@ -34,18 +79,15 @@ public class BrazadaWidget extends AppWidgetProvider {
         String protein = "– proteína";
         String water = "– agua";
         String stats = "";
-        try {
-            String json = ctx.getSharedPreferences(WidgetPlugin.PREFS, Context.MODE_PRIVATE)
-                    .getString(WidgetPlugin.KEY_PAYLOAD, null);
-            if (json != null) {
-                JSONObject o = new JSONObject(json);
-                kcal = remaining(o, "kcal_remaining", "kcal");
-                protein = remaining(o, "protein_remaining_g", "g proteína");
-                water = water(o);
-                stats = stats(o);
-            }
-        } catch (Exception ignored) {
-            // Payload ilegible: se quedan los valores por defecto.
+        JSONObject o = payload(ctx);
+        if (WidgetDay.isToday(o.optString("date"), o.optString("tz"), System.currentTimeMillis())) {
+            kcal = remaining(o, "kcal_remaining", "kcal");
+            protein = remaining(o, "protein_remaining_g", "g proteína");
+            water = water(o);
+            stats = stats(o);
+        } else if (o.length() > 0) {
+            // Datos de otro día: mejor guiones que cifras que ya no valen.
+            stats = "Abre Tali para ver hoy";
         }
         views.setTextViewText(R.id.widget_kcal, kcal);
         views.setTextViewText(R.id.widget_protein, protein);

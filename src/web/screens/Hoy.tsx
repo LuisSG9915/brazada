@@ -37,7 +37,7 @@ import {
   IconWifiOff,
 } from '../components/Icons';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { queryDate, todayLocal } from '../today';
+import { getUserTz, queryDate, todayLocal } from '../today';
 import { localDay, type Day } from '../day-local';
 import { loadNightSummary } from '../sleep-night';
 import { dayRange, isWide, kcalLabel, toRange } from '../../shared/kcal-range';
@@ -120,10 +120,11 @@ export function Hoy() {
   const energy = useEnergy(date, day);
   const mascotLevel = tali.state?.level ?? 1;
   useEffect(() => {
-    // El widget no muestra fecha: solo recibe hoy, no un día pasado ni el anterior a medio cargar.
+    // El widget solo recibe hoy, no un día pasado ni el anterior a medio cargar.
     if (!day || day.date !== date || date !== todayLocal()) return;
     void updateWidget(widgetPayload({
       date,
+      tz: getUserTz(),
       kcalRemaining: day.remaining?.kcal ?? null,
       proteinRemainingG: day.remaining?.protein_g ?? null,
       waterMl: day.water_ml,

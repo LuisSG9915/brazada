@@ -10,6 +10,8 @@ export type WidgetEnergyLevel = 'alta' | 'normal' | 'baja';
 
 export type WidgetInput = {
   date: string;
+  /** Zona horaria de la persona: con ella el widget sabe cuándo termina `date`. */
+  tz: string;
   /** kcal restantes (puede ser negativo si ya se pasó la meta); null sin meta. */
   kcalRemaining: number | null;
   proteinRemainingG: number | null;
@@ -24,6 +26,7 @@ export type WidgetInput = {
 
 export type WidgetPayload = {
   date: string;
+  tz: string;
   kcal_remaining: number | null;
   protein_remaining_g: number | null;
   water_ml: number;
@@ -41,6 +44,7 @@ const int = (n: number) => Math.round(n);
 export function widgetPayload(input: WidgetInput, updatedAt?: string): WidgetPayload {
   return {
     date: input.date,
+    tz: input.tz,
     kcal_remaining: input.kcalRemaining == null ? null : int(input.kcalRemaining),
     protein_remaining_g: input.proteinRemainingG == null ? null : Math.round(input.proteinRemainingG * 10) / 10,
     water_ml: Math.max(0, int(input.waterMl)),
