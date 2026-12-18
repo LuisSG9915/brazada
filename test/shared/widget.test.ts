@@ -41,7 +41,7 @@ it('sin meta ni energía los campos quedan en null', () => {
 
 it('acota valores imposibles: nivel 1–5, energía 0–100, agua y racha no negativas', () => {
   const p = widgetPayload(input({ mascotLevel: 9, energyScore: 140, waterMl: -5, streak: -2 }));
-  expect(p.level).toBe(5);
+  expect(p.level).toBe(6);
   expect(p.energy).toBe(100);
   expect(p.water_ml).toBe(0);
   expect(p.streak).toBe(0);

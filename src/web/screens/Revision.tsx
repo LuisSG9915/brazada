@@ -8,10 +8,10 @@ import { addDays, formatShortDateEs } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
+import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
 
-const CACHE_KEY = 'progress:last';
 
 function Delta({ now, before, unit }: { now: number; before: number | undefined; unit: string }) {
   if (before == null || now === before) return null;
@@ -67,6 +67,7 @@ export function Revision() {
       try {
         const p = await apiJson<Progress & WeeklyReviewExtras>(`/api/progress/${todayLocal()}`);
         await localDb.meta.put({ key: CACHE_KEY, value: p });
+        notifyTali();
         const localExtras = await localWeeklyExtras(p.end);
         const extras: WeeklyReviewExtras = {
           avg_sleep_h: p.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,

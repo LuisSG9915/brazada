@@ -4,6 +4,8 @@
  * Connect). Función pura y probada; la llamada nativa vive en `src/web/widget.ts`.
  */
 
+import { MASCOT_MAX_LEVEL } from './mascot';
+
 export type WidgetEnergyLevel = 'alta' | 'normal' | 'baja';
 
 export type WidgetInput = {
@@ -14,7 +16,7 @@ export type WidgetInput = {
   waterMl: number;
   waterTargetMl: number | null;
   streak: number;
-  /** Nivel de la mascota (1–5). */
+  /** Nivel de la mascota (1–6). */
   mascotLevel: number;
   energyScore: number | null;
   energyLevel: WidgetEnergyLevel | null;
@@ -44,7 +46,7 @@ export function widgetPayload(input: WidgetInput, updatedAt?: string): WidgetPay
     water_ml: Math.max(0, int(input.waterMl)),
     water_target_ml: input.waterTargetMl == null ? null : Math.max(0, int(input.waterTargetMl)),
     streak: Math.max(0, int(input.streak)),
-    level: Math.min(5, Math.max(1, int(input.mascotLevel))),
+    level: Math.min(MASCOT_MAX_LEVEL, Math.max(1, int(input.mascotLevel))),
     energy: input.energyScore == null ? null : Math.min(100, Math.max(0, int(input.energyScore))),
     energy_level: input.energyLevel,
     updated_at: updatedAt ?? new Date().toISOString(),

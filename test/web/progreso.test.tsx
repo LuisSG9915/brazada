@@ -58,26 +58,30 @@ it('sin conexión y sin caché lo dice', async () => {
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
 });
 
-it('muestra el nivel de la mascota con XP, progreso al siguiente y accesorios', async () => {
+it('muestra el nivel de Tali con XP, avance y lo que viene', async () => {
   apiJson.mockResolvedValue(data({ totals: { logged_days: 75, workouts: 0, swim_m: 0 } }));
   render(<Progreso />);
-  const card = await screen.findByLabelText('Nivel 2 de 5: Exploradora');
+  const card = await screen.findByLabelText('Nivel 2 de 6: Brote');
   expect(card.textContent).toMatch(/150 XP/);
-  expect(card.textContent).toMatch(/faltan 250 para Nadadora/);
-  expect(screen.getByLabelText('Lentes de natación: conseguido')).toBeTruthy();
-  expect(screen.getByLabelText('Gorro de natación: se consigue en el nivel 3')).toBeTruthy();
-  expect(screen.getByLabelText('Medalla: se consigue en el nivel 5')).toBeTruthy();
-  // La mascota de la racha también lleva el accesorio desbloqueado.
-  expect(screen.getByLabelText('Racha').querySelector('.mascot-gear')).toBeTruthy();
+  expect(card.textContent).toMatch(/faltan 250 para Constante/);
+  expect(card.textContent).toMatch(/En el siguiente nivel: banda deportiva/);
+  // La Tali de la racha también lleva lo desbloqueado.
+  await waitFor(() => expect(screen.getByLabelText('Racha').querySelector('[data-gear="goggles"]')).toBeTruthy());
 });
 
-it('nivel máximo: barra completa, sin siguiente nivel y todos los accesorios', async () => {
-  apiJson.mockResolvedValue(data({ totals: { logged_days: 750, workouts: 0, swim_m: 0 } }));
+it('nivel máximo: barra completa y sin siguiente nivel', async () => {
+  apiJson.mockResolvedValue(data({ totals: { logged_days: 1500, workouts: 0, swim_m: 0 } }));
   render(<Progreso />);
-  const card = await screen.findByLabelText('Nivel 5 de 5: Leyenda');
+  const card = await screen.findByLabelText('Nivel 6 de 6: Leyenda');
   expect(card.textContent).toMatch(/¡nivel máximo!/);
   expect((card.querySelector('progress') as HTMLProgressElement).value).toBe(100);
-  expect(screen.getByLabelText('Medalla: conseguido')).toBeTruthy();
+});
+
+it('abre el vestidor desde la tarjeta de nivel', async () => {
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrir vestidor' }));
+  expect(screen.getByRole('dialog', { name: 'Vestidor de Tali' })).toBeTruthy();
 });
 
 it('métricas avanzadas: CSS, VO₂, zonas y VFC al abrirlas, sin modo detalle', async () => {

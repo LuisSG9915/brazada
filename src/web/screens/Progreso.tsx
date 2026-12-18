@@ -7,7 +7,9 @@ import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
 import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
-import { MASCOT_GEAR, mascotFor } from '../../shared/mascot';
+import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
+import { LevelProgress, Vestidor } from '../components/Vestidor';
+import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { TrendLine } from '../components/TrendLine';
@@ -15,7 +17,6 @@ import { formatShortDateEs } from '../../shared/dates';
 import { fmtMmSs } from '../../shared/css';
 import type { SwimAnalyticsReport } from '../../shared/swim-analytics';
 
-const CACHE_KEY = 'progress:last';
 const SWIM_ANALYTICS_CACHE_KEY = 'swim_analytics:last';
 
 function isSwimAnalyticsReport(v: unknown): v is SwimAnalyticsReport {
@@ -166,6 +167,8 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
 
 export function Progreso() {
   const [data, setData] = useState<Progress | null>(null);
+  const tali = useTali();
+  const [dressing, setDressing] = useState(false);
   const [swimAnalytics, setSwimAnalytics] = useState<SwimAnalyticsReport | null>(null);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -190,6 +193,7 @@ export function Progreso() {
       try {
         const p = await apiJson<Progress>(`/api/progress/${today}`);
         await localDb.meta.put({ key: CACHE_KEY, value: p });
+        notifyTali();
         if (!off) setData(p);
       } catch {
         const cached = (await localDb.meta.get(CACHE_KEY))?.value as Progress | undefined;
@@ -226,14 +230,14 @@ export function Progreso() {
   const trav = travesiaProgress(data.totals.swim_m);
   const weekStreak = data.totals.week_streak ?? 0;
   const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
-  const mascot = mascotFor(data.totals);
+  const mascot = tali.state ?? mascotFor(data.totals);
   return (
     <main>
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
 
       <section class="card streak-card" aria-label="Racha">
-        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} gear={mascot.gear} />
+        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
         <div>
           <span class="num streak-num">{streak}</span>
           <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
@@ -242,36 +246,21 @@ export function Progreso() {
         </div>
       </section>
 
-      <section class="card mascot-level" aria-label={`Nivel ${mascot.level} de 5: ${mascot.name}`}>
+      <section class="card mascot-level" aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}>
         <div class="section-head">
           <h2>{mascot.name}</h2>
-          <span class="count-pill">Nivel {mascot.level} de 5</span>
+          <span class="count-pill">Nivel {mascot.level} de {MASCOT_MAX_LEVEL}</span>
         </div>
         <div class="mascot-level-top">
-          <Mascot mood={mascot.level >= 4 ? 'strong' : mascot.level >= 2 ? 'happy' : 'swim'} size={72} name={getMascotName()} gear={mascot.gear} />
-          <div class="mascot-level-info">
-            <p class="muted">
-              <span class="num">{mascot.xp}</span> XP
-              {mascot.nextXp != null
-                ? <> · faltan <span class="num">{mascot.nextXp - mascot.xp}</span> para <strong>{mascot.nextName}</strong></>
-                : ' · ¡nivel máximo!'}
-            </p>
-            <progress max={100} value={mascot.pct} aria-label={`Progreso al nivel ${mascot.level + 1}`} />
-          </div>
+          <Mascot mood="happy" size={72} name={getMascotName()} />
+          <div class="mascot-level-info"><LevelProgress state={mascot} /></div>
         </div>
-        <ul class="gear-list" aria-label="Accesorios de la mascota">
-          {MASCOT_GEAR.map((g) => {
-            const on = mascot.gear.includes(g.gear);
-            return (
-              <li key={g.gear} class={on ? 'gear on' : 'gear'}
-                aria-label={`${g.label}: ${on ? 'conseguido' : `se consigue en el nivel ${g.level}`}`}>
-                <span class="gear-name">{g.label}</span>
-                <span class="muted">{on ? '✓' : `nivel ${g.level}`}</span>
-              </li>
-            );
-          })}
-        </ul>
+        {mascot.nextGear.length > 0 && (
+          <p class="muted">En el siguiente nivel: {mascot.nextGear.map((g) => MASCOT_GEAR.find((x) => x.gear === g)!.label.toLowerCase()).join(' y ')}.</p>
+        )}
+        <button type="button" class="btn full" onClick={() => setDressing(true)}>Abrir vestidor</button>
       </section>
+      <Vestidor open={dressing} onClose={() => setDressing(false)} />
 
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>

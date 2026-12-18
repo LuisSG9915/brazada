@@ -1,31 +1,59 @@
 import type { Progress } from './progress';
 
 /**
- * Gamificación de la mascota: XP determinista desde los acumulados de `Progress.totals`
- * (constancia real, sin monedas ni tienda). 5 niveles y 4 accesorios propios.
+ * Gamificación de Tali: XP determinista desde los acumulados de `Progress.totals`
+ * (constancia real, sin monedas ni tienda). 6 niveles y 7 accesorios propios.
  */
 
-export type MascotGear = 'goggles' | 'gorro' | 'toalla' | 'medalla';
+export type MascotGear = 'goggles' | 'coffee' | 'headband' | 'dumbbell' | 'chef' | 'mask' | 'crown';
+/** Zona donde va cada accesorio: se lleva como máximo uno por zona. */
+export type GearZone = 'cabeza' | 'frente' | 'mano';
+/** Elección explícita por zona; `null` es "ninguno" y una zona ausente usa el predeterminado. */
+export type GearChoice = Partial<Record<GearZone, MascotGear | null>>;
 
 export type MascotTotals = Pick<Progress['totals'], 'logged_days' | 'workouts' | 'swim_m'> &
   Partial<Pick<Progress['totals'], 'best_streak' | 'week_streak'>>;
 
 /** Niveles por XP acumulada. El umbral de cada nivel es el XP mínimo para llegar a él. */
 export const MASCOT_LEVELS = [
-  { level: 1, name: 'Cría', xp: 0 },
-  { level: 2, name: 'Exploradora', xp: 150 },
-  { level: 3, name: 'Nadadora', xp: 400 },
-  { level: 4, name: 'Maratonista', xp: 800 },
-  { level: 5, name: 'Leyenda', xp: 1500 },
+  { level: 1, name: 'Chispa', xp: 0 },
+  { level: 2, name: 'Brote', xp: 150 },
+  { level: 3, name: 'Constante', xp: 400 },
+  { level: 4, name: 'En Ritmo', xp: 800 },
+  { level: 5, name: 'Sólido', xp: 1500 },
+  { level: 6, name: 'Leyenda', xp: 3000 },
 ] as const;
+export const MASCOT_MAX_LEVEL = MASCOT_LEVELS.length;
 
-/** Accesorio que se desbloquea al alcanzar cada nivel (dibujo SVG propio en Mascot.tsx). */
-export const MASCOT_GEAR = [
-  { gear: 'goggles' as const, level: 2, label: 'Lentes de natación' },
-  { gear: 'gorro' as const, level: 3, label: 'Gorro de natación' },
-  { gear: 'toalla' as const, level: 4, label: 'Toalla' },
-  { gear: 'medalla' as const, level: 5, label: 'Medalla' },
+export const GEAR_ZONES: readonly { zone: GearZone; label: string }[] = [
+  { zone: 'cabeza', label: 'Cabeza' },
+  { zone: 'frente', label: 'Frente' },
+  { zone: 'mano', label: 'Mano' },
 ];
+
+/** Accesorios en orden de desbloqueo (dibujo SVG propio en Mascot.tsx). */
+export const MASCOT_GEAR: readonly { gear: MascotGear; level: number; zone: GearZone; label: string; optIn?: boolean }[] = [
+  { gear: 'goggles', level: 2, zone: 'frente', label: 'Lentes de natación' },
+  { gear: 'coffee', level: 2, zone: 'mano', label: 'Café de olla' },
+  { gear: 'headband', level: 3, zone: 'frente', label: 'Banda deportiva' },
+  { gear: 'dumbbell', level: 4, zone: 'mano', label: 'Mini mancuerna' },
+  { gear: 'chef', level: 4, zone: 'cabeza', label: 'Gorro de chef' },
+  // Tapa los ojos: solo se lleva si la persona lo elige.
+  { gear: 'mask', level: 5, zone: 'frente', label: 'Antifaz de descanso', optIn: true },
+  { gear: 'crown', level: 6, zone: 'cabeza', label: 'Corona' },
+];
+
+/** Accesorios que lleva puestos: la elección de cada zona o, sin ella, el desbloqueado más reciente. */
+export function wornGear(level: number, choice: GearChoice): MascotGear[] {
+  return GEAR_ZONES.flatMap(({ zone }) => {
+    const unlocked = MASCOT_GEAR.filter((g) => g.zone === zone && g.level <= level);
+    const chosen = choice[zone];
+    if (chosen === null) return [];
+    const valid = unlocked.find((g) => g.gear === chosen);
+    const worn = valid ?? unlocked.filter((g) => !g.optIn).at(-1);
+    return worn ? [worn.gear] : [];
+  });
+}
 
 /**
  * XP determinista: 2 por día registrado, 5 por entreno, 1 por cada 100 m nadados,
@@ -53,12 +81,13 @@ export type MascotState = {
   pct: number;
   /** Accesorios desbloqueados hasta el nivel actual. */
   gear: MascotGear[];
-  /** Accesorio que se consigue en el siguiente nivel; null en el máximo. */
-  nextGear: MascotGear | null;
+  /** Accesorios que se consiguen en el siguiente nivel; vacío en el máximo. */
+  nextGear: MascotGear[];
 };
 
-export function mascotFor(totals: MascotTotals): MascotState {
-  const xp = mascotXp(totals);
+export const mascotFor = (totals: MascotTotals): MascotState => mascotFromXp(mascotXp(totals));
+
+export function mascotFromXp(xp: number): MascotState {
   let idx = 0;
   for (let i = 1; i < MASCOT_LEVELS.length; i++) if (xp >= MASCOT_LEVELS[i].xp) idx = i;
   const cur = MASCOT_LEVELS[idx];
@@ -72,6 +101,6 @@ export function mascotFor(totals: MascotTotals): MascotState {
     nextName: next ? next.name : null,
     pct,
     gear: MASCOT_GEAR.filter((g) => g.level <= cur.level).map((g) => g.gear),
-    nextGear: next ? (MASCOT_GEAR.find((g) => g.level === next.level)?.gear ?? null) : null,
+    nextGear: next ? MASCOT_GEAR.filter((g) => g.level === next.level).map((g) => g.gear) : [],
   };
 }
