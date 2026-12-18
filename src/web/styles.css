@@ -1,5 +1,4 @@
-@import '@fontsource/barlow-condensed/latin-500.css';
-@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/fraunces/latin-600.css';
 @import '@fontsource/atkinson-hyperlegible/latin-400.css';
 @import '@fontsource/atkinson-hyperlegible/latin-700.css';
 
@@ -7,38 +6,43 @@
   /* Superficies */
   --stage-awake: #f0b429; --stage-rem: #c9739b; --stage-light: #7cc0d4; --stage-deep: #196b85; /* fases de sueño */
   --stage-text-light: #1e667c;
-  --tile: #e8f2f1;
-  --tile-deep: #d8e8e7;
-  --foam: #ffffff;
-  --foam-soft: #f4f9f9;
+  --tile: #f7f3eb;
+  --tile-deep: #e5dec9;
+  --foam: #fffdf9;
+  --foam-soft: #efece3;
 
   /* Tintas y semántica */
-  --ink: #102a33;
-  --ink-2: #2e4b55;
-  --muted: #486069;
-  --lane: #196b85;
-  --lane-soft: #e1f0f5;
-  --float: #f0b429;
-  --float-deep: #8a5b00;
-  --float-soft: #fef6df;
-  --alert: #b53320;
-  --alert-soft: #fdece9;
-  --ok: #136e54;
-  --ok-soft: #e2f5ef;
+  --ink: #2d2a26;
+  --ink-2: #4a453e;
+  --muted: #666057;
+  --lane: #4f6f52;
+  --lane-soft: #eaf0e6;
+  --float: #c85a32;
+  --float-deep: #a3441f;
+  --float-soft: #fbeee4;
+  --terra: #c85a32; /* solo rellenos y barras: no alcanza contraste de texto */
+  --terra-ink: #a3441f;
+  --olive: #4f6f52;
+  --night: #3d405b;
+  --alert: #b3261e;
+  --alert-soft: #fbe9e6;
+  --ok: #3c6245;
+  --ok-soft: #e6efe3;
 
   /* Bordes, radios y sombras */
-  --border: rgba(16, 42, 51, 0.08);
-  --border-strong: rgba(25, 107, 133, 0.24);
+  --border: #e5dec9;
+  --border-strong: rgba(79, 111, 82, 0.32);
   --r-sm: 0.65rem;
   --r-md: 0.95rem;
   --r-lg: 1.25rem;
   --r-pill: 999px;
-  --shadow-card: 0 1px 2px rgba(16, 42, 51, 0.04), 0 8px 24px -10px rgba(16, 42, 51, 0.10);
-  --shadow-pill: 0 1px 2px rgba(16, 42, 51, 0.06), 0 4px 12px -4px rgba(16, 42, 51, 0.10);
-  --shadow-dock: 0 12px 32px -6px rgba(16, 42, 51, 0.34), 0 2px 8px rgba(16, 42, 51, 0.16);
+  --shadow-card: 0 1px 2px rgba(45, 42, 38, 0.04), 0 8px 24px -10px rgba(45, 42, 38, 0.10);
+  --shadow-pill: 0 1px 2px rgba(45, 42, 38, 0.06), 0 4px 12px -4px rgba(45, 42, 38, 0.10);
+  --shadow-dock: 0 12px 32px -6px rgba(45, 42, 38, 0.34), 0 2px 8px rgba(45, 42, 38, 0.16);
 
   /* Tipografía */
-  --num: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --display: 'Fraunces', Georgia, serif;
+  --num: 'Atkinson Hyperlegible', system-ui, sans-serif;
   --text: 'Atkinson Hyperlegible', system-ui, sans-serif;
 
   /* Movimiento */
@@ -72,7 +76,7 @@ body {
 }
 
 body {
-  background-image: radial-gradient(120% 55% at 50% 0%, #f5fbfa 0%, var(--tile) 64%);
+  background-image: radial-gradient(120% 55% at 50% 0%, #fffdf9 0%, var(--tile) 64%);
   background-repeat: no-repeat;
 }
 
@@ -113,21 +117,21 @@ main {
 
 h1,
 h2 {
-  font-family: var(--num);
-  font-weight: 700;
+  font-family: var(--display);
+  font-weight: 600;
   color: var(--ink);
   margin: 0;
 }
 
 h1 {
-  font-size: clamp(1.95rem, 6vw, 2.35rem);
-  line-height: 1;
+  font-size: clamp(1.55rem, 6vw, 1.9rem);
+  line-height: 1.1;
   letter-spacing: -0.015em;
 }
 
 h2 {
-  font-size: 1.38rem;
-  line-height: 1.1;
+  font-size: 1.2rem;
+  line-height: 1.2;
   letter-spacing: -0.005em;
 }
 
@@ -533,19 +537,19 @@ button,
 }
 
 .lane-rope span.on {
-  background: linear-gradient(180deg, #f8cc58 0%, var(--float) 100%);
+  background: var(--terra);
   border-color: var(--float-deep);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .lane-rope.over span.on {
-  background: linear-gradient(180deg, #2788a6 0%, var(--lane) 100%);
+  background: var(--lane);
   border-color: var(--lane);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .lane.water .lane-rope span.on {
-  background: linear-gradient(180deg, #3299b8 0%, var(--lane) 100%);
+  background: var(--night);
   border-color: var(--lane);
 }
 
@@ -632,9 +636,9 @@ button,
 
 .btn.primary {
   border-color: var(--float-deep);
-  background: linear-gradient(180deg, #f6c445 0%, var(--float) 100%);
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px -4px rgba(212, 150, 15, 0.45);
+  background: var(--terra-ink);
+  color: var(--foam);
+  box-shadow: 0 4px 14px -6px rgba(163, 68, 31, 0.5);
 }
 
 .btn.full {
@@ -979,9 +983,9 @@ textarea:focus {
 }
 
 .chip.on {
-  background: var(--float);
-  border-color: var(--float-deep);
-  color: var(--ink);
+  background: var(--terra-ink);
+  border-color: var(--terra-ink);
+  color: var(--foam);
 }
 
 label.chip {
@@ -1256,8 +1260,9 @@ details.more[open] summary::after {
 }
 
 .scale label.on {
-  background: var(--float);
-  border-color: var(--float-deep);
+  background: var(--terra-ink);
+  border-color: var(--terra-ink);
+  color: var(--foam);
 }
 
 .scale input {
@@ -1734,7 +1739,7 @@ details.more[open] summary::after {
 
 .readiness-pill.warn {
   background: var(--float-soft);
-  border-color: rgba(212, 150, 15, 0.25);
+  border-color: rgba(200, 90, 50, 0.25);
 }
 
 .constraint-list {
@@ -2104,14 +2109,14 @@ details.more[open] summary::after {
   display: flex; align-items: center; gap: 0.85rem;
   padding: 0.95rem 1rem;
   background: var(--float-soft);
-  border: 1px solid rgba(212, 150, 15, 0.35);
+  border: 1px solid rgba(200, 90, 50, 0.35);
   border-radius: var(--r-lg);
   color: var(--ink);
   text-decoration: none;
   box-shadow: var(--shadow-card);
 }
 .next-card:active { transform: scale(0.985); }
-.next-card.done { background: var(--ok-soft); border-color: rgba(25, 130, 100, 0.3); }
+.next-card.done { background: var(--ok-soft); border-color: rgba(79, 111, 82, 0.3); }
 .next-icon {
   flex: none; display: grid; place-items: center;
   width: 2.8rem; height: 2.8rem; border-radius: 50%;
@@ -2157,9 +2162,9 @@ details.more[open] summary::after {
   width: 3.7rem; height: 3.7rem; margin: -1.1rem 0.4rem 0;
   display: grid; place-items: center;
   border: 0; border-radius: 50%; cursor: pointer;
-  background: linear-gradient(180deg, #f6c445 0%, var(--float) 100%);
-  color: var(--ink);
-  box-shadow: 0 8px 18px -6px rgba(212, 150, 15, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: var(--terra-ink);
+  color: var(--foam);
+  box-shadow: 0 8px 18px -8px rgba(163, 68, 31, 0.7);
   transition: transform var(--dur-press) var(--ease-out);
 }
 .tab-fab:active { transform: scale(0.92); }
@@ -2178,7 +2183,7 @@ details.more[open] summary::after {
   position: fixed; inset: 0; z-index: 40;
   display: flex; align-items: flex-end; justify-content: center;
   padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom, 0px));
-  background: rgba(16, 42, 51, 0.38);
+  background: rgba(45, 42, 38, 0.38);
   animation: sheetFade var(--dur-fast) ease both;
 }
 .sheet {
@@ -2199,7 +2204,7 @@ details.more[open] summary::after {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 2.25rem; min-height: 2.25rem; padding: 0;
   border: 0; border-radius: var(--r-pill); cursor: pointer;
-  background: var(--mist, rgba(16, 42, 51, 0.08)); color: var(--ink);
+  background: var(--mist, rgba(45, 42, 38, 0.08)); color: var(--ink);
   font: 700 1.25rem/1 var(--text);
 }
 .sheet-close:active { transform: scale(0.94); }
@@ -2390,7 +2395,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 
 /* ── Racha en Hoy ───────────────────────────────────────── */
 .streak-badge { display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; padding: 0.25rem 0.7rem; border-radius: var(--r-pill); background: var(--float-soft, var(--tile-deep)); color: var(--ink); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
-.streak-badge .ico { color: #d9822b; }
+.streak-badge .ico { color: var(--terra-ink); }
 
 /* Pantalla de sueño: hipnograma, barra de fases y tarjetas por fase */
 .sleep-screen { display: flex; flex-direction: column; gap: 0.85rem; }

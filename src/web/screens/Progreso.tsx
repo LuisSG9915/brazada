@@ -65,7 +65,7 @@ function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
       <p class="muted">SWOLF y ritmo más bajos con la misma FC significan que nadas mejor.</p>
       <TrendLine title="SWOLF" view="week" buckets={buckets((s) => s.swolf)} fmt={(v) => String(v)} color="var(--lane)" />
       <TrendLine title="Ritmo /100 m (s)" view="week" buckets={buckets((s) => s.pace_100_s)} fmt={pace} color="var(--float-deep)" />
-      <TrendLine title="FC media" view="week" buckets={buckets((s) => s.avg_hr)} fmt={(v) => `${v} lpm`} color="#e2574c" />
+      <TrendLine title="FC media" view="week" buckets={buckets((s) => s.avg_hr)} fmt={(v) => `${v} lpm`} color="var(--terra)" />
       <ul>
         {sessions.slice(-8).reverse().map((s, i) => (
           <li key={`${s.date}-${i}`} class="muted">
