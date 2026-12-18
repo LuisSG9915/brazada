@@ -22,6 +22,8 @@ import { localStreak } from '../streak';
 import { updateWidget } from '../widget';
 import { widgetPayload } from '../../shared/widget';
 import { StreakBadge } from '../components/StreakBadge';
+import { MoodSupportCard } from '../components/MoodSupportCard';
+import { ReCribado } from '../components/ReCribado';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
 import { MoodPicker, MOOD_SAVED_EVENT } from '../components/MoodPicker';
@@ -311,6 +313,9 @@ export function Hoy() {
           <p class="mascot-bubble">{mascotMsg}</p>
           <StreakBadge streak={streak} />
         </div>
+
+        <MoodSupportCard />
+        <ReCribado onlyWhenDue />
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
 

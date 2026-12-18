@@ -13,7 +13,7 @@ beforeEach(async () => { await Promise.all(localDb.tables.map((t) => t.clear()))
 
 it('cuenta días seguidos hasta hoy', async () => {
   for (const d of [0, 1, 2]) await meal(addDays(TODAY, -d));
-  await meal(addDays(TODAY, -4));
+  await meal(addDays(TODAY, -5));
   expect(await localStreak(TODAY)).toBe(3);
 });
 
@@ -22,9 +22,9 @@ it('si hoy aún no hay comida la racha cuenta desde ayer', async () => {
   expect(await localStreak(TODAY)).toBe(2);
 });
 
-it('comidas borradas no cuentan y un hueco la corta', async () => {
+it('comidas borradas no cuentan; un hueco se perdona y dos seguidos la cortan', async () => {
   await meal(TODAY); await meal(addDays(TODAY, -1), { deleted_at: '2026-12-11T00:00:00Z' }); await meal(addDays(TODAY, -2));
-  expect(await localStreak(TODAY)).toBe(1);
+  expect(await localStreak(TODAY)).toBe(2);
   expect(await localStreak('2025-01-01')).toBe(0);
 });
 

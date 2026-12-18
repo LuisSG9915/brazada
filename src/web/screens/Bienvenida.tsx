@@ -14,7 +14,7 @@ import { isMovementProfile, type MovementProfile } from '../../shared/movement-p
 import { useBackHandler } from '../back';
 import {
   ED_SCREEN_QUESTIONS, ED_SUPPORT_MESSAGE, PREGNANCY_SUPPORT_MESSAGE, ageFromBirthDate, edScreenPositive,
-  goalBlockedReason, bmiOf, LOW_WEIGHT_MESSAGE, type SafetyContext,
+  goalBlockedReason, bmiOf, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext,
 } from '../../shared/safety';
 import {
   ALLERGY_OPTIONS, CONDITION_OPTIONS, MEDICATION_MAX, hasPregnancyOrLactation, serializeAllergies, serializeConditions,
@@ -290,6 +290,9 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           )}
           {blockReason === 'embarazo' && (
             <p class="muted" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
+          )}
+          {blockReason === 'sin_edad' && (
+            <p class="muted" role="note">{NO_AGE_MESSAGE}</p>
           )}
           {blockReason === 'bajo_peso' && (
             <p class="muted" role="note">{LOW_WEIGHT_MESSAGE}</p>

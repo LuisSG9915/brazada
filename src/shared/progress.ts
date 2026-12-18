@@ -89,18 +89,32 @@ export function tdeeStatusCopy(s: TdeeStatus): { badge: string; detail: string }
   };
 }
 
-/** Días seguidos con al menos una comida. Si hoy aún no hay registro, la racha cuenta desde ayer. */
+/** Un día cuenta si hubo al menos una comida o un entreno. */
+const isActive = (d: ProgressDay) => d.meals > 0 || d.workouts > 0;
+
+/**
+ * Días activos seguidos (comida o entreno). Comodín: un día sin registro no rompe la racha si
+ * no hubo otro hueco en los 7 días anteriores. Si hoy aún no hay registro, cuenta desde ayer.
+ */
 export function currentStreak(days: ProgressDay[]): number {
   let i = days.length - 1;
-  if (i >= 0 && days[i].meals === 0) i--;
+  if (i >= 0 && !isActive(days[i])) i--;
   let n = 0;
-  for (; i >= 0 && days[i].meals > 0; i--) n++;
+  let lastGap = -Infinity; // índice (de atrás hacia adelante) del último hueco perdonado
+  let step = 0;
+  for (; i >= 0; i--, step++) {
+    if (isActive(days[i])) { n++; continue; }
+    // Un hueco solo se perdona si hay racha detrás (el siguiente día es activo) y el comodín está libre.
+    const nextActive = i > 0 && isActive(days[i - 1]);
+    if (nextActive && step - lastGap >= 7) { lastGap = step; continue; }
+    break;
+  }
   return n;
 }
 
 export function bestStreak(days: ProgressDay[]): number {
   let best = 0, run = 0;
-  for (const d of days) { run = d.meals > 0 ? run + 1 : 0; if (run > best) best = run; }
+  for (const d of days) { run = isActive(d) ? run + 1 : 0; if (run > best) best = run; }
   return best;
 }
 

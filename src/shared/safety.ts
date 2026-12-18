@@ -28,7 +28,7 @@ export type SafetyContext = {
   bmi?: number | null;
 };
 
-export type SafetyBlock = 'menor' | 'embarazo' | 'cribado' | 'bajo_peso' | null;
+export type SafetyBlock = 'menor' | 'embarazo' | 'cribado' | 'bajo_peso' | 'sin_edad' | null;
 
 /** IMC mínimo para permitir objetivos de déficit (OMS: bajo peso < 18.5). */
 export const BMI_MIN_FOR_DEFICIT = 18.5;
@@ -38,6 +38,9 @@ export function bmiOf(weightKg: number | null | undefined, heightCm: number | nu
   const m = heightCm / 100;
   return weightKg / (m * m);
 }
+
+export const NO_AGE_MESSAGE =
+  'Para calcular metas de déficit necesitamos tu fecha de nacimiento (por seguridad no se permite bajar de peso a menores de 18 años).';
 
 export const LOW_WEIGHT_MESSAGE =
   'Con tu peso y estatura actuales no calculamos metas para bajar de peso. Elige mantener, ganar o rendir y, si tienes dudas, consulta a un profesional de salud.';
@@ -51,6 +54,7 @@ export function goalBlockedReason(goal: string, ctx: SafetyContext): SafetyBlock
   if (ctx.pregnantOrLactating) return 'embarazo';
   if (ctx.edScreenPositive) return 'cribado';
   if (ctx.bmi != null && ctx.bmi < BMI_MIN_FOR_DEFICIT) return 'bajo_peso';
+  if (ctx.age == null) return 'sin_edad';
   return null;
 }
 
@@ -73,6 +77,17 @@ export function ageFromBirthDate(birthDate: string | null | undefined, today: st
   if (!birthDate) return null;
   const age = ageOn(birthDate, today);
   return Number.isFinite(age) && age >= 0 && age <= 120 ? age : null;
+}
+
+/** Días entre cribados de alimentación (SCOFF) antes de sugerir repetirlo. */
+export const ED_RESCREEN_DAYS = 180;
+
+/** True si nunca se hizo el cribado o pasaron más de `ED_RESCREEN_DAYS` desde `edScreenAt` (ISO). */
+export function edRescreenDue(edScreenAt: string | null | undefined, now: Date): boolean {
+  if (!edScreenAt) return true;
+  const t = Date.parse(edScreenAt);
+  if (!Number.isFinite(t)) return true;
+  return now.getTime() - t > ED_RESCREEN_DAYS * 86_400_000;
 }
 
 export const ED_SUPPORT_MESSAGE =

@@ -5,7 +5,13 @@ const mk = (meals: number[]): ProgressDay[] => meals.map((m, i) => ({ date: `202
 
 it('la racha cuenta hacia atrás desde hoy', () => expect(currentStreak(mk([0, 1, 1, 1]))).toBe(3));
 it('si hoy aún no hay registro, cuenta desde ayer', () => expect(currentStreak(mk([1, 1, 1, 0]))).toBe(3));
-it('un hueco rompe la racha', () => expect(currentStreak(mk([1, 1, 0, 1]))).toBe(1));
+it('un hueco se perdona con el comodín semanal', () => expect(currentStreak(mk([1, 1, 0, 1]))).toBe(3));
+it('dos huecos en 7 días rompen la racha', () => expect(currentStreak(mk([1, 1, 0, 1, 0, 1]))).toBe(2));
+it('dos días vacíos seguidos rompen la racha', () => expect(currentStreak(mk([1, 1, 0, 0, 1]))).toBe(1));
+it('un entreno también cuenta como día activo', () => {
+  const days = mk([1, 1, 0]); days[2].workouts = 1;
+  expect(currentStreak(days)).toBe(3);
+});
 it('sin comidas, racha 0', () => expect(currentStreak(mk([0, 0, 0]))).toBe(0));
 it('la mejor racha de la ventana', () => expect(bestStreak(mk([1, 1, 1, 0, 1, 1]))).toBe(3));
 

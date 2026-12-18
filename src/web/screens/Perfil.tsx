@@ -19,8 +19,9 @@ import { MOVEMENT_PROFILES, inferMovementProfile, suggestProfileChange, type Mov
 import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/preferences';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
+import { ReCribado } from '../components/ReCribado';
 import { cacheGentleMode } from '../gentle-mode';
-import { ageFromBirthDate, bmiOf, goalBlockedReason, LOW_WEIGHT_MESSAGE, type SafetyContext } from '../../shared/safety';
+import { ageFromBirthDate, bmiOf, goalBlockedReason, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext } from '../../shared/safety';
 import type { AccuracyBucket, AccuracyGroup, AccuracyReport, AccuracySource } from '../../shared/accuracy';
 import {
   ALLERGY_OPTIONS, CONDITION_OPTIONS, CONDITION_NOTES, MEDICATION_MAX, conditionLabel,
@@ -496,6 +497,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           {blockReason === 'embarazo' && (
             <p class="muted field-hint" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
           )}
+          {blockReason === 'sin_edad' && (
+            <p class="muted field-hint" role="note">{NO_AGE_MESSAGE}</p>
+          )}
           {blockReason === 'bajo_peso' && (
             <p class="muted field-hint" role="note">{LOW_WEIGHT_MESSAGE}</p>
           )}
@@ -658,6 +662,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
         </details>
       </section>
+
+      <ReCribado onResult={setScreeningPositive} />
 
       <section class="card" aria-label="Aviso de salud">
         <h2>Salud</h2>

@@ -26,6 +26,7 @@ import { runWeeklyTdee } from './tdee/estimate';
 import { recalcPortionCalibration } from './meals/calibration';
 import { runR2OrphanGc } from './meals/r2-gc';
 import { purgeIdempotencyKeys } from './idempotency';
+import { purgeTombstones } from './purge-tombstones';
 import { backfillFoodEmbeddings } from './foods/semantic';
 import type { Env } from './env';
 
@@ -108,6 +109,7 @@ export default {
       ctx.waitUntil(safeWait('purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
       ctx.waitUntil(safeWait('r2-orphan-gc', runR2OrphanGc(env, { now: t })));
       ctx.waitUntil(safeWait('purge-idempotency', purgeIdempotencyKeys(env.DB, t)));
+      ctx.waitUntil(safeWait('purge-tombstones', purgeTombstones(env.DB, t)));
     }
   },
 };

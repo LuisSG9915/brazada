@@ -5,6 +5,7 @@ import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
+import { CYCLE_ENERGY_NOTE } from '../../shared/mood-support';
 import {
   CYCLE_MAX_DAYS, CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, type CycleLogRow,
 } from '../../shared/cycle';
@@ -35,6 +36,7 @@ export function Ciclo() {
   const [month, setMonth] = useState(() => monthKey(today));
   const [selected, setSelected] = useState(today);
   const [logs, setLogs] = useState<CycleLogRow[]>([]);
+  const [deficitGoal, setDeficitGoal] = useState(false);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +46,9 @@ export function Ciclo() {
   }
 
   useEffect(() => { void reload().catch(() => undefined); }, []);
+  useEffect(() => {
+    void localDb.table('profile').get('profile').then((row) => setDeficitGoal(row?.goal === 'perder' || row?.goal === 'recomposicion')).catch(() => undefined);
+  }, []);
 
   // El borrador del día elegido sale del registro guardado (si lo hay).
   useEffect(() => {
@@ -124,6 +129,7 @@ export function Ciclo() {
             ) : (
               <p class="muted">Con dos periodos registrados calculo tu promedio y el próximo periodo estimado.</p>
             )}
+            {(stale || late >= 14) && deficitGoal && <p class="muted" role="note">{CYCLE_ENERGY_NOTE}</p>}
             {stale && <p class="muted">Más de {CYCLE_MAX_DAYS} días sin un inicio registrado. Revisa si falta alguno en el calendario.</p>}
           </>
         )}
