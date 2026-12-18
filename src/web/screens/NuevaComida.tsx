@@ -12,6 +12,7 @@ import type { BarcodeLookup, FoodDraft, FoodPortion, PortionSource } from '../..
 import { ItemEditor, fromFood, fromRecipe, itemNutrients, per100From, type EditItem, type RecipeLite } from '../components/ItemEditor';
 import { mergeRefined, type RefinedItem } from '../refine-merge';
 import { AI_NAME_MAX } from '../../shared/entities';
+import { proteinAskPhrase } from '../../shared/protein';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
 import { SLOT_LABEL, slotForTime, type Slot } from '../slots';
@@ -62,7 +63,7 @@ const parsedItems = (r: ParseRes): Parsed[] => [...(r.items ?? []), ...(r.hidden
 const calibratedNote = (r: ParseRes) => (parsedItems(r).some((i) => i.calibrated) ? CALIBRATED_NOTE : '');
 /** Alimento por el que pregunta Brazada (no la IA); undefined si ya no está o la persona lo cambió. */
 const askedItem = (question: string | null, items: EditItem[]) =>
-  items.find((i) => !i.food_picked && question === `¿Es correcto «${i.name_es}»? Si no, escribe qué es.`);
+  items.find((i) => !i.food_picked && question === proteinAskPhrase(i.name_es));
 
 async function loadLocalRecipes(): Promise<RecipeLite[]> {
   const recipes = (await localDb.table('recipe').toArray()).filter((r) => !r.deleted_at);

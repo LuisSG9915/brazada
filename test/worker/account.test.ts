@@ -71,6 +71,10 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
     env.DB.prepare("INSERT INTO exercises (id, owner_user_id, name, muscle_groups) VALUES ('ex_mio', ?, 'Mío', '[]')").bind(userId),
     env.DB.prepare("INSERT INTO integrations (user_id, provider, ingest_token_hash) VALUES (?, 'health_ingest', 'h')").bind(userId),
     env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES ('pk1', ?, 'k', 'tel', '2026-12-10T00:00:00Z')").bind(userId),
+    env.DB.prepare("INSERT INTO plans (id, user_id, name, start_date, weeks, days_per_week, status, updated_at) VALUES ('pl1', ?, 'Plan', '2026-12-07', 4, 3, 'activo', '2026-12-10T00:00:00Z')").bind(userId),
+    env.DB.prepare("INSERT INTO cycle_logs (id, user_id, local_date, flow, updated_at) VALUES ('cy1', ?, '2026-12-10', 2, '2026-12-10T00:00:00Z')").bind(userId),
+    env.DB.prepare("INSERT INTO practice_logs (id, user_id, local_date, kind, pattern, minutes, logged_at, updated_at) VALUES ('pr1', ?, '2026-12-10', 'respiracion', 'caja', 3, '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')").bind(userId),
+    env.DB.prepare("INSERT INTO wellness (user_id, local_date, mood, updated_at) VALUES (?, '2026-12-10', 4, '2026-12-10T00:00:00Z')").bind(userId),
   ]);
   await env.PHOTOS.put(`${userId}/meal.webp`, 'foto');
   await env.PHOTOS.put(`labels/${userId}/mio.webp`, 'etiqueta');
@@ -82,7 +86,7 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
   expect(res.status).toBe(204);
   expect(res.headers.get('set-cookie')).toMatch(/sid=;.*Max-Age=0/i);
 
-  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles']) {
+  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'wellness']) {
     const row = await env.DB.prepare(`SELECT count(*) n FROM ${t} WHERE user_id = ?`).bind(userId).first<{ n: number }>();
     expect(row!.n, t).toBe(0);
   }

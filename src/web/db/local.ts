@@ -1,10 +1,10 @@
 import Dexie, { type Table } from 'dexie';
-import type { EntityName } from '../../shared/entities';
+import { KEEP_IF_NULL, type EntityName } from '../../shared/entities';
 import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
   'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
-  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile',
+  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log',
 ];
 
 export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
@@ -57,7 +57,8 @@ class LocalDb extends Dexie {
       meta: 'key',
       foods: 'id, name_es',
     };
-    for (const e of ENTITIES) v1Stores[e] = 'id, local_date, updated_at';
+    // `plan` no tiene local_date: se indexa por su fecha de inicio.
+    for (const e of ENTITIES) v1Stores[e] = e === 'plan' ? 'id, start_date, updated_at' : 'id, local_date, updated_at';
     this.version(1).stores(v1Stores);
     this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
     const v3Stores = { ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' };
@@ -77,6 +78,12 @@ class LocalDb extends Dexie {
         if (!e.kind) e.kind = 'meal';
         if (e.attempts == null) e.attempts = 0;
       }));
+    // v7: tabla `plan` (planes multi-semana).
+    this.version(7).stores(v5Stores);
+    // v8: tabla `cycle_log` (registro del ciclo menstrual).
+    this.version(8).stores(v5Stores);
+    // v9: tabla `practice_log` (sesiones de respiración y descanso).
+    this.version(9).stores(v5Stores);
   }
 }
 
@@ -98,6 +105,13 @@ export async function save(entity: EntityName, data: Record<string, unknown>): P
   if (typeof data.id !== 'string' || !data.id) throw new Error('save: falta id');
   const row = { ...data, updated_at: nowIso() } as Row;
   await localDb.transaction('rw', localDb.table(entity), localDb.outbox, async () => {
+    // Fusión como en el servidor: una pantalla que no conoce los datos del reloj (o el ánimo)
+    // manda null y no debe borrarlos del teléfono. Mismo criterio que KEEP_IF_NULL en sync/apply.ts.
+    const keep = KEEP_IF_NULL[entity];
+    if (entity === 'wellness' && keep) {
+      const prev = await localDb.table(entity).get(row.id);
+      if (prev) for (const k of keep) if (row[k] == null && prev[k] != null) row[k] = prev[k];
+    }
     await localDb.table(entity).put(row);
     await localDb.outbox.add({ id: row.id, entity, op: 'upsert', data: row, updated_at: row.updated_at! });
   });
@@ -186,7 +200,7 @@ export async function deletePendingAi(id: string): Promise<void> {
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try {
-    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.detail_mode', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled']) {
+    for (const k of ['brazada.training_profile', 'brazada.mascot_name', 'brazada.detail_mode', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
       localStorage.removeItem(k);
     }
     // Sesiones de piscina a medias (ReproductorPiscina) de la cuenta anterior.

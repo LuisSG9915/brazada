@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { foodProteins, proteinConflict, proteinsOf, sharesProtein } from '../../src/shared/protein';
+import { foodProteins, proteinAskPhrase, proteinConflict, proteinsOf, sharesProtein } from '../../src/shared/protein';
 
 const of = (t: string) => [...proteinsOf(t)].sort();
 
@@ -67,4 +67,8 @@ it('los alias suman animales concretos, no palabras genéricas', () => {
   expect(proteinConflict('Pollo asado', foodProteins('Pavo asado', 'pechuga'))).toBe(true);
   // Si el nombre no dice proteína, cuentan todos los alias.
   expect([...foodProteins('Guisado de la casa', 'pescado')]).toEqual(['pescado']);
+});
+
+it('la frase de pregunta vive en un solo lugar (la generan y la reconocen con ella)', () => {
+  expect(proteinAskPhrase('Pollo guisado')).toBe('¿Es correcto «Pollo guisado»? Si no, escribe qué es.');
 });

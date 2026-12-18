@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'preact/hooks';
+import { navigateBack } from '../back';
+import { localDb, save } from '../db/local';
+import { syncNow } from '../db/sync';
+import { newId } from '../../shared/ids';
+import { todayLocal } from '../today';
+import { addDays, formatShortDateEs } from '../../shared/dates';
+import { mondayOf } from '../../shared/tdee';
+import { FOCUS_LABEL, activePlan, planEnd, planWeek, type PlanRow } from '../../shared/plan';
+import { cachedTrainingProfile, fetchTrainingProfile } from '../training-profile';
+import type { TrainingProfile } from '../../shared/training-profile';
+import { IconBack } from '../components/Icons';
+import { dowLabel } from '../components/WeekBars';
+
+const ACTIVITY_LABEL: Record<string, string> = {
+  natacion: 'Natación', gimnasio: 'Gimnasio', casa: 'Casa', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', futbol: 'Fútbol',
+};
+const GOAL_LABEL: Record<string, string> = {
+  perder: 'Perder peso', mantener: 'Mantener', recomposicion: 'Recomposición', ganar: 'Ganar músculo', rendimiento: 'Rendimiento',
+};
+
+/**
+ * Planes multi-semana: crear un plan (nombre, objetivo, inicio, semanas, días/semana),
+ * ver la semana actual con las sesiones del perfil de entrenamiento, el avance con los
+ * entrenos registrados y archivar. Funciona sin red (Dexie + outbox).
+ */
+export function Plan() {
+  const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [profile, setProfile] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const [goal, setGoal] = useState('');
+  const [startDate, setStartDate] = useState(todayLocal());
+  const [weeks, setWeeks] = useState('4');
+  const [daysPerWeek, setDaysPerWeek] = useState('3');
+
+  async function reload() {
+    const rows = (await localDb.table('plan').toArray()) as PlanRow[];
+    setPlans(rows.filter((p) => !p.deleted_at));
+  }
+
+  useEffect(() => {
+    void reload().catch(() => undefined);
+    void fetchTrainingProfile().then((p) => { if (p) setProfile(p); }).catch(() => undefined);
+  }, []);
+
+  const date = todayLocal();
+  const plan = activePlan(plans);
+
+  // Entrenos de la semana en curso para el avance (se recalcula al volver a la pantalla).
+  const [weekDone, setWeekDone] = useState<{ local_date: string; activity: string | null }[]>([]);
+  useEffect(() => {
+    if (!plan) return;
+    const monday = mondayOf(date);
+    void localDb.table('workout').where('local_date').between(monday, addDays(monday, 6), true, true)
+      .toArray()
+      .then((rows) => setWeekDone(rows.filter((w) => !w.deleted_at).map((w) => ({ local_date: String(w.local_date), activity: (w.activity as string | null) ?? null }))))
+      .catch(() => undefined);
+  }, [plan?.id, date]);
+
+  const view = plan ? planWeek(profile, plan, date, weekDone) : null;
+
+  async function createPlan(e: Event) {
+    e.preventDefault();
+    const n = name.trim();
+    const w = Number(weeks);
+    const d = Number(daysPerWeek);
+    if (busy || !n || n.length > 120 || !startDate || !Number.isInteger(w) || w < 1 || w > 12 || !Number.isInteger(d) || d < 1 || d > 7) return;
+    setBusy(true);
+    try {
+      await save('plan', {
+        id: newId(), name: n, goal: goal || null, start_date: startDate,
+        weeks: w, days_per_week: d, status: 'activo',
+      });
+      await syncNow().catch(() => undefined);
+      setName(''); setGoal('');
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archive(p: PlanRow) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save('plan', { ...p, status: 'archivado' });
+      await syncNow().catch(() => undefined);
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const backHref = '/';
+  return (
+    <main class="screen-enter">
+      <header class="subbar">
+        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack(backHref); }}>
+          <IconBack size={20} />
+        </a>
+        <div class="subbar-title"><h1>Plan de entrenamiento</h1></div>
+      </header>
+
+      {plan && view && (
+        <section class="card plan-active" aria-label={`Plan activo: ${plan.name}`}>
+          <div class="section-head">
+            <h2>{plan.name}</h2>
+            <span class="count-pill">Semana {view.week ?? '–'} de {plan.weeks}</span>
+          </div>
+          <p class="muted">
+            {plan.goal ? `${GOAL_LABEL[plan.goal] ?? plan.goal} · ` : ''}
+            del {formatShortDateEs(plan.start_date)} al {formatShortDateEs(planEnd(plan))} · {plan.days_per_week} {plan.days_per_week === 1 ? 'día' : 'días'} por semana
+          </p>
+          {view.focus && <p class="plan-focus">{FOCUS_LABEL[view.focus]}</p>}
+          {view.plannedCount > 0 && (
+            <p>
+              Avance: <strong class="num">{view.doneCount}</strong> de <strong class="num">{view.plannedCount}</strong> sesiones de esta semana
+            </p>
+          )}
+          <ul class="plan-days">
+            {view.days.map((d) => (
+              <li key={d.date} class={d.done ? 'plan-day done' : 'plan-day'}>
+                <span class="plan-day-when"><strong>{dowLabel(d.date)}</strong> {formatShortDateEs(d.date)}</span>
+                {d.session && d.session.activity !== 'descanso' ? (
+                  <span class="plan-day-what">
+                    {ACTIVITY_LABEL[d.session.activity] ?? d.session.activity} · <span class="num">{d.session.minutes}</span> min
+                    {d.done ? ' ✓' : <> · <a class="link" href={`/entreno/sugerido?date=${d.date}`}>Entreno sugerido →</a></>}
+                  </span>
+                ) : (
+                  <span class="muted">Descanso</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <button type="button" class="btn full" disabled={busy} onClick={() => void archive(plan)}>Archivar plan</button>
+        </section>
+      )}
+
+      <section class="card" aria-label="Crear plan">
+        <h2>{plan ? 'Crear otro plan' : 'Crear un plan'}</h2>
+        <form onSubmit={createPlan}>
+          <label for="plan-name">Nombre</label>
+          <input id="plan-name" type="text" maxLength={120} required value={name}
+            placeholder="Ej. Primavera en forma" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <label for="plan-goal">Objetivo (opcional)</label>
+          <select id="plan-goal" value={goal} onChange={(e) => setGoal((e.target as HTMLSelectElement).value)}>
+            <option value="">Sin objetivo</option>
+            {Object.entries(GOAL_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <div class="grid2">
+            <div>
+              <label for="plan-start">Inicio</label>
+              <input id="plan-start" type="date" required value={startDate} onInput={(e) => setStartDate((e.target as HTMLInputElement).value)} />
+            </div>
+            <div>
+              <label for="plan-weeks">Semanas (1–12)</label>
+              <input id="plan-weeks" type="number" inputMode="numeric" min={1} max={12} required value={weeks}
+                onInput={(e) => setWeeks((e.target as HTMLInputElement).value)} />
+            </div>
+          </div>
+          <label for="plan-days">Días por semana (1–7)</label>
+          <input id="plan-days" type="number" inputMode="numeric" min={1} max={7} required value={daysPerWeek}
+            onInput={(e) => setDaysPerWeek((e.target as HTMLInputElement).value)} />
+          <button type="submit" class="btn primary full" disabled={busy}>Crear plan</button>
+        </form>
+        <p class="muted">Las sesiones del día salen de tu perfil de entrenamiento; el avance cuenta los entrenos que registras.</p>
+      </section>
+    </main>
+  );
+}

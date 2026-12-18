@@ -14,6 +14,7 @@ export function AvisoSalud() {
         <h2>Qué es y qué no es Brazada</h2>
         <p>Brazada es una herramienta para llevar tu registro de comidas, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la valoración, el diagnóstico o el tratamiento de un profesional de la salud.</strong></p>
         <p>Las metas de calorías, proteína y ejercicio son estimaciones calculadas con fórmulas generales. No consideran embarazo, lactancia, medicamentos, enfermedades ni alergias.</p>
+        <p>La energía, el ánimo y la fase del ciclo menstrual son estimaciones de bienestar; el registro del ciclo <strong>no es un método anticonceptivo</strong>. El Coach IA responde con tus datos registrados pero no es un profesional de la salud, y los ejercicios de respiración acompañan tu descanso: ninguno trata ni diagnostica condiciones médicas.</p>
       </section>
 
       <section class="card" aria-label="Cuándo buscar ayuda">

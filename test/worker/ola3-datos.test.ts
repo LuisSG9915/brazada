@@ -60,6 +60,28 @@ describe('Ola 3: datos', () => {
     expect(toCsv([{ a: '=1+1', b: 'x,y', c: -2 }])).toBe('a,b,c\r\n\'=1+1,"x,y",-2');
   });
 
+  it('la exportación incluye planes, ciclo, respiración y ánimo sin columnas internas', async () => {
+    await user('x1'); await user('x2');
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO plans (id,user_id,name,goal,start_date,weeks,days_per_week,status,updated_at) VALUES ('pl1','x1','Primavera','rendimiento','2026-12-07',4,3,'activo','x')"),
+      env.DB.prepare("INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,updated_at) VALUES ('pl2','x2','Otro','2026-12-07',4,3,'activo','x')"),
+      env.DB.prepare("INSERT INTO cycle_logs (id,user_id,local_date,flow,symptoms,notes,updated_at) VALUES ('cy1','x1','2026-12-10',2,'[\"colicos\"]','nota','x')"),
+      env.DB.prepare("INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at) VALUES ('pr1','x1','2026-12-10','respiracion','caja',3,'x','x')"),
+      env.DB.prepare("INSERT INTO wellness (user_id,local_date,mood,mood_note,updated_at) VALUES ('x1','2026-12-10',4,'bien','x')"),
+    ]);
+    const h = as('x1', exportRoutes);
+    const data = await (await h.request('/data.json', {}, env)).json<any>();
+    expect(data.plans.map((r: any) => r.id)).toEqual(['pl1']);
+    expect(data.cycle_logs[0]).toMatchObject({ id: 'cy1', flow: 2, symptoms: '["colicos"]', notes: 'nota' });
+    expect(data.cycle_logs[0].user_id).toBeUndefined();
+    expect(data.practice_logs.map((r: any) => r.id)).toEqual(['pr1']);
+    expect(data.wellness[0]).toMatchObject({ mood: 4, mood_note: 'bien' });
+    expect(data.wellness[0].user_id).toBeUndefined();
+    for (const t of ['plans', 'cycle_logs', 'practice_logs']) {
+      expect((await h.request(`/csv/${t}`, {}, env)).status, t).toBe(200);
+    }
+  });
+
   it('la exportación exige sesión', async () => {
     expect((await app.fetch(new Request('http://x/api/export/data.json'), env, {} as any)).status).toBe(401);
   });

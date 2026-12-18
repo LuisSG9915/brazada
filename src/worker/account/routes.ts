@@ -8,8 +8,8 @@ const DeleteBody = z.object({ confirm: z.literal('ELIMINAR') });
 
 /** Tablas con `user_id` en orden hijo → padre. `users` va al final. */
 const USER_TABLES = [
-  'meal_items', 'meals', 'swim_sets', 'gym_sets', 'benchmarks', 'workouts',
-  'recipe_items', 'recipes', 'water_logs', 'wellness', 'body_metrics',
+  'meal_items', 'meals', 'swim_sets', 'gym_sets', 'benchmarks', 'workouts', 'plans',
+  'recipe_items', 'recipes', 'water_logs', 'wellness', 'cycle_logs', 'practice_logs', 'body_metrics',
   'daily_steps', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions',
   'integrations', 'portion_calibration', 'training_profiles', 'push_subscriptions',
   'sessions', 'meal_reminders', 'reminder_logs', 'weekly_review_logs',

@@ -58,6 +58,28 @@ it('sin conexión y sin caché lo dice', async () => {
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
 });
 
+it('muestra el nivel de la mascota con XP, progreso al siguiente y accesorios', async () => {
+  apiJson.mockResolvedValue(data({ totals: { logged_days: 75, workouts: 0, swim_m: 0 } }));
+  render(<Progreso />);
+  const card = await screen.findByLabelText('Nivel 2 de 5: Exploradora');
+  expect(card.textContent).toMatch(/150 XP/);
+  expect(card.textContent).toMatch(/faltan 250 para Nadadora/);
+  expect(screen.getByLabelText('Lentes de natación: conseguido')).toBeTruthy();
+  expect(screen.getByLabelText('Gorro de natación: se consigue en el nivel 3')).toBeTruthy();
+  expect(screen.getByLabelText('Medalla: se consigue en el nivel 5')).toBeTruthy();
+  // La mascota de la racha también lleva el accesorio desbloqueado.
+  expect(screen.getByLabelText('Racha').querySelector('.mascot-gear')).toBeTruthy();
+});
+
+it('nivel máximo: barra completa, sin siguiente nivel y todos los accesorios', async () => {
+  apiJson.mockResolvedValue(data({ totals: { logged_days: 750, workouts: 0, swim_m: 0 } }));
+  render(<Progreso />);
+  const card = await screen.findByLabelText('Nivel 5 de 5: Leyenda');
+  expect(card.textContent).toMatch(/¡nivel máximo!/);
+  expect((card.querySelector('progress') as HTMLProgressElement).value).toBe(100);
+  expect(screen.getByLabelText('Medalla: conseguido')).toBeTruthy();
+});
+
 it('muestra tarjeta de estado del TDEE adaptativo (calibrado y en calibración)', async () => {
   apiJson.mockResolvedValue(data({
     tdee_status: {

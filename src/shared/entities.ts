@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isLocalDate } from './dates';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import { GRAM_SOURCES } from './kcal-range';
+import { DEVICE_METRICS } from './workout-metrics';
 import type { SyncTable } from '../worker/db/scoped';
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -183,6 +184,9 @@ export const wellnessSchema = z.object({
   hooper: opt(z.number().int()), // derivado
   resting_hr: opt(z.number().int().min(20).max(250)),
   hrv_ms: opt(num.min(0).max(500)),
+  /** Ánimo que reporta la persona (1 = muy mal … 5 = muy bien); no lo mide el reloj. */
+  mood: opt(z.number().int().min(1).max(5)),
+  mood_note: opt(z.string().max(2000)),
   pain_regions: opt(z.string().max(2000)),
   source: sourceStr,
   updated_at: iso,
@@ -195,6 +199,44 @@ export const bodyMetricSchema = z.object({
   weight_kg: opt(num.min(20).max(400)),
   waist_cm: opt(num.min(30).max(300)),
   source: sourceStr,
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
+/**
+ * Un día del ciclo menstrual: flujo 0 (nada) a 4 (mucho), síntomas como JSON de claves
+ * y notas. Dato sensible: mismas reglas de user_id, sync, exportación y borrado.
+ */
+export const cycleLogSchema = z.object({
+  id,
+  local_date: date,
+  flow: opt(z.number().int().min(0).max(4)),
+  symptoms: opt(z.string().max(2000)),
+  notes: opt(z.string().max(2000)),
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
+/** Sesión de respiración o descanso registrada al completarla (sin audio licenciado). */
+export const practiceLogSchema = z.object({
+  id,
+  local_date: date,
+  kind: z.enum(['respiracion', 'descanso']),
+  pattern: z.enum(['caja', '478', 'suave']),
+  minutes: num.positive().max(60),
+  logged_at: iso,
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
+export const planSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(120),
+  goal: opt(z.enum(['perder', 'mantener', 'recomposicion', 'ganar', 'rendimiento'])),
+  start_date: date,
+  weeks: z.number().int().min(1).max(12),
+  days_per_week: z.number().int().min(1).max(7),
+  status: z.enum(['activo', 'archivado']).default('activo'),
   updated_at: iso,
   deleted_at: opt(iso),
 });
@@ -231,6 +273,9 @@ export const ENTITY_SCHEMAS = {
   wellness: wellnessSchema,
   body_metric: bodyMetricSchema,
   profile: profileSchema,
+  plan: planSchema,
+  cycle_log: cycleLogSchema,
+  practice_log: practiceLogSchema,
 } as const;
 
 export type EntityName = keyof typeof ENTITY_SCHEMAS;
@@ -247,6 +292,29 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   wellness: 'wellness',
   body_metric: 'body_metrics',
   profile: 'profiles',
+  plan: 'plans',
+  cycle_log: 'cycle_logs',
+  practice_log: 'practice_logs',
+};
+
+/**
+ * Columnas que un cliente antiguo (o una pantalla que no las conoce) no debe borrar al mandar null.
+ * El servidor las conserva con COALESCE (sync/apply.ts) y el cliente fusiona la fila existente en
+ * `save()` (web/db/local.ts) para que guardar ánimo o check-in no borre datos del reloj del teléfono.
+ */
+export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
+  profile: ['mascot_name', 'detail_mode', 'movement_profile', 'allergies', 'conditions', 'medications'],
+  recipe: ['is_combo'],
+  // Al editar una comida, una pantalla que no conoce estos datos manda null y no debe borrarlos.
+  meal_item: ['cal_factor', 'grams_source', 'ai_name', 'ai_food_id'],
+  wellness: [
+    // Métricas del reloj (fusión o ingesta): una pantalla que no las conoce manda null y no debe borrarlas.
+    'sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms',
+    'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages',
+    // Ánimo y nota: los fija la persona en una pantalla; otra que no los conoce no debe borrarlos.
+    'mood', 'mood_note',
+  ],
+  workout: [...DEVICE_METRICS],
 };
 
 export type Mutation = {

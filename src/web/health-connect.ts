@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Health, type HealthSample, type Workout } from '@capgo/capacitor-health';
 import { apiFetch } from './api';
 import { syncNow } from './db/sync';
+import { localDb } from './db/local';
 
 const LS_KEY = 'hc_last_sync';
 const DAY_MS = 86_400_000;
@@ -12,6 +13,49 @@ const CHUNK_DAYS = 30;
 const PARALLEL = 5;
 const AUTO_SYNC_MIN_MS = 6 * 3_600_000;
 const READ = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps'] as const;
+
+/** Último resultado de una sincronización completa: lo ve la tarjeta de diagnóstico en Perfil. */
+export type HcSyncResult = {
+  /** Días que traían datos y se subieron al servidor (0 si falló antes de subir alguno). */
+  days: number;
+  /** Registros leídos de Health Connect (sueño, FC reposo, VFC, FC, entrenos y peso). */
+  samples: number;
+  /** Error de la última sincronización completa (null si salió bien). */
+  error: string | null;
+  /** Permisos de lectura no concedidos (p. ej. peso y pasos). */
+  missingPermission: string[];
+  /** Cuándo terminó (ISO). */
+  at: string;
+};
+
+/** Clave del diagnóstico en Dexie `meta` y en localStorage. */
+export const HC_DIAG_KEY = 'hc_diag';
+
+/** Guarda el último resultado en Dexie y localStorage (el diagnóstico sobrevive al cierre de la pestaña). */
+export async function saveHcDiag(d: HcSyncResult): Promise<void> {
+  try { await localDb.meta.put({ key: HC_DIAG_KEY, value: d }); } catch { /* sin base local */ }
+  try { localStorage.setItem(HC_DIAG_KEY, JSON.stringify(d)); } catch { /* sin almacenamiento */ }
+}
+
+/** Lee el último diagnóstico: primero Dexie, luego localStorage. null si nunca hubo sincronización. */
+export async function loadHcDiag(): Promise<HcSyncResult | null> {
+  try {
+    const row = await localDb.meta.get(HC_DIAG_KEY);
+    if (row?.value) return row.value as HcSyncResult;
+  } catch { /* sin base local */ }
+  try {
+    const raw = localStorage.getItem(HC_DIAG_KEY);
+    return raw ? (JSON.parse(raw) as HcSyncResult) : null;
+  } catch { return null; }
+}
+
+/** Permisos de lectura que el teléfono no ha concedido (falla abierta: lista vacía). */
+async function missingReadPermissions(): Promise<string[]> {
+  try {
+    const st = await Health.checkAuthorization({ read: [...READ] });
+    return READ.filter((t) => !st.readAuthorized.includes(t));
+  } catch { return []; }
+}
 
 export const isHealthConnectHost = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
@@ -162,8 +206,13 @@ async function readSteps(tz: string, startDate: string, endDate: string): Promis
   return out;
 }
 
-/** Sincroniza con Brazada: la primera vez trae hasta 90 días de historial; después, los últimos 7. Devuelve cuántos días traían datos. */
-export async function hcSync(tz: string): Promise<number> {
+/**
+ * Sincroniza con Brazada: la primera vez trae hasta 90 días de historial; después, los últimos 7.
+ * Devuelve un resultado estructurado (días, muestras, error, permisos faltantes) y lo guarda como
+ * diagnóstico (`hc_diag`). Los errores de red o del servidor no se lanzan: quedan en `error` y la
+ * marca de "última sincronización" no avanza, para que el siguiente reintento no deje huecos.
+ */
+export async function hcSync(tz: string): Promise<HcSyncResult> {
   const now = Date.now();
   const last = lastSync();
   const backfilled = (() => { try { return localStorage.getItem(LS_BACKFILL) === '1'; } catch { return false; } })();
@@ -172,34 +221,50 @@ export async function hcSync(tz: string): Promise<number> {
   const start = new Date(since - DAY_MS).toISOString(); // un día extra: el sueño empieza la noche anterior
   const end = new Date(now).toISOString();
 
-  const [sleep, restingHr, hrv, workouts] = await Promise.all([
-    readAll('sleep', start, end), readAll('restingHeartRate', start, end), readAll('heartRateVariability', start, end), readWorkouts(start, end),
-  ]);
-  // FC solo dentro de la ventana de cada entreno: el día entero son miles de muestras.
-  const hr = (await inBatches(workouts, (w) =>
-    Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
-  )).flat();
+  let days = 0;
+  let samples = 0;
+  let error: string | null = null;
+  try {
+    const [sleep, restingHr, hrv, workouts] = await Promise.all([
+      readAll('sleep', start, end), readAll('restingHeartRate', start, end), readAll('heartRateVariability', start, end), readWorkouts(start, end),
+    ]);
+    // FC solo dentro de la ventana de cada entreno: el día entero son miles de muestras.
+    const hr = (await inBatches(workouts, (w) =>
+      Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
+    )).flat();
 
-  // Sin permiso de peso o pasos, el resto se sincroniza igual.
-  const weight = await readAll('weight', start, end).catch(() => []);
-  // Cubetas de 24 h desde una medianoche local aproximada (hoy a esta hora, menos el tiempo transcurrido).
-  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .format(new Date(now)).split(':').map(Number);
-  const midnight = now - (h * 60 + m) * 60_000;
-  const steps = await readSteps(tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(() => ({}));
-  const data: DayData = { sleep, restingHr, hrv, hr, workouts, weight, steps };
-  const payloads: object[] = [];
-  for (let i = windowDays; i >= 0; i--) {
-    const p = buildPayload(dayIn(new Date(now - i * DAY_MS).toISOString(), tz), tz, data);
-    if (p) payloads.push(p);
+    // Sin permiso de peso o pasos, el resto se sincroniza igual.
+    const weight = await readAll('weight', start, end).catch(() => []);
+    // Cubetas de 24 h desde una medianoche local aproximada (hoy a esta hora, menos el tiempo transcurrido).
+    const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .format(new Date(now)).split(':').map(Number);
+    const midnight = now - (h * 60 + m) * 60_000;
+    const steps = await readSteps(tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(() => ({}));
+    const data: DayData = { sleep, restingHr, hrv, hr, workouts, weight, steps };
+    samples = sleep.length + restingHr.length + hrv.length + hr.length + workouts.length + weight.length;
+    const payloads: object[] = [];
+    for (let i = windowDays; i >= 0; i--) {
+      const p = buildPayload(dayIn(new Date(now - i * DAY_MS).toISOString(), tz), tz, data);
+      if (p) payloads.push(p);
+    }
+    await inBatches(payloads, async (p) => {
+      const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
+      if (!res.ok) throw new Error(`health-sync ${res.status}`);
+      days++;
+    });
+  } catch (e) {
+    error = e instanceof Error && e.message ? e.message : String(e);
   }
-  await inBatches(payloads, async (p) => {
-    const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
-    if (!res.ok) throw new Error(`health-sync ${res.status}`);
-  });
-  try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }
-  await syncNow().catch(() => undefined);
-  return payloads.length;
+
+  const missingPermission = await missingReadPermissions();
+  // La marca del último sync solo avanza si todo se subió: si no, la siguiente ventana dejaría huecos.
+  if (!error) {
+    try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }
+    await syncNow().catch(() => undefined);
+  }
+  const result: HcSyncResult = { days, samples, error, missingPermission, at: new Date().toISOString() };
+  await saveHcDiag(result);
+  return result;
 }
 
 /**

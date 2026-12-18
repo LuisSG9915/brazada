@@ -31,6 +31,10 @@ const Privacidad = lazy(() => import('./screens/Privacidad').then((m) => m.Priva
 const AvisoSalud = lazy(() => import('./screens/AvisoSalud').then((m) => m.AvisoSalud));
 const Sueno = lazy(() => import('./screens/Sueno').then((m) => m.Sueno));
 const Compartir = lazy(() => import('./screens/Compartir').then((m) => m.Compartir));
+const Coach = lazy(() => import('./screens/Coach').then((m) => m.Coach));
+const Plan = lazy(() => import('./screens/Plan').then((m) => m.Plan));
+const Ciclo = lazy(() => import('./screens/Ciclo').then((m) => m.Ciclo));
+const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Respiracion));
 
 let sessionStarted = false;
 
@@ -247,6 +251,10 @@ export function App() {
           <Route path="/sueno" component={Sueno} />
           <Route path="/revisar" component={RevisarAlimentos} />
           <Route path="/compartir" component={CompartirRoute} />
+          <Route path="/coach" component={Coach} />
+          <Route path="/plan" component={Plan} />
+          <Route path="/ciclo" component={Ciclo} />
+          <Route path="/respiracion" component={Respiracion} />
           <Route default component={NotFound} />
         </Router>
         </div>

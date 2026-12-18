@@ -1,0 +1,80 @@
+import { it, expect } from 'vitest';
+import {
+  CYCLE_MAX_DAYS, CYCLE_MIN_DAYS, cyclePhase, cycleSummary, periodStarts, type CycleLogRow,
+} from '../../src/shared/cycle';
+import { addDays } from '../../src/shared/dates';
+
+const log = (local_date: string, flow: number | null, extra: Partial<CycleLogRow> = {}): CycleLogRow =>
+  ({ local_date, flow, ...extra });
+
+it('el rango válido de ciclos es de 21 a 45 días', () => {
+  expect(CYCLE_MIN_DAYS).toBe(21);
+  expect(CYCLE_MAX_DAYS).toBe(45);
+});
+
+it('periodStarts agrupa días consecutivos con flujo y abre tanda tras un hueco', () => {
+  const logs = [
+    log('2026-11-02', 3), log('2026-11-01', 2), log('2026-11-03', 1), // mismo periodo, desordenado
+    log('2026-11-05', 0), // sin sangrado: no cuenta
+    log('2026-11-29', 2), log('2026-11-30', 1),
+    log('2026-12-01', 0, { deleted_at: '2026-12-02T00:00:00Z' }), // borrado: no cuenta
+  ];
+  expect(periodStarts(logs)).toEqual(['2026-11-01', '2026-11-29']);
+});
+
+it('cycleSummary: promedio, min/max, próximo periodo y día del ciclo', () => {
+  const starts = ['2026-10-01', '2026-10-28', '2026-11-26', '2026-12-27']; // 27, 29 y 31 días
+  const logs = starts.flatMap((s) => [log(s, 2), log(addDays(s, 1), 1)]);
+  const s = cycleSummary(logs, '2026-12-29');
+  expect(s.starts).toEqual(starts);
+  expect(s.avgLength).toBe(29);
+  expect(s.min).toBe(27);
+  expect(s.max).toBe(31);
+  expect(s.nextPeriod).toBe('2027-01-25');
+  expect(s.dayOfCycle).toBe(3);
+  expect(s.phase).toBe('menstruacion');
+});
+
+it('ciclos fuera de 21–45 días no cuentan para el promedio', () => {
+  const logs = [
+    log('2026-10-01', 2), log('2026-10-05', 2), // 4 días: inválido
+    log('2026-11-01', 2), log('2026-11-29', 2), log('2026-12-27', 2), // 27, 28 y 29
+  ];
+  const s = cycleSummary(logs, '2026-12-27');
+  expect(s.avgLength).toBe(28); // (27+28+28)/3 ≈ 27.7
+  expect(s.min).toBe(27);
+  expect(s.max).toBe(28);
+});
+
+it('cyclePhase reparte menstruación, folicular, ovulación y lutea', () => {
+  // Promedio 28: ovulación alrededor del día 14 (días 12 a 16 del ciclo).
+  expect(cyclePhase('2026-12-01', '2026-12-01', 28)).toBe('menstruacion'); // día 1
+  expect(cyclePhase('2026-12-05', '2026-12-01', 28)).toBe('menstruacion'); // día 5
+  expect(cyclePhase('2026-12-08', '2026-12-01', 28)).toBe('folicular');
+  expect(cyclePhase('2026-12-13', '2026-12-01', 28)).toBe('ovulacion');
+  expect(cyclePhase('2026-12-17', '2026-12-01', 28)).toBe('ovulacion');
+  expect(cyclePhase('2026-12-20', '2026-12-01', 28)).toBe('lutea');
+  expect(cyclePhase('2026-11-30', '2026-12-01', 28)).toBeNull(); // antes del inicio
+  expect(cyclePhase('2026-12-13', null, null)).toBeNull();
+  expect(cyclePhase('2026-12-13', '2026-12-01', null)).toBeNull(); // sin promedio no estima fase
+});
+
+it('sin registros: resumen vacío', () => {
+  expect(cycleSummary([], '2026-12-27')).toEqual({
+    starts: [], avgLength: null, min: null, max: null, nextPeriod: null, dayOfCycle: null, phase: null,
+  });
+});
+
+it('un solo inicio: día del ciclo sí, promedio, próximo periodo y fase no', () => {
+  const s = cycleSummary([log('2026-12-20', 2)], '2026-12-22');
+  expect(s.dayOfCycle).toBe(3);
+  expect(s.avgLength).toBeNull();
+  expect(s.nextPeriod).toBeNull();
+  expect(s.phase).toBeNull();
+});
+
+it('días solo con síntomas (flujo null) no cuentan como periodo', () => {
+  const s = cycleSummary([log('2026-12-20', null, { symptoms: '["colicos"]' }), log('2026-12-21', null)], '2026-12-22');
+  expect(s.starts).toEqual([]);
+  expect(s.dayOfCycle).toBeNull();
+});

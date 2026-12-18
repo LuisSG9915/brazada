@@ -12,11 +12,11 @@ export function Privacidad() {
         <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Política de privacidad</h1></div>
       </header>
-      <p class="muted">Última actualización: 12 de diciembre de 2026.</p>
+      <p class="muted">Última actualización: 18 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">
         <h2>Qué datos usa Brazada</h2>
-        <p>Brazada registra tu comida, entrenos, sueño y bienestar para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins) se guardan en tu cuenta. Opcionalmente puedes guardar alergias, condiciones de salud y medicamentos para mostrarte avisos de seguridad; puedes omitirlos o borrarlos cuando quieras.</p>
+        <p>Brazada registra tu comida, entrenos, sueño y bienestar (ánimo, energía y ciclo menstrual) para ayudarte a entrenar y comer mejor. Los datos que escribes tú (comidas, peso, notas, check-ins, días de tu ciclo, sesiones de respiración y planes) se guardan en tu cuenta. Opcionalmente puedes guardar alergias, condiciones de salud y medicamentos para mostrarte avisos de seguridad; puedes omitirlos o borrarlos cuando quieras.</p>
         <p>Para crear tu cuenta usamos tu correo electrónico. En tu perfil puedes indicar sexo, fecha de nacimiento, estatura y peso para calcular tus objetivos. Si dictas una comida, la grabación de voz se envía a nuestro servidor solo para transcribirla a texto. Al iniciar sesión guardamos el tipo de dispositivo y navegador (user-agent) de la sesión.</p>
       </section>
 
@@ -29,7 +29,7 @@ export function Privacidad() {
 
       <section class="card" aria-label="Servicios">
         <h2>Dónde se guardan</h2>
-        <p>Tus datos se almacenan en infraestructura de Cloudflare. Para estimar porciones desde fotos y generar sugerencias, algunas fotos o textos que tú envías se procesan con un servicio de inteligencia artificial; solo se envía lo necesario para esa función.</p>
+        <p>Tus datos se almacenan en infraestructura de Cloudflare. Para estimar porciones desde fotos, generar sugerencias y responder tus preguntas en el Coach IA, algunas fotos, textos o resúmenes de tus registros recientes se procesan con un servicio de inteligencia artificial; solo se envía lo necesario para esa función. El Coach IA no recibe tus datos clínicos (alergias, condiciones de salud ni medicamentos).</p>
         <p>Cloudflare opera una red global, por lo que tus datos pueden almacenarse o procesarse en países distintos al tuyo. Los protegemos con conexión cifrada (HTTPS) y solo los usamos para las funciones descritas aquí.</p>
       </section>
 

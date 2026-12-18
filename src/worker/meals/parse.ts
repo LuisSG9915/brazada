@@ -11,7 +11,7 @@ import { matchStatedWeights, statedWeights } from '../../shared/stated-weights';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 import { foodById } from '../foods/queries';
-import { foodProteins, proteinConflict, proteinsOf, sharesProtein, type Protein } from '../../shared/protein';
+import { foodProteins, proteinAskPhrase, proteinConflict, proteinsOf, sharesProtein, type Protein } from '../../shared/protein';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { searchFoodsSemantic } from '../foods/semantic';
 
@@ -165,7 +165,7 @@ function proteinQuestion(items: z.infer<typeof modelOutput>['items'], note: stri
   const [doubt] = items
     .filter((i) => i.visible && i.confidence < PROTEIN_ASK_BELOW && proteinsOf(i.name_es).size > 0 && !sharesProtein(note, i.name_es))
     .sort((a, b) => a.confidence - b.confidence);
-  return doubt ? `¿Es correcto «${doubt.name_es}»? Si no, escribe qué es.` : null;
+  return doubt ? proteinAskPhrase(doubt.name_es) : null;
 }
 
 type FoodRow = Pick<FoodHit, 'id' | 'name_es' | 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g'

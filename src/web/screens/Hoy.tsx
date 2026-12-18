@@ -12,9 +12,16 @@ import { isDetailMode } from '../detail-mode';
 import { getMascotName } from '../mascot-name';
 import { Mascot, type MascotMood } from '../components/Mascot';
 import { localStreak } from '../streak';
+import { mascotFor, type MascotGear } from '../../shared/mascot';
+import type { Progress } from '../../shared/progress';
+import { updateWidget } from '../widget';
+import { widgetPayload, type WidgetEnergyLevel } from '../../shared/widget';
+import { ENERGY_EVENT } from '../components/EnergyCard';
 import { StreakBadge } from '../components/StreakBadge';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
 import { NextStepCard, pickNextStep } from '../components/NextStepCard';
+import { MoodPicker } from '../components/MoodPicker';
+import { EnergyCard } from '../components/EnergyCard';
 import { MovementGoalCard } from '../components/MovementGoalCard';
 import { isMovementProfile, movementDefaults, type MovementProfile } from '../../shared/movement-profile';
 import { mondayOf } from '../../shared/tdee';
@@ -49,7 +56,12 @@ type Day = {
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   reason?: string; avg7: { kcal: number; protein_g: number };
-  wellness: { hooper: number | null; sleep_h: number | null; sleep_quality?: number | null } | null;
+  wellness: {
+    hooper: number | null; sleep_h: number | null; sleep_quality?: number | null;
+    mood?: number | null; mood_note?: string | null;
+    stress?: number | null; fatigue?: number | null;
+    resting_hr?: number | null; hrv_ms?: number | null;
+  } | null;
   sleep_night?: NightSummary | null; // fases y puntuación desde la base local
   meals?: MealSummary[];
   workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
@@ -131,11 +143,18 @@ async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
   const localWellness = await localDb.table('wellness').get(date);
   const cached = (await localDb.meta.get(`day:${date}`))?.value as Day | undefined;
   const cachedSugg = (await localDb.meta.get(`day_suggestion:${date}`))?.value as Day['workout_suggestion'] | undefined;
+  const numOpt = (v: unknown) => (v == null ? null : Number(v));
   const wellness = localWellness && !localWellness.deleted_at
     ? {
-        hooper: localWellness.hooper == null ? null : Number(localWellness.hooper),
-        sleep_h: localWellness.sleep_h == null ? null : Number(localWellness.sleep_h),
-        sleep_quality: localWellness.sleep_quality == null ? null : Number(localWellness.sleep_quality),
+        hooper: numOpt(localWellness.hooper),
+        sleep_h: numOpt(localWellness.sleep_h),
+        sleep_quality: numOpt(localWellness.sleep_quality),
+        mood: numOpt(localWellness.mood),
+        mood_note: typeof localWellness.mood_note === 'string' ? localWellness.mood_note : null,
+        stress: numOpt(localWellness.stress),
+        fatigue: numOpt(localWellness.fatigue),
+        resting_hr: numOpt(localWellness.resting_hr),
+        hrv_ms: numOpt(localWellness.hrv_ms),
       }
     : (cached?.wellness ?? null);
 
@@ -236,6 +255,41 @@ export function Hoy() {
   // Se recalcula cuando cambia lo que se muestra del día (una comida nueva puede sumar un día).
   const mealCount = day?.meals?.length ?? 0;
   useEffect(() => { void localStreak(todayLocal()).then(setStreak).catch(() => setStreak(0)); }, [mealCount]);
+  // Accesorios y nivel de la mascota desde el progreso cacheado: se ven también sin red.
+  const [mascot, setMascot] = useState<{ gear: readonly MascotGear[]; level: number }>({ gear: [], level: 1 });
+  useEffect(() => {
+    void (async () => {
+      const cached = (await localDb.meta.get('progress:last'))?.value as Progress | undefined;
+      if (cached?.totals) {
+        const m = mascotFor(cached.totals);
+        setMascot({ gear: m.gear, level: m.level });
+      }
+    })().catch(() => undefined);
+  }, []);
+  // El widget nativo espeja el estado del día: energía desde la tarjeta, resto del día y racha.
+  const [energyWidget, setEnergyWidget] = useState<{ score: number | null; level: WidgetEnergyLevel | null } | null>(null);
+  useEffect(() => {
+    const onEnergy = (e: Event) => {
+      const d = (e as CustomEvent<{ date: string; score: number | null; level: WidgetEnergyLevel | null }>).detail;
+      if (d?.date === date) setEnergyWidget({ score: d.score, level: d.level });
+    };
+    window.addEventListener(ENERGY_EVENT, onEnergy);
+    return () => window.removeEventListener(ENERGY_EVENT, onEnergy);
+  }, [date]);
+  useEffect(() => {
+    if (!day) return;
+    void updateWidget(widgetPayload({
+      date,
+      kcalRemaining: day.remaining?.kcal ?? null,
+      proteinRemainingG: day.remaining?.protein_g ?? null,
+      waterMl: day.water_ml,
+      waterTargetMl: day.targets?.water_ml ?? null,
+      streak,
+      mascotLevel: mascot.level,
+      energyScore: energyWidget?.score ?? null,
+      energyLevel: energyWidget?.level ?? null,
+    }));
+  }, [day, streak, mascot.level, energyWidget, date]);
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile().then((p) => {
@@ -396,7 +450,7 @@ export function Hoy() {
         )}
         <section class="card hero-card day-hero" aria-label="Metas principales">
           <div class="hero-top">
-            <Mascot mood={mood} name={getMascotName()} />
+            <Mascot mood={mood} name={getMascotName()} gear={mascot.gear} />
             <p class="mascot-bubble">{mascotMsg}</p>
           </div>
           <StreakBadge streak={streak} />
@@ -475,6 +529,10 @@ export function Hoy() {
             </details>
           )}
         </section>
+
+        <MoodPicker date={date} />
+        <EnergyCard date={date} />
+        <a class="card week-link" href="/coach"><strong>Preguntar a Braza</strong><span class="muted">Coach IA con tus datos reales →</span></a>
 
         {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
           <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />

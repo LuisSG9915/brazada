@@ -168,6 +168,21 @@ it('flujo con dolor Leve en Hombro activa protección suave y preserva sueño/fa
   expect(constraints.volume_factor).toBe(0.9);
 });
 
+it('save() de la base local fusiona la fila: mandar null no borra VFC, FC en reposo ni sueño ya guardados', async () => {
+  const { save: realSave } = await vi.importActual<typeof import('../../src/web/db/local')>('../../src/web/db/local');
+  const today = todayLocal();
+  await localDb.table('wellness').put({
+    id: today, local_date: today, sleep_h: 7.1, resting_hr: 55, hrv_ms: 62.5,
+    deep_min: 90, source: 'health_connect', updated_at: `${today}T08:00:00.000Z`,
+  });
+  // Pantalla que solo conoce el ánimo (MoodPicker de una versión anterior o un cliente viejo).
+  await realSave('wellness', { local_date: today, mood: 4, sleep_h: null, resting_hr: null, hrv_ms: null, deep_min: null });
+  const row = await localDb.table('wellness').get(today);
+  expect(row).toMatchObject({ sleep_h: 7.1, resting_hr: 55, hrv_ms: 62.5, deep_min: 90, mood: 4 });
+  const outbox = await localDb.outbox.where('id').equals(today).toArray();
+  expect(outbox.at(-1)!.data).toMatchObject({ sleep_h: 7.1, resting_hr: 55, hrv_ms: 62.5, deep_min: 90, mood: 4 });
+});
+
 it('"Más detalle" abre el formulario completo con captura, dolor y peso', () => {
   render(<CheckIn />);
   expect(screen.queryByLabelText('Peso (kg, opcional)')).toBeNull();

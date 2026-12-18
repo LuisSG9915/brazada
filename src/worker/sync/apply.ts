@@ -1,11 +1,11 @@
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
 import { visibleFood } from '../foods/visibility';
-import { ENTITY_SCHEMAS, ENTITY_TABLE, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
+import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
 import { localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { srpe, hooper } from '../../shared/load';
 import { exerciseKcalNet } from '../../shared/targets';
-import { DEVICE_METRICS, mergeWatchWorkouts } from '../workouts/merge';
+import { mergeWatchWorkouts } from '../workouts/merge';
 
 export type Rejection = { id: string; reason: string };
 type Row = Record<string, unknown>;
@@ -122,19 +122,6 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
 
 /** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */
 export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-
-/** Columnas que un cliente antiguo (o una pantalla que no las conoce) no debe borrar al mandar null. */
-const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
-  profile: ['mascot_name', 'detail_mode', 'movement_profile', 'allergies', 'conditions', 'medications'],
-  recipe: ['is_combo'],
-  // Al editar una comida, una pantalla que no conoce estos datos manda null y no debe borrarlos.
-  meal_item: ['cal_factor', 'grams_source', 'ai_name', 'ai_food_id'],
-  wellness: [
-    'sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms',
-    'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages',
-  ],  // Métricas del reloj (fusión o ingesta): una pantalla que no las conoce manda null y no debe borrarlas.
-  workout: [...DEVICE_METRICS],
-};
 
 /**
  * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:

@@ -551,6 +551,67 @@ it('rango: sin conexión, las mismas comidas en la base local dan los mismos tex
   expect(screen.getByText('380–630 kcal')).toBeTruthy();
 });
 
+it('el chip de ánimo guarda el ánimo del día sin tocar sueño ni vitales', async () => {
+  const d = todayLocal();
+  await localDb.table('wellness').put({
+    id: d, local_date: d, sleep_h: 7.5, resting_hr: 54, hrv_ms: 61, source: 'health_connect',
+    updated_at: `${d}T08:00:00.000Z`,
+  });
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bien' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
+    local_date: d, mood: 4, mood_note: '', sleep_h: 7.5, resting_hr: 54, hrv_ms: 61, source: 'health_connect',
+  })));
+});
+
+it('el ánimo guardado se marca como elegido y la nota se guarda al salir del campo', async () => {
+  const d = todayLocal();
+  await localDb.table('wellness').put({ id: d, local_date: d, mood: 2, mood_note: 'día pesado', updated_at: `${d}T08:00:00.000Z` });
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  const btn = await screen.findByRole('button', { name: 'Mal' });
+  await waitFor(() => expect(btn.getAttribute('aria-pressed')).toBe('true'));
+  const note = screen.getByLabelText('Nota (opcional)') as HTMLInputElement;
+  expect(note.value).toBe('día pesado');
+  fireEvent.input(note, { target: { value: 'día pesado, pero mejor' } });
+  fireEvent.blur(note);
+  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
+    local_date: d, mood: 2, mood_note: 'día pesado, pero mejor',
+  })));
+});
+
+it('la mascota de Hoy muestra los accesorios del progreso cacheado sin red', async () => {
+  const d = todayLocal();
+  await localDb.meta.put({ key: 'progress:last', value: { totals: { logged_days: 75, workouts: 0, swim_m: 0 } } });
+  await localDb.table('meal').put({ id: 'm_gear', local_date: d, eaten_at: `${d}T08:00:00Z`, slot: 'desayuno' });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  const { container } = render(<Hoy />);
+  await screen.findByText(/Sin conexión/);
+  await waitFor(() => expect(container.querySelector('.mascot-gear')).toBeTruthy());
+});
+
+it('EnergyCard: con 5 días de base muestra puntaje y nivel sin red', async () => {
+  const today = todayLocal();
+  await localDb.table('wellness').bulkPut([
+    ...Array.from({ length: 5 }, (_, i) => ({ id: addDays(today, -1 - i), local_date: addDays(today, -1 - i), hrv_ms: 60, resting_hr: 55 })),
+    { id: today, local_date: today, hrv_ms: 80, resting_hr: 50, sleep_h: 8, stress: 2, fatigue: 2, mood: 4 },
+  ]);
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  expect(await screen.findByText('Energía alta')).toBeTruthy();
+  expect(screen.getByText('96')).toBeTruthy(); // 30 + 25 + 25 + 8.3 + 7.5
+  expect(screen.queryByText(/diagnóstico médico/)).toBeTruthy();
+});
+
+it('EnergyCard: sin datos del día no muestra tarjeta', async () => {
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  await screen.findByText('Faltan 38 g de proteína');
+  expect(screen.queryByText('Energía')).toBeNull();
+  expect(screen.queryByText(/diagnóstico médico/)).toBeNull();
+});
+
 it('rango: una respuesta guardada sin kcal_err se ve igual que hoy', async () => {
   const sinErr = rangeMeals.map(({ kcal_err: _e, ...m }) => m);
   apiJson.mockResolvedValue({ ...day, meals: sinErr });

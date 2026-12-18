@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { h } from 'preact';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
@@ -26,14 +27,19 @@ vi.mock('@capgo/capacitor-health', () => ({ Health }));
 vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: (...a: any[]) => syncNow(...a) }));
 
-import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect } from '../../src/web/health-connect';
+import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect, loadHcDiag } from '../../src/web/health-connect';
 import { HealthConnectCard } from '../../src/web/components/HealthConnectCard';
+import { localDb } from '../../src/web/db/local';
+import { todayLocal } from '../../src/web/today';
+import { addDays } from '../../src/shared/dates';
 
 const TZ = 'America/Mexico_City';
 const s = (o: any) => ({ dataType: 'sleep', unit: 'minute', value: 0, ...o });
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
+  await localDb.table('wellness').clear();
+  await localDb.meta.clear();
   apiFetch.mockReset();
   syncNow.mockReset();
   syncNow.mockResolvedValue({ sent: 0, received: 1 });
@@ -108,8 +114,10 @@ it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente
   }));
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
-  const n = await hcSync(TZ);
-  expect(n).toBe(1);
+  const r = await hcSync(TZ);
+  expect(r.days).toBe(1);
+  expect(r.samples).toBe(1); // la muestra de FC en reposo leída
+  expect(r.error).toBeNull();
   expect(apiFetch).toHaveBeenCalledTimes(1);
   expect(apiFetch).toHaveBeenCalledWith('/api/integrations/health-sync', expect.objectContaining({ method: 'POST' }));
   expect(syncNow).toHaveBeenCalledTimes(1);
@@ -124,11 +132,11 @@ it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización 
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
   syncNow.mockRejectedValueOnce(new Error('offline'));
 
-  await expect(hcSync(TZ)).resolves.toBe(1);
+  await expect(hcSync(TZ)).resolves.toMatchObject({ days: 1, error: null });
   expect(syncNow).toHaveBeenCalledTimes(1);
 });
 
-it('hcSync no llama syncNow si falla /api/integrations/health-sync', async () => {
+it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el error como diagnóstico', async () => {
   localStorage.setItem('hc_backfilled', '1');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
@@ -136,8 +144,30 @@ it('hcSync no llama syncNow si falla /api/integrations/health-sync', async () =>
   }));
   apiFetch.mockResolvedValue(new Response('err', { status: 500 }));
 
-  await expect(hcSync(TZ)).rejects.toThrow('health-sync 500');
+  const r = await hcSync(TZ);
+  expect(r).toMatchObject({ days: 0, samples: 1, error: 'health-sync 500' });
+  expect(Date.parse(r.at)).not.toBeNaN();
   expect(syncNow).not.toHaveBeenCalled();
+  // La marca de última sincronización no avanza: el reintento volverá a cubrir la misma ventana.
+  expect(localStorage.getItem('hc_last_sync')).toBeNull();
+  expect(await loadHcDiag()).toMatchObject({ error: 'health-sync 500', days: 0 });
+});
+
+it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permisos faltantes', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  Health.checkAuthorization.mockResolvedValue({
+    readAuthorized: ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'],
+  });
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 52 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+
+  const r = await hcSync(TZ);
+  expect(r.missingPermission).toEqual(['weight', 'steps']);
+  expect(await localDb.meta.get('hc_diag')).toMatchObject({ value: { days: 1, samples: 1, error: null } });
+  expect(JSON.parse(localStorage.getItem('hc_diag')!)).toMatchObject({ days: 1, error: null });
 });
 
 it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez', async () => {
@@ -168,6 +198,32 @@ it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar a
 
   await waitFor(() => expect(screen.getByText('Listo: 1 día con datos.')).toBeTruthy());
   expect(syncNow).toHaveBeenCalledTimes(1);
+});
+
+it('HealthConnectCard muestra los días con datos del reloj, el último error y ofrece Reintentar', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  const today = todayLocal();
+  await localDb.table('wellness').bulkPut([
+    { id: today, local_date: today, sleep_h: 7.5 },
+    { id: addDays(today, -1), local_date: addDays(today, -1), resting_hr: 54 },
+    { id: addDays(today, -2), local_date: addDays(today, -2), hrv_ms: 60 },
+    { id: addDays(today, -3), local_date: addDays(today, -3), sleep_quality: 3 }, // check-in sin datos del reloj: no cuenta
+  ]);
+  const nowIso = new Date().toISOString();
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
+  }));
+  apiFetch.mockResolvedValue(new Response('err', { status: 500 }));
+
+  render(h(HealthConnectCard, {}));
+  expect(await screen.findByText(/de 7 con datos del reloj/)).toBeTruthy();
+  expect(screen.getByText('3')).toBeTruthy(); // tres de los últimos siete días trajeron datos del reloj
+  fireEvent.click(screen.getByRole('button', { name: 'Sincronizar ahora' }));
+  await waitFor(() => expect(screen.getByText(/Último error: health-sync 500/)).toBeTruthy());
+  expect(screen.getByText(/No se pudo completar la sincronización/)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeTruthy();
 });
 
 it('buildPayload incluye el último peso y los pasos del día', async () => {

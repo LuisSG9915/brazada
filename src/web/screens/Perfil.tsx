@@ -535,6 +535,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
             <button type="button" class="btn primary full" disabled={tpBusy} onClick={() => void saveTraining()}>Guardar entrenamiento</button>
           </>
         )}
+        <p><a href="/plan">Plan de entrenamiento multi-semana</a></p>
+        <p><a href="/ciclo">Ciclo menstrual</a></p>
         <p><a href="/prueba-css">Prueba de ritmo en alberca (CSS)</a></p>
       </section>
 

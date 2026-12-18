@@ -28,7 +28,12 @@ export type DaySummary = {
     /** Error de kcal hacia cada lado, sin redondear; solo para mostrar el rango. */
     kcal_err?: number }[];
   workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
-  wellness: { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | null;
+  wellness: {
+    hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
+    mood: number | null; mood_note: string | null;
+    stress: number | null; fatigue: number | null;
+    resting_hr: number | null; hrv_ms: number | null;
+  } | null;
   weight_kg: number | null;
   workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
@@ -102,6 +107,13 @@ function buildFuelingTip(opts: {
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}`).join(', ');
 
+type WellnessRow = {
+  hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
+  mood: number | null; mood_note: string | null;
+  stress: number | null; fatigue: number | null;
+  resting_hr: number | null; hrv_ms: number | null;
+};
+
 type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number; ed_screen_positive: number | null; conditions: string | null };
 type MealRow = {
   id: string; slot: string; eaten_at: string; photo_key: string | null;
@@ -158,7 +170,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      'SELECT hooper, sleep_h, sleep_quality FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL',
+      `SELECT hooper, sleep_h, sleep_quality, mood, mood_note, stress, fatigue, resting_hr, hrv_ms
+         FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL`,
       date,
     ),
     q.stmt(
@@ -228,7 +241,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; moving_min: number | null;
     rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null;
   } & DeviceMetrics)[];
-  const wellness = (wellnessRes.results[0] as { hooper: number | null; sleep_h: number | null; sleep_quality: number | null } | undefined) ?? null;
+  const wellness = (wellnessRes.results[0] as WellnessRow | undefined) ?? null;
   const w = (weightRes.results[0] as { weight_kg: number } | undefined) ?? null;
   const profile = (profileRes.results[0] as ProfileRow | undefined) ?? null;
   const suggRow = (suggRes.results[0] as { id: string; output: string; accepted: number | null } | undefined) ?? null;
@@ -249,7 +262,14 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     avg7,
     meals,
     workouts: workouts.map((x) => ({ ...x })),
-    wellness: wellness ? { hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality } : null,
+    wellness: wellness
+      ? {
+          hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality,
+          mood: wellness.mood, mood_note: wellness.mood_note,
+          stress: wellness.stress, fatigue: wellness.fatigue,
+          resting_hr: wellness.resting_hr, hrv_ms: wellness.hrv_ms,
+        }
+      : null,
     weight_kg: w?.weight_kg ?? null,
     workout_suggestion: suggRow ? summarizeWorkoutSuggestion(suggRow) : null,
     planned_projection: null,

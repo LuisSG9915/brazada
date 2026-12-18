@@ -1,3 +1,5 @@
+import type { MascotGear } from '../../shared/mascot';
+
 export type MascotMood = 'happy' | 'swim' | 'rest' | 'hydrated' | 'sleepy' | 'strong' | 'celebrating';
 
 const LABEL: Record<MascotMood, string> = {
@@ -5,10 +7,45 @@ const LABEL: Record<MascotMood, string> = {
   sleepy: 'con sueño', strong: 'fuerte', celebrating: 'celebrando',
 };
 
-type Props = { mood: MascotMood; size?: number; name?: string };
+type Props = { mood: MascotMood; size?: number; name?: string; gear?: readonly MascotGear[] };
+
+/** Accesorios desbloqueados por nivel: dibujo propio en SVG (sin copiar mascotas de otras apps). */
+function Gear({ gear }: { gear: readonly MascotGear[] }) {
+  return (
+    <g class="mascot-gear">
+      {gear.includes('toalla') && (
+        <g>
+          <path d="M27 69 Q50 79 73 69 L73 76 Q50 86 27 76 Z" fill="#f0b429" />
+          <path d="M57 79 L66 77 L68 92 L59 90 Z" fill="#e0a41d" />
+        </g>
+      )}
+      {gear.includes('gorro') && (
+        <g>
+          <path d="M20 44 A 30 24 0 0 1 80 44 Q 65 38 50 38 Q 35 38 20 44 Z" fill="#3b9fd1" />
+          <path d="M26 34 q24-9 48 0" stroke="#dff0f7" stroke-width="3" fill="none" stroke-linecap="round" />
+        </g>
+      )}
+      {gear.includes('medalla') && (
+        <g>
+          <path d="M41 62 L50 78 M59 62 L50 78" stroke="#e2574c" stroke-width="3" stroke-linecap="round" />
+          <circle cx="50" cy="81" r="6.5" fill="#f0b429" stroke="#8a5b00" stroke-width="2" />
+          <path d="M50 77.5l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z" fill="#8a5b00" />
+        </g>
+      )}
+      {gear.includes('goggles') && (
+        <g>
+          <path d="M29 42 L20 38 M71 42 L80 38" stroke="#196b85" stroke-width="2.5" stroke-linecap="round" />
+          <circle cx="37" cy="44" r="7.5" fill="#dff0f7" fill-opacity="0.5" stroke="#196b85" stroke-width="2.5" />
+          <circle cx="63" cy="44" r="7.5" fill="#dff0f7" fill-opacity="0.5" stroke="#196b85" stroke-width="2.5" />
+          <path d="M44.5 44 h11" stroke="#196b85" stroke-width="2.5" />
+        </g>
+      )}
+    </g>
+  );
+}
 
 /** La nutria (por defecto "Braza"). Ilustración propia en SVG; poses estáticas. */
-export function Mascot({ mood, size = 84, name = 'Braza' }: Props) {
+export function Mascot({ mood, size = 84, name = 'Braza', gear }: Props) {
   const resting = mood === 'rest' || mood === 'sleepy';
   const cheerful = mood === 'happy' || mood === 'hydrated' || mood === 'strong' || mood === 'celebrating';
   const eyes = resting
@@ -50,6 +87,7 @@ export function Mascot({ mood, size = 84, name = 'Braza' }: Props) {
           </g>
         )}
       </g>
+      {gear && gear.length > 0 && <Gear gear={gear} />}
       {!resting && mood !== 'strong' && (
         <g class="mascot-water" fill="none" stroke="#196b85" stroke-width="3" stroke-linecap="round">
           <path d="M6 82q9-9 18 0t18 0 18 0 18 0 16 0" />

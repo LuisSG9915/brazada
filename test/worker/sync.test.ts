@@ -453,6 +453,152 @@ it('wellness con campos null (p. ej. QuickLog offline) preserva sueño y vitales
   });
 });
 
+it('wellness con mood y mood_note: un null posterior no borra el ánimo ni la nota', async () => {
+  await mkUser('u1');
+  const r1 = await applyMutations(env.DB, 'u1', [{
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1,
+    data: { local_date: '2026-12-09', mood: 4, mood_note: 'bien en general', updated_at: T1 },
+  }]);
+  expect(r1.applied).toEqual(['2026-12-09']);
+  // Pantalla que no conoce el ánimo (p. ej. check-in detallado) manda null: se conserva.
+  const r2 = await applyMutations(env.DB, 'u1', [{
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T2,
+    data: { local_date: '2026-12-09', mood: null, mood_note: null, soreness: 3, updated_at: T2 },
+  }]);
+  expect(r2.applied).toEqual(['2026-12-09']);
+  expect(await env.DB.prepare('SELECT mood, mood_note, soreness FROM wellness WHERE user_id=? AND local_date=?')
+    .bind('u1', '2026-12-09').first<any>()).toEqual({ mood: 4, mood_note: 'bien en general', soreness: 3 });
+  // Cambiar el ánimo sí funciona con una escritura más nueva; un null en mood_note lo conserva,
+  // así que limpiar la nota manda cadena vacía (igual que limpiar cualquier campo KEEP_IF_NULL).
+  const r3 = await applyMutations(env.DB, 'u1', [{
+    id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: '2026-12-09T12:00:00.000Z',
+    data: { local_date: '2026-12-09', mood: 2, mood_note: '', updated_at: '2026-12-09T12:00:00.000Z' },
+  }]);
+  expect(r3.applied).toEqual(['2026-12-09']);
+  expect(await env.DB.prepare('SELECT mood, mood_note FROM wellness WHERE user_id=? AND local_date=?')
+    .bind('u1', '2026-12-09').first<any>()).toEqual({ mood: 2, mood_note: '' });
+});
+
+it('wellness rechaza mood fuera de 1–5', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    { id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-09', mood: 0, updated_at: T1 } },
+    { id: '2026-12-08', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-08', mood: 6, updated_at: T1 } },
+    { id: '2026-12-07', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-07', mood: 3, updated_at: T1 } },
+  ]);
+  expect(r.applied).toEqual(['2026-12-07']);
+  expect(r.rejected).toEqual([
+    { id: '2026-12-09', reason: 'datos_invalidos' },
+    { id: '2026-12-08', reason: 'datos_invalidos' },
+  ]);
+});
+
+const planMut = (id: string, updated_at = T1, extra: Record<string, unknown> = {}): Mutation => ({
+  id, entity: 'plan', op: 'upsert', updated_at,
+  data: { id, name: 'Primavera', start_date: '2026-12-07', weeks: 4, days_per_week: 3, updated_at, ...extra } as any,
+});
+
+it('plan: upsert válido y rechazo de semanas, días y nombre inválidos', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    planMut('p1'),
+    planMut('p_semanas', T1, { weeks: 13 }),
+    planMut('p_semanas0', T1, { weeks: 0 }),
+    planMut('p_dias', T1, { days_per_week: 8 }),
+    planMut('p_nombre', T1, { name: '   ' }),
+    planMut('p_inicio', T1, { start_date: '2026-02-31' }),
+  ]);
+  expect(r.applied).toEqual(['p1']);
+  expect(r.rejected.map((x) => x.id).sort()).toEqual(['p_dias', 'p_inicio', 'p_nombre', 'p_semanas', 'p_semanas0']);
+  expect(await env.DB.prepare('SELECT name, weeks, days_per_week, status FROM plans WHERE id=?').bind('p1').first<any>())
+    .toEqual({ name: 'Primavera', weeks: 4, days_per_week: 3, status: 'activo' });
+});
+
+it('plan: LWW por id, archivar con escritura más nueva y changesSince lo trae', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [planMut('p1', T2)]);
+  const viejo = await applyMutations(env.DB, 'u1', [planMut('p1', T1, { status: 'archivado' })]);
+  expect(viejo.applied).toEqual(['p1']); // aplicada pero sin efecto (LWW)
+  expect((await env.DB.prepare('SELECT status FROM plans WHERE id=?').bind('p1').first<any>()).status).toBe('activo');
+  const r = await applyMutations(env.DB, 'u1', [planMut('p1', '2026-12-09T12:00:00.000Z', { status: 'archivado' })]);
+  expect(r.applied).toEqual(['p1']);
+  expect((await env.DB.prepare('SELECT status FROM plans WHERE id=?').bind('p1').first<any>()).status).toBe('archivado');
+  const pull = await changesSince(env.DB, 'u1', null);
+  expect(pull.changes.find((c) => c.entity === 'plan')?.data).toMatchObject({ id: 'p1', status: 'archivado' });
+});
+
+it('plan: delete marca deleted_at y id de otro usuario se rechaza', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await applyMutations(env.DB, 'u1', [planMut('p1')]);
+  const ajeno = await applyMutations(env.DB, 'u2', [planMut('p1', T2, { name: 'Invasión' })]);
+  expect(ajeno.rejected).toEqual([{ id: 'p1', reason: 'id_ajeno' }]);
+  const del = await applyMutations(env.DB, 'u1', [{ id: 'p1', entity: 'plan', op: 'delete', data: {}, updated_at: T2 }]);
+  expect(del.applied).toEqual(['p1']);
+  // deleted_at lo fija el servidor (SQL_NOW); updated_at respeta la mutación.
+  expect(await env.DB.prepare('SELECT deleted_at, updated_at FROM plans WHERE id=?').bind('p1').first<any>())
+    .toMatchObject({ deleted_at: expect.any(String), updated_at: T2 });
+});
+
+const cycleMut = (id: string, local_date: string, updated_at = T1, extra: Record<string, unknown> = {}): Mutation => ({
+  id, entity: 'cycle_log', op: 'upsert', updated_at,
+  data: { id, local_date, flow: 2, updated_at, ...extra } as any,
+});
+
+it('cycle_log: flujo válido (0–4), inválido rechazado, LWW, cambios y delete', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    cycleMut('c1', '2026-12-09', T1, { symptoms: '["colicos"]', notes: 'día difícil' }),
+    cycleMut('c_fl5', '2026-12-10', T1, { flow: 5 }),
+    cycleMut('c_fl0', '2026-12-11', T1, { flow: 0 }), // 0 = sin sangrado pero con síntomas: válido
+  ]);
+  expect(r.applied).toEqual(['c1', 'c_fl0']);
+  expect(r.rejected).toEqual([{ id: 'c_fl5', reason: 'datos_invalidos' }]);
+
+  // LWW: una escritura más vieja no pisa la fila.
+  await applyMutations(env.DB, 'u1', [cycleMut('c1', '2026-12-09', '2026-12-09T12:00:00.000Z', { flow: 4, symptoms: '["colicos"]', notes: 'día difícil' })]);
+  await applyMutations(env.DB, 'u1', [cycleMut('c1', '2026-12-09', T1, { flow: 1 })]);
+  expect((await env.DB.prepare('SELECT flow FROM cycle_logs WHERE id=?').bind('c1').first<any>()).flow).toBe(4);
+
+  const pull = await changesSince(env.DB, 'u1', null);
+  expect(pull.changes.find((c) => c.entity === 'cycle_log' && (c.data as any).id === 'c1')?.data)
+    .toMatchObject({ id: 'c1', local_date: '2026-12-09', flow: 4, symptoms: '["colicos"]', notes: 'día difícil' });
+
+  const del = await applyMutations(env.DB, 'u1', [{ id: 'c1', entity: 'cycle_log', op: 'delete', data: {}, updated_at: '2026-12-09T13:00:00.000Z' }]);
+  expect(del.applied).toEqual(['c1']);
+  expect(await env.DB.prepare('SELECT deleted_at FROM cycle_logs WHERE id=?').bind('c1').first<any>())
+    .toMatchObject({ deleted_at: expect.any(String) });
+});
+
+const practiceMut = (id: string, updated_at = T1, extra: Record<string, unknown> = {}): Mutation => ({
+  id, entity: 'practice_log', op: 'upsert', updated_at,
+  data: { id, local_date: '2026-12-09', kind: 'respiracion', pattern: 'caja', minutes: 3, logged_at: T1, updated_at, ...extra } as any,
+});
+
+it('practice_log: valida kind, pattern y minutos; conserva cambios y delete', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [
+    practiceMut('s1'),
+    practiceMut('s_kind', T1, { kind: 'meditacion' }),
+    practiceMut('s_pattern', T1, { pattern: 'owl' }),
+    practiceMut('s_min0', T1, { minutes: 0 }),
+    practiceMut('s_min61', T1, { minutes: 61 }),
+    practiceMut('s_descanso', T1, { kind: 'descanso', pattern: 'suave', minutes: 5 }),
+  ]);
+  expect(r.applied).toEqual(['s1', 's_descanso']);
+  expect(r.rejected.map((x) => x.id).sort()).toEqual(['s_kind', 's_min0', 's_min61', 's_pattern']);
+  expect(await env.DB.prepare('SELECT kind, pattern, minutes FROM practice_logs WHERE id=?').bind('s_descanso').first<any>())
+    .toEqual({ kind: 'descanso', pattern: 'suave', minutes: 5 });
+
+  const pull = await changesSince(env.DB, 'u1', null);
+  expect(pull.changes.find((c) => c.entity === 'practice_log' && (c.data as any).id === 's1')?.data)
+    .toMatchObject({ id: 's1', kind: 'respiracion', pattern: 'caja', minutes: 3 });
+
+  const del = await applyMutations(env.DB, 'u1', [{ id: 's1', entity: 'practice_log', op: 'delete', data: {}, updated_at: T2 }]);
+  expect(del.applied).toEqual(['s1']);
+  expect(await env.DB.prepare('SELECT deleted_at FROM practice_logs WHERE id=?').bind('s1').first<any>())
+    .toMatchObject({ deleted_at: expect.any(String) });
+});
+
 it('grams_source viaja entre teléfonos con ai_grams, ai_confidence y cal_factor; un null posterior no lo borra', async () => {
   await mkUser('u1');
   const full = { grams_source: 'cuenta', ai_grams: 300, ai_confidence: 0.9, cal_factor: 1.2 };

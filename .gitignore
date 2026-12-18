@@ -6,3 +6,7 @@ dist/
 *.log
 data/usda/
 data/fedb/
+*.apk
+.DS_Store
+android/.idea/
+android/local.properties

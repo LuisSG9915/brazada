@@ -268,6 +268,16 @@ it('pending_ai helpers encolan, listan, actualizan, borran y se limpian con clea
   expect(localStorage.getItem('brazada.movement_profile_hint_dismissed')).toBeNull();
 });
 
+it('clearLocalData borra el diagnóstico de Health Connect (meta y localStorage)', async () => {
+  await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 2, error: null, missingPermission: [], at: '2026-12-09T12:00:00.000Z' } });
+  localStorage.setItem('hc_diag', '{"days":1}');
+  localStorage.setItem('hc_last_sync', '123');
+  await clearLocalData();
+  expect(await localDb.meta.get('hc_diag')).toBeUndefined();
+  expect(localStorage.getItem('hc_diag')).toBeNull();
+  expect(localStorage.getItem('hc_last_sync')).toBeNull();
+});
+
 it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola y respeta offline', async () => {
   await enqueuePendingAi({ id: 'p1', local_date: '2026-12-09', slot: 'desayuno', text: '2 huevos', created_at: '2026-12-09T08:00:00.000Z' });
   await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'comida', text: 'falla', created_at: '2026-12-09T13:00:00.000Z' });

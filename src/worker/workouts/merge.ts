@@ -1,14 +1,12 @@
 import { addDays } from '../../shared/dates';
+import { DEVICE_METRICS } from '../../shared/workout-metrics';
 import { scoped } from '../db/scoped';
 
 /** Igual que SQL_NOW de sync/apply (copiado para evitar import circular). */
 const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 /** Métricas que solo aporta el reloj: se copian al entreno guiado sin tocar duración ni RPE (load_srpe/kcal_net siguen válidos). */
-export const DEVICE_METRICS = [
-  'avg_hr', 'max_hr', 'kcal_device', 'swolf', 'steps', 'avg_cadence_spm',
-  'aerobic_te', 'anaerobic_te', 'vo2max', 'recovery_h', 'hr_zones',
-] as const;
+export { DEVICE_METRICS };
 
 /** Fracción mínima del entreno más corto que debe solaparse para considerarlos la misma sesión. */
 export const MIN_OVERLAP = 0.5;

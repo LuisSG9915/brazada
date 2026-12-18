@@ -1,5 +1,11 @@
 /** Datos del reloj de un entreno (resumen de Huawei Health u otra app) y cómo mostrarlos. */
 
+/** Métricas que solo aporta el reloj: una edición manual no debe borrarlas al mandar null. */
+export const DEVICE_METRICS = [
+  'avg_hr', 'max_hr', 'kcal_device', 'swolf', 'steps', 'avg_cadence_spm',
+  'aerobic_te', 'anaerobic_te', 'vo2max', 'recovery_h', 'hr_zones',
+] as const;
+
 export const DEVICE_COLS = [
   'activity', 'avg_hr', 'max_hr', 'kcal_device', 'steps', 'avg_cadence_spm', 'ascent_m', 'descent_m',
   'aerobic_te', 'anaerobic_te', 'vo2max', 'recovery_h', 'hr_zones', 'swolf', 'moving_min',

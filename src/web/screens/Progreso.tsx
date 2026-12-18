@@ -7,6 +7,7 @@ import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
 import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
+import { MASCOT_GEAR, mascotFor } from '../../shared/mascot';
 import { isDetailMode } from '../detail-mode';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
@@ -224,19 +225,51 @@ export function Progreso() {
   const trav = travesiaProgress(data.totals.swim_m);
   const weekStreak = data.totals.week_streak ?? 0;
   const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
+  const mascot = mascotFor(data.totals);
   return (
     <main>
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
 
       <section class="card streak-card" aria-label="Racha">
-        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
+        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} gear={mascot.gear} />
         <div>
           <span class="num streak-num">{streak}</span>
           <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
           <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
           {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
         </div>
+      </section>
+
+      <section class="card mascot-level" aria-label={`Nivel ${mascot.level} de 5: ${mascot.name}`}>
+        <div class="section-head">
+          <h2>{mascot.name}</h2>
+          <span class="count-pill">Nivel {mascot.level} de 5</span>
+        </div>
+        <div class="mascot-level-top">
+          <Mascot mood={mascot.level >= 4 ? 'strong' : mascot.level >= 2 ? 'happy' : 'swim'} size={72} name={getMascotName()} gear={mascot.gear} />
+          <div class="mascot-level-info">
+            <p class="muted">
+              <span class="num">{mascot.xp}</span> XP
+              {mascot.nextXp != null
+                ? <> · faltan <span class="num">{mascot.nextXp - mascot.xp}</span> para <strong>{mascot.nextName}</strong></>
+                : ' · ¡nivel máximo!'}
+            </p>
+            <progress max={100} value={mascot.pct} aria-label={`Progreso al nivel ${mascot.level + 1}`} />
+          </div>
+        </div>
+        <ul class="gear-list" aria-label="Accesorios de la mascota">
+          {MASCOT_GEAR.map((g) => {
+            const on = mascot.gear.includes(g.gear);
+            return (
+              <li key={g.gear} class={on ? 'gear on' : 'gear'}
+                aria-label={`${g.label}: ${on ? 'conseguido' : `se consigue en el nivel ${g.level}`}`}>
+                <span class="gear-name">{g.label}</span>
+                <span class="muted">{on ? '✓' : `nivel ${g.level}`}</span>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       <section class="card" aria-label="Últimas 4 semanas">
@@ -247,6 +280,10 @@ export function Progreso() {
       <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
       <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
       <a class="card week-link" href="/sueno"><strong>Sueño</strong><span class="muted">Historial, fases y tendencias de descanso →</span></a>
+      <a class="card week-link" href="/coach"><strong>Preguntar a Braza</strong><span class="muted">Coach IA con tus datos reales →</span></a>
+      <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
+      <a class="card week-link" href="/ciclo"><strong>Ciclo menstrual</strong><span class="muted">Registro y estimación orientativa →</span></a>
+      <a class="card week-link" href="/respiracion"><strong>Respiración y descanso</strong><span class="muted">Sesiones guiadas sin audio →</span></a>
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>

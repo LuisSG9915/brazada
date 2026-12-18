@@ -2243,6 +2243,16 @@ details.more[open] summary::after {
 .streak-card p { margin: 0.2rem 0 0; }
 .streak-num { font-size: 3.4rem; line-height: 1; font-weight: 700; color: var(--lane); margin-right: 0.4rem; }
 .streak-unit { font-weight: 700; }
+
+/* ── Nivel de la mascota (Progreso) ─────────────────────── */
+.mascot-level-top { display: flex; align-items: center; gap: 1rem; }
+.mascot-level-info { flex: 1; min-width: 0; }
+.mascot-level-info p { margin: 0 0 0.4rem; }
+.mascot-level-info progress { width: 100%; }
+.gear-list { list-style: none; margin: 0.8rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; }
+.gear { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.45rem 0.7rem; border-radius: var(--r-sm); background: var(--lane-soft); font-size: 0.9rem; }
+.gear.on { background: var(--ok-soft); }
+.gear-name { font-weight: 700; }
 main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .cal-head, .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.4rem; justify-items: center; }
 .cal-head { color: var(--muted); font-size: 0.75rem; font-weight: 700; margin-bottom: 0.3rem; }
@@ -2284,6 +2294,42 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .quick-opt.on { border-color: var(--lane); background: var(--foam); }
 .quick-emoji { font-size: 2.2rem; line-height: 1; }
 .quick-more { align-self: center; text-align: center; margin: 0.4rem 0 1rem; }
+
+/* ── Ánimo (Hoy) ─────────────────────────────────────────── */
+.mood-card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
+.mood-opts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
+.mood-opt {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+  min-height: 4.8rem; padding: 0.5rem 0.2rem;
+  border: 2px solid transparent; border-radius: var(--r-lg); cursor: pointer;
+  background: var(--lane-soft); color: var(--ink); font: 700 0.78rem var(--text);
+  transition: transform var(--dur-press) var(--ease-out), border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.mood-opt:active { transform: scale(0.95); }
+.mood-opt.on { border-color: var(--lane); background: var(--foam); }
+.mood-emoji { font-size: 1.9rem; line-height: 1; }
+.mood-label { text-align: center; line-height: 1.1; }
+.mood-note-field { margin-top: 0.85rem; }
+.mood-note-field label { display: block; margin-bottom: 0.3rem; font-weight: 700; }
+.mood-note-field input { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .mood-opt { transition: none; } .mood-opt:active { transform: none; } }
+
+/* ── Energía (Hoy) ────────────────────────────────────────── */
+.energy-card h2 { margin: 0; font-size: 1.1rem; }
+.energy-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.energy-score { font-family: var(--num); font-weight: 700; font-size: 2rem; line-height: 1; color: var(--lane); }
+.energy-level { margin: 0.3rem 0 0; font-weight: 700; }
+.energy-level[data-level="alta"] { color: var(--ok); }
+.energy-level[data-level="normal"] { color: var(--lane); }
+.energy-level[data-level="baja"] { color: var(--float-deep); }
+.energy-notes { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+.energy-notes li { margin: 0.15rem 0; }
+.energy-breath { display: inline-block; margin-top: 0.6rem; }
+.energy-disclaimer { margin: 0.6rem 0 0; font-size: 0.85rem; }
+
+/* ── Coach IA (Preguntar a Braza) ───────────────────────── */
+.coach-answer h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.coach-asked { margin: 0 0 0.6rem; font-size: 0.9rem; }
 
 /* ── Bienvenida ─────────────────────────────────────────── */
 .onboarding { gap: 1rem; }
@@ -2481,6 +2527,55 @@ a.plan-line {
 }
 a.plan-line:active {
   transform: scale(0.99);
+}
+
+/* ── Plan multi-semana (/plan) ──────────────────────────── */
+.plan-focus { font-weight: 700; color: var(--lane); }
+.plan-days { list-style: none; margin: 0.6rem 0 0.9rem; padding: 0; display: grid; gap: 0.35rem; }
+.plan-day { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; padding: 0.5rem 0.7rem; border-radius: var(--r-sm); background: var(--lane-soft); }
+.plan-day.done { background: var(--ok-soft); }
+.plan-day-when { white-space: nowrap; }
+.plan-day-what { text-align: right; }
+
+/* ── Ciclo menstrual (/ciclo) ───────────────────────────── */
+.ciclo-disclaimer { font-size: 0.85rem; }
+.ciclo-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
+.ciclo-month-nav h2 { margin: 0; font-size: 1.1rem; }
+.ciclo-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; justify-items: center; }
+.ciclo-dow { color: var(--muted); font-size: 0.75rem; font-weight: 700; }
+.ciclo-day {
+  width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 2px solid transparent;
+  background: var(--tile); color: var(--ink); font: 700 0.95rem var(--num); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ciclo-day.spot { background: var(--float-soft); }
+.ciclo-day.flow { background: var(--lane-soft); border-color: var(--lane); }
+.ciclo-day.today { outline: 2px dashed var(--border-strong); outline-offset: 1px; }
+.ciclo-day.sel { border-color: var(--float-deep); }
+.ciclo-legend { display: flex; align-items: center; gap: 0.4rem; margin: 0.6rem 0 0; font-size: 0.85rem; }
+.ciclo-legend .ciclo-day { width: 1rem; height: 1rem; pointer-events: none; }
+.ciclo-field { border: 0; margin: 0 0 0.9rem; padding: 0; }
+.ciclo-field legend { font-weight: 700; margin-bottom: 0.4rem; }
+.ciclo-field label { display: block; font-weight: 700; margin-bottom: 0.3rem; }
+
+/* ── Respiración (/respiracion) ─────────────────────────── */
+.breath-stage { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; text-align: center; }
+.breath-circle {
+  width: 11rem; height: 11rem; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+  background: radial-gradient(circle at 35% 30%, var(--lane-soft), var(--tile-deep));
+  border: 3px solid var(--lane);
+  transition: transform var(--dur-base) var(--ease-in-out);
+}
+.breath-phase { font-weight: 700; font-size: 1.1rem; }
+.breath-time { font-size: 1.6rem; line-height: 1; color: var(--lane); }
+.breath-actions { width: 100%; }
+.breath-actions .btn { flex: 1; }
+.breath-vibrate { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.8rem; }
+.breath-tip { font-size: 0.85rem; margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .breath-circle { transition: none; transform: none !important; }
 }
 
 /* Chips inline de dolor */

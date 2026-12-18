@@ -366,6 +366,11 @@ Salida:
 ```
 o `{ "type": "sleep", "sleep_h": 7.2, "deep_min": 85, "score": 81, "resting_hr": 54 }`. Siempre se muestra al usuario para confirmar antes de guardar.
 
+### 5.5 `coach` (Coach IA, "Preguntar a Braza")
+`POST /api/ai/coach` con `{ question, date? }` (zod; idempotencia por `Idempotency-Key`; cuota de `ai_runs` con `kind: 'coach'`, sin proveedor ni cuota nuevos).
+El Worker arma el contexto de los últimos 28 días (`src/worker/ai/coach.ts`): kcal/proteína del día contra metas, entrenos, sueño, VFC/FC en reposo, Hooper/ánimo, peso, TDEE adaptativo, ACWR/monotonía/strain y alimentos más frecuentes. **No** se envían datos clínicos (alergias, condiciones, medicamentos).
+Salida validada: `{ answer }` (texto). El prompt exige español conciso, citar solo cifras del contexto, decir cuando falta información, no dar diagnóstico médico y derivar a un profesional ante señales de trastorno alimentario o emergencia.
+
 ## 6. Reglas determinísticas
 
 ### 6.1 Gasto base
@@ -460,6 +465,23 @@ Objetivo: una app gráfica, cálida y simple, en la línea de Otterlife. Registr
 
 **Por decidir:** qué gusta exactamente de Otterlife (mascota, tono, rachas, estética); mascota (nutria nadadora propia u otro animal); cuánto ocultar; si se cambia la identidad visual (hoy teal/amarillo, tema alberca) o se mantiene; si la racha tiene consecuencias.
 
+## 7c. Reemplazo de OtterLife y HUAWEI Health+ (2026-12-17)
+
+Plan completo en `docs/plan-de-trabajo.md`. Brazada absorbe lo que se usaba de ambas apps, sin servicios de pago nuevos; se conserva Huawei Health (gratis) y Health Sync → Health Connect → Brazada. Offline-first: todo funciona sin red salvo el Coach IA.
+
+- **Base de sync (`KEEP_IF_NULL`):** vive en `src/shared/entities.ts`; el worker lo aplica con `COALESCE` (`sync/apply.ts`) y el cliente fusiona la fila en `save()` (`web/db/local.ts`). Guardar ánimo o check-in no borra sueño, VFC ni FC del reloj.
+- **Ánimo:** `wellness.mood` (1 muy mal … 5 muy bien) y `wellness.mood_note` (migración `0032_wellness_mood.sql`). `MoodPicker` en Hoy: 5 emojis y nota opcional; solo toca ánimo y nota.
+- **Energía/estrés:** `src/shared/energy.ts` — puntaje 0–100 y nivel `alta | normal | baja` con base personal de 28 días (mínimo 5 muestras de VFC/FC) y factores VFC, FC en reposo, sueño, Hooper/estrés/fatiga y ánimo. `EnergyCard` en Hoy, sin red; es estimación de bienestar, no diagnóstico.
+- **Diagnóstico Health Connect:** `hcSync` devuelve `{ days, samples, error, missingPermission, at }` y lo guarda en `meta.hc_diag` + localStorage. `HealthConnectCard` (Perfil) muestra última sincronización, días con datos de los últimos 7, permisos faltantes, último error, pendientes de outbox y rechazados, con "Reintentar".
+- **Coach IA:** §5.5. Pantalla `/coach` con sugerencias, estados de carga/error/sin conexión; enlaces desde Hoy y Progreso.
+- **Mascota:** `src/shared/mascot.ts` — XP determinista desde `Progress.totals` (2/día registrado, 5/entreno, 1/100 m nadados, 8/día de mejor racha, 20/semana constante), 5 niveles (Cría, Exploradora, Nadadora, Maratonista, Leyenda) y 4 accesorios SVG propios (lentes, gorro, toalla, medalla) que se desbloquean en los niveles 2–5. Sin monedas ni tienda; la racha no se castiga. Tarjeta de nivel en Progreso; accesorios visibles en Hoy desde `progress:last`.
+- **Planes multi-semana:** tabla `plans` (migración `0033_plans.sql`; semanas 1–12, días/semana 1–7, estado activo/archivado). `src/shared/plan.ts`: plan activo, semana actual, sesiones con `planForDate` del perfil, avance por entrenos hechos y foco semanal (base, carga, consolidación, descarga). Pantalla `/plan`; enlaces desde Progreso y Perfil.
+- **Ciclo menstrual:** tabla `cycle_logs` (migración `0034_cycle.sql`; flujo 0–4, síntomas JSON, notas). `src/shared/cycle.ts`: inicios de periodo, promedio válido de 21–45 días, próximo periodo y fase estimada. Pantalla `/ciclo` con calendario mensual. **Estimación orientativa de bienestar; no es método anticonceptivo ni diagnóstico.** Mismas reglas de `user_id`, sync, exportación y borrado que el resto.
+- **Respiración y descanso:** tabla `practice_logs` (migración `0035_practice.sql`; caja 4-4-4-4, 4-7-8 y suave 4-6; 1, 3 o 5 min). `src/shared/practice.ts`. Pantalla `/respiracion` con círculo animado por CSS (respeta `prefers-reduced-motion`), guía por fases, vibración opcional y guardado offline. Sin audio ni clips de terceros. Enlace desde `EnergyCard` cuando la energía está baja.
+- **Widget Android:** plugin Capacitor `WidgetPlugin` (JSON → `SharedPreferences`) + `BrazadaWidget` (`AppWidgetProvider`): kcal/proteína restantes, agua, racha, nivel y energía del último día abierto; al tocar abre la app. Solo espejo de lectura: no sincroniza ni lee Health Connect. Payload puro en `src/shared/widget.ts`; llamada no-op en web (`src/web/widget.ts`); se actualiza desde Hoy al cargar el día.
+
+> Las migraciones `0032`–`0035` se aplican antes de desplegar el Worker. La verificación del widget en dispositivo/emulador y la compilación de `android/` quedan pendientes del usuario (sin SDK de Android en el entorno de desarrollo de estas fases).
+
 ## 8. Huawei Watch GT4
 
 El GT4 registra natación en alberca (largos, distancia, SWOLF, brazadas por estilo, FC), sueño (TruSleep), FC en reposo y estrés/HRV. Todo eso vive en la app **Huawei Health**, que no expone una API sencilla para uso personal.
@@ -516,6 +538,8 @@ La operación es idempotente por `(user_id, source, external_id)`.
   - Siguen fuera SMAE (derechos de autor) y las tablas INCMNSZ/CONABIO y BAM, cuya licencia no se pudo verificar.
 
 ## 11. Pendientes
-- Decidir los puntos abiertos de §7b antes de iniciar la fase 1.5.
+- Roadmap de la fase 4 (reemplazar HUAWEI Health+ y OtterLife): **implementado** en las fases 0–8 (§7c). Cierre operativo en `docs/plan-de-trabajo.md` (fase 10): confirmar cancelaciones, licencia única de Health Sync y exportación local.
 - Nombre definitivo de la app.
 - Validar con el conjunto de prueba de la fase 1b que la visión de DeepSeek V4.1 Flash da un error ≤ 20 %; si no, probar otro modelo de visión de Workers AI cambiando `AI_MODEL`.
+- Aplicar las migraciones `0032`–`0035` antes de desplegar el Worker; compilar `android/` (`./gradlew assembleDebug`) y verificar el widget en dispositivo/emulador.
+- Backlog de la fase 9: dividir `NuevaComida.tsx` y los reproductores, costos de IA (caché de comidas repetidas), WorkManager, VO₂/CSS/VFC sin fricción y spike de puente Health Kit si la licencia única de Health Sync no basta.
