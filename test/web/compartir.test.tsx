@@ -56,7 +56,7 @@ it('muestra estado vacío amable cuando no hay imagen en brazada-share', async (
 });
 
 it('lee /__shared_image__, analiza como sueño, guarda y limpia el cache temporal', async () => {
-  const img = new Response(new Blob(['img'], { type: 'image/png' }), { headers: { 'content-type': 'image/png' } });
+  const img = new Response('img', { headers: { 'content-type': 'image/png' } });
   const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, img]]));
   apiJson.mockResolvedValue({
     sleep_h: 7.5, bed_time: '23:15', wake_time: '06:45',
@@ -80,7 +80,7 @@ it('lee /__shared_image__, analiza como sueño, guarda y limpia el cache tempora
 });
 
 it('analiza como entreno, muestra resumen, guarda workout y limpia el cache temporal', async () => {
-  const img = new Response(new Blob(['img'], { type: 'image/png' }), { headers: { 'content-type': 'image/png' } });
+  const img = new Response('img', { headers: { 'content-type': 'image/png' } });
   const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, img]]));
   apiJson.mockResolvedValue({
     activity: 'natacion', date: '2026-12-13', start_time: '07:00',
