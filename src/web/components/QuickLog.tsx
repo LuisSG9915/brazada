@@ -195,11 +195,11 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
         </>
       ) : (
         <>
-          <ul>
+          <ul class="quicklog-draft">
             {draft.workout && (
               <li>
                 <strong>{ACTIVITY[draft.workout.activity]}</strong>
-                {draft.workout.distance_m ? ` · ${draft.workout.distance_m} m` : ''}{draft.workout.stroke ? ` ${draft.workout.stroke}` : ''}
+                {draft.workout.distance_m ? ` · ${draft.workout.distance_m} m` : ''}{draft.workout.stroke ? `${draft.workout.distance_m ? ' ' : ' · '}${draft.workout.stroke}` : ''}
                 <label>Minutos<input type="number" inputMode="numeric" min="1" value={minutes} onInput={(e) => setMinutes((e.target as HTMLInputElement).value)} /></label>
               </li>
             )}

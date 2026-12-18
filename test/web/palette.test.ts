@@ -32,3 +32,9 @@ it('usa la paleta del diseño y ninguna fuente por CDN', () => {
   expect(css).toContain("@import '@fontsource/fraunces/latin-600.css'");
   expect(css).not.toMatch(/googleapis|[Bb]arlow/);
 });
+
+it('la hoja de dictado es un panel opaco con desplazamiento propio', () => {
+  const rule = css.match(/\.sheet:has\(\.quicklog\) \{([^}]*)\}/)?.[1] ?? '';
+  expect(rule).toContain('background: var(--foam)');
+  expect(rule).toContain('overflow-y: auto');
+});
