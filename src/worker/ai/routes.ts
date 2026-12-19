@@ -27,7 +27,7 @@ aiRoutes.post('/coach', async (c) => {
   const input = coachInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
   return withIdempotency(c, 'ai/coach', async () => {
-    const r = await coachAnswer({ env: c.env, userId: c.var.userId }, input.data.question, input.data.date);
+    const r = await coachAnswer({ env: c.env, userId: c.var.userId }, input.data.question, input.data.date, input.data.history);
     if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: r };
     if ('error' in r && r.error === 'consentimiento_requerido') return { status: 403, body: r };
     return { status: 200, body: r };

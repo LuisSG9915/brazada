@@ -44,7 +44,11 @@ export function Coach() {
     try {
       const r = await apiJson<{ answer?: string; error?: string; crisis?: 'crisis' | 'alimentacion' }>('/api/ai/coach', {
         method: 'POST',
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({
+          question: text,
+          // Contexto del hilo: solo los 3 últimos turnos que no son de crisis, con la respuesta recortada.
+          history: turns.filter((t) => !t.crisis).slice(-3).map((t) => ({ q: t.q, a: t.a.slice(0, 1500) })),
+        }),
         headers: { 'idempotency-key': newId() },
       });
       if (r.error === 'no_entendido') {

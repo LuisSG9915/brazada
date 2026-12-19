@@ -99,3 +99,15 @@ it('respuesta de crisis no pide valoración', async () => {
   expect(await screen.findByText('Estoy aquí.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'No me sirvió' })).toBeNull();
 });
+
+it('la segunda pregunta manda el hilo previo como historial', async () => {
+  apiJson.mockResolvedValueOnce({ answer: 'Primera.' }).mockResolvedValueOnce({ answer: 'Segunda.' });
+  render(<Coach />);
+  clickSuggestion();
+  await screen.findByText('Primera.');
+  fireEvent.input(screen.getByLabelText('Tu siguiente pregunta'), { target: { value: '¿Y mañana?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
+  await screen.findByText('Segunda.');
+  const body = JSON.parse(apiJson.mock.calls[1]![1].body);
+  expect(body.history).toEqual([{ q: '¿Cómo voy esta semana?', a: 'Primera.' }]);
+});
