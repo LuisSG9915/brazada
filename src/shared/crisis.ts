@@ -1,4 +1,8 @@
-/** Mensaje fijo de apoyo en crisis (México). Verificar los números antes de publicar. */
+/**
+ * Mensaje fijo de apoyo en crisis (México).
+ * Línea de la Vida 800 911 2000: verificada el 2026-12-18 en la página oficial de CONASAMA
+ * (gob.mx/conasama/articulos/linea-de-la-vida-800-911-2000): gratuita, 24 h, 365 días. Revisarla si cambia.
+ */
 export const CRISIS_SUPPORT_MESSAGE =
   'Lo que cuentas es importante y no tienes que pasarlo solo/a. Habla hoy con alguien de confianza o con un profesional de salud. '
   + 'En México, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis). Si estás en peligro inmediato, llama al 911. '
@@ -10,7 +14,7 @@ export const ED_COACH_MESSAGE =
   + 'La Línea de la Vida atiende 24 h al 800 911 2000 (gratis). '
   + 'No voy a darte metas ni cifras sobre esto; aquí sigo para tus hábitos y entrenos cuando quieras.';
 
-/** Línea breve de recursos para anexar a avisos de apoyo (México). Verificar el número antes de publicar. */
+/** Línea breve de recursos para anexar a avisos de apoyo (México). Mismo número verificado que `CRISIS_SUPPORT_MESSAGE`. */
 export const CRISIS_RESOURCES_LINE =
   'Si te sientes mal o en crisis, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis); en peligro inmediato, llama al 911.';
 
