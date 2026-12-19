@@ -26,6 +26,14 @@ export function AvisoSalud() {
         <p>Si tienes una lesión o un dolor que no mejora, consulta a un médico o fisioterapeuta antes de seguir entrenando.</p>
       </section>
 
+      <section class="card" aria-label="Respiración">
+        <h2>Respiración y ejercicios de bienestar</h2>
+        <p>Los ejercicios de respiración de Tali Fitness acompañan tu descanso y tu entrenamiento: no tratan ni diagnostican condiciones médicas y no sustituyen la atención de un profesional de la salud. «Sugerido ahora» y las demás sugerencias son orientativas: se calculan con lo que registraste y pueden no ajustarse a ti.</p>
+        <p>Respira siempre con comodidad. Si sientes mareo, hormigueo, falta de aire o malestar, para y vuelve a respirar con normalidad. Practica sentado/a o recostado/a, nunca en el agua ni manejando, y no hagas retenciones de aire dentro del agua. Si tienes asma, problemas del corazón o de las vías respiratorias, o estás en embarazo, consulta a tu médico antes de usar ejercicios con retenciones.</p>
+        <p>La «Activación suave» es opcional, solo para personas adultas, y dura un minuto como máximo. No la uses si estás en embarazo o tienes epilepsia o problemas del corazón.</p>
+        <p>El botón SOS de 90 segundos es un ejercicio para soltar la tensión; no sustituye la ayuda en una crisis. {CRISIS_RESOURCES_LINE}</p>
+      </section>
+
       <section class="card" aria-label="Menores y objetivos">
         <h2>Menores y objetivos de peso</h2>
         <p>En personas menores de 18 años Tali Fitness no calcula metas para bajar de peso ni déficits calóricos: el crecimiento y la salud requieren acompañamiento profesional.</p>

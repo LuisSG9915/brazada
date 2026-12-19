@@ -1,0 +1,48 @@
+import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { render, screen, within } from '@testing-library/preact';
+import { AvisoSalud } from '../../src/web/screens/AvisoSalud';
+import { Privacidad } from '../../src/web/screens/Privacidad';
+import { CRISIS_RESOURCES_LINE } from '../../src/shared/crisis';
+
+it('Aviso de salud: sección de respiración con límites, precauciones y SOS', () => {
+  render(<AvisoSalud />);
+  const sec = screen.getByRole('region', { name: 'Respiración' });
+  const text = sec.textContent ?? '';
+  expect(within(sec).getByRole('heading', { name: 'Respiración y ejercicios de bienestar' })).toBeTruthy();
+  expect(text).toMatch(/no tratan ni diagnostican/i);
+  expect(text).toMatch(/mareo|hormigueo|falta de aire/i); // cuándo parar
+  expect(text).toMatch(/nunca en el agua/i); // retenciones y activación
+  expect(text).toMatch(/manejando/i);
+  expect(text).toMatch(/embarazo/i);
+  expect(text).toMatch(/epilepsia/i);
+  expect(text).toMatch(/solo para personas adultas|solo adultos|mayores de 18/i); // activación
+  expect(text).toMatch(/SOS/);
+  expect(text).toMatch(/no sustituye/i);
+  expect(text).toMatch(/sugerencias.*orientativas|orientativas/i);
+  expect(text).toContain(CRISIS_RESOURCES_LINE); // el SOS no reemplaza el apoyo en crisis
+});
+
+it('Aviso de salud: sigue diciendo que la respiración no trata condiciones', () => {
+  render(<AvisoSalud />);
+  expect(screen.getByText(/los ejercicios de respiración acompañan tu descanso/)).toBeTruthy();
+});
+
+const PRIVACY_PHRASES = [
+  /protocolo, duración, ciclos, ritmo guiado, cómo te sentías antes y después y qué la motivó/,
+  /«Sugerido ahora» se calcula en tu teléfono/,
+  /preferencias de sonido y vibración y tus ritmos guardados se quedan solo en tu teléfono/,
+];
+
+it('Privacidad (pantalla): qué se guarda de una sesión de respiración y qué se queda en el teléfono', () => {
+  render(<Privacidad />);
+  const sec = screen.getByRole('region', { name: 'Qué datos usamos' });
+  for (const p of PRIVACY_PHRASES) expect(sec.textContent ?? '').toMatch(p);
+  expect(sec.textContent).toMatch(/no se envía a la inteligencia artificial/i);
+});
+
+it('Privacidad (página pública): mismo texto que la pantalla', () => {
+  const html = readFileSync('public/privacidad.html', 'utf8').replace(/<[^>]+>/g, '');
+  for (const p of PRIVACY_PHRASES) expect(html).toMatch(p);
+  expect(html).toMatch(/no se envía a la inteligencia artificial/i);
+});
