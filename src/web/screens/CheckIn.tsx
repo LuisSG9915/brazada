@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { WeightField } from '../components/UnitFields';
 import { apiJson } from '../api';
 import { navigateBack, useBackHandler } from '../back';
 import { localDb, save } from '../db/local';
@@ -345,8 +346,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
         </section>
 
         <section class="card">
-          <label for="w">Peso (kg, opcional)</label>
-          <input id="w" type="number" inputMode="decimal" step="any" value={weight} onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
+          <WeightField id="w" suffix=", opcional" value={weight} onValue={setWeight} />
         </section>
 
         <button class="btn primary full">Guardar check-in</button>

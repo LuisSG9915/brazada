@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { fmtWeight } from '../../shared/units';
+import { getUnits } from '../units';
 import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { navigateBack } from '../back';
@@ -731,7 +733,7 @@ export function SugerenciaEntreno({
                     <div class="sugg-ex-head">
                       <strong>{ex.name}</strong>
                       <span class="num">
-                        {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${ex.weight_kg} kg` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
+                        {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
                       </span>
                     </div>
                     {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { cmToIn, inToCm, lengthOut, lengthUnit } from '../../shared/units';
+import { getUnits } from '../units';
 import { navigateBack } from '../back';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -15,6 +17,7 @@ type BodyRow = { id: string; local_date: string; deleted_at?: string | null } & 
 /** Medidas corporales en cm. Oculta en modo suave: medirse el cuerpo con frecuencia no ayuda a quien tiene una relación difícil con la comida. */
 export function Medidas() {
   const gentle = isGentleMode();
+  const units = getUnits();
   const [rows, setRows] = useState<BodyRow[]>([]);
   const [minor, setMinor] = useState(false);
   const [vals, setVals] = useState<Record<string, string>>({});
@@ -32,7 +35,9 @@ export function Medidas() {
     const data: Record<string, number> = {};
     try {
       for (const m of MEASURES) {
-        const n = parseMeasure(m, vals[m.key] ?? '');
+        const raw = (vals[m.key] ?? '').trim().replace(',', '.');
+        // En imperial se escribe en pulgadas: se pasa a cm antes de validar el rango.
+        const n = parseMeasure(m, units === 'imperial' && raw !== '' && Number.isFinite(Number(raw)) ? String(inToCm(Number(raw))) : raw);
         if (n != null) data[m.key] = n;
       }
     } catch (err) { setError(err instanceof Error ? err.message : 'Revisa los valores.'); return; }
@@ -69,11 +74,11 @@ export function Medidas() {
       <p class="muted card">Medir cada 2 a 4 semanas basta. Cambian más lento que el peso y no dicen todo: úsalas como una referencia entre varias. Esta información no se envía al Coach.</p>
       <form class="card" noValidate onSubmit={(e) => void submit(e)} aria-label="Nuevas medidas">
         <h2>Hoy</h2>
-        <p class="muted">Todas son opcionales (en cm).</p>
+        <p class="muted">Todas son opcionales (en {units === 'imperial' ? 'pulgadas' : 'cm'}).</p>
         {MEASURES.map((m) => (
           <div key={m.key}>
-            <label for={`ms-${m.key}`}>{m.label} (cm)</label>
-            <input id={`ms-${m.key}`} type="number" inputMode="decimal" step="any" min={m.min} max={m.max}
+            <label for={`ms-${m.key}`}>{m.label} ({lengthUnit(units)})</label>
+            <input id={`ms-${m.key}`} type="number" inputMode="decimal" step="any" min={units === 'imperial' ? Math.round(cmToIn(m.min)) : m.min} max={units === 'imperial' ? Math.round(cmToIn(m.max)) : m.max}
               value={vals[m.key] ?? ''} onInput={(e) => setVals({ ...vals, [m.key]: (e.target as HTMLInputElement).value })} />
           </div>
         ))}
@@ -86,8 +91,8 @@ export function Medidas() {
         {MEASURES.map((m) => {
           const l = latestWithChange(rows, m.key);
           return l ? (
-            <p key={m.key}><strong>{m.label}</strong> <span class="num">{l.value}</span> cm
-              <span class="muted"> · {formatShortDateEs(l.date)}{l.change != null && l.change !== 0 ? ` · ${l.change > 0 ? '+' : ''}${l.change} cm desde la anterior` : ''}</span></p>
+            <p key={m.key}><strong>{m.label}</strong> <span class="num">{lengthOut(l.value, units)}</span> {lengthUnit(units)}
+              <span class="muted"> · {formatShortDateEs(l.date)}{l.change != null && l.change !== 0 ? ` · ${l.change > 0 ? '+' : ''}${lengthOut(l.change, units)} ${lengthUnit(units)} desde la anterior` : ''}</span></p>
           ) : null;
         })}
         {!MEASURES.some((m) => latestWithChange(rows, m.key)) && <p class="muted">Aún no hay medidas.</p>}

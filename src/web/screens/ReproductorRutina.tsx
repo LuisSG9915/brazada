@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { fmtWeight, weightUnit } from '../../shared/units';
+import { getUnits, inputToKgText, kgTextToInput } from '../units';
 import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -102,7 +104,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const prev = [...history].reverse().find((l) => l.exercise_id === targetEx.exercise_id);
     const nextReps = prev ? prev.reps : String(targetEx.reps);
     setRepsInput(nextReps);
-    setWeightInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : ''));
+    setWeightInput(kgTextToInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : '')));
     setRirInput('');
     setTimedRunning(false);
     setTimedEndAtMs(null);
@@ -401,7 +403,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       exercise_id: ex.exercise_id,
       name: ex.name,
       reps: repsInput.trim() || String(ex.reps),
-      weight_kg: weightInput.trim(),
+      weight_kg: inputToKgText(weightInput.trim()),
       rir: rirInput.trim(),
     };
     const nextLogged = [...logged, entry];
@@ -480,7 +482,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setPaused(false);
       if (last && ex && last.exercise_id === ex.exercise_id) {
         setRepsInput(last.reps);
-        setWeightInput(last.weight_kg);
+        setWeightInput(kgTextToInput(last.weight_kg));
         setRirInput(last.rir);
         setTimedLeft(Math.max(1, Number(last.reps) || ex.reps));
       }
@@ -495,7 +497,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setSetIdx(targetSet);
       if (pop && last && ex) {
         setRepsInput(last.reps);
-        setWeightInput(last.weight_kg);
+        setWeightInput(kgTextToInput(last.weight_kg));
         setRirInput(last.rir);
         setTimedLeft(Math.max(1, Number(last.reps) || ex.reps));
       } else if (ex) {
@@ -516,7 +518,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setSetIdx(targetSet);
       if (pop && last) {
         setRepsInput(last.reps);
-        setWeightInput(last.weight_kg);
+        setWeightInput(kgTextToInput(last.weight_kg));
         setRirInput(last.rir);
         setTimedLeft(Math.max(1, Number(last.reps) || prevEx.reps));
       } else {
@@ -787,7 +789,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <p class="player-target num">
             {timed
               ? `${ex.reps} s · RIR ${ex.rir}`
-              : `${ex.reps} reps${ex.weight_kg != null ? ` · ${ex.weight_kg} kg` : ''} · RIR ${ex.rir}`}
+              : `${ex.reps} reps${ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR ${ex.rir}`}
           </p>
 
           {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
@@ -839,7 +841,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 />
               </div>
               <div>
-                <label for="pl-kg">Kg</label>
+                <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
                 <input
                   id="pl-kg"
                   type="number"
@@ -898,7 +900,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <p class="num muted">
                   {isTimedExercise({ id: nextEx.exercise_id, name: nextEx.name })
                     ? `${nextEx.reps} s`
-                    : `${nextEx.reps} reps${nextEx.weight_kg != null ? ` · ${nextEx.weight_kg} kg` : ''}`}
+                    : `${nextEx.reps} reps${nextEx.weight_kg != null ? ` · ${fmtWeight(Number(nextEx.weight_kg), getUnits())}` : ''}`}
                 </p>
               </div>
             </div>

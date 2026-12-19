@@ -1,4 +1,6 @@
 import { CoachReader } from '../components/CoachReader';
+import { weightUnit } from '../../shared/units';
+import { getUnits, inputToKgText, kgTextToInput } from '../units';
 import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -186,7 +188,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               name: ex.name,
               images: ex.images ?? [],
               reps: String(ex.reps),
-              weight_kg: ex.weight_kg != null ? String(ex.weight_kg) : '',
+              weight_kg: ex.weight_kg != null ? kgTextToInput(String(ex.weight_kg)) : '',
               rir: '',
             });
           }
@@ -316,7 +318,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     if (isGym) {
       let ord = 0;
       for (const g of gym) {
-        await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(g.weight_kg), rir: n(g.rir) });
+        await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(inputToKgText(g.weight_kg)), rir: n(g.rir) });
       }
     }
     if (fromDraft) await localDb.meta.delete('workout_draft');
@@ -617,7 +619,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
                 <div class={detail ? 'grid3' : 'grid2'}>
                   <input aria-label={`Reps ${g.name} ${i + 1}`} placeholder="reps" type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
-                  <input aria-label={`Kg ${g.name} ${i + 1}`} placeholder="kg" type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
+                  <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>
                 <div class="item-row">

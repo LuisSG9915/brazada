@@ -1,4 +1,7 @@
 import { cacheGentleMode } from '../gentle-mode';
+import type { UnitSystem } from '../../shared/units';
+import { getUnits } from '../units';
+import { HeightField, WeightField } from '../components/UnitFields';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -40,14 +43,14 @@ type Form = {
 const TOTAL_STEPS = 7;
 
 /** Valida la pantalla de datos del cuerpo: lo necesario para calcular las metas. */
-export function bodyDataError(f: Pick<Form, 'sex' | 'birth_date' | 'height_cm' | 'weight_kg'>, today = todayLocal()): string {
+export function bodyDataError(f: Pick<Form, 'sex' | 'birth_date' | 'height_cm' | 'weight_kg'>, today = todayLocal(), units: UnitSystem = 'metric'): string {
   if (!f.sex) return 'Elige una opción.';
   const age = f.birth_date ? ageOn(f.birth_date, today) : NaN;
   if (age >= 0 && age < 18) return 'Tali Fitness es para mayores de 18 años. Revisa tu fecha de nacimiento.';
   if (!(age >= 18 && age <= 100)) return 'Revisa tu fecha de nacimiento.';
   const h = Number(f.height_cm), w = Number(f.weight_kg);
-  if (!(h >= 120 && h <= 230)) return 'La estatura va de 120 a 230 cm.';
-  if (!(w >= 30 && w <= 250)) return 'El peso va de 30 a 250 kg.';
+  if (!(h >= 120 && h <= 230)) return units === 'imperial' ? 'La estatura va de 3 pies 11 pulgadas a 7 pies 7 pulgadas.' : 'La estatura va de 120 a 230 cm.';
+  if (!(w >= 30 && w <= 250)) return units === 'imperial' ? 'El peso va de 66 a 551 lb.' : 'El peso va de 30 a 250 kg.';
   return '';
 }
 
@@ -101,7 +104,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     }
     if (step === 2) { if (!f.movement) { setError('Elige una opción.'); return; } setError(''); setStep(3); return; }
     if (step === 3) {
-      const msg = bodyDataError(f);
+      const msg = bodyDataError(f, undefined, getUnits());
       if (msg) { setError(msg); return; }
       setError(''); setStep(4); return;
     }
@@ -215,10 +218,8 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           <label for="ob-birth">Fecha de nacimiento</label>
           <input id="ob-birth" type="date" value={f.birth_date} onInput={(e) => upd({ birth_date: (e.target as HTMLInputElement).value })} />
           <div class="grid2">
-            <div><label for="ob-h">Estatura (cm)</label>
-              <input id="ob-h" type="number" inputMode="numeric" min="120" max="230" value={f.height_cm} onInput={(e) => upd({ height_cm: (e.target as HTMLInputElement).value })} /></div>
-            <div><label for="ob-w">Peso (kg)</label>
-              <input id="ob-w" type="number" inputMode="decimal" step="any" min="30" max="250" value={f.weight_kg} onInput={(e) => upd({ weight_kg: (e.target as HTMLInputElement).value })} /></div>
+            <div><HeightField id="ob-h" value={f.height_cm} onValue={(v) => upd({ height_cm: v })} /></div>
+            <div><WeightField id="ob-w" value={f.weight_kg} onValue={(v) => upd({ weight_kg: v })} /></div>
           </div>
         </section>
       )}

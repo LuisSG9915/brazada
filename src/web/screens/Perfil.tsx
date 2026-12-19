@@ -1,4 +1,5 @@
 import { isDetailMode, setDetailMode } from '../detail-mode';
+import { HeightField, WeightField } from '../components/UnitFields';
 import { ThemeCard } from '../components/ThemeCard';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
@@ -492,13 +493,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           <input id="birth" type="date" value={p.birth_date} onInput={set('birth_date')} />
           <div class="grid2">
             <div>
-              <label for="height">Estatura (cm)</label>
-              <input id="height" type="number" inputMode="numeric" min="120" max="230" value={p.height_cm} onInput={set('height_cm')} />
+              <HeightField id="height" value={p.height_cm} onValue={(v) => setP((cur) => ({ ...cur, height_cm: v }))} />
             </div>
             <div>
-              <label for="weight">Peso de hoy (kg)</label>
-              <input id="weight" type="number" inputMode="decimal" step="any" min="30" max="250" value={weight}
-                onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
+              <WeightField id="weight" label="Peso de hoy" value={weight} onValue={setWeight} />
             </div>
           </div>
           {!isGentleMode() && <p><a href="/medidas">Registrar medidas del cuerpo (cintura, cadera…)</a></p>}

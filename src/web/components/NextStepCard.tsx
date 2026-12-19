@@ -1,4 +1,6 @@
 import type { ComponentChildren } from 'preact';
+import { fmtVolume } from '../../shared/units';
+import { getUnits } from '../units';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { IconChevronRight, IconMoon, IconSparkles, IconUser, IconUtensils, IconCheck } from './Icons';
 import { addWater } from '../water';
@@ -109,7 +111,7 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
               aria-live="polite"
               onClick={() => void onQuickWater()}
             >
-              {waterDone ? '+500 ml ✓' : '+500 ml'}
+              {waterDone ? `+${fmtVolume(500, getUnits())} ✓` : `+${fmtVolume(500, getUnits())}`}
             </button>
             <a class="chip" href={postWorkoutHref}>Registrar post-entreno</a>
           </div>

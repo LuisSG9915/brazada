@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { fmtVolume } from '../../shared/units';
+import { getUnits } from '../units';
 import { isGentleMode } from '../gentle-mode';
 import { celebrationText } from '../celebrate';
 import { useLocation } from 'preact-iso';
@@ -37,7 +39,7 @@ export function TabBar() {
     setOpen(false);
     const added = await addWater(date ?? todayLocal());
     setUndoId(added.id);
-    showToast(isGentleMode() ? celebrationText('water', true) : '+250 ml de agua');
+    showToast(isGentleMode() ? celebrationText('water', true) : `+${fmtVolume(250, getUnits())} de agua`);
   }
 
   async function onUndoWater() {
@@ -87,8 +89,8 @@ export function TabBar() {
                 <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`}><IconMic size={26} /><span>Dictar comida</span></a>
                 <a class="sheet-card" href={`/comida/nueva${suffix}`}><IconUtensils size={26} /><span>Comida</span></a>
                 <a class="sheet-card" href={`/entreno/nuevo${suffix}`}><IconWave size={26} /><span>Entreno</span></a>
-                <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label="+250 ml de agua">
-                  <IconDrop size={26} /><span>Agua</span><small>+250 ml</small>
+                <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label={`+${fmtVolume(250, getUnits())} de agua`}>
+                  <IconDrop size={26} /><span>Agua</span><small>+{fmtVolume(250, getUnits())}</small>
                 </button>
                 <a class="sheet-card" href={`/checkin${suffix}`}><IconCheck size={26} /><span>Check-in</span></a>
                 <button type="button" class="sheet-card sheet-card-wide" onClick={() => setDictating(true)}>

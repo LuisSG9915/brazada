@@ -1,4 +1,6 @@
 import { isWide, rangeText, remainingLabel, type KcalRange } from '../../shared/kcal-range';
+import { fmtVolume, mlToFlOz } from '../../shared/units';
+import { getUnits } from '../units';
 import { round1, type Day } from '../day-local';
 import { isGentleMode } from '../gentle-mode';
 import { IconCamera, IconCheck, IconPlus } from './Icons';
@@ -33,6 +35,7 @@ type Props = {
 
 /** Pilar de nutrición: kcal, proteína y agua con su meta, y captura a un toque. `date` solo en días pasados. */
 export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndoWater }: Props) {
+  const units = getUnits();
   const t = day.targets;
   const c = day.consumed;
   const lastWater = day.water_logs?.at(-1) ?? null;
@@ -58,12 +61,13 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
         <Row label="Proteína" unit="g" value={Math.round(c.protein_g)} target={t?.protein_g ?? null} pct={pct(c.protein_g, t?.protein_g)} color="var(--olive)">
           {day.remaining && note(day.remaining.protein_g <= 0, gap(day.remaining.protein_g, 'g', ' de proteína'))}
         </Row>
-        <Row label="Agua" unit="ml" value={Math.round(day.water_ml)} target={t?.water_ml || null} pct={pct(day.water_ml, t?.water_ml || undefined)} color="var(--night)">
+        <Row label="Agua" unit={units === 'imperial' ? 'fl oz' : 'ml'} value={units === 'imperial' ? Math.round(mlToFlOz(day.water_ml)) : Math.round(day.water_ml)}
+          target={t?.water_ml ? (units === 'imperial' ? mlToFlOz(t.water_ml) : t.water_ml) : null} pct={pct(day.water_ml, t?.water_ml || undefined)} color="var(--night)">
           <div class="meal-actions">
-            <button type="button" class="link" aria-label="Agregar 250 ml de agua" onClick={onAddWater}>+250 ml</button>
+            <button type="button" class="link" aria-label={`Agregar ${fmtVolume(250, units)} de agua`} onClick={onAddWater}>+{fmtVolume(250, units)}</button>
             {lastWater && (
               <button type="button" class="link" aria-label="Quitar último vaso de agua" onClick={() => onUndoWater(lastWater.id)}>
-                Quitar último vaso (−{lastWater.ml} ml)
+                Quitar último vaso (−{fmtVolume(lastWater.ml, units)})
               </button>
             )}
           </div>

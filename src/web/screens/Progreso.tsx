@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { fmtWeight, weightOut, weightUnit } from '../../shared/units';
+import { getUnits } from '../units';
 import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
@@ -36,6 +38,7 @@ const BADGE_ICON: Record<string, typeof IconDrop> = {
 
 function WeightLine({ weights }: { weights: Progress['weights'] }) {
   if (weights.length < 2) return <p class="muted">Registra tu peso un par de veces y aquí verás la tendencia.</p>;
+  const units = getUnits();
   const smooth = smoothWeights(weights);
   const kgs = smooth.map((p) => p.kg);
   const lo = Math.min(...kgs), hi = Math.max(...kgs), span = Math.max(hi - lo, 0.5);
@@ -45,10 +48,10 @@ function WeightLine({ weights }: { weights: Progress['weights'] }) {
   return (
     <figure class="weight-line">
       <figcaption>
-        <span class="num weight-now">{weights[weights.length - 1].kg} kg</span>
-        <span class="muted">{delta === 0 ? 'igual que al inicio' : `${delta > 0 ? '+' : '−'}${Math.abs(delta)} kg desde ${formatShortDateEs(weights[0].date)}`}</span>
+        <span class="num weight-now">{fmtWeight(weights[weights.length - 1].kg, units)}</span>
+        <span class="muted">{delta === 0 ? 'igual que al inicio' : `${delta > 0 ? '+' : '−'}${weightOut(Math.abs(delta), units)} ${weightUnit(units)} desde ${formatShortDateEs(weights[0].date)}`}</span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Peso: de ${weights[0].kg} a ${weights[weights.length - 1].kg} kg`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Peso: de ${weightOut(weights[0].kg, units)} a ${fmtWeight(weights[weights.length - 1].kg, units)}`}>
         <polyline points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill="none" stroke="var(--lane)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
         <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="5" fill="var(--float-deep)" />
       </svg>

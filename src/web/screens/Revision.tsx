@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { weightOut, weightUnit } from '../../shared/units';
+import { getUnits } from '../units';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
@@ -50,6 +52,7 @@ async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
 
 export function Revision() {
   const gentle = isGentleMode();
+  const units = getUnits();
   const [r, setR] = useState<WeekReview | null>(null);
   const [tdeeStatus, setTdeeStatus] = useState<TdeeStatus | null>(null);
   const [offline, setOffline] = useState(false);
@@ -144,11 +147,11 @@ export function Revision() {
             <>
               <dt>Tendencia de peso</dt>
               <dd>
-                {r.weight_ema_kg != null && <><span class="num">{r.weight_ema_kg}</span> kg</>}
+                {r.weight_ema_kg != null && <><span class="num">{weightOut(r.weight_ema_kg, units)}</span> {weightUnit(units)}</>}
                 {weightDelta != null && (
                   <span class={r.weight_ema_kg != null ? 'muted' : ''}>
                     {r.weight_ema_kg != null ? ' (' : ''}
-                    <span class="num">{weightDelta > 0 ? '+' : ''}{weightDelta}</span> kg
+                    <span class="num">{weightDelta > 0 ? '+' : ''}{weightOut(weightDelta, units)}</span> {weightUnit(units)}
                     {r.weight_ema_kg != null ? ')' : ''}
                   </span>
                 )}
