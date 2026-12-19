@@ -7,6 +7,7 @@ import { processPendingAi, syncNow } from '../db/sync';
 import { SHARED_TEXT_KEY } from '../share-intent';
 import { slotForTime } from '../slots';
 import { compressMealPhoto } from '../image';
+import { handOffMealPhoto } from '../photo-handoff';
 import { IconBack, IconMoon, IconWave } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
@@ -238,6 +239,13 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
       const id = newId();
       if (kind === 'meal' && blob) {
         const dataUrl = await compressMealPhoto(blob, 1024, 0.8);
+        if (navigator.onLine) {
+          // Con señal se analiza directo en Nueva comida; la bandeja queda para cuando no hay red.
+          handOffMealPhoto(dataUrl);
+          await clearSharedCache();
+          route('/comida/nueva');
+          return;
+        }
         await enqueuePendingAi({
           id, kind: 'meal', local_date: todayLocal(), slot: slotForTime(now.getHours(), now.getMinutes()),
           photo_data_url: dataUrl, photo_mime: dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/webp',

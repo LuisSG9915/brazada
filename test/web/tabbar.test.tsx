@@ -4,7 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+const remove = vi.fn(async () => {});
+vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a), remove: (...a: any[]) => (remove as any)(...a) }));
 
 import { TabBar } from '../../src/web/components/TabBar';
 import { WATER_EVENT } from '../../src/web/water';
@@ -15,7 +16,7 @@ const mount = () => render(<LocationProvider><TabBar /></LocationProvider>);
 
 it('muestra las 4 pestañas y marca Hoy como activa', () => {
   mount();
-  for (const n of ['Hoy', 'Comer', 'Entrenar', 'Progreso']) expect(screen.getByRole('link', { name: n })).toBeTruthy();
+  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Descubre', 'Rutina', 'Progreso']);
   expect(screen.getByRole('link', { name: 'Hoy' }).getAttribute('aria-current')).toBe('page');
 });
 
@@ -84,4 +85,14 @@ it('la hoja ofrece primero foto y dictado de comida, también en un día pasado'
     ['Dictar comida', '/comida/nueva?captura=voz&date=2026-12-01'],
   ]);
   expect(screen.getByRole('button', { name: 'Dictado rápido' })).toBeTruthy();
+});
+
+it('Deshacer en el aviso de agua borra el registro', async () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  fireEvent.click(screen.getByRole('button', { name: '+250 ml de agua' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
+  const id = (save.mock.calls as any[])[0][1].id;
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', id));
+  expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
 });

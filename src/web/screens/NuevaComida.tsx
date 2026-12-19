@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { takeMealPhoto } from '../photo-handoff';
 import { recordAiFeedback } from '../ai-feedback';
 import { setCelebration } from '../celebrate';
 import { apiJson } from '../api';
@@ -50,9 +51,11 @@ function takeCaptureParam(): 'foto' | 'voz' | null {
 export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
   const [slot, setSlot] = useState<Slot>(initialSlot);
   const [capture] = useState(() => (editId ? null : takeCaptureParam()));
-  const [tab, setTab] = useState<Tab>(editId ? 'buscar' : capture === 'foto' ? 'foto' : 'texto');
+  /** Foto que llegó desde «Compartir»: se abre en su pestaña y se analiza al entrar. */
+  const [sharedPhoto] = useState(() => (editId ? null : takeMealPhoto()));
+  const [tab, setTab] = useState<Tab>(editId ? 'buscar' : capture === 'foto' || sharedPhoto ? 'foto' : 'texto');
   const [text, setText] = useState('');
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(sharedPhoto);
   const [photoNote, setPhotoNote] = useState('');
   const [cameraMode, setCameraMode] = useState<'photo' | 'scan' | null>(capture === 'foto' ? 'photo' : null);
   const [creatingDraft, setCreatingDraft] = useState<FoodDraft | null>(null);
@@ -336,7 +339,25 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   function onCameraPhoto(dataUrl: string) {
     parseRequest.current++;
     setNote(''); setPhotoKey(null); setAnalyzedPhoto(null); setPhotoDataUrl(dataUrl); setCameraMode(null); setTab('foto');
+    // Con alimentos en la lista no se analiza solo: el resultado los reemplazaría.
+    if (isOnline && items.length === 0) void parsePhoto(dataUrl);
   }
+
+  /** Recibe la foto como argumento: recién tomada, el estado todavía no la tiene. */
+  function parsePhoto(image: string) {
+    return runParse(
+      {
+        image,
+        ...(photoNote.trim() ? { text: photoNote.trim() } : {}),
+        slot,
+        ...(method !== 'ninguno' ? { cooking_method: method } : {}),
+      },
+      'photo',
+      PHOTO_NOT_UNDERSTOOD,
+    );
+  }
+
+  useEffect(() => { if (sharedPhoto) void parsePhoto(sharedPhoto); }, []);
 
   async function onBarcode(code: string) {
     setCameraMode(null);
@@ -400,16 +421,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       await refreshPendingAi();
       return;
     }
-    await runParse(
-      {
-        image: photoDataUrl,
-        ...(photoNote.trim() ? { text: photoNote.trim() } : {}),
-        slot,
-        ...(method !== 'ninguno' ? { cooking_method: method } : {}),
-      },
-      'photo',
-      PHOTO_NOT_UNDERSTOOD,
-    );
+    await parsePhoto(photoDataUrl);
   }
 
   function reviewPendingAi(entry: PendingAiEntry) {
@@ -772,7 +784,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
               onInput={(e) => setPhotoNote((e.target as HTMLInputElement).value)} />
             <CookingMethodPicker id="photo-method" method={method} onMethod={setMethod} />
             <button class="btn primary full" disabled={busy || compressing || !photoDataUrl}>
-              {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : !isOnline ? 'Guardar para analizar después' : 'Analizar foto'}
+              {compressing ? 'Preparando foto…' : busy ? 'Analizando…' : !isOnline ? 'Guardar para analizar después' : analyzedPhoto === photoDataUrl && photoDataUrl ? 'Volver a analizar' : 'Analizar foto'}
             </button>
           </form>
         </div>

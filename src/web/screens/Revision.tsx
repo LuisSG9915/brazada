@@ -11,6 +11,7 @@ import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
+import { markWeekReviewSeen } from '../week-review-seen';
 import { addGoal, weekKey, getGoals, getReflection, saveReflection } from '../week-notes';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
@@ -98,6 +99,8 @@ export function Revision() {
     })();
     return () => { off = true; };
   }, []);
+
+  useEffect(() => { if (r) markWeekReviewSeen(todayLocal()); }, [r]);
 
   const head = (
     <header class="subbar">

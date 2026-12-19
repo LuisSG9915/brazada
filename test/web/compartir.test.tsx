@@ -9,12 +9,14 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   ...(await orig<any>()),
   save: (...a: any[]) => (save as any)(...a),
 }));
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })), processPendingAi: vi.fn(async () => ({})) }));
 vi.mock('../../src/web/image', () => ({
   compressMealPhoto: vi.fn(async () => 'data:image/jpeg;base64,ZmFrZQ=='),
 }));
 
 import { Compartir, SHARE_CACHE, SHARED_IMAGE_URL } from '../../src/web/screens/Compartir';
+import { takeMealPhoto } from '../../src/web/photo-handoff';
+import { LocationProvider } from 'preact-iso';
 import { localDb } from '../../src/web/db/local';
 
 function mockCaches(initial?: Map<string, Response>) {
@@ -105,4 +107,27 @@ it('analiza como entreno, muestra resumen, guarda workout y limpia el cache temp
     kind: 'swim', activity: 'natacion', duration_min: 45, distance_m: 1800, kcal_device: 410, source: 'screenshot',
   }));
   expect(cacheObj.delete).toHaveBeenCalledWith(SHARED_IMAGE_URL);
+});
+
+async function compartirComida(online: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  history.replaceState(null, '', '/compartir');
+  const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, new Response('img', { headers: { 'content-type': 'image/png' } })]]));
+  render(<LocationProvider><Compartir /></LocationProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Es foto de comida' }));
+  await waitFor(() => expect(location.pathname).not.toBe('/compartir'));
+  expect(cacheObj.delete).toHaveBeenCalledWith(SHARED_IMAGE_URL);
+}
+
+it('foto de comida con señal: pasa a Nueva comida para analizarse, sin bandeja', async () => {
+  await compartirComida(true);
+  expect(location.pathname).toBe('/comida/nueva');
+  expect(takeMealPhoto()).toBe('data:image/jpeg;base64,ZmFrZQ==');
+  expect(await localDb.pending_ai.count()).toBe(0);
+});
+
+it('foto de comida sin señal: queda en la bandeja', async () => {
+  await compartirComida(false);
+  expect(takeMealPhoto()).toBeNull();
+  expect(await localDb.pending_ai.count()).toBe(1);
 });

@@ -2175,7 +2175,7 @@ details.more[open] summary::after {
   width: min(calc(100% - 1.5rem), 30rem);
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 0.15rem;
   padding: 0.4rem 0.5rem;
@@ -2205,14 +2205,10 @@ details.more[open] summary::after {
 .tab-fab:active { transform: scale(0.92); }
 .tab-fab[aria-expanded='true'] { transform: rotate(45deg); }
 .tb-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Teléfonos angostos: seis controles; se recorta el aire alrededor del botón central, no las pestañas (≥44 px). */
+/* Teléfonos angostos: se recorta el aire alrededor del botón central, no las pestañas (≥44 px). */
 @media (max-width: 380px) {
   .tabbar { gap: 0; padding: 0.4rem 0.3rem; width: calc(100% - 1rem); }
   .tab-fab { width: 3.3rem; height: 3.3rem; margin: -1rem 0.1rem 0; }
-  .tb-tab { font-size: 0.68rem; }
-}
-@media (max-width: 340px) {
-  .tb-tab { font-size: 0.62rem; letter-spacing: -0.01em; }
 }
 
 
@@ -2241,7 +2237,7 @@ details.more[open] summary::after {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 2.25rem; min-height: 2.25rem; padding: 0;
   border: 0; border-radius: var(--r-pill); cursor: pointer;
-  background: var(--mist, rgba(45, 42, 38, 0.08)); color: var(--ink);
+  background: var(--tile-deep); color: var(--ink);
   font: 700 1.25rem/1 var(--text);
 }
 .sheet-close:active { transform: scale(0.94); }
@@ -2864,7 +2860,8 @@ a.plan-line:active {
 }
 .more-today[open] > summary { margin-bottom: 0.5rem; }
 
-.tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; }
+.rejected-list { margin: 0; padding-left: 1.25rem; }
+.tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; color: inherit; text-decoration: underline; pointer-events: auto; }
 
 .onb-step-count { text-align: center; margin: 0.25rem 0 0.75rem; font-size: 0.875rem; }
 

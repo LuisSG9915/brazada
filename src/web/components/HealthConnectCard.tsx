@@ -161,7 +161,13 @@ export function HealthConnectCard() {
               <button type="button" class="btn" disabled={busy} onClick={() => void bgToggle(true)}>Activar en segundo plano</button>
             </>
           )}
-          {bg.featureAvailable && bg.enabled && (
+          {bg.featureAvailable && bg.enabled && !bg.granted && (
+            <>
+              <p class="error" role="status">Falta el permiso para leer en segundo plano.</p>
+              <button type="button" class="btn" disabled={busy} onClick={() => void bgToggle(true)}>Volver a permitir</button>
+            </>
+          )}
+          {bg.featureAvailable && bg.enabled && bg.granted && (
             <>
               <p class="status-ok" role="status">Activo{bg.needsReauth ? ': abre la app para renovar tu sesión.' : '.'}</p>
               {bg.lastRunAt > 0 && (

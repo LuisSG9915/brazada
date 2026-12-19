@@ -12,6 +12,9 @@ import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
 import { planForDate, type TrainingProfile } from '../../shared/training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
+import { describeRejected } from '../db/rejected-detail';
+import { weekReviewDue } from '../week-review-seen';
+import { HcAlert } from '../components/HcAlert';
 import { syncNow } from '../db/sync';
 import { isDetailMode } from '../detail-mode';
 import type { MascotMood } from '../components/Mascot';
@@ -79,6 +82,7 @@ export function Hoy() {
   const [storedMp, setStoredMp] = useState<MovementProfile | null>(null);
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
+  const [rejectedLines, setRejectedLines] = useState<string[]>([]);
   // Qué significó el check-in que acaba de hacer (se muestra una sola vez).
   const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
   const [celebration, setCelebration] = useState(() => takeCelebration());
@@ -118,8 +122,10 @@ export function Hoy() {
       setOffline(true);
     }
     const rej = await getRejected();
+    const lines = await describeRejected(rej);
     if (loadSeq.current !== seq) return;
     setRejected(rej);
+    setRejectedLines(lines);
     setSettled(true);
   }
   useEffect(() => {
@@ -324,9 +330,11 @@ export function Hoy() {
               <p>{rejected.length === 1 ? '1 registro no se pudo guardar' : `${rejected.length} registros no se pudieron guardar`} en el servidor
                 ({[...new Set(rejected.map((r) => r.reason))].join(', ')}). Revisa los datos y vuelve a capturarlos.</p>
             </div>
+            <ul class="rejected-list">{rejectedLines.map((l) => <li key={l}>{l}</li>)}</ul>
             <button type="button" class="btn" onClick={async () => { await clearRejected(); setRejected([]); }}>Entendido</button>
           </div>
         )}
+        <HcAlert />
         <div class="scene">
           <Diorama isToday={date === today} items={items} mood={mood} onMascot={() => setDressing(true)} />
           <DayBand energy={energy} proteinG={day.consumed.protein_g} proteinTargetG={t?.protein_g ?? null}
@@ -350,32 +358,13 @@ export function Hoy() {
         <ReCribado onlyWhenDue />
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
+        {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
+          <a class="card week-link" href="/revision"><strong>Tu resumen semanal está listo</strong><span class="muted">Mira tu semana y elige tus metas →</span></a>
+        )}
         {date === today && <WeekGoalsCard today={today} />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
-        <MedsTodayCard date={date} />
-        <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
-          <TrainingCard
-            workouts={day.workouts ?? []}
-            plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
-            suggestion={nextStep.kind === 'entreno' ? null : day.workout_suggestion?.title ?? null}
-            href={`/entreno/sugerido${suffix}`}
-            onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
-          />
-          <RestCard wellness={day.wellness} night={day.sleep_night} energy={energy} detail={detail} suffix={suffix}
-            askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
-        </div>
-
-        <details class="more-today">
-          <summary>Más de hoy</summary>
-          {settled && date === today && <FindingCard today={today} />}
-          {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
-            <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
-          )}
-        </details>
-        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
-
         {!!day.meals?.length && (
           <section aria-label="Comidas">
             <div class="section-head">
@@ -478,6 +467,28 @@ export function Hoy() {
             </ul>
           </section>
         )}
+
+        <MedsTodayCard date={date} />
+        <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
+          <TrainingCard
+            workouts={day.workouts ?? []}
+            plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
+            suggestion={nextStep.kind === 'entreno' ? null : day.workout_suggestion?.title ?? null}
+            href={`/entreno/sugerido${suffix}`}
+            onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
+          />
+          <RestCard wellness={day.wellness} night={day.sleep_night} energy={energy} detail={detail} suffix={suffix}
+            askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
+        </div>
+
+        <details class="more-today">
+          <summary>Más de hoy</summary>
+          {settled && date === today && <FindingCard today={today} />}
+          {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
+            <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
+          )}
+        </details>
+        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
 
         <div class="avg-card">
           <span class="muted">Promedio de 7 días</span>

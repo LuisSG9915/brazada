@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ErrorBoundary, LocationProvider, Router, Route, lazy, useLocation, useRoute } from 'preact-iso';
 import { Hoy } from './screens/Hoy';
 import { Login } from './screens/Login';
 import { TabBar } from './components/TabBar';
 import { QuickLog } from './components/QuickLog';
+import { useActionToast } from './components/ActionToast';
 import { watchSwUpdates } from './sw-update';
 import { queryDate, setUserTz, todayLocal } from './today';
-import { addWater } from './water';
 import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
@@ -102,32 +102,18 @@ function stripQuickParam(currentUrl: string): string {
 function QuickActionCoordinator() {
   const { url, query, route } = useLocation();
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toast = useActionToast();
 
   useBackHandler(voiceOpen, () => setVoiceOpen(false));
   const voiceDialogRef = useDialogFocus(voiceOpen, () => setVoiceOpen(false));
-
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-  }, []);
-
-  function showToast(msg: string) {
-    setToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 1800);
-  }
 
   useEffect(() => {
     const quick = query?.quick;
     if (quick !== 'water' && quick !== 'voice') return;
     route(stripQuickParam(url), true);
     if (quick === 'water') {
-      void addWater(queryDate() ?? todayLocal(), 250)
-        .then(() => {
-          void syncNow().catch(() => undefined);
-          showToast('+250 ml de agua');
-        })
+      void toast.logWater(queryDate() ?? todayLocal())
+        .then(() => { void syncNow().catch(() => undefined); })
         .catch(() => undefined);
     } else if (quick === 'voice') {
       setVoiceOpen(true);
@@ -146,12 +132,12 @@ function QuickActionCoordinator() {
             <QuickLog
               date={queryDate() ?? todayLocal()}
               onBack={() => setVoiceOpen(false)}
-              onDone={(msg) => { setVoiceOpen(false); showToast(msg); }}
+              onDone={(msg) => { setVoiceOpen(false); toast.show(msg); }}
             />
           </div>
         </div>
       )}
-      {toast && <div class="tab-toast" role="status">{toast}</div>}
+      {toast.node}
     </>
   );
 }

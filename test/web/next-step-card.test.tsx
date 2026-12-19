@@ -83,6 +83,7 @@ describe('App quick query actions', () => {
     await waitFor(() => expect(addWater).toHaveBeenCalledWith(todayLocal(), 250));
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(await screen.findByText('+250 ml de agua')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Deshacer' })).toBeTruthy();
   });
 
   it('?quick=voice abre el diálogo de Dictado rápido y limpia el query param', async () => {

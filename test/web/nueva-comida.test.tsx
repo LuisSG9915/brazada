@@ -53,6 +53,7 @@ vi.mock('../../src/web/components/Camara', () => ({
   ),
 }));
 
+import { handOffMealPhoto } from '../../src/web/photo-handoff';
 import { NuevaComida } from '../../src/web/screens/NuevaComida';
 import { enqueuePendingAi, localDb } from '../../src/web/db/local';
 
@@ -345,7 +346,7 @@ it('pestaña Foto ofrece Tomar foto y Elegir de galería (input#meal-photo)', ()
   expect(input.id).toBe('meal-photo');
 });
 
-it('Tomar foto abre la cámara, muestra la vista previa y el análisis manda esa imagen', async () => {
+it('Tomar foto abre la cámara, muestra la vista previa y analiza esa imagen sin otro toque', async () => {
   parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_2', photo_key: 'u1/cam.webp' };
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
@@ -355,7 +356,6 @@ it('Tomar foto abre la cámara, muestra la vista previa y el análisis manda esa
   expect(screen.queryByTestId('camara')).toBeNull();
   const img = await screen.findByAltText('Vista previa de la comida') as HTMLImageElement;
   expect(img.src).toBe('data:image/webp;base64,CAM1');
-  fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
   expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
   const call = [...apiJson.mock.calls].reverse().find(([path]) => path === '/api/meals/parse');
   expect(JSON.parse(call![1]!.body as string)).toMatchObject({ image: 'data:image/webp;base64,CAM1' });
@@ -541,7 +541,7 @@ async function analizarFoto(result: any, nota = '') {
   await screen.findByAltText('Vista previa de la comida');
   if (nota) fireEvent.input(screen.getByLabelText('Nota opcional'), { target: { value: nota } });
   fireEvent.click(screen.getByRole('button', { name: 'Analizar foto' }));
-  await screen.findByRole('button', { name: 'Analizar foto' });
+  await screen.findByRole('button', { name: /^(Volver a analizar|Analizar foto)$/ });
   await waitFor(() => expect(parseBodies()).toHaveLength(1));
 }
 const escribir = (t: string) => fireEvent.input(screen.getByLabelText('Responder aclaración'), { target: { value: t } });
@@ -850,4 +850,23 @@ it('?captura=voz deja listo el campo de texto y no graba solo', async () => {
   expect(screen.queryByText('Detener')).toBeNull();
   expect(location.search).toBe('');
   history.replaceState(null, '', '/');
+});
+
+it('con alimentos en la lista, una foto nueva no se analiza sola (los reemplazaría)', async () => {
+  await analizarFoto({ items: [guisado] });
+  fireEvent.click(screen.getByRole('button', { name: 'Tomar foto' }));
+  fireEvent.click(screen.getByText('mock-foto'));
+  expect(await screen.findByRole('button', { name: 'Analizar foto' })).toBeTruthy();
+  expect(parseBodies()).toHaveLength(1);
+});
+
+it('la foto compartida desde otra app se abre y se analiza al entrar, una sola vez', async () => {
+  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_3', photo_key: 'u1/s.webp' };
+  handOffMealPhoto('data:image/webp;base64,SHARED');
+  const first = render(<NuevaComida />);
+  expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
+  expect(parseBodies().at(-1)).toMatchObject({ image: 'data:image/webp;base64,SHARED' });
+  first.unmount();
+  render(<NuevaComida />);
+  expect(screen.queryByAltText('Vista previa de la comida')).toBeNull();
 });

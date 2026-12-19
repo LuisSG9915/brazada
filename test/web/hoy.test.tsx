@@ -27,7 +27,7 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   save: (...a: any[]) => (save as any)(...a),
   remove: (...a: any[]) => (remove as any)(...a),
 }));
-vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false }));
+vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false, isMinorProfile: async () => false }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 const updateWidget = vi.fn(async (_p: { date: string; water_ml: number; [k: string]: unknown }) => {});
@@ -661,4 +661,20 @@ it('el widget recibe metas, ánimo, nivel y accesorios, y no se reenvía si nada
   await new Promise((r) => setTimeout(r, 50));
   expect(updateWidget.mock.calls.length).toBe(n);
   await localDb.meta.delete('mascot:peak_xp');
+});
+
+it('el aviso de rechazados dice qué registro falló y de qué día', async () => {
+  await localDb.table('meal').put({ id: 'm9', local_date: '2026-12-09' });
+  await localDb.meta.put({ key: 'rejected', value: [{ id: 'i9', entity: 'workout', reason: 'datos_invalidos', at: 'now' }, { id: 'm9', entity: 'meal', reason: 'datos_invalidos', at: 'now' }] });
+  apiJson.mockResolvedValue(day);
+  render(<Hoy />);
+  expect(await screen.findByText(/^Comida · /)).toBeTruthy();
+  expect([...document.querySelectorAll('.rejected-list li')].map((li) => li.textContent)).toEqual(['Entreno', expect.stringMatching(/^Comida · 9/)]);
+});
+
+it('la lista de comidas va justo después de la tarjeta de nutrición', async () => {
+  apiJson.mockResolvedValue({ ...day, meals: [{ id: 'm1', slot: 'comida', kcal: 500, protein_g: 30, items: ['Arroz'], photo_key: null }] });
+  render(<Hoy />);
+  const comidas = await screen.findByRole('region', { name: 'Comidas' });
+  expect(comidas.compareDocumentPosition(document.querySelector('.pillars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
