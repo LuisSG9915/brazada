@@ -19,7 +19,7 @@ const MOODS = [
  * check-in) se manda tal cual está en la fila local y `save()` además fusiona los campos
  * `KEEP_IF_NULL`, así elegir ánimo nunca borra datos del reloj.
  */
-export function MoodPicker({ date }: { date: string }) {
+export function MoodPicker({ date, compact = false }: { date: string; compact?: boolean }) {
   const [mood, setMood] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const savedNote = useRef<string | null>(null);
@@ -66,7 +66,7 @@ export function MoodPicker({ date }: { date: string }) {
   const noteId = `mood-note-${date}`;
   return (
     <section class="card mood-card" aria-label="Ánimo del día">
-      <h2>¿Cómo te sientes?</h2>
+      <h2>{compact ? 'Pregunta del día: ¿cómo te sientes?' : '¿Cómo te sientes?'}</h2>
       <div class="mood-opts" role="group" aria-label="Elige cómo te sientes">
         {MOODS.map((m) => (
           <button

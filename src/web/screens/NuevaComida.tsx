@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { recordAiFeedback } from '../ai-feedback';
+import { setCelebration } from '../celebrate';
 import { apiJson } from '../api';
 import { voiceSupported } from '../voice';
 import { useVoiceInput } from '../voice-input';
@@ -61,6 +63,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [mode, setMode] = useState<'text' | 'voice' | 'photo' | 'favorite' | 'manual'>('manual');
   const [viaVoice, setViaVoice] = useState(false);
   const [aiRunId, setAiRunId] = useState<string | null>(null);
+  const [aiOk, setAiOk] = useState<boolean | null>(null);
+  useEffect(() => { setAiOk(null); }, [aiRunId]);
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [question, setQuestion] = useState<string | null>(null);
@@ -607,6 +611,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       }
 
       await syncNow().catch(() => undefined);
+      setCelebration('meal');
       onDone();
     } finally {
       savingRef.current = false;
@@ -865,6 +870,15 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
                 </>
               )}
             </>
+          )}
+          {aiRunId && !editId && (
+            <div class="ai-check" role="group" aria-label="¿La estimación fue correcta?">
+              <span>¿Esto fue correcto?</span>
+              <button type="button" class={aiOk === true ? 'btn on' : 'btn'} aria-pressed={aiOk === true}
+                onClick={() => { setAiOk(true); recordAiFeedback(aiRunId, true); }}>Sí</button>
+              <button type="button" class={aiOk === false ? 'btn on' : 'btn'} aria-pressed={aiOk === false}
+                onClick={() => { setAiOk(false); recordAiFeedback(aiRunId, false); }}>Lo corregí</button>
+            </div>
           )}
           <button type="button" class="btn primary full" disabled={blocked || saving || busy} onClick={submit}>
             {saving ? 'Guardando…' : editId ? 'Guardar cambios' : 'Guardar comida'}

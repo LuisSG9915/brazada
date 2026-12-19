@@ -2753,3 +2753,18 @@ a.plan-line:active {
 .tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; }
 
 .onb-step-count { text-align: center; margin: 0.25rem 0 0.75rem; font-size: 0.875rem; }
+
+.sync-chip { margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--ink-soft, inherit); opacity: 0.85; }
+.sync-chip.warn { opacity: 1; }
+.sync-chip .link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
+.celebrate { animation: celebrate-in 0.35s ease-out; }
+@keyframes celebrate-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .celebrate { animation: none; } }
+.week-goals-list { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.4rem; }
+.week-goals-list label { display: flex; gap: 0.6rem; align-items: center; min-height: 2.75rem; }
+.week-goals-list .done { text-decoration: line-through; opacity: 0.7; }
+.week-planner { display: grid; gap: 0.6rem; margin-top: 0.8rem; }
+.week-planner label { display: grid; gap: 0.25rem; }
+.week-planner textarea, .week-planner input[type=text] { width: 100%; font: inherit; }
+.week-goal-add { display: flex; gap: 0.5rem; }
+.ai-check { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }

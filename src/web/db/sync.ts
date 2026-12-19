@@ -1,4 +1,5 @@
 import type { EntityName } from '../../shared/entities';
+import { setSyncStatus } from '../sync-status';
 import { hydratePreferences } from './preferences';
 import { localDb, localKey, getRejected, claimPendingAi, listPendingAi, releaseStalePendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
 
@@ -209,7 +210,18 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
 
 /** Envía la cola en lotes de 50 y trae cambios. Lanza si la red o el servidor fallan (la cola se conserva). */
 export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; received: number }> {
-  return withSyncLock(() => runSync(fetchFn));
+  return withSyncLock(async () => {
+    setSyncStatus({ state: 'syncing' });
+    try {
+      const r = await runSync(fetchFn);
+      setSyncStatus({ state: 'idle', pending: await localDb.outbox.count().catch(() => 0), lastOkAt: Date.now() });
+      return r;
+    } catch (e) {
+      const pending = await localDb.outbox.count().catch(() => 0);
+      setSyncStatus({ state: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error', pending });
+      throw e;
+    }
+  });
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

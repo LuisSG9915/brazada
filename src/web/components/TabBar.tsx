@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isGentleMode } from '../gentle-mode';
+import { celebrationText } from '../celebrate';
 import { useLocation } from 'preact-iso';
 import { IconCamera, IconMic, IconChart, IconCheck, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
 import { queryDate, todayLocal } from '../today';
@@ -35,7 +37,7 @@ export function TabBar() {
     setOpen(false);
     const added = await addWater(date ?? todayLocal());
     setUndoId(added.id);
-    showToast('+250 ml de agua');
+    showToast(isGentleMode() ? celebrationText('water', true) : '+250 ml de agua');
   }
 
   async function onUndoWater() {

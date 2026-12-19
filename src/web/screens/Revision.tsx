@@ -9,6 +9,7 @@ import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
+import { addGoal, weekKey, getGoals, getReflection, saveReflection } from '../week-notes';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
 import { isGentleMode } from '../gentle-mode';
@@ -176,7 +177,48 @@ export function Revision() {
           <p><strong>Para la próxima semana:</strong> {r.tip}</p>
           <p class="muted"><strong>Acción sugerida:</strong> {r.next_week_action}</p>
         </div>
+        <WeekPlanner action={r.next_week_action} today={todayLocal()} />
       </section>
     </main>
+  );
+}
+
+/** Reflexión de la semana y metas propias para la siguiente (todo se queda en el dispositivo). */
+function WeekPlanner({ action, today }: { action: string; today: string }) {
+  const nextKey = weekKey(addDays(today, 1));
+  const [refl, setRefl] = useState(() => getReflection(today));
+  const [goals, setGoals] = useState(() => getGoals(nextKey));
+  const [text, setText] = useState('');
+  const refresh = () => setGoals(getGoals(nextKey));
+  const add = (t: string) => { if (addGoal(nextKey, t)) { setText(''); refresh(); } };
+  const full = goals.length >= 3;
+  return (
+    <div class="week-planner">
+      <h3>Tu reflexión</h3>
+      <label>¿Qué te funcionó?
+        <textarea rows={2} maxLength={1000} value={refl.worked}
+          onInput={(e) => setRefl({ ...refl, worked: (e.target as HTMLTextAreaElement).value })}
+          onBlur={() => saveReflection(today, refl)} />
+      </label>
+      <label>¿Qué cambiarías?
+        <textarea rows={2} maxLength={1000} value={refl.change}
+          onInput={(e) => setRefl({ ...refl, change: (e.target as HTMLTextAreaElement).value })}
+          onBlur={() => saveReflection(today, refl)} />
+      </label>
+      <p class="muted">Solo se guarda en este dispositivo.</p>
+      <h3>Tus metas para la próxima semana</h3>
+      {goals.length > 0 && <ul>{goals.map((g) => <li key={g.id}>{g.text}</li>)}</ul>}
+      {!full && (
+        <>
+          <button type="button" class="btn" onClick={() => add(action)}>Usar la acción sugerida como meta</button>
+          <div class="week-goal-add">
+            <input type="text" maxLength={140} value={text} placeholder="Escribe tu propia meta"
+              aria-label="Tu propia meta" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+            <button type="button" class="btn" disabled={!text.trim()} onClick={() => add(text)}>Añadir</button>
+          </div>
+        </>
+      )}
+      {full && <p class="muted">Máximo 3 metas por semana.</p>}
+    </div>
   );
 }

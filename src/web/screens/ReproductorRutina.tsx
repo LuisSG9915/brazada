@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
@@ -601,6 +602,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       if (workoutDate === todayLocal() && sessionStartedAtMs != null) scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
       clearSession();
       await syncNow().catch(() => undefined);
+      setCelebration('workout');
       onDone();
     } catch {
       setError('No se pudo guardar el entreno. Intenta de nuevo.');

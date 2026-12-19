@@ -1,4 +1,5 @@
 import { CoachReader } from '../components/CoachReader';
+import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
@@ -320,6 +321,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     }
     if (fromDraft) await localDb.meta.delete('workout_draft');
     await syncNow().catch(() => undefined);
+    setCelebration('workout');
     onDone();
   }
 

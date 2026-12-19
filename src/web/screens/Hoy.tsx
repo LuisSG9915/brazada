@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
+import { takeCelebration, celebrationText } from '../celebrate';
+import { WeekGoalsCard } from '../components/WeekGoalsCard';
+import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
@@ -74,6 +77,7 @@ export function Hoy() {
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
   // Qué significó el check-in que acaba de hacer (se muestra una sola vez).
   const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
+  const [celebration, setCelebration] = useState(() => takeCelebration());
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
@@ -296,6 +300,13 @@ export function Hoy() {
       </header>
 
       <div key={date} class={stageClass}>
+        <SyncStatus />
+        {celebration && (
+          <p class="banner celebrate" role="status">
+            <span>{celebrationText(celebration, isGentleMode())}</span>
+            <button type="button" class="btn" onClick={() => setCelebration(null)}>Ok</button>
+          </p>
+        )}
         {offline && (
           <p class="banner offline">
             <IconWifiOff size={18} />
@@ -329,10 +340,12 @@ export function Hoy() {
             <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>Entendido</button>
           </p>
         )}
+        <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />
         <MoodSupportCard />
         <ReCribado onlyWhenDue />
 
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
+        {date === today && <WeekGoalsCard today={today} />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
@@ -348,7 +361,6 @@ export function Hoy() {
             askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
         </div>
 
-        <MoodPicker date={date} />
         <details class="more-today">
           <summary>Más de hoy</summary>
           {settled && date === today && <FindingCard today={today} />}
