@@ -25,10 +25,15 @@ it('muestra destacados, números con comparación y el consejo', async () => {
   expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/progreso');
 });
 
+/** Simula teléfono sin señal (navigator.onLine) durante una prueba. */
+const setOnline = (v: boolean) => Object.defineProperty(navigator, 'onLine', { value: v, configurable: true });
+
 it('sin conexión y sin caché: pide abrir Progreso con señal', async () => {
+  setOnline(false);
   reply = async () => { throw new Error('offline'); };
   render(<Revision />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
+  setOnline(true);
 });
 
 it('muestra el estado del TDEE adaptativo cuando viene en el progreso', async () => {

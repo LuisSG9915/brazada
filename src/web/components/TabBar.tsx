@@ -3,7 +3,8 @@ import { useLocation } from 'preact-iso';
 import { IconCamera, IconMic, IconChart, IconCheck, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
 import { queryDate, todayLocal } from '../today';
 import { addWater } from '../water';
-import { QuickLog } from './QuickLog';
+import { QuickLog, DAY_CHANGED_EVENT } from './QuickLog';
+import { remove } from '../db/local';
 import { useBackHandler } from '../back';
 import { useDialogFocus } from '../a11y';
 
@@ -14,6 +15,7 @@ export function TabBar() {
   const { path, route } = useLocation();
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [undoId, setUndoId] = useState<string | null>(null);
   const [dictating, setDictating] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -31,14 +33,24 @@ export function TabBar() {
 
   async function onWater() {
     setOpen(false);
-    await addWater(date ?? todayLocal());
+    const added = await addWater(date ?? todayLocal());
+    setUndoId(added.id);
     showToast('+250 ml de agua');
   }
 
+  async function onUndoWater() {
+    if (!undoId) return;
+    const id = undoId;
+    setUndoId(null); setToast(null);
+    await remove('water_log', id);
+    window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date ?? todayLocal() }));
+  }
+
+  // 4 s (WCAG 2.2.1): con 1.5 s no daba tiempo de leer ni de deshacer un toque por error.
   function showToast(msg: string) {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 1500);
+    toastTimer.current = setTimeout(() => { setToast(null); setUndoId(null); }, 4000);
   }
 
   const tab = (href: string, label: string, icon: preact.ComponentChildren, active: boolean, replace = false) => (
@@ -85,7 +97,12 @@ export function TabBar() {
           </div>
         </div>
       )}
-      {toast && <div class="tab-toast" role="status">{toast}</div>}
+      {toast && (
+        <div class="tab-toast" role="status">
+          {toast}
+          {undoId && <button type="button" class="link" onClick={() => void onUndoWater()}>Deshacer</button>}
+        </div>
+      )}
       <nav class="tabbar" aria-label="Secciones">
         {tab(`/${suffix}`, 'Hoy', <IconHome size={22} />, path === '/', true)}
         {tab(`/comida/nueva${suffix}`, 'Comer', <IconUtensils size={22} />, false)}

@@ -105,8 +105,9 @@ export function Revision() {
   if (!r) {
     return (
       <main>{head}
-        <section class="card empty-progress"><Mascot mood="rest" name={getMascotName()} /><p><strong>Sin conexión</strong></p>
-          <p class="muted">Abre Progreso con señal una vez para guardar tus datos.</p></section>
+        <section class="card empty-progress"><Mascot mood="rest" name={getMascotName()} /><p><strong>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión' : 'No pudimos cargar tu semana'}</strong></p>
+          <p class="muted">Abre Progreso con señal una vez para guardar tus datos.</p>
+          <button type="button" class="btn" onClick={() => location.reload()}>Reintentar</button></section>
       </main>
     );
   }

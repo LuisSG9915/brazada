@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { needsConsent } from '../consent-gate';
+import { takeCheckinResult } from '../checkin-result';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
@@ -71,6 +72,8 @@ export function Hoy() {
   const [storedMp, setStoredMp] = useState<MovementProfile | null>(null);
   const [offline, setOffline] = useState(false);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
+  // Qué significó el check-in que acaba de hacer (se muestra una sola vez).
+  const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
@@ -260,7 +263,7 @@ export function Hoy() {
     : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
     : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
-    : '¡Vas bien! Sigue así.';
+    : `${(day.meals?.length ?? 0) === 1 ? 'Llevas 1 comida registrada' : `Llevas ${day.meals?.length ?? 0} comidas registradas`}${isGentleMode() ? '. Gracias por cuidarte.' : `, con ${Math.round(day.consumed.protein_g)} g de proteína.`}`;
   // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
   const dayKcalRange = dayRange(day.meals ?? []);
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
@@ -320,6 +323,12 @@ export function Hoy() {
           <StreakBadge streak={streak} />
         </div>
 
+        {checkinMsg && (
+          <p class="banner" role="status">
+            <span>{checkinMsg}</span>
+            <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>Entendido</button>
+          </p>
+        )}
         <MoodSupportCard />
         <ReCribado onlyWhenDue />
 
@@ -339,12 +348,14 @@ export function Hoy() {
             askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
         </div>
 
-        {settled && date === today && <FindingCard today={today} />}
-
         <MoodPicker date={date} />
-        {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
-          <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
-        )}
+        <details class="more-today">
+          <summary>Más de hoy</summary>
+          {settled && date === today && <FindingCard today={today} />}
+          {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
+            <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
+          )}
+        </details>
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
 
         {!!day.meals?.length && (

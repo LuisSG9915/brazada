@@ -6,6 +6,7 @@ import { queryDate, todayLocal } from '../today';
 import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
 import { IconBack } from './Icons';
+import { checkinSummary, setCheckinResult } from '../checkin-result';
 
 type Option = { value: number; emoji: string; label: string };
 type Question = { key: 'sleep' | 'energy' | 'pain'; title: string; options: Option[] };
@@ -23,10 +24,13 @@ const QUESTIONS: Question[] = [
     { value: 2, emoji: '👍', label: 'No' }, { value: 5, emoji: '🤕', label: 'Sí' }] },
 ];
 const PAIN_YES = 5;
+// El lado importa (sobre todo en nadadores): cada zona con lado va por separado.
 const PAIN_ZONES: { id: string; region: string; label: string }[] = [
-  { id: 'hombro', region: 'hombro_der', label: 'Hombro' },
+  { id: 'hombro_izq', region: 'hombro_izq', label: 'Hombro izq.' },
+  { id: 'hombro_der', region: 'hombro_der', label: 'Hombro der.' },
   { id: 'espalda_baja', region: 'espalda_baja', label: 'Espalda baja' },
-  { id: 'rodilla', region: 'rodilla_der', label: 'Rodilla' },
+  { id: 'rodilla_izq', region: 'rodilla_izq', label: 'Rodilla izq.' },
+  { id: 'rodilla_der', region: 'rodilla_der', label: 'Rodilla der.' },
   { id: 'cuello', region: 'cuello', label: 'Cuello' },
 ];
 type PainIntensity = 'leve' | 'fuerte';
@@ -50,7 +54,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
 
-  async function persist(sleep: number, energy: number, soreness: number, painRegions: string | null) {
+  async function persist(sleep: number, energy: number, soreness: number, painRegions: string | null, zones: string[] = []) {
     if (saving) return;
     setSaving(true);
     const date = d ?? todayLocal();
@@ -72,6 +76,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       ...stages,
       pain_regions: painRegions, source: 'manual',
     });
+    setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
     await syncNow().catch(() => undefined);
     onDone();
   }
@@ -101,7 +106,8 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       .filter((z) => selectedZones.includes(z.id))
       .map((z) => ({ region: z.region, level: cfg.level }));
     const painRegions = entries.length ? JSON.stringify(entries) : null;
-    await persist(answers.sleep!, answers.energy!, cfg.soreness, painRegions);
+    await persist(answers.sleep!, answers.energy!, cfg.soreness, painRegions,
+      PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => z.label));
   }
 
   return (

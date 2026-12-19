@@ -44,12 +44,17 @@ it('sin peso suficiente da una pista en vez de gráfica', async () => {
   expect(await screen.findByText(/Registra tu peso un par de veces/)).toBeTruthy();
 });
 
+/** Simula teléfono sin señal (navigator.onLine) durante una prueba. */
+const setOnline = (v: boolean) => Object.defineProperty(navigator, 'onLine', { value: v, configurable: true });
+
 it('sin conexión usa lo último guardado', async () => {
+  setOnline(false);
   await localDb.meta.put({ key: 'progress:last', value: data() });
   apiJson.mockRejectedValue(new Error('offline'));
   render(<Progreso />);
   expect(await screen.findByText(/Sin conexión\. Mostrando lo último guardado/)).toBeTruthy();
   expect(screen.getByText('80.6 kg')).toBeTruthy();
+  setOnline(true);
 });
 
 it('sin conexión y sin caché lo dice', async () => {

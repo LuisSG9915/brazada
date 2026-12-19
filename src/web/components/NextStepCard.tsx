@@ -106,6 +106,7 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
               type="button"
               class={`chip${waterDone ? ' on' : ''}`}
               disabled={waterBusy}
+              aria-live="polite"
               onClick={() => void onQuickWater()}
             >
               {waterDone ? '+500 ml ✓' : '+500 ml'}

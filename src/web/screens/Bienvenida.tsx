@@ -168,6 +168,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       <div class="quick-steps" role="progressbar" aria-label="Pasos" aria-valuemin={1} aria-valuemax={TOTAL_STEPS} aria-valuenow={step}>
         {Array.from({ length: TOTAL_STEPS }, (_, i) => <span key={i} class={i + 1 <= step ? 'on' : ''} />)}
       </div>
+      <p class="muted onb-step-count">Paso {step} de {TOTAL_STEPS}</p>
 
       {step === 1 && (
         <section class="onb-step">
@@ -284,7 +285,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
 
       {step === 6 && (
         <section class="onb-step">
-          <h1>¡Hola! ¿Cuál es tu objetivo?</h1>
+          <h1>¿Cuál es tu objetivo?</h1>
           {blockReason === 'menor' && (
             <p class="muted" role="note">Tienes menos de 18 años: por tu seguridad no calculamos metas para bajar de peso. Elige mantener o rendir.</p>
           )}
@@ -316,6 +317,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           <Mascot mood="happy" size={110} name={name} />
           <h1>Ponle nombre a tu Tali</h1>
           <p class="muted">Te acompañará en tu día a día.</p>
+          <p class="muted">Tu primer paso al empezar: registra una comida con una foto. Toma menos de 10 segundos y ya verás tus metas de proteína y agua en Hoy.</p>
           <label for="ob-name" class="sr">Nombre de tu Tali</label>
           <input id="ob-name" type="text" maxLength={20} value={f.mascot} placeholder={DEFAULT_MASCOT_NAME}
             onInput={(e) => upd({ mascot: (e.target as HTMLInputElement).value })} />

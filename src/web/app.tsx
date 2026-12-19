@@ -13,7 +13,7 @@ import { installNativeShare } from './share-intent';
 import { installReminderTapHandler } from './local-reminders';
 import { installWidgetRefresh } from './widget-refresh';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
-import { useDialogFocus } from './a11y';
+import { useDialogFocus, useRouteAnnouncer } from './a11y';
 
 const Perfil = lazy(() => import('./screens/Perfil').then((m) => m.Perfil));
 const NuevaComida = lazy(() => import('./screens/NuevaComida').then((m) => m.NuevaComida));
@@ -66,6 +66,13 @@ const backUrl = () => {
   const d = queryDate();
   return d ? `/?date=${d}` : '/';
 };
+
+/** Lector de pantalla: anuncia la pantalla nueva (título + foco al h1) en cada cambio de ruta. */
+function RouteAnnouncer() {
+  const { path } = useLocation();
+  useRouteAnnouncer(path);
+  return null;
+}
 
 function BackCoordinator() {
   const { route } = useLocation();
@@ -221,6 +228,7 @@ export function App() {
   return (
     <LocationProvider>
       <BackCoordinator />
+      <RouteAnnouncer />
       <NativeShare />
       <QuickActionCoordinator />
       {activateSw && (

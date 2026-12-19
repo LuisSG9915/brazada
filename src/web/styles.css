@@ -1813,7 +1813,7 @@ details.more[open] summary::after {
 }
 
 .block-badge {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -1880,7 +1880,7 @@ details.more[open] summary::after {
 }
 
 .metric-grid dt {
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
@@ -2246,13 +2246,13 @@ details.more[open] summary::after {
 }
 .day-band > div { min-width: 0; padding: 0 0.35rem; }
 .day-band > div + div { border-left: 1px solid var(--border); }
-.day-band dt { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.day-band dt { font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
 .day-band dd { margin: 0; }
 .day-band dd.num { font-size: 1.45rem; font-weight: 700; line-height: 1.2; }
 .day-band small { font-size: 0.85rem; }
 .band-energy { color: var(--olive); }
 .band-kcal { color: var(--terra-ink); }
-.day-band .band-note { font-size: 0.75rem; line-height: 1.25; color: var(--muted); }
+.day-band .band-note { font-size: 0.8125rem; line-height: 1.25; color: var(--muted); }
 .tali-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .tali-says .mascot-bubble { flex: 1 1 12rem; border-radius: 0.2rem var(--r-md) var(--r-md) var(--r-md); }
 .pillar { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
@@ -2307,7 +2307,7 @@ progress { accent-color: var(--olive); }
 .vestidor .sheet-close { min-width: 2.75rem; min-height: 2.75rem; }
 main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .cal-head, .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.4rem; justify-items: center; }
-.cal-head { color: var(--muted); font-size: 0.75rem; font-weight: 700; margin-bottom: 0.3rem; }
+.cal-head { color: var(--muted); font-size: 0.8125rem; font-weight: 700; margin-bottom: 0.3rem; }
 .cal { list-style: none; margin: 0; padding: 0; }
 .cal-day { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--tile-deep); }
 .cal-day.on { background: var(--lane); }
@@ -2518,9 +2518,9 @@ a.wn-cell:active { transform: scale(0.96); }
 .wn-cell.sel { background: var(--lane-soft); border-color: var(--border-strong); }
 .wn-cell.today .wn-day { color: var(--lane); }
 .wn-cell.future { opacity: 0.4; }
-.wn-dow { font-size: 0.72rem; }
+.wn-dow { font-size: 0.8125rem; }
 .wn-day { font-size: 1.05rem; font-weight: 700; }
-.wn-hours { font-size: 0.72rem; color: var(--muted); }
+.wn-hours { font-size: 0.8125rem; color: var(--muted); }
 .wn-score { min-width: 1.9rem; text-align: center; padding: 0.1rem 0.25rem; border-radius: var(--r-pill); font-size: 0.85rem; font-weight: 700; background: var(--border); color: var(--muted); }
 .wn-score.band-low { background: var(--alert-soft); color: var(--alert); }
 .wn-score.band-fair { background: var(--float-soft); color: var(--float-deep); }
@@ -2594,7 +2594,7 @@ a.plan-line:active {
 .ciclo-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
 .ciclo-month-nav h2 { margin: 0; font-size: 1.1rem; }
 .ciclo-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; justify-items: center; }
-.ciclo-dow { color: var(--muted); font-size: 0.75rem; font-weight: 700; }
+.ciclo-dow { color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
 .ciclo-day {
   width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 2px solid transparent;
   background: var(--tile); color: var(--ink); font: 700 0.95rem var(--num); cursor: pointer;
@@ -2741,3 +2741,15 @@ a.plan-line:active {
 .quicklog-draft li { padding: 0.75rem 0.9rem; border-radius: var(--r-md); background: var(--foam-soft); }
 .quicklog-draft label { display: block; margin-top: 0.5rem; }
 .quicklog-draft input { background: var(--foam); }
+
+/* Hoy: lo secundario va plegado para no saturar la pantalla. */
+.more-today { margin: 0.75rem 0; }
+.more-today > summary {
+  cursor: pointer; min-height: 2.75rem; display: flex; align-items: center;
+  font-weight: 600; color: var(--muted);
+}
+.more-today[open] > summary { margin-bottom: 0.5rem; }
+
+.tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; }
+
+.onb-step-count { text-align: center; margin: 0.25rem 0 0.75rem; font-size: 0.875rem; }

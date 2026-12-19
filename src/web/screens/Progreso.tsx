@@ -236,7 +236,7 @@ export function Progreso() {
   return (
     <main>
       <header class="top"><h1>Progreso</h1></header>
-      {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
+      {offline && <p class="banner offline"><IconWifiOff size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión. Mostrando lo último guardado.' : 'No pudimos actualizar. Mostrando lo último guardado.'}</span></p>}
 
       {!gentle && <section class="card streak-card" aria-label="Racha">
         <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />

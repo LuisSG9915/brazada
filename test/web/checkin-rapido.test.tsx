@@ -41,7 +41,7 @@ it('responder de nuevo cambia la respuesta antes del tercer toque y con dolor de
   tap('¿Algún dolor o molestia? Sí');
   expect(save).not.toHaveBeenCalled();
   expect(onDone).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: 'Hombro' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hombro der.' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'General' })).toBeTruthy();
   tap('Guardar');
   await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -58,7 +58,7 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
   tap('¿Algún dolor o molestia? Sí');
   expect(save).not.toHaveBeenCalled();
 
-  tap('Hombro');
+  tap('Hombro der.');
   tap('Espalda baja');
   tap('Fuerte');
   tap('Guardar');
@@ -100,7 +100,7 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
   ]));
 });
 
-it('flujo con dolor Leve en Hombro activa protección suave y preserva sueño/fases de Health Connect', async () => {
+it('flujo con dolor Leve en Hombro der. activa protección suave y preserva sueño/fases de Health Connect', async () => {
   const today = todayLocal();
   const stages = JSON.stringify([['deep', `${today}T06:00:00Z`, `${today}T07:30:00Z`]]);
   await localDb.table('wellness').put({
@@ -126,7 +126,7 @@ it('flujo con dolor Leve en Hombro activa protección suave y preserva sueño/fa
   tap('¿Cómo dormiste? Bien');
   tap('¿Y tu energía? Alta');
   tap('¿Algún dolor o molestia? Sí');
-  tap('Hombro');
+  tap('Hombro der.');
   tap('Leve');
   tap('Guardar');
 
@@ -335,4 +335,17 @@ it('CheckIn detallado permite sobrescribir horas de sueño manteniendo vitales y
     awakenings: 1,
     sleep_stages: '[["deep","a","b"]]',
   }));
+});
+
+it('el dolor se guarda del lado elegido y el resumen del check-in queda para Hoy', async () => {
+  const { takeCheckinResult } = await import('../../src/web/checkin-result');
+  takeCheckinResult();
+  render(<CheckIn onDone={vi.fn()} />);
+  tap('¿Cómo dormiste? Bien');
+  tap('¿Y tu energía? Normal');
+  tap('¿Algún dolor o molestia? Sí');
+  expect(screen.getByRole('button', { name: 'Hombro izq.' })).toBeTruthy();
+  tap('Hombro izq.');
+  tap('Guardar');
+  await waitFor(() => expect(takeCheckinResult()).toMatch(/hombro izq\./));
 });
