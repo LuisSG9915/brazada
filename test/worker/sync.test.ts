@@ -751,3 +751,15 @@ it('profile: un positivo viejo (más de 30 días) sí puede pasar a negativo', a
   await applyMutations(env.DB, 'u1', [pf(now, 0, now)]);
   expect((await env.DB.prepare('SELECT ed_screen_positive FROM profiles').first<any>()).ed_screen_positive).toBe(0);
 });
+
+it('body_metric: acepta cadera, pecho, brazo y muslo y rechaza valores fuera de rango', async () => {
+  await mkUser('u1');
+  const bm = (id: string, extra: Record<string, unknown>): Mutation => ({
+    id, entity: 'body_metric', op: 'upsert', updated_at: T1,
+    data: { id, local_date: '2026-12-09', waist_cm: 80, source: 'manual', updated_at: T1, ...extra } as any,
+  });
+  const r = await applyMutations(env.DB, 'u1', [bm('bm1', { hip_cm: 95, chest_cm: 100, arm_cm: 31, thigh_cm: 55 }), bm('bm2', { arm_cm: 500 })]);
+  expect(r.applied).toEqual(['bm1']);
+  expect(r.rejected.map((x) => x.id)).toEqual(['bm2']);
+  expect(await row('SELECT hip_cm, chest_cm, arm_cm, thigh_cm FROM body_metrics WHERE id=?', 'bm1')).toEqual({ hip_cm: 95, chest_cm: 100, arm_cm: 31, thigh_cm: 55 });
+});

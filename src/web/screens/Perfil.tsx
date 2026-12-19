@@ -23,7 +23,7 @@ import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/pr
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { ReCribado } from '../components/ReCribado';
-import { cacheGentleMode } from '../gentle-mode';
+import { cacheGentleMode, isGentleMode } from '../gentle-mode';
 import { ageFromBirthDate, bmiOf, goalBlockedReason, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext } from '../../shared/safety';
 import type { AccuracyBucket, AccuracyGroup, AccuracyReport, AccuracySource } from '../../shared/accuracy';
 import {
@@ -501,6 +501,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
                 onInput={(e) => setWeight((e.target as HTMLInputElement).value)} />
             </div>
           </div>
+          {!isGentleMode() && <p><a href="/medidas">Registrar medidas del cuerpo (cintura, cadera…)</a></p>}
         </section>
 
         <section class="card">

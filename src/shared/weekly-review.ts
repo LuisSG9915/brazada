@@ -70,7 +70,9 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   const swim_m = extras?.swim_m != null && Number.isFinite(extras.swim_m) ? Math.max(0, Math.round(extras.swim_m)) : null;
   const waist_delta_cm = extras?.waist_delta_cm != null && Number.isFinite(extras.waist_delta_cm) ? round1(extras.waist_delta_cm) : null;
   const goodProtein = proteinDaysHit != null ? proteinDaysHit >= 4 : (avgProtein != null && avgProtein >= 100);
+  // Modo suave: sin mensajes sobre cuerpo ni medidas.
   const recomposition_signal = Boolean(
+    !extras?.gentle &&
     waist_delta_cm != null &&
     waist_delta_cm <= -0.5 &&
     weight_delta_kg != null &&
