@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
-import { enqueueDeletionStmts, processUserDeletions } from './pending';
+import { enqueueDeletionStmts, processUserDeletions, recordDeletion } from './pending';
 import { REAUTH_MAX_AGE_MS, SESSION_COOKIE, sessionAgeMs } from '../auth/session';
 
 const DeleteBody = z.object({ confirm: z.literal('ELIMINAR') });
@@ -26,6 +26,7 @@ export type DeleteAccountResult = { foods: number; photos: number };
 export async function deleteAccountData(
   env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket; FOODS_INDEX?: VectorizeIndex },
   userId: string,
+  opts: { record?: boolean } = {},
 ): Promise<DeleteAccountResult> {
   const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first<{ email: string }>();
   if (!user) return { foods: 0, photos: 0 };
@@ -64,6 +65,7 @@ export async function deleteAccountData(
     vectorIds: env.FOODS_INDEX ? ownedFoodIds : [],
   }));
   await env.DB.batch(stmts);
+  if (opts.record !== false) await recordDeletion(env.PHOTOS, userId);
   const photos = await processUserDeletions(env, userId);
 
   return { foods: ownedFoodIds.length, photos };

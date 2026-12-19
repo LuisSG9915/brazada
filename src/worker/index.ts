@@ -4,6 +4,7 @@ import { aiRoutes } from './ai/routes';
 import { assetLinks, passkeyLoginRoutes, passkeyRoutes } from './auth/passkeys';
 import { authRoutes } from './auth/routes';
 import { processPendingDeletions } from './account/pending';
+import { reapplyDeletions } from './account/restore-guard';
 import { clientErrorRoutes, CLIENT_ERRORS_RETENTION_DAYS } from './client-errors';
 import { requireUser } from './auth/session';
 import { sessionRoutes } from './auth/sessions-routes';
@@ -128,6 +129,7 @@ export default {
       ctx.waitUntil(safeWait('portion-calibration', recalcPortionCalibration(env.DB)));
       ctx.waitUntil(safeWait('purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
       ctx.waitUntil(safeWait('r2-orphan-gc', runR2OrphanGc(env, { now: t })));
+      ctx.waitUntil(safeWait('reapply-deletions', reapplyDeletions(env, t)));
       ctx.waitUntil(safeWait('purge-idempotency', purgeIdempotencyKeys(env.DB, t)));
       ctx.waitUntil(safeWait('purge-tombstones', purgeTombstones(env.DB, t)));
     }

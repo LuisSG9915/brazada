@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { DELETION_MARKER_PREFIX } from '../account/pending';
 
 export const R2_GC_DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const R2_GC_DEFAULT_LIST_LIMIT = 500;
@@ -78,6 +79,8 @@ export async function runR2OrphanGc(env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket }
 
     const candidates: string[] = [];
     for (const obj of page.objects) {
+      // Marcadores de cuentas borradas (ver account/restore-guard.ts): no son fotos y no están en D1.
+      if (obj.key.startsWith(DELETION_MARKER_PREFIX)) { skipped++; continue; }
       const uploadedMs = obj.uploaded instanceof Date ? obj.uploaded.getTime() : new Date(obj.uploaded).getTime();
       if (!Number.isFinite(uploadedMs) || nowMs - uploadedMs < maxAgeMs) {
         skipped++;

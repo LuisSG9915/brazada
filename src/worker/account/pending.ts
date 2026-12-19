@@ -1,6 +1,18 @@
 import type { Env } from '../env';
 
 export const R2_DELETE_CHUNK = 100;
+
+/** Objetos vacíos `deletions/<user_id>` en R2: sobreviven a un restore de D1 y permiten volver a borrar las cuentas eliminadas. */
+export const DELETION_MARKER_PREFIX = 'deletions/';
+
+export async function recordDeletion(bucket: R2Bucket | undefined, userId: string): Promise<void> {
+  if (!bucket) return;
+  try {
+    await bucket.put(`${DELETION_MARKER_PREFIX}${userId}`, '');
+  } catch (err) {
+    console.error('account delete: no se pudo guardar el marcador de borrado', err);
+  }
+}
 const VECTORIZE_CHUNK = 1000;
 const MAX_ATTEMPTS = 10;
 const BATCH_PER_RUN = 50;

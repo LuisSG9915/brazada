@@ -206,3 +206,29 @@ it('si R2 falla, la cuenta igual se borra, queda lo pendiente y el cron lo termi
   expect(await env.PHOTOS.get(`${userId}/meal.webp`)).toBeNull();
   expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM pending_deletions WHERE user_id = ?').bind(userId).first<{ n: number }>())!.n).toBe(0);
 });
+
+it('borrar cuenta deja un marcador en R2; si un restore de D1 la revive, se vuelve a borrar y el GC no toca el marcador', async () => {
+  const { userId } = await login();
+  await deleteAccountData({ DB: env.DB, PHOTOS: env.PHOTOS }, userId);
+  expect(await env.PHOTOS.get(`deletions/${userId}`)).not.toBeNull();
+
+  // «Restore»: la cuenta reaparece en D1.
+  await env.DB.prepare("INSERT INTO users (id, email, created_at, tz) VALUES (?, 'revivida@example.com', '2026-12-01T00:00:00Z', 'America/Mexico_City')").bind(userId).run();
+  const { reapplyDeletions } = await import('../../src/worker/account/restore-guard');
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const r = await reapplyDeletions({ DB: env.DB, PHOTOS: env.PHOTOS });
+  errSpy.mockRestore();
+  expect(r.reapplied).toBe(1);
+  expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(userId).first()).toBeNull();
+
+  // El GC de fotos huérfanas (que borra lo no referenciado en D1) deja el marcador.
+  const { runR2OrphanGc } = await import('../../src/worker/meals/r2-gc');
+  await runR2OrphanGc({ DB: env.DB, PHOTOS: env.PHOTOS }, { now: new Date(Date.now() + 5 * 86_400_000) });
+  expect(await env.PHOTOS.get(`deletions/${userId}`)).not.toBeNull();
+
+  // Sin cuenta que revivir no hace nada; pasados 60 días el marcador se retira.
+  expect((await reapplyDeletions({ DB: env.DB, PHOTOS: env.PHOTOS })).reapplied).toBe(0);
+  const late = await reapplyDeletions({ DB: env.DB, PHOTOS: env.PHOTOS }, new Date(Date.now() + 61 * 86_400_000));
+  expect(late.expired).toBeGreaterThanOrEqual(1);
+  expect(await env.PHOTOS.get(`deletions/${userId}`)).toBeNull();
+});
