@@ -96,3 +96,27 @@ it('Deshacer en el aviso de agua borra el registro', async () => {
   await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', id));
   expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
 });
+
+it('Peso en el menú + guarda el peso del día y avisa', async () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Peso' }));
+  const input = screen.getByLabelText('Peso de hoy (kg)');
+  expect(document.activeElement).toBe(input);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar peso' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/entre 30 kg y 250 kg/);
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.input(input, { target: { value: '80.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar peso' }));
+  expect(await screen.findByText('Peso guardado: 80.5 kg')).toBeTruthy();
+  expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, source: 'manual', local_date: expect.any(String) }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('en modo suave el menú + no ofrece Peso', () => {
+  localStorage.setItem('brazada.gentle_mode', '1');
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  expect(screen.queryByRole('button', { name: 'Peso' })).toBeNull();
+  localStorage.removeItem('brazada.gentle_mode');
+});

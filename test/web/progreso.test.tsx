@@ -179,3 +179,15 @@ it('muestra tarjeta de estado del TDEE adaptativo (calibrado y en calibración)'
   const card2 = await screen.findByLabelText('Calibración de calorías');
   expect(card2.textContent).toMatch(/Te falta 1 pesaje esta semana para afinar tus kcal/);
 });
+
+it('registra el peso desde la tarjeta Peso y lo muestra al momento', async () => {
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  fireEvent.input(await screen.findByLabelText('Peso de hoy (kg)'), { target: { value: '79.9' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar peso' }));
+  expect(await screen.findByText('Peso guardado: 79.9 kg')).toBeTruthy();
+  expect(screen.getByText('79.9 kg')).toBeTruthy();
+  const rows = await localDb.table('body_metric').toArray();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ weight_kg: 79.9, local_date: todayLocal(), source: 'manual' });
+});

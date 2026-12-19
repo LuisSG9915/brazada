@@ -206,6 +206,15 @@ export function IconChart({ size = 18, class: cls }: IconProps = {}) {
   );
 }
 
+export function IconScale({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M7.5 11a4.5 4.5 0 0 1 9 0zM12 11l1.6-2.4" />
+    </svg>
+  );
+}
+
 export function IconFlame({ size = 18, class: cls }: IconProps = {}) {
   return (
     <svg {...svgProps(size, cls)}>

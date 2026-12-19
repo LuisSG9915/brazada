@@ -2,10 +2,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { fmtVolume } from '../../shared/units';
 import { getUnits } from '../units';
 import { useLocation } from 'preact-iso';
-import { IconCamera, IconMic, IconChart, IconCheck, IconCompass, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
+import { IconCamera, IconMic, IconChart, IconCheck, IconCompass, IconDrop, IconHome, IconPlus, IconScale, IconSparkles, IconUtensils, IconWave } from './Icons';
 import { queryDate, todayLocal } from '../today';
 import { QuickLog } from './QuickLog';
+import { WeightForm } from './WeightForm';
 import { useActionToast } from './ActionToast';
+import { isGentleMode } from '../gentle-mode';
 import { useBackHandler } from '../back';
 import { useDialogFocus } from '../a11y';
 
@@ -16,17 +18,19 @@ export function TabBar() {
   const { path, route } = useLocation();
   const [open, setOpen] = useState(false);
   const toast = useActionToast();
-  const [dictating, setDictating] = useState(false);
+  /** Formulario abierto dentro de la hoja; null es el menú. */
+  const [form, setForm] = useState<'voz' | 'peso' | null>(null);
 
   useEffect(() => setOpen(false), [path]);
-  useEffect(() => { if (!open) setDictating(false); }, [open]);
+  useEffect(() => { if (!open) setForm(null); }, [open]);
   const visible = TAB_PATHS.includes(path);
   const dialogRef = useDialogFocus(visible && open, () => setOpen(false));
   useBackHandler(visible && open, () => setOpen(false));
-  useBackHandler(visible && open && dictating, () => setDictating(false));
+  useBackHandler(visible && open && form !== null, () => setForm(null));
 
   if (!visible) return null;
   const date = queryDate();
+  const gentle = isGentleMode();
   const suffix = date ? `?date=${date}` : '';
 
   async function onWater() {
@@ -63,13 +67,17 @@ export function TabBar() {
         <div class="sheet-backdrop" onClick={() => setOpen(false)}>
           <div ref={dialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div class="sheet-head">
-              <strong>{dictating ? 'Dictado rápido' : 'Registrar'}</strong>
+              <strong>{form === 'voz' ? 'Dictado rápido' : form === 'peso' ? 'Registrar peso' : 'Registrar'}</strong>
               <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setOpen(false)}>×</button>
             </div>
-            {dictating ? (
+            {form === 'peso' ? (
+              <div class="card sheet-form">
+                <WeightForm id="sheet-weight" date={date ?? todayLocal()} autoFocus onDone={(msg) => { setOpen(false); toast.show(msg); }} />
+              </div>
+            ) : form === 'voz' ? (
               <QuickLog
                 date={date ?? todayLocal()}
-                onBack={() => setDictating(false)}
+                onBack={() => setForm(null)}
                 onDone={(msg) => { setOpen(false); toast.show(msg); }}
               />
             ) : (
@@ -82,7 +90,10 @@ export function TabBar() {
                   <IconDrop size={26} /><span>Agua</span><small>+{fmtVolume(250, getUnits())}</small>
                 </button>
                 <a class="sheet-card" href={`/checkin${suffix}`}><IconCheck size={26} /><span>Check-in</span></a>
-                <button type="button" class="sheet-card sheet-card-wide" onClick={() => setDictating(true)}>
+                {!gentle && (
+                  <button type="button" class="sheet-card" onClick={() => setForm('peso')}><IconScale size={26} /><span>Peso</span></button>
+                )}
+                <button type="button" class={gentle ? 'sheet-card sheet-card-wide' : 'sheet-card'} onClick={() => setForm('voz')}>
                   <IconSparkles size={26} /><span>Dictado rápido</span>
                 </button>
               </>

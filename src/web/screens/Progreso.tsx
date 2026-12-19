@@ -13,6 +13,7 @@ import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaGoal, 
 import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
 import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
+import { WeightForm, WEIGHT_EVENT, type WeightSaved } from '../components/WeightForm';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { isGentleMode } from '../gentle-mode';
@@ -37,6 +38,7 @@ const BADGE_ICON: Record<string, typeof IconDrop> = {
 };
 
 function WeightLine({ weights }: { weights: Progress['weights'] }) {
+  if (weights.length === 1) return <p><strong class="num">{fmtWeight(weights[0].kg, getUnits())}</strong> <span class="muted">el {formatShortDateEs(weights[0].date)}. Con otro día registrado verás la tendencia.</span></p>;
   if (weights.length < 2) return <p class="muted">Registra tu peso un par de veces y aquí verás la tendencia.</p>;
   const units = getUnits();
   const smooth = smoothWeights(weights);
@@ -219,6 +221,22 @@ export function Progreso() {
     return () => { off = true; };
   }, []);
 
+  // Peso recién guardado (aquí o desde +): se ve al momento, también sin señal.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { date, kg } = (e as CustomEvent<WeightSaved>).detail;
+      setData((cur) => {
+        if (!cur) return cur;
+        const weights = [...cur.weights.filter((w) => w.date !== date), { date, kg }].sort((a, b) => a.date.localeCompare(b.date));
+        const next = { ...cur, weights };
+        void localDb.meta.put({ key: CACHE_KEY, value: next }).catch(() => undefined);
+        return next;
+      });
+    };
+    window.addEventListener(WEIGHT_EVENT, on);
+    return () => window.removeEventListener(WEIGHT_EVENT, on);
+  }, []);
+
   if (!loaded) return <main aria-busy="true"><span class="sr">Cargando tu progreso…</span><div class="sk-card" /><div class="sk-card" /></main>;
   if (!data) {
     return (
@@ -303,6 +321,7 @@ export function Progreso() {
       {!gentle && <section class="card" aria-label="Peso">
         <h2>Peso</h2>
         <WeightLine weights={data.weights} />
+        <WeightForm id="progress-weight" date={todayLocal()} />
       </section>}
 
       <section class="card" aria-label="Travesías">

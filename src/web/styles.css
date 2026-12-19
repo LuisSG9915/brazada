@@ -2860,6 +2860,9 @@ a.plan-line:active {
 }
 .more-today[open] > summary { margin-bottom: 0.5rem; }
 
+.sheet-form { grid-column: 1 / -1; }
+.weight-form { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
+.weight-form p { margin: 0; }
 .rejected-list { margin: 0; padding-left: 1.25rem; }
 .tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; color: inherit; text-decoration: underline; pointer-events: auto; }
 
