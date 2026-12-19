@@ -229,3 +229,11 @@ export function IconMic({ size = 18, class: cls }: IconProps = {}) {
     </svg>
   );
 }
+
+export function IconCompass({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" />
+    </svg>
+  );
+}

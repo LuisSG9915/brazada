@@ -14,7 +14,7 @@ export function ThemeCard() {
   const [pref, setPref] = useState<ThemePref>(() => getThemePref());
   const [units, setUnitsState] = useState<UnitSystem>(() => getUnits());
   return (
-    <section class="card" aria-label="Apariencia y unidades">
+    <section id="apariencia" tabIndex={-1} class="card" aria-label="Apariencia y unidades">
       <h2>Apariencia y unidades</h2>
       <div class="theme-opts" role="group" aria-label="Tema">
         {OPTS.map((o) => (

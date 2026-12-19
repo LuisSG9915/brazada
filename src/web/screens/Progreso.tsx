@@ -242,6 +242,16 @@ export function Progreso() {
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión. Mostrando lo último guardado.' : 'No pudimos actualizar. Mostrando lo último guardado.'}</span></p>}
 
+      <nav class="progress-links" aria-label="Explora tu progreso">
+        <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
+        <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
+        <a class="card week-link" href="/sueno"><strong>Sueño</strong><span class="muted">Historial, fases y tendencias de descanso →</span></a>
+        <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
+        <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
+        <a class="card week-link" href="/ciclo"><strong>Ciclo menstrual</strong><span class="muted">Registro y estimación orientativa →</span></a>
+        <a class="card week-link" href="/respiracion"><strong>Respiración y descanso</strong><span class="muted">Sesiones guiadas sin audio →</span></a>
+      </nav>
+
       {!gentle && <section class="card streak-card" aria-label="Racha">
         <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
         <div>
@@ -273,13 +283,6 @@ export function Progreso() {
         <StreakCalendar days={data.days} />
       </section>
 
-      <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
-      <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
-      <a class="card week-link" href="/sueno"><strong>Sueño</strong><span class="muted">Historial, fases y tendencias de descanso →</span></a>
-      <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
-      <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
-      <a class="card week-link" href="/ciclo"><strong>Ciclo menstrual</strong><span class="muted">Registro y estimación orientativa →</span></a>
-      <a class="card week-link" href="/respiracion"><strong>Respiración y descanso</strong><span class="muted">Sesiones guiadas sin audio →</span></a>
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>

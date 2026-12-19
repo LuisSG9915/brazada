@@ -210,6 +210,23 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     })();
   }, []);
 
+  // Accesos directos desde Descubre (/perfil#recordatorios…): abre la sección, la muestra y le pasa el foco
+  // después de que el anunciador de rutas lo ponga en el h1.
+  useEffect(() => {
+    const id = typeof location !== 'undefined' ? decodeURIComponent(location.hash.slice(1)) : '';
+    if (!id) return;
+    const timer = setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const det = el.querySelector('details');
+      if (det) det.open = true;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      el.focus({ preventScroll: true });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     if (!detailMode) return;
     let off = false;
@@ -623,7 +640,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <p><a href="/prueba-css">Prueba de ritmo en alberca (CSS)</a></p>
       </section>
 
-      <section class="card" aria-label="Recordatorios">
+      <section id="recordatorios" tabIndex={-1} class="card" aria-label="Recordatorios">
         <details class="more">
           <summary>Recordatorios</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
@@ -715,7 +732,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       <ConsentCard />
       <DeleteAccountCard onDeleted={onLogout} />
 
-      <section class="card" aria-label="Seguridad y datos">
+      <section id="seguridad" tabIndex={-1} class="card" aria-label="Seguridad y datos">
         <details class="more">
           <summary>Seguridad y datos</summary>
           <PasskeyCard />

@@ -4,7 +4,7 @@ import { getUnits } from '../units';
 import { isGentleMode } from '../gentle-mode';
 import { celebrationText } from '../celebrate';
 import { useLocation } from 'preact-iso';
-import { IconCamera, IconMic, IconChart, IconCheck, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
+import { IconCamera, IconMic, IconChart, IconCheck, IconCompass, IconDrop, IconHome, IconPlus, IconSparkles, IconUtensils, IconWave } from './Icons';
 import { queryDate, todayLocal } from '../today';
 import { addWater } from '../water';
 import { QuickLog, DAY_CHANGED_EVENT } from './QuickLog';
@@ -13,7 +13,7 @@ import { useBackHandler } from '../back';
 import { useDialogFocus } from '../a11y';
 
 /** Rutas donde se muestra la barra: las pantallas principales, no los formularios. */
-const TAB_PATHS = ['/', '/progreso'];
+const TAB_PATHS = ['/', '/descubre', '/progreso'];
 
 export function TabBar() {
   const { path, route } = useLocation();
@@ -55,6 +55,18 @@ export function TabBar() {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setToast(null); setUndoId(null); }, 4000);
+  }
+
+  // Flechas, Inicio y Fin mueven el foco entre los controles de la barra (Enter/Espacio los activan de forma nativa).
+  function onNavKey(e: KeyboardEvent) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from((e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.tb-tab, .tab-fab'));
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const n = items.length;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+    items[next].focus();
   }
 
   const tab = (href: string, label: string, icon: preact.ComponentChildren, active: boolean, replace = false) => (
@@ -107,8 +119,9 @@ export function TabBar() {
           {undoId && <button type="button" class="link" onClick={() => void onUndoWater()}>Deshacer</button>}
         </div>
       )}
-      <nav class="tabbar" aria-label="Secciones">
+      <nav class="tabbar" aria-label="Secciones" onKeyDown={onNavKey}>
         {tab(`/${suffix}`, 'Hoy', <IconHome size={22} />, path === '/', true)}
+        {tab('/descubre', 'Descubre', <IconCompass size={22} />, path === '/descubre', true)}
         {tab(`/comida/nueva${suffix}`, 'Comer', <IconUtensils size={22} />, false)}
         <button type="button" class="tab-fab" aria-label="Registrar" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <IconPlus size={26} />

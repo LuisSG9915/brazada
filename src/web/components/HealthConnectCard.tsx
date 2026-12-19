@@ -107,7 +107,7 @@ export function HealthConnectCard() {
   const hasError = Boolean(diag?.error);
   const denied = diag?.missingPermission ?? [];
   return (
-    <section class="card" aria-label="Health Connect">
+    <section id="health-connect" tabIndex={-1} class="card" aria-label="Health Connect">
       <h2>Health Connect</h2>
       {state === 'loading' && <p class="muted">Revisando…</p>}
       {state === 'unavailable' && <p class="muted">Health Connect no está disponible en este teléfono. Instálalo desde Play Store.</p>}

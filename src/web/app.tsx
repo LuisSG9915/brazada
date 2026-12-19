@@ -40,6 +40,7 @@ const Ciclo = lazy(() => import('./screens/Ciclo').then((m) => m.Ciclo));
 const Medidas = lazy(() => import('./screens/Medidas').then((m) => m.Medidas));
 const Medicamentos = lazy(() => import('./screens/Medicamentos').then((m) => m.Medicamentos));
 const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Respiracion));
+const Descubre = lazy(() => import('./screens/Descubre').then((m) => m.Descubre));
 
 let sessionStarted = false;
 
@@ -259,6 +260,7 @@ export function App() {
           <Route path="/checkin" component={CheckInRoute} />
           <Route path="/bienvenida" component={BienvenidaRoute} />
           <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
+          <Route path="/descubre" component={Descubre} />
           <Route path="/progreso" component={Progreso} />
           <Route path="/cerrar-dia" component={CerrarDiaRoute} />
           <Route path="/revision" component={Revision} />
