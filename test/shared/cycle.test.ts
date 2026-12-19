@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, describe } from 'vitest';
 import {
   CYCLE_MAX_DAYS, CYCLE_MIN_DAYS, cyclePhase, cycleSummary, periodStarts, type CycleLogRow,
 } from '../../src/shared/cycle';
@@ -96,4 +96,19 @@ it('cycleSummary ignora registros posteriores a la fecha', () => {
   const s = cycleSummary([log('2026-12-01', 2), log('2026-12-28', 2)], '2026-12-10');
   expect(s.starts).toEqual(['2026-12-01']);
   expect(s.dayOfCycle).toBe(10);
+});
+
+import { amenorrheaDays } from '../../src/shared/cycle';
+
+describe('amenorrea', () => {
+  const log = (d: string) => ({ local_date: d, flow: 2 });
+  it('más de 90 días sin periodo con al menos 2 registrados avisa', () => {
+    expect(amenorrheaDays([log('2026-06-01'), log('2026-06-29')], '2026-12-18')).toBeGreaterThan(90);
+  });
+  it('periodo reciente no avisa', () => {
+    expect(amenorrheaDays([log('2026-11-01'), log('2026-11-29')], '2026-12-18')).toBeNull();
+  });
+  it('un solo periodo registrado (uso reciente) no avisa', () => {
+    expect(amenorrheaDays([log('2026-01-01')], '2026-12-18')).toBeNull();
+  });
 });

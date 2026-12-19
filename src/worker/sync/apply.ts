@@ -1,4 +1,5 @@
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
+import { edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
 import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
 import { localDate } from '../../shared/dates';
@@ -210,6 +211,15 @@ const FOOD_COLS = NUTRIENT_KEYS.join(', ');
 
 async function derive(db: D1Database, userId: string, name: EntityName, data: Row) {
   const s = scoped(db, userId);
+  if (name === 'profile' && data.ed_screen_positive != null && data.ed_screen_positive !== 1) {
+    // Un positivo reciente no se borra repitiendo el cuestionario: se conserva el resultado y su fecha.
+    const cur = await db.prepare('SELECT ed_screen_positive, ed_screen_at FROM profiles WHERE user_id = ?')
+      .bind(userId).first<{ ed_screen_positive: number | null; ed_screen_at: string | null }>();
+    if (cur?.ed_screen_positive === 1 && edPositiveLocked(cur.ed_screen_at, new Date())) {
+      data.ed_screen_positive = 1;
+      data.ed_screen_at = cur.ed_screen_at;
+    }
+  }
   if (name === 'meal') {
     const eatenAt = String(data.eaten_at ?? '');
     if (!isIsoDateTime(eatenAt)) throw new Reject('datos_invalidos');

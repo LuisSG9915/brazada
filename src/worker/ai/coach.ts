@@ -5,7 +5,7 @@ import { scoped } from '../db/scoped';
 import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { ageFromBirthDate } from '../../shared/safety';
 import { CRISIS_SUPPORT_MESSAGE, ED_COACH_MESSAGE, crisisKind } from '../../shared/crisis';
-import { coachSafety, cleanName, guardCoachAnswer, type CoachSafety } from './coach-safety';
+import { allergenNote, coachSafety, cleanName, guardCoachAnswer, type CoachSafety } from './coach-safety';
 import { computeEwmaAcwr, computeMonotonyStrain } from '../../shared/load';
 import { FOCUS_LABEL, activePlan, planEnd, planWeek, type PlanRow } from '../../shared/plan';
 import type { TrainingProfile } from '../../shared/training-profile';
@@ -280,5 +280,7 @@ export async function coachAnswer(
     coachOutput,
   );
   if (!res.ok) return { error: res.error };
-  return { answer: guardCoachAnswer(res.data.answer, safety.floor, safety.blocked) };
+  const guarded = guardCoachAnswer(res.data.answer, safety.floor, safety.blocked);
+  const allergies = await env.DB.prepare('SELECT allergies FROM profiles WHERE user_id = ?').bind(userId).first<{ allergies: string | null }>();
+  return { answer: guarded + allergenNote(guarded, allergies?.allergies ?? null) };
 }

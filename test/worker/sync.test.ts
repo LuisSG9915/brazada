@@ -723,3 +723,31 @@ it('una fila escrita justo antes del cursor (otra petición en curso) aún se tr
   const far = await changesSince(env.DB, 'u1', '2026-12-09T10:05:00.000Z');
   expect(far.changes).toHaveLength(0);
 });
+
+it('profile: un positivo de TCA reciente no se borra al repetir el cuestionario con resultado negativo', async () => {
+  await mkUser('u1');
+  const recent = new Date(Date.now() - 5 * 86_400_000).toISOString();
+  const pf = (updated_at: string, positive: number, at: string): Mutation => ({
+    id: 'profile', entity: 'profile', op: 'upsert', updated_at,
+    data: { sex: 'F', goal: 'mantener', ed_screen_positive: positive, ed_screen_at: at, updated_at } as any,
+  });
+  await applyMutations(env.DB, 'u1', [pf(T1, 1, recent)]);
+  const now = new Date().toISOString();
+  await applyMutations(env.DB, 'u1', [pf(now, 0, now)]);
+  const r = await env.DB.prepare('SELECT ed_screen_positive, ed_screen_at FROM profiles').first<any>();
+  expect(r.ed_screen_positive).toBe(1);
+  expect(r.ed_screen_at).toBe(recent);
+});
+
+it('profile: un positivo viejo (más de 30 días) sí puede pasar a negativo', async () => {
+  await mkUser('u1');
+  const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  const pf = (updated_at: string, positive: number, at: string): Mutation => ({
+    id: 'profile', entity: 'profile', op: 'upsert', updated_at,
+    data: { sex: 'F', goal: 'mantener', ed_screen_positive: positive, ed_screen_at: at, updated_at } as any,
+  });
+  await applyMutations(env.DB, 'u1', [pf(T1, 1, old)]);
+  const now = new Date().toISOString();
+  await applyMutations(env.DB, 'u1', [pf(now, 0, now)]);
+  expect((await env.DB.prepare('SELECT ed_screen_positive FROM profiles').first<any>()).ed_screen_positive).toBe(0);
+});

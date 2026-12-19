@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { cacheGentleMode } from '../gentle-mode';
-import { ED_SCREEN_QUESTIONS, ED_SUPPORT_MESSAGE, edRescreenDue, edScreenPositive } from '../../shared/safety';
+import { ED_SCREEN_QUESTIONS, ED_SUPPORT_MESSAGE, edPositiveLocked, edRescreenDue, edScreenPositive } from '../../shared/safety';
 
 type Props = {
   /** En Hoy solo aparece cuando toca repetirlo; en Perfil siempre está disponible. */
@@ -17,6 +17,7 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<boolean | null>(null);
   const [error, setError] = useState('');
+  const [kept, setKept] = useState(false);
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row) => {
@@ -34,6 +35,11 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
     try {
       const positive = edScreenPositive(answers);
       const prev: any = (await localDb.table('profile').get('profile')) ?? {};
+      if (!positive && prev.ed_screen_positive === 1 && edPositiveLocked(prev.ed_screen_at, new Date())) {
+        // Se conserva el resultado anterior (el servidor hace lo mismo): sin dar la vuelta a las protecciones.
+        setKept(true); setDue(false);
+        return;
+      }
       await save('profile', { ...prev, ed_screen_positive: positive ? 1 : 0, ed_screen_at: new Date().toISOString() });
       cacheGentleMode(positive);
       setResult(positive); setDue(false);
@@ -44,6 +50,14 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (kept) {
+    return (
+      <section class="card" aria-label="Resultado del cuestionario" role="status">
+        <p>Mantenemos tu resultado anterior por ahora: conviene dejar pasar unas semanas antes de repetirlo. Si algo cambió, hablarlo con un profesional de salud ayuda más que el cuestionario. {ED_SUPPORT_MESSAGE}</p>
+      </section>
+    );
   }
 
   if (result !== null) {

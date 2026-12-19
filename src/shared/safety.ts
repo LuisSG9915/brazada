@@ -82,6 +82,15 @@ export function ageFromBirthDate(birthDate: string | null | undefined, today: st
 
 /** Días entre cribados de alimentación (SCOFF) antes de sugerir repetirlo. */
 export const ED_RESCREEN_DAYS = 180;
+/** Un resultado positivo no se reemplaza por uno negativo antes de estos días (repetir el cuestionario hasta salir negativo no apaga las protecciones). */
+export const ED_POSITIVE_LOCK_DAYS = 30;
+
+/** True si un cribado positivo hecho en `edScreenAt` aún no puede ser reemplazado por uno negativo. */
+export function edPositiveLocked(edScreenAt: string | null | undefined, now: Date): boolean {
+  if (!edScreenAt) return false;
+  const t = Date.parse(edScreenAt);
+  return Number.isFinite(t) && now.getTime() - t < ED_POSITIVE_LOCK_DAYS * 86_400_000;
+}
 
 /** True si nunca se hizo el cribado o pasaron más de `ED_RESCREEN_DAYS` desde `edScreenAt` (ISO). */
 export function edRescreenDue(edScreenAt: string | null | undefined, now: Date): boolean {

@@ -43,3 +43,11 @@ describe('crisisKind: frases nuevas de la auditoría v2', () => {
   ])('sin falso positivo: %s', (t) => expect(crisisKind(t)).toBeNull());
 });
 
+
+import { edPositiveLocked } from '../../src/shared/safety';
+it('positivo reciente queda bloqueado 30 días', () => {
+  const now = new Date('2026-12-18T00:00:00Z');
+  expect(edPositiveLocked('2026-12-01T00:00:00Z', now)).toBe(true);
+  expect(edPositiveLocked('2026-10-01T00:00:00Z', now)).toBe(false);
+  expect(edPositiveLocked(null, now)).toBe(false);
+});

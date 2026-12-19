@@ -1,4 +1,4 @@
-import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
+import { ALLERGY_OPTIONS, allergyLabel, hasPregnancyOrLactation, matchesAllergens, parseAllergies, parseConditions } from '../../shared/clinical';
 import { ageFromBirthDate, bmiOf, goalBlockedReason, kcalSafetyFloor } from '../../shared/safety';
 
 export type CoachSafety = {
@@ -68,3 +68,20 @@ export function guardCoachAnswer(answer: string, floor: number, blocked = false)
 /** Nombre de plan, receta o alimento apto para el prompt: sin comillas, saltos, dos puntos ni controles; máx. 40. */
 export const cleanName = (raw: string): string =>
   raw.replace(/[\p{Cc}"“”'`:;<>{}[\]\\]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/** Palabras que en una frase corriente ("queda clara la idea", "un mero detalle") no son el alimento. */
+const AMBIGUOUS = new Set(['clara', 'pan', 'mero', 'crema', 'harina', 'pasta', 'torta', 'pastel', 'cereal', 'mani', 'maní']);
+
+/**
+ * Las alergias no se mandan al modelo (datos clínicos): si la respuesta nombra un alimento de un alérgeno
+ * registrado, se añade un aviso al final. No sustituye la respuesta: solo recuerda revisar etiquetas.
+ */
+export function allergenNote(answer: string, allergiesRaw: string | null): string {
+  const allergies = parseAllergies(allergiesRaw);
+  if (allergies.length === 0) return '';
+  const trimmed = allergies.filter((id) => ALLERGY_OPTIONS.some((o) => o.id === id));
+  const hits = matchesAllergens(answer.replace(new RegExp(`\\b(?:${[...AMBIGUOUS].join('|')})\\b`, 'gi'), ' '), trimmed);
+  if (hits.length === 0) return '';
+  const names = hits.map((h) => allergyLabel(h).toLowerCase()).join(', ');
+  return `\n\nOjo: en tu perfil registraste alergia a ${names}. Revisa que lo que elijas no lo contenga, también en etiquetas y preparaciones.`;
+}

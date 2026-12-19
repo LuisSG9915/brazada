@@ -7,7 +7,7 @@ import { todayLocal } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
 import { CYCLE_ENERGY_NOTE } from '../../shared/mood-support';
 import {
-  CYCLE_MAX_DAYS, CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, type CycleLogRow,
+  CYCLE_MAX_DAYS, CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, amenorrheaDays, AMENORRHEA_NOTE, type CycleLogRow,
 } from '../../shared/cycle';
 import { IconBack, IconChevronLeft, IconChevronRight } from '../components/Icons';
 
@@ -129,6 +129,7 @@ export function Ciclo() {
             ) : (
               <p class="muted">Con dos periodos registrados calculo tu promedio y el próximo periodo estimado.</p>
             )}
+            {amenorrheaDays(logs, today) != null && <p class="banner banner-alert" role="note">{AMENORRHEA_NOTE}</p>}
             {(stale || late >= 14) && deficitGoal && <p class="muted" role="note">{CYCLE_ENERGY_NOTE}</p>}
             {stale && <p class="muted">Más de {CYCLE_MAX_DAYS} días sin un inicio registrado. Revisa si falta alguno en el calendario.</p>}
           </>

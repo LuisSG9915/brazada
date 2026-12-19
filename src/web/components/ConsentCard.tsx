@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { isMinorProfile } from '../consent-gate';
 import { apiFetch } from '../api';
 import { syncNow } from '../db/sync';
 import { disableHcBackground } from '../health-bg';
@@ -8,6 +9,8 @@ export function ConsentCard({ onWithdrawn = () => location.assign('/consentimien
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [minor, setMinor] = useState(false);
+  useEffect(() => { void isMinorProfile().then(setMinor); }, []);
 
   async function withdraw() {
     if (busy) return;
@@ -27,6 +30,7 @@ export function ConsentCard({ onWithdrawn = () => location.assign('/consentimien
   return (
     <section class="card" aria-label="Consentimiento de datos de salud">
       <h2>Permiso sobre tus datos de salud</h2>
+      {minor && <p class="banner banner-alert" role="note">Tali Fitness es para mayores de 18 años. Con tu fecha de nacimiento, el servidor no guarda tus datos de salud (sueño, ánimo, ciclo, peso) ni activa el Coach. Si la fecha es un error, corrígela en tu perfil.</p>}
       <p class="muted">Puedes retirarlo cuando quieras. Dejaremos de recibir sueño, ánimo, ciclo y peso, y el Coach quedará en pausa. Tus datos actuales se conservan; si quieres borrarlos, usa «Eliminar cuenta y datos».</p>
       {!open ? (
         <button type="button" class="btn" onClick={() => setOpen(true)}>Retirar mi permiso</button>

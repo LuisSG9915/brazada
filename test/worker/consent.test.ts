@@ -58,3 +58,17 @@ it('Coach sin consentimiento: 403; una frase de crisis sigue respondiendo (segur
   expect(c.status).toBe(200);
   expect(((await c.json()) as any).crisis).toBe('crisis');
 });
+
+it('menor de 18 con consentimiento guardado: sync rechaza datos de salud', async () => {
+  const h = await mk('u1', true);
+  await env.DB.prepare("UPDATE profiles SET birth_date = '2015-03-01' WHERE user_id = 'u1'").run();
+  const r = await sync(h, [wellness]);
+  expect(((await r.json()) as { rejected: { reason: string }[] }).rejected[0]!.reason).toBe('consentimiento_requerido');
+});
+
+it('mayor de 18 con consentimiento: sync acepta datos de salud', async () => {
+  const h = await mk('u1', true);
+  await env.DB.prepare("UPDATE profiles SET birth_date = '1990-03-01' WHERE user_id = 'u1'").run();
+  const r = await sync(h, [wellness]);
+  expect(((await r.json()) as { applied: string[] }).applied).toEqual(['2026-12-09']);
+});

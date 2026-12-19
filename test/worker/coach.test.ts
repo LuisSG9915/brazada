@@ -240,3 +240,19 @@ it('POST /api/ai/coach rechaza historial de más de 3 turnos', async () => {
   const h = Array.from({ length: 4 }, () => ({ q: 'a', a: 'b' }));
   expect(coachInput.safeParse({ question: '¿Cómo voy?', history: h }).success).toBe(false);
 });
+
+it('alergias: no viajan al modelo, pero si la respuesta nombra el alérgeno se añade aviso', async () => {
+  await user();
+  await env.DB.prepare("UPDATE profiles SET allergies = ? WHERE user_id='u1'").bind('["mariscos"]').run();
+  const cap: { req?: { system: string; user: string } } = {};
+  const r = await coachAnswer({ env, userId: 'u1', provider: fake('Cena ligera: camarones a la plancha con arroz.', cap) }, '¿Qué ceno?', D);
+  expect(cap.req!.user).not.toContain('mariscos');
+  expect('answer' in r && r.answer).toContain('alergia a mariscos');
+});
+
+it('alergias: sin alérgeno en la respuesta no hay aviso, y palabras ambiguas no disparan', async () => {
+  await user();
+  await env.DB.prepare("UPDATE profiles SET allergies = ? WHERE user_id='u1'").bind('["huevo","trigo"]').run();
+  const r = await coachAnswer({ env, userId: 'u1', provider: fake('Queda clara la idea: duerme más y camina.') }, '¿Qué hago?', D);
+  expect('answer' in r && r.answer).not.toContain('Ojo');
+});

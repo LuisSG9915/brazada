@@ -66,6 +66,25 @@ export function periodStarts(logs: CycleLogRow[]): string[] {
   return starts;
 }
 
+/** Días sin periodo a partir de los cuales se recomienda hablarlo con un profesional (amenorrea secundaria: 3 meses). */
+export const AMENORRHEA_DAYS = 90;
+
+export const AMENORRHEA_NOTE =
+  'Llevas más de 3 meses sin registrar un periodo. Puede tener muchas causas (embarazo, anticonceptivos, estrés, lactancia) '
+  + 'y también puede ser una señal de que el cuerpo no recibe la energía que necesita para lo que entrenas. '
+  + 'Conviene comentarlo con un médico o una médica; la app no puede diagnosticarlo.';
+
+/**
+ * Días desde el último inicio de periodo si pasan de `AMENORRHEA_DAYS`; null si no aplica.
+ * Solo con al menos dos periodos registrados: así no se alarma a quien apenas empieza a usar el calendario.
+ */
+export function amenorrheaDays(logs: CycleLogRow[], date: string): number | null {
+  const starts = periodStarts(logs);
+  if (starts.length < 2) return null;
+  const since = daysBetween(starts[starts.length - 1]!, date);
+  return since > AMENORRHEA_DAYS ? since : null;
+}
+
 export type CycleSummary = {
   /** Todos los inicios de periodo detectados. */
   starts: string[];
