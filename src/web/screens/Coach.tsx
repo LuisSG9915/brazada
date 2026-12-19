@@ -1,9 +1,15 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { apiJson } from '../api';
 import { IconBack } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { getMascotName } from '../mascot-name';
+import { recordAiFeedback } from '../ai-feedback';
+
+type Crisis = 'crisis' | 'alimentacion' | null;
+/** Un turno del hilo. Vive solo en memoria: preguntas y respuestas de salud no se guardan en el dispositivo. */
+interface Turn { id: string; q: string; a: string; crisis: Crisis; rating: boolean | null }
+const MAX_TURNS = 8;
 
 const SUGERENCIAS = [
   '¿Cómo voy esta semana?',
@@ -20,20 +26,16 @@ const SUGERENCIAS = [
 export function Coach() {
   const name = getMascotName();
   const [question, setQuestion] = useState('');
-  const [asked, setAsked] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [crisis, setCrisis] = useState<'crisis' | 'alimentacion' | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const lastRef = useRef<HTMLElement | null>(null);
   const [phase, setPhase] = useState<'idle' | 'sending' | 'done'>('idle');
   const [error, setError] = useState('');
 
   async function ask(q: string) {
     const text = q.trim();
     if (text.length < 3 || phase === 'sending') return;
-    setAsked(text);
     setPhase('sending');
     setError('');
-    setAnswer('');
-    setCrisis(null);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setError(`Preguntar a ${name} necesita señal. Todo lo demás de la app funciona sin conexión.`);
       setPhase('idle');
@@ -50,8 +52,8 @@ export function Coach() {
         setPhase('idle');
         return;
       }
-      setAnswer(r.answer ?? '');
-      setCrisis(r.crisis ?? null);
+      setTurns((t) => [...t, { id: newId(), q: text, a: r.answer ?? '', crisis: r.crisis ?? null, rating: null }].slice(-MAX_TURNS));
+      setQuestion('');
       setPhase('done');
     } catch (err) {
       const status = (err as { status?: number }).status;
@@ -66,6 +68,14 @@ export function Coach() {
     }
   }
 
+  function rate(id: string, ok: boolean) {
+    setTurns((t) => t.map((x) => (x.id === id ? { ...x, rating: ok } : x)));
+    recordAiFeedback(id, ok);
+  }
+
+  // La respuesta nueva queda a la vista; el foco no se mueve (lo anuncia aria-live).
+  useEffect(() => { lastRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns.length]);
+
   return (
     <main class="screen-enter">
       <header class="subbar">
@@ -78,7 +88,7 @@ export function Coach() {
       <section class="card">
         <p class="muted">{name} responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
         <form onSubmit={(e) => { e.preventDefault(); void ask(question); }}>
-          <label for="coach-q">Tu pregunta</label>
+          <label for="coach-q">{turns.length ? 'Tu siguiente pregunta' : 'Tu pregunta'}</label>
           <textarea
             id="coach-q"
             rows={3}
@@ -93,7 +103,7 @@ export function Coach() {
         </form>
       </section>
 
-      {phase === 'idle' && !answer && (
+      {phase === 'idle' && turns.length === 0 && (
         <section class="card" aria-label="Preguntas sugeridas">
           <h2>Prueba con…</h2>
           <div class="chips">
@@ -108,19 +118,32 @@ export function Coach() {
         <p class="muted" role="status">Revisando tus datos…</p>
       )}
 
-      {answer && (
-        <section class="card coach-answer" aria-label={`Respuesta de ${name}`}>
-          <h2>{name} responde</h2>
-          <p class="muted coach-asked">Preguntaste: {asked}</p>
-          <p>{answer}</p>
-          {crisis && (
-            <p class="item-row">
-              <a class="btn primary" href="tel:8009112000">Llamar a la Línea de la Vida</a>
-              {crisis === 'crisis' && <a class="btn" href="tel:911">Llamar al 911</a>}
-            </p>
-          )}
-        </section>
-      )}
+      <div aria-live="polite">
+        {turns.map((t, i) => (
+          <section key={t.id} class="card coach-answer" aria-label={`Respuesta de ${name}`}
+            ref={i === turns.length - 1 ? (el) => { lastRef.current = el; } : undefined}>
+            <h2>{name} responde</h2>
+            <p class="muted coach-asked">Preguntaste: {t.q}</p>
+            <p>{t.a}</p>
+            {t.crisis && (
+              <p class="item-row">
+                <a class="btn primary" href="tel:8009112000">Llamar a la Línea de la Vida</a>
+                {t.crisis === 'crisis' && <a class="btn" href="tel:911">Llamar al 911</a>}
+              </p>
+            )}
+            {!t.crisis && (
+              <div class="ai-check" role="group" aria-label="¿Te sirvió esta respuesta?">
+                <span>¿Te sirvió?</span>
+                <button type="button" class={t.rating === true ? 'btn on' : 'btn'} aria-pressed={t.rating === true}
+                  aria-label="Sí me sirvió" onClick={() => rate(t.id, true)}>👍</button>
+                <button type="button" class={t.rating === false ? 'btn on' : 'btn'} aria-pressed={t.rating === false}
+                  aria-label="No me sirvió" onClick={() => rate(t.id, false)}>👎</button>
+                {t.rating === false && <span class="muted">Gracias. Prueba preguntarlo con otras palabras.</span>}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
 
       {error && <p class="error" role="alert">{error}</p>}
     </main>

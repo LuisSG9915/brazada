@@ -78,3 +78,24 @@ it('error de red muestra el aviso de conexión', async () => {
   clickSuggestion();
   expect(await screen.findByText(/No hubo respuesta/)).toBeTruthy();
 });
+
+it('hilo: la segunda pregunta se suma a la primera y se puede valorar', async () => {
+  apiJson.mockResolvedValueOnce({ answer: 'Primera.' }).mockResolvedValueOnce({ answer: 'Segunda.' });
+  render(<Coach />);
+  clickSuggestion();
+  expect(await screen.findByText('Primera.')).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Tu siguiente pregunta'), { target: { value: '¿Y mañana?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
+  expect(await screen.findByText('Segunda.')).toBeTruthy();
+  expect(screen.getByText('Primera.')).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: 'No me sirvió' })[1]!);
+  expect(screen.getAllByRole('button', { name: 'No me sirvió' })[1]!.getAttribute('aria-pressed')).toBe('true');
+});
+
+it('respuesta de crisis no pide valoración', async () => {
+  apiJson.mockResolvedValue({ answer: 'Estoy aquí.', crisis: 'crisis' });
+  render(<Coach />);
+  clickSuggestion();
+  expect(await screen.findByText('Estoy aquí.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'No me sirvió' })).toBeNull();
+});
