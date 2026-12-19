@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -283,7 +284,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     try {
       const id = newId();
       const swum = blocks.map((block, i) => ({ block, reps: s.done[i] })).filter((x) => x.reps > 0);
-      const total = swum.reduce((m, x) => m + x.reps * x.block.distance_m, 0);
+      const total = swimToM(swum.reduce((m, x) => m + x.reps * x.block.distance_m, 0));
       const main = swum.find((x) => x.block.block === 'principal') ?? swum[0];
       const swimDate = draft.date ?? queryDate() ?? todayLocal();
       // Hora real solo si la sesión es de hoy: permite fusionarla con el entreno del reloj.
@@ -297,7 +298,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       let ord = 0;
       for (const { block, reps } of swum) {
         await save('swim_set', {
-          id: newId(), workout_id: id, ord: ++ord, block: block.block, reps, distance_m: block.distance_m,
+          id: newId(), workout_id: id, ord: ++ord, block: block.block, reps, distance_m: swimToM(block.distance_m),
           stroke: block.stroke, rest_s: block.rest_s, send_off_s: block.send_off_s,
           equipment: block.equipment.length ? JSON.stringify(block.equipment) : null,
         });
@@ -321,7 +322,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       <main>
         <header class="top"><h1>Entreno terminado</h1></header>
         <section class="card">
-          <p><strong class="num">{meters} m</strong> nadados</p>
+          <p><strong class="num">{meters} {swimUnit()}</strong> nadados</p>
           <label>Minutos totales
             <input type="number" inputMode="numeric" min="1" value={durationMin} onInput={(e) => setDurationMin((e.target as HTMLInputElement).value)} />
           </label>

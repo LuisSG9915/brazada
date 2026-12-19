@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { swimUnit } from '../units';
 import { apiJson } from '../api';
 import { todayLocal } from '../today';
 import { cssInputError, cssPace100, fmtMmSs, parseMmSs, swimZones } from '../../shared/css';
@@ -27,8 +28,8 @@ function CssHistoryChart({ history }: { history: Result[] }) {
   const trendText = deltaS === 0
     ? `sin cambios desde ${formatShortDateEs(first.local_date)}`
     : deltaS < 0
-      ? `−${Math.abs(deltaS)} s/100 m (más rápido desde ${formatShortDateEs(first.local_date)})`
-      : `+${deltaS} s/100 m desde ${formatShortDateEs(first.local_date)}`;
+      ? `−${Math.abs(deltaS)} s/100 ${swimUnit()} (más rápido desde ${formatShortDateEs(first.local_date)})`
+      : `+${deltaS} s/100 ${swimUnit()} desde ${formatShortDateEs(first.local_date)}`;
 
   const paces = chrono.map((r) => r.css_pace_100_s);
   const lo = Math.min(...paces);
@@ -47,10 +48,10 @@ function CssHistoryChart({ history }: { history: Result[] }) {
       <h2>Evolución de tu ritmo</h2>
       <figure class="weight-line">
         <figcaption>
-          <span class="num weight-now">{fmtMmSs(last.css_pace_100_s)} /100 m</span>
+          <span class="num weight-now">{fmtMmSs(last.css_pace_100_s)} /100 {swimUnit()}</span>
           <span class="muted">{trendText}</span>
         </figcaption>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Evolución CSS: de ${fmtMmSs(first.css_pace_100_s)} a ${fmtMmSs(last.css_pace_100_s)} por 100 m`}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Evolución CSS: de ${fmtMmSs(first.css_pace_100_s)} a ${fmtMmSs(last.css_pace_100_s)} por 100 ${swimUnit()}`}>
           <polyline
             points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
             fill="none"
@@ -66,7 +67,7 @@ function CssHistoryChart({ history }: { history: Result[] }) {
         {history.map((item) => (
           <>
             <dt key={`${item.id}-d`}>{formatShortDateEs(item.local_date)}</dt>
-            <dd key={`${item.id}-v`}><span class="num">{fmtMmSs(item.css_pace_100_s)}</span> /100 m</dd>
+            <dd key={`${item.id}-v`}><span class="num">{fmtMmSs(item.css_pace_100_s)}</span> /100 {swimUnit()}</dd>
           </>
         ))}
       </dl>
@@ -155,12 +156,12 @@ export function PruebaCSS() {
       {latest && zones && (
         <section class="card" aria-label="Tu ritmo actual">
           <h2>Tu ritmo actual</h2>
-          <p><span class="num css-big">{fmtMmSs(latest.css_pace_100_s)}</span> <span class="muted">por 100 m · {formatShortDateEs(latest.local_date)}</span></p>
+          <p><span class="num css-big">{fmtMmSs(latest.css_pace_100_s)}</span> <span class="muted">por 100 {swimUnit()} · {formatShortDateEs(latest.local_date)}</span></p>
           {isStale && (
             <p class="banner" role="status">Han pasado más de 6 semanas: buen momento para repetir tu prueba CSS.</p>
           )}
           <dl class="week-stats">
-            {ZONE_ROWS.map(([k, label]) => <><dt key={`${k}-t`}>{label}</dt><dd key={`${k}-d`}><span class="num">{fmtMmSs(zones[k])}</span> /100 m</dd></>)}
+            {ZONE_ROWS.map(([k, label]) => <><dt key={`${k}-t`}>{label}</dt><dd key={`${k}-d`}><span class="num">{fmtMmSs(zones[k])}</span> /100 {swimUnit()}</dd></>)}
           </dl>
         </section>
       )}
@@ -170,20 +171,20 @@ export function PruebaCSS() {
       <section class="card" aria-label="Hacer la prueba">
         <h2>Hacer la prueba</h2>
         <ol class="muted css-steps">
-          <li>Calienta bien, 400–600 m.</li>
-          <li>Nada 400 m al máximo ritmo que puedas sostener y anota el tiempo.</li>
+          <li>Calienta bien, 400–600 {swimUnit()}.</li>
+          <li>Nada 400 {swimUnit()} al máximo ritmo que puedas sostener y anota el tiempo.</li>
           <li>Descansa 5–10 minutos.</li>
-          <li>Nada 200 m igual de fuerte y anota el tiempo.</li>
+          <li>Nada 200 {swimUnit()} igual de fuerte y anota el tiempo.</li>
         </ol>
         <button type="button" class="btn secondary full" onClick={() => setWallMode(true)}>
           {hasPendingWallTest ? 'Retomar test guiado en pared' : 'Iniciar test guiado en pared'}
         </button>
         <form onSubmit={save}>
-          <label>Tiempo de 400 m
+          <label>Tiempo de 400 {swimUnit()}
             <input inputMode="numeric" placeholder="6:40" value={t400} onInput={(e) => setT400((e.target as HTMLInputElement).value)} /></label>
-          <label>Tiempo de 200 m
+          <label>Tiempo de 200 {swimUnit()}
             <input inputMode="numeric" placeholder="3:05" value={t200} onInput={(e) => setT200((e.target as HTMLInputElement).value)} /></label>
-          {preview != null && <p class="muted" role="status">Tu ritmo sería <strong class="num">{fmtMmSs(preview)}</strong> por 100 m.</p>}
+          {preview != null && <p class="muted" role="status">Tu ritmo sería <strong class="num">{fmtMmSs(preview)}</strong> por 100 {swimUnit()}.</p>}
           {(error || problem) && <p class="error" role="alert">{error || problem}</p>}
           {saved && <p class="status-ok" role="status"><IconCheck size={16} /><span>Guardado. Tus próximas sugerencias de natación usarán este ritmo.</span></p>}
           <button type="submit" class="btn primary full" disabled={busy}>{busy ? 'Guardando…' : 'Guardar prueba'}</button>

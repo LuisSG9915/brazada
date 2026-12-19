@@ -11,6 +11,9 @@ export const kgToLb = (kg: number) => kg / KG_PER_LB;
 export const lbToKg = (lb: number) => lb * KG_PER_LB;
 export const cmToIn = (cm: number) => cm / CM_PER_IN;
 export const inToCm = (i: number) => i * CM_PER_IN;
+export const M_PER_YD = 0.9144;
+export const mToYd = (m: number) => m / M_PER_YD;
+export const ydToM = (yd: number) => yd * M_PER_YD;
 export const mlToFlOz = (ml: number) => ml / ML_PER_FLOZ;
 
 export const weightUnit = (s: UnitSystem) => (s === 'imperial' ? 'lb' : 'kg');

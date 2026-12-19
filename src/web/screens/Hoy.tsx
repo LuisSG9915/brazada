@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { mToSwim, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
 import { needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
@@ -429,7 +430,7 @@ export function Hoy() {
                 const zones = parseZones(w.hr_zones);
                 const zoneTotal = zones ? zones.reduce((s, z) => s + z, 0) : 0;
                 const dist = w.distance_m
-                  ? (w.kind === 'swim' || w.distance_m < 1000 ? `${Math.round(w.distance_m)} m` : `${(w.distance_m / 1000).toFixed(2)} km`)
+                  ? (w.kind === 'swim' ? `${mToSwim(w.distance_m)} ${swimUnit()}` : w.distance_m < 1000 ? `${Math.round(w.distance_m)} m` : `${(w.distance_m / 1000).toFixed(2)} km`)
                   : null;
                 return (
                   <li key={w.id} class="workout-row">

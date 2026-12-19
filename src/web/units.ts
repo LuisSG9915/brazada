@@ -1,4 +1,4 @@
-import { weightIn, weightOut, type UnitSystem } from '../shared/units';
+import { weightIn, weightOut, mToYd, ydToM, type UnitSystem } from '../shared/units';
 
 const KEY = 'brazada.units';
 
@@ -22,3 +22,14 @@ export function inputToKgText(v: string, s: UnitSystem = getUnits()): string {
   const n = Number(v);
   return s === 'metric' || v.trim() === '' || !Number.isFinite(n) ? v : String(weightIn(n, s));
 }
+
+/**
+ * Natación: en imperial la alberca es de yardas. Lo guardado siempre son metros reales.
+ * Números "nominales" (largos × alberca, bloques que propone el servidor) se muestran tal cual con la unidad yd;
+ * al guardarlos se pasan a metros reales. Distancias guardadas (reloj, historial) se convierten al mostrarlas.
+ */
+export const swimUnit = (s: UnitSystem = getUnits()) => (s === 'imperial' ? 'yd' : 'm');
+/** Distancia nominal de alberca (m o yd según preferencia) → metros reales para guardar. */
+export const swimToM = (nominal: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(ydToM(nominal)) : nominal);
+/** Metros reales guardados → distancia en la unidad de alberca (m o yd). */
+export const mToSwim = (m: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(mToYd(m)) : Math.round(m));

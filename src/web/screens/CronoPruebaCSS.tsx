@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { swimUnit } from '../units';
 import { localDb } from '../db/local';
 import { fmtMmSs } from '../../shared/css';
 import { useBackHandler } from '../back';
@@ -188,15 +189,15 @@ export function CronoPruebaCSS({
         : Math.max(0, Math.floor((now - (st.startedAtMs ?? now)) / 1000));
 
   const title =
-    st.phase === 'ready_400' ? '400 m a tope'
-      : st.phase === 'swim_400' ? 'Nadando 400 m'
+    st.phase === 'ready_400' ? `400 ${swimUnit()} a tope`
+      : st.phase === 'swim_400' ? `Nadando 400 ${swimUnit()}`
         : st.phase === 'rest' ? `Descanso (${st.restMin} min)`
-          : 'Nadando 200 m';
+          : `Nadando 200 ${swimUnit()}`;
 
   const stepLabel =
-    st.phase === 'ready_400' || st.phase === 'swim_400' ? 'Paso 1/3 · 400 m'
+    st.phase === 'ready_400' || st.phase === 'swim_400' ? `Paso 1/3 · 400 ${swimUnit()}`
       : st.phase === 'rest' ? 'Paso 2/3 · Descanso'
-        : 'Paso 3/3 · 200 m';
+        : `Paso 3/3 · 200 ${swimUnit()}`;
 
   return (
     <main class={`pool${splashLock ? ' pool-locked' : ''}${countdownNum != null ? ' pool-pulse' : ''}`}>
@@ -249,7 +250,7 @@ export function CronoPruebaCSS({
       )}
 
       <p class="pool-set">{title}</p>
-      {st.t400_s != null && <p class="pool-note">400 m registrado: <strong>{fmtMmSs(st.t400_s)}</strong></p>}
+      {st.t400_s != null && <p class="pool-note">400 {swimUnit()} registrado: <strong>{fmtMmSs(st.t400_s)}</strong></p>}
 
       {paceClock ? (
         <>
@@ -261,8 +262,8 @@ export function CronoPruebaCSS({
       )}
 
       {st.phase === 'ready_400' && (
-        <div class="pool-rest-picker" role="group" aria-label="Duración del descanso entre 400 m y 200 m">
-          <p class="pool-note">Descanso tras 400 m:</p>
+        <div class="pool-rest-picker" role="group" aria-label={`Duración del descanso entre 400 ${swimUnit()} y 200 ${swimUnit()}`}>
+          <p class="pool-note">Descanso tras 400 {swimUnit()}:</p>
           <div class="pool-rest-pills">
             {CSS_REST_OPTIONS_MIN.map((m) => (
               <button
@@ -280,22 +281,22 @@ export function CronoPruebaCSS({
       )}
 
       {st.phase === 'ready_400' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={start400}>Salir 400 m</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={start400}>Salir 400 {swimUnit()}</HoldButton>
       )}
       {st.phase === 'swim_400' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={finish400}>Terminé 400 m</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={finish400}>Terminé 400 {swimUnit()}</HoldButton>
       )}
       {st.phase === 'rest' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={() => start200()}>Salir 200 m ahora</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={() => start200()}>Salir 200 {swimUnit()} ahora</HoldButton>
       )}
       {st.phase === 'swim_200' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={() => void finish200()}>Terminé 200 m</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={() => void finish200()}>Terminé 200 {swimUnit()}</HoldButton>
       )}
 
       {countdownNum != null && (
         <div class="pool-countdown" role="status" aria-live="assertive" data-count={countdownNum}>
           <span class="pool-countdown-num">{countdownNum}</span>
-          <span class="pool-countdown-label">¡Sal a 200 m!</span>
+          <span class="pool-countdown-label">¡Sal a 200 {swimUnit()}!</span>
         </div>
       )}
 

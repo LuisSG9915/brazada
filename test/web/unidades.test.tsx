@@ -88,3 +88,20 @@ describe('ThemeCard unidades', () => {
     expect(screen.getByRole('button', { name: /Imperiales/ }).getAttribute('aria-pressed')).toBe('true');
   });
 });
+
+import { mToSwim, swimToM, swimUnit } from '../../src/web/units';
+describe('natación en yardas', () => {
+  it('métrico: sin cambios', () => {
+    expect(swimUnit()).toBe('m');
+    expect(swimToM(100)).toBe(100);
+    expect(mToSwim(914)).toBe(914);
+  });
+  it('imperial: yardas ↔ metros reales', () => {
+    setUnits('imperial');
+    expect(swimUnit()).toBe('yd');
+    expect(swimToM(100)).toBe(91);
+    expect(swimToM(1000)).toBe(914);
+    expect(mToSwim(914)).toBe(1000);
+    expect(mToSwim(swimToM(1650))).toBe(1650);
+  });
+});

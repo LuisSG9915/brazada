@@ -1,6 +1,6 @@
 import { CoachReader } from '../components/CoachReader';
 import { weightUnit } from '../../shared/units';
-import { getUnits, inputToKgText, kgTextToInput } from '../units';
+import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -295,7 +295,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     const id = newId();
     const swim = kind === 'rapida' || kind === 'series';
     const kmNum = n(km);
-    const distance = kind === 'series' ? (setsDistance || null) : kind === 'otro' ? (kmNum ? Math.round(kmNum * 1000) : null) : n(f.meters);
+    const metersN = n(f.meters);
+    const distance = kind === 'series' ? (setsDistance ? swimToM(setsDistance) : null) : kind === 'otro' ? (kmNum ? Math.round(kmNum * 1000) : null) : (metersN == null ? null : swimToM(metersN));
     await save('workout', {
       id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym ? 'gym' : 'other',
       activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
@@ -309,7 +310,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       for (const s of sets) {
         if (!Number(s.reps) || !Number(s.laps)) continue;
         await save('swim_set', {
-          id: newId(), workout_id: id, ord: ++ord, block: s.block, reps: Number(s.reps), distance_m: Number(s.laps) * pool,
+          id: newId(), workout_id: id, ord: ++ord, block: s.block, reps: Number(s.reps), distance_m: swimToM(Number(s.laps) * pool),
           stroke: s.stroke, rest_s: s.rest_s, send_off_s: seconds(s.send_off),
           equipment: s.equipment.length ? JSON.stringify(s.equipment) : null,
         });
@@ -357,7 +358,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       setF((cur) => ({
         ...cur, duration: dur || cur.duration, hr: str(r.avg_hr) || cur.hr, kcal: str(r.kcal_device) || cur.kcal,
         swolf: str(r.swolf) || cur.swolf, stroke: r.stroke ?? cur.stroke,
-        ...(m ? { meters: String(m), laps: String(Math.round(m / pool)), rounds: String(round1(m / (pool * 2))) } : {}),
+        ...(m ? (() => { const sm = mToSwim(m); return { meters: String(sm), laps: String(Math.round(sm / pool)), rounds: String(round1(sm / (pool * 2))) }; })() : {}),
       }));
     } else {
       setKind(r.activity === 'fuerza' ? 'gym' : 'otro');
@@ -406,7 +407,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         <button type="button" class="back-btn" onClick={() => navigateBack(backHref)} aria-label="Volver"><IconBack size={20} /></button>
         <div class="subbar-title">
           <h1>Nuevo entreno</h1>
-          {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} m · <a href="/perfil">Cambiar</a></p>}
+          {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
         </div>
       </header>
 
@@ -500,10 +501,10 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                   <input id="rounds" type="number" inputMode="decimal" step="any" value={f.rounds} onInput={(e) => setRounds((e.target as HTMLInputElement).value)} /></div>
                 <div><label for="laps">Largos</label>
                   <input id="laps" type="number" inputMode="numeric" value={f.laps} onInput={(e) => setLaps((e.target as HTMLInputElement).value)} /></div>
-                <div><label for="meters">Metros</label>
+                <div><label for="meters">{getUnits() === 'imperial' ? 'Yardas' : 'Metros'}</label>
                   <input id="meters" type="number" inputMode="numeric" value={f.meters} onInput={(e) => setMeters((e.target as HTMLInputElement).value)} /></div>
               </div>
-              <p class="muted field-hint">1 vuelta = ida y vuelta ({pool * 2} m) · 1 largo = {pool} m</p>
+              <p class="muted field-hint">1 vuelta = ida y vuelta ({pool * 2} {swimUnit()}) · 1 largo = {pool} {swimUnit()}</p>
             </>
           )}
 
@@ -558,7 +559,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               const k = i + 1;
               return (
                 <fieldset key={i} class="set">
-                  <legend>Serie {k} <span class="muted num">= {seriesMeters(Number(s.reps), Number(s.laps), pool)} m</span></legend>
+                  <legend>Serie {k} <span class="muted num">= {seriesMeters(Number(s.reps), Number(s.laps), pool)} {swimUnit()}</span></legend>
                   <div class="grid2">
                     <div><label for={`r${i}`}>Repeticiones</label>
                       <input id={`r${i}`} aria-label={`Repeticiones, serie ${k}`} type="number" inputMode="numeric" value={s.reps} onInput={(e) => updSet(i, { reps: (e.target as HTMLInputElement).value })} /></div>
@@ -591,7 +592,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               );
             })}
             <p><button type="button" class="btn full" onClick={() => setSets([...sets, emptySet()])}>Agregar serie</button></p>
-            <p class="total">Total: <span class="num">{setsDistance} m</span>{f.duration.trim() === '' && est ? <span class="muted"> · ~{est.durationMin} min</span> : null}</p>
+            <p class="total">Total: <span class="num">{setsDistance} {swimUnit()}</span>{f.duration.trim() === '' && est ? <span class="muted"> · ~{est.durationMin} min</span> : null}</p>
           </section>
         )}
 

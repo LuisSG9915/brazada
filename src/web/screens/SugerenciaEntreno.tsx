@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { fmtWeight } from '../../shared/units';
-import { getUnits } from '../units';
+import { getUnits, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { navigateBack } from '../back';
@@ -155,7 +155,7 @@ function cacheKey(date: string) {
 function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: number | null) {
   let summary = 'Recuperación activa';
   if (w.kind === 'swim') {
-    const dist = w.total_distance_m ? `${w.total_distance_m.toLocaleString('es-MX')} m` : '';
+    const dist = w.total_distance_m ? `${w.total_distance_m.toLocaleString('es-MX')} ${swimUnit()}` : '';
     summary = [dist, `~${w.estimated_duration_min} min`].filter(Boolean).join(' · ');
   } else if (w.kind === 'gym') {
     summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min`;
@@ -582,7 +582,7 @@ export function SugerenciaEntreno({
         <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
         <div class="subbar-title">
           <h1>Entreno sugerido</h1>
-          {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} m · <a href="/perfil">Cambiar</a></p>}
+          {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
         </div>
       </header>
 
@@ -649,7 +649,7 @@ export function SugerenciaEntreno({
               </div>
               <div class="sugg-meta">
                 {data.workout.total_distance_m != null && (
-                  <span class="count-pill num">{data.workout.total_distance_m.toLocaleString('es-MX')} m</span>
+                  <span class="count-pill num">{data.workout.total_distance_m.toLocaleString('es-MX')} {swimUnit()}</span>
                 )}
                 <span class="count-pill num">~{data.workout.estimated_duration_min} min</span>
                 {detail && <span class="count-pill num"><Jargon term="RPE" /> {data.workout.target_rpe}</span>}
@@ -706,7 +706,7 @@ export function SugerenciaEntreno({
                   <li key={`${b.block}-${i}`} class="sugg-block">
                     <div class="sugg-block-top">
                       <span class="block-badge">{BLOCK_LABEL[b.block] ?? b.block}</span>
-                      <strong class="num">{b.reps}×{b.distance_m} m</strong>
+                      <strong class="num">{b.reps}×{b.distance_m} {swimUnit()}</strong>
                       <span>{b.stroke}</span>
                     </div>
                     <div class="sugg-block-sub muted">

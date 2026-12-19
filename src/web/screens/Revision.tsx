@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { weightOut, weightUnit } from '../../shared/units';
-import { getUnits } from '../units';
+import { getUnits, mToSwim, swimUnit } from '../units';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
@@ -141,7 +141,7 @@ export function Revision() {
           {!gentle && r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
           {r.avgProtein != null && <><dt>Proteína por día</dt><dd><span class="num">{Math.round(r.avgProtein)}</span> g{r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}</dd></>}
           <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} unit="" /></dd>
-          {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{r.swim_m}</span> m</dd></>}
+          {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}</dd></>}
           {r.avg_sleep_h != null && <><dt>Sueño promedio</dt><dd><span class="num">{formatHours(r.avg_sleep_h)}</span></dd></>}
           {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (
             <>

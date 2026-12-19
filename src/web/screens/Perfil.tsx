@@ -1,5 +1,6 @@
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { HeightField, WeightField } from '../components/UnitFields';
+import { swimUnit } from '../units';
 import { ThemeCard } from '../components/ThemeCard';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
@@ -529,9 +530,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
               <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
             </div>
             <div>
-              <label for="pool">Largo de tu alberca (m)</label>
+              <label for="pool">Largo de tu alberca ({swimUnit()})</label>
               <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
-                <option value="25">25 m</option><option value="50">50 m</option>
+                <option value="25">25 {swimUnit()}</option><option value="50">50 {swimUnit()}</option>
               </select>
             </div>
           </div>
