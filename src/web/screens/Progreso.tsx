@@ -9,7 +9,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
-import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
+import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaGoal, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
 import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
 import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
@@ -267,6 +267,7 @@ export function Progreso() {
           <h2>{mascot.name}</h2>
           <span class="count-pill">Nivel {mascot.level} de {MASCOT_MAX_LEVEL}</span>
         </div>
+        <p class="muted"><Jargon term="Niveles de Tali">¿Cómo sube de nivel?</Jargon></p>
         <div class="mascot-level-top">
           <Mascot mood="happy" size={72} name={getMascotName()} />
           <div class="mascot-level-info"><LevelProgress state={mascot} /></div>
@@ -310,9 +311,10 @@ export function Progreso() {
 
       <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>
+        <p class="muted">Tus metros nadados se suman como un viaje. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
         <p><strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong> <span class="muted">nadados en total</span></p>
         {trav.next
-          ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente: {trav.next.label} ({trav.next.km} km)</p></>
+          ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
           : <p class="muted">¡Cruzaste todas las travesías!</p>}
         {trav.done.length > 0 && <ul>{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
       </section>

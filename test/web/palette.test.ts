@@ -38,3 +38,17 @@ it('la hoja de dictado es un panel opaco con desplazamiento propio', () => {
   expect(rule).toContain('background: var(--foam)');
   expect(rule).toContain('overflow-y: auto');
 });
+
+it('la barra de pestañas es opaca y el contenido deja espacio para ella', () => {
+  const rule = css.match(/\n\.tabbar \{([^}]*)\}/)?.[1] ?? '';
+  expect(rule).toContain('background: var(--foam)');
+  expect(rule).not.toContain('transparent');
+  expect(css).toMatch(/scroll-padding-bottom: calc\(6\.75rem/);
+});
+
+it('radios y casillas tienen un solo tamaño, sin el alto de los campos de texto', () => {
+  const rule = css.match(/input\[type='radio'\],\ninput\[type='checkbox'\] \{([^}]*)\}/)?.[1] ?? '';
+  expect(rule).toContain('width: 1.25rem');
+  expect(rule).toContain('height: 1.25rem');
+  expect(rule).toContain('min-height: 0');
+});

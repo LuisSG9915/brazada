@@ -1,3 +1,4 @@
+import { WeeklyBufferNote } from './WeeklyBufferNote';
 import { isWide, rangeText, remainingLabel, type KcalRange } from '../../shared/kcal-range';
 import { fmtVolume, mlToFlOz } from '../../shared/units';
 import { getUnits } from '../units';
@@ -79,16 +80,16 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
         </p>
       )}
       {day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
-        <p class="muted planned-note" aria-label="Colchón semanal">{day.weekly_buffer.message}</p>
+        <WeeklyBufferNote class="muted planned-note" message={day.weekly_buffer.message} />
       )}
       <details class="more more-macros">
-        <summary>Carbohidratos y grasa</summary>
+        <summary>Ver carbohidratos y grasa</summary>
         <MacroBar small label="Carbohidratos" unit="g" consumed={c.carbs_g} target={t?.carbs_g ?? null} />
         <MacroBar small label="Grasa" unit="g" consumed={c.fat_g} target={t?.fat_g ?? null} />
       </details>
       {detail && (
         <details class="more more-micros">
-          <summary>Micronutrientes</summary>
+          <summary>Ver micronutrientes</summary>
           <dl class="metric-grid" aria-label="Micronutrientes">
             <div><dt>Fibra</dt><dd class="num">{round1(c.fiber_g)} g</dd></div>
             <div><dt>Sodio</dt><dd class="num">{`${day.sodium_incomplete ? 'al menos ' : ''}${Math.round(c.sodium_mg)} mg`}</dd></div>

@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/preact';
 import { Jargon } from '../../src/web/components/Jargon';
+import { WeeklyBufferNote } from '../../src/web/components/WeeklyBufferNote';
+import { travesiaGoal } from '../../src/shared/progress';
 import { ThemeCard } from '../../src/web/components/ThemeCard';
 import { GLOSSARY } from '../../src/web/glossary';
 import { applyTheme, getThemePref, setThemePref } from '../../src/web/theme';
@@ -18,6 +20,24 @@ describe('Jargon', () => {
     expect(b.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(b);
     expect(screen.queryByRole('note')).toBeNull();
+  });
+});
+
+describe('vocabulario explicado', () => {
+  it('el colchón semanal se explica al tocarlo sin repetir el prefijo', () => {
+    render(<WeeklyBufferNote class="muted" message="Colchón semanal: +120 kcal disponibles hoy." />);
+    const b = screen.getByRole('button', { name: 'Colchón semanal' });
+    expect(b.parentElement!.textContent).toBe('Colchón semanal: +120 kcal disponibles hoy.');
+    fireEvent.click(b);
+    expect(screen.getByRole('note').textContent).toBe(GLOSSARY['Colchón semanal']);
+  });
+  it('la puntuación de sueño aclara que es orientativa y no un dato médico', () => {
+    expect(GLOSSARY['Puntuación de sueño']).toMatch(/orientativa/);
+    expect(GLOSSARY['Puntuación de sueño']).toMatch(/no es un dato médico/);
+  });
+  it('la meta de travesía no repite la distancia', () => {
+    expect(travesiaGoal({ label: '5 kilómetros', km: 5 })).toBe('5 km');
+    expect(travesiaGoal({ label: 'Canal de la Mancha', km: 34 })).toBe('Canal de la Mancha (34 km)');
   });
 });
 

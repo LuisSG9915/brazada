@@ -342,12 +342,14 @@ it('muestra la proyección del plan del día, el fueling_tip y los 6 micronutrie
   const { unmount } = render(<Hoy />);
   expect(await screen.findByText(/Incluye tu natación planeada de hoy/)).toBeTruthy();
   expect(screen.getByText(/Pre-alberca: 30–60 min antes/)).toBeTruthy();
-  expect(screen.queryByText('Micronutrientes')).toBeNull();
+  expect(screen.queryByText('Ver micronutrientes')).toBeNull();
+  expect(screen.getByText('Ver carbohidratos y grasa')).toBeTruthy();
   unmount();
 
   localStorage.setItem('brazada.detail_mode', '1');
   render(<Hoy />);
   await screen.findByText('24.5 g');
+  expect(screen.getByText('Ver micronutrientes')).toBeTruthy();
   const micros = screen.getByLabelText('Micronutrientes');
   expect(micros.textContent).toMatch(/Fibra.*24\.5 g/);
   expect(micros.textContent).toMatch(/Sodio.*1850 mg/);

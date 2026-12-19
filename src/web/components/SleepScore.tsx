@@ -1,3 +1,4 @@
+import { Jargon } from './Jargon';
 import { SCORE_WEIGHTS, SCORE_BAND_LABEL, scoreBand, type SleepScore } from '../../shared/sleep';
 
 const R = 52, C = 2 * Math.PI * R;
@@ -23,7 +24,7 @@ export function SleepScoreCard({ result, avg }: { result: SleepScore; avg: numbe
         </div>
         <div class="score-text">
           <h2>{SCORE_BAND_LABEL[band]}</h2>
-          <p class="muted">Puntuación de sueño</p>
+          <p class="muted"><Jargon term="Puntuación de sueño" /></p>
           {delta != null && (
             <p class={`score-delta${delta === 0 ? '' : delta > 0 ? ' up' : ' down'}`}>
               {delta === 0 ? 'Igual que tu promedio' : <><span class="num">{delta > 0 ? '+' : '−'}{Math.abs(delta)}</span> vs tu promedio ({avg})</>}

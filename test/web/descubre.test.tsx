@@ -34,3 +34,16 @@ it('pone arriba lo que está en progreso: semana del plan y racha', async () => 
   expect(await screen.findByText('3 días')).toBeTruthy();
   expect(screen.getByText('3 de 7 días con registro esta semana')).toBeTruthy();
 });
+
+it('sin plan no presenta "crear plan" como progreso; la travesía no repite la distancia', async () => {
+  const today = todayLocal();
+  const days = [{ date: today, kcal: 0, protein_g: 0, meals: 1, workouts: 1 }];
+  await localDb.meta.put({ key: PROGRESS_CACHE_KEY, value: { end: today, days, targets: null, weights: [], totals: { logged_days: 1, workouts: 1, swim_m: 1500 } } });
+  render(<Descubre />);
+  expect(await screen.findByText(/Siguiente meta: 5 km\./)).toBeTruthy();
+  expect(screen.queryByText(/5 kilómetros/)).toBeNull();
+  expect(screen.queryByText(/Crea un plan/)).toBeNull();
+  const progreso = screen.getByRole('heading', { name: 'En progreso' }).parentElement!;
+  expect(progreso.querySelector('a[href="/plan"]')).toBeNull();
+  expect(screen.getByRole('link', { name: /Plan de entrenamiento/ }).getAttribute('href')).toBe('/plan');
+});

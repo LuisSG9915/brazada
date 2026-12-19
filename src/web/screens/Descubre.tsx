@@ -6,7 +6,7 @@ import { PROGRESS_CACHE_KEY, useTali } from '../tali';
 import { isGentleMode } from '../gentle-mode';
 import { isHealthConnectHost } from '../health-connect';
 import { swimUnit } from '../units';
-import { currentStreak, travesiaProgress, type Progress } from '../../shared/progress';
+import { currentStreak, travesiaGoal, travesiaProgress, type Progress } from '../../shared/progress';
 import { MASCOT_MAX_LEVEL } from '../../shared/mascot';
 import { activePlan, weekNumberFor, type PlanRow } from '../../shared/plan';
 import {
@@ -73,6 +73,9 @@ export function Descubre() {
   const streak = progress ? currentStreak(progress.days) : 0;
   const trav = progress ? travesiaProgress(progress.totals.swim_m) : null;
   const t = tali.state;
+  const showPlan = plan != null && week != null;
+  const showStreak = !gentle && progress != null;
+  const showTrav = trav?.next != null && (progress?.totals.swim_m ?? 0) > 0;
 
   const groups: Group[] = [
     {
@@ -97,7 +100,7 @@ export function Descubre() {
       title: 'Entrena y descansa',
       items: [
         { href: '/plan', icon: <IconWave size={22} />, title: 'Plan de entrenamiento', desc: 'Planes de varias semanas con tu avance.' },
-        { href: '/prueba-css', icon: <IconWave size={22} />, title: 'Prueba de ritmo en alberca', desc: 'Mide tu ritmo (CSS) y sigue tu evolución.' },
+        { href: '/prueba-css', icon: <IconWave size={22} />, title: 'Prueba de ritmo en alberca', desc: 'Mide el ritmo que puedes sostener nadando (CSS) y sigue tu evolución.' },
         { href: '/respiracion', icon: <IconRefresh size={22} />, title: 'Respiración', desc: 'Sesiones guiadas para bajar el estrés.' },
       ],
     },
@@ -128,29 +131,29 @@ export function Descubre() {
       <section class="discover-group discover-progress" aria-labelledby="dg-progreso">
         <h2 id="dg-progreso">En progreso</h2>
         <ul class="discover-list" role="list">
-          {plan && week != null ? (
+          {showPlan && (
             <ProgressLink href="/plan" icon={<IconWave size={22} />} title={plan.name}
               value={`Semana ${week} de ${plan.weeks}`} pct={(week / plan.weeks) * 100} hint="Ver la semana y tu avance" />
-          ) : (
-            <FeatureLink href="/plan" icon={<IconWave size={22} />} title="Crea un plan de entrenamiento" desc="Ve tu avance semana a semana." />
           )}
           {t && (
             <ProgressLink href="/progreso" icon={<IconSparkles size={22} />} title={t.name}
               value={`Nivel ${t.level} de ${MASCOT_MAX_LEVEL}`} pct={t.pct}
-              hint={t.nextName ? `Rumbo a ${t.nextName} · abre el vestidor en Progreso` : '¡Nivel máximo!'} />
+              hint={t.nextName ? `Rumbo a ${t.nextName} · toca para ver y vestir a Tali` : '¡Nivel máximo!'} />
           )}
-          {!gentle && progress && (
+          {showStreak && (
             <ProgressLink href="/progreso" icon={<IconFlame size={22} />} title="Racha"
               value={`${streak} ${streak === 1 ? 'día' : 'días'}`} pct={(last7 / 7) * 100}
               hint={`${last7} de 7 días con registro esta semana`} />
           )}
-          {trav && trav.next && progress && progress.totals.swim_m > 0 && (
+          {showTrav && trav?.next && (
             <ProgressLink href="/progreso" icon={<IconDrop size={22} />} title="Travesía"
               value={`${trav.pct}%`} pct={trav.pct}
-              hint={`Siguiente: ${trav.next.label} (${trav.next.km} km)`} />
+              hint={`Siguiente meta: ${travesiaGoal(trav.next)}. Tus metros nadados se suman como un viaje.`} />
           )}
         </ul>
-        {!progress && !t && <p class="muted">Abre Progreso con conexión una vez para ver aquí tu avance.</p>}
+        {!showPlan && !t && !showStreak && !showTrav && (
+          <p class="muted">{progress || t ? 'Aún no hay nada en marcha. Empieza un plan o registra tu día y aquí verás tu avance.' : 'Abre Progreso con conexión una vez para ver aquí tu avance.'}</p>
+        )}
       </section>
 
       {groups.map((g, i) => (

@@ -1,3 +1,4 @@
+import { GLOSSARY } from '../glossary';
 import { useEffect, useState } from 'preact/hooks';
 import { swimUnit } from '../units';
 import { apiJson } from '../api';
@@ -152,6 +153,7 @@ export function PruebaCSS() {
         <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Prueba de ritmo (CSS)</h1></div>
       </header>
+      <p class="muted">{GLOSSARY.CSS}</p>
 
       {latest && zones && (
         <section class="card" aria-label="Tu ritmo actual">

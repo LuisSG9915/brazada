@@ -1,3 +1,4 @@
+import { WeeklyBufferNote } from '../components/WeeklyBufferNote';
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb, save } from '../db/local';
@@ -153,7 +154,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
             <p class="muted">Mañana tienes {PLAN_LABEL[res.tomorrow_plan.activity] ?? res.tomorrow_plan.activity} ({res.tomorrow_plan.minutes} min): conviene incluir carbohidratos.</p>
           )}
           {weeklyBuffer?.meaningful && weeklyBuffer.message && (
-            <p class="muted" aria-label="Colchón semanal">{weeklyBuffer.message}</p>
+            <WeeklyBufferNote class="muted" message={weeklyBuffer.message} />
           )}
           {res.options.map((o, idx) => {
             const items = currentItems(o, idx);

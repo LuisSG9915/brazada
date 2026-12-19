@@ -1,3 +1,4 @@
+import { GLOSSARY } from '../glossary';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WeightField } from '../components/UnitFields';
 import { apiJson } from '../api';
@@ -312,6 +313,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
                 <input id="hrv" type="number" inputMode="decimal" step="any" min="1" max="300" value={hrvMs} placeholder="48"
                   onInput={(e) => { edited.current.add('hrvMs'); setHrvMs((e.target as HTMLInputElement).value); }} /></div>
             </div>
+            <p class="muted field-hint">{GLOSSARY.VFC}</p>
           </details>
         </section>
 

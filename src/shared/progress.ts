@@ -175,3 +175,8 @@ export function travesiaProgress(swim_m: number) {
   const next = TRAVESIAS[done.length] ?? null;
   return { done, next, pct: next ? Math.floor(swim_m / (next.km * 10)) : 100 };
 }
+
+/** Meta de travesía sin repetir la distancia: «5 km», pero «Canal de la Mancha (34 km)». */
+export function travesiaGoal(t: { label: string; km: number }): string {
+  return /kil[oó]metro/i.test(t.label) ? `${t.km} km` : `${t.label} (${t.km} km)`;
+}
