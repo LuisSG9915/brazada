@@ -2812,3 +2812,6 @@ a.plan-line:active {
 .sessions-list { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.5rem; }
 .sessions-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .reauth { display: grid; gap: 0.5rem; margin: 0.5rem 0; }
+.meds-list, .meds-manage { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.4rem; }
+.meds-list label { display: flex; gap: 0.6rem; align-items: center; min-height: 2.75rem; }
+.meds-manage li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }

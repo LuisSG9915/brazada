@@ -1,0 +1,28 @@
+import { localDb } from './db/local';
+
+export interface Med { id: string; name: string; dose?: string | null; kind: 'medicamento' | 'suplemento'; time_hhmm?: string | null; status?: string; deleted_at?: string | null }
+
+/** Id del registro de una toma: único por medicamento y día, así dos dispositivos convergen sin duplicar. */
+export const medLogId = (medId: string, date: string) => `${medId}_${date}`;
+
+/** Medicamentos activos (sin borrar), ordenados por hora y luego por nombre. Nunca lanza. */
+export async function activeMeds(): Promise<Med[]> {
+  try {
+    const rows = (await localDb.table('medication').toArray()) as Med[];
+    return rows
+      .filter((m) => !m.deleted_at && (m.status ?? 'activo') === 'activo')
+      .sort((a, b) => (a.time_hhmm ?? '99:99').localeCompare(b.time_hhmm ?? '99:99') || a.name.localeCompare(b.name, 'es'));
+  } catch {
+    return [];
+  }
+}
+
+/** Ids de medicamentos tomados en `date`. Nunca lanza. */
+export async function takenIds(date: string): Promise<Set<string>> {
+  try {
+    const rows = (await localDb.table('medication_log').where('local_date').equals(date).toArray()) as { medication_id: string; deleted_at?: string | null }[];
+    return new Set(rows.filter((r) => !r.deleted_at).map((r) => r.medication_id));
+  } catch {
+    return new Set();
+  }
+}

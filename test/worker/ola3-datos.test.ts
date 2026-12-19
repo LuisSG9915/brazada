@@ -68,6 +68,8 @@ describe('Ola 3: datos', () => {
       env.DB.prepare("INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,updated_at) VALUES ('pl2','x2','Otro','2026-12-07',4,3,'activo','x')"),
       env.DB.prepare("INSERT INTO cycle_logs (id,user_id,local_date,flow,symptoms,notes,updated_at) VALUES ('cy1','x1','2026-12-10',2,'[\"colicos\"]','nota','x')"),
       env.DB.prepare("INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at) VALUES ('pr1','x1','2026-12-10','respiracion','caja',3,'x','x')"),
+      env.DB.prepare("INSERT INTO medications (id,user_id,name,kind,updated_at) VALUES ('md1','x1','Vitamina D','suplemento','x')"),
+      env.DB.prepare("INSERT INTO medication_logs (id,user_id,medication_id,local_date,taken_at,updated_at) VALUES ('md1_2026-12-10','x1','md1','2026-12-10','x','x')"),
       env.DB.prepare("INSERT INTO wellness (user_id,local_date,mood,mood_note,updated_at) VALUES ('x1','2026-12-10',4,'bien','x')"),
     ]);
     const h = as('x1', exportRoutes);
@@ -76,6 +78,9 @@ describe('Ola 3: datos', () => {
     expect(data.cycle_logs[0]).toMatchObject({ id: 'cy1', flow: 2, symptoms: '["colicos"]', notes: 'nota' });
     expect(data.cycle_logs[0].user_id).toBeUndefined();
     expect(data.practice_logs.map((r: any) => r.id)).toEqual(['pr1']);
+    expect(data.medications[0]).toMatchObject({ name: 'Vitamina D', kind: 'suplemento' });
+    expect(data.medications[0].user_id).toBeUndefined();
+    expect(data.medication_logs[0]).toMatchObject({ medication_id: 'md1', medication_name: 'Vitamina D' });
     expect(data.wellness[0]).toMatchObject({ mood: 4, mood_note: 'bien' });
     expect(data.wellness[0].user_id).toBeUndefined();
     for (const t of ['plans', 'cycle_logs', 'practice_logs']) {

@@ -578,6 +578,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           <input id="meds" type="text" maxLength={MEDICATION_MAX} value={medications}
             placeholder="Ninguno" onInput={(e) => setMedications((e.target as HTMLInputElement).value)} />
           <p class="muted">La app no revisa interacciones.</p>
+          <p><a href="/medicamentos">Gestionar medicamentos y suplementos</a></p>
         </section>
 
         {error && <p class="error" role="alert">{error}</p>}

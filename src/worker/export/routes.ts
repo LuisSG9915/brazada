@@ -22,6 +22,8 @@ const TABLES: Record<string, string> = {
   wellness: 'SELECT * FROM wellness WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date',
   plans: 'SELECT * FROM plans WHERE user_id = :uid AND deleted_at IS NULL ORDER BY start_date, id',
   cycle_logs: 'SELECT * FROM cycle_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date',
+  medications: 'SELECT * FROM medications WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
+  medication_logs: 'SELECT l.*, m.name AS medication_name FROM medication_logs l LEFT JOIN medications m ON m.id = l.medication_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
   practice_logs: 'SELECT * FROM practice_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, logged_at',
   body_metrics: 'SELECT * FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, id',
   daily_steps: 'SELECT * FROM daily_steps WHERE user_id = :uid ORDER BY local_date',

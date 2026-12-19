@@ -73,6 +73,9 @@ async function cancelOurs(): Promise<void> {
 export async function cancelLocalReminders(): Promise<void> {
   if (!isNativeReminders()) return;
   await cancelOurs().catch(() => undefined);
+  // Al cerrar sesión o borrar datos también se apagan los avisos de tomas.
+  try { localStorage.removeItem('brazada.med_reminders'); } catch { /* sin almacenamiento */ }
+  await refreshMedReminders();
 }
 
 /** El check-in de hoy ya se hizo (sueño y energía guardados): no se avisa. */
@@ -172,4 +175,56 @@ export async function testLocalReminder(): Promise<boolean> {
     }],
   });
   return true;
+}
+
+// ---- Recordatorio de tomas (medicamentos y suplementos) ----
+
+const MED_KEY = 'brazada.med_reminders';
+const MED_ID_BASE = 9100;
+const MED_ID_MAX = 9400;
+
+export const getMedRemindersOn = (): boolean => {
+  try { return JSON.parse(localStorage.getItem(MED_KEY) ?? '{}').on === true; } catch { return false; }
+};
+
+export async function setMedRemindersOn(on: boolean): Promise<boolean> {
+  if (on && !(await requestReminderPermission())) return false;
+  try { localStorage.setItem(MED_KEY, JSON.stringify({ on })); } catch { /* sin almacenamiento */ }
+  await refreshMedReminders();
+  return true;
+}
+
+/**
+ * Reprograma los avisos de tomas: uno por medicamento con hora, los próximos días. Apagado por defecto.
+ * El texto no lleva el nombre (se ve en la pantalla bloqueada) y es igual en modo suave.
+ */
+export async function refreshMedReminders(): Promise<void> {
+  if (!isNativeReminders()) return;
+  try {
+    const { notifications: pending } = await LocalNotifications.getPending();
+    const ours = pending.filter((n) => n.id >= MED_ID_BASE && n.id < MED_ID_MAX);
+    if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
+    if (!getMedRemindersOn()) return;
+    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+    const { activeMeds, takenIds } = await import('./meds');
+    const meds = (await activeMeds()).filter((m) => m.time_hhmm && HHMM.test(m.time_hhmm)).slice(0, 30);
+    const takenToday = await takenIds(todayLocal());
+    const now = Date.now();
+    const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
+    meds.forEach((m, i) => {
+      for (let day = 0; day < DAYS_AHEAD; day++) {
+        if (day === 0 && takenToday.has(m.id)) continue;
+        const [h, min] = m.time_hhmm!.split(':').map(Number);
+        const at = new Date();
+        at.setDate(at.getDate() + day);
+        at.setHours(h, min, 0, 0);
+        if (at.getTime() <= now) continue;
+        notifications.push({
+          id: MED_ID_BASE + i * 10 + day, title: 'Tali Fitness', body: `Tienes una toma programada a las ${m.time_hhmm}.`,
+          schedule: { at, allowWhileIdle: true }, extra: { url: '/medicamentos' },
+        });
+      }
+    });
+    if (notifications.length) await LocalNotifications.schedule({ notifications });
+  } catch { /* el plugin no está disponible */ }
 }

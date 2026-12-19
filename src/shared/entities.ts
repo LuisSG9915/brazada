@@ -229,6 +229,28 @@ export const practiceLogSchema = z.object({
   deleted_at: opt(iso),
 });
 
+/** Medicamento o suplemento propio. Dosis y horario son texto libre/HH:MM; no hay revisión de interacciones. */
+export const medicationSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(80),
+  dose: opt(z.string().trim().max(60)),
+  kind: z.enum(['medicamento', 'suplemento']),
+  time_hhmm: opt(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  status: z.enum(['activo', 'archivado']).default('activo'),
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
+/** «Tomado» de un medicamento en un día (id = `${medication_id}_${local_date}`). */
+export const medicationLogSchema = z.object({
+  id,
+  medication_id: id,
+  local_date: date,
+  taken_at: iso,
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -278,6 +300,8 @@ export const ENTITY_SCHEMAS = {
   plan: planSchema,
   cycle_log: cycleLogSchema,
   practice_log: practiceLogSchema,
+  medication: medicationSchema,
+  medication_log: medicationLogSchema,
 } as const;
 
 export type EntityName = keyof typeof ENTITY_SCHEMAS;
@@ -297,6 +321,8 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   plan: 'plans',
   cycle_log: 'cycle_logs',
   practice_log: 'practice_logs',
+  medication: 'medications',
+  medication_log: 'medication_logs',
 };
 
 /**

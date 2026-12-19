@@ -17,6 +17,7 @@ import type { MascotMood } from '../components/Mascot';
 import { Diorama } from '../components/Diorama';
 import { DayBand } from '../components/DayBand';
 import { NutritionCard } from '../components/NutritionCard';
+import { MedsTodayCard } from '../components/MedsTodayCard';
 import { TrainingCard } from '../components/TrainingCard';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
@@ -350,6 +351,7 @@ export function Hoy() {
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
+        <MedsTodayCard date={date} />
         <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
           <TrainingCard
             workouts={day.workouts ?? []}

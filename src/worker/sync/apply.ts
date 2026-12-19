@@ -20,6 +20,7 @@ class Reject extends Error {
 const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
   meal_item: [['meal_id', 'meals'], ['recipe_id', 'recipes']],
   recipe_item: [['recipe_id', 'recipes']],
+  medication_log: [['medication_id', 'medications']],
   swim_set: [['workout_id', 'workouts']],
   gym_set: [['workout_id', 'workouts']],
 };
@@ -60,7 +61,7 @@ export async function applyMutations(
 const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAINT|constraint failed/i.test(e.message);
 
 /** Entidades de salud sensible (LFPDPPP/GDPR art. 9). */
-const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric']);
+const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric', 'medication', 'medication_log']);
 
 /** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;

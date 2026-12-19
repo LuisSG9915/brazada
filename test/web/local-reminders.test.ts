@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { schedule, cancel, state } = vi.hoisted(() => ({
   schedule: vi.fn(async (_o?: unknown) => ({ notifications: [] })),
   cancel: vi.fn(async (_o?: unknown) => undefined),
-  state: { meals: [] as { slot: string; deleted_at?: string }[], wellness: undefined as Record<string, unknown> | undefined },
+  state: { meals: [] as { slot: string; deleted_at?: string }[], wellness: undefined as Record<string, unknown> | undefined, meds: [] as Record<string, unknown>[] },
 }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' } }));
 vi.mock('@capacitor/local-notifications', () => ({
@@ -15,12 +15,12 @@ vi.mock('@capacitor/local-notifications', () => ({
   },
 }));
 vi.mock('../../src/web/db/local', () => ({
-  localDb: { table: () => ({ get: async () => state.wellness, where: () => ({ equals: () => ({ toArray: async () => state.meals }) }) }) },
+  localDb: { table: () => ({ get: async () => state.wellness, toArray: async () => state.meds, where: () => ({ equals: () => ({ toArray: async () => state.meals }) }) }) },
 }));
 
-import { getLocalReminders, refreshLocalReminders, saveLocalReminders } from '../../src/web/local-reminders';
+import { getLocalReminders, refreshLocalReminders, saveLocalReminders, refreshMedReminders, setMedRemindersOn } from '../../src/web/local-reminders';
 
-beforeEach(() => { localStorage.clear(); schedule.mockClear(); cancel.mockClear(); state.meals = []; state.wellness = undefined; vi.useRealTimers(); });
+beforeEach(() => { localStorage.clear(); schedule.mockClear(); cancel.mockClear(); state.meals = []; state.wellness = undefined; state.meds = []; vi.useRealTimers(); });
 
 describe('recordatorios locales', () => {
   it('cancela solo ids propios y programa 3 días por franja', async () => {
@@ -73,5 +73,21 @@ describe('recordatorios locales', () => {
     await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: null, cierre: '21:00' });
     const calls = schedule.mock.calls as unknown as [{ notifications: { extra: { url: string } }[] }][];
     expect(calls[0][0].notifications.every((x) => x.extra.url === '/')).toBe(true);
+  });
+  it('tomas: apagado por defecto no programa; encendido programa por medicamento con hora, sin nombre en el texto', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
+    state.meds = [
+      { id: 'm1', name: 'Metformina', time_hhmm: '08:00', status: 'activo' },
+      { id: 'm2', name: 'Sin hora', status: 'activo' },
+      { id: 'm3', name: 'Archivado', time_hhmm: '09:00', status: 'archivado' },
+    ];
+    await refreshMedReminders();
+    expect(schedule).not.toHaveBeenCalled();
+    expect(await setMedRemindersOn(true)).toBe(true);
+    const calls = schedule.mock.calls as unknown as [{ notifications: { id: number; body: string; extra: { url: string } }[] }][];
+    const n = calls[0][0].notifications;
+    expect(n).toHaveLength(3);
+    expect(n.every((x) => x.id >= 9100 && x.id < 9400 && x.extra.url === '/medicamentos')).toBe(true);
+    expect(n.every((x) => !x.body.includes('Metformina'))).toBe(true);
   });
 });
