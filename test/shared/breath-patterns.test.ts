@@ -5,7 +5,6 @@ import {
 import {
   BREATH_PATTERNS, BREATH_INTENTS, PATTERN_IDS, airwayHint, boxPhases, patternCycleMs, patternsByIntent, resolvePhases,
 } from '../../src/shared/breath/patterns';
-import { PATTERNS as LEGACY } from '../../src/shared/practice';
 
 const ok: Phase[] = [{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 6000 }];
 
@@ -107,9 +106,10 @@ describe('catálogo de patrones', () => {
   });
 
   it('los tres patrones originales conservan sus tiempos', () => {
-    for (const id of ['caja', '478', 'suave'] as const) {
-      expect(BREATH_PATTERNS[id].phases.map((p) => p.ms)).toEqual(LEGACY[id].phases.map((p) => p.seconds * 1000));
-    }
+    // Las filas ya guardadas usan estos ids: sus tiempos no deben cambiar.
+    expect(BREATH_PATTERNS.caja.phases.map((p) => [p.type, p.ms])).toEqual([['inhale', 4000], ['hold', 4000], ['exhale', 4000], ['hold', 4000]]);
+    expect(BREATH_PATTERNS['478'].phases.map((p) => [p.type, p.ms])).toEqual([['inhale', 4000], ['hold', 7000], ['exhale', 8000]]);
+    expect(BREATH_PATTERNS.suave.phases.map((p) => [p.type, p.ms])).toEqual([['inhale', 4000], ['exhale', 6000]]);
   });
 
   it('suspiro fisiológico: doble inhalación nasal 2 s + 1 s y exhalación larga de 6 s por la boca', () => {
