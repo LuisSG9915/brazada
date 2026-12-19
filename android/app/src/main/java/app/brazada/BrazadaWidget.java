@@ -110,12 +110,8 @@ public class BrazadaWidget extends AppWidgetProvider {
             double protein = o.optDouble("protein_remaining_g");
             double water = o.optDouble("water_ml", 0);
             double waterTarget = o.optDouble("water_target_ml");
-            if (o.optBoolean("gentle", false)) {
-                bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, "–", 0);
-            } else {
-                bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, WidgetBars.missing(kcal, ""),
-                        WidgetBars.progress(kcal, o.optDouble("kcal_target")));
-            }
+            bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, WidgetBars.missing(kcal, ""),
+                    WidgetBars.progress(kcal, o.optDouble("kcal_target")));
             bar(views, R.id.widget_protein, R.id.widget_protein_bar, WidgetBars.missing(protein, " g"),
                     WidgetBars.progress(protein, o.optDouble("protein_target_g")));
             bar(views, R.id.widget_water, R.id.widget_water_bar, WidgetBars.water(water, waterTarget),
@@ -133,6 +129,10 @@ public class BrazadaWidget extends AppWidgetProvider {
             bar(views, R.id.widget_water, R.id.widget_water_bar, "–", 0);
             views.setTextViewText(R.id.widget_note, "Abre Tali para ver hoy");
         }
+        // Modo suave: sin la fila de calorías, igual que en la web (también con datos de otro día).
+        boolean gentle = o.optBoolean("gentle", false);
+        views.setViewVisibility(R.id.widget_kcal_row, gentle ? View.GONE : View.VISIBLE);
+        if (gentle) views.setViewVisibility(R.id.widget_kcal_bar, View.GONE);
         views.setViewVisibility(R.id.widget_energy, today ? View.VISIBLE : View.GONE);
 
         Intent intent = new Intent(ctx, MainActivity.class);

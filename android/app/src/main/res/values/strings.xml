@@ -4,6 +4,7 @@
     <string name="title_activity_main">Tali Fitness</string>
     <string name="package_name">app.brazada</string>
     <string name="custom_url_scheme">app.brazada</string>
+    <string name="widget_description">Tu día de un vistazo: energía, proteína y agua.</string>
     <!-- Sustituir por el dominio real (el mismo de BRAZADA_URL); Health Connect lo abre desde la pantalla de permisos. -->
     <string name="health_connect_privacy_policy_url">https://brazada.lectal.app/privacidad.html</string>
 </resources>

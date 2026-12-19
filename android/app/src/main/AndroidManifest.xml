@@ -41,6 +41,7 @@
              APPWIDGET_UPDATE es una broadcast protegida: solo el sistema lo envía. -->
         <receiver
             android:name=".BrazadaWidget"
+            android:label="@string/app_name"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
