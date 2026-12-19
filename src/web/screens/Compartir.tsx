@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { enqueuePendingAi, localDb, PendingAiFullError, save } from '../db/local';
@@ -362,7 +363,7 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
                   <div><dt>FC reposo</dt><dd class="num">{result.data.resting_hr} lpm</dd></div>
                 )}
                 {result.data.hrv_ms != null && (
-                  <div><dt>VFC</dt><dd class="num">{result.data.hrv_ms} ms</dd></div>
+                  <div><dt><Jargon term="VFC" /></dt><dd class="num">{result.data.hrv_ms} ms</dd></div>
                 )}
                 {result.data.score != null && (
                   <div><dt>Puntuación</dt><dd class="num">{result.data.score}</dd></div>

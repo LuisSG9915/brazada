@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { navigateBack } from '../back';
 import { isDetailMode } from '../detail-mode';
@@ -649,7 +650,7 @@ export function SugerenciaEntreno({
                   <span class="count-pill num">{data.workout.total_distance_m.toLocaleString('es-MX')} m</span>
                 )}
                 <span class="count-pill num">~{data.workout.estimated_duration_min} min</span>
-                {detail && <span class="count-pill num">RPE {data.workout.target_rpe}</span>}
+                {detail && <span class="count-pill num"><Jargon term="RPE" /> {data.workout.target_rpe}</span>}
                 {data.source === 'deterministic' && <span class="muted">Plan seguro</span>}
               </div>
             </div>

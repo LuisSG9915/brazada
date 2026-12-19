@@ -1,4 +1,5 @@
 import { isDetailMode, setDetailMode } from '../detail-mode';
+import { ThemeCard } from '../components/ThemeCard';
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, apiJson } from '../api';
 import { navigateBack } from '../back';
@@ -698,6 +699,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
         </details>
       </section>
+
+      <ThemeCard />
 
       <ReCribado onResult={setScreeningPositive} />
 

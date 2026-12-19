@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
@@ -64,7 +65,7 @@ function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
   return (
     <section class="card" aria-label="Eficiencia en el agua">
       <h2>Eficiencia en el agua</h2>
-      <p class="muted">SWOLF y ritmo más bajos con la misma FC significan que nadas mejor.</p>
+      <p class="muted"><Jargon term="SWOLF" /> y ritmo más bajos con la misma FC significan que nadas mejor.</p>
       <TrendLine title="SWOLF" view="week" buckets={buckets((s) => s.swolf)} fmt={(v) => String(v)} color="var(--lane)" />
       <TrendLine title="Ritmo /100 m (s)" view="week" buckets={buckets((s) => s.pace_100_s)} fmt={pace} color="var(--float-deep)" />
       <TrendLine title="FC media" view="week" buckets={buckets((s) => s.avg_hr)} fmt={(v) => `${v} lpm`} color="var(--terra)" />

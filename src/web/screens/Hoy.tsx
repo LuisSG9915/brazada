@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
 import { takeCelebration, celebrationText } from '../celebrate';
@@ -434,7 +435,7 @@ export function Hoy() {
                       <span>{label}{w.stroke ? ` (${w.stroke})` : ''}:
                         {dist ? <> <span class="num">{dist}</span> ·</> : null}
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
-                        {detail && w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
+                        {detail && w.rpe ? <> · <Jargon term="RPE" /> <span class="num">{w.rpe}</span></> : null}
                         {w.kcal_net && !isGentleMode() ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
                       {confirmDelete?.kind === 'workout' && confirmDelete.id === w.id ? (
                         <span class="meal-actions">

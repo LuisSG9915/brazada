@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Jargon } from './Jargon';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import { fmtMmSs } from '../../shared/css';
@@ -68,7 +69,7 @@ export function AdvancedMetrics() {
       ) : (
         <div class="adv-grid">
           <div>
-            <h3>Velocidad crítica (CSS)</h3>
+            <h3>Velocidad crítica (<Jargon term="CSS" />)</h3>
             {css ? (
               <p><span class="num">{fmtMmSs(css.css_pace_100_s)}</span> /100 m · {formatShortDateEs(css.local_date)}</p>
             ) : (
@@ -96,7 +97,7 @@ export function AdvancedMetrics() {
             )}
           </div>
           <div>
-            <h3>VFC / FC en reposo</h3>
+            <h3><Jargon term="VFC" /> / <Jargon term="FC en reposo" /></h3>
             {vfc.hrv != null || vfc.rhr != null ? (
               <p>
                 {vfc.hrv != null ? <>VFC <span class="num">{Math.round(vfc.hrv)}</span> ms</> : null}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { useLocation } from 'preact-iso';
 import { navigateBack } from '../back';
 import { localDb } from '../db/local';
@@ -161,7 +162,7 @@ export function Sueno() {
                   {hrRange && <Meter value={night.resting_hr} range={hrRange} min={hrRange.low - (hrRange.high - hrRange.low)} max={hrRange.high + (hrRange.high - hrRange.low)} label="FC en reposo" />}</div>
               )}
               {night.hrv_ms != null && (
-                <div><p><span class="muted">VFC</span> <span class="num">{night.hrv_ms}</span> ms</p>
+                <div><p><span class="muted"><Jargon term="VFC" /></span> <span class="num">{night.hrv_ms}</span> ms</p>
                   {hrvRange && <Meter value={night.hrv_ms} range={hrvRange} min={hrvRange.low - (hrvRange.high - hrvRange.low)} max={hrvRange.high + (hrvRange.high - hrvRange.low)} label="VFC" />}</div>
               )}
               {(hrRange || hrvRange) && <p class="muted field-hint">Comparado con tu propio promedio de las últimas noches.</p>}

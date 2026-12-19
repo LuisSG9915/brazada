@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Jargon } from '../components/Jargon';
 import { useLocation } from 'preact-iso';
 import { localDb } from '../db/local';
 import { todayLocal } from '../today';
@@ -90,7 +91,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
               <li><span class="muted">Te acuestas</span><span class="num">{s.avgBed ?? '–'}</span></li>
               <li><span class="muted">Despiertas</span><span class="num">{s.avgWake ?? '–'}</span></li></>}
               {s.avgHr != null && <li><span class="muted">FC en reposo promedio</span><span class="num">{s.avgHr} <span class="muted">lpm</span></span></li>}
-              {s.avgHrv != null && <li><span class="muted">VFC promedio</span><span class="num">{s.avgHrv} <span class="muted">ms</span></span></li>}
+              {s.avgHrv != null && <li><span class="muted"><Jargon term="VFC">VFC promedio</Jargon></span><span class="num">{s.avgHrv} <span class="muted">ms</span></span></li>}
             </ul>
             {s.nights > 0 && <p class="muted field-hint">{s.nights} {s.nights === 1 ? 'noche registrada' : 'noches registradas'} en el periodo.</p>}
           </section>
