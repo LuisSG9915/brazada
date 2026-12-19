@@ -1012,6 +1012,7 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.5rem;
   min-height: 2.45rem;
   padding: 0.35rem 0.85rem;
   font: 700 0.98rem var(--num);
