@@ -153,3 +153,26 @@ describe('passkeys', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('seguridad de sesión y retos', () => {
+  it('una sesión vieja (de hace días) no puede registrar passkey: pide reautenticación', async () => {
+    const fresh = await user('u1');
+    expect((await call('/api/passkeys/register/options', {}, fresh)).status).toBe(200);
+    // Misma cuenta con una sesión creada hace 10 días (vence en 20).
+    const old = 'sesion_vieja_de_prueba_1234567890';
+    await env.DB.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)')
+      .bind(old, 'u1', new Date(Date.now() + 20 * 86_400_000).toISOString()).run();
+    const r = await call('/api/passkeys/register/options', {}, old);
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ error: 'reautenticacion_requerida' });
+  });
+
+  it('retos de login: tope por IP (una IP no agota los de todos)', async () => {
+    const hit = (ip: string) => app.fetch(new Request('https://x/api/auth/passkey/options', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: '{}',
+    }), env, {} as ExecutionContext);
+    for (let i = 0; i < 20; i++) expect((await hit('198.51.100.1')).status).toBe(200);
+    expect((await hit('198.51.100.1')).status).toBe(429);
+    expect((await hit('198.51.100.2')).status).toBe(200);
+  });
+});

@@ -32,6 +32,12 @@ export async function sessionUser(db: D1Database, sid: string, now = new Date())
   return row?.user_id ?? null;
 }
 
+/** Antigüedad de la sesión (la sesión no guarda su alta: se deduce de su vencimiento). Infinity si no existe. */
+export async function sessionAgeMs(db: D1Database, sid: string, now = new Date()): Promise<number> {
+  const row = await db.prepare('SELECT expires_at FROM sessions WHERE id = ?').bind(sid).first<{ expires_at: string }>();
+  return row ? now.getTime() - (Date.parse(row.expires_at) - SESSION_TTL_MS) : Number.POSITIVE_INFINITY;
+}
+
 export const deleteSession = (db: D1Database, sid: string) => db.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
 
 /** `/api/ingest/` se autentica con su propio token Bearer (ver ingest/token.ts). */

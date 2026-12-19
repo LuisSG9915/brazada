@@ -432,10 +432,20 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     setDismissed(suggested);
   }
 
+  async function dropThisBrowserPush() {
+    if (!('serviceWorker' in navigator)) return;
+    const sub = await (await navigator.serviceWorker.ready).pushManager?.getSubscription();
+    if (!sub) return;
+    await apiFetch('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
+    await sub.unsubscribe();
+  }
+
   async function logout() {
     setLoggingOut(true);
     try {
       await syncNow().catch(() => undefined);
+      // Este navegador deja de recibir avisos de la cuenta que se cierra.
+      await dropThisBrowserPush().catch(() => undefined);
       await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
       await clearLocalData();
       onLogout();

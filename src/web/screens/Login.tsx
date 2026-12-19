@@ -23,8 +23,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     try {
       const res = await apiFetch('/api/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
       if (res.status === 204) setStep('code');
-      else if (res.status === 429) setError('Ya pediste 3 códigos. Espera 15 minutos e inténtalo otra vez.');
-      else if (res.status === 403) setError('El registro de cuentas nuevas está cerrado por ahora. Si ya tienes cuenta, revisa que el correo sea el mismo.');
+      else if (res.status === 429) setError('Pediste demasiados códigos. Espera un poco e inténtalo otra vez.');
       else if (res.status === 400) setError('Ese correo no es válido. Revísalo.');
       else setError('No pudimos enviar el correo. Inténtalo en unos minutos.');
     } catch {
@@ -81,7 +80,7 @@ export function Login({ onDone }: { onDone: () => void }) {
           </form>
         ) : (
           <form onSubmit={verify}>
-            <p class="muted">Te mandamos un código de 6 dígitos a {email}. Vence en 10 minutos.</p>
+            <p class="muted">Si {email} puede entrar, te mandamos un código de 6 dígitos. Vence en 10 minutos. Si no llega, revisa que sea el mismo correo de tu cuenta.</p>
             <label for="code">Código</label>
             <input id="code" class="otp-input" inputMode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxLength={6} enterKeyHint="done" required value={code}
               onInput={(e) => setCode((e.target as HTMLInputElement).value)} />

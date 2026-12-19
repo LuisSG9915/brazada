@@ -7,7 +7,9 @@ import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { newId } from '../../shared/ids';
 import { checkSignup } from './signup';
-import { startSession } from './session';
+import { getCookie } from 'hono/cookie';
+import { SESSION_COOKIE, sessionAgeMs, startSession } from './session';
+import { ipHash } from './ip';
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_PASSKEYS = 10;
@@ -35,12 +37,16 @@ export function assetLinks(env: Env) {
 
 /** Tope de retos de login vivos a la vez: /options es público y sin él se podría inflar la tabla. */
 export const MAX_PENDING_LOGIN_CHALLENGES = 500;
+/** Tope de retos de login vivos por IP. */
+export const MAX_PENDING_LOGIN_CHALLENGES_PER_IP = 20;
+/** Registrar una passkey deja acceso persistente: exige una sesión iniciada hace poco (reautenticación). */
+export const REAUTH_MAX_AGE_MS = 15 * 60_000;
 
-async function newChallenge(db: D1Database, kind: 'register' | 'login', userId: string | null, challenge: string) {
+async function newChallenge(db: D1Database, kind: 'register' | 'login', userId: string | null, challenge: string, ip: string | null = null) {
   const id = newId();
   await db.prepare('DELETE FROM webauthn_challenges WHERE expires_at <= ?').bind(new Date().toISOString()).run();
-  await db.prepare('INSERT INTO webauthn_challenges (id, user_id, kind, challenge, expires_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, userId, kind, challenge, new Date(Date.now() + CHALLENGE_TTL_MS).toISOString()).run();
+  await db.prepare('INSERT INTO webauthn_challenges (id, user_id, kind, challenge, expires_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, userId, kind, challenge, new Date(Date.now() + CHALLENGE_TTL_MS).toISOString(), ip).run();
   return id;
 }
 
@@ -65,6 +71,9 @@ passkeyRoutes.get('/', async (c) => c.json((await c.env.DB.prepare(
 
 passkeyRoutes.post('/register/options', async (c) => {
   const userId = c.var.userId;
+  // Una sesión robada no debe poder dejar una passkey permanente: pide haber entrado hace menos de 15 min.
+  const sid = getCookie(c, SESSION_COOKIE);
+  if (!sid || (await sessionAgeMs(c.env.DB, sid)) > REAUTH_MAX_AGE_MS) return c.json({ error: 'reautenticacion_requerida' }, 403);
   const user = await c.env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first<{ email: string }>();
   if (!user) return c.json({ error: 'no_autenticado' }, 401);
   const mine = (await c.env.DB.prepare('SELECT id FROM passkeys WHERE user_id = ?').bind(userId).all<{ id: string }>()).results;
@@ -119,11 +128,16 @@ export const passkeyLoginRoutes = new Hono<AppEnv>();
 
 passkeyLoginRoutes.post('/options', async (c) => {
   const now = new Date().toISOString();
+  const ip = await ipHash(c);
+  // Tope por IP: con solo el tope global, cualquiera sin sesión podía agotar los retos de todos.
+  const mine = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE kind = 'login' AND expires_at > ? AND ip_hash = ?")
+    .bind(now, ip).first<{ n: number }>();
+  if ((mine?.n ?? 0) >= MAX_PENDING_LOGIN_CHALLENGES_PER_IP) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const pending = await c.env.DB.prepare("SELECT count(*) AS n FROM webauthn_challenges WHERE kind = 'login' AND expires_at > ?")
     .bind(now).first<{ n: number }>();
   if ((pending?.n ?? 0) >= MAX_PENDING_LOGIN_CHALLENGES) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const options = await generateAuthenticationOptions({ rpID: c.env.WEBAUTHN_RP_ID, userVerification: 'required' });
-  return c.json({ challenge_id: await newChallenge(c.env.DB, 'login', null, options.challenge), options });
+  return c.json({ challenge_id: await newChallenge(c.env.DB, 'login', null, options.challenge, ip), options });
 });
 
 passkeyLoginRoutes.post('/verify', async (c) => {

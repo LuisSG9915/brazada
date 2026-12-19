@@ -40,11 +40,10 @@ it('tope de usuarios: con el cupo lleno no se crean cuentas, pero los existentes
   expect(await checkSignup(withEnv({ MAX_USERS: 'abc' }) as any, 'c@x.com')).toEqual({ ok: true });
 });
 
-it('las rutas responden 403 y no envían código ni crean usuario cuando el registro está cerrado', async () => {
+it('registro cerrado: responde 204 igual que con cuenta (no revela quién usa la app), sin enviar código ni crear usuario', async () => {
   const closed = withEnv({ SIGNUP_ALLOWLIST: 'amigo@x.com' });
   const r = await call(closed, '/api/auth/request', { email: 'intruso@x.com' });
-  expect(r.status).toBe(403);
-  expect(await r.json()).toEqual({ error: 'registro_cerrado' });
+  expect(r.status).toBe(204);
   expect(logSpy.mock.calls.some((c: any[]) => String(c[0]).startsWith('[otp]'))).toBe(false);
   expect((await call(closed, '/api/auth/verify', { email: 'intruso@x.com', code: '123456' })).status).toBe(401);
   expect((await call(closed, '/api/auth/request', { email: 'amigo@x.com' })).status).toBe(204);

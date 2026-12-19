@@ -179,3 +179,27 @@ it('el perfil creado al entrar se puede sincronizar y no le gana a la primera ed
   expect(p.updated_at).toBe('1970-01-01T00:00:00.000Z');
   expect(p.synced_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 });
+
+it('seguridad: /api responde con cabeceras anti-clickjacking y sin caché', async () => {
+  const r = await SELF.fetch('https://x/api/health');
+  expect(r.headers.get('x-frame-options')).toBe('DENY');
+  expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(r.headers.get('cache-control')).toBe('no-store');
+});
+
+it('seguridad: una IP no puede pedir más de 10 códigos por hora (aunque cambie de correo)', async () => {
+  const codes = async (n: number) => {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const r = await SELF.fetch('https://x/api/auth/request', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify({ email: `u${i}@x.com` }),
+      });
+      out.push(r.status);
+    }
+    return out;
+  };
+  const st = await codes(11);
+  expect(st.slice(0, 10).every((s) => s === 204 || s === 503)).toBe(true);
+  expect(st[10]).toBe(429);
+});

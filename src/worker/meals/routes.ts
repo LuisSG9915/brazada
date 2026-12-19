@@ -149,7 +149,7 @@ mealRoutes.get('/photo/:uid/:file', async (c) => {
   return new Response(obj.body, {
     headers: {
       'content-type': obj.httpMetadata?.contentType ?? 'image/webp',
-      'cache-control': 'private, max-age=31536000, immutable',
+      'cache-control': 'private, max-age=3600',
     },
   });
 });

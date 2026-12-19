@@ -28,8 +28,10 @@ export function PasskeyCard() {
     setBusy(true); setMsg('');
     try {
       if (await registerPasskey(deviceName())) { setMsg('Passkey creada.'); await load(); }
-    } catch {
-      setMsg('No se pudo crear la passkey. Revisa tu señal e intenta de nuevo.');
+    } catch (err) {
+      setMsg((err as { status?: number })?.status === 403
+        ? 'Por seguridad, cierra sesión y vuelve a entrar con tu código; luego podrás crear la passkey.'
+        : 'No se pudo crear la passkey. Revisa tu señal e intenta de nuevo.');
     }
     setBusy(false);
   }

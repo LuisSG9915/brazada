@@ -32,6 +32,17 @@ import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
 
+// Cabeceras de seguridad y nada de caché para datos de salud (las rutas que quieran caché, como la foto, la fijan antes).
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('x-content-type-options', 'nosniff');
+  c.header('x-frame-options', 'DENY');
+  c.header('content-security-policy', "frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  c.header('referrer-policy', 'no-referrer');
+  c.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+  if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
+});
+
 // CSRF: un formulario de otro sitio no puede mandar application/json sin preflight.
 app.use('/api/*', async (c, next) => {
   if (c.req.method === 'POST' && !(c.req.header('content-type') ?? '').toLowerCase().startsWith('application/json')) {
@@ -80,7 +91,9 @@ app.get('/api/me', async (c) => {
 export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISOString()) {
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowIso),
-    db.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(nowIso),
+    // Los códigos vencidos cuentan para los límites diarios: se conservan 24 h tras vencer.
+    db.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(new Date(Date.parse(nowIso) - 24 * 3_600_000).toISOString()),
+    db.prepare('DELETE FROM auth_ip_requests WHERE created_at < ?').bind(new Date(Date.parse(nowIso) - 24 * 3_600_000).toISOString()),
     db.prepare('DELETE FROM webauthn_challenges WHERE expires_at < ?').bind(nowIso),
   ]);
 }

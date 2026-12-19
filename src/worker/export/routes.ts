@@ -26,6 +26,15 @@ const TABLES: Record<string, string> = {
   body_metrics: 'SELECT * FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, id',
   daily_steps: 'SELECT * FROM daily_steps WHERE user_id = :uid ORDER BY local_date',
   daily_targets: 'SELECT * FROM daily_targets WHERE user_id = :uid ORDER BY local_date',
+  // Derecho de acceso (ARCO): también lo que la app calculó o guardó de ti.
+  benchmarks: 'SELECT * FROM benchmarks WHERE user_id = :uid ORDER BY 1',
+  training_profiles: 'SELECT * FROM training_profiles WHERE user_id = :uid',
+  tdee_estimates: 'SELECT * FROM tdee_estimates WHERE user_id = :uid ORDER BY 1',
+  portion_calibration: 'SELECT * FROM portion_calibration WHERE user_id = :uid',
+  meal_reminders: 'SELECT * FROM meal_reminders WHERE user_id = :uid',
+  own_foods: 'SELECT * FROM foods WHERE owner_user_id = :uid ORDER BY id',
+  own_exercises: 'SELECT * FROM exercises WHERE owner_user_id = :uid ORDER BY id',
+  passkeys: 'SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = :uid ORDER BY created_at',
 };
 const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key']);
 

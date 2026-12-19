@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
 import { checkSignup } from './signup';
+import { ipHash, takeIpSlot } from './ip';
 import { deleteSession, SESSION_COOKIE, startSession } from './session';
 
 const EmailBody = z.object({ email: z.string().transform(normalizeEmail).pipe(z.email()) });
@@ -15,8 +16,11 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.post('/request', async (c) => {
   const body = EmailBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'email_invalido' }, 400);
+  // Tope por IP: sin él, una sola persona podría gastar la cuota de correo con muchas direcciones.
+  if (!(await takeIpSlot(c.env.DB, await ipHash(c)))) return c.json({ error: 'demasiadas_solicitudes' }, 429);
+  // Misma respuesta exista o no la cuenta (o esté cerrado el registro): no se revela quién usa una app de salud.
   const gate = await checkSignup(c.env, body.data.email);
-  if (!gate.ok) return c.json({ error: gate.error }, 403);
+  if (!gate.ok) return c.body(null, 204);
   let ok: boolean;
   try {
     ok = await requestCode(c.env, body.data.email);
