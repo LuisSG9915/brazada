@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareIntentPlugin.class);
         registerPlugin(ExportPlugin.class);
         registerPlugin(WidgetPlugin.class);
+        registerPlugin(HealthBgPlugin.class);
         super.onCreate(savedInstanceState);
         handleShareIntent(getIntent());
         // Passkeys dentro del WebView: el dominio debe listar esta app en /.well-known/assetlinks.json.

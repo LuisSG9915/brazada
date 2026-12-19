@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { getUserTz, todayLocal } from '../today';
 import { addDays } from '../../shared/dates';
 import { localDb, getRejected } from '../db/local';
+import { disableHcBackground, enableHcBackground, hcBgStatus, runHcBackgroundNow, type HcBgStatus } from '../health-bg';
 import { hcConnect, hcStatus, hcSync, isHealthConnectHost, lastSync, loadHcDiag, type HcSyncResult } from '../health-connect';
 
 const PERMISSION_LABEL: Record<string, string> = {
@@ -27,6 +28,8 @@ export function HealthConnectCard() {
   const [days7, setDays7] = useState<number | null>(null);
   const [pending, setPending] = useState(0);
   const [rejected, setRejectedCount] = useState(0);
+  const [bg, setBg] = useState<HcBgStatus | null>(null);
+  const [bgMsg, setBgMsg] = useState('');
 
   async function refreshLocal() {
     const [d, p, r] = await Promise.all([
@@ -42,7 +45,29 @@ export function HealthConnectCard() {
       .catch(() => setState('unavailable'));
     void loadHcDiag().then(setDiag).catch(() => undefined);
     void refreshLocal();
+    void hcBgStatus().then(setBg);
   }, []);
+
+  async function bgToggle(on: boolean) {
+    setBusy(true); setBgMsg('');
+    if (on) {
+      const r = await enableHcBackground(getUserTz());
+      setBgMsg(r.ok ? 'Listo: se sincronizará solo, aproximadamente cada 6 horas.'
+        : r.reason === 'no_disponible' ? 'Tu versión de Health Connect no permite leer en segundo plano.'
+        : 'No diste el permiso. Puedes activarlo en los ajustes de Health Connect.');
+    } else {
+      await disableHcBackground();
+      setBgMsg('Sincronización en segundo plano desactivada.');
+    }
+    setBg(await hcBgStatus()); setBusy(false);
+  }
+
+  async function bgRunNow() {
+    setBusy(true); setBgMsg('');
+    setBgMsg((await runHcBackgroundNow()) ? 'Sincronizando en segundo plano. Revisa el resultado en unos segundos.' : 'No se pudo iniciar.');
+    setTimeout(() => { void hcBgStatus().then(setBg); }, 8000);
+    setBusy(false);
+  }
 
   async function run(connect: boolean) {
     setBusy(true); setMsg('');
@@ -100,6 +125,31 @@ export function HealthConnectCard() {
             </button>
           </div>
         </>
+      )}
+      {state === 'on' && bg?.available && (
+        <div aria-label="Sincronización en segundo plano">
+          <h3>En segundo plano</h3>
+          {!bg.featureAvailable && <p class="muted">Tu versión de Health Connect no permite leer en segundo plano.</p>}
+          {bg.featureAvailable && !bg.enabled && (
+            <>
+              <p class="muted">Lee sueño, FC en reposo, VFC y pasos cada ~6 horas aunque no abras la app, para tener Hoy y el Coach al día. Puedes apagarlo cuando quieras.</p>
+              <button type="button" class="btn" disabled={busy} onClick={() => void bgToggle(true)}>Activar en segundo plano</button>
+            </>
+          )}
+          {bg.featureAvailable && bg.enabled && (
+            <>
+              <p class="status-ok" role="status">Activo{bg.needsReauth ? ': abre la app para renovar tu sesión.' : '.'}</p>
+              {bg.lastRunAt > 0 && (
+                <p class="muted">Última vez: {new Date(bg.lastRunAt).toLocaleString('es-MX')} ({bg.lastResult === 'ok' ? `${bg.lastDays} ${bg.lastDays === 1 ? 'día' : 'días'}` : bg.lastResult ?? '—'}).</p>
+              )}
+              <div class="row">
+                <button type="button" class="btn" disabled={busy} onClick={() => void bgRunNow()}>Sincronizar ahora en segundo plano</button>
+                <button type="button" class="link alert" disabled={busy} onClick={() => void bgToggle(false)}>Desactivar</button>
+              </div>
+            </>
+          )}
+          {bgMsg && <p class="muted" role="status">{bgMsg}</p>}
+        </div>
       )}
       {msg && <p class="muted" role="status">{msg}</p>}
       {state === 'on' && (missing || denied.length > 0) && (

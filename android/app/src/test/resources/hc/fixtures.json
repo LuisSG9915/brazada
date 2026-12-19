@@ -1,0 +1,305 @@
+[
+  {
+    "name": "noche completa con etapas, despertar y borde",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T04:00:00Z",
+          "endDate": "2026-12-17T12:30:00Z",
+          "stages": [
+            {
+              "stage": "awake",
+              "startDate": "2026-12-17T04:00:00Z",
+              "endDate": "2026-12-17T04:07:30Z",
+              "durationMinutes": 7
+            },
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T04:07:30Z",
+              "endDate": "2026-12-17T05:10:45Z",
+              "durationMinutes": 63
+            },
+            {
+              "stage": "deep",
+              "startDate": "2026-12-17T05:10:45Z",
+              "endDate": "2026-12-17T06:20:10Z",
+              "durationMinutes": 69
+            },
+            {
+              "stage": "awake",
+              "startDate": "2026-12-17T06:20:10Z",
+              "endDate": "2026-12-17T06:25:59Z",
+              "durationMinutes": 5
+            },
+            {
+              "stage": "rem",
+              "startDate": "2026-12-17T06:25:59Z",
+              "endDate": "2026-12-17T07:30:00Z",
+              "durationMinutes": 64
+            },
+            {
+              "stage": "asleep",
+              "startDate": "2026-12-17T07:30:00Z",
+              "endDate": "2026-12-17T08:00:00Z",
+              "durationMinutes": 30
+            },
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T08:00:00Z",
+              "endDate": "2026-12-17T12:25:00Z",
+              "durationMinutes": 265
+            },
+            {
+              "stage": "awake",
+              "startDate": "2026-12-17T12:25:00Z",
+              "endDate": "2026-12-17T12:30:00Z",
+              "durationMinutes": 5
+            }
+          ]
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T04:00:00Z",
+        "end": "2026-12-17T12:30:00Z",
+        "deep_min": 69,
+        "rem_min": 64,
+        "light_min": 328,
+        "awake_min": 17,
+        "awakenings": 1,
+        "stages": [
+          [
+            "awake",
+            "2026-12-17T04:00:00Z",
+            "2026-12-17T04:07:30Z"
+          ],
+          [
+            "light",
+            "2026-12-17T04:07:30Z",
+            "2026-12-17T05:10:45Z"
+          ],
+          [
+            "deep",
+            "2026-12-17T05:10:45Z",
+            "2026-12-17T06:20:10Z"
+          ],
+          [
+            "awake",
+            "2026-12-17T06:20:10Z",
+            "2026-12-17T06:25:59Z"
+          ],
+          [
+            "rem",
+            "2026-12-17T06:25:59Z",
+            "2026-12-17T07:30:00Z"
+          ],
+          [
+            "light",
+            "2026-12-17T08:00:00Z",
+            "2026-12-17T12:25:00Z"
+          ],
+          [
+            "awake",
+            "2026-12-17T12:25:00Z",
+            "2026-12-17T12:30:00Z"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "siesta y noche: gana la sesión más larga",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T19:00:00Z",
+          "endDate": "2026-12-17T19:40:00Z",
+          "stages": [
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T19:00:00Z",
+              "endDate": "2026-12-17T19:40:00Z",
+              "durationMinutes": 40
+            }
+          ]
+        },
+        {
+          "startDate": "2026-12-17T04:30:00Z",
+          "endDate": "2026-12-17T11:30:00Z",
+          "stages": [
+            {
+              "stage": "deep",
+              "startDate": "2026-12-17T04:30:00Z",
+              "endDate": "2026-12-17T06:00:00Z",
+              "durationMinutes": 90
+            }
+          ]
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T04:30:00Z",
+        "end": "2026-12-17T11:30:00Z",
+        "deep_min": 90,
+        "awakenings": 0,
+        "stages": [
+          [
+            "deep",
+            "2026-12-17T04:30:00Z",
+            "2026-12-17T06:00:00Z"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "sueño sin etapas",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T05:00:00Z",
+          "endDate": "2026-12-17T12:00:00Z",
+          "stages": []
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T05:00:00Z",
+        "end": "2026-12-17T12:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "FC en reposo y VFC con redondeo de .5",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [
+        {
+          "startDate": "2026-12-17T14:00:00Z",
+          "value": 59
+        },
+        {
+          "startDate": "2026-12-17T20:00:00Z",
+          "value": 60
+        }
+      ],
+      "hrv": [
+        {
+          "startDate": "2026-12-17T10:00:00Z",
+          "value": 40.04
+        },
+        {
+          "startDate": "2026-12-17T11:00:00Z",
+          "value": 40.06
+        }
+      ],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "resting_hr": 60,
+      "hrv_ms": 40.1
+    }
+  },
+  {
+    "name": "una muestra a las 23:30 locales cuenta para ese día",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [
+        {
+          "startDate": "2026-12-18T05:30:00Z",
+          "value": 61
+        },
+        {
+          "startDate": "2026-12-18T07:00:00Z",
+          "value": 80
+        }
+      ],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "resting_hr": 61
+    }
+  },
+  {
+    "name": "pasos",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {
+        "2026-12-17": 8348
+      }
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "steps": 8348
+    }
+  },
+  {
+    "name": "cero pasos y nada más: sin datos",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {
+        "2026-12-17": 0
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "día sin datos",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-16",
+    "input": {
+      "sleep": [],
+      "restingHr": [
+        {
+          "startDate": "2026-12-17T14:00:00Z",
+          "value": 59
+        }
+      ],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": null
+  }
+]

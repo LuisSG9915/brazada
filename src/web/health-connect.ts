@@ -3,6 +3,7 @@ import { Health, type HealthSample, type Workout } from '@capgo/capacitor-health
 import { apiFetch } from './api';
 import { syncNow } from './db/sync';
 import { localDb } from './db/local';
+import { rearmHcBackground } from './health-bg';
 
 const LS_KEY = 'hc_last_sync';
 const DAY_MS = 86_400_000;
@@ -348,6 +349,7 @@ export function stopHealthConnectWatch(): void { watchCleanup?.(); }
 export async function autoSyncHealthConnect(tz: string): Promise<void> {
   if (!isHealthConnectHost()) return;
   startHealthConnectWatch(tz);
+  void rearmHcBackground(tz);
   const last = lastSync();
   if (last && Date.now() - last < AUTO_SYNC_MIN_MS) return;
   try {

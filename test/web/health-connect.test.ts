@@ -22,6 +22,8 @@ vi.mock('@capacitor/core', () => ({
     isNativePlatform: () => isNativePlatform(),
     getPlatform: () => getPlatform(),
   },
+  // Plugin nativo del sync en segundo plano (health-bg.ts): aquí siempre apagado.
+  registerPlugin: () => ({ status: async () => ({ available: true, enabled: false, granted: false }), enable: async () => undefined }),
 }));
 vi.mock('@capgo/capacitor-health', () => ({ Health }));
 vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));

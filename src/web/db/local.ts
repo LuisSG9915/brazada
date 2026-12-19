@@ -209,6 +209,8 @@ export async function clearLocalData(): Promise<void> {
   setUserTz(null);
   // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.
   await import('../widget').then((m) => m.clearWidget()).catch(() => undefined);
+  // Sync de Health Connect en segundo plano de la cuenta anterior.
+  await import('../health-bg').then((m) => m.disableHcBackground()).catch(() => undefined);
   // Recordatorios locales de la cuenta anterior.
   await import('../local-reminders').then((m) => m.cancelLocalReminders()).catch(() => undefined);
 }

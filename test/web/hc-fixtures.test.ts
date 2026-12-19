@@ -1,0 +1,74 @@
+import 'fake-indexeddb/auto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { buildPayload, type DayData } from '../../src/web/health-connect';
+
+/**
+ * Fixtures que comparte el port nativo (HcPayload.kt → HcPayloadTest.kt). Se generan con el `buildPayload`
+ * real de JS: si cambia su lógica, este test falla y hay que regenerar (UPDATE_HC_FIXTURES=1) y portar el cambio a Kotlin.
+ */
+const FILE = 'android/app/src/test/resources/hc/fixtures.json';
+const TZ = 'America/Mexico_City';
+
+const mins = (a: string, b: string) => Math.trunc((Date.parse(b) - Date.parse(a)) / 60000);
+const stage = (stage: string, startDate: string, endDate: string) => ({ stage, startDate, endDate, durationMinutes: mins(startDate, endDate) });
+
+type Case = { name: string; date: string; input: { sleep: any[]; restingHr: any[]; hrv: any[]; steps: Record<string, number> } };
+const empty = { sleep: [], restingHr: [], hrv: [], steps: {} };
+
+const cases: Case[] = [
+  {
+    name: 'noche completa con etapas, despertar y borde', date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [{
+        startDate: '2026-12-17T04:00:00Z', endDate: '2026-12-17T12:30:00Z',
+        stages: [
+          stage('awake', '2026-12-17T04:00:00Z', '2026-12-17T04:07:30Z'),
+          stage('light', '2026-12-17T04:07:30Z', '2026-12-17T05:10:45Z'),
+          stage('deep', '2026-12-17T05:10:45Z', '2026-12-17T06:20:10Z'),
+          stage('awake', '2026-12-17T06:20:10Z', '2026-12-17T06:25:59Z'),
+          stage('rem', '2026-12-17T06:25:59Z', '2026-12-17T07:30:00Z'),
+          stage('asleep', '2026-12-17T07:30:00Z', '2026-12-17T08:00:00Z'),
+          stage('light', '2026-12-17T08:00:00Z', '2026-12-17T12:25:00Z'),
+          stage('awake', '2026-12-17T12:25:00Z', '2026-12-17T12:30:00Z'),
+        ],
+      }],
+    },
+  },
+  {
+    name: 'siesta y noche: gana la sesión más larga', date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T19:00:00Z', endDate: '2026-12-17T19:40:00Z', stages: [stage('light', '2026-12-17T19:00:00Z', '2026-12-17T19:40:00Z')] },
+        { startDate: '2026-12-17T04:30:00Z', endDate: '2026-12-17T11:30:00Z', stages: [stage('deep', '2026-12-17T04:30:00Z', '2026-12-17T06:00:00Z')] },
+      ],
+    },
+  },
+  { name: 'sueño sin etapas', date: '2026-12-17', input: { ...empty, sleep: [{ startDate: '2026-12-17T05:00:00Z', endDate: '2026-12-17T12:00:00Z', stages: [] }] } },
+  {
+    name: 'FC en reposo y VFC con redondeo de .5', date: '2026-12-17',
+    input: { ...empty, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 59 }, { startDate: '2026-12-17T20:00:00Z', value: 60 }], hrv: [{ startDate: '2026-12-17T10:00:00Z', value: 40.04 }, { startDate: '2026-12-17T11:00:00Z', value: 40.06 }] },
+  },
+  {
+    name: 'una muestra a las 23:30 locales cuenta para ese día', date: '2026-12-17',
+    input: { ...empty, restingHr: [{ startDate: '2026-12-18T05:30:00Z', value: 61 }, { startDate: '2026-12-18T07:00:00Z', value: 80 }] },
+  },
+  { name: 'pasos', date: '2026-12-17', input: { ...empty, steps: { '2026-12-17': 8348 } } },
+  { name: 'cero pasos y nada más: sin datos', date: '2026-12-17', input: { ...empty, steps: { '2026-12-17': 0 } } },
+  { name: 'día sin datos', date: '2026-12-16', input: { ...empty, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 59 }] } },
+];
+
+function generate() {
+  return cases.map((c) => {
+    const d: DayData = { ...c.input, hr: [], workouts: [] } as unknown as DayData;
+    return { name: c.name, tz: TZ, date: c.date, input: c.input, expected: buildPayload(c.date, TZ, d) };
+  });
+}
+
+it('los fixtures nativos coinciden con buildPayload', () => {
+  const fresh = generate();
+  if (process.env.UPDATE_HC_FIXTURES) writeFileSync(FILE, JSON.stringify(fresh, null, 2) + '\n');
+  expect(JSON.parse(readFileSync(FILE, 'utf8'))).toEqual(JSON.parse(JSON.stringify(fresh)));
+});
