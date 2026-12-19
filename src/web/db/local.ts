@@ -139,6 +139,20 @@ export async function getRejected(): Promise<RejectedEntry[]> {
   return ((await localDb.meta.get('rejected'))?.value as RejectedEntry[] | undefined) ?? [];
 }
 
+/** Tras aceptar el consentimiento, vuelve a encolar lo que el servidor rechazó por no tenerlo (los datos siguen en el teléfono). */
+export async function requeueConsentRejected(): Promise<number> {
+  const all = await getRejected();
+  const mine = all.filter((r) => r.reason === 'consentimiento_requerido');
+  if (!mine.length) return 0;
+  let n = 0;
+  for (const r of mine) {
+    const row = await localDb.table(r.entity).get(r.id);
+    if (row && !(row as Row).deleted_at) { await save(r.entity, row as Record<string, unknown>); n++; }
+  }
+  await localDb.meta.put({ key: 'rejected', value: all.filter((r) => r.reason !== 'consentimiento_requerido') });
+  return n;
+}
+
 export async function clearRejected(): Promise<void> {
   await localDb.meta.delete('rejected');
 }

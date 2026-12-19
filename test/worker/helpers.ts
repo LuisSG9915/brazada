@@ -31,3 +31,11 @@ export function makeFakeIndex(matches: Array<{ id: string; score: number }>) {
     upsert: ReturnType<typeof vi.fn>;
   };
 }
+
+/** Perfil con consentimiento de salud (updated_at muy viejo para no estorbar al last-write-wins de las pruebas). */
+export function grantConsent(userId: string) {
+  return env.DB.prepare(
+    `INSERT INTO profiles (user_id, health_consent_at, health_consent_version, updated_at) VALUES (?, '2026-12-18T00:00:00Z', '2026-12-18', '2000-01-01T00:00:00Z')
+     ON CONFLICT(user_id) DO UPDATE SET health_consent_at = excluded.health_consent_at, health_consent_version = excluded.health_consent_version`,
+  ).bind(userId);
+}

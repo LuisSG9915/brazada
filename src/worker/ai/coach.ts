@@ -1,3 +1,4 @@
+import { hasHealthConsent } from '../consent';
 import { z } from 'zod';
 import type { Env } from '../env';
 import { scoped } from '../db/scoped';
@@ -250,11 +251,13 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
 export async function coachAnswer(
   deps: { env: Env; userId: string; provider?: AiProvider },
   question: string, date?: string,
-): Promise<{ answer: string; crisis?: 'crisis' | 'alimentacion' } | { error: 'cuota_ia' | 'no_entendido' }> {
+): Promise<{ answer: string; crisis?: 'crisis' | 'alimentacion' } | { error: 'cuota_ia' | 'no_entendido' | 'consentimiento_requerido' }> {
   const { env, userId } = deps;
   // Crisis: respuesta fija determinista, sin modelo y sin gastar cuota de IA.
   const kind = crisisKind(question);
   if (kind) return { answer: kind === 'crisis' ? CRISIS_SUPPORT_MESSAGE : ED_COACH_MESSAGE, crisis: kind };
+  // El Coach lee datos de salud y los manda a la IA: exige consentimiento (la crisis de arriba no).
+  if (!(await hasHealthConsent(env.DB, userId))) return { error: 'consentimiento_requerido' };
   const user = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
   const mascot = await env.DB.prepare('SELECT mascot_name FROM profiles WHERE user_id = ?').bind(userId).first<{ mascot_name: string | null }>();
   const tz = user?.tz ?? 'America/Mexico_City';

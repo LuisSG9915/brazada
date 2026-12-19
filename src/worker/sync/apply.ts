@@ -6,6 +6,7 @@ import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../
 import { srpe, hooper } from '../../shared/load';
 import { exerciseKcalNet } from '../../shared/targets';
 import { mergeWatchWorkouts } from '../workouts/merge';
+import { hasHealthConsent, CONSENT_REQUIRED } from '../consent';
 
 export type Rejection = { id: string; reason: string };
 type Row = Record<string, unknown>;
@@ -55,6 +56,9 @@ export async function applyMutations(
 /** Violación de restricción de SQLite: determinista, reintentar no ayuda. */
 const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAINT|constraint failed/i.test(e.message);
 
+/** Entidades de salud sensible (LFPDPPP/GDPR art. 9). */
+const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric']);
+
 async function applyOne(db: D1Database, userId: string, m: Mutation) {
   const entity = m.entity as string;
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
@@ -64,6 +68,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
     || typeof m.updated_at !== 'string' || !isIsoDateTime(m.updated_at)
     || (m.op !== 'upsert' && m.op !== 'delete')) throw new Reject('datos_invalidos');
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
+  // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
+  if (HEALTH_ENTITIES.has(name) && m.op === 'upsert' && !(await hasHealthConsent(db, userId))) throw new Reject(CONSENT_REQUIRED);
   const db_ = scoped(db, userId);
 
   // Existencia, propiedad y last-write-wins

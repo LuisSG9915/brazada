@@ -10,6 +10,7 @@ import { todayLocal } from '../today';
 import { PasskeyCard } from '../components/PasskeyCard';
 import { ExportCard } from '../components/ExportCard';
 import { DeleteAccountCard } from '../components/DeleteAccountCard';
+import { ConsentCard } from '../components/ConsentCard';
 import { IngestTokenCard } from '../components/IngestTokenCard';
 import { HealthConnectCard, isHealthConnectHost } from '../components/HealthConnectCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
@@ -671,6 +672,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <p><a href="/salud">Leer el aviso de salud</a></p>
       </section>
 
+      <ConsentCard />
       <DeleteAccountCard onDeleted={onLogout} />
 
       <section class="card" aria-label="Seguridad y datos">

@@ -27,6 +27,7 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   save: (...a: any[]) => (save as any)(...a),
   remove: (...a: any[]) => (remove as any)(...a),
 }));
+vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 const updateWidget = vi.fn(async (_p: { date: string; water_ml: number; [k: string]: unknown }) => {});

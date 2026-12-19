@@ -123,16 +123,14 @@ it('cribado positivo bloquea bajar grasa y recomposición y muestra apoyo', asyn
   await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({ ed_screen_positive: 1, goal: 'mantener' })));
 });
 
-it('menor de 18 años no puede elegir bajar grasa ni recomposición', () => {
+it('menor de 18 años no puede continuar (la app es solo para adultos)', () => {
   render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
   acceptDisclaimer(); pick(/Me muevo poco/); next();
   fillBody('2010-05-01'); next();
-  next();
-  answerScreening(); next();
-  expect(screen.queryByRole('radio', { name: /Bajar grasa/ })).toBeNull();
-  expect(screen.queryByRole('radio', { name: /Recomposición/ })).toBeNull();
-  expect(screen.getByText(/Tienes menos de 18 años/)).toBeTruthy();
-  expect(screen.getByRole('radio', { name: /Mantener/ })).toBeTruthy();
+  expect(screen.getByText(/mayores de 18 años/)).toBeTruthy();
+  expect(bodyDataError({ sex: 'M', birth_date: '2010-05-01', height_cm: '175', weight_kg: '70' }, '2026-12-12')).toMatch(/18 años/);
+  expect(bodyDataError({ sex: 'M', birth_date: '2008-12-13', height_cm: '175', weight_kg: '70' }, '2026-12-12')).toMatch(/18 años/);
+  expect(bodyDataError({ sex: 'M', birth_date: '2008-12-12', height_cm: '175', weight_kg: '70' }, '2026-12-12')).toBe('');
 });
 
 it('"Armar mi semana" guarda y abre el flujo de entrenos', async () => {

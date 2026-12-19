@@ -4,6 +4,7 @@ import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { Mascot } from '../components/Mascot';
 import { newId } from '../../shared/ids';
+import { CONSENT_VERSION } from '../../shared/consent';
 import { ageOn } from '../../shared/dates';
 import { defaultTrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
@@ -36,15 +37,14 @@ type Form = {
   movement: MovementProfile | ''; goal: Goal | ''; sex: 'M' | 'F' | ''; birth_date: string; height_cm: string; weight_kg: string; mascot: string;
   allergies: string[]; conditions: string[]; medications: string;
 };
-/** Versión del texto de consentimiento; súbela si cambia el alcance del tratamiento de datos. */
-const CONSENT_VERSION = '2026-12-18';
 const TOTAL_STEPS = 7;
 
 /** Valida la pantalla de datos del cuerpo: lo necesario para calcular las metas. */
 export function bodyDataError(f: Pick<Form, 'sex' | 'birth_date' | 'height_cm' | 'weight_kg'>, today = todayLocal()): string {
   if (!f.sex) return 'Elige una opción.';
   const age = f.birth_date ? ageOn(f.birth_date, today) : NaN;
-  if (!(age >= 14 && age <= 100)) return 'Revisa tu fecha de nacimiento.';
+  if (age >= 0 && age < 18) return 'Tali Fitness es para mayores de 18 años. Revisa tu fecha de nacimiento.';
+  if (!(age >= 18 && age <= 100)) return 'Revisa tu fecha de nacimiento.';
   const h = Number(f.height_cm), w = Number(f.weight_kg);
   if (!(h >= 120 && h <= 230)) return 'La estatura va de 120 a 230 cm.';
   if (!(w >= 30 && w <= 250)) return 'El peso va de 30 a 250 kg.';

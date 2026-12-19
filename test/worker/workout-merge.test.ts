@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach, describe } from 'vitest';
-import { resetDb } from './helpers';
+import { resetDb, grantConsent } from './helpers';
 import { applyMutations } from '../../src/worker/sync/apply';
 import { overlapRatio, pairWorkouts } from '../../src/worker/workouts/merge';
 import type { Mutation } from '../../src/shared/entities';
@@ -13,6 +13,7 @@ async function mkUser(u: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at,tz) VALUES (?,?,?,?)').bind(u, `${u}@x.com`, NOW, 'America/Mexico_City'),
     env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    grantConsent(u),
   ]);
 }
 const healthSync = (u: string, body: unknown) => SELF.fetch('https://x/api/integrations/health-sync', {

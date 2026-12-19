@@ -113,3 +113,13 @@ accountRoutes.post('/delete', async (c) => {
   deleteCookie(c, SESSION_COOKIE, { path: '/' });
   return c.body(null, 204);
 });
+
+/** Retirar el consentimiento de datos de salud: el servidor deja de aceptar datos sensibles y el Coach, hasta que se acepte de nuevo. */
+accountRoutes.post('/consent/withdraw', async (c) => {
+  await c.env.DB.prepare(
+    `UPDATE profiles SET health_consent_at = NULL, health_consent_version = NULL,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE user_id = ?`,
+  ).bind(c.var.userId).run();
+  return c.json({ ok: true });
+});

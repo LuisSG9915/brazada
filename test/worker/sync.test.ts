@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { resetDb, grantConsent } from './helpers';
 import { applyMutations, changesSince } from '../../src/worker/sync/apply';
 import type { Mutation } from '../../src/shared/entities';
 
@@ -13,6 +13,7 @@ async function mkUser(userId: string, tz = 'America/Mexico_City') {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(userId, `${userId}@x.com`, tz, NOW),
     env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    grantConsent(userId),
   ]);
   return { cookie: `sid=s_${userId}`, 'content-type': 'application/json' };
 }
@@ -303,6 +304,7 @@ it('grams fuera de 1–2000 se rechaza; 1 y 2000 se aceptan', async () => {
 });
 
 it('wellness acepta hora de dormir y despertar HH:MM; rechaza horas imposibles', async () => {
+  await mkUser('u1');
   const T = '2026-12-09T13:00:00.000Z';
   const ok = await applyMutations(env.DB, 'u1', [{ id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T,
     data: { local_date: '2026-12-09', bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25, updated_at: T } }] as any);

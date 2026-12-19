@@ -18,7 +18,7 @@ async function user(u = 'u1') {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at,tz) VALUES (?,?,?,?)').bind(u, `${u}@x.com`, NOW, 'America/Mexico_City'),
     env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
-    env.DB.prepare("INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,updated_at) VALUES (?,'M','1991-03-15',178,'mantener',1.8,?)").bind(u, NOW),
+    env.DB.prepare("INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,updated_at,health_consent_at,health_consent_version) VALUES (?,'M','1991-03-15',178,'mantener',1.8,?,?,'2026-12-18')").bind(u, NOW, NOW),
   ]);
 }
 

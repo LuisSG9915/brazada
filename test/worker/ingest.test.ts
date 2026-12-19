@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { resetDb, grantConsent } from './helpers';
 import { mapWorkoutType } from '../../src/worker/ingest/routes';
 
 const NOW = '2026-12-09T12:00:00Z';
@@ -8,6 +8,7 @@ async function user(u: string, tz = 'America/Mexico_City') {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at,tz) VALUES (?,?,?,?)').bind(u, `${u}@x.com`, NOW, tz),
     env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    grantConsent(u),
   ]);
 }
 const session = (u: string) => ({ cookie: `sid=s_${u}`, 'content-type': 'application/json' });

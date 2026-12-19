@@ -1,3 +1,4 @@
+import { hasHealthConsent, CONSENT_REQUIRED } from '../consent';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -65,6 +66,7 @@ ingestRoutes.use('*', requireIngestToken);
 
 /** Ingesta del puente del teléfono (spec §8). Idempotente por (user_id, source, external_id) en entrenos y por día en bienestar. */
 export const handleIngest = async (c: Context<AppEnv>) => {
+  if (!(await hasHealthConsent(c.env.DB, c.var.userId))) return c.json({ error: CONSENT_REQUIRED }, 403);
   const raw = await c.req.text();
   if (raw.length > MAX_BODY_BYTES) return c.json({ error: 'demasiado_grande' }, 413);
   let json: unknown;

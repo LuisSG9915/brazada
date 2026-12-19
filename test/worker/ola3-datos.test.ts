@@ -5,13 +5,14 @@ import { upsertRow } from '../../src/worker/sync/apply';
 import { healthSyncRoutes } from '../../src/worker/ingest/routes';
 import { exportRoutes, toCsv } from '../../src/worker/export/routes';
 import { Hono } from 'hono';
-import { resetDb } from './helpers';
+import { resetDb, grantConsent } from './helpers';
 
 beforeEach(resetDb);
 
 const user = async (id: string) => {
   await env.DB.prepare(`INSERT INTO users (id, email, tz, created_at) VALUES (?, ?, 'America/Mexico_City', '2026-01-01T00:00:00Z')`)
     .bind(id, `${id}@x.com`).run();
+  await grantConsent(id).run();
 };
 const as = (userId: string, routes: Hono<any>) => {
   const h = new Hono<any>();

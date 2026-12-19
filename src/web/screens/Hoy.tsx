@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { needsConsent } from '../consent-gate';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
@@ -126,7 +127,10 @@ export function Hoy() {
     void fetchFreshTrainingProfile().then((p) => {
       if (off) return;
       if (p?.onboarding_state === 'pending') route?.('/bienvenida', true);
-      else if (p) setTp(p);
+      else if (p) {
+        setTp(p);
+        void needsConsent().then((need) => { if (!off && need) route?.('/consentimiento', true); });
+      }
       else void fetchTrainingProfile().then((c) => { if (!off && c) setTp(c); }).catch(() => undefined);
     }).catch(() => undefined);
     return () => { off = true; };

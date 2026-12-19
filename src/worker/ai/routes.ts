@@ -25,6 +25,7 @@ aiRoutes.post('/coach', async (c) => {
   return withIdempotency(c, 'ai/coach', async () => {
     const r = await coachAnswer({ env: c.env, userId: c.var.userId }, input.data.question, input.data.date);
     if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: r };
+    if ('error' in r && r.error === 'consentimiento_requerido') return { status: 403, body: r };
     return { status: 200, body: r };
   });
 });
