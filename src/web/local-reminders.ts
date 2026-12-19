@@ -11,14 +11,23 @@ import { todayLocal } from './today';
 export const REMINDER_SLOTS = ['desayuno', 'comida', 'cena'] as const;
 export type ReminderSlot = (typeof REMINDER_SLOTS)[number];
 
-export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot, string | null>;
+/** Avisos que no son comidas: el check-in de la mañana y cerrar el día. Quien ya tenía la config guardada los recibe apagados. */
+export const EXTRA_REMINDERS = ['checkin', 'cierre'] as const;
+export type ExtraReminder = (typeof EXTRA_REMINDERS)[number];
+
+export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot | ExtraReminder, string | null>;
 
 const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
 const DAYS_AHEAD = 3;
-export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30' };
+export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30', checkin: null, cierre: null };
 
 const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
+
+const EXTRA_COPY: Record<ExtraReminder, { title: string; body: string; url: string }> = {
+  checkin: { title: 'Tali Fitness', body: '¿Cómo amaneciste? Un check-in de 20 segundos ajusta tu día.', url: '/checkin' },
+  cierre: { title: 'Tali Fitness', body: '¿Cerramos el día? Mira si te falta algo por registrar.', url: '/cerrar-dia' },
+};
 
 const COPY: Record<ReminderSlot, { title: string; body: string }> = {
   desayuno: { title: 'Tali Fitness', body: '¿Ya apuntaste tu desayuno? Toca para registrarlo en segundos.' },
@@ -35,7 +44,8 @@ export function getLocalReminders(): LocalReminderConfig {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
       const pick = (s: ReminderSlot) => (typeof raw[s] === 'string' && HHMM.test(raw[s]) ? raw[s] : null);
-      return { on: raw.on === true, desayuno: pick('desayuno'), comida: pick('comida'), cena: pick('cena') };
+      const pickX = (k: ExtraReminder) => (typeof raw[k] === 'string' && HHMM.test(raw[k]) ? raw[k] : null);
+      return { on: raw.on === true, desayuno: pick('desayuno'), comida: pick('comida'), cena: pick('cena'), checkin: pickX('checkin'), cierre: pickX('cierre') };
     }
   } catch { /* almacenamiento o JSON inválido */ }
   return { ...DEFAULT_LOCAL_REMINDERS };
@@ -63,6 +73,16 @@ async function cancelOurs(): Promise<void> {
 export async function cancelLocalReminders(): Promise<void> {
   if (!isNativeReminders()) return;
   await cancelOurs().catch(() => undefined);
+}
+
+/** El check-in de hoy ya se hizo (sueño y energía guardados): no se avisa. */
+async function checkinDoneToday(): Promise<boolean> {
+  try {
+    const w = await localDb.table('wellness').get(todayLocal());
+    return !!w && !w.deleted_at && w.sleep_quality != null && w.fatigue != null;
+  } catch {
+    return false;
+  }
 }
 
 async function loggedSlotsToday(): Promise<Set<string>> {
@@ -102,6 +122,26 @@ export async function refreshLocalReminders(): Promise<void> {
         });
       });
     }
+    const checkinDone = await checkinDoneToday();
+    EXTRA_REMINDERS.forEach((k, j) => {
+      const hhmm = cfg[k];
+      if (!hhmm) return;
+      for (let day = 0; day < DAYS_AHEAD; day++) {
+        if (day === 0 && k === 'checkin' && checkinDone) continue;
+        const [h, m] = hhmm.split(':').map(Number);
+        const at = new Date();
+        at.setDate(at.getDate() + day);
+        at.setHours(h, m, 0, 0);
+        if (at.getTime() <= now) continue;
+        const c = EXTRA_COPY[k];
+        // Modo suave: el cierre del día (kcal, proteína) se cambia por el aviso neutro.
+        const copy = gentle && k === 'cierre' ? { ...GENTLE_COPY, url: '/' } : c;
+        notifications.push({
+          id: ID_BASE + day * 10 + REMINDER_SLOTS.length + j + 1, title: copy.title, body: copy.body,
+          schedule: { at, allowWhileIdle: true }, extra: { url: copy.url },
+        });
+      }
+    });
     if (notifications.length) await LocalNotifications.schedule({ notifications });
   } catch { /* el plugin no está disponible: sin recordatorios locales */ }
 }

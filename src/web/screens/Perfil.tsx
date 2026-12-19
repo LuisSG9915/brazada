@@ -111,6 +111,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     cena: '21:30',
   });
   const native = isNativeReminders();
+  const [extra, setExtra] = useState(() => {
+    const c = getLocalReminders();
+    return { checkinOn: Boolean(c.checkin), checkin: c.checkin ?? '08:30', cierreOn: Boolean(c.cierre), cierre: c.cierre ?? '21:00' };
+  });
   const [localOn, setLocalOn] = useState(() => native && getLocalReminders().on);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
@@ -277,6 +281,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
 
   const localConfig = (on: boolean) => ({
     on, desayuno: rem.desayunoOn ? rem.desayuno : null, comida: rem.comidaOn ? rem.comida : null, cena: rem.cenaOn ? rem.cena : null,
+    checkin: extra.checkinOn ? extra.checkin : null, cierre: extra.cierreOn ? extra.cierre : null,
   });
 
   async function enableLocal() {
@@ -615,9 +620,9 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <p><a href="/prueba-css">Prueba de ritmo en alberca (CSS)</a></p>
       </section>
 
-      <section class="card" aria-label="Recordatorios de comidas">
+      <section class="card" aria-label="Recordatorios">
         <details class="more">
-          <summary>Recordatorios de comidas</summary>
+          <summary>Recordatorios</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
           {!native && !pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
           {native && !localOn && (
@@ -661,6 +666,26 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
                   <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
                     onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
                 </div>
+                {native && (
+                  <>
+                    <div class="reminder-row">
+                      <label class="reminder-check">
+                        <input type="checkbox" checked={extra.checkinOn} onChange={(e) => setExtra({ ...extra, checkinOn: (e.target as HTMLInputElement).checked })} />
+                        <span>Check-in de la mañana</span>
+                      </label>
+                      <input aria-label="Hora recordatorio check-in" type="time" disabled={!extra.checkinOn} value={extra.checkin}
+                        onInput={(e) => setExtra({ ...extra, checkin: (e.target as HTMLInputElement).value })} />
+                    </div>
+                    <div class="reminder-row">
+                      <label class="reminder-check">
+                        <input type="checkbox" checked={extra.cierreOn} onChange={(e) => setExtra({ ...extra, cierreOn: (e.target as HTMLInputElement).checked })} />
+                        <span>Cerrar el día</span>
+                      </label>
+                      <input aria-label="Hora recordatorio cerrar el día" type="time" disabled={!extra.cierreOn} value={extra.cierre}
+                        onInput={(e) => setExtra({ ...extra, cierre: (e.target as HTMLInputElement).value })} />
+                    </div>
+                  </>
+                )}
               </div>
               <div class="item-row">
                 <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
