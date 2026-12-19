@@ -2702,7 +2702,7 @@ a.plan-line:active {
 /* ── Respiración (/respiracion) ─────────────────────────── */
 .breath-group h3 { margin: 0.9rem 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .breath-airway { margin: 0.2rem 0 0.6rem; font-size: 0.85rem; }
-.breath-actions { width: 100%; margin-top: 0.8rem; gap: 0.6rem; }
+.breath-actions { display: flex; flex-wrap: wrap; width: 100%; margin-top: 0.8rem; gap: 0.6rem; }
 .breath-sos { margin-top: 0.6rem; }
 .breath-actions .btn { flex: 1; }
 .breath-vibrate { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-top: 0.4rem; }
@@ -2715,9 +2715,9 @@ a.plan-line:active {
 .breath-free { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
 .breath-slider { display: grid; gap: 0.2rem; font-size: 0.9rem; }
 .breath-slider input { width: 100%; accent-color: var(--olive); min-height: 2.75rem; }
-.breath-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.8rem 0; text-align: center; }
+.breath-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.6rem; margin: 0.8rem 0; text-align: center; }
 .breath-stats dt { font-size: 0.75rem; color: var(--muted); }
-.breath-stats dd { margin: 0.1rem 0 0; font-size: 1.3rem; font-weight: 700; color: var(--lane); }
+.breath-stats dd { margin: 0.1rem 0 0; font-size: clamp(1rem, 5vw, 1.3rem); font-weight: 700; color: var(--lane); white-space: nowrap; }
 .breath-summary h3 { margin: 0.8rem 0 0.4rem; font-size: 1rem; }
 
 /* Sesión a pantalla completa: sin barras ni controles hasta que se toca. */
