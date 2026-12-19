@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager (sync de Health Connect en segundo plano): Room instancia WorkDatabase_Impl por reflexión.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.impl.** { *; }
+-keep class app.brazada.HcSyncWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
