@@ -5,7 +5,8 @@ import { createBreathSound, type BreathSound } from './audio';
 import { playHaptic } from './haptics';
 
 export type RunStage = 'idle' | 'countdown' | 'running' | 'paused' | 'done';
-export type RunSummary = { cycles: number; activeMs: number; plannedMs: number; completed: boolean };
+/** `cycleMs`: tiempo repartido en ciclos completos (base del ritmo guiado, sin diluirlo con el ciclo a medias). */
+export type RunSummary = { cycles: number; cycleMs: number; activeMs: number; plannedMs: number; completed: boolean };
 
 export const COUNTDOWN_MS = 3000;
 export const TEMPO_STEP_MS = 500;
@@ -73,8 +74,10 @@ export function useBreathRun(opts: { haptics: boolean; sound: boolean; onFinish:
   const summarize = (completed: boolean): RunSummary => {
     const r = e.current;
     const st = r.session?.state();
+    const inSession = st ? (st.done ? r.session!.cycles : st.cycle) : 0;
     return {
-      cycles: r.doneCycles + (st ? (st.done ? r.session!.cycles : st.cycle) : 0),
+      cycles: r.doneCycles + inSession,
+      cycleMs: r.doneMs + inSession * cycleMs(r.phases),
       activeMs: r.doneMs + (st?.elapsedMs ?? 0),
       plannedMs: r.doneMs + (r.session?.plannedMs ?? 0),
       completed,

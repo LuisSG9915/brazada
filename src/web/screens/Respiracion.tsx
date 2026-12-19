@@ -127,7 +127,7 @@ export function Respiracion() {
       duration_sec: Math.max(1, Math.round(s.activeMs / 1000)),
       cycles: cyclesDone, trigger_context: trigger, logged_at: new Date().toISOString(),
     };
-    if (cyclesDone > 0) next.rate_guided = Math.round((cyclesDone / (s.activeMs / 60000)) * 10) / 10;
+    if (cyclesDone > 0 && s.cycleMs > 0) next.rate_guided = Math.round((cyclesDone / (s.cycleMs / 60000)) * 10) / 10;
     if (moodBefore) next.mood_before = moodBefore;
     if (custom) next.custom_phases = serializePhases(phases);
     row.current = next;
@@ -177,7 +177,7 @@ export function Respiracion() {
   if (run.stage === 'countdown' || run.stage === 'running' || run.stage === 'paused') {
     const { view } = run;
     const counting = run.stage === 'countdown';
-    const hint = prefs.guide && !counting && patternId !== 'libre' ? airwayHint(patternId as CatalogPatternId, view.type) : null;
+    const hint = prefs.guide && !counting && run.stage !== 'paused' && patternId !== 'libre' ? airwayHint(patternId as CatalogPatternId, view.type) : null;
     return (
       <main class={night ? 'breath-run breath-night' : 'breath-run'}>
         <div class="breath-tap" role="button" tabIndex={0} aria-label={controls ? 'Ocultar controles' : 'Mostrar controles'}
@@ -231,7 +231,7 @@ export function Respiracion() {
   if (run.stage === 'done' && summary) {
     const short = summary.activeMs < MIN_SAVE_MS;
     const mins = Math.round(summary.activeMs / 6000) / 10;
-    const rate = summary.cycles > 0 ? Math.round((summary.cycles / (summary.activeMs / 60000)) * 10) / 10 : 0;
+    const rate = summary.cycles > 0 && summary.cycleMs > 0 ? Math.round((summary.cycles / (summary.cycleMs / 60000)) * 10) / 10 : 0;
     return (
       <main class="screen-enter">
         <header class="subbar"><div class="subbar-title"><h1>Respiración</h1></div></header>

@@ -1608,6 +1608,7 @@ details.more[open] summary::after {
   }
 
   .btn.primary:hover:not(:disabled) {
+    background: var(--terra-ink); /* sin esto `.btn:hover` aclara el fondo y el texto claro/oscuro se pierde */
     filter: brightness(1.03);
   }
 
@@ -2701,7 +2702,8 @@ a.plan-line:active {
 /* ── Respiración (/respiracion) ─────────────────────────── */
 .breath-group h3 { margin: 0.9rem 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .breath-airway { margin: 0.2rem 0 0.6rem; font-size: 0.85rem; }
-.breath-actions { width: 100%; margin-top: 0.8rem; }
+.breath-actions { width: 100%; margin-top: 0.8rem; gap: 0.6rem; }
+.breath-sos { margin-top: 0.6rem; }
 .breath-actions .btn { flex: 1; }
 .breath-vibrate { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-top: 0.4rem; }
 .breath-vibrate input { accent-color: var(--olive); }
@@ -2742,7 +2744,7 @@ a.plan-line:active {
 .breath-time { font-size: 1.2rem; color: var(--lane); }
 .breath-count { font-size: 4rem; line-height: 1; color: var(--lane); }
 .breath-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; width: 100%; max-width: 24rem; padding-bottom: env(safe-area-inset-bottom); }
-.breath-controls .btn { flex: 1 1 45%; min-height: 2.75rem; }
+.breath-controls .btn { flex: 1 1 45%; min-height: 2.75rem; text-wrap: balance; }
 .breath-tempo { width: 100%; margin: 0; font-size: 0.85rem; }
 /* Para dormir: fondo profundo y tonos cálidos, sin luz azul. */
 .breath-night { --bg: #17120f; --ink: #e8d5b5; --muted: #b59f7d; --lane: #d9a05b; --lane-soft: #3a2a1a; --tile-deep: #241a12; --border: #3a2a1a; }

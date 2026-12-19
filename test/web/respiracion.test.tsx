@@ -616,3 +616,24 @@ it('cambiar solo la duración también suelta el origen sugerido', async () => {
   expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'bajar', trigger_context: 'manual' });
   window.history.pushState({}, '', '/');
 });
+
+it('ritmo guiado: al terminar antes sale del ritmo del patrón, no diluido por el ciclo a medias', async () => {
+  render(<Respiracion />);
+  start();
+  tick(40_000); // 2 ciclos completos de 16 s y uno a medias
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ cycles: 2, rate_guided: 3.8 }); // 60 / 16 = 3.75
+  expect(screen.getByText('3.8 resp/min')).toBeTruthy();
+});
+
+it('en pausa ya no se muestra la indicación de vía aérea', () => {
+  render(<Respiracion />);
+  start();
+  expect(screen.getByText('Por la nariz')).toBeTruthy();
+  showControls();
+  click('Pausa');
+  expect(phaseText()).toBe('En pausa');
+  expect(screen.queryByText('Por la nariz')).toBeNull();
+});
