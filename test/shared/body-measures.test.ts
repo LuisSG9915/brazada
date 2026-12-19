@@ -44,3 +44,12 @@ describe('modo suave', () => {
     expect(g.highlights.join(' ')).not.toMatch(/cintura/i);
   });
 });
+
+import { forGentleMode } from '../../src/shared/findings';
+describe('forGentleMode (hallazgos)', () => {
+  const f = (id: string) => ({ id, title: id, detail: '', samples: 10 });
+  it('quita calorías, nutrientes, cuerpo y horarios de comida; deja sueño, hidratación y VFC', () => {
+    const kept = forGentleMode(['sueno_calorias', 'entreno_calorias', 'recomposicion_corporal', 'cena_tardia_sueno', 'carbs_pre_entreno', 'sueno_vfc_alberca', 'hidratacion_rendimiento', 'sueno_profundo_rem_entreno'].map(f)).map((x) => x.id);
+    expect(kept).toEqual(['sueno_vfc_alberca', 'hidratacion_rendimiento', 'sueno_profundo_rem_entreno']);
+  });
+});

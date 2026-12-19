@@ -62,6 +62,17 @@ export type Finding = {
   category?: FindingCategory;
 };
 
+/**
+ * Hallazgos que hablan de calorías, nutrientes, horarios de comida, cuerpo o de «olvidar registrar».
+ * Con el modo suave (cribado de conducta alimentaria positivo) no se muestran: no sirven y pueden empujar el control de la comida.
+ */
+const GENTLE_HIDDEN = new Set([
+  'sueno_calorias', 'entreno_calorias', 'fin_de_semana', 'dia_olvidado', 'cena_tardia_sueno',
+  'recomposicion_corporal', 'carbs_rendimiento', 'carbs_pre_entreno', 'micronutrientes_bajos', 'sodio_alto',
+]);
+
+export const forGentleMode = (findings: Finding[]): Finding[] => findings.filter((f) => !GENTLE_HIDDEN.has(f.id));
+
 /** Mínimo de días por grupo para comparar; con menos, no se afirma nada. */
 export const MIN_GROUP = 5;
 /** Diferencia mínima para considerar que hay un patrón: 150 kcal y 8 %. */

@@ -210,3 +210,21 @@ it('sodio bajo no salta si los días incluyen platillos sin sodio conocido', asy
   const body: any = await (await get('u1')).json();
   expect(body.findings.map((f: any) => f.detail).join(' ')).not.toMatch(/sodio/);
 });
+
+it('con cribado de conducta alimentaria positivo (modo suave) el servidor no manda hallazgos de calorías', async () => {
+  await user('u1');
+  const stmts = [];
+  for (let i = 0; i < 40; i++) {
+    const date = addDays(END, -i);
+    const trained = i % 2 === 0;
+    stmts.push(...meal('u1', date, trained ? 2400 : 2000));
+    if (trained) stmts.push(workout('u1', date));
+  }
+  await env.DB.batch(stmts);
+  const ids = async () => ((await (await get('u1')).json()) as any).findings.map((f: any) => f.id);
+  expect(await ids()).toContain('entreno_calorias');
+  await env.DB.prepare("INSERT INTO profiles (user_id, ed_screen_positive, updated_at) VALUES ('u1', 1, '2000-01-01T00:00:00Z')").run();
+  const after = await ids();
+  expect(after).not.toContain('entreno_calorias');
+  expect(after).not.toContain('fin_de_semana');
+});

@@ -4,7 +4,7 @@ import { addDays, isLocalDate, localDate } from '../../shared/dates';
 import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
 import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
-import { findPatterns, type FindingDay } from '../../shared/findings';
+import { findPatterns, forGentleMode, type FindingDay } from '../../shared/findings';
 import { parseSleepStages, scoreAll, stageTotals } from '../../shared/sleep';
 import { MIN_LOGGED_DAYS, MIN_WEIGH_INS, mondayOf, tdeeConfidence } from '../../shared/tdee';
 
@@ -332,5 +332,9 @@ progressRoutes.get('/findings/:end', async (c) => {
   const end = c.req.param('end');
   if (!isLocalDate(end)) return c.json({ error: 'fecha_invalida' }, 400);
   const days = await loadFindingDays(c.env.DB, c.var.userId, end);
-  return c.json({ days_logged: days.filter((d) => d.meals > 0).length, findings: findPatterns(days) });
+  // El servidor decide con el cribado guardado (no depende de lo que diga el cliente).
+  const gentle = (await c.env.DB.prepare('SELECT ed_screen_positive FROM profiles WHERE user_id = ?')
+    .bind(c.var.userId).first<{ ed_screen_positive: number | null }>())?.ed_screen_positive === 1;
+  const all = findPatterns(days);
+  return c.json({ days_logged: days.filter((d) => d.meals > 0).length, findings: gentle ? forGentleMode(all) : all });
 });

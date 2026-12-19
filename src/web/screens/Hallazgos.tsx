@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { todayLocal } from '../today';
-import type { Finding, FindingCategory } from '../../shared/findings';
+import { forGentleMode, type Finding, type FindingCategory } from '../../shared/findings';
+import { isGentleMode } from '../gentle-mode';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
@@ -27,7 +28,7 @@ export function Hallazgos() {
 
   useEffect(() => {
     setError(false);
-    apiJson<Res>(`/api/progress/findings/${todayLocal()}`).then(setRes).catch(() => setError(true));
+    apiJson<Res>(`/api/progress/findings/${todayLocal()}`).then((r) => setRes(isGentleMode() ? { ...r, findings: forGentleMode(r.findings) } : r)).catch(() => setError(true));
   }, [attempt]);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 

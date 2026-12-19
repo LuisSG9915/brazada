@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Finding } from '../../shared/findings';
+import { forGentleMode, type Finding } from '../../shared/findings';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
+import { isGentleMode } from '../gentle-mode';
 
 const CACHE_KEY = 'findings:first';
 
@@ -12,10 +13,11 @@ export function FindingCard({ today }: { today: string }) {
     let alive = true;
     void (async () => {
       const cached = (await localDb.meta.get(CACHE_KEY))?.value as Finding | undefined;
-      if (alive && cached?.title) setFinding(cached);
+      // La copia guardada puede ser de antes de activar el modo suave.
+      if (alive && cached?.title && (!isGentleMode() || forGentleMode([cached]).length)) setFinding(cached);
       const res = await apiJson<{ findings?: Finding[] }>(`/api/progress/findings/${today}`);
       if (!Array.isArray(res?.findings)) return;
-      const first = res.findings[0] ?? null;
+      const first = (isGentleMode() ? forGentleMode(res.findings) : res.findings)[0] ?? null;
       if (first) await localDb.meta.put({ key: CACHE_KEY, value: first });
       else await localDb.meta.delete(CACHE_KEY);
       if (alive) setFinding(first);
