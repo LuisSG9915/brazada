@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { apiFetch } from '../api';
 import { clearLocalData } from '../db/local';
+import { ReauthInline } from './ReauthInline';
 
 /** Borra la cuenta y todo lo asociado en el servidor y en este dispositivo. */
 export function DeleteAccountCard({ onDeleted = () => location.assign('/login') }: { onDeleted?: () => void } = {}) {
@@ -8,12 +9,14 @@ export function DeleteAccountCard({ onDeleted = () => location.assign('/login') 
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [needReauth, setNeedReauth] = useState(false);
 
   async function remove() {
     if (confirm.trim().toUpperCase() !== 'ELIMINAR' || busy) return;
     setBusy(true); setError('');
     try {
       const res = await apiFetch('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'ELIMINAR' }) });
+      if (res.status === 403) { setNeedReauth(true); setBusy(false); return; }
       if (!res.ok) throw new Error(String(res.status));
       await clearLocalData();
       onDeleted();
@@ -34,6 +37,10 @@ export function DeleteAccountCard({ onDeleted = () => location.assign('/login') 
           <label for="del-confirm">Escribe ELIMINAR para confirmar</label>
           <input id="del-confirm" type="text" autoComplete="off" value={confirm}
             onInput={(e) => setConfirm((e.target as HTMLInputElement).value)} />
+          {needReauth && (
+            <ReauthInline reason="Por seguridad, confirma que eres tú antes de eliminar tu cuenta."
+              onDone={() => { setNeedReauth(false); void remove(); }} />
+          )}
           {error && <p class="error" role="alert">{error}</p>}
           <div class="item-row">
             <button type="button" class="btn" disabled={busy} onClick={() => { setOpen(false); setConfirm(''); setError(''); }}>Cancelar</button>

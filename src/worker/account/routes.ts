@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
-import { deleteCookie } from 'hono/cookie';
+import { deleteCookie, getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
-import { SESSION_COOKIE } from '../auth/session';
+import { enqueueDeletionStmts, processUserDeletions } from './pending';
+import { REAUTH_MAX_AGE_MS, SESSION_COOKIE, sessionAgeMs } from '../auth/session';
 
 const DeleteBody = z.object({ confirm: z.literal('ELIMINAR') });
 
@@ -16,25 +17,7 @@ const USER_TABLES = [
   'idempotency_keys', 'passkeys', 'webauthn_challenges', 'profiles',
 ] as const;
 
-const R2_DELETE_CHUNK = 100;
-
 export type DeleteAccountResult = { foods: number; photos: number };
-
-async function deletePrefix(bucket: R2Bucket, prefix: string): Promise<number> {
-  let cursor: string | undefined;
-  let deleted = 0;
-  for (;;) {
-    const page = await bucket.list({ prefix, cursor, limit: 1000 });
-    const keys = page.objects.map((o) => o.key);
-    for (let i = 0; i < keys.length; i += R2_DELETE_CHUNK) {
-      const chunk = keys.slice(i, i + R2_DELETE_CHUNK);
-      await bucket.delete(chunk);
-      deleted += chunk.length;
-    }
-    if (!page.truncated || !page.cursor) return deleted;
-    cursor = page.cursor;
-  }
-}
 
 /**
  * Borra todo lo de una cuenta: fotos en R2, alimentos personales, datos de salud,
@@ -55,22 +38,6 @@ export async function deleteAccountData(
   const mealPhotos = await env.DB.prepare('SELECT photo_key FROM meals WHERE user_id = ? AND photo_key IS NOT NULL')
     .bind(userId).all<{ photo_key: string }>();
 
-  let photos = 0;
-  if (env.PHOTOS) {
-    photos += await deletePrefix(env.PHOTOS, `${userId}/`);
-    photos += await deletePrefix(env.PHOTOS, `labels/${userId}/`);
-    // Por si quedara alguna clave con otro prefijo.
-    const extra = new Set<string>([
-      ...mealPhotos.results.map((r) => r.photo_key),
-      ...owned.results.map((r) => r.label_photo_key).filter((k): k is string => !!k),
-      ...sharedLabels.results.map((r) => r.label_photo_key),
-    ]);
-    const all = [...extra];
-    for (let i = 0; i < all.length; i += R2_DELETE_CHUNK) {
-      await env.PHOTOS.delete(all.slice(i, i + R2_DELETE_CHUNK));
-    }
-  }
-
   const ownedFoodIds = owned.results.map((r) => r.id);
   const stmts: D1PreparedStatement[] = [
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(userId)),
@@ -86,15 +53,18 @@ export async function deleteAccountData(
     env.DB.prepare('DELETE FROM exercises WHERE owner_user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
   ];
+  // Un solo batch: la cuenta desaparece y lo pendiente en R2/Vectorize queda registrado (no se pierde si luego fallan).
+  const keys = [...new Set<string>([
+    ...mealPhotos.results.map((r) => r.photo_key),
+    ...owned.results.map((r) => r.label_photo_key).filter((k): k is string => !!k),
+    ...sharedLabels.results.map((r) => r.label_photo_key),
+  ])];
+  stmts.push(...enqueueDeletionStmts(env.DB, userId, {
+    prefixes: env.PHOTOS ? [`${userId}/`, `labels/${userId}/`] : [], keys: env.PHOTOS ? keys : [],
+    vectorIds: env.FOODS_INDEX ? ownedFoodIds : [],
+  }));
   await env.DB.batch(stmts);
-
-  if (env.FOODS_INDEX && ownedFoodIds.length > 0) {
-    try {
-      await env.FOODS_INDEX.deleteByIds(ownedFoodIds);
-    } catch (err) {
-      console.error('account delete: no se pudieron borrar embeddings', err);
-    }
-  }
+  const photos = await processUserDeletions(env, userId);
 
   return { foods: ownedFoodIds.length, photos };
 }
@@ -104,6 +74,9 @@ export const accountRoutes = new Hono<AppEnv>();
 accountRoutes.post('/delete', async (c) => {
   const body = DeleteBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'confirmacion_invalida' }, 400);
+  // Acción irreversible: exige una sesión reciente (si no, la persona confirma de nuevo con un código).
+  const sid = getCookie(c, SESSION_COOKIE);
+  if (!sid || (await sessionAgeMs(c.env.DB, sid)) > REAUTH_MAX_AGE_MS) return c.json({ error: 'reautenticacion_requerida' }, 403);
   try {
     await deleteAccountData(c.env, c.var.userId);
   } catch (err) {

@@ -10,10 +10,25 @@ export function newSessionId(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Reautenticación reciente: sesión de menos de 15 min (acciones sensibles: passkeys, borrar cuenta). */
+export const REAUTH_MAX_AGE_MS = 15 * 60_000;
+/** Cada cuánto se refresca `last_seen_at` (no se escribe en cada petición). */
+const LAST_SEEN_EVERY_MS = 60 * 60_000;
+
+/**
+ * Lo que se guarda en D1 es 'h:' + SHA-256 del id de la cookie: quien lea la base no puede usarlo como cookie.
+ * Filas anteriores a esto guardan el id en claro; se aceptan solo con `id NOT LIKE 'h:%'` y se pasan a hash al primer uso.
+ */
+export async function hashSid(sid: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sid));
+  return 'h:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function createSession(db: D1Database, userId: string, userAgent: string | null, now = new Date()) {
   const id = newSessionId();
-  await db.prepare('INSERT INTO sessions (id, user_id, expires_at, user_agent) VALUES (?, ?, ?, ?)')
-    .bind(id, userId, new Date(now.getTime() + SESSION_TTL_MS).toISOString(), userAgent)
+  const iso = now.toISOString();
+  await db.prepare('INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(await hashSid(id), userId, new Date(now.getTime() + SESSION_TTL_MS).toISOString(), userAgent, iso, iso)
     .run();
   return id;
 }
@@ -26,19 +41,38 @@ export async function startSession(c: Context<AppEnv>, userId: string): Promise<
   });
 }
 
+interface SessionRow { id: string; user_id: string; expires_at: string; created_at: string | null; last_seen_at: string | null }
+
+/** Fila de la sesión para el id de la cookie. Rechaza cookies que sean un hash ('h:…'): nunca valen como id. */
+async function findSession(db: D1Database, sid: string): Promise<(SessionRow & { hash: string }) | null> {
+  if (!sid || sid.startsWith('h:')) return null;
+  const hash = await hashSid(sid);
+  const cols = 'id, user_id, expires_at, created_at, last_seen_at';
+  let row = await db.prepare(`SELECT ${cols} FROM sessions WHERE id = ?`).bind(hash).first<SessionRow>();
+  if (!row) {
+    row = await db.prepare(`SELECT ${cols} FROM sessions WHERE id = ? AND id NOT LIKE 'h:%'`).bind(sid).first<SessionRow>();
+    if (row) await db.prepare('UPDATE sessions SET id = ? WHERE id = ?').bind(hash, sid).run().catch(() => undefined);
+  }
+  return row ? { ...row, hash } : null;
+}
+
 export async function sessionUser(db: D1Database, sid: string, now = new Date()): Promise<string | null> {
-  const row = await db.prepare('SELECT user_id FROM sessions WHERE id = ? AND expires_at > ?')
-    .bind(sid, now.toISOString()).first<{ user_id: string }>();
-  return row?.user_id ?? null;
+  const row = await findSession(db, sid);
+  return row && row.expires_at > now.toISOString() ? row.user_id : null;
 }
 
-/** Antigüedad de la sesión (la sesión no guarda su alta: se deduce de su vencimiento). Infinity si no existe. */
+/** Antigüedad de la sesión (`created_at`; en filas viejas se deduce del vencimiento). Infinity si no existe. */
 export async function sessionAgeMs(db: D1Database, sid: string, now = new Date()): Promise<number> {
-  const row = await db.prepare('SELECT expires_at FROM sessions WHERE id = ?').bind(sid).first<{ expires_at: string }>();
-  return row ? now.getTime() - (Date.parse(row.expires_at) - SESSION_TTL_MS) : Number.POSITIVE_INFINITY;
+  const row = await findSession(db, sid);
+  if (!row) return Number.POSITIVE_INFINITY;
+  const created = row.created_at ? Date.parse(row.created_at) : Date.parse(row.expires_at) - SESSION_TTL_MS;
+  return now.getTime() - created;
 }
 
-export const deleteSession = (db: D1Database, sid: string) => db.prepare('DELETE FROM sessions WHERE id = ?').bind(sid).run();
+export async function deleteSession(db: D1Database, sid: string) {
+  const row = await findSession(db, sid);
+  if (row) await db.prepare('DELETE FROM sessions WHERE id = ?').bind(row.hash).run();
+}
 
 /** `/api/ingest/` se autentica con su propio token Bearer (ver ingest/token.ts). */
 const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\//, /^\/api\/ingest\//];
@@ -47,8 +81,14 @@ const PUBLIC = [/^\/api\/health$/, /^\/api\/auth\//, /^\/api\/ingest\//];
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (PUBLIC.some((r) => r.test(c.req.path))) return next();
   const sid = getCookie(c, SESSION_COOKIE);
-  const userId = sid ? await sessionUser(c.env.DB, sid) : null;
-  if (!userId) return c.json({ error: 'no_autenticado' }, 401);
-  c.set('userId', userId);
+  const row = sid ? await findSession(c.env.DB, sid) : null;
+  if (!row || row.expires_at <= new Date().toISOString()) return c.json({ error: 'no_autenticado' }, 401);
+  c.set('userId', row.user_id);
+  c.set('sessionId', row.hash);
+  const stale = !row.last_seen_at || Date.now() - Date.parse(row.last_seen_at) > LAST_SEEN_EVERY_MS;
+  if (stale) {
+    const upd = c.env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').bind(new Date().toISOString(), row.hash).run().catch(() => undefined);
+    try { c.executionCtx.waitUntil(upd); } catch { /* sin executionCtx (tests): la promesa ya corre */ }
+  }
   await next();
 };

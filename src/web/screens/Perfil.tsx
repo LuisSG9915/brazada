@@ -9,6 +9,7 @@ import { IconBack, IconCheck } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { PasskeyCard } from '../components/PasskeyCard';
+import { SessionsCard } from '../components/SessionsCard';
 import { ExportCard } from '../components/ExportCard';
 import { DeleteAccountCard } from '../components/DeleteAccountCard';
 import { ConsentCard } from '../components/ConsentCard';
@@ -717,6 +718,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <details class="more">
           <summary>Seguridad y datos</summary>
           <PasskeyCard />
+          <SessionsCard />
           <ExportCard />
           <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
         </details>

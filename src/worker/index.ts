@@ -3,7 +3,9 @@ import type { AppEnv } from './env';
 import { aiRoutes } from './ai/routes';
 import { assetLinks, passkeyLoginRoutes, passkeyRoutes } from './auth/passkeys';
 import { authRoutes } from './auth/routes';
+import { processPendingDeletions } from './account/pending';
 import { requireUser } from './auth/session';
+import { sessionRoutes } from './auth/sessions-routes';
 import { isReviewer, reviewRoutes } from './foods/review';
 import { foodRoutes } from './foods/routes';
 import { exportRoutes } from './export/routes';
@@ -55,6 +57,7 @@ app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
 app.route('/api/auth/passkey', passkeyLoginRoutes);
 app.route('/api/passkeys', passkeyRoutes);
+app.route('/api/sessions', sessionRoutes);
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env)));
 app.route('/api/ai', aiRoutes);
 app.route('/api/foods/review', reviewRoutes);
@@ -111,6 +114,7 @@ export default {
     ctx.waitUntil(safeWait('weekly-review', runWeeklyReview(env)));
     // Backfill incremental de embeddings de alimentos (no-op si FOODS_INDEX no está configurado).
     ctx.waitUntil(safeWait('food-embeddings', backfillFoodEmbeddings(env)));
+    ctx.waitUntil(safeWait('pending-deletions', processPendingDeletions(env)));
     // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones, se purgan sesiones/códigos expirados y se limpian fotos huérfanas en R2.
     const t = new Date(controller.scheduledTime);
     // Los lunes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior.

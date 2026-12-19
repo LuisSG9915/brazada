@@ -86,3 +86,28 @@ it('en Android el reporte y CSV también pasan por el plugin nativo', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Peso (CSV)' }));
   await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-body_metrics.csv', mimeType: 'text/csv' })));
 });
+
+it('403 reautenticacion_requerida: pide código, y tras confirmar repite el borrado', async () => {
+  const onDeleted = vi.fn();
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === '/api/account/delete') {
+      return apiFetch.mock.calls.filter((c) => c[0] === '/api/account/delete').length === 1
+        ? new Response('{"error":"reautenticacion_requerida"}', { status: 403 }) : new Response(null, { status: 204 });
+    }
+    if (path === '/api/me') return new Response('{"email":"a@b.co"}', { status: 200 });
+    if (path === '/api/auth/request') return new Response(null, { status: 204 });
+    if (path === '/api/auth/verify') return new Response('{"userId":"u"}', { status: 200 });
+    return new Response(null, { status: 404 });
+  });
+  render(<DeleteAccountCard onDeleted={onDeleted} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar mi cuenta' }));
+  fireEvent.input(screen.getByLabelText('Escribe ELIMINAR para confirmar'), { target: { value: 'ELIMINAR' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar definitivamente' }));
+  const send = await screen.findByRole('button', { name: 'Enviarme un código' });
+  await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(send);
+  fireEvent.input(await screen.findByLabelText('Código que te llegó al correo'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+  await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+  expect(clearLocalData).toHaveBeenCalled();
+});

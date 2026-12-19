@@ -2809,3 +2809,6 @@ a.plan-line:active {
 
 /* Escena de día en tema oscuro: se atenúa para que no deslumbre junto al resto de la pantalla. */
 :root[data-theme='dark'] .diorama:not([data-time='night']) .dio-bg { filter: brightness(0.62) saturate(0.9); }
+.sessions-list { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.5rem; }
+.sessions-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.reauth { display: grid; gap: 0.5rem; margin: 0.5rem 0; }

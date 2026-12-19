@@ -125,3 +125,82 @@ it('sin binding PHOTOS el borrado de cuenta sigue funcionando', async () => {
   expect(res.photos).toBe(0);
   expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(userId).first()).toBeNull();
 });
+
+const getJson = (path: string, cookie: string) => SELF.fetch(`https://x${path}`, { headers: { cookie } });
+const sidOf = (cookie: string) => cookie.split('=')[1];
+async function hashOf(sid: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sid));
+  return 'h:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+it('borrar cuenta con sesión vieja (>15 min) pide reautenticación y no borra nada', async () => {
+  const { cookie, userId } = await login();
+  const old = new Date(Date.now() - 20 * 60_000).toISOString();
+  await env.DB.prepare('UPDATE sessions SET created_at = ? WHERE user_id = ?').bind(old, userId).run();
+  const r = await post('/api/account/delete', { confirm: 'ELIMINAR' }, cookie);
+  expect(r.status).toBe(403);
+  expect(((await r.json()) as { error: string }).error).toBe('reautenticacion_requerida');
+  expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(userId).first()).toBeTruthy();
+});
+
+it('la sesión se guarda con hash, no con el id de la cookie', async () => {
+  const { cookie, userId } = await login();
+  const rows = await env.DB.prepare('SELECT id FROM sessions WHERE user_id = ?').bind(userId).all<{ id: string }>();
+  expect(rows.results).toHaveLength(1);
+  expect(rows.results[0]!.id).toBe(await hashOf(sidOf(cookie)));
+  expect(rows.results[0]!.id).not.toContain(sidOf(cookie));
+});
+
+it('mandar el hash guardado como cookie no autentica', async () => {
+  const { cookie, userId } = await login();
+  const row = await env.DB.prepare('SELECT id FROM sessions WHERE user_id = ?').bind(userId).first<{ id: string }>();
+  expect((await getJson('/api/sessions', `sid=${row!.id}`)).status).toBe(401);
+  expect((await getJson('/api/sessions', cookie)).status).toBe(200);
+});
+
+it('sesión vieja con id en claro sigue valiendo y se pasa a hash al primer uso', async () => {
+  const { userId } = await login();
+  await env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES ('raw-old-sid', ?, '2999-01-01T00:00:00.000Z')").bind(userId).run();
+  expect((await getJson('/api/sessions', 'sid=raw-old-sid')).status).toBe(200);
+  const gone = await env.DB.prepare("SELECT id FROM sessions WHERE id = 'raw-old-sid'").first();
+  expect(gone).toBeNull();
+  expect(await env.DB.prepare('SELECT id FROM sessions WHERE id = ?').bind(await hashOf('raw-old-sid')).first()).toBeTruthy();
+});
+
+it('lista sesiones, cierra otra, no la actual, y revoke-others conserva la actual', async () => {
+  const a = await login();
+  const b = await login();
+  const list = (await (await getJson('/api/sessions', a.cookie)).json()) as { sessions: { id: string; current: boolean }[] };
+  expect(list.sessions).toHaveLength(2);
+  const mine = list.sessions.find((s) => s.current)!;
+  const other = list.sessions.find((s) => !s.current)!;
+  const del = (id: string, cookie: string) => SELF.fetch(`https://x/api/sessions/${id}`, { method: 'DELETE', headers: { cookie } });
+  expect((await del(mine.id, a.cookie)).status).toBe(400);
+  expect((await del(other.id, a.cookie)).status).toBe(204);
+  expect((await getJson('/api/sessions', b.cookie)).status).toBe(401);
+  const c3 = await login();
+  expect((await post('/api/sessions/revoke-others', {}, c3.cookie)).status).toBe(204);
+  expect((await getJson('/api/sessions', c3.cookie)).status).toBe(200);
+  expect((await getJson('/api/sessions', a.cookie)).status).toBe(401);
+});
+
+it('si R2 falla, la cuenta igual se borra, queda lo pendiente y el cron lo termina', async () => {
+  const { userId } = await login();
+  await env.PHOTOS.put(`${userId}/meal.webp`, 'foto');
+  const flaky: R2Bucket = new Proxy(env.PHOTOS, {
+    get: (t, p) => (p === 'delete' ? async () => { throw new Error('r2 caído'); } : (t as any)[p].bind(t)),
+  });
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await deleteAccountData({ DB: env.DB, PHOTOS: flaky }, userId);
+  errSpy.mockRestore();
+  expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(userId).first()).toBeNull();
+  const pend = await env.DB.prepare('SELECT kind, attempts FROM pending_deletions WHERE user_id = ?').bind(userId).all<{ kind: string; attempts: number }>();
+  expect(pend.results.length).toBeGreaterThan(0);
+  expect(pend.results.every((r) => r.attempts === 1)).toBe(true);
+  expect(await env.PHOTOS.get(`${userId}/meal.webp`)).not.toBeNull();
+  // Más tarde R2 vuelve: el cron termina el trabajo.
+  const { processPendingDeletions } = await import('../../src/worker/account/pending');
+  await processPendingDeletions({ DB: env.DB, PHOTOS: env.PHOTOS }, new Date(Date.now() + 25 * 3_600_000));
+  expect(await env.PHOTOS.get(`${userId}/meal.webp`)).toBeNull();
+  expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM pending_deletions WHERE user_id = ?').bind(userId).first<{ n: number }>())!.n).toBe(0);
+});

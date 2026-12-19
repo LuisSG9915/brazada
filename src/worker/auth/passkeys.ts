@@ -8,7 +8,7 @@ import type { AppEnv, Env } from '../env';
 import { newId } from '../../shared/ids';
 import { checkSignup } from './signup';
 import { getCookie } from 'hono/cookie';
-import { SESSION_COOKIE, sessionAgeMs, startSession } from './session';
+import { REAUTH_MAX_AGE_MS, SESSION_COOKIE, sessionAgeMs, startSession } from './session';
 import { ipHash } from './ip';
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -40,7 +40,7 @@ export const MAX_PENDING_LOGIN_CHALLENGES = 500;
 /** Tope de retos de login vivos por IP. */
 export const MAX_PENDING_LOGIN_CHALLENGES_PER_IP = 20;
 /** Registrar una passkey deja acceso persistente: exige una sesión iniciada hace poco (reautenticación). */
-export const REAUTH_MAX_AGE_MS = 15 * 60_000;
+export { REAUTH_MAX_AGE_MS };
 
 async function newChallenge(db: D1Database, kind: 'register' | 'login', userId: string | null, challenge: string, ip: string | null = null) {
   const id = newId();

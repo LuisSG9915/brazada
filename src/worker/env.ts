@@ -28,4 +28,4 @@ export type Env = {
   VAPID_SUBJECT?: string;
 };
 
-export type AppEnv = { Bindings: Env; Variables: { userId: string } };
+export type AppEnv = { Bindings: Env; Variables: { userId: string; sessionId: string } };
