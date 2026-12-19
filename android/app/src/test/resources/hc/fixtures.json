@@ -169,6 +169,136 @@
     }
   },
   {
+    "name": "noche partida en dos sesiones (hueco de 20 min): se une y el hueco cuenta como awake",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T04:00:00Z",
+          "endDate": "2026-12-17T08:00:00Z",
+          "stages": [
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T04:00:00Z",
+              "endDate": "2026-12-17T06:00:00Z",
+              "durationMinutes": 120
+            },
+            {
+              "stage": "deep",
+              "startDate": "2026-12-17T06:00:00Z",
+              "endDate": "2026-12-17T08:00:00Z",
+              "durationMinutes": 120
+            }
+          ]
+        },
+        {
+          "startDate": "2026-12-17T08:20:00Z",
+          "endDate": "2026-12-17T11:20:00Z",
+          "stages": [
+            {
+              "stage": "rem",
+              "startDate": "2026-12-17T08:20:00Z",
+              "endDate": "2026-12-17T11:20:00Z",
+              "durationMinutes": 180
+            }
+          ]
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T04:00:00Z",
+        "end": "2026-12-17T11:20:00Z",
+        "deep_min": 120,
+        "rem_min": 180,
+        "light_min": 120,
+        "awake_min": 20,
+        "awakenings": 1,
+        "stages": [
+          [
+            "light",
+            "2026-12-17T04:00:00Z",
+            "2026-12-17T06:00:00Z"
+          ],
+          [
+            "deep",
+            "2026-12-17T06:00:00Z",
+            "2026-12-17T08:00:00Z"
+          ],
+          [
+            "awake",
+            "2026-12-17T08:00:00Z",
+            "2026-12-17T08:20:00Z"
+          ],
+          [
+            "rem",
+            "2026-12-17T08:20:00Z",
+            "2026-12-17T11:20:00Z"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "dos sesiones con hueco de más de 60 min: no se unen, gana la más larga",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T04:00:00Z",
+          "endDate": "2026-12-17T07:00:00Z",
+          "stages": [
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T04:00:00Z",
+              "endDate": "2026-12-17T07:00:00Z",
+              "durationMinutes": 180
+            }
+          ]
+        },
+        {
+          "startDate": "2026-12-17T09:00:00Z",
+          "endDate": "2026-12-17T11:00:00Z",
+          "stages": [
+            {
+              "stage": "light",
+              "startDate": "2026-12-17T09:00:00Z",
+              "endDate": "2026-12-17T11:00:00Z",
+              "durationMinutes": 120
+            }
+          ]
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {}
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T04:00:00Z",
+        "end": "2026-12-17T07:00:00Z",
+        "light_min": 180,
+        "awakenings": 0,
+        "stages": [
+          [
+            "light",
+            "2026-12-17T04:00:00Z",
+            "2026-12-17T07:00:00Z"
+          ]
+        ]
+      }
+    }
+  },
+  {
     "name": "sueño sin etapas",
     "tz": "America/Mexico_City",
     "date": "2026-12-17",

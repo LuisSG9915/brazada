@@ -46,6 +46,26 @@ const cases: Case[] = [
       ],
     },
   },
+  {
+    name: 'noche partida en dos sesiones (hueco de 20 min): se une y el hueco cuenta como awake', date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T04:00:00Z', endDate: '2026-12-17T08:00:00Z', stages: [stage('light', '2026-12-17T04:00:00Z', '2026-12-17T06:00:00Z'), stage('deep', '2026-12-17T06:00:00Z', '2026-12-17T08:00:00Z')] },
+        { startDate: '2026-12-17T08:20:00Z', endDate: '2026-12-17T11:20:00Z', stages: [stage('rem', '2026-12-17T08:20:00Z', '2026-12-17T11:20:00Z')] },
+      ],
+    },
+  },
+  {
+    name: 'dos sesiones con hueco de más de 60 min: no se unen, gana la más larga', date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T04:00:00Z', endDate: '2026-12-17T07:00:00Z', stages: [stage('light', '2026-12-17T04:00:00Z', '2026-12-17T07:00:00Z')] },
+        { startDate: '2026-12-17T09:00:00Z', endDate: '2026-12-17T11:00:00Z', stages: [stage('light', '2026-12-17T09:00:00Z', '2026-12-17T11:00:00Z')] },
+      ],
+    },
+  },
   { name: 'sueño sin etapas', date: '2026-12-17', input: { ...empty, sleep: [{ startDate: '2026-12-17T05:00:00Z', endDate: '2026-12-17T12:00:00Z', stages: [] }] } },
   {
     name: 'FC en reposo y VFC con redondeo de .5', date: '2026-12-17',

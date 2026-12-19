@@ -33,16 +33,44 @@ object HcPayload {
     /** Math.round de JS (la mitad sube), no el redondeo bancario. */
     private fun round(x: Double): Long = floor(x + 0.5).toLong()
 
+    private const val SLEEP_MERGE_GAP_MS = 60 * 60_000L
+
+    /** Une sesiones de una misma noche (hueco <= 60 min) y devuelve la tanda con más sueño; ante empate, la primera. */
+    internal fun pickNight(sessions: List<HcSleep>): HcSleep? {
+        val sorted = sessions.sortedBy { it.start }
+        val groups = ArrayList<MutableList<HcSleep>>()
+        for (s in sorted) {
+            val g = groups.lastOrNull()
+            val prev = g?.lastOrNull()
+            if (g != null && prev != null && Duration.between(prev.end, s.start).toMillis() <= SLEEP_MERGE_GAP_MS) g.add(s)
+            else groups.add(mutableListOf(s))
+        }
+        var best: List<HcSleep>? = null
+        var bestMs = -1L
+        for (g in groups) {
+            val ms = g.sumOf { Duration.between(it.start, it.end).toMillis() }
+            if (ms > bestMs) { best = g; bestMs = ms }
+        }
+        val b = best ?: return null
+        if (b.size == 1) return b[0]
+        val withStages = b.any { it.stages.isNotEmpty() }
+        val stages = ArrayList<HcStage>()
+        b.forEachIndexed { i, s ->
+            if (i > 0 && withStages) stages.add(HcStage("awake", b[i - 1].end, s.start))
+            stages.addAll(s.stages)
+        }
+        return HcSleep(b.first().start, b.last().end, if (withStages) stages else emptyList())
+    }
+
     fun build(date: String, zone: ZoneId, d: HcDay): Map<String, Any>? {
         val out = LinkedHashMap<String, Any>()
         out["date"] = date
         out["source"] = "health_connect"
         fun dayOf(t: Instant) = t.atZone(zone).toLocalDate().toString()
 
-        // Sueño: sesión más larga que termina (despierta) ese día; ante empate, la primera.
-        val sleep = d.sleep
-            .filter { dayOf(it.end) == date }
-            .maxByOrNull { Duration.between(it.start, it.end).toMillis() }
+        // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día. Las sesiones
+        // separadas por <= 60 min se unen y el hueco cuenta como "awake" (igual que pickNight en JS).
+        val sleep = pickNight(d.sleep.filter { dayOf(it.end) == date })
         if (sleep != null) {
             fun mins(k: String) = sleep.stages.filter { s -> s.stage == k }.sumOf { s -> s.minutes }
             val deep = mins("deep"); val rem = mins("rem"); val light = mins("light"); val awake = mins("awake")

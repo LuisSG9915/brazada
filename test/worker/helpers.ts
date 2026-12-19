@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { vi } from 'vitest';
 
 const USER_TABLES = [
-  'idempotency_keys', 'pending_deletions', 'auth_ip_requests', 'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
+  'idempotency_keys', 'pending_deletions', 'client_errors', 'auth_ip_requests', 'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
   'meal_items', 'meals', 'recipe_items', 'recipes', 'water_logs', 'portion_calibration', 'swim_sets', 'gym_sets', 'benchmarks',
   'workouts', 'plans', 'wellness', 'cycle_logs', 'practice_logs', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions', 'integrations', 'training_profiles', 'daily_steps', 'users',
 ];

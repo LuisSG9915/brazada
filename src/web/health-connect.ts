@@ -110,14 +110,46 @@ export interface DayData {
   steps?: Record<string, number>;
 }
 
+const SLEEP_MERGE_GAP_MS = 60 * 60_000;
+const spanMs = (s: HealthSample) => +new Date(s.endDate) - +new Date(s.startDate);
+
+/** Une sesiones de una misma noche (hueco <= 60 min) y devuelve la tanda con más sueño; ante empate, la primera. */
+export function pickNight(sessions: HealthSample[]): HealthSample | undefined {
+  const sorted = [...sessions].sort((a, b) => +new Date(a.startDate) - +new Date(b.startDate));
+  const groups: HealthSample[][] = [];
+  for (const s of sorted) {
+    const g = groups[groups.length - 1];
+    const prev = g?.[g.length - 1];
+    if (g && prev && +new Date(s.startDate) - +new Date(prev.endDate) <= SLEEP_MERGE_GAP_MS) g.push(s);
+    else groups.push([s]);
+  }
+  let best: HealthSample[] | undefined;
+  let bestMs = -1;
+  for (const g of groups) {
+    const ms = g.reduce((a, s) => a + spanMs(s), 0);
+    if (ms > bestMs) { best = g; bestMs = ms; }
+  }
+  if (!best) return undefined;
+  if (best.length === 1) return best[0];
+  const withStages = best.some((s) => (s.stages ?? []).length > 0);
+  const stages: NonNullable<HealthSample['stages']> = [];
+  best.forEach((s, i) => {
+    if (i > 0 && withStages) {
+      const a = best![i - 1]!.endDate, b = s.startDate;
+      stages.push({ stage: 'awake', startDate: a, endDate: b, durationMinutes: Math.trunc((+new Date(b) - +new Date(a)) / 60000) });
+    }
+    stages.push(...(s.stages ?? []));
+  });
+  return { ...best[0]!, startDate: best[0]!.startDate, endDate: best[best.length - 1]!.endDate, ...(withStages ? { stages } : {}) };
+}
+
 /** Arma el payload de ingest de un día local. null si no hay datos. */
 export function buildPayload(date: string, tz: string, d: DayData) {
   const out: Record<string, unknown> = { date, source: 'health_connect' };
 
-  // Sueño: sesión más larga que termina (despierta) ese día.
-  const sleep = d.sleep
-    .filter((s) => dayIn(s.endDate, tz) === date)
-    .sort((a, b) => +new Date(b.endDate) - +new Date(b.startDate) - (+new Date(a.endDate) - +new Date(a.startDate)))[0];
+  // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día. Los relojes parten una noche
+  // en varias sesiones cuando te levantas un rato: las separadas por <= 60 min se unen y el hueco cuenta como "awake".
+  const sleep = pickNight(d.sleep.filter((s) => dayIn(s.endDate, tz) === date));
   if (sleep) {
     const st = sleep.stages ?? [];
     const mins = (k: string) => Math.round(st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0));
