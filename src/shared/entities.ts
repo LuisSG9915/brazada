@@ -3,6 +3,8 @@ import { isLocalDate } from './dates';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import { GRAM_SOURCES } from './kcal-range';
 import { DEVICE_METRICS } from './workout-metrics';
+import { PATTERN_IDS } from './breath/patterns';
+import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
 import type { SyncTable } from '../worker/db/scoped';
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -226,8 +228,18 @@ export const practiceLogSchema = z.object({
   id,
   local_date: date,
   kind: z.enum(['respiracion', 'descanso']),
-  pattern: z.enum(['caja', '478', 'suave']),
+  pattern: z.enum(PATTERN_IDS),
   minutes: num.positive().max(60),
+  /** Duración real de la sesión, en segundos. */
+  duration_sec: opt(z.number().int().min(1).max(3600)),
+  cycles: opt(z.number().int().min(0).max(1000)),
+  /** Ritmo del patrón guiado (resp/min): no es una medición del cuerpo. */
+  rate_guided: opt(num.positive().max(30)),
+  mood_before: opt(z.number().int().min(1).max(5)),
+  mood_after: opt(z.number().int().min(1).max(5)),
+  trigger_context: opt(z.enum(['manual', 'post_workout', 'sleep', 'sos', 'night'])),
+  /** Fases propias (solo `pattern: 'libre'`), JSON acotado: ver `breath/phases.ts`. */
+  custom_phases: opt(z.string().max(PHASE_LIMITS.maxJsonChars).refine((s) => parseCustomPhases(s) !== null, { message: 'custom_phases_invalido' })),
   logged_at: iso,
   updated_at: iso,
   deleted_at: opt(iso),

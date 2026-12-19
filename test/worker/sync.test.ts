@@ -601,6 +601,33 @@ it('practice_log: valida kind, pattern y minutos; conserva cambios y delete', as
     .toMatchObject({ deleted_at: expect.any(String) });
 });
 
+it('practice_log v2: patrones y campos nuevos viajan y se acotan; un cliente viejo con null no rompe', async () => {
+  await mkUser('u1');
+  const phases = '[{"type":"inhale","ms":4000},{"type":"exhale","ms":6000}]';
+  const full = {
+    pattern: 'suspiro', duration_sec: 180, cycles: 20, rate_guided: 6.7,
+    mood_before: 4, mood_after: 2, trigger_context: 'sos',
+  };
+  const r = await applyMutations(env.DB, 'u1', [
+    practiceMut('v2_full', T1, full),
+    practiceMut('v2_libre', T1, { pattern: 'libre', custom_phases: phases }),
+    practiceMut('v2_old', T1, { duration_sec: null, cycles: null, mood_before: null, mood_after: null, trigger_context: null, custom_phases: null }),
+    practiceMut('v2_mood6', T1, { mood_after: 6 }),
+    practiceMut('v2_trigger', T1, { trigger_context: 'otro' }),
+    practiceMut('v2_dur', T1, { duration_sec: 7200 }),
+    practiceMut('v2_phases_bad', T1, { pattern: 'libre', custom_phases: '[{"type":"inhale","ms":2000},{"type":"exhale","ms":1000}]' }),
+    practiceMut('v2_phases_long', T1, { pattern: 'libre', custom_phases: 'x'.repeat(501) }),
+  ]);
+  expect(r.applied.sort()).toEqual(['v2_full', 'v2_libre', 'v2_old']);
+  expect(r.rejected.map((x) => x.id).sort()).toEqual(['v2_dur', 'v2_mood6', 'v2_phases_bad', 'v2_phases_long', 'v2_trigger']);
+
+  const pull = await changesSince(env.DB, 'u1', null);
+  const row = (id: string) => pull.changes.find((c) => c.entity === 'practice_log' && (c.data as any).id === id)?.data;
+  expect(row('v2_full')).toMatchObject({ pattern: 'suspiro', duration_sec: 180, cycles: 20, rate_guided: 6.7, mood_before: 4, mood_after: 2, trigger_context: 'sos' });
+  expect(row('v2_libre')).toMatchObject({ pattern: 'libre', custom_phases: phases });
+  expect(row('v2_old')).toMatchObject({ pattern: 'caja', duration_sec: null, mood_after: null });
+});
+
 it('grams_source viaja entre teléfonos con ai_grams, ai_confidence y cal_factor; un null posterior no lo borra', async () => {
   await mkUser('u1');
   const full = { grams_source: 'cuenta', ai_grams: 300, ai_confidence: 0.9, cal_factor: 1.2 };
