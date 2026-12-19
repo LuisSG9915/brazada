@@ -146,7 +146,7 @@ export function HealthConnectCard() {
               onChange={(e) => void toggleWrite((e.target as HTMLInputElement).checked)} />
             <span><strong>Compartir agua y comidas con Health Connect</strong><br />
               <span class="muted">Desde que lo actives, el agua y las comidas (calorías y proteína) que registres aquí se copian a Health Connect para que otras apps los vean.
-                Si luego borras o corriges algo aquí, no se corrige allá.{isGentleMode() ? ' Con el modo suave activo solo se comparte el agua.' : ''}</span></span>
+                Es automático, solo de Tali Fitness hacia Health Connect: no trae el agua ni las comidas que registres en otras apps. Si luego borras o corriges algo aquí, no se corrige allá.{isGentleMode() ? ' Con el modo suave activo solo se comparte el agua.' : ''}</span></span>
           </label>
           {writeMsg && <p class="error" role="alert">{writeMsg}</p>}
         </div>
