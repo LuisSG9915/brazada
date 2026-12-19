@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { createSession, cycleMs, type Session } from '../../shared/breath/engine';
 import { applyTempo, isValidPhases, type Phase, type PhaseType } from '../../shared/breath/phases';
+import { createBreathSound, type BreathSound } from './audio';
 import { playHaptic } from './haptics';
 
 export type RunStage = 'idle' | 'countdown' | 'running' | 'paused' | 'done';
@@ -31,14 +32,20 @@ type Engine = {
   pending: Phase[] | null;
   pendingAfterCycle: number;
   lastKey: number;
+  lastSoundAt: number;
+  /** La app se ocultó durante la cuenta 3-2-1: se reinicia al volver. */
+  hiddenInCountdown: boolean;
 };
+
+/** Cada cuánto se actualiza el sonido (ms): con rampas suaves no hace falta cada fotograma. */
+const SOUND_UPDATE_MS = 50;
 
 /**
  * Sesión de respiración en pantalla: cuenta 3-2-1, motor por timestamps y un solo bucle rAF.
  * El círculo y el anillo se mueven escribiendo estilos en sus refs (sin re-render por fotograma);
  * el estado de React solo cambia al pasar de fase o de segundo.
  */
-export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary) => void }) {
+export function useBreathRun(opts: { haptics: boolean; sound: boolean; onFinish: (s: RunSummary) => void }) {
   const [stage, setStage] = useState<RunStage>('idle');
   const [view, setView] = useState<View>(EMPTY_VIEW);
   const [tempo, setTempo] = useState(0);
@@ -47,10 +54,17 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
   const ringRef = useRef<SVGCircleElement>(null);
   const e = useRef<Engine>({
     session: null, phases: [], base: [], doneMs: 0, doneCycles: 0, countdownEnd: 0, stage: 'idle',
-    tempo: 0, pending: null, pendingAfterCycle: 0, lastKey: -1,
+    tempo: 0, pending: null, pendingAfterCycle: 0, lastKey: -1, lastSoundAt: 0, hiddenInCountdown: false,
   });
   const hapticsRef = useRef(opts.haptics);
   hapticsRef.current = opts.haptics;
+  const soundPrefRef = useRef(opts.sound);
+  soundPrefRef.current = opts.sound;
+  const soundRef = useRef<BreathSound | null>(null);
+  /** Sonido activo en esta sesión (se puede silenciar sin reiniciar). */
+  const [soundOn, setSoundOn] = useState(false);
+  const soundOnRef = useRef(false);
+  const sound = () => (soundRef.current ??= createBreathSound());
   const onFinishRef = useRef(opts.onFinish);
   onFinishRef.current = opts.onFinish;
 
@@ -69,6 +83,10 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
 
   const finish = (completed: boolean) => {
     const summary = summarize(completed);
+    if (soundOnRef.current) {
+      if (completed) sound().bell('end');
+      sound().stop();
+    }
     setStageBoth('done');
     if (circleRef.current) circleRef.current.style.transform = '';
     onFinishRef.current(summary);
@@ -84,9 +102,11 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
       const r = e.current;
       const now = performance.now();
       if (r.stage === 'countdown') {
+        if (document.visibilityState === 'hidden') r.countdownEnd = now + COUNTDOWN_MS; // oculta: no avanza
         const count = Math.ceil((r.countdownEnd - now) / 1000);
         if (count <= 0) {
           r.session!.start();
+          if (soundOnRef.current) { sound().start(); sound().bell('start'); }
           setStageBoth('running');
           return;
         }
@@ -113,6 +133,10 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
           playHaptic(st.phase.type, hapticsRef.current);
         }
         const total = r.doneMs + r.session.plannedMs;
+        if (soundOnRef.current && now - r.lastSoundAt >= SOUND_UPDATE_MS) {
+          r.lastSoundAt = now;
+          sound().update(st.level, st.phase.type);
+        }
         if (circleRef.current) circleRef.current.style.transform = `scale(${MIN_SCALE + SCALE_RANGE * st.level})`;
         if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING_LENGTH * (1 - (r.doneMs + st.elapsedMs) / total));
         showView({
@@ -126,11 +150,30 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
     return () => cancelAnimationFrame(id);
   }, [stage]);
 
+  // En segundo plano la sesión no corre: se pausa (el reloj seguiría contando y daría por buena una sesión no hecha).
+  useEffect(() => {
+    const onVisibility = () => {
+      const r = e.current;
+      if (document.visibilityState === 'hidden') {
+        if (r.stage === 'running') pause();
+        else if (r.stage === 'countdown') r.hiddenInCountdown = true;
+      } else if (r.hiddenInCountdown) {
+        r.hiddenInCountdown = false;
+        if (r.stage === 'countdown') r.countdownEnd = performance.now() + COUNTDOWN_MS;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   const start = useCallback((phases: Phase[], totalMs: number) => {
     if (!isValidPhases(phases)) return;
     const r = e.current;
     r.session = createSession({ phases, totalMs });
-    Object.assign(r, { phases, base: phases, doneMs: 0, doneCycles: 0, tempo: 0, pending: null, pendingAfterCycle: 0, lastKey: -1 });
+    Object.assign(r, { phases, base: phases, doneMs: 0, doneCycles: 0, tempo: 0, pending: null, pendingAfterCycle: 0, lastKey: -1, lastSoundAt: 0, hiddenInCountdown: false });
+    soundOnRef.current = soundPrefRef.current;
+    setSoundOn(soundPrefRef.current);
+    if (soundPrefRef.current) void sound().prepare(); // dentro del toque de Empezar: permite arrancar el audio
     r.countdownEnd = performance.now() + COUNTDOWN_MS;
     setBase(phases);
     setTempo(0);
@@ -141,17 +184,35 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
   const pause = () => {
     if (e.current.stage !== 'running') return;
     e.current.session?.pause();
+    if (soundOnRef.current) sound().setMuted(true);
     setStageBoth('paused');
   };
   const resume = () => {
     if (e.current.stage !== 'paused') return;
     e.current.session?.resume();
+    if (soundOnRef.current) { sound().setMuted(false); sound().start(); }
     setStageBoth('running');
   };
   const stop = () => {
     if (e.current.stage === 'idle' || e.current.stage === 'done') return;
     finish(false);
   };
+  /** Silencia o reactiva el sonido sin reiniciar la sesión. */
+  const toggleSound = () => {
+    const next = !soundOnRef.current;
+    soundOnRef.current = next;
+    setSoundOn(next);
+    if (next) {
+      void sound().prepare();
+      if (e.current.stage === 'running') sound().start();
+    } else {
+      sound().stop();
+    }
+  };
+
+  // Al salir de la pantalla no queda sonando nada.
+  useEffect(() => () => { soundRef.current?.stop(); }, []);
+
   const reset = () => { e.current.session = null; setStageBoth('idle'); };
 
   const adjustTempo = (dir: 1 | -1) => {
@@ -174,5 +235,5 @@ export function useBreathRun(opts: { haptics: boolean; onFinish: (s: RunSummary)
     if (canExtend()) e.current.session!.extend(EXTEND_MS);
   };
 
-  return { stage, view, tempo, circleRef, ringRef, start, pause, resume, stop, reset, adjustTempo, canTempo, extend, canExtend };
+  return { stage, view, tempo, soundOn, toggleSound, circleRef, ringRef, start, pause, resume, stop, reset, adjustTempo, canTempo, extend, canExtend };
 }

@@ -84,6 +84,7 @@ export function Respiracion() {
   const row = useRef<Record<string, unknown> | null>(null);
 
   useEffect(() => { void isMinorProfile().then(setMinor); }, []);
+  useEffect(() => { if (minor === true && patternId === 'activacion') setPatternId('caja'); }, [minor, patternId]);
 
   const catalog = patternId === 'libre' ? null : BREATH_PATTERNS[patternId];
   const phases: Phase[] = patternId === 'libre' ? freePhases(free) : patternId === 'caja' ? boxPhases(boxSec) : catalog!.phases;
@@ -93,10 +94,13 @@ export function Respiracion() {
   const durations = DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
   const needsAck = !!catalog?.safety;
   const night = !!catalog?.night;
-  const canStart = !error && (!needsAck || acked);
+  // Patrones vedados a menores: solo con perfil adulto confirmado (también si llegan por ?p=).
+  const blocked = !!catalog && !catalog.minorAllowed && minor !== false;
+  const canStart = !error && !blocked && (!needsAck || acked);
 
   const run = useBreathRun({
     haptics: prefs.haptics && hapticsSupported(),
+    sound: prefs.sound,
     onFinish: (s) => { setControls(false); setSummary(s); void persist(s); },
   });
   useWakeLock(run.stage === 'countdown' || run.stage === 'running' || run.stage === 'paused');
@@ -130,6 +134,7 @@ export function Respiracion() {
   }
 
   function begin() {
+    if (!canStart) return;
     setSummary(null);
     setMoodAfter(null);
     setControls(false);
@@ -186,6 +191,7 @@ export function Respiracion() {
                 <button type="button" class="btn" disabled={!run.canTempo(-1)} onClick={() => run.adjustTempo(-1)}>Más rápido (−0.5 s)</button>
                 <button type="button" class="btn" disabled={!run.canTempo(1)} onClick={() => run.adjustTempo(1)}>Más lento (+0.5 s)</button>
                 {maxMin === undefined && <button type="button" class="btn" disabled={!run.canExtend()} onClick={run.extend}>+2 min</button>}
+                {prefs.sound && <button type="button" class="btn" aria-pressed={run.soundOn} onClick={run.toggleSound}>{run.soundOn ? 'Silenciar sonido' : 'Activar sonido'}</button>}
                 {run.tempo !== 0 && <p class="muted breath-tempo">Ritmo {run.tempo > 0 ? '+' : '−'}{Math.abs(run.tempo) / 1000} s por fase</p>}
               </>
             )}
@@ -306,6 +312,10 @@ export function Respiracion() {
             <button key={m} type="button" class={minutes === m ? 'chip on' : 'chip'} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m} min</button>
           ))}
         </div>
+        <label class="breath-vibrate">
+          <input type="checkbox" checked={prefs.sound} onChange={(e) => setPref({ sound: (e.target as HTMLInputElement).checked })} />
+          Sonido suave (acorde y oleaje)
+        </label>
         {hapticsSupported() && (
           <label class="breath-vibrate">
             <input type="checkbox" checked={prefs.haptics} onChange={(e) => setPref({ haptics: (e.target as HTMLInputElement).checked })} />

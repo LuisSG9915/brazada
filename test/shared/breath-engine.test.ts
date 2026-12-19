@@ -168,6 +168,13 @@ describe('createSession: reloj, pausa y extensión', () => {
     expect(s.plannedMs).toBe(140_000);
   });
 
+  it('extend rechaza duraciones no válidas y no corrompe la sesión', () => {
+    const s = createSession({ phases: SUAVE, totalMs: 20_000, now: () => 0 });
+    for (const bad of [Number.NaN, 0, -1000, Infinity]) expect(() => s.extend(bad)).toThrow(RangeError);
+    expect(s.cycles).toBe(2);
+    expect(Number.isFinite(s.plannedMs)).toBe(true);
+  });
+
   it('rechaza fases inválidas', () => {
     expect(() => createSession({ phases: [], totalMs: 60_000 })).toThrow(RangeError);
     expect(() => createSession({ phases: SUAVE, totalMs: 0 })).toThrow(RangeError);

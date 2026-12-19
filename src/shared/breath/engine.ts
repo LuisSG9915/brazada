@@ -133,6 +133,7 @@ export function createSession(opts: { phases: Phase[]; totalMs: number; now?: ()
       since = now();
     },
     extend(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) throw new RangeError('extension_invalida');
       cycles += Math.max(1, Math.round(ms / length));
     },
     state: () => stateAt(phases, active(), cycles),

@@ -5,7 +5,7 @@ const PREFS_KEY = 'breath-prefs';
 const PRESETS_KEY = 'breath-presets';
 export const MAX_PRESETS = 2;
 
-export type BreathPrefs = { haptics: boolean; guide: boolean };
+export type BreathPrefs = { haptics: boolean; guide: boolean; sound: boolean };
 export type BreathPreset = { name: string; phases: Phase[] };
 
 function read(key: string): unknown {
@@ -17,7 +17,7 @@ function write(key: string, value: unknown) {
 
 export function loadPrefs(): BreathPrefs {
   const p = read(PREFS_KEY) as Partial<BreathPrefs> | null;
-  return { haptics: p?.haptics === true, guide: p?.guide !== false };
+  return { haptics: p?.haptics === true, guide: p?.guide !== false, sound: p?.sound === true };
 }
 export function savePrefs(prefs: BreathPrefs) { write(PREFS_KEY, prefs); }
 

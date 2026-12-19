@@ -73,7 +73,7 @@ export function saveAudioProfile(profile: AudioProfile): void {
   }
 }
 
-function getContext(): AudioContext | null {
+export function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctor = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
     ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -86,7 +86,7 @@ function getContext(): AudioContext | null {
   }
 }
 
-async function ensureResumed(ctx: AudioContext): Promise<boolean> {
+export async function ensureResumed(ctx: AudioContext): Promise<boolean> {
   if (ctx.state === 'suspended') {
     try {
       await ctx.resume();

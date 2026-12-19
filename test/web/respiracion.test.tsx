@@ -1,11 +1,15 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/preact';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/preact';
 
 const save = vi.fn(async (..._a: any[]) => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
+const sound = vi.hoisted(() => ({
+  prepare: vi.fn(async () => true), start: vi.fn(), update: vi.fn(), setMuted: vi.fn(), bell: vi.fn(), stop: vi.fn(),
+}));
+vi.mock('../../src/web/breath/audio', () => ({ createBreathSound: () => sound }));
 
 import { Respiracion } from '../../src/web/screens/Respiracion';
 import { localDb } from '../../src/web/db/local';
@@ -16,12 +20,15 @@ const vibrate = vi.fn((..._a: any[]) => true);
 beforeEach(async () => {
   save.mockClear();
   vibrate.mockClear();
+  for (const f of Object.values(sound)) f.mockClear();
   localStorage.clear();
   await localDb.table('profile').clear();
   vi.useFakeTimers();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Desmonta y vacía los efectos pendientes aquí: si no, el cleanup del test anterior cae en el siguiente.
+  await act(async () => { cleanup(); });
   vi.useRealTimers();
   delete (navigator as any).vibrate;
 });
@@ -311,5 +318,158 @@ it('respeta el origen del enlace: ?p=suspiro&t=sos', async () => {
   click('Terminar');
   await flush();
   expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'suspiro', trigger_context: 'sos' });
+  window.history.pushState({}, '', '/');
+});
+
+const enableSound = () => fireEvent.click(screen.getByLabelText('Sonido suave (acorde y oleaje)'));
+
+it('el sonido viene apagado: no se toca el audio ni aparece el control en sesión', () => {
+  render(<Respiracion />);
+  expect((screen.getByLabelText('Sonido suave (acorde y oleaje)') as HTMLInputElement).checked).toBe(false);
+  start();
+  showControls();
+  expect(sound.prepare).not.toHaveBeenCalled();
+  expect(sound.start).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /sonido/i })).toBeNull();
+});
+
+it('con sonido: prepara el audio en el toque, arranca con campana al terminar la cuenta y sigue al pulmón', () => {
+  render(<Respiracion />);
+  enableSound();
+  expect(JSON.parse(localStorage.getItem('breath-prefs')!).sound).toBe(true);
+  click('Empezar');
+  expect(sound.prepare).toHaveBeenCalledTimes(1);
+  expect(sound.start).not.toHaveBeenCalled(); // durante la cuenta no suena
+  tick(3100);
+  tick(300);
+  expect(sound.start).toHaveBeenCalledTimes(1);
+  expect(sound.bell).toHaveBeenCalledWith('start');
+  expect(sound.update).toHaveBeenCalled();
+  tick(2000); // mitad de la inhalación de caja
+  const [level, type] = sound.update.mock.calls.at(-1)!;
+  expect(type).toBe('inhale');
+  expect(level).toBeGreaterThan(0.3);
+  // Se actualiza con cadencia, no en cada fotograma.
+  const calls = sound.update.mock.calls.length;
+  tick(1000);
+  expect(sound.update.mock.calls.length - calls).toBeLessThanOrEqual(21);
+});
+
+it('completar suena la campana final y suelta el audio', async () => {
+  render(<Respiracion />);
+  enableSound();
+  start();
+  await act(async () => { await vi.advanceTimersByTimeAsync(64_200); });
+  expect(sound.bell).toHaveBeenLastCalledWith('end');
+  expect(sound.stop).toHaveBeenCalled();
+});
+
+it('terminar antes no suena la campana final pero sí corta el audio', async () => {
+  render(<Respiracion />);
+  enableSound();
+  start();
+  tick(5000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(sound.bell).not.toHaveBeenCalledWith('end');
+  expect(sound.stop).toHaveBeenCalled();
+});
+
+it('pausa silencia y continuar lo devuelve; silenciar y activar desde los controles', () => {
+  render(<Respiracion />);
+  enableSound();
+  start();
+  showControls();
+  click('Pausa');
+  expect(sound.setMuted).toHaveBeenLastCalledWith(true);
+  click('Continuar');
+  expect(sound.setMuted).toHaveBeenLastCalledWith(false);
+  click('Silenciar sonido');
+  expect(sound.stop).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Activar sonido' }).getAttribute('aria-pressed')).toBe('false');
+  const updates = sound.update.mock.calls.length;
+  tick(1000);
+  expect(sound.update.mock.calls.length).toBe(updates); // silenciado: no se actualiza
+  sound.start.mockClear();
+  click('Activar sonido');
+  expect(sound.start).toHaveBeenCalledTimes(1);
+});
+
+it('salir de la pantalla corta el audio', async () => {
+  const { unmount } = render(<Respiracion />);
+  enableSound();
+  start();
+  sound.stop.mockClear();
+  await act(async () => { unmount(); });
+  expect(sound.stop).toHaveBeenCalled();
+});
+
+it('cancelar durante la cuenta no arranca el audio', async () => {
+  render(<Respiracion />);
+  enableSound();
+  click('Empezar');
+  tick(1000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(sound.start).not.toHaveBeenCalled();
+  expect(sound.bell).not.toHaveBeenCalled();
+});
+
+const setVisibility = (state: 'hidden' | 'visible') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+afterEach(() => { delete (document as any).visibilityState; });
+
+it('al irse a segundo plano la sesión se pausa y no cuenta ese tiempo', async () => {
+  render(<Respiracion />);
+  start();
+  tick(5000);
+  act(() => setVisibility('hidden'));
+  expect(phaseText()).toBe('En pausa');
+  tick(10 * 60_000);
+  act(() => setVisibility('visible'));
+  expect(save).not.toHaveBeenCalled(); // no se dio por completada
+  expect(phaseText()).toBe('En pausa'); // espera a que la persona continúe
+  showControls();
+  click('Continuar');
+  tick(1000);
+  expect(phaseText()).not.toBe('En pausa');
+});
+
+it('si la app se oculta durante la cuenta 3-2-1, la cuenta reinicia al volver', () => {
+  render(<Respiracion />);
+  click('Empezar');
+  tick(1500);
+  act(() => setVisibility('hidden'));
+  tick(5000);
+  act(() => setVisibility('visible'));
+  tick(100);
+  expect(phaseText()).toBe('Prepárate');
+  expect(document.querySelector('.breath-count')?.textContent).toBe('3');
+});
+
+it('?p=activacion no salta el veto a menores', async () => {
+  vi.useRealTimers();
+  await localDb.table('profile').put({ id: 'profile', birth_date: '2015-01-01' });
+  window.history.pushState({}, '', '/respiracion?p=activacion');
+  render(<Respiracion />);
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true); // aún no se sabe
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByRole('button', { name: 'Activación suave' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Caja 4-4-4-4' }).getAttribute('aria-pressed')).toBe('true');
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(false);
+  window.history.pushState({}, '', '/');
+});
+
+it('?p=activacion en un adulto la deja elegida y pide el aviso', async () => {
+  vi.useRealTimers();
+  window.history.pushState({}, '', '/respiracion?p=activacion');
+  render(<Respiracion />);
+  await screen.findByRole('button', { name: 'Activación suave' });
+  expect(screen.getByRole('button', { name: 'Activación suave' }).getAttribute('aria-pressed')).toBe('true');
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true); // falta «Lo entiendo»
   window.history.pushState({}, '', '/');
 });
