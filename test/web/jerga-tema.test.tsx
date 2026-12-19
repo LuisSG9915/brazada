@@ -24,10 +24,10 @@ describe('Jargon', () => {
 });
 
 describe('vocabulario explicado', () => {
-  it('el colchón semanal se explica al tocarlo sin repetir el prefijo', () => {
+  it('el colchón semanal mantiene la frase completa y la explicación se abre aparte', () => {
     render(<WeeklyBufferNote class="muted" message="Colchón semanal: +120 kcal disponibles hoy." />);
-    const b = screen.getByRole('button', { name: 'Colchón semanal' });
-    expect(b.parentElement!.textContent).toBe('Colchón semanal: +120 kcal disponibles hoy.');
+    const b = screen.getByRole('button', { name: '¿Qué es el colchón semanal?' });
+    expect(b.parentElement!.textContent).toContain('Colchón semanal: +120 kcal disponibles hoy.');
     fireEvent.click(b);
     expect(screen.getByRole('note').textContent).toBe(GLOSSARY['Colchón semanal']);
   });

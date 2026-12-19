@@ -311,7 +311,7 @@ export function Progreso() {
 
       <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>
-        <p class="muted">Tus metros nadados se suman como un viaje. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
+        <p class="muted">Metas de distancia que completas con tus metros nadados. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
         <p><strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong> <span class="muted">nadados en total</span></p>
         {trav.next
           ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
