@@ -2490,27 +2490,28 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .week-stats dd { margin: 0; text-align: right; }
 .week-link { display: flex; flex-direction: column; gap: 0.15rem; text-decoration: none; color: inherit; }
 
-/* ── Descubre ───────────────────────────────────────────── */
+/* ── Descubre: mosaico de iconos de color por grupo ─────── */
 .discover-intro { margin: 0 0 1rem; }
 .discover-group { margin: 0 0 1.25rem; }
-.discover-group h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
-.discover-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.feature-link, .progress-link { display: flex; gap: 0.8rem; min-height: 3.5rem; text-decoration: none; color: var(--ink); }
-.feature-link { align-items: center; }
-.feature-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; line-height: 1.35; }
-.feature-ico {
-  flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
-  border-radius: var(--r-md); background: var(--lane-soft); color: var(--lane);
+.discover-group h2 { margin: 0 0 0.6rem; font-size: 1.05rem; }
+.discover-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem 0.6rem; }
+.discover-cell { min-width: 0; }
+.discover-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
+  min-height: 2.75rem; color: var(--ink); text-decoration: none; touch-action: manipulation;
+  --tone-bg: var(--lane-soft); --tone-fg: var(--lane);
 }
-.feature-link:hover, .progress-link:hover { border-color: var(--lane); }
-.discover-progress .progress-link, .discover-progress .feature-link { border: 2px solid var(--lane); }
-.progress-link { flex-direction: column; gap: 0.5rem; }
-.progress-head { display: flex; align-items: center; gap: 0.8rem; }
-.progress-head strong { flex: 1; min-width: 0; }
-.progress-value { font-weight: 700; color: var(--lane); white-space: nowrap; }
-.progress-link progress { width: 100%; height: 0.75rem; }
-.feature-link:active, .progress-link:active { transform: scale(0.98); }
-@media (prefers-reduced-motion: reduce) { .feature-link:active, .progress-link:active { transform: none; } }
+.discover-ico {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; max-width: 5.5rem;
+  border-radius: var(--r-lg); background: var(--tone-bg); color: var(--tone-fg);
+}
+.discover-title { font-size: 0.85rem; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.discover-tile--registrar { --tone-bg: var(--float-soft); --tone-fg: var(--float-deep); }
+.discover-tile--entender { --tone-bg: var(--tile-deep); --tone-fg: var(--night); }
+.discover-tile--salud { --tone-bg: var(--lane-soft); --tone-fg: var(--lane); }
+.discover-tile:focus-visible { outline: 3px solid var(--tone-fg); outline-offset: 3px; border-radius: var(--r-lg); }
+.discover-tile:active .discover-ico { transform: scale(0.95); }
+@media (prefers-reduced-motion: reduce) { .discover-tile:active .discover-ico { transform: none; } }
 
 /* ── Prueba CSS ─────────────────────────────────────────── */
 .css-big { font-size: 2rem; font-weight: 700; }
