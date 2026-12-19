@@ -52,3 +52,7 @@ it('radios y casillas tienen un solo tamaño, sin el alto de los campos de texto
   expect(rule).toContain('height: 1.25rem');
   expect(rule).toContain('min-height: 0');
 });
+
+it('--vital-ciclo (anillo del ciclo) llega a 3:1 sobre las superficies claras', () => {
+  for (const bg of ['tile', 'foam']) expect(contrast(token('vital-ciclo'), token(bg)), `vital-ciclo sobre ${bg}`).toBeGreaterThanOrEqual(3);
+});

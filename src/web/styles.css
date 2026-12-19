@@ -6,6 +6,7 @@
   /* Superficies */
   --stage-awake: #f0b429; --stage-rem: #c9739b; --stage-light: #7cc0d4; --stage-deep: #196b85; /* fases de sueño */
   --stage-text-light: #1e667c;
+  --vital-ciclo: #a8527f;
   --tile: #f7f3eb;
   --tile-deep: #e5dec9;
   --foam: #fffdf9;
@@ -59,6 +60,7 @@
 :root[data-theme='dark'] {
   --stage-awake: #f0b429; --stage-rem: #d98bb0; --stage-light: #7cc0d4; --stage-deep: #4fa3c0;
   --stage-text-light: #8ccbdd;
+  --vital-ciclo: #d98bb0;
   --tile: #1d1b18;
   --tile-deep: #34302a;
   --foam: #26231f;
@@ -2913,6 +2915,6 @@ section.card[id][tabindex="-1"] { scroll-margin-top: 9rem; }
 .vital-ring--fc { --vital: var(--alert); }
 .vital-ring--respiracion { --vital: var(--night); }
 .vital-ring--medicinas { --vital: var(--float-deep); }
-.vital-ring--ciclo { --vital: var(--stage-rem); }
+.vital-ring--ciclo { --vital: var(--vital-ciclo); }
 :root[data-theme='dark'] .vital-ring--respiracion { --vital: var(--stage-light); }
 @media (prefers-reduced-motion: reduce) { .vital-arc { transition: none; } }

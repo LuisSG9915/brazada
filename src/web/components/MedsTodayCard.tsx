@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { isMinorProfile } from '../consent-gate';
-import { activeMeds, medLogId, takenIds, type Med } from '../meds';
+import { activeMeds, medLogId, takenIds, MEDS_EVENT, type Med } from '../meds';
 import { refreshMedReminders } from '../local-reminders';
 
 /**
@@ -25,6 +25,7 @@ export function MedsTodayCard({ date }: { date: string }) {
     const next = new Set(taken);
     if (taken.has(m.id)) { next.delete(m.id); setTaken(next); await remove('medication_log', id); }
     else { next.add(m.id); setTaken(next); await save('medication_log', { id, medication_id: m.id, local_date: date, taken_at: new Date().toISOString() }); }
+    window.dispatchEvent(new Event(MEDS_EVENT));
     void refreshMedReminders();
     void syncNow().catch(() => undefined);
   }

@@ -7,6 +7,8 @@ export interface VitalsInput {
   sleepScore: number | null; restingHr: number | null; breathMinutes: number;
   medsActive: number; medsTaken: number; minor: boolean;
   cycleHasLogs: boolean; cycleDay: number | null;
+  /** Falso al ver un día pasado: los textos dicen «ese día» en vez de «hoy». */
+  isToday: boolean;
 }
 
 export function buildVitals(i: VitalsInput): VitalSpec[] {
@@ -18,13 +20,16 @@ export function buildVitals(i: VitalsInput): VitalSpec[] {
     ? { id: 'fc', label: 'FC reposo', value: String(i.restingHr), pct: 100, href: '/sueno', aria: `Frecuencia cardiaca en reposo, ${i.restingHr} latidos por minuto, ver detalle` }
     : { id: 'fc', label: 'FC reposo', value: '—', pct: 0, href: '/sueno', aria: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' });
   out.push({
-    id: 'respiracion', label: 'Respirar', value: `${i.breathMinutes} min`, pct: i.breathMinutes >= 1 ? 100 : 0,
-    href: '/respiracion', aria: `Respiración, ${i.breathMinutes} minutos hoy, empezar una sesión`,
+    id: 'respiracion', label: 'Respirar', value: `${i.breathMinutes}m`, pct: i.breathMinutes >= 1 ? 100 : 0,
+    href: '/respiracion',
+    aria: i.isToday
+      ? `Respiración, ${i.breathMinutes} minutos hoy, empezar una sesión`
+      : `Respiración, ${i.breathMinutes} minutos ese día, abrir`,
   });
   if (i.medsActive > 0 && !i.minor) {
     out.push({
       id: 'medicinas', label: 'Medicinas', value: `${i.medsTaken}/${i.medsActive}`, pct: (i.medsTaken / i.medsActive) * 100,
-      href: '/medicamentos', aria: `Medicinas, ${i.medsTaken} de ${i.medsActive} tomadas hoy`,
+      href: '/medicamentos', aria: `Medicinas, ${i.medsTaken} de ${i.medsActive} tomadas ${i.isToday ? 'hoy' : 'ese día'}`,
     });
   }
   if (i.cycleHasLogs) {

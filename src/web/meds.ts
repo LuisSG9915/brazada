@@ -2,6 +2,9 @@ import { localDb } from './db/local';
 
 export interface Med { id: string; name: string; dose?: string | null; kind: 'medicamento' | 'suplemento'; time_hhmm?: string | null; status?: string; deleted_at?: string | null }
 
+/** Aviso en la misma pantalla de que cambió una toma (lo escucha «Tu cuerpo hoy»). */
+export const MEDS_EVENT = 'brazada:meds-changed';
+
 /** Id del registro de una toma: único por medicamento y día, así dos dispositivos convergen sin duplicar. */
 export const medLogId = (medId: string, date: string) => `${medId}_${date}`;
 

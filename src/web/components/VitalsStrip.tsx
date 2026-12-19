@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
-import { activeMeds, takenIds } from '../meds';
+import { activeMeds, takenIds, MEDS_EVENT } from '../meds';
+import { DAY_CHANGED_EVENT } from './QuickLog';
+import { todayLocal } from '../today';
 import { isMinorProfile } from '../consent-gate';
 import { cycleSummary, type CycleLogRow } from '../../shared/cycle';
 import type { NightSummary } from '../sleep-night';
@@ -38,14 +40,23 @@ export function VitalsStrip({ date, night, wellness }: { date: string; night: Ni
   const [data, setData] = useState<Loaded>(EMPTY);
   useEffect(() => {
     let off = false;
-    void load(date).then((d) => { if (!off) setData(d); }).catch(() => undefined);
-    return () => { off = true; };
+    setData(EMPTY);
+    const reload = () => { void load(date).then((d) => { if (!off) setData(d); }).catch(() => undefined); };
+    reload();
+    window.addEventListener(MEDS_EVENT, reload);
+    window.addEventListener(DAY_CHANGED_EVENT, reload);
+    return () => {
+      off = true;
+      window.removeEventListener(MEDS_EVENT, reload);
+      window.removeEventListener(DAY_CHANGED_EVENT, reload);
+    };
   }, [date]);
 
-  const specs = buildVitals({ sleepScore: night?.score ?? null, restingHr: wellness?.resting_hr ?? null, ...data });
+  const isToday = date === todayLocal();
+  const specs = buildVitals({ sleepScore: night?.score ?? null, restingHr: wellness?.resting_hr ?? null, isToday, ...data });
   return (
-    <section class="vitals-strip" aria-label="Tu cuerpo hoy">
-      <h2>Tu cuerpo hoy</h2>
+    <section class="vitals-strip" aria-labelledby="vitals-title">
+      <h2 id="vitals-title">{isToday ? 'Tu cuerpo hoy' : 'Tu cuerpo ese día'}</h2>
       <div class="vitals-row">
         {specs.map((s) => <VitalRing key={s.id} spec={s} />)}
       </div>
