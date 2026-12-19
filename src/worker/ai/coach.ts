@@ -266,5 +266,5 @@ export async function coachAnswer(
     coachOutput,
   );
   if (!res.ok) return { error: res.error };
-  return { answer: guardCoachAnswer(res.data.answer, safety.floor) };
+  return { answer: guardCoachAnswer(res.data.answer, safety.floor, safety.blocked) };
 }

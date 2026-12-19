@@ -10,6 +10,8 @@ export type WeeklyReviewExtras = {
   swim_m?: number | null;
   /** Cambio de cintura (cm) respecto a la medición previa a la semana; negativo = bajó. */
   waist_delta_cm?: number | null;
+  /** Modo suave: la revisión no menciona cambios de peso. */
+  gentle?: boolean;
 };
 
 export type WeekReview = {
@@ -86,7 +88,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   highlights.push(workouts ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}` : 'Sin entrenos registrados');
   if (swim_m != null && swim_m > 0) highlights.push(`Nadaste ${swim_m} m esta semana`);
   if (avg_sleep_h != null) highlights.push(`Promedio de sueño: ${avg_sleep_h} h`);
-  if (weightDeltaKg != null && weightDeltaKg !== 0) highlights.push(`Tu peso ${weightDeltaKg < 0 ? 'bajó' : 'subió'} ${Math.abs(weightDeltaKg)} kg`);
+  if (!extras?.gentle && weightDeltaKg != null && weightDeltaKg !== 0) highlights.push(`Tu peso ${weightDeltaKg < 0 ? 'bajó' : 'subió'} ${Math.abs(weightDeltaKg)} kg`);
   if (recomposition_signal) {
     highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
   }
@@ -143,6 +145,6 @@ export function weekPushBody(r: WeekReview): string {
   const parts = [`${r.loggedDays}/7 días registrados`];
   if (r.workouts) parts.push(plural(r.workouts, 'entreno', 'entrenos'));
   if (r.swim_m != null && r.swim_m > 0) parts.push(`${r.swim_m} m`);
-  if (r.weightDeltaKg != null && r.weightDeltaKg !== 0) parts.push(`${r.weightDeltaKg > 0 ? '+' : ''}${r.weightDeltaKg} kg`);
+  // Sin peso: la notificación se lee en la pantalla de bloqueo (dispositivo compartido) y puede detonar a quien tiene TCA.
   return `${parts.join(' · ')}. Toca para ver tu revisión.`;
 }

@@ -263,7 +263,7 @@ export function Hoy() {
   const nextStep = pickNextStep({
     hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
     workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
-    closeProteinG: date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
+    closeProteinG: !isGentleMode() && date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
       ? Math.round(day.remaining.protein_g) : null,
   });
   const items = sceneProps(day);
@@ -361,8 +361,8 @@ export function Hoy() {
                       <div class="meal-head">
                         <strong>{slotLabel}</strong>
                         <span class="muted">·</span>
-                        <span class="num">{m.kcal_err != null ? kcalLabel(toRange(m.kcal, m.kcal_err)) : `${m.kcal} kcal`}</span>
-                        <span class="muted">·</span>
+                        {!isGentleMode() && <><span class="num">{m.kcal_err != null ? kcalLabel(toRange(m.kcal, m.kcal_err)) : `${m.kcal} kcal`}</span>
+                        <span class="muted">·</span></>}
                         <span class="num">{m.protein_g} g prot</span>
                       </div>
                       {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
@@ -408,7 +408,7 @@ export function Hoy() {
                         {dist ? <> <span class="num">{dist}</span> ·</> : null}
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
                         {detail && w.rpe ? <> · RPE <span class="num">{w.rpe}</span></> : null}
-                        {w.kcal_net ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
+                        {w.kcal_net && !isGentleMode() ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
                       {confirmDelete?.kind === 'workout' && confirmDelete.id === w.id ? (
                         <span class="meal-actions">
                           <span class="muted">¿Quitar?</span>
@@ -448,7 +448,7 @@ export function Hoy() {
 
         <div class="avg-card">
           <span class="muted">Promedio de 7 días</span>
-          <span><span class="num">{day.avg7.kcal}</span> kcal · <span class="num">{day.avg7.protein_g} g</span> proteína</span>
+          <span>{!isGentleMode() && <><span class="num">{day.avg7.kcal}</span> kcal · </>}<span class="num">{day.avg7.protein_g} g</span> proteína</span>
         </div>
       </div>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />

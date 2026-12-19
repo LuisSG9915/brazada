@@ -12,6 +12,7 @@ import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
+import { isGentleMode } from '../gentle-mode';
 
 type Item = { food_id: string | null; recipe_id?: string | null; name_es: string; grams: number; nutrients: Nutrients };
 type Option = { name: string; why: string; items: Item[]; totals: Nutrients };
@@ -145,7 +146,9 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
       )}
       {res && res.options.length > 0 && (
         <>
-          <p class="muted">Te faltan <span class="num">{Math.round(res.remaining.protein_g)}</span> g de proteína y <span class="num">{Math.round(res.remaining.kcal)}</span> kcal.</p>
+          {isGentleMode()
+            ? <p class="muted">Estas ideas suman proteína a tu día. Elige lo que se te antoje.</p>
+            : <p class="muted">Te faltan <span class="num">{Math.round(res.remaining.protein_g)}</span> g de proteína y <span class="num">{Math.round(res.remaining.kcal)}</span> kcal.</p>}
           {res.tomorrow_plan && res.tomorrow_plan.activity !== 'descanso' && (
             <p class="muted">Mañana tienes {PLAN_LABEL[res.tomorrow_plan.activity] ?? res.tomorrow_plan.activity} ({res.tomorrow_plan.minutes} min): conviene incluir carbohidratos.</p>
           )}
@@ -179,7 +182,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
                   ))}
                 </ul>
                 <p class="close-totals"><span class="count-pill"><span class="num">+{Math.round(totals.protein_g)}</span> g proteína</span>{' '}
-                  <span class="count-pill"><span class="num">{Math.round(totals.kcal)}</span> kcal</span></p>
+                  {!isGentleMode() && <span class="count-pill"><span class="num">{Math.round(totals.kcal)}</span> kcal</span>}</p>
                 <button type="button" class="btn primary full" disabled={saving !== null} onClick={() => void register(o, idx)}>
                   {saving === idx ? 'Guardando…' : `Registrar como ${SLOT_LABEL[slotForTime(new Date().getHours(), new Date().getMinutes())].toLowerCase()}`}
                 </button>

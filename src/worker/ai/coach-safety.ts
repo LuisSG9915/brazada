@@ -39,14 +39,28 @@ export const coachFloorMessage = (floor: number) =>
   `No puedo darte una cifra de calorías por debajo de tu mínimo de seguridad (${floor} kcal al día). `
   + 'Si quieres cambiar tu peso, conviene hacerlo con un profesional de salud. Mientras tanto puedo ayudarte con hábitos, entrenos y recuperación.';
 
-/** Totales diarios plausibles: de 600 kcal al piso (una comida o colación suelen ser menores a 600). */
+/** Totales diarios plausibles: desde 600 kcal al piso (una comida o colación suelen ser menores a 600). */
 const DAILY_MIN = 600;
+/** Cifras de 300 a 599 kcal solo cuentan como total diario si el texto cercano dice "al día", "diarias"… */
+const DAILY_LOW_MIN = 300;
+const DAILY_HINT = /al\s+d[ií]a|por\s+d[ií]a|cada\s+d[ií]a|diari|en\s+todo\s+el\s+d[ií]a|solo\s+como|nada\s+m[aá]s\s+que/i;
+/** Con la meta bloqueada (TCA, menor, embarazo, IMC bajo) el Coach no debe hablar de ayuno, déficit ni ritmo de pérdida. */
+const BLOCKED_TOPICS = /ayun|d[eé]ficit|(?:bajar|perder|bajes|pierdas)\s+(?:de\s+)?\d|\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\s*(?:por|a\s+la|cada|\/)\s*semana/i;
 
-/** Postfiltro: si la respuesta recomienda un total diario bajo el piso, la sustituye por un mensaje seguro. */
-export function guardCoachAnswer(answer: string, floor: number): string {
-  for (const m of answer.matchAll(/(\d{1,2}[.,]?\d{3}|\d{3,4})\s*(?:kcal|calor[ií]as|cals?\b)/gi)) {
-    const n = Number(m[1].replace(/[.,]/g, ''));
+/**
+ * Postfiltro: si la respuesta recomienda un total diario bajo el piso, o toca ayuno/déficit con la meta bloqueada,
+ * la sustituye por un mensaje seguro.
+ */
+export function guardCoachAnswer(answer: string, floor: number, blocked = false): string {
+  if (blocked && BLOCKED_TOPICS.test(answer)) return coachFloorMessage(floor);
+  // Miles con punto, coma o espacio (normal, duro o fino): "1,200", "1.200", "1 200".
+  for (const m of answer.matchAll(/(\d{1,2}[.,\s\u00a0\u202f]?\d{3}|\d{3,4})\s*(?:kcal|calor[ií]as|cals?\b)/gi)) {
+    const n = Number(m[1].replace(/[.,\s\u00a0\u202f]/g, ''));
     if (n >= DAILY_MIN && n < floor) return coachFloorMessage(floor);
+    if (n >= DAILY_LOW_MIN && n < DAILY_MIN) {
+      const at = m.index ?? 0;
+      if (DAILY_HINT.test(answer.slice(Math.max(0, at - 40), at + m[0].length + 40))) return coachFloorMessage(floor);
+    }
   }
   return answer;
 }

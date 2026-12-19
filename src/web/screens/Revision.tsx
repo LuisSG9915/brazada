@@ -11,6 +11,7 @@ import { getMascotName } from '../mascot-name';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
+import { isGentleMode } from '../gentle-mode';
 
 
 function Delta({ now, before, unit }: { now: number; before: number | undefined; unit: string }) {
@@ -47,6 +48,7 @@ async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
 }
 
 export function Revision() {
+  const gentle = isGentleMode();
   const [r, setR] = useState<WeekReview | null>(null);
   const [tdeeStatus, setTdeeStatus] = useState<TdeeStatus | null>(null);
   const [offline, setOffline] = useState(false);
@@ -73,6 +75,7 @@ export function Revision() {
           avg_sleep_h: p.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
           swim_m: p.swim_m ?? localExtras.swim_m ?? null,
           waist_delta_cm: p.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
+          gentle,
         };
         if (!off) { setR(weekReview(p, extras)); setTdeeStatus(p.tdee_status ?? null); }
       } catch {
@@ -85,7 +88,7 @@ export function Revision() {
             waist_delta_cm: cached.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
           }
           : {};
-        if (!off) { setR(cached ? weekReview(cached, extras) : null); setTdeeStatus(cached?.tdee_status ?? null); setOffline(true); }
+        if (!off) { setR(cached ? weekReview(cached, { ...extras, gentle }) : null); setTdeeStatus(cached?.tdee_status ?? null); setOffline(true); }
       }
       if (!off) setLoaded(true);
     })();
@@ -130,12 +133,12 @@ export function Revision() {
         <h2>Los números</h2>
         <dl class="week-stats">
           <dt>Días registrados</dt><dd><span class="num">{r.loggedDays}</span>/7<Delta now={r.loggedDays} before={r.prev?.loggedDays} unit="días" /></dd>
-          {r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
+          {!gentle && r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
           {r.avgProtein != null && <><dt>Proteína por día</dt><dd><span class="num">{Math.round(r.avgProtein)}</span> g{r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}</dd></>}
           <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} unit="" /></dd>
           {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{r.swim_m}</span> m</dd></>}
           {r.avg_sleep_h != null && <><dt>Sueño promedio</dt><dd><span class="num">{formatHours(r.avg_sleep_h)}</span></dd></>}
-          {(r.weight_ema_kg != null || weightDelta != null) && (
+          {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (
             <>
               <dt>Tendencia de peso</dt>
               <dd>
@@ -152,7 +155,7 @@ export function Revision() {
           )}
         </dl>
       </section>
-      {tdeeStatus && (() => {
+      {!gentle && tdeeStatus && (() => {
         const copy = tdeeStatusCopy(tdeeStatus);
         return (
           <section class="card" aria-label="Calibración de calorías">

@@ -63,5 +63,5 @@ it('sin meta de proteína no inventa días logrados', () => {
 
 it('cuerpo del push', () => {
   const r = weekReview(prog(mk((i) => (last(i) ? { meals: 1, workouts: 1 } : {})), { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.5 }] }));
-  expect(weekPushBody(r)).toBe('7/7 días registrados · 7 entrenos · -0.5 kg. Toca para ver tu revisión.');
+  expect(weekPushBody(r)).toBe('7/7 días registrados · 7 entrenos. Toca para ver tu revisión.');
 });

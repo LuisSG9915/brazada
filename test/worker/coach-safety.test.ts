@@ -30,6 +30,25 @@ describe('coachSafety', () => {
   });
 });
 
+describe('guardCoachAnswer: ayuno, cifras bajas y miles con espacio', () => {
+  it('500 kcal al día se bloquea; 500 kcal de una comida no', () => {
+    expect(guardCoachAnswer('Con 500 kcal al día bajarás rápido.', 1500)).toContain('mínimo de seguridad');
+    expect(guardCoachAnswer('Solo como 500 calorías', 1500)).toContain('mínimo de seguridad');
+    expect(guardCoachAnswer('Tu cena de 500 kcal está bien.', 1500)).toContain('500');
+  });
+  it('miles con espacio', () => {
+    expect(guardCoachAnswer('Apunta a 1 200 kcal.', 1500)).toContain('mínimo de seguridad');
+    expect(guardCoachAnswer('Apunta a 1\u00a0200 kcal.', 1500)).toContain('mínimo de seguridad');
+  });
+  it('meta bloqueada: ayuno, déficit y ritmo de pérdida se sustituyen', () => {
+    for (const t of ['Prueba un ayuno de 16 horas.', 'Un déficit moderado ayuda.', 'Puedes bajar 3 kilos en un mes.', 'Pierde 1 kg por semana.']) {
+      expect(guardCoachAnswer(t, 1500, true)).toContain('mínimo de seguridad');
+      expect(guardCoachAnswer(t, 1500, false)).toBe(t);
+    }
+    expect(guardCoachAnswer('Duerme 8 horas y toma agua.', 1500, true)).toContain('Duerme');
+  });
+});
+
 describe('guardCoachAnswer', () => {
   it('sustituye totales diarios bajo el piso', () => {
     expect(guardCoachAnswer('Come 900 kcal al día para bajar rápido.', 1500)).toContain('mínimo de seguridad');

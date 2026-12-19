@@ -108,18 +108,16 @@ it('cuota de ai_runs agotada → cuota_ia sin llamar al proveedor (429 por HTTP)
   expect(await res.json()).toMatchObject({ error: 'cuota_ia' });
 });
 
-it('misma Idempotency-Key devuelve la respuesta guardada sin reejecutar la IA', async () => {
+it('un fallo de IA (no_entendido) no se guarda: la misma Idempotency-Key reintenta la IA', async () => {
   await user();
   const key = newId();
   const r1 = await post({ ...H, 'idempotency-key': key }, { question: '¿Cómo voy?' });
   expect(r1.status).toBe(200);
-  const b1 = await r1.json();
-  expect(b1).toEqual({ error: 'no_entendido' }); // el binding AI no corre local: falla rápido y se guarda
+  expect(await r1.json()).toEqual({ error: 'no_entendido' }); // el binding AI no corre local: falla rápido
   const r2 = await post({ ...H, 'idempotency-key': key }, { question: '¿Cómo voy?' });
-  expect(r2.headers.get('idempotent-replay')).toBe('true');
-  expect(await r2.json()).toEqual(b1);
-  // La segunda petición no volvió a llamar al proveedor: sigue habiendo una sola fila de ia_runs.
-  expect((await env.DB.prepare("SELECT count(*) n FROM ai_runs WHERE user_id='u1'").first<any>()).n).toBe(1);
+  expect(r2.headers.get('idempotent-replay')).toBeNull();
+  // Reintentó de verdad: dos filas de ai_runs, no la falla guardada.
+  expect((await env.DB.prepare("SELECT count(*) n FROM ai_runs WHERE user_id='u1'").first<any>()).n).toBe(2);
 });
 
 /** Pregunta con un proveedor falso y devuelve el contexto que recibió la IA. */

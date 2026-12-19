@@ -12,6 +12,7 @@ import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
+import { isGentleMode } from '../gentle-mode';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
 import { fmtMmSs } from '../../shared/css';
@@ -229,6 +230,7 @@ export function Progreso() {
   const earned = badges.filter((b) => b.earned).length;
   const trav = travesiaProgress(data.totals.swim_m);
   const weekStreak = data.totals.week_streak ?? 0;
+  const gentle = isGentleMode();
   const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
   const mascot = tali.state ?? mascotFor(data.totals);
   return (
@@ -236,7 +238,7 @@ export function Progreso() {
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Mostrando lo último guardado.</span></p>}
 
-      <section class="card streak-card" aria-label="Racha">
+      {!gentle && <section class="card streak-card" aria-label="Racha">
         <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
         <div>
           <span class="num streak-num">{streak}</span>
@@ -244,7 +246,7 @@ export function Progreso() {
           <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
           {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
         </div>
-      </section>
+      </section>}
 
       <section class="card mascot-level" aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}>
         <div class="section-head">
@@ -277,11 +279,11 @@ export function Progreso() {
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>
-        <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />
+        {!gentle && <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />}
         <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
       </section>
 
-      {data.tdee_status && tdeeCopy && (
+      {!gentle && data.tdee_status && tdeeCopy && (
         <section class="card" aria-label="Calibración de calorías">
           <div class="section-head">
             <h2>Calibración de calorías</h2>
@@ -294,10 +296,10 @@ export function Progreso() {
         </section>
       )}
 
-      <section class="card" aria-label="Peso">
+      {!gentle && <section class="card" aria-label="Peso">
         <h2>Peso</h2>
         <WeightLine weights={data.weights} />
-      </section>
+      </section>}
 
       <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>

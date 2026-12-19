@@ -1,3 +1,4 @@
+import { isGentleMode } from './gentle-mode';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { localDb } from './db/local';
@@ -16,6 +17,8 @@ const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
 const DAYS_AHEAD = 3;
 export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30' };
+
+const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
 
 const COPY: Record<ReminderSlot, { title: string; body: string }> = {
   desayuno: { title: 'Tali Fitness', body: '¿Ya apuntaste tu desayuno? Toca para registrarlo en segundos.' },
@@ -79,6 +82,8 @@ export async function refreshLocalReminders(): Promise<void> {
     const cfg = getLocalReminders();
     if (!cfg.on) return;
     if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+    // Modo suave: sin invitación a registrar comida; un aviso neutro.
+    const gentle = isGentleMode();
     const logged = await loggedSlotsToday();
     const now = Date.now();
     const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
@@ -92,8 +97,8 @@ export async function refreshLocalReminders(): Promise<void> {
         at.setHours(h, m, 0, 0);
         if (at.getTime() <= now) return;
         notifications.push({
-          id: ID_BASE + day * 10 + i + 1, ...COPY[slot], schedule: { at, allowWhileIdle: true },
-          extra: { url: `/comida/nueva?slot=${slot}` },
+          id: ID_BASE + day * 10 + i + 1, ...(gentle ? GENTLE_COPY : COPY[slot]), schedule: { at, allowWhileIdle: true },
+          extra: { url: gentle ? '/' : `/comida/nueva?slot=${slot}` },
         });
       });
     }

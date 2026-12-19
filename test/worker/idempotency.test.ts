@@ -81,6 +81,21 @@ it('429 o error no se guardan: el reintento vuelve a ejecutar', async () => {
   expect(row?.n).toBe(0);
 });
 
+it('200 con error no_entendido no se guarda: "Reintentar" vuelve a ejecutar', async () => {
+  await mkUser('u1');
+  let runs = 0;
+  const a = new Hono<AppEnv>();
+  a.use('*', async (c, next) => { c.set('userId', 'u1'); await next(); });
+  a.post('/x', (c) => withIdempotency(c, 'x', async () => {
+    runs++;
+    return { status: 200, body: runs === 1 ? { items: [], error: 'no_entendido' } : { items: [1] } };
+  }));
+  const call = () => a.request('/x', { method: 'POST', headers: { 'idempotency-key': 'pend_retry123' } }, env);
+  expect(await (await call()).json()).toEqual({ items: [], error: 'no_entendido' });
+  expect(await (await call()).json()).toEqual({ items: [1] });
+  expect(runs).toBe(2);
+});
+
 it('la purga borra claves de más de 24 h', async () => {
   await mkUser('u1');
   await env.DB.prepare(`INSERT INTO idempotency_keys (user_id, key, route, status, body, created_at) VALUES ('u1', 'old_key_123', 'x', 200, '{}', ?)`)

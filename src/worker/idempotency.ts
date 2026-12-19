@@ -19,7 +19,7 @@ type Result = { status: number; body: unknown };
  * Ejecuta `run` una sola vez por (usuario, clave, ruta):
  * - con respuesta 200 guardada → la devuelve sin ejecutar (no cobra IA otra vez);
  * - con otra petición en curso → 409 `en_proceso`;
- * - solo se guardan respuestas 200: un 429/400/500 libera la clave para reintentar.
+ * - solo se guardan respuestas 200 exitosas: un 429/400/500, o un 200 con `error: 'no_entendido'`, libera la clave para reintentar.
  */
 export async function withIdempotency(c: Context<AppEnv>, route: string, run: (key: string | null) => Promise<Result>): Promise<Response> {
   const key = idempotencyKey(c);
@@ -60,7 +60,9 @@ export async function withIdempotency(c: Context<AppEnv>, route: string, run: (k
     await release().catch(() => undefined);
     throw e;
   }
-  if (r.status === 200) {
+  // Un fallo de la IA (`no_entendido`) viaja con 200 pero no es un resultado: no se guarda, así "Reintentar" vuelve a llamar.
+  const failed = typeof r.body === 'object' && r.body !== null && (r.body as { error?: unknown }).error === 'no_entendido';
+  if (r.status === 200 && !failed) {
     await db.prepare('UPDATE idempotency_keys SET status = 200, body = ? WHERE user_id = ? AND key = ? AND route = ?')
       .bind(JSON.stringify(r.body), userId, key, route).run();
   } else {
