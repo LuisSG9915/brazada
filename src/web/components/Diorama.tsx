@@ -52,11 +52,11 @@ export function Diorama({ isToday, items, mood, onMascot }: { isToday: boolean; 
             <stop offset="0%" stop-color={c.top} /><stop offset="100%" stop-color={c.bottom} />
           </linearGradient>
         </defs>
-        <rect width="390" height="185" fill="url(#diorama-sky)" />
+        <rect class="dio-bg" width="390" height="185" fill="url(#diorama-sky)" />
         <path d="M35 125 Q195 -10 355 125" fill="none" stroke="#fff" stroke-width="1.2" stroke-dasharray="4 5" opacity="0.4" />
-        <Celestial time={time} />
-        <path d="M0 142 Q105 98 220 132 T390 124 L390 185 L0 185 Z" fill={c.back} />
-        <path d="M0 154 Q145 124 265 148 T390 144 L390 185 L0 185 Z" fill={c.front} />
+        <g class="dio-bg"><Celestial time={time} /></g>
+        <path class="dio-bg" d="M0 142 Q105 98 220 132 T390 124 L390 185 L0 185 Z" fill={c.back} />
+        <path class="dio-bg" d="M0 154 Q145 124 265 148 T390 144 L390 185 L0 185 Z" fill={c.front} />
         {items.food && (
           <g data-item="food" transform="translate(56 128)">
             <ellipse cx="22" cy="24" rx="20" ry="4" fill="#2d2a26" opacity="0.2" />
