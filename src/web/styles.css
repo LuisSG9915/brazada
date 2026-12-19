@@ -2699,22 +2699,55 @@ a.plan-line:active {
 .adv-zones li { margin: 0.15rem 0; }
 
 /* ── Respiración (/respiracion) ─────────────────────────── */
-.breath-stage { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; text-align: center; }
-.breath-circle {
-  width: 11rem; height: 11rem; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
-  background: radial-gradient(circle at 35% 30%, var(--lane-soft), var(--tile-deep));
-  border: 3px solid var(--lane);
-  transition: transform var(--dur-base) var(--ease-in-out);
-}
-.breath-phase { font-weight: 700; font-size: 1.1rem; }
-.breath-time { font-size: 1.6rem; line-height: 1; color: var(--lane); }
-.breath-actions { width: 100%; }
+.breath-group h3 { margin: 0.9rem 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.breath-airway { margin: 0.2rem 0 0.6rem; font-size: 0.85rem; }
+.breath-actions { width: 100%; margin-top: 0.8rem; }
 .breath-actions .btn { flex: 1; }
-.breath-vibrate { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-top: 0.8rem; }
-.breath-tip { font-size: 0.85rem; margin: 0; }
+.breath-vibrate { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-top: 0.4rem; }
+.breath-vibrate input { accent-color: var(--olive); }
+.breath-tip { font-size: 0.85rem; margin: 0.8rem 0 0; }
+.breath-mood { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.breath-mood .chip { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.3rem; justify-content: center; }
+.breath-safety { margin-top: 0.8rem; padding: 0.7rem 0.8rem; border-radius: var(--r-md, 0.75rem); border: 1px solid var(--border-strong); background: var(--lane-soft); }
+.breath-safety p { margin: 0; font-size: 0.9rem; }
+.breath-free { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
+.breath-slider { display: grid; gap: 0.2rem; font-size: 0.9rem; }
+.breath-slider input { width: 100%; accent-color: var(--olive); min-height: 2.75rem; }
+.breath-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.8rem 0; text-align: center; }
+.breath-stats dt { font-size: 0.75rem; color: var(--muted); }
+.breath-stats dd { margin: 0.1rem 0 0; font-size: 1.3rem; font-weight: 700; color: var(--lane); }
+.breath-summary h3 { margin: 0.8rem 0 0.4rem; font-size: 1rem; }
+
+/* Sesión a pantalla completa: sin barras ni controles hasta que se toca. */
+.breath-run {
+  position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.2rem; padding: 1.5rem; background: var(--bg, var(--tile)); color: var(--ink); text-align: center;
+}
+.breath-tap {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem; width: 100%; flex: 1; justify-content: center;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; outline-offset: 4px;
+}
+.breath-orb { position: relative; width: min(72vw, 18rem); aspect-ratio: 1; display: grid; place-items: center; }
+.breath-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.breath-ring circle { fill: none; stroke-width: 1.2; }
+.breath-ring-bg { stroke: var(--border); }
+.breath-ring-fg { stroke: var(--lane); stroke-linecap: round; stroke-dasharray: 289.03; stroke-dashoffset: 289.03; }
+.breath-circle {
+  width: 78%; aspect-ratio: 1; border-radius: 50%; transform: scale(0.7); will-change: transform;
+  background: radial-gradient(circle at 35% 30%, var(--lane-soft), var(--tile-deep));
+  border: 3px solid var(--lane); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--lane) 30%, transparent);
+}
+.breath-phase { font-weight: 700; font-size: 1.5rem; }
+.breath-hint { font-size: 1rem; color: var(--muted); min-height: 1.4rem; }
+.breath-time { font-size: 1.2rem; color: var(--lane); }
+.breath-count { font-size: 4rem; line-height: 1; color: var(--lane); }
+.breath-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; width: 100%; max-width: 24rem; padding-bottom: env(safe-area-inset-bottom); }
+.breath-controls .btn { flex: 1 1 45%; min-height: 2.75rem; }
+.breath-tempo { width: 100%; margin: 0; font-size: 0.85rem; }
+/* Para dormir: fondo profundo y tonos cálidos, sin luz azul. */
+.breath-night { --bg: #17120f; --ink: #e8d5b5; --muted: #b59f7d; --lane: #d9a05b; --lane-soft: #3a2a1a; --tile-deep: #241a12; --border: #3a2a1a; }
 @media (prefers-reduced-motion: reduce) {
-  .breath-circle { transition: none; transform: none !important; }
+  .breath-circle { transform: none !important; }
 }
 
 /* Chips inline de dolor */

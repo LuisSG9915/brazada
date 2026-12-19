@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PHASE_LIMITS, isValidPhases, parseCustomPhases, phasesError, serializePhases, type Phase,
+  PHASE_LIMITS, applyTempo, isValidPhases, parseCustomPhases, phasesError, serializePhases, type Phase,
 } from '../../src/shared/breath/phases';
 import {
   BREATH_PATTERNS, BREATH_INTENTS, PATTERN_IDS, airwayHint, boxPhases, patternCycleMs, patternsByIntent, resolvePhases,
@@ -181,5 +181,22 @@ describe('catálogo de patrones', () => {
     expect(resolvePhases('libre')).toBeNull();
     expect(resolvePhases('libre', '[]')).toBeNull();
     expect(resolvePhases('caja', serializePhases(ok))).toEqual(BREATH_PATTERNS.caja.phases); // el custom solo vale en libre
+  });
+});
+
+describe('applyTempo: ±0.5 s en inhalar y exhalar', () => {
+  const suspiro = BREATH_PATTERNS.suspiro.phases;
+
+  it('0 devuelve las mismas fases; suma el desfase a inhale y exhale, no a retenciones ni al extra', () => {
+    expect(applyTempo(BREATH_PATTERNS.caja.phases, 0)).toEqual(BREATH_PATTERNS.caja.phases);
+    expect(applyTempo(BREATH_PATTERNS.caja.phases, 500)?.map((p) => p.ms)).toEqual([4500, 4000, 4500, 4000]);
+    expect(applyTempo(suspiro, -500)?.map((p) => p.ms)).toEqual([1500, 1000, 5500]);
+  });
+
+  it('devuelve null si el resultado se sale de las cotas (no permite acelerar a hiperventilar)', () => {
+    expect(applyTempo(BREATH_PATTERNS.activacion.phases, -500)?.map((p) => p.ms)).toEqual([2500, 1500]);
+    expect(applyTempo(BREATH_PATTERNS.activacion.phases, -1000)).toBeNull(); // ciclo de 3 s
+    expect(applyTempo(ok, 20_000)).toBeNull();
+    expect(applyTempo([{ type: 'inhale', ms: 1000 }, { type: 'exhale', ms: 3000 }], -500)).toBeNull(); // ciclo de 3 s
   });
 });

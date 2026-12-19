@@ -2,100 +2,314 @@ import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/preact';
 
-const save = vi.fn(async () => {});
+const save = vi.fn(async (..._a: any[]) => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 
 import { Respiracion } from '../../src/web/screens/Respiracion';
+import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
 
-beforeEach(() => {
+const vibrate = vi.fn((..._a: any[]) => true);
+
+beforeEach(async () => {
   save.mockClear();
+  vibrate.mockClear();
+  localStorage.clear();
+  await localDb.table('profile').clear();
   vi.useFakeTimers();
 });
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-it('muestra los patrones y duraciones propios', () => {
-  render(<Respiracion />);
-  expect(screen.getByRole('button', { name: 'Caja 4-4-4-4' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '4-7-8' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Suave 4-6' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '1 min' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '5 min' })).toBeTruthy();
-  expect(screen.getByText(/Inhala, sostén, exhala/)).toBeTruthy();
+  delete (navigator as any).vibrate;
 });
 
 const phaseText = () => document.querySelector('.breath-phase')?.textContent ?? '';
-/** Vacía la cola de renders y luego las microtareas de la cadena guardado → syncNow → mensaje. */
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+/** Vacía renders y la cadena guardado → syncNow → estado. */
 const flush = async () => {
   await act(async () => {});
   await act(async () => { await Promise.resolve(); });
 };
+// Cuenta 3-2-1; el segundo tick deja que el render del cambio a «running» arranque el bucle.
+const start = () => { click('Empezar'); tick(3100); tick(100); };
+const showControls = () => click('Mostrar controles');
 
-it('Empezar muestra la fase guía y la cuenta regresiva', () => {
+it('ofrece los protocolos por intención y las duraciones', () => {
   render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
+  for (const h of ['Calmar', 'Dormir', 'Enfoque', 'Recuperar', 'Equilibrio', 'Libre']) expect(screen.getByRole('heading', { name: h })).toBeTruthy();
+  for (const n of ['Caja 4-4-4-4', '4-7-8', 'Suave 4-6', 'Suspiro fisiológico', 'Coherente 5.5', 'Bajar tras entrenar', 'Modo libre']) {
+    expect(screen.getByRole('button', { name: n })).toBeTruthy();
+  }
+  for (const m of ['1 min', '3 min', '5 min', '10 min']) expect(screen.getByRole('button', { name: m })).toBeTruthy();
+  expect(screen.getByText(/Inhala, sostén, exhala/)).toBeTruthy();
+  expect(screen.getByText(/Entra por la nariz, sale por la nariz/)).toBeTruthy();
+});
+
+it('Empezar abre la sesión a pantalla completa con cuenta 3-2-1 y luego la fase guía', () => {
+  render(<Respiracion />);
+  click('Empezar');
+  expect(screen.queryByRole('heading', { name: '¿Qué necesitas?' })).toBeNull(); // sin pantalla de ajustes
+  expect(phaseText()).toBe('Prepárate');
+  expect(document.querySelector('.breath-count')?.textContent).toBe('3');
+  tick(1100);
+  expect(document.querySelector('.breath-count')?.textContent).toBe('2');
+  tick(2000);
   expect(phaseText()).toBe('Inhala');
-  expect(screen.getByText('1:00')).toBeTruthy();
-  act(() => { vi.advanceTimersByTime(4000); });
+  expect(screen.getByText('1:04')).toBeTruthy(); // 4 ciclos de caja (64 s) más cercanos a 1 min
+  expect(screen.getByText('Por la nariz')).toBeTruthy();
+  tick(4000);
   expect(phaseText()).toBe('Sostén');
-  expect(screen.getByText('0:56')).toBeTruthy();
 });
 
-it('elegir otro patrón y duración cambia la guía antes de empezar', () => {
+it('los controles aparecen con un toque y se ocultan con otro', () => {
   render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: '4-7-8' }));
-  fireEvent.click(screen.getByRole('button', { name: '3 min' }));
-  expect(screen.getByRole('button', { name: '4-7-8' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
-  expect(screen.getByText('3:00')).toBeTruthy();
-  expect(phaseText()).toBe('Inhala');
+  start();
+  expect(screen.queryByRole('button', { name: 'Pausa' })).toBeNull();
+  showControls();
+  expect(screen.getByRole('button', { name: 'Pausa' })).toBeTruthy();
+  click('Ocultar controles');
+  expect(screen.queryByRole('button', { name: 'Pausa' })).toBeNull();
 });
 
-it('completar 1 minuto registra la sesión y lo celebra', async () => {
+it('Pausa congela el tiempo exacto y Continuar lo retoma', () => {
   render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
-  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  start();
+  tick(10_000);
+  showControls();
+  click('Pausa');
+  expect(phaseText()).toBe('En pausa');
+  const left = document.querySelector('.breath-time')?.textContent;
+  tick(30_000);
+  expect(document.querySelector('.breath-time')?.textContent).toBe(left);
+  click('Continuar');
+  tick(2000);
+  expect(phaseText()).not.toBe('En pausa');
+  expect(document.querySelector('.breath-time')?.textContent).not.toBe(left);
+});
+
+it('completar guarda la sesión con ciclos, duración, ritmo guiado y origen, y muestra el resumen', async () => {
+  render(<Respiracion />);
+  start();
+  await act(async () => { await vi.advanceTimersByTimeAsync(64_100); });
   await flush();
+  expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({
-    kind: 'respiracion', pattern: 'caja', minutes: 1, local_date: todayLocal(),
+    kind: 'respiracion', pattern: 'caja', local_date: todayLocal(), cycles: 4, duration_sec: 64, minutes: 1.1,
+    rate_guided: 3.8, trigger_context: 'manual',
   }));
-  expect(screen.getByText(/Sesión de 1 minuto registrada/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
+  const row = save.mock.calls[0][1];
+  expect(row.custom_phases).toBeUndefined();
+  expect(row.mood_before).toBeUndefined();
+  expect(screen.getByRole('heading', { name: 'Sesión completada' })).toBeTruthy();
+  expect(screen.getByText('Ciclos').nextSibling?.textContent).toBe('4');
+  expect(screen.getByText('3.8 resp/min')).toBeTruthy();
+  expect(screen.queryByText(/XP/)).toBeNull();
 });
 
-it('Terminar antes de 30 segundos descarta la sesión', () => {
-  render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
-  act(() => { vi.advanceTimersByTime(10_000); });
-  fireEvent.click(screen.getByRole('button', { name: 'Terminar' }));
+it('Terminar antes de 30 s no guarda; después de 30 s guarda la sesión corta', async () => {
+  const { unmount } = render(<Respiracion />);
+  start();
+  tick(10_000);
+  showControls();
+  click('Terminar');
+  await flush();
   expect(save).not.toHaveBeenCalled();
-});
+  expect(screen.getByRole('heading', { name: 'Sesión muy corta' })).toBeTruthy();
+  unmount();
 
-it('Terminar después de 30 segundos guarda la sesión corta', async () => {
   render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
-  act(() => { vi.advanceTimersByTime(40_000); });
-  fireEvent.click(screen.getByRole('button', { name: 'Terminar' }));
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
   await flush();
-  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({
-    kind: 'respiracion', pattern: 'caja', minutes: 0.7,
-  }));
+  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({ pattern: 'caja', minutes: 0.7, cycles: 2, duration_sec: 40 }));
+  expect(screen.getByRole('heading', { name: 'Sesión registrada' })).toBeTruthy();
 });
 
-it('Pausa detiene el contador y Continuar lo retoma', () => {
+it('cómo llegas y cómo sales: mood_before va en el registro y mood_after lo actualiza (mismo id)', async () => {
   render(<Respiracion />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
-  act(() => { vi.advanceTimersByTime(10_000); });
-  fireEvent.click(screen.getByRole('button', { name: 'Pausa' }));
-  expect(screen.getByText('En pausa')).toBeTruthy();
-  act(() => { vi.advanceTimersByTime(5_000); });
-  expect(screen.getByText('0:50')).toBeTruthy(); // el tiempo no corrió en pausa
-  fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-  act(() => { vi.advanceTimersByTime(2000); });
-  expect(screen.getByText('0:48')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Mal' })); // llega con ánimo 2
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ mood_before: 2 });
+  const id = save.mock.calls[0][1].id;
+  fireEvent.click(screen.getByRole('button', { name: 'Bien' })); // sale con ánimo 4
+  await flush();
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1][1]).toMatchObject({ id, mood_before: 2, mood_after: 4 });
+  expect(screen.getByText('Ánimo 2 → 4')).toBeTruthy();
+});
+
+it('+2 min alarga la sesión y Más lento / Más rápido cambian el ritmo desde el siguiente ciclo', () => {
+  render(<Respiracion />);
+  click('Suave 4-6');
+  start();
+  expect(screen.getByText('1:00')).toBeTruthy(); // 6 ciclos de 10 s = 60 s
+  showControls();
+  click('+2 min');
+  tick(1000);
+  expect(screen.getByText('2:59')).toBeTruthy(); // 12 ciclos más: 180 s, ~1 s transcurrido
+  click('Más lento (+0.5 s)');
+  expect(screen.getByText('Ritmo +0.5 s por fase')).toBeTruthy();
+  tick(10_000); // termina el ciclo en curso y empieza el nuevo, con ritmo nuevo
+  tick(3_000); // ~4.1 s dentro del ciclo nuevo: con el ritmo viejo ya exhalaría
+  expect(phaseText()).toBe('Inhala');
+  tick(1_000);
+  expect(phaseText()).toBe('Exhala');
+});
+
+it('Más rápido no se ofrece si el ciclo bajaría de 4 s', () => {
+  render(<Respiracion />);
+  click('Suave 4-6');
+  start();
+  showControls();
+  const faster = () => screen.getByRole('button', { name: 'Más rápido (−0.5 s)' }) as HTMLButtonElement;
+  for (let i = 0; i < 5; i++) click('Más rápido (−0.5 s)'); // cada paso quita 1 s al ciclo: 10 → 5 s
+  expect(faster().disabled).toBe(false);
+  click('Más rápido (−0.5 s)'); // → 4 s, el mínimo
+  expect(faster().disabled).toBe(true); // el siguiente sería un ciclo de 3 s
+});
+
+it('suspiro fisiológico: doble inhalación guiada y vía aérea por la boca al exhalar', () => {
+  render(<Respiracion />);
+  click('Suspiro fisiológico');
+  start();
+  expect(phaseText()).toBe('Inhala');
+  tick(2000);
+  expect(phaseText()).toBe('Un sorbo más');
+  expect(screen.getByText('Por la nariz')).toBeTruthy();
+  tick(1000);
+  expect(phaseText()).toBe('Exhala');
+  expect(screen.getByText('Suelta suave por la boca')).toBeTruthy();
+});
+
+it('la guía de vía aérea se puede ocultar', () => {
+  render(<Respiracion />);
+  fireEvent.click(screen.getByLabelText('Mostrar por dónde respirar'));
+  start();
+  expect(screen.queryByText('Por la nariz')).toBeNull();
+});
+
+it('sin navigator.vibrate no se ofrece la opción de háptica', () => {
+  render(<Respiracion />);
+  expect(screen.queryByLabelText('Vibrar al cambiar de fase')).toBeNull();
+});
+
+it('háptica activada vibra al empezar cada fase y distinto en cada una', () => {
+  (navigator as any).vibrate = vibrate;
+  render(<Respiracion />);
+  fireEvent.click(screen.getByLabelText('Vibrar al cambiar de fase'));
+  start();
+  expect(vibrate).toHaveBeenCalledTimes(1);
+  const first = vibrate.mock.calls[0][0];
+  tick(4000);
+  expect(vibrate).toHaveBeenCalledTimes(2);
+  expect(vibrate.mock.calls[1][0]).not.toEqual(first); // retener se siente distinto a inhalar
+});
+
+it('háptica apagada no vibra', () => {
+  (navigator as any).vibrate = vibrate;
+  render(<Respiracion />);
+  start();
+  tick(5000);
+  expect(vibrate).not.toHaveBeenCalled();
+});
+
+it('caja escalable: 6 s por lado se guarda con sus fases', async () => {
+  render(<Respiracion />);
+  click('6 s');
+  start();
+  expect(screen.getByText('1:12')).toBeTruthy(); // ciclos de 24 s: 3 ciclos = 72 s
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  const row = save.mock.calls[0][1];
+  expect(row).toMatchObject({ pattern: 'caja' });
+  expect(JSON.parse(row.custom_phases).map((p: any) => p.ms)).toEqual([6000, 6000, 6000, 6000]);
+});
+
+it('modo libre: ritmo propio con cotas, se guarda con custom_phases y puede quedar como preset', async () => {
+  render(<Respiracion />);
+  click('Modo libre');
+  const slider = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+  // Ciclo de 75 s: fuera de la cota de 60 s.
+  fireEvent.input(slider('Inhala'), { target: { value: '15' } });
+  fireEvent.input(slider('Sostén lleno'), { target: { value: '20' } });
+  fireEvent.input(slider('Exhala'), { target: { value: '20' } });
+  fireEvent.input(slider('Sostén vacío'), { target: { value: '20' } });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Guardar ritmo' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.input(slider('Inhala'), { target: { value: '4' } });
+  fireEvent.input(slider('Sostén lleno'), { target: { value: '0' } });
+  fireEvent.input(slider('Exhala'), { target: { value: '5' } });
+  fireEvent.input(slider('Sostén vacío'), { target: { value: '0' } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('Guardar ritmo');
+  expect(screen.getByRole('button', { name: 'Mi ritmo 1' })).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem('breath-presets')!)).toHaveLength(1);
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  const row = save.mock.calls[0][1];
+  expect(row.pattern).toBe('libre');
+  expect(JSON.parse(row.custom_phases)).toEqual([{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 5000 }]);
+});
+
+it('los sliders del modo libre no dejan bajar de un ciclo de 4 s', () => {
+  render(<Respiracion />);
+  click('Modo libre');
+  expect((screen.getByLabelText('Inhala') as HTMLInputElement).min).toBe('2');
+  expect((screen.getByLabelText('Exhala') as HTMLInputElement).min).toBe('2');
+});
+
+it('activación: adulto la ve, debe aceptar el aviso, y la sesión no pasa de 1 min', async () => {
+  vi.useRealTimers(); // fake-indexeddb necesita temporizadores reales para resolver
+  render(<Respiracion />);
+  expect(screen.queryByRole('button', { name: 'Activación suave' })).toBeNull(); // aún no se sabe si es menor
+  await screen.findByRole('button', { name: 'Activación suave' });
+  vi.useFakeTimers();
+  click('Activación suave');
+  expect(screen.getByText(/nunca en el agua ni manejando/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: '3 min' })).toBeNull();
+  expect(screen.getByRole('button', { name: '1 min' })).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Lo entiendo'));
+  expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(false);
+  start();
+  showControls();
+  expect(screen.queryByRole('button', { name: '+2 min' })).toBeNull();
+});
+
+it('activación: no se ofrece a menores', async () => {
+  vi.useRealTimers();
+  await localDb.table('profile').put({ id: 'profile', birth_date: '2015-01-01' });
+  render(<Respiracion />);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByRole('button', { name: 'Activación suave' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Suspiro fisiológico' })).toBeTruthy(); // el resto sí
+});
+
+it('respeta el origen del enlace: ?p=suspiro&t=sos', async () => {
+  window.history.pushState({}, '', '/respiracion?p=suspiro&t=sos');
+  render(<Respiracion />);
+  expect(screen.getByRole('button', { name: 'Suspiro fisiológico' }).getAttribute('aria-pressed')).toBe('true');
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'suspiro', trigger_context: 'sos' });
+  window.history.pushState({}, '', '/');
 });

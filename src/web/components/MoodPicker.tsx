@@ -5,7 +5,7 @@ import { syncNow } from '../db/sync';
 /** Se dispara al guardar ánimo para que la tarjeta de energía se recalcule sin recargar. */
 export const MOOD_SAVED_EVENT = 'brazada:mood-saved';
 
-const MOODS = [
+export const MOODS = [
   { value: 1, emoji: '😞', label: 'Muy mal' },
   { value: 2, emoji: '🙁', label: 'Mal' },
   { value: 3, emoji: '😐', label: 'Regular' },

@@ -69,3 +69,13 @@ export function parseCustomPhases(json: string): Phase[] | null {
   if (!isValidPhases(parsed)) return null;
   return parsed.map((p) => ({ type: p.type, ms: p.ms }));
 }
+
+/**
+ * Ajuste de ritmo en vivo: suma `offsetMs` a inhalar y exhalar (no a retenciones ni al sorbo extra).
+ * Devuelve null si el resultado se sale de las cotas, así «más rápido» nunca lleva a hiperventilar.
+ */
+export function applyTempo(phases: Phase[], offsetMs: number): Phase[] | null {
+  if (offsetMs === 0) return phases;
+  const next = phases.map((p) => (p.type === 'inhale' || p.type === 'exhale' ? { type: p.type, ms: p.ms + offsetMs } : p));
+  return isValidPhases(next) ? next : null;
+}
