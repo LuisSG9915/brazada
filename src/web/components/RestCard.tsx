@@ -3,6 +3,7 @@ import { Jargon } from './Jargon';
 import { formatHours } from '../../shared/sleep';
 import type { Day } from '../day-local';
 import { SleepSummaryCard } from './SleepSummaryCard';
+import { breathHref } from '../../shared/breath/recommender';
 
 const LEVEL_LABEL = { alta: 'Energía alta', normal: 'Energía normal', baja: 'Energía baja' } as const;
 
@@ -35,7 +36,7 @@ export function RestCard({ wellness, night, energy, detail, suffix, askCheckin }
           <p class="muted energy-disclaimer">Estimación de bienestar, no es un diagnóstico médico.</p>
         </details>
       )}
-      {energy?.level === 'baja' && <a class="btn energy-breath" href="/respiracion">Probar un ejercicio de respiración</a>}
+      {energy?.level === 'baja' && <a class="btn energy-breath" href={breathHref({ patternId: 'suave', minutes: 3, trigger: 'manual' })}>Probar un ejercicio de respiración</a>}
       {askCheckin && <a class="link pillar-more" href={`/checkin${suffix}`}>Contar cómo me siento</a>}
     </section>
   );

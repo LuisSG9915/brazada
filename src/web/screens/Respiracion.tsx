@@ -8,6 +8,9 @@ import { isMinorProfile } from '../consent-gate';
 import { MOODS } from '../components/MoodPicker';
 import { IconBack } from '../components/Icons';
 import { useWakeLock } from '../pool-shared';
+import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
+import { SOS, type Suggestion } from '../../shared/breath/recommender';
+import { useSuggestion } from '../breath/use-suggestion';
 import {
   BREATH_PATTERNS, PATTERN_IDS, airwayHint, boxPhases, patternsByIntent, type BreathIntent, type CatalogPatternId, type PatternId,
 } from '../../shared/breath/patterns';
@@ -23,7 +26,8 @@ const INTENT_LABEL: Record<BreathIntent, string> = {
 };
 const INTENT_ORDER: BreathIntent[] = ['calmar', 'dormir', 'energia', 'enfoque', 'recuperar', 'equilibrio'];
 const PHASE_TEXT: Record<PhaseType, string> = { inhale: 'Inhala', inhale_topup: 'Un sorbo más', hold: 'Sostén', exhale: 'Exhala' };
-const DURATIONS = [1, 3, 5, 10];
+const DURATIONS = [1, 1.5, 3, 5, 10];
+const durationLabel = (m: number) => (m === 1.5 ? '90 s' : `${m} min`);
 /** Una sesión más corta que esto no se guarda. */
 const MIN_SAVE_MS = 30_000;
 const TRIGGERS = ['manual', 'post_workout', 'sleep', 'sos', 'night'] as const;
@@ -66,13 +70,17 @@ export function Respiracion() {
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const qPattern = query.get('p') as PatternId | null;
   const qTrigger = query.get('t') as Trigger | null;
-  const trigger: Trigger = qTrigger && TRIGGERS.includes(qTrigger) ? qTrigger : 'manual';
+  const qMinutes = Number(query.get('m'));
 
   const [patternId, setPatternId] = useState<PatternId>(qPattern && PATTERN_IDS.includes(qPattern) && qPattern !== 'libre' ? qPattern : 'caja');
   const [boxSec, setBoxSec] = useState(4);
   const [free, setFree] = useState<Free>(FREE_DEFAULT);
   const [presets, setPresets] = useState<BreathPreset[]>(() => loadPresets());
-  const [minutes, setMinutes] = useState(1);
+  const [trigger, setTrigger] = useState<Trigger>(qTrigger && TRIGGERS.includes(qTrigger) ? qTrigger : 'manual');
+  const [minutes, setMinutes] = useState(DURATIONS.includes(qMinutes) ? qMinutes : 1);
+  /** Empezar en cuanto el estado esté aplicado (SOS en un toque). */
+  const [autoGo, setAutoGo] = useState(false);
+  const suggestion = useSuggestion();
   const [prefs, setPrefs] = useState(() => loadPrefs());
   const [moodBefore, setMoodBefore] = useState<number | null>(null);
   const [moodAfter, setMoodAfter] = useState<number | null>(null);
@@ -84,6 +92,7 @@ export function Respiracion() {
   const row = useRef<Record<string, unknown> | null>(null);
 
   useEffect(() => { void isMinorProfile().then(setMinor); }, []);
+  useEffect(() => { if (qTrigger === 'sos' && query.get('go') === '1') setAutoGo(true); }, []);
   useEffect(() => { if (minor === true && patternId === 'activacion') setPatternId('caja'); }, [minor, patternId]);
 
   const catalog = patternId === 'libre' ? null : BREATH_PATTERNS[patternId];
@@ -92,6 +101,8 @@ export function Respiracion() {
   const custom = patternId === 'libre' || (patternId === 'caja' && boxSec !== 4);
   const maxMin = catalog?.maxMinutes;
   const durations = DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
+  // El tope del patrón (p. ej. activación: 1 min) vale venga la duración de un chip o de la URL.
+  useEffect(() => { if (maxMin !== undefined && minutes > maxMin) setMinutes(maxMin); }, [maxMin, minutes]);
   const needsAck = !!catalog?.safety;
   const night = !!catalog?.night;
   // Patrones vedados a menores: solo con perfil adulto confirmado (también si llegan por ?p=).
@@ -132,6 +143,21 @@ export function Respiracion() {
     await save('practice_log', row.current);
     await syncNow().catch(() => undefined);
   }
+
+  /** Aplica una sugerencia (o el SOS) a la pantalla; con `go` empieza de inmediato. */
+  function apply(s: Suggestion, go: boolean) {
+    setPatternId(s.patternId);
+    setMinutes(s.minutes);
+    setTrigger(s.trigger);
+    setAcked(false);
+    if (go) setAutoGo(true);
+  }
+  useEffect(() => {
+    if (!autoGo || run.stage !== 'idle') return;
+    if (blocked && minor === null) return; // espera a saber si el perfil es adulto
+    setAutoGo(false); // si no se puede empezar (aviso pendiente, menor), se descarta: no arranca solo más tarde
+    if (canStart) begin();
+  }, [autoGo, canStart, blocked, minor, patternId, minutes]);
 
   function begin() {
     if (!canStart) return;
@@ -225,7 +251,7 @@ export function Respiracion() {
             </>
           )}
           <div class="row breath-actions">
-            <button type="button" class="btn primary" onClick={() => { run.reset(); setMoodBefore(null); }}>Listo</button>
+            <button type="button" class="btn primary" onClick={() => { run.reset(); setMoodBefore(null); setTrigger('manual'); }}>Listo</button>
             <button type="button" class="btn" onClick={begin}>Otra vez</button>
           </div>
         </section>
@@ -245,6 +271,25 @@ export function Respiracion() {
         <div class="subbar-title"><h1>Respiración</h1></div>
       </header>
 
+      <section class="card breath-suggest" aria-label="Sugerido ahora">
+        <h2>Sugerido ahora</h2>
+        {suggestion && (
+          <>
+            <p>{suggestion.reason}</p>
+            <p class="muted">{BREATH_PATTERNS[suggestion.patternId].label} · {durationLabel(suggestion.minutes)}</p>
+            {suggestion.showSupport && <p class="muted" role="note">{CRISIS_RESOURCES_LINE}</p>}
+            <div class="row breath-actions">
+              <button type="button" class="btn primary" onClick={() => apply(suggestion, suggestion.trigger === 'sos')}>
+                {suggestion.trigger === 'sos' ? 'Respirar 90 s ahora' : 'Usar esta sugerencia'}
+              </button>
+            </div>
+          </>
+        )}
+        {(!suggestion || suggestion.trigger !== 'sos') && (
+          <button type="button" class="btn breath-sos" onClick={() => apply(SOS, true)}>SOS · 90 s</button>
+        )}
+      </section>
+
       <section class="card" aria-label="Patrón de respiración">
         <h2>¿Qué necesitas?</h2>
         {groups.map((g) => (
@@ -253,7 +298,7 @@ export function Respiracion() {
             <div class="chips" role="group" aria-label={INTENT_LABEL[g.intent]}>
               {g.ids.map((id) => (
                 <button key={id} type="button" class={patternId === id ? 'chip on' : 'chip'} aria-pressed={patternId === id}
-                  onClick={() => { setPatternId(id); setAcked(false); setMinutes((m) => (BREATH_PATTERNS[id].maxMinutes ? Math.min(m, BREATH_PATTERNS[id].maxMinutes!) : m)); }}>
+                  onClick={() => { setPatternId(id); setTrigger('manual'); setAcked(false); setMinutes((m) => (BREATH_PATTERNS[id].maxMinutes ? Math.min(m, BREATH_PATTERNS[id].maxMinutes!) : m)); }}>
                   {BREATH_PATTERNS[id].label}
                 </button>
               ))}
@@ -264,7 +309,7 @@ export function Respiracion() {
           <h3>{INTENT_LABEL.libre}</h3>
           <div class="chips" role="group" aria-label="Libre">
             <button type="button" class={patternId === 'libre' ? 'chip on' : 'chip'} aria-pressed={patternId === 'libre'}
-              onClick={() => { setPatternId('libre'); setAcked(false); }}>
+              onClick={() => { setPatternId('libre'); setTrigger('manual'); setAcked(false); }}>
               Modo libre
             </button>
           </div>
@@ -274,7 +319,7 @@ export function Respiracion() {
         {patternId === 'caja' && (
           <div class="chips" role="group" aria-label="Segundos por lado">
             {[3, 4, 5, 6].map((s) => (
-              <button key={s} type="button" class={boxSec === s ? 'chip on' : 'chip'} aria-pressed={boxSec === s} onClick={() => setBoxSec(s)}>{s} s</button>
+              <button key={s} type="button" class={boxSec === s ? 'chip on' : 'chip'} aria-pressed={boxSec === s} onClick={() => { setBoxSec(s); setTrigger('manual'); }}>{s} s</button>
             ))}
           </div>
         )}
@@ -309,7 +354,7 @@ export function Respiracion() {
         <h2>¿Cuánto tiempo?</h2>
         <div class="chips" role="group" aria-label="Minutos de la sesión">
           {durations.map((m) => (
-            <button key={m} type="button" class={minutes === m ? 'chip on' : 'chip'} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m} min</button>
+            <button key={m} type="button" class={minutes === m ? 'chip on' : 'chip'} aria-pressed={minutes === m} onClick={() => { setMinutes(m); setTrigger('manual'); }}>{durationLabel(m)}</button>
           ))}
         </div>
         <label class="breath-vibrate">

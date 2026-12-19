@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/preact';
+import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/preact';
 
 const save = vi.fn(async (..._a: any[]) => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
@@ -23,6 +23,8 @@ beforeEach(async () => {
   for (const f of Object.values(sound)) f.mockClear();
   localStorage.clear();
   await localDb.table('profile').clear();
+  await localDb.table('wellness').clear();
+  await localDb.table('workout').clear();
   vi.useFakeTimers();
 });
 
@@ -471,5 +473,146 @@ it('?p=activacion en un adulto la deja elegida y pide el aviso', async () => {
   await screen.findByRole('button', { name: 'Activación suave' });
   expect(screen.getByRole('button', { name: 'Activación suave' }).getAttribute('aria-pressed')).toBe('true');
   expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true); // falta «Lo entiendo»
+  window.history.pushState({}, '', '/');
+});
+
+// ─── Fase 6: sugerido ahora y SOS ────────────────────────────────────────────
+const putWellness = (row: Record<string, unknown>) => localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), ...row });
+const sugerido = () => screen.getByRole('region', { name: 'Sugerido ahora' });
+
+it('muestra «Sugerido ahora» con el motivo y un SOS de 90 s siempre a mano', async () => {
+  vi.useRealTimers();
+  await putWellness({ sleep_h: 7, mood: 4, stress: 2 });
+  render(<Respiracion />);
+  await screen.findByText(/Un rato de respiración pausada|Ya es de noche|Acabas de entrenar|Tu energía va baja/);
+  expect(sugerido()).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'SOS · 90 s' })).toBeTruthy();
+});
+
+it('«Usar esta sugerencia» elige patrón y duración sin empezar', async () => {
+  vi.useRealTimers();
+  await putWellness({ sleep_h: 7, mood: 4, stress: 2, fatigue: 2 });
+  // Entreno terminado hace 20 min → bajar 3 min
+  const end = Date.now() - 20 * 60_000;
+  await localDb.table('workout').put({ id: 'w1', local_date: todayLocal(), started_at: new Date(end - 30 * 60_000).toISOString(), duration_min: 30 });
+  render(<Respiracion />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Usar esta sugerencia' }));
+  expect(screen.getByRole('button', { name: 'Bajar tras entrenar' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: '3 min' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy(); // sigue en la pantalla previa
+});
+
+it('estrés alto: la sugerencia es SOS y empieza la cuenta en un toque; guarda con origen sos y 90 s', async () => {
+  vi.useRealTimers();
+  await putWellness({ stress: 6 });
+  render(<Respiracion />);
+  const go = await screen.findByRole('button', { name: 'Respirar 90 s ahora' });
+  vi.useFakeTimers(); // el reloj de la sesión debe nacer bajo el reloj falso
+  fireEvent.click(go);
+  await flush();
+  expect(phaseText()).toBe('Prepárate');
+  tick(3100); tick(200);
+  expect(phaseText()).toBe('Inhala');
+  expect(screen.getByText('1:30')).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+  await flush();
+  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({
+    pattern: 'suspiro', trigger_context: 'sos', cycles: 10, duration_sec: 90, minutes: 1.5,
+  }));
+});
+
+it('ánimo bajo: junto al SOS aparece la línea de recursos de apoyo', async () => {
+  vi.useRealTimers();
+  await putWellness({ mood: 2 });
+  render(<Respiracion />);
+  await screen.findByRole('button', { name: 'Respirar 90 s ahora' });
+  expect(within(sugerido()).getByText(/Línea de la Vida/)).toBeTruthy();
+});
+
+it('con solo estrés alto no se muestra la línea de crisis', async () => {
+  vi.useRealTimers();
+  await putWellness({ stress: 7 });
+  render(<Respiracion />);
+  await screen.findByRole('button', { name: 'Respirar 90 s ahora' });
+  expect(within(sugerido()).queryByText(/Línea de la Vida/)).toBeNull();
+});
+
+it('el botón SOS · 90 s empieza ya con suspiro fisiológico', async () => {
+  render(<Respiracion />);
+  click('SOS · 90 s');
+  await flush();
+  expect(phaseText()).toBe('Prepárate');
+  tick(3100); tick(200);
+  expect(phaseText()).toBe('Inhala');
+  tick(2000);
+  expect(phaseText()).toBe('Un sorbo más'); // doble inhalación
+});
+
+it('el enlace del SOS (?p=suspiro&t=sos&m=1.5&go=1) arranca solo; sin go no', async () => {
+  window.history.pushState({}, '', '/respiracion?p=suspiro&t=sos&m=1.5&go=1');
+  const { unmount } = render(<Respiracion />);
+  await flush();
+  expect(phaseText()).toBe('Prepárate');
+  await act(async () => { unmount(); });
+  window.history.pushState({}, '', '/respiracion?p=suspiro&t=sos&m=1.5');
+  render(<Respiracion />);
+  await flush();
+  expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '90 s' }).getAttribute('aria-pressed')).toBe('true');
+  window.history.pushState({}, '', '/');
+});
+
+it('go=1 solo arranca solo con origen sos', async () => {
+  window.history.pushState({}, '', '/respiracion?p=bajar&t=post_workout&m=3&go=1');
+  render(<Respiracion />);
+  await flush();
+  expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
+  window.history.pushState({}, '', '/');
+});
+
+it('?m= no salta el tope de 1 min de la activación', async () => {
+  vi.useRealTimers();
+  window.history.pushState({}, '', '/respiracion?p=activacion&m=5');
+  render(<Respiracion />);
+  await screen.findByRole('button', { name: 'Activación suave' });
+  expect(screen.getByRole('button', { name: '1 min' }).getAttribute('aria-pressed')).toBe('true'); // se recortó
+  fireEvent.click(screen.getByLabelText('Lo entiendo'));
+  vi.useFakeTimers();
+  start();
+  expect(screen.getByText('1:00')).toBeTruthy();
+  window.history.pushState({}, '', '/');
+});
+
+it('elegir a mano devuelve el origen a manual: no arrastra sos ni sugerencias', async () => {
+  render(<Respiracion />);
+  click('SOS · 90 s');
+  await flush();
+  tick(3100); tick(200);
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ trigger_context: 'sos' });
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
+  save.mockClear();
+  click('Caja 4-4-4-4');
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'caja', trigger_context: 'manual' });
+});
+
+it('cambiar solo la duración también suelta el origen sugerido', async () => {
+  window.history.pushState({}, '', '/respiracion?p=bajar&t=post_workout&m=3');
+  render(<Respiracion />);
+  click('5 min');
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'bajar', trigger_context: 'manual' });
   window.history.pushState({}, '', '/');
 });

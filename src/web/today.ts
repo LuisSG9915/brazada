@@ -37,6 +37,12 @@ export function setUserTz(tz: string | null | undefined): void {
   } catch { /* sin almacenamiento */ }
 }
 
+/** Hora local (0–23) en la zona dada; medianoche es 0. */
+export function hourInTz(tz = getUserTz(), now = new Date()): number {
+  const h = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).find((p) => p.type === 'hour')?.value;
+  return Number(h) % 24;
+}
+
 export const todayLocal = (tz = getUserTz()) => localDate(new Date().toISOString(), tz);
 
 export function queryDate(): string | null {

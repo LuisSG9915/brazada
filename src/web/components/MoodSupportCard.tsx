@@ -4,6 +4,7 @@ import { addDays } from '../../shared/dates';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { sustainedLowMood } from '../../shared/mood-support';
 import { todayLocal } from '../today';
+import { breathHref, SOS } from '../../shared/breath/recommender';
 
 /** Tarjeta empática cuando el ánimo lleva varios días bajo. No diagnostica ni bloquea nada. */
 export function MoodSupportCard() {
@@ -21,6 +22,7 @@ export function MoodSupportCard() {
     <section class="card" aria-label="Apoyo" role="note">
       <p>Estos días tu ánimo ha estado bajo. No tienes que pasarlo solo/a: hablar con alguien de confianza o con un profesional de salud puede ayudar.</p>
       <p class="muted">{CRISIS_RESOURCES_LINE}</p>
+      <a class="btn" href={breathHref(SOS)}>Respirar 90 segundos</a>
     </section>
   );
 }
