@@ -17,7 +17,13 @@ const LINKS: [string, string][] = [
 it('muestra el título y los tres grupos', () => {
   render(<Descubre />);
   expect(screen.getByRole('heading', { level: 1, name: 'Descubre' })).toBeTruthy();
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Registra más rápido', 'Pregunta y entrena', 'Tu salud']);
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Registra más rápido', 'Más herramientas', 'Tu salud']);
+});
+
+it('cada grupo tiene tres elementos, sin cuadros sueltos en una segunda fila', () => {
+  const { container } = render(<Descubre />);
+  const counts = Array.from(container.querySelectorAll('.discover-grid')).map((g) => g.children.length);
+  expect(counts).toEqual([3, 3, 3]);
 });
 
 it.each(LINKS)('«%s» es un enlace directo a %s', (name, href) => {

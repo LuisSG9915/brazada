@@ -35,12 +35,12 @@ export function Descubre() {
         { href: '/comida/nueva?captura=foto', icon: <IconCamera size={44} />, title: 'Foto de comida', desc: 'Toma una foto y estimamos calorías y proteína.' },
         { href: '/comida/nueva?captura=voz', icon: <IconMic size={44} />, title: 'Dictar comida', desc: 'Di lo que comiste; lo convertimos en registro.' },
         { href: '/checkin', icon: <IconCheck size={44} />, title: 'Check-in', desc: 'Cuenta cómo dormiste y te sientes; ajustamos tu día.' },
-        { href: '/cerrar-dia', icon: <IconMoon size={44} />, title: 'Cierra tu día', desc: 'Ideas para completar tu proteína antes de dormir.' },
       ],
     },
     {
-      title: 'Pregunta y entrena', tone: 'entender',
+      title: 'Más herramientas', tone: 'entender',
       items: [
+        { href: '/cerrar-dia', icon: <IconMoon size={44} />, title: 'Cierra tu día', desc: 'Ideas para completar tu proteína antes de dormir.' },
         { href: '/coach', icon: <IconSparkles size={44} />, title: 'Preguntar a Tali', desc: 'Coach IA que responde con tus datos reales.' },
         { href: '/prueba-css', icon: <IconWave size={44} />, title: 'Prueba de ritmo en alberca', desc: 'Mide tu ritmo (CSS) y sigue tu evolución.' },
       ],
