@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Mutation } from '../../shared/entities';
-import { applyMutations, changesSince } from './apply';
+import { applyMutations, changesSince, staleRows } from './apply';
 
 export const MAX_MUTATIONS = 200;
 
@@ -26,7 +26,9 @@ syncRoutes.post('/', async (c) => {
   }
   const parsed = body.safeParse(raw);
   if (!parsed.success) return c.json({ error: 'peticion_invalida' }, 400);
-  const { applied, rejected } = await applyMutations(c.env.DB, c.var.userId, parsed.data.mutations as Mutation[]);
+  const { applied, rejected, stale } = await applyMutations(c.env.DB, c.var.userId, parsed.data.mutations as Mutation[]);
   const { changes, cursor } = await changesSince(c.env.DB, c.var.userId, parsed.data.cursor);
-  return c.json({ applied, rejected, changes, cursor: cursor || parsed.data.cursor });
+  // Lo que perdió el last-write-wins vuelve con la fila ganadora aunque su synced_at quede antes del cursor.
+  const winners = await staleRows(c.env.DB, c.var.userId, stale);
+  return c.json({ applied, rejected, changes: [...changes, ...winners], cursor: cursor || parsed.data.cursor });
 });

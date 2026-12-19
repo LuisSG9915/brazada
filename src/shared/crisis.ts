@@ -26,6 +26,12 @@ const SEVERE_PATTERNS: RegExp[] = [
   /\bno quiero (vivir|seguir viviendo)\b/, /\bno merezco (vivir|estar vivo|estar viva)\b/,
   /\b(quitarme|acabar con) (la vida|mi vida)\b/, /\bacabar con todo\b/, /\bautolesion/,
   /\b(cortarme|me corte|me corto|me cortaba)\s+(las venas|los brazos|las munecas|la piel|los muslos)\b/,
+  /\bsobredosis\b/, /\b(tomarme|tomar)\s+todas\s+(las|mis)\s+(pastillas|medicinas|medicamentos)\b/, /\btomarme\s+(las|mis)\s+(pastillas|medicinas|medicamentos)\s+(todas|para (morir|ya no))/, /\bahorcarm/,
+  /\b(tirarme|tirar|me tiro)\s+(de|del|desde)\s+(un|el|la)?\s*(puente|edificio|azotea|balcon|techo|ventana|piso|tren)\b/,
+  /\b(ya\s+)?no aguanto mas\b(?!\s+(el|la|los|las|este|esta|estos|estas|ese|esa|tanto|calor|frio|dolor|tos|hambre|sueno)\b)/,
+  /\bojala no (despertar|despertara|amanecer|amaneciera)\b/, /\bno quiero (despertar|amanecer)\b/,
+  /\bmejor (muerto|muerta)\b/, /\bmejor no estar aqui\b/, /\bser una carga\b.*\b(todos|familia|nadie)\b/,
+  /\b(kill myself|end my life|want to die|self[- ]?harm|suicide)\b/,
   /\bme (corte|corto)\b(?!\s+(el|la|las|los|un|una|unas|mi|mis)\b)/,
   /\b(hacerme|me hago|me hice)\s+dano\b(?!\s+(en|al|a la|a los|a las|con)\b)/,
   /\bquiero lastimarme\b(?!\s+(el|la|las|los|al)\b)/,
@@ -41,6 +47,9 @@ const ED_PATTERNS: RegExp[] = [
   /\bno he comido\b.*\b\d+\s+(dias|horas)\b/,
   /\bayun\w*\s+(de\s+)?(\d+\s+(dias|semanas?)|(dos|tres|cuatro|cinco|seis|siete|varios|muchos)\s+dias|una\s+semana)\b/,
   /\bayun\w*\s+(de\s+)?(4[89]|[5-9]\d|\d{3,})\s*horas\b/,
+  /\bsolo como\s+\d{2,4}\s*(kcal|calorias|cals)?\b(?!\s*(de|g|gr|gramos|ml)\b)/,
+  /\b(comer|como|comiendo|comida de)\s+(menos de\s+|solo\s+)?\d{3}\s*(kcal|calorias)\s+(al dia|diarias|por dia|cada dia)\b/,
+  /\bcastig\w*\b.*\bsin comer\b/, /\bcastigarme\b.*\b(comer|comida|comi)\b/, /\bmerezco (comer|cenar|desayunar)\b/, /\b(starv\w+|purge|purging|binge)\b/,
   /\batracon(es)?\b/, /\bme da (asco|culpa|pavor) comer\b/, /\bodio mi cuerpo\b/,
 ];
 

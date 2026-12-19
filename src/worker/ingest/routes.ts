@@ -83,7 +83,7 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   const sleepH = d.sleep ? round((Date.parse(d.sleep.end) - Date.parse(d.sleep.start)) / 3_600_000) : null;
   if (d.sleep && !(sleepH! > 0 && sleepH! <= 16)) return c.json({ error: 'datos_invalidos' }, 400);
   if (d.sleep || d.resting_hr != null || d.hrv_ms != null) {
-    // Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
+    // Un día de bienestar que la persona borró no resucita (misma regla que los entrenos). Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
     const fill = (col: string) => `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
     const cols = ['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages'];
     const sl = d.sleep;
@@ -94,7 +94,8 @@ export const handleIngest = async (c: Context<AppEnv>) => {
       `INSERT INTO wellness (user_id, local_date, ${cols.join(', ')}, source, updated_at, synced_at)
        VALUES (?, ?, ${cols.map(() => '?').join(', ')}, ?, ?, ${SQL_NOW})
        ON CONFLICT (user_id, local_date) DO UPDATE SET ${cols.map(fill).join(', ')},
-         deleted_at = NULL, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}`,
+         updated_at = excluded.updated_at, synced_at = ${SQL_NOW}
+       WHERE wellness.deleted_at IS NULL`,
     ).bind(userId, d.date, ...vals, d.source, now));
   }
 

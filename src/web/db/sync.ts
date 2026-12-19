@@ -175,12 +175,12 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         failed++;
         continue;
       }
-      const parsed = (await res.json()) as { error?: string } | null;
+      const parsed = (await res.json()) as { error?: string; crisis?: string; message?: string } | null;
       if (parsed?.error === 'no_entendido') {
         await updatePendingAi(item.id, {
           status: 'error',
           result: parsed,
-          error: isQuick ? 'No entendí el dictado. Revísalo y vuelve a intentarlo.' : 'No pudimos interpretarlo. Revísalo o usa Buscar.',
+          error: parsed.crisis && parsed.message ? parsed.message : isQuick ? 'No entendí el dictado. Revísalo y vuelve a intentarlo.' : 'No pudimos interpretarlo. Revísalo o usa Buscar.',
           attempts,
           claimed_at: undefined,
         });

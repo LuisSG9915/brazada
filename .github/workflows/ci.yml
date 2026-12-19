@@ -18,3 +18,34 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      # Capacitor copia el build web a android/app/src/main/assets antes de compilar.
+      - run: npm run build
+      # El config de Capacitor exige BRAZADA_URL; aquí no se publica nada, vale un dominio de relleno.
+      - run: npx cap sync android
+        env:
+          BRAZADA_URL: https://ci.invalid
+      # Llave desechable solo para que el build release compile (la real nunca está en CI).
+      - name: Llave temporal de CI
+        working-directory: android
+        run: |
+          keytool -genkeypair -keystore app/ci.jks -storepass ci-pass-123 -keypass ci-pass-123 \
+            -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ci"
+          printf 'storeFile=ci.jks\nstorePassword=ci-pass-123\nkeyAlias=ci\nkeyPassword=ci-pass-123\n' > keystore.properties
+      # Compila con R8 (el crash del commit e01cc63 solo salía en release) y corre los tests JVM (HcPayloadTest, widgets).
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+        working-directory: android

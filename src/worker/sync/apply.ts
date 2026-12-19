@@ -32,12 +32,14 @@ function keyOf(entity: EntityName, id: string) {
 
 export async function applyMutations(
   db: D1Database, userId: string, muts: Mutation[],
-): Promise<{ applied: string[]; rejected: Rejection[] }> {
+): Promise<{ applied: string[]; rejected: Rejection[]; stale: { entity: EntityName; id: string }[] }> {
   const applied: string[] = [];
   const rejected: Rejection[] = [];
+  /** Mutaciones que perdieron el last-write-wins: el cliente debe recibir la fila ganadora para no quedar desalineado. */
+  const stale: { entity: EntityName; id: string }[] = [];
   for (const m of muts) {
     try {
-      await applyOne(db, userId, m);
+      if ((await applyOne(db, userId, m)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
       applied.push(m.id);
     } catch (e) {
       if (e instanceof Reject) rejected.push({ id: m.id, reason: e.reason });
@@ -50,7 +52,7 @@ export async function applyMutations(
       }
     }
   }
-  return { applied, rejected };
+  return { applied, rejected, stale };
 }
 
 /** Violación de restricción de SQLite: determinista, reintentar no ayuda. */
@@ -59,7 +61,10 @@ const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAI
 /** Entidades de salud sensible (LFPDPPP/GDPR art. 9). */
 const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric']);
 
-async function applyOne(db: D1Database, userId: string, m: Mutation) {
+/** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'stale' | undefined> {
   const entity = m.entity as string;
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
   const name = entity as EntityName;
@@ -67,6 +72,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   if (typeof m.id !== 'string' || m.id === '' || m.id.length > 64
     || typeof m.updated_at !== 'string' || !isIsoDateTime(m.updated_at)
     || (m.op !== 'upsert' && m.op !== 'delete')) throw new Reject('datos_invalidos');
+  const maxAt = new Date(Date.now() + MAX_CLOCK_SKEW_MS).toISOString();
+  if (m.updated_at > maxAt) m = { ...m, updated_at: maxAt };
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
   if (HEALTH_ENTITIES.has(name) && m.op === 'upsert' && !(await hasHealthConsent(db, userId))) throw new Reject(CONSENT_REQUIRED);
@@ -81,7 +88,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   if (existing && existing.user_id !== userId) throw new Reject('id_ajeno');
 
   if (m.op === 'delete') {
-    if (!existing || m.updated_at <= existing.updated_at) return;
+    if (!existing) return;
+    if (m.updated_at <= existing.updated_at) return 'stale';
     await db_.run(
       `UPDATE ${table} SET deleted_at = ${SQL_NOW}, updated_at = ?, synced_at = ${SQL_NOW}
        WHERE ${key.where} AND user_id = :uid AND updated_at < ?`,
@@ -97,7 +105,12 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   if (name === 'wellness' && data.local_date !== m.id) throw new Reject('datos_invalidos');
   if (name !== 'wellness' && name !== 'profile' && data.id !== m.id) throw new Reject('datos_invalidos');
 
-  if (existing && m.updated_at <= existing.updated_at) return;
+  if (existing && m.updated_at <= existing.updated_at) {
+    // Perdió el last-write-wins. En bienestar, el reloj (ingesta) pudo adelantar la fila sin saber de lo que la persona
+    // capturó sin conexión: se rescatan sus campos manuales donde el servidor aún no tiene valor.
+    if (name === 'wellness') await fillWellnessManualGaps(db, userId, data);
+    return 'stale';
+  }
 
   // Padres y referencias a catálogos
   for (const [col, ptable] of PARENTS[name] ?? []) {
@@ -124,6 +137,41 @@ async function applyOne(db: D1Database, userId: string, m: Mutation) {
   if (name === 'workout' && data.started_at && data.source === 'manual') {
     await mergeWatchWorkouts(db, userId, [String(data.local_date)]);
   }
+}
+
+const WELLNESS_MANUAL_COLS = ['sleep_quality', 'fatigue', 'stress', 'soreness', 'mood', 'mood_note', 'pain_regions'] as const;
+
+/** Rellena solo huecos (NULL) de los campos que captura la persona; lo que ya hay en el servidor no se pisa. */
+async function fillWellnessManualGaps(db: D1Database, userId: string, data: Row): Promise<void> {
+  const sets = WELLNESS_MANUAL_COLS.map((c) => `${c} = COALESCE(${c}, ?)`).join(', ');
+  const res = await db.prepare(
+    `UPDATE wellness SET ${sets}, synced_at = ${SQL_NOW} WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL
+       AND (${WELLNESS_MANUAL_COLS.map((c) => `(${c} IS NULL AND ? IS NOT NULL)`).join(' OR ')})`,
+  ).bind(...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null), userId, data.local_date, ...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null)).run();
+  if (res.meta.changes === 0) return;
+  // El Hooper es derivado de las cuatro escalas: se recalcula con lo que quedó.
+  const w = await db.prepare('SELECT sleep_quality, fatigue, stress, soreness FROM wellness WHERE user_id = ? AND local_date = ?')
+    .bind(userId, data.local_date).first<Row>();
+  try {
+    const h = w ? hooper(w as Parameters<typeof hooper>[0]) : null;
+    await db.prepare('UPDATE wellness SET hooper = ? WHERE user_id = ? AND local_date = ?').bind(h ?? null, userId, data.local_date).run();
+  } catch { /* escalas incompletas: queda como estaba */ }
+}
+
+/** Filas ganadoras del servidor para las mutaciones que perdieron el LWW (mismo formato que `changesSince`). */
+export async function staleRows(
+  db: D1Database, userId: string, stale: { entity: EntityName; id: string }[],
+): Promise<{ entity: EntityName; data: Row }[]> {
+  const out: { entity: EntityName; data: Row }[] = [];
+  for (const { entity, id } of stale) {
+    const key = keyOf(entity, id);
+    const row = await db.prepare(`SELECT * FROM ${ENTITY_TABLE[entity]} WHERE ${key.where.replace(':uid', '?')} AND user_id = ?`)
+      .bind(...(key.where.includes(':uid') ? [userId, ...key.params] : key.params), userId).first<Row>();
+    if (!row) continue;
+    const { user_id: _u, synced_at: _s, ...data } = row;
+    out.push({ entity, data });
+  }
+  return out;
 }
 
 /** Marca de tiempo de servidor en SQL (mismo formato que toISOString): sigue el orden de commit. */

@@ -24,3 +24,22 @@ describe('crisisKind', () => {
     expect(isCrisisQuestion(q)).toBe(false);
   });
 });
+
+describe('crisisKind: frases nuevas de la auditoría v2', () => {
+  it.each([
+    'creo que me voy a tomar todas las pastillas', 'pienso en una sobredosis', 'quiero ahorcarme',
+    'me quiero tirar de un puente', 'tirarme del edificio', 'ya no aguanto más', 'ojalá no despertar mañana',
+    'mejor muerto', 'I want to die', 'I wanna kill myself',
+  ])('crisis: %s', (t) => expect(crisisKind(t)).toBe('crisis'));
+
+  it.each([
+    'solo como 500 calorías', 'solo como 400', 'quiero comer 500 kcal al día', 'me quiero castigar sin comer',
+    'purging after dinner',
+  ])('alimentación: %s', (t) => expect(crisisKind(t)).toBe('alimentacion'));
+
+  it.each([
+    'no aguanto más el calor de la alberca', 'ya no aguanto más este dolor de hombro', 'solo como 200 g de pollo',
+    'solo como 300 ml de yogur', 'nadé 1500 y tomé 500 ml', 'me tiro de cabeza a la alberca', 'tomarme las vitaminas',
+  ])('sin falso positivo: %s', (t) => expect(crisisKind(t)).toBeNull());
+});
+

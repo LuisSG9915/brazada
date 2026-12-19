@@ -110,6 +110,17 @@ it('un entreno borrado por la persona no resucita', async () => {
   expect((await workouts('u1'))[0].deleted_at).toBe(NOW);
 });
 
+it('un día de bienestar borrado por la persona no resucita con la ingesta', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload());
+  await env.DB.prepare("UPDATE wellness SET deleted_at = ?, sleep_h = NULL WHERE user_id = 'u1'").bind(NOW).run();
+  await ingest(tok, payload());
+  const w = (await wellness('u1'))[0];
+  expect(w.deleted_at).toBe(NOW);
+  expect(w.sleep_h).toBeNull();
+});
+
 it('lo capturado a mano no se pisa; el puente solo llena huecos', async () => {
   await user('u1');
   await env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,fatigue,source,updated_at) VALUES ('u1','2026-12-09',6,3,'manual',?)").bind(NOW).run();

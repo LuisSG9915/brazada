@@ -3,6 +3,7 @@ import type { AppEnv } from '../env';
 import { isLocalDate } from '../../shared/dates';
 import { aiWeeklyReview } from '../push/weekly-review';
 import { parseQuickLog, quickLogInput } from './quick-log';
+import { crisisKind, CRISIS_SUPPORT_MESSAGE, ED_COACH_MESSAGE } from '../../shared/crisis';
 import { coachAnswer, coachInput } from './coach';
 import { withIdempotency } from '../idempotency';
 
@@ -11,6 +12,9 @@ export const aiRoutes = new Hono<AppEnv>();
 aiRoutes.post('/quick-log', async (c) => {
   const input = quickLogInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
+  // Una frase de crisis o de conducta alimentaria de riesgo no se interpreta: respuesta fija de apoyo, sin IA ni cuota.
+  const kind = crisisKind(input.data.text);
+  if (kind) return c.json({ error: 'no_entendido', crisis: kind, message: kind === 'crisis' ? CRISIS_SUPPORT_MESSAGE : ED_COACH_MESSAGE });
   return withIdempotency(c, 'ai/quick-log', async () => {
     const r = await parseQuickLog({ env: c.env, userId: c.var.userId }, input.data.text);
     if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: r };

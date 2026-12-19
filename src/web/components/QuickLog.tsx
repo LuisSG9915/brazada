@@ -110,8 +110,9 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await saveForLater(); return; }
     setBusy(true); setError('');
     try {
-      const r = await apiJson<QuickLogDraft & { error?: string }>('/api/ai/quick-log', { method: 'POST', body: JSON.stringify({ text }) });
-      if (r.error) setError('No entendí. Prueba con: "nadé 1500 en 40 min y tomé 500 ml".');
+      const r = await apiJson<QuickLogDraft & { error?: string; crisis?: 'crisis' | 'alimentacion'; message?: string }>('/api/ai/quick-log', { method: 'POST', body: JSON.stringify({ text }) });
+      if (r.crisis && r.message) setError(r.message + (r.crisis === 'crisis' ? ' Si estás en peligro inmediato, llama al 911.' : ''));
+      else if (r.error) setError('No entendí. Prueba con: "nadé 1500 en 40 min y tomé 500 ml".');
       else { setDraft(r); setMinutes(r.workout?.duration_min ? String(r.workout.duration_min) : ''); }
     } catch {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { setBusy(false); await saveForLater(); return; }

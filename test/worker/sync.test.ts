@@ -636,3 +636,37 @@ it('ai_name admite 200 caracteres y rechaza más', async () => {
   expect(r.applied).toContain('i1');
   expect(r.rejected).toEqual([{ id: 'i2', reason: 'datos_invalidos' }]);
 });
+
+it('reloj adelantado: updated_at en el futuro se recorta al presente y no gana para siempre', async () => {
+  await mkUser('u1');
+  const FUTURE = '2099-01-01T00:00:00.000Z';
+  await applyMutations(env.DB, 'u1', [meal('m1', FUTURE, { slot: 'cena' })]);
+  const r = await row('SELECT updated_at, slot FROM meals WHERE id=?', 'm1');
+  expect(r.updated_at < '2030-01-01').toBe(true);
+  // El recorte vence a los 5 min: pasado ese margen, otro dispositivo con hora correcta sí puede editar.
+  const later = new Date(Date.now() + 10 * 60_000).toISOString();
+  await applyMutations(env.DB, 'u1', [meal('m1', later, { slot: 'desayuno' })]);
+  expect((await row('SELECT slot FROM meals WHERE id=?', 'm1')).slot).toBe('desayuno');
+});
+
+it('perder el last-write-wins devuelve la fila ganadora al cliente (no queda desalineado)', async () => {
+  const h = await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1', T2, { slot: 'cena' })]);
+  const res = await post(h, { cursor: '9999-01-01T00:00:00.000Z', mutations: [meal('m1', T1, { slot: 'desayuno' })] });
+  const body = await res.json() as { changes: { entity: string; data: Record<string, unknown> }[] };
+  const winner = body.changes.find((c) => c.entity === 'meal' && c.data.id === 'm1');
+  expect(winner?.data.slot).toBe('cena');
+});
+
+it('check-in manual hecho sin conexión rellena huecos aunque la ingesta del reloj adelantó la fila', async () => {
+  await mkUser('u1');
+  // El reloj escribió el día con un updated_at posterior (servidor) al del check-in manual.
+  await env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,resting_hr,source,updated_at) VALUES ('u1','2026-12-09',7,52,'huawei',?)").bind(T2).run();
+  const r = await applyMutations(env.DB, 'u1', [{ id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1,
+    data: { local_date: '2026-12-09', sleep_quality: 4, fatigue: 3, stress: 2, soreness: 2, mood: 4, updated_at: T1 } }] as any);
+  expect(r.rejected).toEqual([]);
+  expect(r.stale).toEqual([{ entity: 'wellness', id: '2026-12-09' }]);
+  const w = await row("SELECT sleep_h, resting_hr, sleep_quality, fatigue, mood, hooper FROM wellness WHERE user_id='u1'");
+  expect(w).toMatchObject({ sleep_h: 7, resting_hr: 52, sleep_quality: 4, fatigue: 3, mood: 4 });
+  expect(w.hooper).toBe(11);
+});
