@@ -28,6 +28,8 @@ export type WidgetInput = {
   /** Ánimo de Tali en Hoy y accesorios que lleva puestos. */
   mood: MascotMood;
   gear: readonly MascotGear[];
+  /** Modo suave (cribado positivo): sin kcal ni racha en el widget. */
+  gentle?: boolean;
 };
 
 export type WidgetPayload = {
@@ -45,6 +47,7 @@ export type WidgetPayload = {
   protein_target_g: number | null;
   mood: MascotMood;
   gear: MascotGear[];
+  gentle: boolean;
   updated_at: string;
 };
 
@@ -56,19 +59,20 @@ export function widgetPayload(input: WidgetInput, updatedAt?: string): WidgetPay
   return {
     date: input.date,
     tz: input.tz,
-    kcal_remaining: input.kcalRemaining == null ? null : int(input.kcalRemaining),
+    kcal_remaining: input.gentle || input.kcalRemaining == null ? null : int(input.kcalRemaining),
     protein_remaining_g: input.proteinRemainingG == null ? null : Math.round(input.proteinRemainingG * 10) / 10,
     water_ml: Math.max(0, int(input.waterMl)),
     water_target_ml: input.waterTargetMl == null ? null : Math.max(0, int(input.waterTargetMl)),
-    streak: Math.max(0, int(input.streak)),
+    streak: input.gentle ? 0 : Math.max(0, int(input.streak)),
     level: Math.min(MASCOT_MAX_LEVEL, Math.max(1, int(input.mascotLevel))),
     energy: input.energyScore == null ? null : Math.min(100, Math.max(0, int(input.energyScore))),
     energy_level: input.energyLevel,
-    kcal_target: target(input.kcalTarget),
+    kcal_target: input.gentle ? null : target(input.kcalTarget),
     protein_target_g: target(input.proteinTargetG),
     // La energía se lee justo debajo de Tali: si es baja, Tali descansa.
     mood: input.energyLevel === 'baja' && input.mood !== 'sleepy' ? 'rest' : input.mood,
     gear: [...input.gear],
+    gentle: input.gentle === true,
     updated_at: updatedAt ?? new Date().toISOString(),
   };
 }

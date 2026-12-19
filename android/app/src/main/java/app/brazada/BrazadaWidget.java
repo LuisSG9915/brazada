@@ -110,15 +110,22 @@ public class BrazadaWidget extends AppWidgetProvider {
             double protein = o.optDouble("protein_remaining_g");
             double water = o.optDouble("water_ml", 0);
             double waterTarget = o.optDouble("water_target_ml");
-            bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, WidgetBars.missing(kcal, ""),
-                    WidgetBars.progress(kcal, o.optDouble("kcal_target")));
+            if (o.optBoolean("gentle", false)) {
+                bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, "–", 0);
+            } else {
+                bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, WidgetBars.missing(kcal, ""),
+                        WidgetBars.progress(kcal, o.optDouble("kcal_target")));
+            }
             bar(views, R.id.widget_protein, R.id.widget_protein_bar, WidgetBars.missing(protein, " g"),
                     WidgetBars.progress(protein, o.optDouble("protein_target_g")));
             bar(views, R.id.widget_water, R.id.widget_water_bar, WidgetBars.water(water, waterTarget),
                     WidgetBars.progress(waterTarget - water, waterTarget));
             int streak = o.optInt("streak", 0);
             views.setTextViewText(R.id.widget_energy, "Energía " + (o.isNull("energy") ? "–" : o.optInt("energy")));
-            views.setTextViewText(R.id.widget_note, "Racha " + streak + (streak == 1 ? " día" : " días"));
+            // Modo suave: sin racha ni cifras de calorías.
+            views.setTextViewText(R.id.widget_note, o.optBoolean("gentle", false)
+                    ? "Un día a la vez"
+                    : "Racha " + streak + (streak == 1 ? " día" : " días"));
         } else {
             // Sin datos o de otro día: mejor barras vacías que cifras que ya no valen.
             bar(views, R.id.widget_kcal, R.id.widget_kcal_bar, "–", 0);

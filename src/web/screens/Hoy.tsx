@@ -22,6 +22,7 @@ import { localStreak } from '../streak';
 import { updateWidget } from '../widget';
 import { widgetPayload } from '../../shared/widget';
 import { StreakBadge } from '../components/StreakBadge';
+import { isGentleMode } from '../gentle-mode';
 import { MoodSupportCard } from '../components/MoodSupportCard';
 import { ReCribado } from '../components/ReCribado';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
@@ -221,6 +222,7 @@ export function Hoy() {
       proteinTargetG: day.targets?.protein_g ?? null,
       mood,
       gear: tali.worn,
+      gentle: isGentleMode(),
     }));
   }, [day, streak, mascotLevel, energy, date, mood, tali.loaded, gearKey]);
 

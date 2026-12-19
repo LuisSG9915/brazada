@@ -36,8 +36,15 @@ it('arma el payload con redondeos estables para el widget', () => {
     protein_target_g: 136,
     mood: 'swim',
     gear: ['headband', 'coffee'],
+    gentle: false,
     updated_at: '2026-12-17T12:00:00.000Z',
   });
+});
+
+it('modo suave: sin kcal ni racha en el widget', () => {
+  const p = widgetPayload(input({ gentle: true }));
+  expect(p).toMatchObject({ gentle: true, kcal_remaining: null, kcal_target: null, streak: 0 });
+  expect(p.protein_remaining_g).toBe(38.3);
 });
 
 it('sin meta ni energía los campos quedan en null', () => {
