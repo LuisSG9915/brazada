@@ -240,6 +240,8 @@ export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; 
     try {
       const r = await runSync(fetchFn);
       setSyncStatus({ state: 'idle', pending: await localDb.outbox.count().catch(() => 0), lastOkAt: Date.now() });
+      // Health Connect (opt-in): lo que ya tiene nutrientes del servidor se publica. En la web no carga nada.
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('brazada.hc_write')) void import('../health-write').then((m) => m.pushToHealthConnect()).catch(() => undefined);
       return r;
     } catch (e) {
       const pending = await localDb.outbox.count().catch(() => 0);

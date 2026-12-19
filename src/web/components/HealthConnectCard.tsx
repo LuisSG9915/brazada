@@ -3,6 +3,8 @@ import { getUserTz, todayLocal } from '../today';
 import { addDays } from '../../shared/dates';
 import { localDb, getRejected } from '../db/local';
 import { disableHcBackground, enableHcBackground, hcBgStatus, runHcBackgroundNow, type HcBgStatus } from '../health-bg';
+import { disableHcWrite, enableHcWrite, getHcWrite, pushToHealthConnect } from '../health-write';
+import { isGentleMode } from '../gentle-mode';
 import { hcConnect, hcStatus, hcSync, isHealthConnectHost, lastSync, loadHcDiag, type HcSyncResult } from '../health-connect';
 
 const PERMISSION_LABEL: Record<string, string> = {
@@ -30,6 +32,17 @@ export function HealthConnectCard() {
   const [rejected, setRejectedCount] = useState(0);
   const [bg, setBg] = useState<HcBgStatus | null>(null);
   const [bgMsg, setBgMsg] = useState('');
+  const [writeOn, setWriteOn] = useState(() => getHcWrite().on);
+  const [writeMsg, setWriteMsg] = useState('');
+
+  async function toggleWrite(on: boolean) {
+    setWriteMsg('');
+    if (!on) { disableHcWrite(); setWriteOn(false); return; }
+    try {
+      if (await enableHcWrite()) { setWriteOn(true); void pushToHealthConnect(); }
+      else setWriteMsg('No diste permiso para escribir en Health Connect. Puedes darlo en los ajustes de Health Connect.');
+    } catch { setWriteMsg('No se pudo activar. Inténtalo de nuevo.'); }
+  }
 
   async function refreshLocal() {
     const [d, p, r] = await Promise.all([
@@ -125,6 +138,18 @@ export function HealthConnectCard() {
             </button>
           </div>
         </>
+      )}
+      {state === 'on' && (
+        <div aria-label="Escribir en Health Connect">
+          <label class="switch-row" for="hc-write">
+            <input id="hc-write" type="checkbox" role="switch" checked={writeOn}
+              onChange={(e) => void toggleWrite((e.target as HTMLInputElement).checked)} />
+            <span><strong>Compartir agua y comidas con Health Connect</strong><br />
+              <span class="muted">Desde que lo actives, el agua y las comidas (calorías y proteína) que registres aquí se copian a Health Connect para que otras apps los vean.
+                Si luego borras o corriges algo aquí, no se corrige allá.{isGentleMode() ? ' Con el modo suave activo solo se comparte el agua.' : ''}</span></span>
+          </label>
+          {writeMsg && <p class="error" role="alert">{writeMsg}</p>}
+        </div>
       )}
       {state === 'on' && bg?.available && (
         <div aria-label="Sincronización en segundo plano">
