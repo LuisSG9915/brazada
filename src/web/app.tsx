@@ -11,6 +11,7 @@ import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/s
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
 import { installReminderTapHandler } from './local-reminders';
+import { installWidgetRefresh } from './widget-refresh';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
 import { useDialogFocus } from './a11y';
 
@@ -76,6 +77,7 @@ function NativeShare() {
   const { route } = useLocation();
   useEffect(() => installNativeShare((path) => route(path)), [route]);
   useEffect(() => installReminderTapHandler((path) => route(path)), [route]);
+  useEffect(() => installWidgetRefresh(), []);
   return null;
 }
 
