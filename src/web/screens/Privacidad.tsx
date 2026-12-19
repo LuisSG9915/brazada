@@ -12,7 +12,7 @@ export function Privacidad() {
         <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Política de privacidad</h1></div>
       </header>
-      <p class="muted">Última actualización: 18 de diciembre de 2026 (revisada).</p>
+      <p class="muted">Última actualización: 19 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">
         <h2>Qué datos usa Tali Fitness</h2>
@@ -22,7 +22,7 @@ export function Privacidad() {
 
       <section class="card" aria-label="Health Connect">
         <h2>Datos de Health Connect (Android)</h2>
-        <p>Si conectas Health Connect, Tali Fitness solo <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, ejercicio (entrenos), distancia, calorías activas, pasos, peso y el historial anterior a la conexión de esos mismos datos (para completar tus tendencias). Nunca escribe en Health Connect.</p>
+        <p>Si conectas Health Connect, Tali Fitness <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, ejercicio (entrenos), distancia, calorías activas, pasos, peso y el historial anterior a la conexión de esos mismos datos (para completar tus tendencias). Solo escribe en Health Connect si tú activas, de forma separada y opcional, «Compartir agua y comidas con Health Connect»: entonces copia ahí el agua que registres (volumen) y, si no tienes activado el modo suave, la energía (calorías) y la proteína de tus comidas, únicamente de lo registrado desde que lo activas. Puedes desactivarlo cuando quieras; lo ya copiado se administra o borra desde Health Connect, porque Tali Fitness no puede corregirlo ni borrarlo allá. Nunca escribimos peso, entrenos ni datos de salud distintos de esos.</p>
         <p>Usamos esos datos únicamente para mostrarte tu sueño, recuperación y entrenos en la app y para ajustar tus sugerencias de entrenamiento. Si usas el Coach IA, un resumen de tu sueño, frecuencia cardíaca en reposo y variabilidad de los últimos 28 días se procesa con inteligencia artificial en Cloudflare para responderte. Se envían a nuestro servidor por conexión cifrada (HTTPS) y se guardan en tu cuenta.</p>
         <p>No vendemos tus datos, no los compartimos con terceros (salvo los proveedores que nos prestan el servicio, descritos más abajo), no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Si activas la sincronización en segundo plano (opcional, desde Perfil → Health Connect), Tali Fitness lee sueño, frecuencia cardíaca en reposo, variabilidad y pasos de los últimos días cada unas 6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect; puedes apagarla en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier momento desde Health Connect; dejamos de leer de inmediato.</p>
       </section>
