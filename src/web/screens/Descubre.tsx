@@ -32,25 +32,25 @@ export function Descubre() {
     {
       title: 'Registra más rápido', tone: 'registrar',
       items: [
-        { href: '/comida/nueva?captura=foto', icon: <IconCamera size={30} />, title: 'Foto de comida', desc: 'Toma una foto y estimamos calorías y proteína.' },
-        { href: '/comida/nueva?captura=voz', icon: <IconMic size={30} />, title: 'Dictar comida', desc: 'Di lo que comiste; lo convertimos en registro.' },
-        { href: '/checkin', icon: <IconCheck size={30} />, title: 'Check-in', desc: 'Cuenta cómo dormiste y te sientes; ajustamos tu día.' },
-        { href: '/cerrar-dia', icon: <IconMoon size={30} />, title: 'Cierra tu día', desc: 'Ideas para completar tu proteína antes de dormir.' },
+        { href: '/comida/nueva?captura=foto', icon: <IconCamera size={44} />, title: 'Foto de comida', desc: 'Toma una foto y estimamos calorías y proteína.' },
+        { href: '/comida/nueva?captura=voz', icon: <IconMic size={44} />, title: 'Dictar comida', desc: 'Di lo que comiste; lo convertimos en registro.' },
+        { href: '/checkin', icon: <IconCheck size={44} />, title: 'Check-in', desc: 'Cuenta cómo dormiste y te sientes; ajustamos tu día.' },
+        { href: '/cerrar-dia', icon: <IconMoon size={44} />, title: 'Cierra tu día', desc: 'Ideas para completar tu proteína antes de dormir.' },
       ],
     },
     {
       title: 'Pregunta y entrena', tone: 'entender',
       items: [
-        { href: '/coach', icon: <IconSparkles size={30} />, title: 'Preguntar a Tali', desc: 'Coach IA que responde con tus datos reales.' },
-        { href: '/prueba-css', icon: <IconWave size={30} />, title: 'Prueba de ritmo en alberca', desc: 'Mide tu ritmo (CSS) y sigue tu evolución.' },
+        { href: '/coach', icon: <IconSparkles size={44} />, title: 'Preguntar a Tali', desc: 'Coach IA que responde con tus datos reales.' },
+        { href: '/prueba-css', icon: <IconWave size={44} />, title: 'Prueba de ritmo en alberca', desc: 'Mide tu ritmo (CSS) y sigue tu evolución.' },
       ],
     },
     {
       title: 'Tu salud', tone: 'salud',
       items: [
-        { href: '/ciclo', icon: <IconDrop size={30} />, title: 'Ciclo menstrual', desc: 'Registro y estimación orientativa.' },
-        { href: '/medicamentos', icon: <IconAlert size={30} />, title: 'Medicamentos y suplementos', desc: 'Registro diario y aviso opcional.' },
-        ...(gentle ? [] : [{ href: '/medidas', icon: <IconChart size={30} />, title: 'Medidas del cuerpo', desc: 'Cintura, cadera, pecho, brazo y muslo.' }]),
+        { href: '/ciclo', icon: <IconDrop size={44} />, title: 'Ciclo menstrual', desc: 'Registro y estimación orientativa.' },
+        { href: '/medicamentos', icon: <IconAlert size={44} />, title: 'Medicamentos y suplementos', desc: 'Registro diario y aviso opcional.' },
+        ...(gentle ? [] : [{ href: '/medidas', icon: <IconChart size={44} />, title: 'Medidas del cuerpo', desc: 'Cintura, cadera, pecho, brazo y muslo.' }]),
       ],
     },
   ];

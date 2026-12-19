@@ -21,10 +21,10 @@ it('dibuja el arco con stroke-dasharray proporcional al porcentaje', () => {
   expect(Math.abs(first - 0.9 * C)).toBeLessThan(0.5);
 });
 
-it('con 0 % el arco no avanza', () => {
+it('con 0 % no dibuja arco (el extremo redondeado se vería como un punto)', () => {
   const { container } = render(<VitalRing spec={{ ...sueno, pct: 0, value: '—' }} />);
-  const first = Number(container.querySelector('circle[stroke-dasharray]')!.getAttribute('stroke-dasharray')!.split(/[ ,]+/)[0]);
-  expect(first).toBe(0);
+  expect(container.querySelector('.vital-arc')).toBeNull();
+  expect(container.querySelector('.vital-track')).not.toBeNull();
 });
 
 it('no usa atributos style (CSP en bloqueo)', () => {
