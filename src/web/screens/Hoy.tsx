@@ -19,6 +19,7 @@ import { Diorama } from '../components/Diorama';
 import { DayBand } from '../components/DayBand';
 import { NutritionCard } from '../components/NutritionCard';
 import { MedsTodayCard } from '../components/MedsTodayCard';
+import { VitalsStrip } from '../components/VitalsStrip';
 import { TrainingCard } from '../components/TrainingCard';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
@@ -343,6 +344,7 @@ export function Hoy() {
             <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>Entendido</button>
           </p>
         )}
+        <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
         <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />
         <MoodSupportCard />
         <ReCribado onlyWhenDue />
