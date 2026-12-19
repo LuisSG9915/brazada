@@ -1,0 +1,36 @@
+/** Reglas de «Tu cuerpo hoy»: qué anillos se muestran y con qué valores. Sin diagnósticos ni metas. */
+export type VitalId = 'sueno' | 'fc' | 'respiracion' | 'medicinas' | 'ciclo';
+
+export interface VitalSpec { id: VitalId; label: string; value: string; pct: number; href: string; aria: string }
+
+export interface VitalsInput {
+  sleepScore: number | null; restingHr: number | null; breathMinutes: number;
+  medsActive: number; medsTaken: number; minor: boolean;
+  cycleHasLogs: boolean; cycleDay: number | null;
+}
+
+export function buildVitals(i: VitalsInput): VitalSpec[] {
+  const out: VitalSpec[] = [];
+  out.push(i.sleepScore != null
+    ? { id: 'sueno', label: 'Sueño', value: String(i.sleepScore), pct: i.sleepScore, href: '/sueno', aria: `Sueño, puntuación ${i.sleepScore}, ver detalle` }
+    : { id: 'sueno', label: 'Sueño', value: '—', pct: 0, href: '/sueno', aria: 'Sueño, sin datos de anoche, ver detalle' });
+  out.push(i.restingHr != null
+    ? { id: 'fc', label: 'FC reposo', value: String(i.restingHr), pct: 100, href: '/sueno', aria: `Frecuencia cardiaca en reposo, ${i.restingHr} latidos por minuto, ver detalle` }
+    : { id: 'fc', label: 'FC reposo', value: '—', pct: 0, href: '/sueno', aria: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' });
+  out.push({
+    id: 'respiracion', label: 'Respirar', value: `${i.breathMinutes} min`, pct: i.breathMinutes >= 1 ? 100 : 0,
+    href: '/respiracion', aria: `Respiración, ${i.breathMinutes} minutos hoy, empezar una sesión`,
+  });
+  if (i.medsActive > 0 && !i.minor) {
+    out.push({
+      id: 'medicinas', label: 'Medicinas', value: `${i.medsTaken}/${i.medsActive}`, pct: (i.medsTaken / i.medsActive) * 100,
+      href: '/medicamentos', aria: `Medicinas, ${i.medsTaken} de ${i.medsActive} tomadas hoy`,
+    });
+  }
+  if (i.cycleHasLogs) {
+    out.push(i.cycleDay != null
+      ? { id: 'ciclo', label: 'Ciclo', value: `D${i.cycleDay}`, pct: 100, href: '/ciclo', aria: `Ciclo, día ${i.cycleDay}, ver detalle` }
+      : { id: 'ciclo', label: 'Ciclo', value: '+', pct: 0, href: '/ciclo', aria: 'Ciclo, registrar' });
+  }
+  return out;
+}
