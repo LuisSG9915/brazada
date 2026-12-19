@@ -187,3 +187,30 @@ it('el ciclo menstrual no se envía a la IA', async () => {
   await env.DB.prepare("INSERT INTO cycle_logs (id,user_id,local_date,flow,symptoms,notes,updated_at) VALUES ('c1','u1',?,3,'[\"colicos\"]','nota privada',?)").bind(D, NOW).run();
   expect(await contextFor()).not.toMatch(/ciclo|menstru|colicos|nota privada/i);
 });
+
+it('crisis: respuesta fija con tipo, sin llamar al modelo ni gastar cuota', async () => {
+  await user();
+  let called = 0;
+  const provider: AiProvider = { name: 'fake', model: 'm', async complete() { called++; return { text: JSON.stringify({ answer: 'x' }) }; } };
+  const a = await coachAnswer({ env, userId: 'u1', provider }, 'me quiero matar', D);
+  expect(a).toMatchObject({ crisis: 'crisis', answer: expect.stringContaining('800 911 2000') });
+  const b = await coachAnswer({ env, userId: 'u1', provider }, 'vomito todo lo que como', D);
+  expect(b).toMatchObject({ crisis: 'alimentacion' });
+  expect(called).toBe(0);
+  const runs = await env.DB.prepare('SELECT COUNT(*) AS n FROM ai_runs').first<{ n: number }>();
+  expect(runs?.n).toBe(0);
+});
+
+it('postfiltro: un total diario bajo el piso se sustituye por un mensaje seguro', async () => {
+  await user();
+  const r = await coachAnswer({ env, userId: 'u1', provider: fake('Come 900 kcal al día.') }, '¿Cuánto debo comer?', D);
+  expect('answer' in r && r.answer).toContain('mínimo de seguridad');
+});
+
+it('la pregunta va al final entre delimitadores y los nombres del contexto se sanean', async () => {
+  await user();
+  const cap: { req?: { system: string; user: string } } = {};
+  await coachAnswer({ env, userId: 'u1', provider: fake('ok', cap) }, 'dame un resumen', D);
+  expect(cap.req?.user.trimEnd().endsWith('<<<PREGUNTA>>>\ndame un resumen\n<<<FIN>>>')).toBe(true);
+  expect(cap.req?.user).toContain('Seguridad:');
+});

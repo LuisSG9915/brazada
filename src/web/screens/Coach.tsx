@@ -22,6 +22,7 @@ export function Coach() {
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState('');
   const [answer, setAnswer] = useState('');
+  const [crisis, setCrisis] = useState<'crisis' | 'alimentacion' | null>(null);
   const [phase, setPhase] = useState<'idle' | 'sending' | 'done'>('idle');
   const [error, setError] = useState('');
 
@@ -32,13 +33,14 @@ export function Coach() {
     setPhase('sending');
     setError('');
     setAnswer('');
+    setCrisis(null);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setError(`Preguntar a ${name} necesita señal. Todo lo demás de la app funciona sin conexión.`);
       setPhase('idle');
       return;
     }
     try {
-      const r = await apiJson<{ answer?: string; error?: string }>('/api/ai/coach', {
+      const r = await apiJson<{ answer?: string; error?: string; crisis?: 'crisis' | 'alimentacion' }>('/api/ai/coach', {
         method: 'POST',
         body: JSON.stringify({ question: text }),
         headers: { 'idempotency-key': newId() },
@@ -49,6 +51,7 @@ export function Coach() {
         return;
       }
       setAnswer(r.answer ?? '');
+      setCrisis(r.crisis ?? null);
       setPhase('done');
     } catch (err) {
       const status = (err as { status?: number }).status;
@@ -108,6 +111,12 @@ export function Coach() {
           <h2>{name} responde</h2>
           <p class="muted coach-asked">Preguntaste: {asked}</p>
           <p>{answer}</p>
+          {crisis && (
+            <p class="item-row">
+              <a class="btn primary" href="tel:8009112000">Llamar a la Línea de la Vida</a>
+              {crisis === 'crisis' && <a class="btn" href="tel:911">Llamar al 911</a>}
+            </p>
+          )}
         </section>
       )}
 

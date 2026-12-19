@@ -23,13 +23,13 @@ export function Privacidad() {
       <section class="card" aria-label="Health Connect">
         <h2>Datos de Health Connect (Android)</h2>
         <p>Si conectas Health Connect, Tali Fitness solo <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, ejercicio (entrenos), distancia, calorías activas, pasos, peso y el historial anterior a la conexión de esos mismos datos (para completar tus tendencias). Nunca escribe en Health Connect.</p>
-        <p>Usamos esos datos únicamente para mostrarte tu sueño, recuperación y entrenos en la app y para ajustar tus sugerencias de entrenamiento. Se envían a nuestro servidor por conexión cifrada (HTTPS) y se guardan en tu cuenta.</p>
+        <p>Usamos esos datos únicamente para mostrarte tu sueño, recuperación y entrenos en la app y para ajustar tus sugerencias de entrenamiento. Si usas el Coach IA, un resumen de tu sueño, frecuencia cardíaca en reposo y variabilidad de los últimos 28 días se procesa con inteligencia artificial en Cloudflare para responderte. Se envían a nuestro servidor por conexión cifrada (HTTPS) y se guardan en tu cuenta.</p>
         <p>No vendemos tus datos, no los compartimos con terceros, no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Puedes revocar el permiso en cualquier momento desde Health Connect; dejamos de leer de inmediato.</p>
       </section>
 
       <section class="card" aria-label="Servicios">
         <h2>Dónde se guardan</h2>
-        <p>Tus datos se almacenan en infraestructura de Cloudflare. Para estimar porciones desde fotos, generar sugerencias y responder tus preguntas en el Coach IA, algunas fotos, textos o resúmenes de tus registros recientes se procesan con un servicio de inteligencia artificial; solo se envía lo necesario para esa función. El Coach IA no recibe tus datos clínicos (alergias, condiciones de salud ni medicamentos); solo recibe una señal genérica de seguridad (por ejemplo, que no debe sugerir déficit calórico) y un piso calórico, sin indicar el motivo.</p>
+        <p>Tus datos se almacenan en infraestructura de Cloudflare. Para estimar porciones desde fotos, generar sugerencias y responder tus preguntas en el Coach IA, algunas fotos, textos o resúmenes de tus registros recientes se procesan con un servicio de inteligencia artificial; solo se envía lo necesario para esa función. Al Coach IA le llegan tu pregunta, el nombre de tu mascota, sexo, edad, peso, objetivo, tus resúmenes de comidas, entrenos, sueño y ánimo de los últimos 28 días, y los nombres de tu plan y de tus alimentos más frecuentes. No recibe tus datos clínicos (alergias, condiciones de salud ni medicamentos) ni tus notas; solo una señal genérica de seguridad (por ejemplo, que no debe sugerir déficit calórico) y un piso calórico. La edad puede dejar ver el motivo de esa señal.</p>
         <p>Cloudflare opera una red global, por lo que tus datos pueden almacenarse o procesarse en países distintos al tuyo. Los protegemos con conexión cifrada (HTTPS) y solo los usamos para las funciones descritas aquí.</p>
       </section>
 

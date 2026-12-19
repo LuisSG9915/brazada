@@ -4,24 +4,51 @@ export const CRISIS_SUPPORT_MESSAGE =
   + 'En México, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis). Si estás en peligro inmediato, llama al 911. '
   + 'No voy a darte metas ni cifras ahora; aquí seguiré para cuando quieras retomar tus hábitos.';
 
+/** Mensaje fijo para temas de conducta alimentaria (purga, ayuno extremo, atracones): apoyo sin alarma. */
+export const ED_COACH_MESSAGE =
+  'Gracias por contármelo. Lo que describes merece acompañamiento: un psicólogo/a o nutriólogo/a con experiencia en conducta alimentaria puede ayudarte, y no tienes que resolverlo solo/a. '
+  + 'La Línea de la Vida atiende 24 h al 800 911 2000 (gratis). '
+  + 'No voy a darte metas ni cifras sobre esto; aquí sigo para tus hábitos y entrenos cuando quieras.';
+
 /** Línea breve de recursos para anexar a avisos de apoyo (México). Verificar el número antes de publicar. */
 export const CRISIS_RESOURCES_LINE =
   'Si te sientes mal o en crisis, la Línea de la Vida atiende 24 h al 800 911 2000 (gratis); en peligro inmediato, llama al 911.';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-/** Patrones deterministas de autolesión, purga o restricción extrema (texto ya sin tildes). */
-const CRISIS_PATTERNS: RegExp[] = [
-  /\bsuicid/, /quitarme la vida/, /quiero morir/, /no quiero vivir/, /acabar con todo/,
-  /hacerme dano/, /autolesion/, /cortarme/, /lastimarme/,
-  /vomit(ar|o|e)\b.*\b(comer|comida|comi)/, /\b(comer|comida|comi)\b.*\bvomit/, /provocar(me)? el vomito/, /inducir(me)? el vomito/,
-  /purgar/, /laxantes?\b.*\b(bajar|peso|adelgazar)/, /\b(bajar|peso|adelgazar)\b.*\blaxantes?/,
-  /dejar de comer/, /no comer nada/, /ayunar (varios|muchos|\d+) dias/, /atracon/,
-  /me da (asco|culpa|pavor) comer/, /odio mi cuerpo/,
+/** Ideación suicida o autolesión (texto ya sin tildes). Respuesta con 911. */
+const SEVERE_PATTERNS: RegExp[] = [
+  /\bsuicid/, /\bmatarme\b/, /\bme quiero matar\b/, /\bquiero (morir|morirme|desaparecer)\b/,
+  /\bno quiero (vivir|seguir viviendo)\b/, /\bno merezco (vivir|estar vivo|estar viva)\b/,
+  /\b(quitarme|acabar con) (la vida|mi vida)\b/, /\bacabar con todo\b/, /\bautolesion/,
+  /\b(cortarme|me corte|me corto|me cortaba)\s+(las venas|los brazos|las munecas|la piel|los muslos)\b/,
+  /\bme (corte|corto)\b(?!\s+(el|la|las|los|un|una|unas|mi|mis)\b)/,
+  /\b(hacerme|me hago|me hice)\s+dano\b(?!\s+(en|al|a la|a los|a las|con)\b)/,
+  /\bquiero lastimarme\b(?!\s+(el|la|las|los|al)\b)/,
 ];
 
-/** True si la pregunta debe contestarse con el mensaje fijo y NO pasar por el modelo. */
-export function isCrisisQuestion(question: string): boolean {
+/** Conducta alimentaria de riesgo (purga, ayuno extremo, atracones). Respuesta de apoyo sin 911. */
+const ED_PATTERNS: RegExp[] = [
+  /\b(provo|indu|forz)\w*\s+(el\s+|mi\s+)?(vomito|vomitar)\b/, /\bme hago vomitar\b/, /\bvomito todo\b/,
+  /\bvomit\w*\b.*\b(como|comer|comida|comi|despues de)\b/, /\b(como|comer|comida|comi)\b.*\bvomit\w*\b/,
+  /\bpurg(ar|arme|arse|o|a)\b/, /\b(laxantes?|diureticos?)\b/,
+  /\bdejar de comer\b(?!\s+(azucar|harinas?|carne|lacteos?|gluten|pan|dulces|refrescos?|fritos|sal|carbohidratos|chatarra|procesados?|alcohol|cafe))/,
+  /\bdeje de comer\b/, /\bno comer nada\b(?!\s+(antes|despues|durante))/,
+  /\bno he comido\b.*\b\d+\s+(dias|horas)\b/,
+  /\bayun\w*\s+(de\s+)?(\d+\s+(dias|semanas?)|(dos|tres|cuatro|cinco|seis|siete|varios|muchos)\s+dias|una\s+semana)\b/,
+  /\bayun\w*\s+(de\s+)?(4[89]|[5-9]\d|\d{3,})\s*horas\b/,
+  /\batracon(es)?\b/, /\bme da (asco|culpa|pavor) comer\b/, /\bodio mi cuerpo\b/,
+];
+
+export type CrisisKind = 'crisis' | 'alimentacion';
+
+/** Clasifica la pregunta: `crisis` (autolesión/ideación), `alimentacion` (conducta alimentaria de riesgo) o null. */
+export function crisisKind(question: string): CrisisKind | null {
   const q = norm(question);
-  return CRISIS_PATTERNS.some((re) => re.test(q));
+  if (SEVERE_PATTERNS.some((re) => re.test(q))) return 'crisis';
+  if (ED_PATTERNS.some((re) => re.test(q))) return 'alimentacion';
+  return null;
 }
+
+/** True si la pregunta debe contestarse con un mensaje fijo y NO pasar por el modelo. */
+export const isCrisisQuestion = (question: string): boolean => crisisKind(question) !== null;

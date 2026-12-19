@@ -68,7 +68,8 @@ export function effectiveGoal<T extends string>(goal: T, ctx: SafetyContext): T 
 
 /** Piso calórico diario de seguridad (no es una recomendación nutricional). */
 export function kcalSafetyFloor(sex: 'M' | 'F', age: number | null): number {
-  const minor = age != null && age < ADULT_AGE;
+  // Edad desconocida: se asume la opción más conservadora (menor).
+  const minor = age == null || age < ADULT_AGE;
   if (sex === 'F') return minor ? 1600 : 1200;
   return minor ? 1800 : 1500;
 }
