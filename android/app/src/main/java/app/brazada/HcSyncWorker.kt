@@ -69,8 +69,10 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         }
 
         var sent = 0
+        var attempted = 0
         for (date in dates) {
             val payload = HcPayload.build(date, zone, data) ?: continue
+            attempted++
             val code = try { post(origin, cookie, HcPayload.toJson(payload)) } catch (e: Exception) {
                 Log.w(TAG, "POST falló", e)
                 prefs.lastResult = "error"
@@ -84,14 +86,21 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                     WorkManager.getInstance(applicationContext).cancelUniqueWork(UNIQUE_NAME)
                     return Result.success()
                 }
-                code >= 500 -> {
+                // 429 (límite) y 5xx: se reintenta con la espera de WorkManager, no se da por enviado.
+                code == 429 || code >= 500 -> {
                     prefs.lastResult = "http_$code"
                     return if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
                 }
                 else -> Log.w(TAG, "health-sync $date → HTTP $code (se omite el día)") // 4xx: ese día no se reintenta
             }
         }
-        prefs.needsReauth = false; prefs.lastDays = sent; prefs.lastResult = "ok"
+        // "ok" solo si algo llegó: sin datos nuevos o con todos los días rechazados no se aparenta éxito.
+        prefs.needsReauth = false; prefs.lastDays = sent
+        prefs.lastResult = when {
+            attempted == 0 -> "sin_datos"
+            sent == 0 -> "rechazado"
+            else -> "ok"
+        }
         return Result.success()
     }
 

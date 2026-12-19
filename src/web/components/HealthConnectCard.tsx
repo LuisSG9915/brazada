@@ -140,7 +140,7 @@ export function HealthConnectCard() {
             <>
               <p class="status-ok" role="status">Activo{bg.needsReauth ? ': abre la app para renovar tu sesión.' : '.'}</p>
               {bg.lastRunAt > 0 && (
-                <p class="muted">Última vez: {new Date(bg.lastRunAt).toLocaleString('es-MX')} ({bg.lastResult === 'ok' ? `${bg.lastDays} ${bg.lastDays === 1 ? 'día' : 'días'}` : bg.lastResult ?? '—'}).</p>
+                <p class="muted">Última vez: {new Date(bg.lastRunAt).toLocaleString('es-MX')} ({bg.lastResult === 'ok' ? `${bg.lastDays} ${bg.lastDays === 1 ? 'día' : 'días'}` : bgResultLabel(bg.lastResult)}).</p>
               )}
               <div class="row">
                 <button type="button" class="btn" disabled={busy} onClick={() => void bgRunNow()}>Sincronizar ahora en segundo plano</button>
@@ -160,3 +160,18 @@ export function HealthConnectCard() {
 }
 
 export { isHealthConnectHost };
+
+/** Texto legible del último resultado del trabajo en segundo plano. */
+export function bgResultLabel(r: string | null): string {
+  switch (r) {
+    case 'sin_datos': return 'sin datos nuevos del reloj';
+    case 'rechazado': return 'el servidor rechazó los datos';
+    case 'sin_permiso': return 'falta permiso de Health Connect';
+    case 'sin_sesion': return 'abre la app para volver a iniciar sesión';
+    case 'sin_health_connect': return 'Health Connect no está disponible';
+    case 'error': return 'error al leer o enviar';
+    case 'http_429': return 'límite del servidor, se reintenta';
+    case null: return '—';
+    default: return r.startsWith('http_') ? `el servidor respondió ${r.slice(5)}` : r;
+  }
+}

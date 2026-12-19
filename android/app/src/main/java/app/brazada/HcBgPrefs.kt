@@ -26,7 +26,7 @@ class HcBgPrefs(ctx: Context) {
     var lastDays: Int
         get() = p.getInt("last_days", 0)
         set(v) { p.edit().putInt("last_days", v).apply() }
-    /** Último resultado: "ok", "sin_permiso", "sin_sesion", "http_NNN", "error". */
+    /** Último resultado: "ok", "sin_datos", "rechazado", "sin_permiso", "sin_sesion", "http_NNN", "error". */
     var lastResult: String?
         get() = p.getString("last_result", null)
         set(v) { p.edit().putString("last_result", v).apply() }

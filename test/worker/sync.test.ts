@@ -670,3 +670,56 @@ it('check-in manual hecho sin conexión rellena huecos aunque la ingesta del rel
   expect(w).toMatchObject({ sleep_h: 7, resting_hr: 52, sleep_quality: 4, fatigue: 3, mood: 4 });
   expect(w.hooper).toBe(11);
 });
+
+async function seedMeals(n: number, syncedAt: (i: number) => string) {
+  await mkUser('u1');
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    ids.push(`pg${i}`);
+    await applyMutations(env.DB, 'u1', [meal(`pg${i}`)]);
+    await env.DB.prepare('UPDATE meals SET synced_at = ? WHERE id = ?').bind(syncedAt(i), `pg${i}`).run();
+  }
+  return ids;
+}
+
+async function pullAll(pageSize: number) {
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let pages = 0; pages < 50; pages++) {
+    const r: Awaited<ReturnType<typeof changesSince>> = await changesSince(env.DB, 'u1', cursor, pageSize);
+    for (const c of r.changes) seen.add(String(c.data.id));
+    cursor = r.cursor || cursor;
+    if (!r.more) return { seen, pages: pages + 1 };
+  }
+  throw new Error('no termina');
+}
+
+it('changesSince en páginas trae todo sin repetir de menos y termina', async () => {
+  const ids = await seedMeals(7, (i) => `2026-12-09T10:00:0${i}.000Z`);
+  const { seen, pages } = await pullAll(2);
+  expect([...seen].sort()).toEqual(ids.sort());
+  expect(pages).toBeGreaterThan(1);
+});
+
+it('muchas filas con el mismo synced_at no atascan la paginación', async () => {
+  const ids = await seedMeals(6, () => '2026-12-09T10:00:00.000Z');
+  const { seen } = await pullAll(2);
+  expect([...seen].sort()).toEqual(ids.sort());
+});
+
+it('sin cambios nuevos: more=false y el cursor no retrocede', async () => {
+  await seedMeals(2, (i) => `2026-12-09T10:00:0${i}.000Z`);
+  const first = await changesSince(env.DB, 'u1', null);
+  expect(first.more).toBe(false);
+  const again = await changesSince(env.DB, 'u1', first.cursor);
+  expect(again.more).toBe(false);
+  expect(again.cursor).toBe(first.cursor);
+});
+
+it('una fila escrita justo antes del cursor (otra petición en curso) aún se trae por el solape', async () => {
+  await seedMeals(1, () => '2026-12-09T10:00:05.000Z');
+  const late = await changesSince(env.DB, 'u1', '2026-12-09T10:00:08.000Z');
+  expect(late.changes.map((c) => c.data.id)).toEqual(['pg0']);
+  const far = await changesSince(env.DB, 'u1', '2026-12-09T10:05:00.000Z');
+  expect(far.changes).toHaveLength(0);
+});

@@ -27,8 +27,8 @@ syncRoutes.post('/', async (c) => {
   const parsed = body.safeParse(raw);
   if (!parsed.success) return c.json({ error: 'peticion_invalida' }, 400);
   const { applied, rejected, stale } = await applyMutations(c.env.DB, c.var.userId, parsed.data.mutations as Mutation[]);
-  const { changes, cursor } = await changesSince(c.env.DB, c.var.userId, parsed.data.cursor);
+  const { changes, cursor, more } = await changesSince(c.env.DB, c.var.userId, parsed.data.cursor);
   // Lo que perdió el last-write-wins vuelve con la fila ganadora aunque su synced_at quede antes del cursor.
   const winners = await staleRows(c.env.DB, c.var.userId, stale);
-  return c.json({ applied, rejected, changes: [...changes, ...winners], cursor: cursor || parsed.data.cursor });
+  return c.json({ applied, rejected, changes: [...changes, ...winners], cursor: cursor || parsed.data.cursor, more });
 });

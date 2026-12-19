@@ -21,6 +21,8 @@ type SyncResponse = {
   rejected: { id: string; reason: string }[];
   changes: { entity: EntityName; data: Record<string, unknown> }[];
   cursor: string | null;
+  /** Hay más cambios del servidor por traer (la respuesta es una página). */
+  more?: boolean;
 };
 
 let memoryLock: Promise<unknown> = Promise.resolve();
@@ -49,6 +51,25 @@ function handleUnauthorized(): void {
   }
 }
 
+/** Error HTTP del servidor (429/5xx...): `retryAfterMs` viene de la cabecera Retry-After si existe. */
+export class SyncHttpError extends Error {
+  constructor(readonly status: number, readonly retryAfterMs: number | null) { super(`sync ${status}`); }
+}
+
+function retryAfterMs(h: string | null): number | null {
+  if (!h) return null;
+  const secs = Number(h);
+  if (Number.isFinite(secs)) return Math.max(0, secs) * 1000;
+  const at = Date.parse(h);
+  return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
+}
+
+/** Espera tras fallos seguidos: 30 s, 1 min, 2 min… hasta 15 min (o lo que pida Retry-After). */
+export function backoffMs(failures: number, retryAfter: number | null = null): number {
+  const exp = Math.min(30_000 * 2 ** Math.max(0, failures - 1), 15 * 60_000);
+  return retryAfter != null ? Math.min(Math.max(retryAfter, 1000), 15 * 60_000) : exp;
+}
+
 async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<SyncResponse> {
   const cursor = ((await localDb.meta.get('cursor'))?.value as string | undefined) ?? null;
   const res = await fetchFn('/api/sync', {
@@ -64,7 +85,7 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
     handleUnauthorized();
     throw new SyncAuthError();
   }
-  if (!res.ok) throw new Error(`sync ${res.status}`);
+  if (!res.ok) throw new SyncHttpError(res.status, retryAfterMs(res.headers.get('retry-after')));
   return res.json();
 }
 
@@ -90,6 +111,8 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
 async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
   let sent = 0;
   let received = 0;
+  let more = false;
+  let pulls = 0;
   do {
     const batch = await localDb.outbox.orderBy('seq').limit(SYNC_BATCH).toArray();
     const res = await postBatch(fetchFn, batch);
@@ -109,7 +132,9 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
     if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
     sent += batch.length;
     received += res.changes.length;
-  } while ((await localDb.outbox.count()) > 0);
+    more = res.more === true;
+    // Tope por corrida: un servidor que siempre diga «hay más» no deja el ciclo girando.
+  } while (((await localDb.outbox.count()) > 0 || more) && ++pulls < 100);
   await processPendingAi(fetchFn).catch(() => undefined);
   return { sent, received };
 }
@@ -226,14 +251,26 @@ export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; 
 
 let timer: ReturnType<typeof setInterval> | undefined;
 let running = false;
+let failures = 0;
+let blockedUntil = 0;
 
-async function trySync() {
-  if (running) return;
+async function trySync(force = false) {
+  if (running || (!force && Date.now() < blockedUntil)) return;
   running = true;
-  try { await syncNow(); } catch { /* sin red o 401 ya manejado */ } finally { running = false; }
+  try {
+    await syncNow();
+    failures = 0; blockedUntil = 0;
+  } catch (e) {
+    // 401 ya se maneja aparte; 429/5xx y fallos de red espaciados para no martillar al servidor.
+    if (!(e instanceof SyncAuthError)) {
+      failures++;
+      blockedUntil = Date.now() + backoffMs(failures, e instanceof SyncHttpError ? e.retryAfterMs : null);
+    }
+  } finally { running = false; }
 }
 
-const onOnline = () => void trySync();
+/** Al volver la red se reintenta ya, sin esperar el backoff. */
+const onOnline = () => void trySync(true);
 const onVisibility = () => { if (document.visibilityState === 'visible') void trySync(); };
 
 /** Sincroniza al iniciar, al volver la red, al volver a primer plano y cada 60 s si hay pendientes. */

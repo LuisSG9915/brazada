@@ -323,3 +323,34 @@ it('syncNow ejecuta processPendingAi al final sin romper el sync si un ítem fal
   expect(synced.sent).toBe(1);
   expect(await localDb.pending_ai.get('p1')).toMatchObject({ status: 'ready' });
 });
+
+it('si el servidor dice more=true, sigue pidiendo páginas hasta que termine', async () => {
+  let calls = 0;
+  const fn = vi.fn(async () => {
+    calls++;
+    return new Response(JSON.stringify({ applied: [], rejected: [], changes: [], cursor: `c${calls}`, more: calls < 3 }), { status: 200 });
+  });
+  const r = await syncNow(fn as any);
+  expect(calls).toBe(3);
+  expect(r.sent).toBe(0);
+  expect((await localDb.meta.get('cursor'))?.value).toBe('c3');
+});
+
+it('backoffMs crece, se topa en 15 min y respeta Retry-After', async () => {
+  const { backoffMs } = await import('../../src/web/db/sync');
+  expect(backoffMs(1)).toBe(30_000);
+  expect(backoffMs(2)).toBe(60_000);
+  expect(backoffMs(20)).toBe(15 * 60_000);
+  expect(backoffMs(1, 120_000)).toBe(120_000);
+  expect(backoffMs(1, 99 * 60_000)).toBe(15 * 60_000);
+});
+
+it('429 con Retry-After lanza SyncHttpError con la espera', async () => {
+  const { SyncHttpError } = await import('../../src/web/db/sync');
+  await save('meal', { id: 'rl1', slot: 'comida', eaten_at: '2026-12-09T18:00:00Z', input_mode: 'manual' } as any);
+  const fn = vi.fn(async () => new Response('x', { status: 429, headers: { 'retry-after': '7' } }));
+  const err = await syncNow(fn as any).catch((e) => e);
+  expect(err).toBeInstanceOf(SyncHttpError);
+  expect(err.status).toBe(429);
+  expect(err.retryAfterMs).toBe(7000);
+});

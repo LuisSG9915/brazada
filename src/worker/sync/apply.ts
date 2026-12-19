@@ -270,22 +270,45 @@ const NAME_BY_TABLE = Object.fromEntries(
   (Object.entries(ENTITY_TABLE) as [EntityName, SyncTable][]).map(([e, t]) => [t, e]),
 ) as Record<SyncTable, EntityName>;
 
+/** Filas por página de cambios (por petición). */
+export const CHANGES_PAGE = 500;
+/** Solape al pedir cambios: filas escritas casi a la vez por otra petición (reloj, ingest) pueden haber quedado atrás del cursor. */
+const CURSOR_OVERLAP_MS = 10_000;
+const MAX_PAGE = 8000;
+
+/**
+ * Cambios desde el cursor, en páginas. Cada tabla se pide con LIMIT; si una tabla se trunca, solo es completa
+ * hasta su última `synced_at` (exclusiva), así que la página llega hasta el menor de esos límites y `more` = true.
+ * Reaplicar filas ya vistas es inofensivo (el cliente compara `updated_at`). Si una página no avanza el cursor
+ * (muchas filas con el mismo `synced_at`), el tamaño se duplica hasta avanzar.
+ */
 export async function changesSince(
-  db: D1Database, userId: string, cursor: string | null,
-): Promise<{ changes: { entity: EntityName; data: Row }[]; cursor: string }> {
+  db: D1Database, userId: string, cursor: string | null, pageSize = CHANGES_PAGE,
+): Promise<{ changes: { entity: EntityName; data: Row }[]; cursor: string; more: boolean }> {
   const s = scoped(db, userId);
-  const changes: { entity: EntityName; data: Row; at: string }[] = [];
-  let max = cursor;
-  for (const table of SYNC_TABLES) {
-    const rows = cursor === null
-      ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at`)
-      : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at`, cursor);
-    for (const r of rows) {
-      const at = String(r.synced_at);
-      const { user_id: _u, synced_at: _s, ...data } = r;
-      changes.push({ entity: NAME_BY_TABLE[table], data, at });
-      if (max === null || at > max) max = at;
+  const from = cursor === null ? null : new Date(Date.parse(cursor) - CURSOR_OVERLAP_MS).toISOString();
+  for (let limit = pageSize; ; limit *= 2) {
+    let bound: string | null = null; // exclusivo: lo más lejos que todas las tablas están completas
+    const fetched: { entity: EntityName; data: Row; at: string }[] = [];
+    for (const table of SYNC_TABLES) {
+      const rows = from === null
+        ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`, limit + 1)
+        : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`, from, limit + 1);
+      if (rows.length > limit) {
+        const last = String(rows[limit]!.synced_at);
+        if (bound === null || last < bound) bound = last;
+      }
+      for (const r of rows) {
+        const at = String(r.synced_at);
+        const { user_id: _u, synced_at: _s, ...data } = r;
+        fetched.push({ entity: NAME_BY_TABLE[table], data, at });
+      }
     }
+    const page = bound === null ? fetched : fetched.filter((f) => f.at < bound!);
+    let max = cursor;
+    for (const f of page) if (max === null || f.at > max) max = f.at;
+    const stuck = bound !== null && (cursor === null ? page.length === 0 : max === null || max <= cursor);
+    if (stuck && limit < MAX_PAGE) continue;
+    return { changes: page.map(({ entity, data }) => ({ entity, data })), cursor: max ?? '', more: bound !== null && !stuck };
   }
-  return { changes: changes.map(({ entity, data }) => ({ entity, data })), cursor: max ?? '' };
 }
