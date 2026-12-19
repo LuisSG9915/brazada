@@ -2853,3 +2853,6 @@ a.plan-line:active {
 .progress-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 0 0 1rem; }
 .progress-links .week-link { margin: 0; min-height: 3.5rem; border: 2px solid var(--lane); }
 .progress-links .week-link strong { color: var(--ink); }
+
+/* Accesos directos a /perfil#sección: que la barra superior fija no tape el título de la tarjeta destino. */
+section.card[id][tabindex="-1"] { scroll-margin-top: 9rem; }
