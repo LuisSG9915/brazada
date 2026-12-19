@@ -34,6 +34,10 @@ describe('buildVitals', () => {
   it('un valor de respiración de varios dígitos cabe en el anillo', () => {
     expect(find({ ...base, breathMinutes: 120 }, 'respiracion')?.value).toBe('120m');
   });
+  it('una suma con decimales se muestra en minutos enteros', () => {
+    expect(find({ ...base, breathMinutes: 1.1 + 2.2 + 2.8000000000000003 }, 'respiracion')).toMatchObject({ value: '6m', aria: 'Respiración, 6 minutos hoy, empezar una sesión' });
+    expect(find({ ...base, breathMinutes: 0.5 }, 'respiracion')).toMatchObject({ value: '1m', pct: 100 });
+  });
   it('medicinas: proporción y ocultas sin medicamentos o en menores', () => {
     expect(find(base, 'medicinas')).toMatchObject({ value: '1/2', pct: 50, href: '/medicamentos', aria: 'Medicinas, 1 de 2 tomadas hoy' });
     expect(find({ ...base, medsActive: 0, medsTaken: 0 }, 'medicinas')).toBeUndefined();

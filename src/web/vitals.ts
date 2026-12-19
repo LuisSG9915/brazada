@@ -19,12 +19,14 @@ export function buildVitals(i: VitalsInput): VitalSpec[] {
   out.push(i.restingHr != null
     ? { id: 'fc', label: 'FC reposo', value: String(i.restingHr), pct: 100, href: '/sueno', aria: `Frecuencia cardiaca en reposo, ${i.restingHr} latidos por minuto, ver detalle` }
     : { id: 'fc', label: 'FC reposo', value: '—', pct: 0, href: '/sueno', aria: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' });
+  // Las sesiones guardan décimas y su suma arrastra decimales (6.1000000000000005): en el anillo van minutos enteros.
+  const breathMin = Math.round(i.breathMinutes);
   out.push({
-    id: 'respiracion', label: 'Respirar', value: `${i.breathMinutes}m`, pct: i.breathMinutes >= 1 ? 100 : 0,
+    id: 'respiracion', label: 'Respirar', value: `${breathMin}m`, pct: breathMin >= 1 ? 100 : 0,
     href: '/respiracion',
     aria: i.isToday
-      ? `Respiración, ${i.breathMinutes} minutos hoy, empezar una sesión`
-      : `Respiración, ${i.breathMinutes} minutos ese día, abrir`,
+      ? `Respiración, ${breathMin} minutos hoy, empezar una sesión`
+      : `Respiración, ${breathMin} minutos ese día, abrir`,
   });
   if (i.medsActive > 0 && !i.minor) {
     out.push({
