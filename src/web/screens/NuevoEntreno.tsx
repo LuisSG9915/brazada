@@ -21,6 +21,7 @@ import { cachedTrainingProfile } from '../training-profile';
 import { allowedPlaces } from '../../shared/training-profile';
 import { isDetailMode } from '../detail-mode';
 import { navigateBack } from '../back';
+import { playerSteps, type TimedBlock } from '../rutina-player';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
 type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'futbol' | 'otro';
@@ -37,7 +38,8 @@ type Watch = Pick<DeviceMetrics, 'max_hr' | 'steps' | 'avg_cadence_spm' | 'ascen
 const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
-type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string };
+/** Con `block`, la fila es cronometrada: usa `seconds` y no lleva reps, peso ni RIR. */
+type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string };
 
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
@@ -181,7 +183,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       } else if (w.kind === 'gym' && w.gym_exercises?.length) {
         setKind(w.activity === 'casa' ? 'casa' : 'gym');
         const expanded: GymSet[] = [];
-        for (const ex of w.gym_exercises) {
+        for (const ex of playerSteps(w)) {
           for (let i = 0; i < ex.sets; i++) {
             expanded.push({
               exercise_id: ex.exercise_id,
@@ -190,6 +192,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               reps: String(ex.reps),
               weight_kg: ex.weight_kg != null ? kgTextToInput(String(ex.weight_kg)) : '',
               rir: '',
+              ...(ex.block ? { reps: '', block: ex.block, seconds: String(ex.reps) } : {}),
             });
           }
         }
@@ -319,6 +322,13 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     if (isGym) {
       let ord = 0;
       for (const g of gym) {
+        if (g.block) {
+          const s = Math.min(3600, Math.round(Number(g.seconds) || 0));
+          if (s > 0) {
+            await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s });
+          }
+          continue;
+        }
         await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(inputToKgText(g.weight_kg)), rir: n(g.rir) });
       }
     }
@@ -616,13 +626,15 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             ))}</ul>
             {gym.map((g, i) => (
               <fieldset key={`${g.exercise_id}-${i}`} class="set">
-                <legend>{g.name}</legend>
+                <legend>{g.name}{g.block ? ` · ${g.block === 'cardio' ? 'cardio' : 'calentamiento'}` : ''}</legend>
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
-                <div class={detail ? 'grid3' : 'grid2'}>
+                {g.block ? (
+                  <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.seconds ?? ''} onInput={(e) => updGym(i, { seconds: (e.target as HTMLInputElement).value })} />
+                ) : <div class={detail ? 'grid3' : 'grid2'}>
                   <input aria-label={`Reps ${g.name} ${i + 1}`} placeholder="reps" type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
                   <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
-                </div>
+                </div>}
                 <div class="item-row">
                   <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
                   <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>

@@ -276,6 +276,39 @@ it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y gua
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
 
+it('«Usar este entreno» conserva calentamiento e intervalos con sus segundos', async () => {
+  const t = (exercise_id: string, name: string, work_s: number) => ({ exercise_id, name, images: [], place: 'casa', work_s, rest_s: 10 });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      date: '2026-12-10', suggestionId: 's1',
+      workout: {
+        kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza y cuerda', focus: 'casa', estimated_duration_min: 45, target_rpe: 7, rationale_es: 'ok',
+        warmup_block: { duration_min: 1, exercises: [t('fx_Dead_Bug', 'Bicho muerto', 50)] },
+        gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 }],
+        cardio_block: { ...t('fx_Rope_Jumping', 'Salto con cuerda', 30), duration_min: 2, rounds: 2, level: 2, impact: true },
+      },
+    },
+  });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  render(<NuevoEntreno />);
+  expect((await screen.findByLabelText('Segundos Bicho muerto 1') as HTMLInputElement).value).toBe('50');
+  expect(screen.queryByLabelText('Reps Bicho muerto 1')).toBeNull();
+  fireEvent.input(screen.getByLabelText('Segundos Salto con cuerda 3'), { target: { value: '25' } });
+  fireEvent.input(screen.getByLabelText('Segundos Salto con cuerda 4'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  const sets = () => (save.mock.calls as any[][]).filter((c) => c[0] === 'gym_set').map((c) => c[1]);
+  await waitFor(() => expect(sets()).toHaveLength(3));
+  expect(sets()).toEqual([
+    expect.objectContaining({ ord: 1, exercise_id: 'fx_Dead_Bug', block: 'calentamiento', duration_s: 50, reps: null, weight_kg: null, rir: null }),
+    expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10 }),
+    expect.objectContaining({ ord: 3, exercise_id: 'fx_Rope_Jumping', block: 'cardio', duration_s: 25, reps: null }),
+  ]);
+  expect('block' in sets()[1]).toBe(false);
+  window.history.replaceState(null, '', '/entreno/nuevo');
+});
+
 it('?tab=caminata&dur=40 abre Otro/Caminata con duración 40 y ?tab=gym abre Ejercicios', async () => {
   window.history.replaceState(null, '', '/entreno/nuevo?tab=caminata&dur=40');
   const { unmount } = render(<NuevoEntreno />);

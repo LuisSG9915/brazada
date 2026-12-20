@@ -354,3 +354,11 @@ it('429 con Retry-After lanza SyncHttpError con la espera', async () => {
   expect(err.status).toBe(429);
   expect(err.retryAfterMs).toBe(7000);
 });
+
+it('clearLocalData borra rutinas guiadas y sesiones de piscina a medias', async () => {
+  sessionStorage.setItem('brazada.player_state.2026-12-10.x', '{}');
+  sessionStorage.setItem('brazada.pool:x', '{}');
+  sessionStorage.setItem('ajena', '1');
+  await clearLocalData();
+  expect(Object.keys(sessionStorage)).toEqual(['ajena']);
+});

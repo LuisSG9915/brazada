@@ -8,6 +8,7 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 
 import { localDb } from '../../src/web/db/local';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
+import { playerSteps, sessionKeyFor } from '../../src/web/rutina-player';
 import { playTone, speakEs, stopSpeech } from '../../src/web/workout-audio';
 
 const sampleDraft = {
@@ -271,4 +272,136 @@ it('workout-audio: espera resume() si AudioContext está suspendido y difiere sp
   stopSpeech();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+// ---- Sesión combinada ----
+const timedEx = (exercise_id: string, name: string, work_s: number, rest_s: number) =>
+  ({ exercise_id, name, images: [`/ex/${exercise_id}/0.jpg`], place: 'casa', work_s, rest_s });
+const combinedDraft = {
+  ...sampleDraft,
+  workout: {
+    ...sampleDraft.workout,
+    warmup_block: { duration_min: 2, exercises: [timedEx('fx_Dumbbell_Squat', 'Sentadilla con mancuernas', 50, 10), timedEx('fx_Dead_Bug', 'Bicho muerto', 50, 10)] },
+    gym_exercises: [{ ...sampleDraft.workout.gym_exercises[0], sets: 1 }],
+    cardio_block: { ...timedEx('fx_Rope_Jumping', 'Salto con cuerda', 30, 30), duration_min: 3, rounds: 3, level: 2, impact: true },
+    combine: 'cuerda',
+  },
+};
+const FAKE = { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] as any };
+const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const tapBtn = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+const openCombined = async (onDone = vi.fn()) => {
+  await localDb.meta.put({ key: 'workout_draft', value: combinedDraft });
+  const r = render(<ReproductorRutina onDone={onDone} />);
+  await screen.findByText('Calentamiento');
+  return r;
+};
+const savedSets = async () => {
+  tapBtn(/Guardar entreno/);
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.anything()));
+  return () => save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);
+};
+
+it('playerSteps: sin bloques devuelve los mismos ejercicios; con bloques, calentamiento, pesas y cardio', () => {
+  expect(playerSteps(sampleDraft.workout as any)).toEqual(sampleDraft.workout.gym_exercises);
+  expect(playerSteps(combinedDraft.workout as any).map((s) => [s.block, s.exercise_id, s.sets, s.reps])).toEqual([
+    ['calentamiento', 'fx_Dumbbell_Squat', 1, 50], ['calentamiento', 'fx_Dead_Bug', 1, 50],
+    [undefined, 'fx_Dumbbell_Squat', 1, 10], ['cardio', 'fx_Rope_Jumping', 3, 30],
+  ]);
+});
+
+it('una sesión guardada antes de los bloques no se restaura en la combinada', async () => {
+  const oldKey = sessionKeyFor(sampleDraft as any);
+  expect(oldKey).toBe('brazada.player_state.2026-12-10.gym_casa_fuerza_core');
+  expect(sessionKeyFor(combinedDraft as any)).not.toBe(oldKey);
+  sessionStorage.setItem(oldKey, JSON.stringify({ phase: 'work', exIdx: 1, setIdx: 0, logged: [] }));
+  await openCombined();
+  expect(screen.getByText('Paso 1 de 2')).toBeTruthy();
+});
+
+it('recorre las tres partes: el primer paso espera, los intervalos arrancan solos y todo se guarda', async () => {
+  await openCombined();
+  expect(screen.queryByLabelText('Kg')).toBeNull();
+  expect(screen.queryByLabelText('RIR')).toBeNull();
+  vi.useFakeTimers(FAKE);
+  await advance(5000);
+  expect(screen.getByText('0:50')).toBeTruthy();
+  tapBtn(/Empezar 50 s/);
+  await advance(50_250);
+  expect(screen.getByText('Descanso')).toBeTruthy();
+  await advance(10_250); // cambio: el segundo paso arranca solo
+  await advance(50_250);
+  await advance(10_250);
+  // Las pesas no heredan los 50 s del calentamiento aunque sea el mismo ejercicio.
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
+  tapBtn(/Serie lista/);
+  await advance(45_250);
+  expect(screen.getByText('Intervalo 1 de 3')).toBeTruthy();
+  await advance(30_250);
+  await advance(30_250);
+  expect(screen.getByText('Intervalo 2 de 3')).toBeTruthy();
+  await advance(12_000);
+  tapBtn(/Terminar antes/);
+  await advance(30_250);
+  expect(screen.getByText('Intervalo 3 de 3')).toBeTruthy();
+  await advance(30_250);
+  expect(screen.getByRole('heading', { name: '¡Rutina terminada!' })).toBeTruthy();
+  vi.useRealTimers();
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toHaveLength(6));
+  const timedRow = { reps: null, weight_kg: null, rir: null };
+  expect(sets()).toEqual([
+    expect.objectContaining({ ...timedRow, exercise_id: 'fx_Dumbbell_Squat', block: 'calentamiento', duration_s: 50 }),
+    expect.objectContaining({ ...timedRow, exercise_id: 'fx_Dead_Bug', block: 'calentamiento', duration_s: 50 }),
+    expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 12 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30 }),
+  ]);
+  expect('block' in sets()[2]).toBe(false);
+});
+
+it('saltar sin empezar no guarda fila, y volver atrás no borra el registro de otro intervalo', async () => {
+  await openCombined();
+  vi.useFakeTimers(FAKE);
+  tapBtn(/Saltar ejercicio/);
+  tapBtn(/Saltar ejercicio/);
+  tapBtn(/Saltar ejercicio/);
+  expect(screen.getByText('Intervalo 1 de 3')).toBeTruthy();
+  tapBtn(/Empezar 30 s/);
+  await advance(30_250);
+  tapBtn(/Saltar descanso/);
+  tapBtn(/Pausar/);
+  await advance(60_000);
+  expect(screen.getByText('0:30')).toBeTruthy();
+  tapBtn(/Saltar intervalo/);
+  expect(screen.getByText('Intervalo 3 de 3')).toBeTruthy();
+  tapBtn('Anterior');
+  expect(screen.getByText('Intervalo 2 de 3')).toBeTruthy();
+  tapBtn(/Saltar intervalo/);
+  tapBtn(/Saltar intervalo/);
+  vi.useRealTimers();
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toHaveLength(1));
+  expect(sets()[0]).toMatchObject({ block: 'cardio', duration_s: 30 });
+});
+
+it('volver durante el descanso repite el intervalo completo y sustituye su registro', async () => {
+  await openCombined();
+  vi.useFakeTimers(FAKE);
+  tapBtn(/Empezar 50 s/);
+  await advance(20_000);
+  tapBtn(/Terminar antes/);
+  tapBtn('Anterior');
+  expect(screen.getByText('0:50')).toBeTruthy();
+  tapBtn(/Empezar 50 s/);
+  await advance(50_250);
+  tapBtn(/Saltar descanso/);
+  tapBtn(/Salir de la rutina/);
+  tapBtn(/Guardar lo hecho/);
+  vi.useRealTimers();
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toHaveLength(1));
+  expect(sets()[0]).toMatchObject({ block: 'calentamiento', duration_s: 50 });
 });

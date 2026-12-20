@@ -220,8 +220,8 @@ export async function clearLocalData(): Promise<void> {
     for (const k of ['brazada.training_profile', 'brazada.week_review_seen', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
       localStorage.removeItem(k);
     }
-    // Sesiones de piscina a medias (ReproductorPiscina) de la cuenta anterior.
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith('brazada.pool:')) sessionStorage.removeItem(k);
+    // Sesiones de piscina y rutinas guiadas a medias (ReproductorPiscina, ReproductorRutina) de la cuenta anterior.
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith('brazada.pool:') || k.startsWith('brazada.player_state.')) sessionStorage.removeItem(k);
   } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
   // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.

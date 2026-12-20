@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fmtWeight, weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput } from '../units';
 import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
-import { isTimedExercise } from '../../shared/progression';
-import type { SuggestedGymExercise } from '../../shared/workout-templates';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
@@ -37,7 +35,8 @@ import { navigateBack, useBackHandler } from '../back';
 import {
   SOUND_LABEL, SOUND_ORDER, clearPersistedState, formatClock, nearestEffort, n,
   readPersistedState, sessionKeyFor, writePersistedState,
-  type Draft, type LoggedEntry, type PersistedPlayerState, type Phase,
+  isSameStep, isTimedStep, loggedSummary, playerSteps, stepLabel,
+  type Draft, type LoggedEntry, type PersistedPlayerState, type Phase, type PlayerStep,
 } from '../rutina-player';
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
@@ -77,9 +76,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [confirmExit, setConfirmExit] = useState(false);
   const [announcement, setAnnouncement] = useState('');
 
-  const exercises = draft?.workout.gym_exercises ?? [];
-  const ex: SuggestedGymExercise | undefined = exercises[exIdx];
-  const timed = ex ? isTimedExercise({ id: ex.exercise_id, name: ex.name }) : false;
+  const exercises = useMemo(() => (draft ? playerSteps(draft.workout) : []), [draft]);
+  const ex: PlayerStep | undefined = exercises[exIdx];
+  const timed = ex ? isTimedStep(ex) : false;
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});
@@ -100,8 +99,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return elapsedBaseMs + Math.max(0, now - startedAtMs);
   }
 
-  function loadInputsFor(targetEx: SuggestedGymExercise, history: LoggedEntry[]) {
-    const prev = [...history].reverse().find((l) => l.exercise_id === targetEx.exercise_id);
+  function loadInputsFor(targetEx: PlayerStep, history: LoggedEntry[]) {
+    const prev = targetEx.block ? undefined : [...history].reverse().find((l) => isSameStep(l, targetEx));
     const nextReps = prev ? prev.reps : String(targetEx.reps);
     setRepsInput(nextReps);
     setWeightInput(kgTextToInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : '')));
@@ -124,7 +123,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         setDraft(d);
         clearedSessionRef.current = false;
         const saved = readPersistedState(sessionKeyFor(d));
-        const maxIdx = d.workout.gym_exercises.length - 1;
+        const steps = playerSteps(d.workout);
+        const maxIdx = steps.length - 1;
         if (saved && saved.exIdx >= 0 && saved.exIdx <= maxIdx) {
           const now = Date.now();
           const baseMs = typeof saved.elapsedBaseMs === 'number' ? saved.elapsedBaseMs : 0;
@@ -165,7 +165,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setElapsedSec(0);
           setRpe(nearestEffort(d.workout.target_rpe));
           setNotes(d.workout.title);
-          loadInputsFor(d.workout.gym_exercises[0], []);
+          loadInputsFor(steps[0], []);
         }
       }
       setLoaded(true);
@@ -396,10 +396,24 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     speakEs(`Empieza, ${seconds} segundos`, sound, audioProfile);
   }
 
+  /** Segundos hechos del paso cronometrado actual (0 si no ha empezado). */
+  function timedDoneSec(step: PlayerStep): number {
+    const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
+    return Math.max(0, step.reps - left);
+  }
+
   function completeCurrentSet() {
     if (!ex) return;
     const now = Date.now();
-    const entry: LoggedEntry = {
+    const doneSec = ex.block ? timedDoneSec(ex) : 0;
+    if (ex.block && doneSec === 0) {
+      // Saltado sin empezar: no hay nada que registrar ni de qué descansar.
+      goToNextAfterRest(false);
+      return;
+    }
+    const entry: LoggedEntry = ex.block ? {
+      exercise_id: ex.exercise_id, name: ex.name, reps: '', weight_kg: '', rir: '', block: ex.block, duration_s: doneSec, round: setIdx,
+    } : {
       exercise_id: ex.exercise_id,
       name: ex.name,
       reps: repsInput.trim() || String(ex.reps),
@@ -432,7 +446,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
   completeRef.current = completeCurrentSet;
 
-  function goToNextAfterRest() {
+  function goToNextAfterRest(autoStart = true) {
     const next = nextStepFor(exIdx, setIdx);
     if (!next) {
       enterSummary();
@@ -444,12 +458,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setExIdx(next.exIdx);
     setSetIdx(next.setIdx);
     loadInputsFor(nextEx, logged);
+    if (nextEx.block && autoStart) {
+      setTimedEndAtMs(Date.now() + nextEx.reps * 1000);
+      setTimedRunning(true);
+    }
     if (paused || startedAtMs == null) setStartedAtMs(Date.now());
     setPaused(false);
     setPhase('work');
-    setAnnouncement(`Serie ${next.setIdx + 1} de ${nextEx.sets}: ${nextEx.name}.`);
+    setAnnouncement(`${stepLabel(exercises, next.exIdx, next.setIdx)}: ${nextEx.name}.`);
   }
-  advanceRestRef.current = goToNextAfterRest;
+  advanceRestRef.current = () => goToNextAfterRest();
 
   function skipExercise() {
     setTimedRunning(false);
@@ -466,6 +484,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
   }
 
+  function restoreInputs(last: LoggedEntry, step: PlayerStep) {
+    if (step.block) {
+      loadInputsFor(step, []);
+      return;
+    }
+    setRepsInput(last.reps);
+    setWeightInput(kgTextToInput(last.weight_kg));
+    setRirInput(last.rir);
+    setTimedLeft(Math.max(1, Number(last.reps) || step.reps));
+  }
+
   function goBackStep() {
     stopSpeech();
     setTimedRunning(false);
@@ -480,26 +509,18 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setPhase('work');
       if (paused || startedAtMs == null) setStartedAtMs(Date.now());
       setPaused(false);
-      if (last && ex && last.exercise_id === ex.exercise_id) {
-        setRepsInput(last.reps);
-        setWeightInput(kgTextToInput(last.weight_kg));
-        setRirInput(last.rir);
-        setTimedLeft(Math.max(1, Number(last.reps) || ex.reps));
-      }
+      if (last && ex && isSameStep(last, ex)) restoreInputs(last, ex);
       return;
     }
     if (setIdx > 0) {
       const targetSet = setIdx - 1;
       const last = logged[logged.length - 1];
-      const pop = Boolean(last && ex && last.exercise_id === ex.exercise_id);
+      const pop = Boolean(last && ex && isSameStep(last, ex) && (!ex.block || last.round === targetSet));
       const nextLogged = pop ? logged.slice(0, -1) : logged;
       setLogged(nextLogged);
       setSetIdx(targetSet);
       if (pop && last && ex) {
-        setRepsInput(last.reps);
-        setWeightInput(kgTextToInput(last.weight_kg));
-        setRirInput(last.rir);
-        setTimedLeft(Math.max(1, Number(last.reps) || ex.reps));
+        restoreInputs(last, ex);
       } else if (ex) {
         loadInputsFor(ex, nextLogged);
       }
@@ -509,18 +530,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       const prevExIdx = exIdx - 1;
       const prevEx = exercises[prevExIdx];
       const last = logged[logged.length - 1];
-      const pop = Boolean(last && last.exercise_id === prevEx.exercise_id);
+      const lastSet = Math.max(0, prevEx.sets - 1);
+      const pop = Boolean(last && isSameStep(last, prevEx) && (!prevEx.block || last.round === lastSet));
       const nextLogged = pop ? logged.slice(0, -1) : logged;
-      const prevLoggedCount = nextLogged.filter((entry) => entry.exercise_id === prevEx.exercise_id).length;
-      const targetSet = pop ? Math.min(Math.max(0, prevEx.sets - 1), prevLoggedCount) : 0;
+      const prevLoggedCount = nextLogged.filter((entry) => isSameStep(entry, prevEx)).length;
+      const targetSet = prevEx.block ? lastSet : pop ? Math.min(lastSet, prevLoggedCount) : 0;
       setLogged(nextLogged);
       setExIdx(prevExIdx);
       setSetIdx(targetSet);
       if (pop && last) {
-        setRepsInput(last.reps);
-        setWeightInput(kgTextToInput(last.weight_kg));
-        setRirInput(last.rir);
-        setTimedLeft(Math.max(1, Number(last.reps) || prevEx.reps));
+        restoreInputs(last, prevEx);
       } else {
         loadInputsFor(prevEx, nextLogged);
       }
@@ -598,6 +617,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           reps: n(s.reps),
           weight_kg: n(s.weight_kg),
           rir: n(s.rir),
+          ...(s.block ? { block: s.block, duration_s: s.duration_s } : {}),
         });
       }
       await localDb.meta.delete('workout_draft');
@@ -657,7 +677,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       return;
     }
     return setupWorkoutMediaSession({
-      title: `${ex.name} · Serie ${setIdx + 1}/${ex.sets}`,
+      title: `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}`,
       artist: draft.workout.title,
       album: 'Tali Fitness · Rutina guiada',
       playbackState: paused ? 'paused' : 'playing',
@@ -674,7 +694,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const upcoming = next ? exercises[next.exIdx] : null;
     const title = phase === 'rest'
       ? `Descanso · Sigue ${upcoming?.name ?? ex.name}`
-      : `${ex.name} · Serie ${setIdx + 1}/${ex.sets}`;
+      : `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}`;
     updateWorkoutMediaSession({
       title,
       artist: draft.workout.title,
@@ -717,6 +737,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const progressPct = totalSets > 0 ? Math.round((currentSetNumber / totalSets) * 100) : 0;
   const nextStep = nextStepFor(exIdx, setIdx);
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
+  const strength = exercises.filter((e) => !e.block);
+  const hasBlocks = strength.length !== exercises.length;
+  const blockBadge = ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
+    : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
 
   return (
     <main class="screen-enter player-shell">
@@ -727,7 +751,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         <div class="subbar-title">
           <h1>{draft.workout.title}</h1>
           <p class="subbar-sub num">
-            {phase === 'summary' ? 'Resumen' : `Serie ${Math.max(1, currentSetNumber)} de ${totalSets}`} · {formatClock(elapsedSec)}
+            {phase === 'summary' ? 'Resumen' : `${hasBlocks ? 'Paso' : 'Serie'} ${Math.max(1, currentSetNumber)} de ${totalSets}`} · {formatClock(elapsedSec)}
           </p>
         </div>
         <button
@@ -768,7 +792,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
       {confirmExit && (
         <section class="card player-exit-card" role="alert">
-          <p><strong>¿Salir de la rutina?</strong> Llevas {logged.length} {logged.length === 1 ? 'serie registrada' : 'series registradas'}.</p>
+          <p><strong>¿Salir de la rutina?</strong> {hasBlocks ? `Llevas ${loggedSummary(logged)}.` : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}</p>
           <div class="item-row">
             <button type="button" class="btn primary" onClick={() => setConfirmExit(false)}>Seguir entrenando</button>
             <button type="button" class="btn" onClick={() => { setConfirmExit(false); enterSummary(); }}>Guardar lo hecho</button>
@@ -780,14 +804,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       {phase === 'work' && (
         <section class="card player-stage" aria-label="Ejercicio actual">
           <div class="player-step-meta">
-            <span class="block-badge">Ejercicio {exIdx + 1} de {exercises.length}</span>
-            <span class="count-pill num">Serie {setIdx + 1} de {ex.sets}</span>
+            <span class="block-badge">{blockBadge}</span>
+            <span class="count-pill num">{stepLabel(exercises, exIdx, setIdx)}</span>
           </div>
 
           <h2>{ex.name}</h2>
 
           <p class="player-target num">
-            {timed
+            {ex.block ? `${ex.reps} s` : timed
               ? `${ex.reps} s · RIR ${ex.rir}`
               : `${ex.reps} reps${ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR ${ex.rir}`}
           </p>
@@ -824,7 +848,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             </div>
           )}
 
-          <div class="player-inputs">
+          {!ex.block && <div class="player-inputs">
             <div class="grid3">
               <div>
                 <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
@@ -864,11 +888,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 />
               </div>
             </div>
-          </div>
+          </div>}
 
           <button type="button" class="btn primary full" onClick={completeCurrentSet}>
             <IconCheck size={18} />
-            <span>Serie lista</span>
+            <span>{!ex.block ? 'Serie lista' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
           </button>
 
           <div class="item-row player-nav-row">
@@ -895,10 +919,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <div class="player-next">
               {nextEx.images[0] && <img src={nextEx.images[0]} alt="" width={72} height={48} />}
               <div>
-                <p class="muted">Sigue · Serie {nextStep.setIdx + 1} de {nextEx.sets}</p>
+                <p class="muted">Sigue · {stepLabel(exercises, nextStep.exIdx, nextStep.setIdx)}</p>
                 <strong>{nextEx.name}</strong>
                 <p class="num muted">
-                  {isTimedExercise({ id: nextEx.exercise_id, name: nextEx.name })
+                  {isTimedStep(nextEx)
                     ? `${nextEx.reps} s`
                     : `${nextEx.reps} reps${nextEx.weight_kg != null ? ` · ${fmtWeight(Number(nextEx.weight_kg), getUnits())}` : ''}`}
                 </p>
@@ -942,7 +966,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <section class="card">
             <h2>¡Rutina terminada!</h2>
             <p class="muted">
-              Completaste <strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'} en{' '}
+              Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
               <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
             <label for="pl-dur">Duración (min)</label>
