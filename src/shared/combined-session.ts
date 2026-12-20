@@ -1,24 +1,28 @@
 import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
 import type { Combine, DayPlanEntry } from './training-profile';
 import {
-  estimateGymMinutes, isExerciseAllowed, type CardioBlock, type CatalogExercise, type GymPlace, type SuggestedWorkout,
+  estimateGymMinutes, isCardioExercise, isExerciseAllowed, isJumpExercise, type CardioBlock, type CatalogExercise, type GymPlace, type SuggestedWorkout,
   type SuggestPrefs, type TimedExercise, type WarmupBlock,
 } from './workout-templates';
 
 /** Calentamiento + pesas + cardio por intervalos. Reglas fijas: la IA solo elige las pesas. */
 
 /** Intervalos registrados de un ejercicio de cardio en un entreno; las listas van de la más reciente a la más antigua. */
-export type CardioSession = { exercise_id: string; duration_min: number; rpe: number | null; seconds: number[] };
+export type CardioSession = {
+  exercise_id: string; duration_min: number; rpe: number | null; seconds: number[];
+  /** Rondas recetadas; sin el dato se estiman por la duración del entreno. */
+  rounds?: number | null;
+};
 
 /** Agrupa filas de intervalos ya ordenadas del entreno más reciente al más antiguo. */
 export function groupCardioSessions(
-  rows: { workout_id: string; exercise_id: string; duration_s: number | null; duration_min: number; rpe: number | null }[],
+  rows: { workout_id: string; exercise_id: string; duration_s: number | null; duration_min: number; rpe: number | null; rounds?: number | null }[],
 ): CardioSession[] {
   const map = new Map<string, CardioSession>();
   for (const r of rows) {
     const key = `${r.workout_id}|${r.exercise_id}`;
     let s = map.get(key);
-    if (!s) map.set(key, (s = { exercise_id: r.exercise_id, duration_min: r.duration_min, rpe: r.rpe, seconds: [] }));
+    if (!s) map.set(key, (s = { exercise_id: r.exercise_id, duration_min: r.duration_min, rpe: r.rpe, rounds: r.rounds, seconds: [] }));
     if (r.duration_s != null) s.seconds.push(r.duration_s);
   }
   return [...map.values()];
@@ -68,6 +72,10 @@ export const combineSuffix = (w: SuggestedWorkout): string => (w.cardio_block ? 
 const hasPain = (r: ReadinessSummary, prefix: string, min = 1) => r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
 const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
 
+/** Ejercicios que pueden ir entre las pesas: sin cardio y, con cualquier dolor de pierna, sin saltos. */
+export const strengthCatalog = (catalog: CatalogExercise[], r: ReadinessSummary): CatalogExercise[] =>
+  catalog.filter((e) => !isCardioExercise(e) && !(hasLegPain(r) && isJumpExercise(e)));
+
 /** Motivo para cambiar los saltos por algo sin impacto. Cualquier dolor de pierna basta, aunque sea leve. */
 export function needsLowImpact(r: ReadinessSummary, c: DerivedConstraints): CardioBlock['substitution'] | null {
   if (hasLegPain(r)) return 'dolor_pierna';
@@ -83,7 +91,7 @@ function readSession(s: CardioSession): { level: number; complete: boolean } {
   const longest = Math.max(0, ...s.seconds);
   const level = Math.max(0, WORK_S.filter((w) => w <= longest).length - 1);
   const done = s.seconds.filter((x) => x >= WORK_S[level] * 0.8).length;
-  return { level, complete: done >= roundsFor(s.duration_min) };
+  return { level, complete: done >= (s.rounds ?? roundsFor(s.duration_min)) };
 }
 
 /** `sessions` es de un solo ejercicio, de la más reciente a la más antigua. */

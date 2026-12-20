@@ -462,6 +462,38 @@ it('pantorrilla con dolor leve cambia la cuerda por algo sin impacto', async () 
   expect(c).toMatchObject({ exercise_id: 'fx_Bicycling_Stationary', impact: false, substitution: 'dolor_pierna' });
 });
 
+it('el nivel se mide contra las rondas recetadas, no contra lo que duró el entreno', async () => {
+  await gymTraining();
+  for (const [id, date] of [['w1', '2026-12-01'], ['w2', '2026-12-04']]) await ropeSession(id, date, 20);
+  await env.DB.batch([env.DB.prepare("UPDATE workouts SET duration_min=62 WHERE user_id='u1'"), env.DB.prepare("UPDATE gym_sets SET rounds=8 WHERE user_id='u1'")]);
+  expect((await gen({ combine: 'cuerda' })).workout.cardio_block).toMatchObject({ work_s: 25 });
+});
+
+it('con dolor leve de pierna no hay saltos entre las pesas, los proponga la IA o la plantilla', async () => {
+  await gymTraining();
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'tobillo_izq', level: 2 }]), NOW).run();
+  let prompt = '';
+  const ai: AiProvider = {
+    name: 'fake', model: 'm',
+    async complete(req: any) {
+      prompt = String(req.user);
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_pierna', title: 'IA', target_rpe: 6, rationale_es: 'x',
+          exercises: ['fx_Star_Jump', 'fx_Split_Jump', 'ex_lagartijas', 'ex_plancha'].map((exercise_id) => ({ exercise_id, sets: 3, reps: 10, rir: 2, rest_s: 60, notes: null })),
+        }),
+        inputTokens: 1, outputTokens: 1,
+      };
+    },
+  };
+  const res = await gen({ combine: 'cuerda' }, ai);
+  expect(prompt).not.toMatch(/Jump|salto_cajon|burpees|Skipping|Sprints|Lateral_Bound/);
+  expect(res.workout.gym_exercises!.map((e) => e.exercise_id).join()).not.toMatch(/Jump|salto|burpees|Skipping|Sprints|Bound/);
+  expect(res.workout.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+});
+
 it('el plan del día aplica su combinación y «ninguno» la apaga', async () => {
   await gymTraining('cuerda');
   const planned = await gen({});

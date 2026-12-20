@@ -303,7 +303,7 @@ it('«Usar este entreno» conserva calentamiento e intervalos con sus segundos',
   expect(sets()).toEqual([
     expect.objectContaining({ ord: 1, exercise_id: 'fx_Dead_Bug', block: 'calentamiento', duration_s: 50, reps: null, weight_kg: null, rir: null }),
     expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10 }),
-    expect.objectContaining({ ord: 3, exercise_id: 'fx_Rope_Jumping', block: 'cardio', duration_s: 25, reps: null }),
+    expect.objectContaining({ ord: 3, exercise_id: 'fx_Rope_Jumping', block: 'cardio', duration_s: 25, rounds: 2, reps: null }),
   ]);
   expect('block' in sets()[1]).toBe(false);
   window.history.replaceState(null, '', '/entreno/nuevo');

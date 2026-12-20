@@ -154,13 +154,13 @@ it('gym_set guarda bloque y segundos, los devuelve y un cliente viejo no los bor
     id: 'g1', entity: 'gym_set', op: 'upsert', updated_at,
     data: { id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'fx_Rope_Jumping', reps: null, weight_kg: null, rir: null, updated_at, ...extra } as any,
   });
-  const saved = () => row('SELECT block, duration_s, ord FROM gym_sets WHERE id=?', 'g1');
-  expect((await applyMutations(env.DB, 'u1', [wo, gs(T1, { block: 'cardio', duration_s: 30 })])).rejected).toEqual([]);
-  expect(await saved()).toEqual({ block: 'cardio', duration_s: 30, ord: 1 });
+  const saved = () => row('SELECT block, duration_s, rounds, ord FROM gym_sets WHERE id=?', 'g1');
+  expect((await applyMutations(env.DB, 'u1', [wo, gs(T1, { block: 'cardio', duration_s: 30, rounds: 8 })])).rejected).toEqual([]);
+  expect(await saved()).toEqual({ block: 'cardio', duration_s: 30, rounds: 8, ord: 1 });
   const { changes } = await changesSince(env.DB, 'u1', null);
   expect(JSON.stringify(changes)).toContain('"duration_s":30');
   await applyMutations(env.DB, 'u1', [gs(T2, { ord: 2 })]);
-  expect(await saved()).toEqual({ block: 'cardio', duration_s: 30, ord: 2 });
+  expect(await saved()).toEqual({ block: 'cardio', duration_s: 30, rounds: 8, ord: 2 });
 });
 
 it('wellness: hooper calculado y clave por local_date', async () => {

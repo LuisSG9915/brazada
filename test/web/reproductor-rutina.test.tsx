@@ -355,9 +355,9 @@ it('recorre las tres partes: el primer paso espera, los intervalos arrancan solo
     expect.objectContaining({ ...timedRow, exercise_id: 'fx_Dumbbell_Squat', block: 'calentamiento', duration_s: 50 }),
     expect.objectContaining({ ...timedRow, exercise_id: 'fx_Dead_Bug', block: 'calentamiento', duration_s: 50 }),
     expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10 }),
-    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30 }),
-    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 12 }),
-    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30, rounds: 3 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 12, rounds: 3 }),
+    expect.objectContaining({ ...timedRow, block: 'cardio', duration_s: 30, rounds: 3 }),
   ]);
   expect('block' in sets()[2]).toBe(false);
 });

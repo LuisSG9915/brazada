@@ -1,4 +1,4 @@
-import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, type CardioSession } from '../../shared/combined-session';
+import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, type CardioSession } from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
@@ -322,7 +322,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
       ),
       // Siempre al final: los resultados anteriores se leen por posición.
       q.stmt(
-        `SELECT gs.workout_id, gs.exercise_id, gs.duration_s, w.duration_min, w.rpe
+        `SELECT gs.workout_id, gs.exercise_id, gs.duration_s, gs.rounds, w.duration_min, w.rpe
            FROM gym_sets gs
            JOIN workouts w ON w.id = gs.workout_id
           WHERE gs.user_id = :uid AND w.user_id = :uid
@@ -1080,7 +1080,7 @@ export async function generateWorkoutSuggestion(
   const strengthMin = combine ? combineBudget(durationMin, combine).strengthMin : durationMin;
   const gymPrefs: SuggestPrefs = { ...prefs, duration_min: strengthMin };
   // El cardio va en su propio bloque: ni las plantillas ni la IA lo ven como pesas.
-  const gymCatalog = ctx.catalog.filter((e) => !isCardioExercise(e));
+  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness);
 
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
@@ -1343,7 +1343,7 @@ export async function generateWorkoutSuggestion(
         durationMin: strengthMin,
         constraints: ctx.constraints,
         history: ctx.gym_history,
-        catalog: catalogMap,
+        catalog: new Map(gymCatalog.map((e) => [e.id, e])),
         holdProgress,
         sessions: ctx.gym_sessions,
         allowedPlaces: gymAllowed,

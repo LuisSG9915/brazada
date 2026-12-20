@@ -70,6 +70,12 @@ describe('nextCardioLevel', () => {
     expect(lvl([session(30, 6, 6, 30), session(30, 6, 6, 30)])).toBe(3);
     expect(lvl([session(30, 6, 6, 20), session(30, 6, 6, 20)])).toBe(3);
   });
+  it('con rondas recetadas no importa cuánto duró el entreno', () => {
+    const s = (seconds: number, done: number, rounds: number, duration_min: number) => ({ ...session(seconds, done, 6, duration_min), rounds });
+    expect(lvl([s(20, 8, 8, 62), s(20, 8, 8, 62)])).toBe(1);
+    expect(lvl([s(30, 8, 8, 61)])).toBe(2);
+    expect(lvl([s(30, 6, 10, 44), s(30, 10, 10, 60)])).toBe(1);
+  });
   it('respeta tope y piso', () => {
     expect(lvl([session(40, 10, 5, 60), session(40, 10, 5, 60)])).toBe(4);
     expect(lvl([session(12, 2, 10)])).toBe(0);

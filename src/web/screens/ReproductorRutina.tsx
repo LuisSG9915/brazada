@@ -413,6 +413,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
     const entry: LoggedEntry = ex.block ? {
       exercise_id: ex.exercise_id, name: ex.name, reps: '', weight_kg: '', rir: '', block: ex.block, duration_s: doneSec, round: setIdx,
+      ...(ex.block === 'cardio' ? { rounds: ex.sets } : {}),
     } : {
       exercise_id: ex.exercise_id,
       name: ex.name,
@@ -617,7 +618,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           reps: n(s.reps),
           weight_kg: n(s.weight_kg),
           rir: n(s.rir),
-          ...(s.block ? { block: s.block, duration_s: s.duration_s } : {}),
+          ...(s.block ? { block: s.block, duration_s: s.duration_s, ...(s.rounds ? { rounds: s.rounds } : {}) } : {}),
         });
       }
       await localDb.meta.delete('workout_draft');

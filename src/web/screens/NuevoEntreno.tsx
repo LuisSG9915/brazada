@@ -39,7 +39,7 @@ const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbo
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
 /** Con `block`, la fila es cronometrada: usa `seconds` y no lleva reps, peso ni RIR. */
-type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string };
+type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; rounds?: number };
 
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
@@ -192,7 +192,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               reps: String(ex.reps),
               weight_kg: ex.weight_kg != null ? kgTextToInput(String(ex.weight_kg)) : '',
               rir: '',
-              ...(ex.block ? { reps: '', block: ex.block, seconds: String(ex.reps) } : {}),
+              ...(ex.block ? { reps: '', block: ex.block, seconds: String(ex.reps), ...(ex.block === 'cardio' ? { rounds: ex.sets } : {}) } : {}),
             });
           }
         }
@@ -325,7 +325,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         if (g.block) {
           const s = Math.min(3600, Math.round(Number(g.seconds) || 0));
           if (s > 0) {
-            await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s });
+            await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s, ...(g.rounds ? { rounds: g.rounds } : {}) });
           }
           continue;
         }

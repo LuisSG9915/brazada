@@ -80,6 +80,27 @@ it('«Agregar cuerda» rehace la sesión con un toque y «Otra opción» conserv
   expect(bodies()[1].combine).toBe('cuerda');
 });
 
+it('una sesión de pesas fuera del plan conserva su tipo al agregar cuerda o pedir otra', async () => {
+  apiJson.mockResolvedValueOnce(getRes(gymW(), day({ activity: 'natacion' }))).mockResolvedValue(postRes(gymW({ combine: 'cuerda', cardio_block: ROPE })));
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar cuerda' }));
+  await screen.findByText('8 × 20 s / 40 s de descanso');
+  expect(bodies()[0]).toMatchObject({ mode: 'gym', combine: 'cuerda' });
+  expect(radio('Gimnasio').checked).toBe(true);
+  expect(radio('Cuerda').checked).toBe(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Otra opción' }));
+  await waitFor(() => expect(bodies()).toHaveLength(2));
+  expect(bodies()[1]).toMatchObject({ mode: 'gym', combine: 'cuerda' });
+});
+
+it('sin perfil, «Agregar cuerda» pide ejercicios y no deja elegir a Auto', async () => {
+  apiJson.mockResolvedValueOnce({ ...getRes(gymW()), training_configured: false, training_activities: null, today_plan: null })
+    .mockResolvedValue(postRes(gymW({ combine: 'cuerda', cardio_block: ROPE })));
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar cuerda' }));
+  await waitFor(() => expect(bodies()[0]).toMatchObject({ mode: 'gym', combine: 'cuerda' }));
+});
+
 it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', async () => {
   apiJson.mockResolvedValueOnce(getRes(gymW({
     combine: 'cuerda',

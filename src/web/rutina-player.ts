@@ -19,6 +19,8 @@ export type LoggedEntry = {
   block?: TimedBlock;
   /** Segundos hechos; solo en bloques cronometrados. */
   duration_s?: number;
+  /** Intervalos recetados; solo en cardio. */
+  rounds?: number;
   /** Ronda del bloque (base 0): al volver atrás solo se quita el registro de esa ronda. */
   round?: number;
 };
