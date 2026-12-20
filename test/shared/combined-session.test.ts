@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyCombination, combineBudget, needsLowImpact, nextCardioLevel, placesFor, resolveCombine, type CardioSession,
+  applyCombination, combineBudget, needsLowImpact, nextCardioLevel, placesFor, resolveCombine, strengthCatalog, type CardioSession,
 } from '../../src/shared/combined-session';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
 import type { CatalogExercise, SuggestedWorkout } from '../../src/shared/workout-templates';
@@ -174,4 +174,14 @@ it('placesFor traduce el lugar elegido sin perfil', () => {
   expect(placesFor('casa')).toEqual(new Set(['casa']));
   expect(placesFor('gimnasio')!.has('maquinas')).toBe(true);
   expect(placesFor('ligas')).toEqual(new Set(['casa', 'ligas']));
+});
+
+it('strengthCatalog quita saltos con dolor de pierna, espalda adolorida o fatiga, y nunca deja cardio', () => {
+  const ex = (id: string, name: string, muscle: string) => ({ id, name, muscle_groups: [muscle], place: 'casa', images: [] });
+  const catalog = [ex('ex_burpees', 'Burpees', 'cuádriceps'), ex('fx_Star_Jump', 'Salto de estrella', 'cuádriceps'), ex('ex_plancha', 'Plancha', 'core'), ex('fx_Rope_Jumping', 'Salto con cuerda', 'cardio')];
+  const ids = (s: ReturnType<typeof state>, codes = s.constraints.codes) => strengthCatalog(catalog, s.readiness, { ...s.constraints, codes }).map((e) => e.id);
+  expect(ids(state())).toEqual(['ex_burpees', 'fx_Star_Jump', 'ex_plancha']);
+  expect(ids(state([{ region: 'tobillo_izq', level: 1 }]))).toEqual(['ex_plancha']);
+  expect(ids(state([{ region: 'espalda_baja', level: 5 }]))).toEqual(['ex_plancha']);
+  expect(ids(state(), ['descarga'])).toEqual(['ex_plancha']);
 });

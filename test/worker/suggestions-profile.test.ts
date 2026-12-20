@@ -508,7 +508,12 @@ it.each([[null], [1]])('dolor de pierna anotado después quita la cuerda de la r
   const s = (await get()).suggestion!;
   expect(s).toMatchObject({ id: before.id, accepted, duration_min: 60 });
   expect(s.workout.cardio_block).toMatchObject({ exercise_id: 'fx_Bicycling_Stationary', impact: false, rounds: 10, substitution: 'dolor_pierna' });
-  expect(s.workout.gym_exercises!.map((e) => e.exercise_id)).toEqual(before.workout.gym_exercises!.map((e) => e.exercise_id));
+  // El salto se cambia por otro ejercicio; el resto queda igual.
+  const ids = s.workout.gym_exercises!.map((e) => e.exercise_id);
+  expect(ids.slice(1)).toEqual(before.workout.gym_exercises!.map((e) => e.exercise_id));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(s.workout.gym_exercises![0]).toMatchObject({ sets: jump.sets, weight_kg: null });
+  expect(s.workout.gym_exercises![0].name).not.toMatch(/salto/i);
   expect(s.workout.warmup_block!.exercises.map((e) => e.exercise_id)).not.toContain('fx_Inchworm');
   const stored = await env.DB.prepare('SELECT output FROM suggestions WHERE id=?').bind(before.id).first<{ output: string }>();
   expect(stored!.output).not.toContain('fx_Rope_Jumping');

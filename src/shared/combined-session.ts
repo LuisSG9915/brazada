@@ -1,4 +1,5 @@
 import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
+import { isTimedExercise } from './progression';
 import type { Combine, DayPlanEntry } from './training-profile';
 import {
   estimateGymMinutes, isCardioExercise, isExerciseAllowed, isJumpExercise, type CardioBlock, type CatalogExercise, type GymPlace, type SuggestedWorkout,
@@ -72,9 +73,11 @@ export const combineSuffix = (w: SuggestedWorkout): string => (w.cardio_block ? 
 const hasPain = (r: ReadinessSummary, prefix: string, min = 1) => r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
 const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
 
-/** Ejercicios que pueden ir entre las pesas: sin cardio y, con cualquier dolor de pierna, sin saltos. */
-export const strengthCatalog = (catalog: CatalogExercise[], r: ReadinessSummary): CatalogExercise[] =>
-  catalog.filter((e) => !isCardioExercise(e) && !(hasLegPain(r) && isJumpExercise(e)));
+/** Ejercicios que pueden ir entre las pesas: sin cardio y, si hoy no convienen, sin saltos. */
+export function strengthCatalog(catalog: CatalogExercise[], r: ReadinessSummary, c: DerivedConstraints): CatalogExercise[] {
+  const noJumps = needsLowImpact(r, c) != null;
+  return catalog.filter((e) => !isCardioExercise(e) && !(noJumps && isJumpExercise(e)));
+}
 
 /** Motivo para cambiar los saltos por algo sin impacto. Cualquier dolor de pierna basta, aunque sea leve. */
 export function needsLowImpact(r: ReadinessSummary, c: DerivedConstraints): CardioBlock['substitution'] | null {
@@ -200,18 +203,30 @@ export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout
 }
 
 /**
- * Una rutina guardada puede ser anterior al dolor o la fatiga de hoy: se le quitan los saltos sin rehacer lo demás.
+ * Una rutina guardada puede ser anterior al dolor o la fatiga de hoy: se le cambian los saltos sin rehacer lo demás.
  * Devuelve el mismo objeto si no hay nada que cambiar.
  */
 export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args): SuggestedWorkout {
   if (w.kind !== 'gym') return w;
   const leg = hasLegPain(a.readiness);
-  const jumps = leg && Boolean(w.gym_exercises?.some((e) => isJumpExercise({ id: e.exercise_id, name: e.name })));
-  const impact = Boolean(w.cardio_block?.impact && needsLowImpact(a.readiness, a.constraints));
+  if (!needsLowImpact(a.readiness, a.constraints)) return w;
+  const isJump = (e: { exercise_id: string; name: string }) => isJumpExercise({ id: e.exercise_id, name: e.name });
+  const jumps = Boolean(w.gym_exercises?.some(isJump));
+  const impact = Boolean(w.cardio_block?.impact);
   if (!jumps && !impact) return w;
 
   const find = finder(a);
-  const gym = jumps ? w.gym_exercises!.filter((e) => !isJumpExercise({ id: e.exercise_id, name: e.name })) : w.gym_exercises;
+  const safe = strengthCatalog(a.catalog, a.readiness, a.constraints).filter((e) => find(e.id) && !isTimedExercise(e));
+  const used = new Set((w.gym_exercises ?? []).map((e) => e.exercise_id));
+  // Cada salto se cambia por otro ejercicio del mismo músculo; si no hay, se quita.
+  const gym = w.gym_exercises?.flatMap((e) => {
+    if (!isJump(e)) return [e];
+    const muscle = a.catalog.find((x) => x.id === e.exercise_id)?.muscle_groups[0];
+    const ex = safe.find((x) => x.muscle_groups[0] === muscle && !used.has(x.id));
+    if (!ex) return [];
+    used.add(ex.id);
+    return [{ exercise_id: ex.id, name: ex.name, images: ex.images, place: ex.place, sets: e.sets, reps: e.reps, rir: e.rir, rest_s: e.rest_s, weight_kg: null }];
+  });
   const next: SuggestedWorkout = { ...w, gym_exercises: gym };
   if (impact) {
     const cardio = buildCardio('cuerda', w.cardio_block!.rounds, a, find);

@@ -264,7 +264,7 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
   const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
-  const gymCatalog = strengthCatalog(catalog, readiness);
+  const gymCatalog = strengthCatalog(catalog, readiness, constraints);
   const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
   const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) =>
     applyCombination(w, {

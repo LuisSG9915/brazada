@@ -1107,7 +1107,7 @@ export async function generateWorkoutSuggestion(
   const strengthMin = combine ? combineBudget(durationMin, combine).strengthMin : durationMin;
   const gymPrefs: SuggestPrefs = { ...prefs, duration_min: strengthMin };
   // El cardio va en su propio bloque: ni las plantillas ni la IA lo ven como pesas.
-  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness);
+  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness, ctx.constraints);
 
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
