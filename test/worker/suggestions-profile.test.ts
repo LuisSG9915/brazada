@@ -423,3 +423,115 @@ it('POST mode sport: 400 sin activity o con una fuera del perfil; 201 si está',
   expect(ok.status).toBe(201);
   expect(((await ok.json()) as any).workout.activity).toBe('futbol');
 });
+
+// ---- Sesión combinada ----
+const GYM_DAY = { activity: 'gimnasio' as const, minutes: 45, coach: false };
+const gymTraining = (combine?: 'cuerda' | 'sin_impacto') =>
+  saveTraining({ activities: ['gimnasio'], days: { 0: combine ? { ...GYM_DAY, combine } : GYM_DAY } });
+const ropeSession = (id: string, date: string, work: number, rounds = 8, rpe = 6) => env.DB.batch([
+  env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,activity,updated_at) VALUES (?,'u1',?,'gym',45,?,'fuerza',?)").bind(id, date, rpe, NOW),
+  ...Array.from({ length: rounds }, (_, i) => env.DB.prepare(
+    "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,block,duration_s,updated_at) VALUES (?,?,'u1',?,'fx_Rope_Jumping','cardio',?,?)",
+  ).bind(`${id}_${i}`, id, i + 1, work, NOW)),
+]);
+
+it('gimnasio + cuerda: calentamiento de 5 min, pesas y 8 intervalos de 20/40', async () => {
+  await gymTraining();
+  const { workout: w } = await gen({ combine: 'cuerda' });
+  expect(w.warmup_block!.duration_min).toBe(5);
+  expect(w.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+  expect(w.cardio_block).toMatchObject({ exercise_id: 'fx_Rope_Jumping', rounds: 8, work_s: 20, rest_s: 40, impact: true });
+  const day = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  expect(day.suggestion!.workout.cardio_block).toEqual(w.cardio_block);
+});
+
+it('dos sesiones completas de cuerda suben el intervalo, también sin perfil', async () => {
+  await ropeSession('w1', '2026-12-01', 20);
+  await ropeSession('w2', '2026-12-04', 20);
+  expect((await gen({ mode: 'gym', combine: 'cuerda' })).workout.cardio_block).toMatchObject({ work_s: 25, rest_s: 35 });
+  await gymTraining();
+  expect((await gen({ combine: 'cuerda' })).workout.cardio_block).toMatchObject({ work_s: 25, rest_s: 35 });
+});
+
+it('pantorrilla con dolor leve cambia la cuerda por algo sin impacto', async () => {
+  await gymTraining();
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'pantorrilla_izq', level: 1 }]), NOW).run();
+  const c = (await gen({ combine: 'cuerda' })).workout.cardio_block!;
+  expect(c).toMatchObject({ exercise_id: 'fx_Bicycling_Stationary', impact: false, substitution: 'dolor_pierna' });
+});
+
+it('el plan del día aplica su combinación y «ninguno» la apaga', async () => {
+  await gymTraining('cuerda');
+  const planned = await gen({});
+  expect(planned.today_plan).toEqual({ ...GYM_DAY, combine: 'cuerda' });
+  expect(planned.workout.cardio_block?.exercise_id).toBe('fx_Rope_Jumping');
+  const off = (await gen({ combine: 'ninguno' })).workout;
+  expect(off.cardio_block).toBeUndefined();
+  expect(off.warmup_block).toBeDefined();
+});
+
+it('la IA no puede meter cardio entre las pesas ni lo ve en su lista', async () => {
+  await gymTraining();
+  let prompt = '';
+  const ai: AiProvider = {
+    name: 'fake', model: 'm',
+    async complete(req: any) {
+      prompt = String(req.user);
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_empuje_tren_sup', title: 'IA', target_rpe: 6, rationale_es: 'x',
+          exercises: ['fx_Rope_Jumping', 'ex_lagartijas', 'ex_plancha'].map((exercise_id) => ({ exercise_id, sets: 3, reps: 10, rir: 2, rest_s: 60, notes: null })),
+        }),
+        inputTokens: 1, outputTokens: 1,
+      };
+    },
+  };
+  const res = await gen({ combine: 'cuerda' }, ai);
+  const allowed = (JSON.parse(prompt) as { allowed_exercises: { id: string; muscle_groups: string[] }[] }).allowed_exercises;
+  expect(allowed.length).toBeGreaterThan(0);
+  expect(allowed.some((e) => e.muscle_groups.includes('cardio'))).toBe(false);
+  expect(res.source).toBe('deterministic');
+  expect(res.workout.gym_exercises!.some((e) => e.exercise_id === 'fx_Rope_Jumping')).toBe(false);
+});
+
+it('una variante por estancamiento nunca es cardio', async () => {
+  await gymTraining();
+  for (const [i, date] of ['2026-11-20', '2026-11-25', '2026-11-29', '2026-12-03'].entries()) {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES (?,'u1',?,'gym',45,'fuerza',?)").bind(`s${i}`, date, NOW),
+      ...[1, 2, 3].map((o) => env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,'ex_prensa',8,80,2,?)",
+      ).bind(`s${i}_${o}`, `s${i}`, o, NOW)),
+    ]);
+  }
+  const ai: AiProvider = {
+    name: 'fake', model: 'm',
+    async complete() {
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_pierna', title: 'Pierna', target_rpe: 6, rationale_es: 'x',
+          exercises: ['ex_prensa', 'ex_lagartijas', 'ex_plancha'].map((exercise_id) => ({ exercise_id, sets: 3, reps: 10, rir: 2, rest_s: 60, notes: null })),
+        }),
+        inputTokens: 1, outputTokens: 1,
+      };
+    },
+  };
+  const res = await gen({}, ai);
+  expect(res.source).toBe('ai');
+  const cardio = ['fx_Elliptical_Trainer', 'fx_Bicycling_Stationary', 'fx_Rowing_Stationary', 'fx_Stairmaster', 'fx_Running_Treadmill', 'fx_Walking_Treadmill'];
+  expect(res.workout.gym_exercises!.filter((e) => cardio.includes(e.exercise_id))).toEqual([]);
+});
+
+it('el resumen nombra el cardio y la ruta rechaza combinaciones desconocidas', async () => {
+  await gymTraining();
+  const { workout } = await gen({ combine: 'cuerda' });
+  const sum = (w: object) => summarizeWorkoutSuggestion({ id: 'x', accepted: null, output: JSON.stringify({ workout: w }) })!.summary;
+  expect(sum(workout)).toMatch(/\+ cuerda$/);
+  expect(sum({ ...workout, cardio_block: { ...workout.cardio_block, impact: false } })).toMatch(/\+ cardio$/);
+  const res = await SELF.fetch('https://x/api/suggestions/workout', {
+    method: 'POST', headers: { cookie: 'sid=s_u1', 'content-type': 'application/json' }, body: JSON.stringify({ date: MON, combine: 'patines' }),
+  });
+  expect(res.status).toBe(400);
+});

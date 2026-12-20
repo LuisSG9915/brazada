@@ -1,3 +1,4 @@
+import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, type CardioSession } from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
@@ -23,6 +24,7 @@ import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../sh
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
 import {
+  COMBINE_OPTIONS,
   SPORT_ACTIVITIES,
   allowedPlaces,
   planForDate,
@@ -54,6 +56,7 @@ import { buildCoachFocus, buildSportWorkout, isSportActivity, buildWalkSuggestio
 import {
   buildDeterministicSuggestion,
   buildShoulderPrehabBlock,
+  isCardioExercise,
   estimateGymMinutes,
   filterGymTemplates,
   filterSwimTemplates,
@@ -87,6 +90,8 @@ export const suggestWorkoutInput = z.object({
   place: z.enum(GYM_PLACES).default('cualquiera'),
   note: z.string().trim().max(200).optional(),
   exclude_template_id: z.string().max(64).optional(),
+  /** Cardio al final de las pesas; sin valor se usa el del plan del día. */
+  combine: z.enum([...COMBINE_OPTIONS, 'ninguno']).optional(),
 }).refine((v) => v.mode !== 'sport' || v.activity !== undefined, { message: 'falta el deporte', path: ['activity'] });
 export type SuggestWorkoutInput = z.infer<typeof suggestWorkoutInput>;
 
@@ -205,7 +210,8 @@ Reglas:
 - "target_rpe" debe ser <= "rpe_max".
 - Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.
-- Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.`;
+- Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
+- La app agrega el calentamiento y el cardio; no los incluyas.`;
 
 export type SuggestionContext = {
   date: string;
@@ -223,6 +229,8 @@ export type SuggestionContext = {
   gym_history: Map<string, LoggedSet[]>;
   /** Hasta 4 sesiones por ejercicio, de la más reciente a la más antigua (detecta estancamiento). */
   gym_sessions?: Map<string, LoggedSet[][]>;
+  /** Intervalos de cardio de los últimos 56 días, del entreno más reciente al más antiguo. */
+  cardio_history?: CardioSession[];
   /** Caminatas de los últimos 28 días, de la más antigua a la más reciente. */
   walk_history: { duration_min: number; rpe: number | null }[];
   last_swim: { distance_m: number; rpe: number | null; target_rpe: number } | null;
@@ -311,6 +319,18 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
           WHERE user_id = :uid AND local_date BETWEEN ? AND ?`,
         threeDaysAgo,
         yesterday,
+      ),
+      // Siempre al final: los resultados anteriores se leen por posición.
+      q.stmt(
+        `SELECT gs.workout_id, gs.exercise_id, gs.duration_s, w.duration_min, w.rpe
+           FROM gym_sets gs
+           JOIN workouts w ON w.id = gs.workout_id
+          WHERE gs.user_id = :uid AND w.user_id = :uid
+            AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND gs.block = 'cardio'
+            AND w.local_date >= ? AND w.local_date < ?
+          ORDER BY w.local_date DESC, w.started_at DESC, w.id DESC, gs.ord ASC`,
+        addDays(date, -56),
+        date,
       ),
     ]),
     searchExercises(db, userId, ''),
@@ -548,6 +568,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     tomorrow_plan: training ? planForDate(training, addDays(date, 1)) : null,
     gym_history: history?.gym ?? new Map(),
     gym_sessions: history?.sessions,
+    cardio_history: groupCardioSessions(batchRes[batchRes.length - 1].results as Parameters<typeof groupCardioSessions>[0]),
     walk_history: history?.walks ?? [],
     last_swim: history?.lastSwim ?? null,
   };
@@ -864,7 +885,7 @@ function applyGymProgression(
     if (!opts.holdProgress && muscle && isStalled(opts.sessions?.get(ex.exercise_id) ?? [])) {
       const variants = [...opts.catalog.values()].filter((c) =>
         c.muscle_groups[0] === muscle && (c.place ?? 'casa') === place && !currentIds.has(c.id) &&
-        !isTimedExercise(c) &&
+        !isTimedExercise(c) && !isCardioExercise(c) &&
         isExerciseAllowed(c, opts.constraints, 'cualquiera', true, opts.allowedPlaces, opts.protectShoulders));
       const variant = variants.find((c) => !opts.history.has(c.id)) ?? variants[0];
       if (variant) {
@@ -1039,6 +1060,8 @@ export async function generateWorkoutSuggestion(
     training && ctx.tomorrow_plan?.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity,
   );
 
+  const combine = resolveCombine({ requested: rawInput.combine, plan: todayPlan, targetKind, coach: Boolean(coachActivity) });
+
   const prefs: SuggestPrefs = {
     mode: effectiveMode,
     ...(effectiveMode === 'sport' && sportActivity ? { activity: sportActivity } : {}),
@@ -1051,7 +1074,13 @@ export async function generateWorkoutSuggestion(
     ...(training ? { goal, noSwimFallback: true } : {}),
     ...(protectShoulders ? { protectShoulders: true } : {}),
     ...(gymAllowed ? { allowedPlaces: gymAllowed } : {}),
+    ...(rawInput.combine ? { combine: rawInput.combine } : {}),
   };
+  // Con cardio, las pesas se arman para el tiempo que queda.
+  const strengthMin = combine ? combineBudget(durationMin, combine).strengthMin : durationMin;
+  const gymPrefs: SuggestPrefs = { ...prefs, duration_min: strengthMin };
+  // El cardio va en su propio bloque: ni las plantillas ni la IA lo ven como pesas.
+  const gymCatalog = ctx.catalog.filter((e) => !isCardioExercise(e));
 
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
@@ -1179,12 +1208,12 @@ export async function generateWorkoutSuggestion(
     }
   } else if (targetKind === 'gym' || targetKind === 'casa') {
     const place: GymPlace = prefs.place ?? 'cualquiera';
-    const gymOptions = filterGymTemplates(ctx.constraints, prefs, ctx.catalog).slice(0, 4);
-    let allowedExercises = ctx.catalog.filter((e) =>
+    const gymOptions = filterGymTemplates(ctx.constraints, gymPrefs, gymCatalog).slice(0, 4);
+    let allowedExercises = gymCatalog.filter((e) =>
       isExerciseAllowed(e, ctx.constraints, place, place !== 'cualquiera', prefs.allowedPlaces, protectShoulders),
     );
     if (protectShoulders && allowedExercises.length < 4) {
-      allowedExercises = ctx.catalog.filter((e) =>
+      allowedExercises = gymCatalog.filter((e) =>
         isExerciseAllowed(e, ctx.constraints, place, place !== 'cualquiera', prefs.allowedPlaces),
       );
     }
@@ -1201,7 +1230,7 @@ export async function generateWorkoutSuggestion(
       const userPrompt = JSON.stringify({
         date,
         goal: ctx.goal,
-        duration_min: prefs.duration_min,
+        duration_min: gymPrefs.duration_min,
         place,
         note: prefs.note ?? null,
         ...(protectShoulders ? { protect_shoulders_for_tomorrow_swim: true } : {}),
@@ -1292,9 +1321,12 @@ export async function generateWorkoutSuggestion(
       date,
       readiness: { ...ctx.readiness, median_swim_m: medianSwimM },
       constraints: ctx.constraints,
-      prefs: { ...prefs, mode: targetKind === 'sport' ? 'auto' : targetKind },
+      prefs: {
+        ...(targetKind === 'gym' || targetKind === 'casa' ? gymPrefs : prefs),
+        mode: targetKind === 'sport' ? 'auto' : targetKind,
+      },
       poolLengthM: ctx.pool_length_m,
-      catalog: ctx.catalog,
+      catalog: gymCatalog,
       cssPace100s: ctx.css_pace_100_s ?? null,
     };
     workout = buildDeterministicSuggestion(detOpts);
@@ -1308,7 +1340,7 @@ export async function generateWorkoutSuggestion(
     if (training) {
       workout = applyGymProgression(workout, {
         goal,
-        durationMin,
+        durationMin: strengthMin,
         constraints: ctx.constraints,
         history: ctx.gym_history,
         catalog: catalogMap,
@@ -1318,6 +1350,10 @@ export async function generateWorkoutSuggestion(
         protectShoulders,
       });
     }
+    workout = applyCombination(workout, {
+      combine, durationMin, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
+      allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'), sessions: ctx.cardio_history ?? [], holdProgress,
+    });
     if (targetKind === 'casa') workout = { ...workout, activity: 'casa' };
     else if (training) workout = { ...workout, activity: 'gimnasio' };
   } else if (workout.kind === 'swim' && training) {
@@ -1409,7 +1445,7 @@ export function summarizeWorkoutSuggestion(row: {
       summary = [dist, `~${w.estimated_duration_min} min`].filter(Boolean).join(' · ');
     } else if (w.kind === 'gym') {
       const count = w.gym_exercises?.length ?? 0;
-      summary = `${count} ejercicios · ~${w.estimated_duration_min} min`;
+      summary = `${count} ejercicios · ~${w.estimated_duration_min} min${combineSuffix(w)}`;
     } else if (w.kind === 'walk') {
       summary = `Caminata · ${w.walk?.minutes ?? w.estimated_duration_min} min`;
     } else if (w.kind === 'sport') {

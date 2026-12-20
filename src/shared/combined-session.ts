@@ -10,6 +10,20 @@ import {
 /** Intervalos registrados de un ejercicio de cardio en un entreno; las listas van de la más reciente a la más antigua. */
 export type CardioSession = { exercise_id: string; duration_min: number; rpe: number | null; seconds: number[] };
 
+/** Agrupa filas de intervalos ya ordenadas del entreno más reciente al más antiguo. */
+export function groupCardioSessions(
+  rows: { workout_id: string; exercise_id: string; duration_s: number | null; duration_min: number; rpe: number | null }[],
+): CardioSession[] {
+  const map = new Map<string, CardioSession>();
+  for (const r of rows) {
+    const key = `${r.workout_id}|${r.exercise_id}`;
+    let s = map.get(key);
+    if (!s) map.set(key, (s = { exercise_id: r.exercise_id, duration_min: r.duration_min, rpe: r.rpe, seconds: [] }));
+    if (r.duration_s != null) s.seconds.push(r.duration_s);
+  }
+  return [...map.values()];
+}
+
 export const COMBINE_MIN_MINUTES = 30;
 /** Trabajo por nivel; el descanso completa el minuto. */
 const WORK_S = [20, 25, 30, 35, 40];
@@ -47,6 +61,9 @@ export function placesFor(place: GymPlace): Set<string> | undefined {
   if (place === 'cualquiera') return undefined;
   return new Set(place === 'gimnasio' ? ['casa', 'gimnasio', 'barra', 'maquinas', 'poleas'] : ['casa', place]);
 }
+
+/** Final del resumen corto de una sesión: « + cuerda», « + cardio» o nada. */
+export const combineSuffix = (w: SuggestedWorkout): string => (w.cardio_block ? (w.cardio_block.impact ? ' + cuerda' : ' + cardio') : '');
 
 const hasPain = (r: ReadinessSummary, prefix: string, min = 1) => r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
 const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
