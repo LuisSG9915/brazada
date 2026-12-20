@@ -194,19 +194,19 @@ export function Hoy() {
 
   async function undoWater(id: string) {
     await remove('water_log', id);
-    await syncNow().catch(() => undefined);
+    // load() ya sincroniza antes de pedir el día.
     await load(date);
   }
 
   async function deleteMeal(id: string) {
     await remove('meal', id);
-    await syncNow().catch(() => undefined);
+    // load() ya sincroniza antes de pedir el día.
     await load(date);
   }
 
   async function deleteWorkout(id: string) {
     await remove('workout', id);
-    await syncNow().catch(() => undefined);
+    // load() ya sincroniza antes de pedir el día.
     await load(date);
   }
 
