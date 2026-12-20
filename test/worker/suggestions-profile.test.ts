@@ -494,6 +494,27 @@ it('con dolor leve de pierna no hay saltos entre las pesas, los proponga la IA o
   expect(res.workout.gym_exercises!.length).toBeGreaterThanOrEqual(3);
 });
 
+it.each([[null], [1]])('dolor de pierna anotado después quita la cuerda de la rutina guardada (aceptada: %s)', async (accepted) => {
+  await gymTraining('cuerda');
+  const before = await gen({ duration_min: 60 });
+  expect(before.workout.cardio_block?.exercise_id).toBe('fx_Rope_Jumping');
+  const jump = { ...before.workout.gym_exercises![0], exercise_id: 'fx_Star_Jump', name: 'Salto de estrella' };
+  await env.DB.prepare('UPDATE suggestions SET accepted=?, output=? WHERE id=?')
+    .bind(accepted, JSON.stringify({ source: 'ai', ai_run_id: null, workout: { ...before.workout, gym_exercises: [jump, ...before.workout.gym_exercises!] } }), before.id).run();
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'tobillo_izq', level: 2 }]), NOW).run();
+  const get = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  const s = (await get()).suggestion!;
+  expect(s).toMatchObject({ id: before.id, accepted, duration_min: 60 });
+  expect(s.workout.cardio_block).toMatchObject({ exercise_id: 'fx_Bicycling_Stationary', impact: false, rounds: 10, substitution: 'dolor_pierna' });
+  expect(s.workout.gym_exercises!.map((e) => e.exercise_id)).toEqual(before.workout.gym_exercises!.map((e) => e.exercise_id));
+  expect(s.workout.warmup_block!.exercises.map((e) => e.exercise_id)).not.toContain('fx_Inchworm');
+  const stored = await env.DB.prepare('SELECT output FROM suggestions WHERE id=?').bind(before.id).first<{ output: string }>();
+  expect(stored!.output).not.toContain('fx_Rope_Jumping');
+  expect((await get()).suggestion!.workout).toEqual(s.workout);
+});
+
 it('el plan del día aplica su combinación y «ninguno» la apaga', async () => {
   await gymTraining('cuerda');
   const planned = await gen({});

@@ -34,7 +34,7 @@ import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } fr
 import { availableModes, buildCoachFocus, buildSportWorkout, buildWalkSuggestion, isSportActivity, tomorrowNote } from '../../shared/day-builders';
 import { COMBINE_LABEL, COMBINE_OPTIONS, allowedPlaces, planForDate, type Activity, type Combine, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
 import {
-  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog,
+  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps,
 } from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, type Goal } from '../../shared/progression';
@@ -50,6 +50,8 @@ type SuggestionApiResponse = {
   constraints: DerivedConstraints;
   biofeedback_notes?: string[];
   workout: SuggestedWorkout;
+  /** Minutos con los que se pidió la rutina. */
+  duration_min?: number;
   today_plan?: DayPlanEntry | null;
   training_configured?: boolean;
   training_activities?: Activity[] | null;
@@ -72,6 +74,7 @@ type GetSuggestionResponse = {
     source: 'ai' | 'deterministic';
     created_at: string;
     workout: SuggestedWorkout;
+    duration_min?: number;
   } | null;
 };
 
@@ -205,11 +208,8 @@ async function localCardioSessions(date: string) {
   }));
 }
 
-async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
-  const profile = await localDb.table('profile').get('profile');
-  const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
-  const rawGoal = String(profile?.goal ?? 'mantener');
-  const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
+/** Estado de hoy, catálogo e historial guardados en el teléfono. */
+async function loadLocalContext(date: string) {
   const wellness = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
   const d28 = addDays(date, -28);
   const rawWorkouts = (await localDb.table('workout').toArray())
@@ -238,10 +238,33 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     workouts28d: allWorkouts,
     yesterdayGymMuscles: [],
   });
+  const cardioSessions = await localCardioSessions(date);
+  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions };
+}
+
+/** Quita los saltos de la rutina guardada si el dolor o la fatiga se anotaron después. */
+async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
+  const { wellness, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
+  if (!wellness || wellness.deleted_at) return cached;
+  const tp = cachedTrainingProfile();
+  const home = cached.workout.activity === 'casa';
+  const workout = withoutUnsafeJumps(cached.workout, {
+    durationMin: cached.duration_min ?? cached.today_plan?.minutes ?? 45, readiness, constraints, catalog,
+    allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : undefined,
+    sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
+  });
+  return workout === cached.workout ? cached : { ...cached, workout, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
+}
+
+async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
+  const profile = await localDb.table('profile').get('profile');
+  const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
+  const rawGoal = String(profile?.goal ?? 'mantener');
+  const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
+  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   const gymCatalog = strengthCatalog(catalog, readiness);
-  const cardioSessions = await localCardioSessions(date);
   const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
   const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) =>
     applyCombination(w, {
@@ -438,10 +461,13 @@ export function SugerenciaEntreno({
     setBusy(true);
     setStatusMsg('');
     try {
-      const res = await apiJson<SuggestionApiResponse>('/api/suggestions/workout', {
-        method: 'POST',
-        body: JSON.stringify({ date, ...prefs }),
-      });
+      const res = {
+        ...(await apiJson<SuggestionApiResponse>('/api/suggestions/workout', {
+          method: 'POST',
+          body: JSON.stringify({ date, ...prefs }),
+        })),
+        duration_min: prefs.duration_min,
+      };
       setData(res);
       setOffline(false);
       if (res.training_configured) setConfigured(true);
@@ -492,11 +518,13 @@ export function SugerenciaEntreno({
             constraints: cur.constraints,
             biofeedback_notes: cur.biofeedback_notes ?? cur.constraints.biofeedback_notes ?? [],
             workout: cur.suggestion.workout,
+            duration_min: cur.suggestion.duration_min,
             today_plan: cur.today_plan ?? null,
             training_configured: Boolean(cur.training_configured),
             training_activities: cur.training_activities ?? null,
           };
           setData(assembled);
+          if (assembled.duration_min) setDuration(assembled.duration_min);
           if (cur.training_configured) keepShownGym(assembled.workout, cur.today_plan);
           setOffline(false);
           await saveCache(assembled);
@@ -510,9 +538,13 @@ export function SugerenciaEntreno({
         }
       } catch {
         if (!active) return;
-        const cached = (await localDb.meta.get(cacheKey(date)))?.value as SuggestionApiResponse | undefined;
+        const saved = (await localDb.meta.get(cacheKey(date)))?.value as SuggestionApiResponse | undefined;
+        const cached = saved && (await refreshCached(date, saved).catch(() => saved));
+        if (!active) return;
         if (cached) {
           setData(cached);
+          const minutes = cached.duration_min ?? (cached.training_configured ? cached.today_plan?.minutes : undefined);
+          if (minutes) setDuration(minutes);
           if (cached.training_configured) {
             setConfigured(true);
             if (cached.today_plan) setActivity(cached.today_plan.activity);
@@ -911,7 +943,7 @@ export function SugerenciaEntreno({
                 )}
                 {data.workout.kind === 'gym' && data.workout.warmup_block && !cardio && (
                   <button type="button" class="btn full" disabled={busy}
-                    onClick={() => { setCombinePick('cuerda'); void requestSuggestion({ mode: configured && data.workout.activity === 'casa' ? 'casa' : 'gym', combine: 'cuerda' }); }}>
+                    onClick={() => { setCombinePick('cuerda'); if (!configured) setMode('gym'); void requestSuggestion({ mode: configured && data.workout.activity === 'casa' ? 'casa' : 'gym', combine: 'cuerda' }); }}>
                     Agregar cuerda
                   </button>
                 )}

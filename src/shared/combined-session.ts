@@ -169,15 +169,19 @@ function buildCardio(combine: Combine, rounds: number, a: Args, find: (id: strin
   };
 }
 
+function finder(a: Args) {
+  const byId = new Map(a.catalog.map((e) => [e.id, e]));
+  return (id: string) => {
+    const ex = byId.get(id);
+    return ex && ex.images.length > 0 && isExerciseAllowed(ex, a.constraints, 'cualquiera', false, a.allowedPlaces) ? ex : undefined;
+  };
+}
+
 /** Agrega calentamiento y cardio a una rutina de pesas ya elegida. */
 export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout {
   if (w.kind !== 'gym' || !w.gym_exercises?.length || a.durationMin < COMBINE_MIN_MINUTES) return w;
   const { warmupMin, rounds, strengthMin } = combineBudget(a.durationMin, a.combine);
-  const byId = new Map(a.catalog.map((e) => [e.id, e]));
-  const find = (id: string) => {
-    const ex = byId.get(id);
-    return ex && ex.images.length > 0 && isExerciseAllowed(ex, a.constraints, 'cualquiera', false, a.allowedPlaces) ? ex : undefined;
-  };
+  const find = finder(a);
   const warmup = buildWarmup(warmupMin, new Set(w.gym_exercises.map((e) => e.exercise_id)), a, find);
   const cardio = a.combine ? buildCardio(a.combine, rounds, a, find) : undefined;
   if (!warmup && !cardio) return w;
@@ -193,4 +197,33 @@ export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout
     ...(warmup ? { warmup_block: warmup } : {}),
     ...(cardio ? { combine: a.combine, cardio_block: cardio } : {}),
   };
+}
+
+/**
+ * Una rutina guardada puede ser anterior al dolor o la fatiga de hoy: se le quitan los saltos sin rehacer lo demás.
+ * Devuelve el mismo objeto si no hay nada que cambiar.
+ */
+export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args): SuggestedWorkout {
+  if (w.kind !== 'gym') return w;
+  const leg = hasLegPain(a.readiness);
+  const jumps = leg && Boolean(w.gym_exercises?.some((e) => isJumpExercise({ id: e.exercise_id, name: e.name })));
+  const impact = Boolean(w.cardio_block?.impact && needsLowImpact(a.readiness, a.constraints));
+  if (!jumps && !impact) return w;
+
+  const find = finder(a);
+  const gym = jumps ? w.gym_exercises!.filter((e) => !isJumpExercise({ id: e.exercise_id, name: e.name })) : w.gym_exercises;
+  const next: SuggestedWorkout = { ...w, gym_exercises: gym };
+  if (impact) {
+    const cardio = buildCardio('cuerda', w.cardio_block!.rounds, a, find);
+    if (cardio) next.cardio_block = cardio;
+    else {
+      delete next.cardio_block;
+      delete next.combine;
+    }
+  }
+  if (leg && w.warmup_block) {
+    next.warmup_block = buildWarmup(w.warmup_block.duration_min, new Set((gym ?? []).map((e) => e.exercise_id)), a, find);
+    if (!next.warmup_block) delete next.warmup_block;
+  }
+  return next;
 }

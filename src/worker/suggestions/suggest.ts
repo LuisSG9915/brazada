@@ -1,4 +1,4 @@
-import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, type CardioSession } from '../../shared/combined-session';
+import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, type CardioSession } from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
@@ -248,6 +248,8 @@ export type StoredSuggestionPayload = {
   ai_run_id: string | null;
   created_at: string;
   workout: SuggestedWorkout;
+  /** Minutos con los que se pidió. */
+  duration_min?: number;
 };
 
 export async function userToday(db: D1Database, userId: string): Promise<string> {
@@ -979,6 +981,31 @@ export async function getTodayWorkoutSuggestion(
       created_at: regenerated.created_at,
       workout: regenerated.workout,
     };
+  } else if (suggestion && latest) {
+    // El dolor o la fatiga pudieron anotarse después de armarla: se quitan los saltos, también si ya se aceptó.
+    let prev: { duration_min?: unknown; place?: GymPlace } = {};
+    try {
+      prev = (JSON.parse(latest.input) as { prefs?: typeof prev }).prefs ?? {};
+    } catch {
+      // entrada ilegible: se usan valores por defecto
+    }
+    const duration = Number(prev.duration_min);
+    if (duration > 0) suggestion = { ...suggestion, duration_min: duration };
+    const home = suggestion.workout.activity === 'casa';
+    const safe = withoutUnsafeJumps(suggestion.workout, {
+      durationMin: duration || 45, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
+      allowedPlaces: ctx.training ? allowedPlaces(ctx.training, home ? 'casa' : 'gimnasio')
+        : home ? new Set(['casa']) : placesFor(prev.place ?? 'cualquiera'),
+      sessions: ctx.cardio_history ?? [], holdProgress: shouldHoldProgress(ctx.constraints),
+    });
+    if (safe !== suggestion.workout) {
+      suggestion = { ...suggestion, workout: safe };
+      await q.run(
+        'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
+        JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
+        suggestion.id,
+      );
+    }
   }
 
   return {

@@ -95,10 +95,35 @@ it('una sesión de pesas fuera del plan conserva su tipo al agregar cuerda o ped
 
 it('sin perfil, «Agregar cuerda» pide ejercicios y no deja elegir a Auto', async () => {
   apiJson.mockResolvedValueOnce({ ...getRes(gymW()), training_configured: false, training_activities: null, today_plan: null })
-    .mockResolvedValue(postRes(gymW({ combine: 'cuerda', cardio_block: ROPE })));
+    .mockResolvedValue({ ...postRes(gymW({ combine: 'cuerda', cardio_block: ROPE })), training_configured: false, training_activities: null, today_plan: null });
   render(<SugerenciaEntreno />);
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar cuerda' }));
   await waitFor(() => expect(bodies()[0]).toMatchObject({ mode: 'gym', combine: 'cuerda' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Otra opción' }));
+  await waitFor(() => expect(bodies()[1]).toMatchObject({ mode: 'gym', combine: 'cuerda' }));
+});
+
+it('al reabrir usa la duración de la rutina guardada, no la del plan', async () => {
+  const res = getRes(gymW(), day({ minutes: 15 }));
+  (res.suggestion as any).duration_min = 45;
+  apiJson.mockResolvedValueOnce(res).mockResolvedValue(postRes(gymW()));
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar cuerda' }));
+  await waitFor(() => expect(bodies()[0]).toMatchObject({ duration_min: 45, combine: 'cuerda' }));
+});
+
+it('sin conexión, la rutina guardada conserva su duración y pierde la cuerda si ya hay dolor', async () => {
+  await seedOffline();
+  await localDb.meta.put({
+    key: `suggestion:workout:${todayLocal()}`,
+    value: { ...getRes(null, day({ minutes: 60 })), id: 's1', accepted: 1, source: 'ai', workout: gymW({ combine: 'cuerda', cardio_block: ROPE }) },
+  });
+  await localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), pain_regions: JSON.stringify([{ region: 'tobillo_izq', level: 2 }]), updated_at: 'x' });
+  apiJson.mockRejectedValue(new Error('offline'));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/marcaste dolor en la pierna/)).toBeTruthy();
+  expect(screen.queryByText('Salto con cuerda')).toBeNull();
+  expect(radio('60 min').checked).toBe(true);
 });
 
 it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', async () => {
