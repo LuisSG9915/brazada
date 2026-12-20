@@ -24,6 +24,7 @@ import { NutritionCard } from '../components/NutritionCard';
 import { MedsTodayCard } from '../components/MedsTodayCard';
 import { VitalsStrip } from '../components/VitalsStrip';
 import { TrainingCard } from '../components/TrainingCard';
+import { WorkoutSets } from '../components/WorkoutSets';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
 import { Vestidor } from '../components/Vestidor';
@@ -441,6 +442,7 @@ export function Hoy() {
                         <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => setConfirmDelete({ kind: 'workout', id: w.id })}>Quitar</button>
                       )}
                     </div>
+                    <WorkoutSets workoutId={w.id} />
                     {detail && (metrics.length > 0 || zones) && (
                       <details class="more workout-device">
                         <summary>Datos del reloj</summary>

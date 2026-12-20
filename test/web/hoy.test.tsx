@@ -241,6 +241,16 @@ it('Hoy marca el plan como hecho si hay un entreno de esa actividad en el día',
   expect(await screen.findByText('Hoy: gimnasio · 45 min · ✓ hecho')).toBeTruthy();
 });
 
+it('cada entreno de Hoy despliega sus series', async () => {
+  localStorage.clear();
+  await localDb.exercises.put({ id: 'ex_sentadilla', name: 'Sentadilla', muscle_groups: [], place: 'barra', images: [] } as any);
+  await localDb.table('gym_set').put({ id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'ex_sentadilla', reps: 10, weight_kg: 60, rir: 2, updated_at: 'x' });
+  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }] });
+  render(<Hoy />);
+  fireEvent.click(await screen.findByText('Ver series'));
+  expect(screen.getByText('Sentadilla · 10 × 60 kg')).toBeTruthy();
+});
+
 it('Hoy muestra la racha desde las comidas locales y no muestra nada sin racha', async () => {
   apiJson.mockResolvedValue(day);
   const { container, unmount } = render(<Hoy />);
