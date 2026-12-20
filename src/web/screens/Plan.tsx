@@ -6,8 +6,9 @@ import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
 import { FOCUS_LABEL, activePlan, planEnd, planWeek, planWeekStart, type PlanRow } from '../../shared/plan';
-import { cachedTrainingProfile, fetchTrainingProfile } from '../training-profile';
-import type { TrainingProfile } from '../../shared/training-profile';
+import { cachedTrainingProfile, fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
+import { COMBINE_LABEL, COMBINE_OPTIONS, canCombine, weekdayIndex, withCombine, type Combine, type TrainingProfile } from '../../shared/training-profile';
+import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
 import { IconBack } from '../components/Icons';
 import { dowLabel } from '../components/WeekBars';
 
@@ -17,6 +18,8 @@ const ACTIVITY_LABEL: Record<string, string> = {
 const GOAL_LABEL: Record<string, string> = {
   perder: 'Perder peso', mantener: 'Mantener', recomposicion: 'Recomposición', ganar: 'Ganar músculo', rendimiento: 'Rendimiento',
 };
+
+const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 /**
  * Planes multi-semana: crear un plan (nombre, objetivo, inicio, semanas, días/semana),
@@ -58,6 +61,33 @@ export function Plan() {
   }, [plan?.id, plan?.start_date, date]);
 
   const view = plan ? planWeek(profile, plan, date, weekDone) : null;
+
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  const [combineMsg, setCombineMsg] = useState('');
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    addEventListener('online', update);
+    addEventListener('offline', update);
+    return () => { removeEventListener('online', update); removeEventListener('offline', update); };
+  }, []);
+  const combinable = view?.days.some((d) => !d.done && d.session && canCombine(d.session) && d.session.minutes >= COMBINE_MIN_MINUTES);
+
+  /** La combinación vive en la semana del perfil: vale para ese día de todas las semanas. */
+  async function changeCombine(day: string, combine: Combine | undefined) {
+    if (!profile || busy) return;
+    const i = weekdayIndex(day);
+    const { updated_at: _u, ...rest } = profile;
+    setBusy(true);
+    setCombineMsg('');
+    try {
+      setProfile(await saveTrainingProfile({ ...rest, week: profile.week.map((d, j) => (j === i ? withCombine({ ...d, combine }) : d)) }));
+      setCombineMsg(`Guardado: se aplica cada ${WEEKDAYS[i]}.`);
+    } catch {
+      setCombineMsg('No se pudo guardar. Revisa tu conexión e intenta de nuevo.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createPlan(e: Event) {
     e.preventDefault();
@@ -125,8 +155,15 @@ export function Plan() {
                   <span class="muted">{d.done ? 'Entreno registrado ✓' : 'Libre'}</span>
                 ) : d.session.activity !== 'descanso' ? (
                   <span class="plan-day-what">
-                    {ACTIVITY_LABEL[d.session.activity] ?? d.session.activity} · <span class="num">{d.session.minutes}</span> min
+                    {ACTIVITY_LABEL[d.session.activity] ?? d.session.activity}{d.session.combine ? ` + ${COMBINE_LABEL[d.session.combine].toLowerCase()}` : ''} · <span class="num">{d.session.minutes}</span> min
                     {d.done ? ' ✓' : <> · <a class="link" href={`/entreno/sugerido?date=${d.date}&desde=plan`}>Ver rutina →</a></>}
+                    {!d.done && canCombine(d.session) && d.session.minutes >= COMBINE_MIN_MINUTES && (
+                      <select class="plan-combine" aria-label={`Combinar con: ${WEEKDAYS[weekdayIndex(d.date)]}`} value={d.session.combine ?? ''} disabled={busy || !online}
+                        onChange={(e) => void changeCombine(d.date, ((e.target as HTMLSelectElement).value || undefined) as Combine | undefined)}>
+                        <option value="">Solo pesas</option>
+                        {COMBINE_OPTIONS.map((c) => <option key={c} value={c}>Pesas + {COMBINE_LABEL[c].toLowerCase()}</option>)}
+                      </select>
+                    )}
                   </span>
                 ) : (
                   <span class="muted">Descanso</span>
@@ -134,6 +171,11 @@ export function Plan() {
               </li>
             ))}
           </ul>
+          {combinable && (
+            <p class="muted field-hint" role="status">
+              {!online ? 'Necesitas conexión para cambiar la combinación.' : combineMsg || 'La combinación aplica a ese día de todas las semanas.'}
+            </p>
+          )}
           <button type="button" class="btn full" disabled={busy} onClick={() => void archive(plan)}>Archivar plan</button>
         </section>
       )}

@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import {
-  GYM_EQUIPMENT, HOME_EQUIPMENT, POOL_EQUIPMENT,
-  type Activity, type DayActivity, type TrainingProfile,
+  COMBINE_LABEL, COMBINE_OPTIONS, GYM_EQUIPMENT, HOME_EQUIPMENT, POOL_EQUIPMENT, canCombine, withCombine,
+  type Activity, type Combine, type DayActivity, type TrainingProfile,
 } from '../../shared/training-profile';
 import { availableModes } from '../../shared/day-builders';
+import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
 
 type Value = Omit<TrainingProfile, 'updated_at'>;
 type Place = 'natacion' | 'gimnasio' | 'casa';
@@ -59,13 +60,13 @@ export function TrainingProfileForm({ value, onChange, step }: {
   function toggleActivity(a: Activity) {
     const activities = ALL_ACTIVITIES.filter((x) => (x === a ? !value.activities.includes(a) : value.activities.includes(x)));
     const week = value.week.map((d) => (d.activity === a && !activities.includes(a)
-      ? { ...d, activity: 'descanso' as const, coach: false } : d));
+      ? withCombine({ ...d, activity: 'descanso' as const, coach: false }) : d));
     onChange({ ...value, activities, week });
   }
   const setEquip = (place: Place, items: string[]) => onChange({ ...value, equipment: { ...value.equipment, [place]: items } });
 
   function setDay(i: number, patch: Partial<Value['week'][number]>) {
-    onChange({ ...value, week: value.week.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
+    onChange({ ...value, week: value.week.map((d, j) => (j === i ? withCombine({ ...d, ...patch }) : d)) });
   }
   function setDayActivity(i: number, activity: DayActivity) {
     const cur = value.week[i];
@@ -137,6 +138,13 @@ export function TrainingProfileForm({ value, onChange, step }: {
                     onChange={(e) => setDay(i, { coach: (e.target as HTMLInputElement).checked })} />
                   Con entrenador
                 </label>
+              )}
+              {canCombine(d) && d.minutes >= COMBINE_MIN_MINUTES && (
+                <select aria-label={`${DAY_LABEL[i]}: combinar con`} value={d.combine ?? ''}
+                  onChange={(e) => setDay(i, { combine: ((e.target as HTMLSelectElement).value || undefined) as Combine | undefined })}>
+                  <option value="">Solo pesas</option>
+                  {COMBINE_OPTIONS.map((c) => <option key={c} value={c}>Pesas + {COMBINE_LABEL[c].toLowerCase()}</option>)}
+                </select>
               )}
             </div>
           ))}

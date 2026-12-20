@@ -12,12 +12,15 @@ import { formatHours } from '../../shared/sleep';
 import {
   chooseAutoKind,
   deriveReadinessAndConstraints,
+  shouldHoldProgress,
   type DerivedConstraints,
   type ReadinessSummary,
   type WorkoutHistoryRow,
 } from '../../shared/readiness';
 import {
   buildDeterministicSuggestion,
+  isCardioExercise,
+  type CardioBlock,
   type CatalogExercise,
   type GymPlace,
   type SuggestPrefs,
@@ -29,7 +32,10 @@ import { IconAlert, IconBack, IconCheck, IconPlay, IconRefresh, IconSparkles, Ic
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } from '../training-profile';
 import { availableModes, buildCoachFocus, buildSportWorkout, buildWalkSuggestion, isSportActivity, tomorrowNote } from '../../shared/day-builders';
-import { allowedPlaces, planForDate, type Activity, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
+import { COMBINE_LABEL, COMBINE_OPTIONS, allowedPlaces, planForDate, type Activity, type Combine, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
+import {
+  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine,
+} from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, type Goal } from '../../shared/progression';
 
@@ -153,6 +159,12 @@ const PAIN_LABEL: Record<string, string> = {
   otro: 'Otro',
 };
 
+const SUBSTITUTION_LABEL: Record<NonNullable<CardioBlock['substitution']>, string> = {
+  dolor_pierna: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor en la pierna.',
+  dolor_espalda: 'Cambiamos la cuerda por algo sin impacto para cuidar tu espalda.',
+  fatiga: 'Cambiamos la cuerda por algo suave y sin impacto porque tu cuerpo viene cansado.',
+};
+
 function cacheKey(date: string) {
   return `suggestion:workout:${date}`;
 }
@@ -163,7 +175,7 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
     const dist = w.total_distance_m ? `${w.total_distance_m.toLocaleString('es-MX')} ${swimUnit()}` : '';
     summary = [dist, `~${w.estimated_duration_min} min`].filter(Boolean).join(' · ');
   } else if (w.kind === 'gym') {
-    summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min`;
+    summary = `${w.gym_exercises?.length ?? 0} ejercicios · ~${w.estimated_duration_min} min${combineSuffix(w)}`;
   } else if (w.kind === 'walk' && w.walk) {
     summary = `${w.walk.minutes} min · ≈${w.walk.distance_km} km`;
   } else if (w.kind === 'sport' && w.sport) {
@@ -172,6 +184,25 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
     summary = `${w.coach.focus_es} · ~${w.estimated_duration_min} min`;
   }
   return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
+}
+
+/** Intervalos de cardio guardados en el teléfono, como los lee el servidor (56 días, del más reciente al más antiguo). */
+async function localCardioSessions(date: string) {
+  const from = addDays(date, -56);
+  const workouts = (await localDb.table('workout').toArray())
+    .filter((w) => !w.deleted_at && String(w.local_date) >= from && String(w.local_date) < date)
+    .sort((a, b) => String(b.local_date).localeCompare(String(a.local_date)) || String(b.started_at ?? '').localeCompare(String(a.started_at ?? '')));
+  const order = new Map(workouts.map((w, i) => [String(w.id), i]));
+  const rows = (await localDb.table('gym_set').toArray())
+    .filter((s) => !s.deleted_at && s.block === 'cardio' && order.has(String(s.workout_id)))
+    .sort((a, b) => order.get(String(a.workout_id))! - order.get(String(b.workout_id))! || Number(a.ord) - Number(b.ord));
+  return groupCardioSessions(rows.map((s) => {
+    const w = workouts[order.get(String(s.workout_id))!];
+    return {
+      workout_id: String(s.workout_id), exercise_id: String(s.exercise_id), duration_s: s.duration_s == null ? null : Number(s.duration_s),
+      duration_min: Number(w.duration_min ?? 0), rpe: w.rpe == null ? null : Number(w.rpe),
+    };
+  }));
 }
 
 async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
@@ -207,6 +238,15 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     workouts28d: allWorkouts,
     yesterdayGymMuscles: [],
   });
+
+  // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
+  const gymCatalog = catalog.filter((e) => !isCardioExercise(e));
+  const cardioSessions = await localCardioSessions(date);
+  const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
+  const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) =>
+    applyCombination(w, {
+      combine, durationMin, readiness, constraints, catalog, allowedPlaces: allowed, sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
+    });
 
   const lastWalks = rawWorkouts
     .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
@@ -249,6 +289,8 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
       const allowed = targetKind === 'casa'
         ? allowedPlaces(tp, 'casa')
         : targetKind === 'gym' ? allowedPlaces(tp, 'gimnasio') : undefined;
+      const isGym = targetKind === 'gym' || targetKind === 'casa';
+      const combine = resolveCombine({ requested: prefs.combine, plan, targetKind, coach: false });
       workout = buildDeterministicSuggestion({
         date,
         readiness,
@@ -256,7 +298,7 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
         prefs: {
           ...prefs,
           mode: targetKind,
-          duration_min: durationMin,
+          duration_min: isGym ? strengthMinutes(durationMin, combine) : durationMin,
           equipment: tp.equipment.natacion,
           ...(allowed ? { allowedPlaces: allowed } : {}),
           goal,
@@ -264,10 +306,10 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
           noSwimFallback: true,
         },
         poolLengthM: poolLen,
-        catalog,
+        catalog: gymCatalog,
       });
       if (workout.kind === 'gym') {
-        workout = { ...workout, activity: targetKind === 'casa' ? 'casa' : 'gimnasio' };
+        workout = { ...combined(workout, durationMin, combine, allowed), activity: targetKind === 'casa' ? 'casa' : 'gimnasio' };
       } else if (workout.kind === 'swim') {
         workout = { ...workout, activity: 'natacion' };
       }
@@ -294,16 +336,19 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     };
   }
 
-  const workout = prefs.mode === 'sport' && prefs.activity
+  const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date) : prefs.mode;
+  const combine = resolveCombine({ requested: prefs.combine, plan: null, targetKind: autoKind, coach: false });
+  const base = prefs.mode === 'sport' && prefs.activity
     ? buildSportWorkout(prefs.activity, prefs.duration_min, constraints, { goal, lastWalks })
     : buildDeterministicSuggestion({
       date,
       readiness,
       constraints,
-      prefs,
+      prefs: { ...prefs, duration_min: strengthMinutes(prefs.duration_min, combine) },
       poolLengthM: poolLen,
-      catalog,
+      catalog: gymCatalog,
     });
+  const workout = combined(base, prefs.duration_min, combine, placesFor(prefs.place ?? 'cualquiera'));
 
   return {
     for_date: date,
@@ -346,6 +391,8 @@ export function SugerenciaEntreno({
   const [equipment, setEquipment] = useState<string[]>(['aletas', 'pull_buoy', 'snorkel']);
   const [place, setPlace] = useState<GymPlace>('cualquiera');
   const [note, setNote] = useState('');
+  /** null = la persona no lo ha tocado. */
+  const [combinePick, setCombinePick] = useState<Combine | 'ninguno' | null>(null);
   const [showAdjust, setShowAdjust] = useState(false);
 
   const [data, setData] = useState<SuggestionApiResponse | null>(null);
@@ -362,6 +409,10 @@ export function SugerenciaEntreno({
     });
   }
 
+  // Una sesión armada con calentamiento y sin cardio es un «Nada» explícito, aunque el plan diga otra cosa.
+  const shownCombine = data?.workout.combine ?? (data?.workout.warmup_block ? 'ninguno' : undefined);
+  const combineValue = combinePick ?? shownCombine;
+
   async function requestSuggestion(overrides: Partial<SuggestPrefs> = {}, cfg: boolean = configured) {
     const picked = overrides.mode ? { mode: overrides.mode, activity: overrides.activity }
       : cfg ? (userPickedMode ? modePrefs(activity) : { mode: 'auto' as const }) : { mode };
@@ -374,6 +425,7 @@ export function SugerenciaEntreno({
         place: overrides.place ?? place,
       }),
       ...(note.trim() ? { note: note.trim() } : {}),
+      ...((overrides.combine ?? combineValue) ? { combine: overrides.combine ?? combineValue } : {}),
       ...(overrides.exclude_template_id ? { exclude_template_id: overrides.exclude_template_id } : {}),
     };
     setBusy(true);
@@ -579,6 +631,10 @@ export function SugerenciaEntreno({
   const seenSwimItems = new Set<string>();
   const noPaddles = data?.constraints.codes.includes('sin_paletas') ?? false;
   const showSwimOpts = !configured && (mode === 'swim' || (mode === 'auto' && data?.workout.kind === 'swim'));
+  const cardio = data?.workout.cardio_block;
+  const showCombine = configured
+    ? (activity === 'gimnasio' || activity === 'casa') && !coachPlan
+    : mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym');
   const showGymOpts = !configured && (mode === 'gym' || (mode === 'auto' && data?.workout.kind === 'gym'));
   const biofeedbackNotes = data?.biofeedback_notes ?? data?.constraints?.biofeedback_notes ?? [];
 
@@ -732,6 +788,22 @@ export function SugerenciaEntreno({
               </ol>
             )}
 
+            {data.workout.warmup_block && (
+              <>
+                <h3 class="sugg-part">Calentamiento · <span class="num">{data.workout.warmup_block.duration_min} min</span></h3>
+                <ol class="sugg-ex-list" aria-label="Calentamiento">
+                  {data.workout.warmup_block.exercises.map((ex) => (
+                    <li key={ex.exercise_id} class="sugg-ex-card">
+                      <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.work_s} s</span></div>
+                      <ExerciseImages name={ex.name} images={ex.images} />
+                      {ex.notes && <p class="sugg-note">{ex.notes}</p>}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+
+            {data.workout.kind === 'gym' && (data.workout.warmup_block || data.workout.cardio_block) && <h3 class="sugg-part">Pesas</h3>}
             {data.workout.kind === 'gym' && data.workout.gym_exercises && (
               <ol class="sugg-ex-list">
                 {data.workout.gym_exercises.map((ex, i) => (
@@ -751,6 +823,25 @@ export function SugerenciaEntreno({
                   </li>
                 ))}
               </ol>
+            )}
+
+            {cardio && (
+              <>
+                <h3 class="sugg-part">{cardio.impact ? 'Cuerda' : 'Cardio'} · <span class="num">{cardio.duration_min} min</span></h3>
+                <div class="sugg-ex-card sugg-cardio">
+                  <div class="sugg-ex-head">
+                    <strong>{cardio.name}</strong>
+                    <span class="num">{`${cardio.rounds} × ${cardio.work_s} s / ${cardio.rest_s} s de descanso`}</span>
+                  </div>
+                  {cardio.substitution && <p class="sugg-note">{SUBSTITUTION_LABEL[cardio.substitution]}</p>}
+                  {cardio.progression_note && <p class="muted sugg-progression">{cardio.progression_note}</p>}
+                  {configured && cardio.place && cardio.place !== 'casa' &&
+                    (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
+                    noHaveButton(data.workout.activity, cardio.place)}
+                  <ExerciseImages name={cardio.name} images={cardio.images} />
+                  {cardio.notes && <p class="sugg-note">{cardio.notes}</p>}
+                </div>
+              </>
             )}
 
             {data.workout.kind === 'rest' && data.workout.rest_activities && (
@@ -804,6 +895,12 @@ export function SugerenciaEntreno({
                     <span>Usar este entreno</span>
                   </button>
                 )}
+                {data.workout.kind === 'gym' && data.workout.warmup_block && !cardio && (
+                  <button type="button" class="btn full" disabled={busy}
+                    onClick={() => { setCombinePick('cuerda'); void requestSuggestion({ combine: 'cuerda' }); }}>
+                    Agregar cuerda
+                  </button>
+                )}
                 <div class="item-row">
                   {(data.workout.kind === 'swim' || data.workout.kind === 'gym') && (
                     <button type="button" class="btn" disabled={busy}
@@ -853,6 +950,24 @@ export function SugerenciaEntreno({
                     </label>
                   ))}
                 </div>
+
+                {showCombine && (
+                  <>
+                    <p class="sublabel">Combinar con</p>
+                    <div class="chips" role="radiogroup" aria-label="Combinar con">
+                      {(['ninguno', ...COMBINE_OPTIONS] as const).map((c) => {
+                        const on = (combineValue ?? 'ninguno') === c;
+                        return (
+                          <label key={c} class={on ? 'chip on' : 'chip'}>
+                            <input type="radio" class="sr" name="sugg-combine" checked={on} disabled={duration < COMBINE_MIN_MINUTES} onChange={() => setCombinePick(c)} />
+                            {c === 'ninguno' ? 'Nada' : COMBINE_LABEL[c]}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {duration < COMBINE_MIN_MINUTES && <p class="muted field-hint">Desde 30 min.</p>}
+                  </>
+                )}
 
                 {(showSwimOpts || showProfileFocus) && (
                   <>

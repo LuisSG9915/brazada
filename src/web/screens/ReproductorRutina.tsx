@@ -647,6 +647,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   useBackHandler(isActiveWorkout && !confirmExit, () => requestExit());
   useBackHandler(isActiveWorkout && confirmExit, () => setConfirmExit(false));
 
+  const mediaTitle = (step: PlayerStep) =>
+    `${step.name} · ${step.block ? stepLabel(exercises, exIdx, setIdx) : `Serie ${setIdx + 1}/${step.sets}`}`;
+
   mediaHandlersRef.current = {
     onPlay: () => {
       if (paused) {
@@ -677,7 +680,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       return;
     }
     return setupWorkoutMediaSession({
-      title: `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}`,
+      title: mediaTitle(ex),
       artist: draft.workout.title,
       album: 'Tali Fitness · Rutina guiada',
       playbackState: paused ? 'paused' : 'playing',
@@ -694,7 +697,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const upcoming = next ? exercises[next.exIdx] : null;
     const title = phase === 'rest'
       ? `Descanso · Sigue ${upcoming?.name ?? ex.name}`
-      : `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}`;
+      : mediaTitle(ex);
     updateWorkoutMediaSession({
       title,
       artist: draft.workout.title,

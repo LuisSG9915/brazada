@@ -1871,6 +1871,14 @@ details.more[open] summary::after {
   color: var(--ink-2);
 }
 
+.sugg-part {
+  margin: 1.1rem 0 0;
+}
+
+.sugg-cardio {
+  margin-top: 0.85rem;
+}
+
 .sugg-ex-card .ex-images {
   margin-top: 0.5rem;
 }
@@ -2650,6 +2658,7 @@ a.plan-line:active {
 .plan-day.done { background: var(--ok-soft); }
 .plan-day-when { white-space: nowrap; }
 .plan-day-what { text-align: right; }
+.plan-combine { width: auto; max-width: 100%; margin: 0.4rem 0 0; }
 
 /* ── Ciclo menstrual (/ciclo) ───────────────────────────── */
 .ciclo-disclaimer { font-size: 0.85rem; }
