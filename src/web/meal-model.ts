@@ -2,7 +2,7 @@ import type { Nutrients } from '../shared/nutrition';
 import { NUTRIENT_KEYS, recipePer100, zeroNutrients } from '../shared/nutrition';
 import { effectiveSource, type GramSource } from '../shared/kcal-range';
 import type { FoodPortion, PortionSource } from '../shared/foods-api';
-import { AI_NAME_MAX } from '../shared/entities';
+import { AI_NAME_MAX } from '../shared/entity-constants';
 import { proteinAskPhrase } from '../shared/protein';
 import { per100From, type EditItem, type RecipeLite } from './components/ItemEditor';
 import { localDb } from './db/local';

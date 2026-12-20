@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
-import { KEEP_IF_NULL, type EntityName } from '../../shared/entities';
+import type { EntityName } from '../../shared/entities';
+import { KEEP_IF_NULL } from '../../shared/entity-constants';
 import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
