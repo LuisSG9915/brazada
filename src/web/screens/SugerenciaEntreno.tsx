@@ -8,6 +8,7 @@ import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
 import { addDays } from '../../shared/dates';
+import { formatHours } from '../../shared/sleep';
 import {
   chooseAutoKind,
   deriveReadinessAndConstraints,
@@ -608,7 +609,7 @@ export function SugerenciaEntreno({
             </div>
             <div class="readiness-pills">
               <span class="readiness-pill">
-                Sueño: <strong class="num">{data.readiness.sleep_h != null ? `${data.readiness.sleep_h} h` : '—'}</strong>
+                Sueño: <strong class="num">{data.readiness.sleep_h != null ? formatHours(data.readiness.sleep_h) : '—'}</strong>
               </span>
               {detail && (
                 <span class="readiness-pill">
