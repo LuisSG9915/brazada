@@ -576,6 +576,8 @@ it('el ánimo guardado se marca como elegido y la nota se guarda al salir del ca
   await localDb.table('wellness').put({ id: d, local_date: d, mood: 2, mood_note: 'día pesado', updated_at: `${d}T08:00:00.000Z` });
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
+  // Con ánimo ya elegido la tarjeta se resume; "Cambiar" reabre los emojis.
+  fireEvent.click(await screen.findByRole('button', { name: 'Cambiar' }));
   const btn = await screen.findByRole('button', { name: 'Mal' });
   await waitFor(() => expect(btn.getAttribute('aria-pressed')).toBe('true'));
   const note = screen.getByLabelText('Nota (opcional)') as HTMLInputElement;
