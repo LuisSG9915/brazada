@@ -3,7 +3,7 @@ import { chooseAutoKind } from './readiness';
 import { BASE_PACE_100_S, estimateSeriesDuration } from './swim';
 import { swimZones } from './css';
 import type { Goal } from './progression';
-import type { SportActivity } from './training-profile';
+import type { Combine, SportActivity } from './training-profile';
 
 export type SwimFocus = 'auto' | 'tecnica' | 'aerobico' | 'umbral' | 'velocidad' | 'recuperacion';
 export type SwimStroke = 'crol' | 'dorso' | 'pecho' | 'mariposa' | 'combinado' | 'patada' | 'pull' | 'libre';
@@ -24,6 +24,8 @@ export type SuggestPrefs = {
   goal?: Goal;
   protectShoulders?: boolean;
   noSwimFallback?: boolean;
+  /** Cardio al final de las pesas; 'ninguno' apaga el del plan. */
+  combine?: Combine | 'ninguno';
 };
 
 export type CatalogExercise = {
@@ -77,6 +79,28 @@ export type PrehabBlock = {
   exercises: PrehabExercise[];
 };
 
+export type TimedExercise = {
+  exercise_id: string;
+  name: string;
+  images: string[];
+  place: string | null;
+  work_s: number;
+  rest_s: number;
+  notes?: string;
+};
+
+export type WarmupBlock = { duration_min: number; exercises: TimedExercise[] };
+
+export type CardioBlock = TimedExercise & {
+  duration_min: number;
+  rounds: number;
+  level: number;
+  impact: boolean;
+  /** Por qué no se sugiere la cuerda pedida. */
+  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'fatiga';
+  progression_note?: string;
+};
+
 export type SportSuggestion = {
   kind: 'sport';
   activity: string;
@@ -98,6 +122,10 @@ export type SuggestedWorkout = {
   swim_blocks?: SuggestedSwimBlock[];
   gym_exercises?: SuggestedGymExercise[];
   prehab_block?: PrehabBlock;
+  /** Fuera de gym_exercises: una app anterior los ignora en vez de guardar segundos como repeticiones. */
+  warmup_block?: WarmupBlock;
+  cardio_block?: CardioBlock;
+  combine?: Combine;
   rest_activities?: string[];
   walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };
   coach?: { activity: 'natacion' | 'gimnasio'; focus_es: string };
@@ -436,6 +464,7 @@ const BLOCKED_KNEE_IDS = new Set([
   'fx_Dumbbell_Step_Ups', 'fx_Squats_-_With_Bands', 'fx_Smith_Machine_Squat',
   'fx_Star_Jump', 'fx_Split_Jump', 'fx_Knee_Tuck_Jump', 'fx_Standing_Long_Jump', 'fx_Lateral_Bound',
   'fx_Fast_Skipping', 'fx_Double_Leg_Butt_Kick', 'fx_Wind_Sprints', 'fx_Step-up_with_Knee_Raise',
+  'fx_Running_Treadmill', 'fx_Trail_Running_Walking', 'fx_Stairmaster',
 ]);
 
 const BLOCKED_AXIAL_BACK_IDS = new Set([
@@ -444,6 +473,9 @@ const BLOCKED_AXIAL_BACK_IDS = new Set([
 ]);
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
+export const isCardioExercise = (ex: Pick<CatalogExercise, 'muscle_groups'>): boolean => ex.muscle_groups.map(fold).includes('cardio');
 
 export function isExerciseAllowed(
   ex: CatalogExercise,
@@ -970,6 +1002,10 @@ export function buildRationaleEs(readiness: ReadinessSummary, constraints: Deriv
   }
   const knee = readiness.pain.find((p) => p.region === 'rodilla_der' || p.region === 'rodilla_izq');
   if (knee && knee.level >= 4) reasons.push(`rodilla en ${knee.level}/10`);
+  for (const name of ['tobillo', 'pantorrilla']) {
+    const p = readiness.pain.find((x) => x.region.startsWith(name) && x.level >= 4);
+    if (p) reasons.push(`${name} en ${p.level}/10`);
+  }
   const back = readiness.pain.find((p) => p.region === 'espalda_baja');
   if (back && back.level >= 4) reasons.push(`espalda baja en ${back.level}/10`);
   if (readiness.gym_upper_push_yesterday) reasons.push('ayer trabajaste pecho/hombro');

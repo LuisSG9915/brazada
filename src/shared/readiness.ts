@@ -457,6 +457,12 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     addLabel('Cuidar rodilla: sin impacto ni patada fuerte de pecho');
   }
 
+  const lowerLegPain = maxPain(['tobillo_izq', 'tobillo_der', 'pantorrilla_izq', 'pantorrilla_der']);
+  if (lowerLegPain >= 4) {
+    codes.add('sin_impacto_pierna');
+    addLabel('Cuidar tobillo y pantorrilla: sin impacto');
+  }
+
   const backPain = maxPain(['espalda_baja']);
   if (backPain >= 4) {
     codes.add('sin_mariposa');

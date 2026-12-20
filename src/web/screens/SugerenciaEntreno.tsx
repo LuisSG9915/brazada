@@ -146,6 +146,10 @@ const PAIN_LABEL: Record<string, string> = {
   espalda_baja: 'Espalda baja',
   rodilla_izq: 'Rodilla izq.',
   rodilla_der: 'Rodilla der.',
+  tobillo_izq: 'Tobillo izq.',
+  tobillo_der: 'Tobillo der.',
+  pantorrilla_izq: 'Pantorrilla izq.',
+  pantorrilla_der: 'Pantorrilla der.',
   otro: 'Otro',
 };
 

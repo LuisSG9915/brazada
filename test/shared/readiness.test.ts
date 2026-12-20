@@ -235,3 +235,14 @@ it('biofeedback objetivo modula volumen, rpe_max y genera notas en español', ()
   expect(normalWatch.constraints.rpe_max).toBe(9);
   expect(normalWatch.biofeedback_notes).toEqual([]);
 });
+
+it('tobillo o pantorrilla >= 4 evita impacto sin limitar la patada de pecho', () => {
+  for (const region of ['tobillo_izq', 'tobillo_der', 'pantorrilla_izq', 'pantorrilla_der']) {
+    const codes = (level: number) => deriveReadinessAndConstraints({
+      date: D, workouts28d: [], yesterdayGymMuscles: [], wellness: { pain_regions: JSON.stringify([{ region, level }]) } as any,
+    }).constraints.codes;
+    expect(codes(4)).toContain('sin_impacto_pierna');
+    expect(codes(4)).not.toContain('sin_pecho_patada_fuerte');
+    expect(codes(3)).not.toContain('sin_impacto_pierna');
+  }
+});

@@ -1,0 +1,171 @@
+import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
+import type { Combine, DayPlanEntry } from './training-profile';
+import {
+  estimateGymMinutes, isExerciseAllowed, type CardioBlock, type CatalogExercise, type GymPlace, type SuggestedWorkout,
+  type SuggestPrefs, type TimedExercise, type WarmupBlock,
+} from './workout-templates';
+
+/** Calentamiento + pesas + cardio por intervalos. Reglas fijas: la IA solo elige las pesas. */
+
+/** Intervalos registrados de un ejercicio de cardio en un entreno; las listas van de la más reciente a la más antigua. */
+export type CardioSession = { exercise_id: string; duration_min: number; rpe: number | null; seconds: number[] };
+
+export const COMBINE_MIN_MINUTES = 30;
+/** Trabajo por nivel; el descanso completa el minuto. */
+const WORK_S = [20, 25, 30, 35, 40];
+const ROUND_S = 60;
+const WARMUP_WORK_S = 50;
+const WARMUP_CHANGE_S = 10;
+const ROPE = 'fx_Rope_Jumping';
+const BIKE = 'fx_Bicycling_Stationary';
+const WARMUP_IDS = [
+  'fx_Band_Pull_Apart', 'ex_rot_externa', 'fx_Hip_Circles_prone', 'fx_Inchworm', 'fx_Bodyweight_Squat',
+  'fx_Butt_Lift_Bridge', 'fx_Dead_Bug', 'fx_Glute_Kickback', 'fx_Monster_Walk',
+];
+const NOT_REAL_CARDIO = 'Sin máquinas, esto no es cardio real: mantiene el movimiento sin impacto.';
+const FATIGUE_CODES = ['solo_recuperacion', 'acwr_alto', 'descarga', 'deuda_sueno', 'recarga_carbs', 'sugerir_descanso'] as const;
+
+const roundsFor = (durationMin: number): number => (durationMin >= 60 ? 10 : durationMin >= 45 ? 8 : 6);
+
+export function combineBudget(durationMin: number, combine?: Combine): { warmupMin: number; rounds: number; strengthMin: number } {
+  if (durationMin < COMBINE_MIN_MINUTES) return { warmupMin: 0, rounds: 0, strengthMin: durationMin };
+  const warmupMin = durationMin >= 60 ? 7 : 5;
+  const rounds = combine ? roundsFor(durationMin) : 0;
+  return { warmupMin, rounds, strengthMin: Math.max(15, durationMin - warmupMin - rounds) };
+}
+
+export function resolveCombine(a: {
+  requested?: Combine | 'ninguno'; plan: DayPlanEntry | null; targetKind: SuggestPrefs['mode']; coach: boolean;
+}): Combine | undefined {
+  if (a.coach || (a.targetKind !== 'gym' && a.targetKind !== 'casa') || a.requested === 'ninguno') return undefined;
+  if (a.requested) return a.requested;
+  return a.plan?.activity === (a.targetKind === 'gym' ? 'gimnasio' : 'casa') ? a.plan.combine : undefined;
+}
+
+/** Lugares que abarca la opción elegida cuando no hay perfil de entrenamiento; undefined = todo el catálogo. */
+export function placesFor(place: GymPlace): Set<string> | undefined {
+  if (place === 'cualquiera') return undefined;
+  return new Set(place === 'gimnasio' ? ['casa', 'gimnasio', 'barra', 'maquinas', 'poleas'] : ['casa', place]);
+}
+
+const hasPain = (r: ReadinessSummary, prefix: string, min = 1) => r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
+const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
+
+/** Motivo para cambiar los saltos por algo sin impacto. Cualquier dolor de pierna basta, aunque sea leve. */
+export function needsLowImpact(r: ReadinessSummary, c: DerivedConstraints): CardioBlock['substitution'] | null {
+  if (hasLegPain(r)) return 'dolor_pierna';
+  if (hasPain(r, 'espalda_baja', 4)) return 'dolor_espalda';
+  return isFatigued(c) ? 'fatiga' : null;
+}
+
+function isFatigued(c: DerivedConstraints): boolean {
+  return FATIGUE_CODES.some((x) => c.codes.includes(x)) || c.volume_factor < 0.85 || c.rpe_max <= 6;
+}
+
+function readSession(s: CardioSession): { level: number; complete: boolean } {
+  const longest = Math.max(0, ...s.seconds);
+  const level = Math.max(0, WORK_S.filter((w) => w <= longest).length - 1);
+  const done = s.seconds.filter((x) => x >= WORK_S[level] * 0.8).length;
+  return { level, complete: done >= roundsFor(s.duration_min) };
+}
+
+/** `sessions` es de un solo ejercicio, de la más reciente a la más antigua. */
+export function nextCardioLevel(a: { sessions: CardioSession[]; holdProgress: boolean }): number {
+  const [last, prev] = a.sessions;
+  if (!last) return 0;
+  const cur = readSession(last);
+  if (!cur.complete || (last.rpe != null && last.rpe >= 9)) return Math.max(0, cur.level - 1);
+  const easy = (s: CardioSession) => s.rpe != null && s.rpe <= 7;
+  if (a.holdProgress || !prev || !easy(last) || !easy(prev)) return cur.level;
+  const before = readSession(prev);
+  return before.complete && before.level === cur.level ? Math.min(WORK_S.length - 1, cur.level + 1) : cur.level;
+}
+
+type Args = {
+  combine?: Combine; durationMin: number; readiness: ReadinessSummary; constraints: DerivedConstraints;
+  catalog: CatalogExercise[]; allowedPlaces?: Set<string>; sessions: CardioSession[]; holdProgress: boolean;
+};
+
+function timed(ex: CatalogExercise, work_s: number, rest_s: number, notes?: string): TimedExercise {
+  return { exercise_id: ex.id, name: ex.name, images: ex.images, place: ex.place, work_s, rest_s, ...(notes ? { notes } : {}) };
+}
+
+function buildWarmup(minutes: number, used: Set<string>, a: Args, find: (id: string) => CatalogExercise | undefined): WarmupBlock | undefined {
+  const leg = hasLegPain(a.readiness);
+  const skip = new Set(used);
+  if (leg) skip.add('fx_Bodyweight_Squat');
+  if (['hombro', 'tobillo', 'pantorrilla'].some((x) => hasPain(a.readiness, x))) skip.add('fx_Inchworm');
+  const exercises: TimedExercise[] = [];
+  let left = minutes;
+  const bike = skip.has(BIKE) ? undefined : find(BIKE);
+  if (bike) {
+    exercises.push(timed(bike, 2 * ROUND_S - WARMUP_CHANGE_S, WARMUP_CHANGE_S, 'Suave, para entrar en calor.'));
+    left -= 2;
+  }
+  for (const id of WARMUP_IDS) {
+    if (left <= 0) break;
+    const ex = skip.has(id) ? undefined : find(id);
+    if (!ex) continue;
+    exercises.push(timed(ex, WARMUP_WORK_S, WARMUP_CHANGE_S, 'Lento y sin forzar.'));
+    left -= 1;
+  }
+  return exercises.length ? { duration_min: minutes - left, exercises } : undefined;
+}
+
+function buildCardio(combine: Combine, rounds: number, a: Args, find: (id: string) => CatalogExercise | undefined): CardioBlock | undefined {
+  const reason = needsLowImpact(a.readiness, a.constraints);
+  const jump = combine === 'cuerda' && !reason ? find(ROPE) : undefined;
+  const leg = hasLegPain(a.readiness);
+  const back = hasPain(a.readiness, 'espalda_baja');
+  const lowImpact = [
+    BIKE,
+    ...(leg ? [] : ['fx_Elliptical_Trainer']),
+    ...(leg || back ? [] : ['fx_Rowing_Stationary']),
+    ...(back ? [] : ['fx_Air_Bike']),
+    'fx_Butt_Lift_Bridge',
+  ];
+  const ex = jump ?? lowImpact.map(find).find(Boolean);
+  if (!ex) return undefined;
+
+  const sessions = a.sessions.filter((s) => s.exercise_id === ex.id);
+  const fatigued = isFatigued(a.constraints);
+  const level = fatigued ? 0 : nextCardioLevel({ sessions, holdProgress: a.holdProgress || shouldHoldProgress(a.constraints) });
+  const work_s = WORK_S[level];
+  const before = sessions.length ? readSession(sessions[0]).level : level;
+  const note = fatigued || level === before ? undefined
+    : level > before ? `Subes a ${work_s} s: completaste dos sesiones con buen esfuerzo.`
+      : `Bajas a ${work_s} s: la última sesión quedó incompleta o muy pesada.`;
+  const floor = ex.id === 'fx_Air_Bike' || ex.id === 'fx_Butt_Lift_Bridge';
+  return {
+    ...timed(ex, work_s, ROUND_S - work_s, floor ? NOT_REAL_CARDIO : undefined),
+    duration_min: rounds, rounds, level, impact: Boolean(jump),
+    ...(combine === 'cuerda' && reason ? { substitution: reason } : {}),
+    ...(note ? { progression_note: note } : {}),
+  };
+}
+
+/** Agrega calentamiento y cardio a una rutina de pesas ya elegida. */
+export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout {
+  if (w.kind !== 'gym' || !w.gym_exercises?.length || a.durationMin < COMBINE_MIN_MINUTES) return w;
+  const { warmupMin, rounds, strengthMin } = combineBudget(a.durationMin, a.combine);
+  const byId = new Map(a.catalog.map((e) => [e.id, e]));
+  const find = (id: string) => {
+    const ex = byId.get(id);
+    return ex && ex.images.length > 0 && isExerciseAllowed(ex, a.constraints, 'cualquiera', false, a.allowedPlaces) ? ex : undefined;
+  };
+  const warmup = buildWarmup(warmupMin, new Set(w.gym_exercises.map((e) => e.exercise_id)), a, find);
+  const cardio = a.combine ? buildCardio(a.combine, rounds, a, find) : undefined;
+  if (!warmup && !cardio) return w;
+
+  const gym = [...w.gym_exercises];
+  while (gym.length > 3 && estimateGymMinutes(gym, a.durationMin) > strengthMin + 5) gym.pop();
+  return {
+    ...w,
+    gym_exercises: gym,
+    estimated_duration_min: (warmup?.duration_min ?? 0) + estimateGymMinutes(gym, a.durationMin) + (cardio?.duration_min ?? 0),
+    // El RPE se registra por la sesión completa: con saltos se espera algo más que solo con pesas.
+    target_rpe: cardio?.impact ? Math.min(a.constraints.rpe_max, Math.max(w.target_rpe, 7)) : w.target_rpe,
+    ...(warmup ? { warmup_block: warmup } : {}),
+    ...(cardio ? { combine: a.combine, cardio_block: cardio } : {}),
+  };
+}

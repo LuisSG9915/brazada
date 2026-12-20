@@ -7,7 +7,13 @@ export const POOL_EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel', 'tab
 export const GYM_EQUIPMENT = ['barra', 'maquinas', 'poleas', 'mancuernas', 'kettlebell', 'ligas', 'pelota'] as const;
 export const HOME_EQUIPMENT = ['ligas', 'mancuernas', 'kettlebell', 'pelota', 'tapete'] as const;
 
-export type DayPlanEntry = { activity: DayActivity; minutes: number; coach: boolean };
+/** Cardio que se agrega al final de una sesión de pesas. */
+export const COMBINE_OPTIONS = ['cuerda', 'sin_impacto'] as const;
+export type Combine = (typeof COMBINE_OPTIONS)[number];
+export const canCombine = (d: { activity: DayActivity; coach: boolean }): boolean =>
+  (d.activity === 'gimnasio' || d.activity === 'casa') && !d.coach;
+
+export type DayPlanEntry = { activity: DayActivity; minutes: number; coach: boolean; combine?: Combine };
 export type TrainingProfile = {
   activities: Activity[];
   equipment: { natacion: string[]; gimnasio: string[]; casa: string[] };
@@ -26,8 +32,11 @@ const dayEntry = z.object({
   activity: z.enum([...ACTIVITIES, 'descanso']),
   minutes: z.number().int().min(15).max(120).refine((m) => m % 15 === 0, 'múltiplo de 15'),
   coach: z.boolean(),
+  combine: z.enum(COMBINE_OPTIONS).optional().catch(undefined),
 }).refine((e) => !e.coach || e.activity === 'natacion' || e.activity === 'gimnasio',
-  { message: 'entrenador solo en natación o gimnasio', path: ['coach'] });
+  { message: 'entrenador solo en natación o gimnasio', path: ['coach'] })
+  // Se quita en vez de rechazar: una app anterior puede cambiar la actividad del día y arrastrar el campo.
+  .transform(({ combine, ...d }): DayPlanEntry => (combine && canCombine(d) ? { ...d, combine } : d));
 
 export const trainingProfileInput: z.ZodType<Omit<TrainingProfile, 'updated_at'>> = z.object({
   activities: unique(z.enum(ACTIVITIES)),

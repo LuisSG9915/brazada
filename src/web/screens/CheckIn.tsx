@@ -33,7 +33,9 @@ const SCALES: [key: 'sleep_quality' | 'fatigue' | 'stress' | 'soreness', label: 
 ];
 const REGIONS: [string, string][] = [
   ['hombro_izq', 'Hombro izquierdo'], ['hombro_der', 'Hombro derecho'], ['cuello', 'Cuello'],
-  ['espalda_baja', 'Espalda baja'], ['rodilla_izq', 'Rodilla izquierda'], ['rodilla_der', 'Rodilla derecha'], ['otro', 'Otro'],
+  ['espalda_baja', 'Espalda baja'], ['rodilla_izq', 'Rodilla izquierda'], ['rodilla_der', 'Rodilla derecha'],
+  ['tobillo_izq', 'Tobillo izquierdo'], ['tobillo_der', 'Tobillo derecho'],
+  ['pantorrilla_izq', 'Pantorrilla izquierda'], ['pantorrilla_der', 'Pantorrilla derecha'], ['otro', 'Otro'],
 ];
 const INT_STAGE_KEYS = ['deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings'] as const;
 const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : v);

@@ -53,3 +53,12 @@ it('planForDate: día carrera sin carrera en activities es descanso', () => {
     week: Array.from({ length: 7 }, () => ({ activity: 'carrera', minutes: 30, coach: false })) } as TrainingProfile;
   expect(planForDate(p, '2026-12-07')).toEqual({ activity: 'descanso', minutes: 30, coach: false });
 });
+it('combine se conserva en gimnasio y casa, y se elimina donde no aplica', () => {
+  const base = defaultTrainingProfile();
+  const day = (d: object) => trainingProfileInput.parse({ ...base, week: [{ minutes: 60, coach: false, ...d }, ...base.week.slice(1)] }).week[0];
+  expect(day({ activity: 'gimnasio', combine: 'cuerda' })).toEqual({ activity: 'gimnasio', minutes: 60, coach: false, combine: 'cuerda' });
+  expect(day({ activity: 'casa', combine: 'sin_impacto' }).combine).toBe('sin_impacto');
+  for (const d of [{ activity: 'natacion', combine: 'cuerda' }, { activity: 'gimnasio', coach: true, combine: 'cuerda' }, { activity: 'gimnasio', combine: 'patines' }, { activity: 'gimnasio' }]) {
+    expect('combine' in day(d)).toBe(false);
+  }
+});

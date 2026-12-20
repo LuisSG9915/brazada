@@ -31,6 +31,10 @@ const PAIN_ZONES: { id: string; region: string; label: string }[] = [
   { id: 'espalda_baja', region: 'espalda_baja', label: 'Espalda baja' },
   { id: 'rodilla_izq', region: 'rodilla_izq', label: 'Rodilla izq.' },
   { id: 'rodilla_der', region: 'rodilla_der', label: 'Rodilla der.' },
+  { id: 'tobillo_izq', region: 'tobillo_izq', label: 'Tobillo izq.' },
+  { id: 'tobillo_der', region: 'tobillo_der', label: 'Tobillo der.' },
+  { id: 'pantorrilla_izq', region: 'pantorrilla_izq', label: 'Pantorrilla izq.' },
+  { id: 'pantorrilla_der', region: 'pantorrilla_der', label: 'Pantorrilla der.' },
   { id: 'cuello', region: 'cuello', label: 'Cuello' },
 ];
 type PainIntensity = 'leve' | 'fuerte';

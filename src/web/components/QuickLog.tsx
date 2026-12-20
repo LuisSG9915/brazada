@@ -11,7 +11,9 @@ import { useBackHandler } from '../back';
 const ACTIVITY: Record<string, string> = { natacion: 'Natación', fuerza: 'Fuerza', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', futbol: 'Fútbol', otro: 'Entreno' };
 const REGION: Record<string, string> = {
   hombro_izq: 'Hombro izquierdo', hombro_der: 'Hombro derecho', cuello: 'Cuello', espalda_baja: 'Espalda baja',
-  rodilla_izq: 'Rodilla izquierda', rodilla_der: 'Rodilla derecha', otro: 'Otro',
+  rodilla_izq: 'Rodilla izquierda', rodilla_der: 'Rodilla derecha',
+  tobillo_izq: 'Tobillo izquierdo', tobillo_der: 'Tobillo derecho',
+  pantorrilla_izq: 'Pantorrilla izquierda', pantorrilla_der: 'Pantorrilla derecha', otro: 'Otro',
 };
 const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 
