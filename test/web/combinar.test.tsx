@@ -9,7 +9,7 @@ vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
-import { SugerenciaEntreno } from '../../src/web/screens/SugerenciaEntreno';
+import { SugerenciaEntreno, buildLocalFallback, localCardioSessions } from '../../src/web/screens/SugerenciaEntreno';
 import { Plan } from '../../src/web/screens/Plan';
 import { TrainingProfileForm } from '../../src/web/components/TrainingProfileForm';
 import { todayLocal } from '../../src/web/today';
@@ -141,6 +141,52 @@ it('sin conexión y sin perfil, el sustituto respeta el lugar elegido', async ()
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/no es cardio real/)).toBeTruthy();
   expect(screen.queryByText('Bicicleta fija')).toBeNull();
+});
+
+it('una sesión sin cuerda no manda «Nada» salvo que la persona lo haya pedido', async () => {
+  apiJson.mockResolvedValueOnce(getRes(gymW(), day({ combine: 'cuerda' }))).mockResolvedValue(postRes(gymW()));
+  const r = render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Otra opción' }));
+  await waitFor(() => expect(bodies()).toHaveLength(1));
+  expect(bodies()[0]).not.toHaveProperty('combine');
+  expect(radio('Nada').checked).toBe(true);
+  r.unmount();
+  apiJson.mockReset();
+  const asked = getRes(gymW(), day({ combine: 'cuerda' }));
+  (asked.suggestion as any).combine_requested = 'ninguno';
+  apiJson.mockResolvedValueOnce(asked).mockResolvedValue(postRes(gymW()));
+  render(<SugerenciaEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Otra opción' }));
+  await waitFor(() => expect(bodies()).toHaveLength(1));
+  expect(bodies()[0].combine).toBe('ninguno');
+});
+
+it('con dolor de pierna el botón ofrece cardio sin impacto', async () => {
+  const res = getRes(gymW());
+  res.readiness = { ...READY, pain: [{ region: 'rodilla_der', level: 2 }] } as any;
+  apiJson.mockResolvedValueOnce(res).mockResolvedValue(postRes(gymW()));
+  render(<SugerenciaEntreno />);
+  const button = await screen.findByRole('button', { name: 'Agregar cardio sin impacto' });
+  expect(screen.queryByRole('button', { name: 'Agregar cuerda' })).toBeNull();
+  fireEvent.click(button);
+  await waitFor(() => expect(bodies()[0].combine).toBe('sin_impacto'));
+});
+
+it('sin conexión, dos sesiones del mismo día sin hora se ordenan como en el servidor', async () => {
+  for (const id of ['wa', 'wb']) {
+    await localDb.table('workout').put({ id, local_date: addDays(todayLocal(), -2), kind: 'gym', duration_min: 45, rpe: 6, updated_at: 'x' });
+    await localDb.table('gym_set').put({ id: `${id}1`, workout_id: id, ord: 1, exercise_id: 'fx_Rope_Jumping', block: 'cardio', duration_s: id === 'wb' ? 25 : 20, rounds: 1, updated_at: 'x' });
+  }
+  expect((await localCardioSessions(todayLocal())).map((s) => s.seconds[0])).toEqual([25, 20]);
+});
+
+it('sin conexión y sin perfil, una sesión de casa usa solo ejercicios de casa', async () => {
+  await seedOffline();
+  const res = await buildLocalFallback(todayLocal(), { mode: 'casa', duration_min: 45, place: 'cualquiera' });
+  const places = new Map((await localDb.exercises.toArray()).map((e) => [e.id, e.place]));
+  const ids = [...(res.workout.gym_exercises ?? []), ...(res.workout.warmup_block?.exercises ?? [])].map((e) => e.exercise_id);
+  expect(ids.length).toBeGreaterThan(0);
+  expect(ids.filter((id) => places.get(id) !== 'casa')).toEqual([]);
 });
 
 it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', async () => {

@@ -34,7 +34,7 @@ import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } fr
 import { availableModes, buildCoachFocus, buildSportWorkout, buildWalkSuggestion, isSportActivity, tomorrowNote } from '../../shared/day-builders';
 import { COMBINE_LABEL, COMBINE_OPTIONS, allowedPlaces, planForDate, type Activity, type Combine, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
 import {
-  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps,
+  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, needsLowImpact,
 } from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, type Goal } from '../../shared/progression';
@@ -53,6 +53,8 @@ type SuggestionApiResponse = {
   /** Minutos y lugar con los que se pidió la rutina. */
   duration_min?: number;
   place?: GymPlace;
+  /** Combinación que pidió la persona; sin ella manda el plan del día. */
+  combine_requested?: Combine | 'ninguno';
   today_plan?: DayPlanEntry | null;
   training_configured?: boolean;
   training_activities?: Activity[] | null;
@@ -77,6 +79,7 @@ type GetSuggestionResponse = {
     workout: SuggestedWorkout;
     duration_min?: number;
     place?: GymPlace;
+    combine_requested?: Combine | 'ninguno';
   } | null;
 };
 
@@ -192,11 +195,14 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
 }
 
 /** Intervalos de cardio guardados en el teléfono, como los lee el servidor (56 días, del más reciente al más antiguo). */
-async function localCardioSessions(date: string) {
+export async function localCardioSessions(date: string) {
   const from = addDays(date, -56);
   const workouts = (await localDb.table('workout').toArray())
     .filter((w) => !w.deleted_at && String(w.local_date) >= from && String(w.local_date) < date)
-    .sort((a, b) => String(b.local_date).localeCompare(String(a.local_date)) || String(b.started_at ?? '').localeCompare(String(a.started_at ?? '')));
+    // Mismo orden que el servidor: fecha, hora de inicio (sin hora al final) e id, todo de mayor a menor.
+    .sort((a, b) => String(b.local_date).localeCompare(String(a.local_date))
+      || String(b.started_at ?? '').localeCompare(String(a.started_at ?? ''))
+      || (String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0));
   const order = new Map(workouts.map((w, i) => [String(w.id), i]));
   const rows = (await localDb.table('gym_set').toArray())
     .filter((s) => !s.deleted_at && s.block === 'cardio' && order.has(String(s.workout_id)))
@@ -259,7 +265,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   return workout === cached.workout ? cached : { ...cached, workout, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
 
-async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
+export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
   const profile = await localDb.table('profile').get('profile');
   const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
   const rawGoal = String(profile?.goal ?? 'mantener');
@@ -362,6 +368,8 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
     };
   }
 
+  // Como en el servidor: sin perfil, «casa» es solo lo que hay en casa.
+  const homeOnly = prefs.mode === 'casa' ? new Set(['casa']) : undefined;
   const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date) : prefs.mode;
   const combine = resolveCombine({ requested: prefs.combine, plan: null, targetKind: autoKind, coach: false });
   const base = prefs.mode === 'sport' && prefs.activity
@@ -370,11 +378,11 @@ async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<Su
       date,
       readiness,
       constraints,
-      prefs: { ...prefs, duration_min: strengthMinutes(prefs.duration_min, combine) },
+      prefs: { ...prefs, duration_min: strengthMinutes(prefs.duration_min, combine), ...(homeOnly ? { allowedPlaces: homeOnly } : {}) },
       poolLengthM: poolLen,
       catalog: gymCatalog,
     });
-  const workout = combined(base, prefs.duration_min, combine, placesFor(prefs.place ?? 'cualquiera'));
+  const workout = combined(base, prefs.duration_min, combine, homeOnly ?? placesFor(prefs.place ?? 'cualquiera'));
 
   return {
     for_date: date,
@@ -435,9 +443,9 @@ export function SugerenciaEntreno({
     });
   }
 
-  // Una sesión armada con calentamiento y sin cardio es un «Nada» explícito, aunque el plan diga otra cosa.
-  const shownCombine = data?.workout.combine ?? (data?.workout.warmup_block ? 'ninguno' : undefined);
-  const combineValue = combinePick ?? shownCombine;
+  // Se manda solo lo que la persona eligió; si no eligió nada, decide el plan del día.
+  const combineValue = combinePick ?? data?.combine_requested ?? data?.workout.combine;
+  const lowImpactOnly = data ? needsLowImpact(data.readiness, data.constraints) != null : false;
 
   /** Una rutina de pesas hecha fuera del plan manda sobre la actividad del día: los botones deben rehacer esa, no la del plan. */
   function keepShownGym(w: SuggestedWorkout, plan: DayPlanEntry | null | undefined) {
@@ -471,6 +479,7 @@ export function SugerenciaEntreno({
         })),
         duration_min: prefs.duration_min,
         place: prefs.place,
+        ...(prefs.combine ? { combine_requested: prefs.combine } : {}),
       };
       setData(res);
       setOffline(false);
@@ -524,6 +533,7 @@ export function SugerenciaEntreno({
             workout: cur.suggestion.workout,
             duration_min: cur.suggestion.duration_min,
             place: cur.suggestion.place,
+            ...(cur.suggestion.combine_requested ? { combine_requested: cur.suggestion.combine_requested } : {}),
             today_plan: cur.today_plan ?? null,
             training_configured: Boolean(cur.training_configured),
             training_activities: cur.training_activities ?? null,
@@ -948,8 +958,13 @@ export function SugerenciaEntreno({
                 )}
                 {data.workout.kind === 'gym' && data.workout.warmup_block && !cardio && (
                   <button type="button" class="btn full" disabled={busy}
-                    onClick={() => { setCombinePick('cuerda'); if (!configured) setMode('gym'); void requestSuggestion({ mode: configured && data.workout.activity === 'casa' ? 'casa' : 'gym', combine: 'cuerda' }); }}>
-                    Agregar cuerda
+                    onClick={() => {
+                      const c = lowImpactOnly ? 'sin_impacto' : 'cuerda';
+                      setCombinePick(c);
+                      if (!configured) setMode('gym');
+                      void requestSuggestion({ mode: configured && data.workout.activity === 'casa' ? 'casa' : 'gym', combine: c });
+                    }}>
+                    {lowImpactOnly ? 'Agregar cardio sin impacto' : 'Agregar cuerda'}
                   </button>
                 )}
                 <div class="item-row">

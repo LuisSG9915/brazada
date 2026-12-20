@@ -29,6 +29,7 @@ import {
   allowedPlaces,
   planForDate,
   type Activity,
+  type Combine,
   type DayActivity,
   type DayPlanEntry,
   type SportActivity,
@@ -251,6 +252,8 @@ export type StoredSuggestionPayload = {
   /** Minutos y lugar con los que se pidió. */
   duration_min?: number;
   place?: GymPlace;
+  /** Combinación que pidió la persona; sin ella manda el plan del día. */
+  combine_requested?: Combine | 'ninguno';
 };
 
 export async function userToday(db: D1Database, userId: string): Promise<string> {
@@ -984,7 +987,7 @@ export async function getTodayWorkoutSuggestion(
     };
   } else if (suggestion && latest) {
     // El dolor o la fatiga pudieron anotarse después de armarla: se quitan los saltos, también si ya se aceptó.
-    let prev: { duration_min?: unknown; place?: GymPlace } = {};
+    let prev: { duration_min?: unknown; place?: GymPlace; combine?: unknown } = {};
     try {
       prev = (JSON.parse(latest.input) as { prefs?: typeof prev }).prefs ?? {};
     } catch {
@@ -993,6 +996,9 @@ export async function getTodayWorkoutSuggestion(
     const duration = Number(prev.duration_min);
     if (duration > 0) suggestion = { ...suggestion, duration_min: duration };
     if (prev.place) suggestion = { ...suggestion, place: prev.place };
+    if (prev.combine === 'ninguno' || (COMBINE_OPTIONS as readonly unknown[]).includes(prev.combine)) {
+      suggestion = { ...suggestion, combine_requested: prev.combine as Combine | 'ninguno' };
+    }
     const home = suggestion.workout.activity === 'casa';
     const safe = withoutUnsafeJumps(suggestion.workout, {
       durationMin: duration || 45, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,

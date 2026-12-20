@@ -556,6 +556,15 @@ it('si el entreno ya se hizo, el registro de lo sugerido no se reescribe', async
   expect(stored!.output).toContain('fx_Rope_Jumping');
 });
 
+it('la rutina guardada dice qué combinación pidió la persona, si pidió alguna', async () => {
+  await gymTraining('cuerda');
+  const get = async () => (await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON)).suggestion!;
+  await gen({});
+  expect(await get()).not.toHaveProperty('combine_requested');
+  await gen({ combine: 'ninguno' });
+  expect((await get()).combine_requested).toBe('ninguno');
+});
+
 it('el plan del día aplica su combinación y «ninguno» la apaga', async () => {
   await gymTraining('cuerda');
   const planned = await gen({});
