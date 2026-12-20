@@ -132,7 +132,7 @@ it('no pisa una fila cuya edición sigue en cola (va en el lote siguiente)', asy
 });
 
 it('si aplicar cambios falla, el cursor no avanza', async () => {
-  const spy = vi.spyOn(localDb.table('meal'), 'put').mockRejectedValueOnce(new Error('disco lleno'));
+  const spy = vi.spyOn(localDb.table('meal'), 'bulkPut').mockRejectedValueOnce(new Error('disco lleno'));
   await expect(syncNow(fakeServer({ cursor: 'c9', changes: [
     { entity: 'meal', data: { id: 'mx', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
   ] }).fn as any)).rejects.toThrow('disco lleno');

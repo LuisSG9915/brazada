@@ -95,17 +95,41 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
  * con updated_at igual gana el servidor (trae valores derivados: nutrientes, carga, Hooper…).
  */
 async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
-  for (const { entity, data } of changes) {
-    const table = localDb.table(entity);
-    const id = localKey(entity, data);
-    const pending = await localDb.outbox.where('id').equals(id).filter((m) => m.entity === entity).count();
-    if (pending > 0) continue;
-    const current = (await table.get(id)) as Row | undefined;
-    const incoming = String(data.updated_at ?? '');
-    if (current?.updated_at && String(current.updated_at) > incoming) continue;
-    await table.put({ ...data, id });
-    if (entity === 'profile') await hydratePreferences(data);
-  }
+  if (!changes.length) return;
+  const keyed = changes.map(({ entity, data }) => ({ entity, data, id: localKey(entity, data) }));
+  const profiles: Record<string, unknown>[] = [];
+  // Una transacción: pendientes, lecturas y escrituras ven lo mismo y un `save()` concurrente espera.
+  await localDb.transaction('rw', localDb.tables, async () => {
+    const pending = new Set((await localDb.outbox.toArray()).map((m) => `${m.entity}\u0000${m.id}`));
+    const ids = new Map<string, string[]>();
+    for (const c of keyed) {
+      if (pending.has(`${c.entity}\u0000${c.id}`)) continue;
+      const list = ids.get(c.entity) ?? [];
+      list.push(c.id);
+      ids.set(c.entity, list);
+    }
+    // Estado vigente por fila: un mismo id repetido en la página compara contra lo ya decidido.
+    const current = new Map<string, Row | undefined>();
+    for (const [entity, list] of ids) {
+      const rows = (await localDb.table(entity).bulkGet(list)) as (Row | undefined)[];
+      list.forEach((id, n) => current.set(`${entity}\u0000${id}`, rows[n]));
+    }
+    const puts = new Map<string, Row[]>();
+    for (const { entity, data, id } of keyed) {
+      const key = `${entity}\u0000${id}`;
+      if (pending.has(key)) continue;
+      const cur = current.get(key);
+      if (cur?.updated_at && String(cur.updated_at) > String(data.updated_at ?? '')) continue;
+      const row = { ...data, id };
+      current.set(key, row);
+      const list = puts.get(entity) ?? [];
+      list.push(row);
+      puts.set(entity, list);
+      if (entity === 'profile') profiles.push(data);
+    }
+    for (const [entity, rows] of puts) await localDb.table(entity).bulkPut(rows);
+  });
+  for (const data of profiles) await hydratePreferences(data);
 }
 
 async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
