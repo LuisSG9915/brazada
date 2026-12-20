@@ -22,6 +22,8 @@ export const MOODS = [
 export function MoodPicker({ date, compact = false }: { date: string; compact?: boolean }) {
   const [mood, setMood] = useState<number | null>(null);
   const [note, setNote] = useState('');
+  /** Con ánimo ya elegido la tarjeta se resume; "Cambiar" reabre los cinco emojis. */
+  const [editing, setEditing] = useState(false);
   const savedNote = useRef<string | null>(null);
   /** Fecha a la vista: una escritura que termina tarde no toca la nota de otro día. */
   const shownDate = useRef(date);
@@ -33,6 +35,7 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
     let alive = true;
     setMood(null);
     setNote('');
+    setEditing(false);
     savedNote.current = null;
     void localDb.table('wellness').get(date).then((row) => {
       if (!alive || !row || row.deleted_at) return;
@@ -63,9 +66,16 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
     }).catch((e) => { console.error('ánimo: no se pudo guardar', e); });
   }
 
+  const current = MOODS.find((m) => m.value === mood);
   const noteId = `mood-note-${date}`;
   return (
     <section class="card mood-card" aria-label="Ánimo del día">
+      {current && !editing ? (
+        <div class="mood-summary">
+          <h2>Hoy te sientes: <span aria-hidden="true">{current.emoji}</span> {current.label}</h2>
+          <button type="button" class="btn-link" onClick={() => setEditing(true)}>Cambiar</button>
+        </div>
+      ) : <>
       <h2>{compact ? 'Pregunta del día: ¿cómo te sientes?' : '¿Cómo te sientes?'}</h2>
       <div class="mood-opts" role="group" aria-label="Elige cómo te sientes">
         {MOODS.map((m) => (
@@ -75,13 +85,14 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
             class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
             aria-pressed={mood === m.value}
             aria-label={m.label}
-            onClick={() => { setMood(m.value); persist({ mood: m.value, mood_note: note.trim() }); }}
+            onClick={() => { setMood(m.value); setEditing(false); persist({ mood: m.value, mood_note: note.trim() }); }}
           >
             <span class="mood-emoji" aria-hidden="true">{m.emoji}</span>
             <span class="mood-label">{m.label}</span>
           </button>
         ))}
       </div>
+      </>}
       {mood != null && (
         <div class="mood-note-field">
           <label for={noteId}>Nota (opcional)</label>

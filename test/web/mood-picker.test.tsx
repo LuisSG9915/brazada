@@ -28,6 +28,7 @@ it('salir de la nota tocando otro ánimo guarda los dos cambios', async () => {
   const note = await screen.findByLabelText('Nota (opcional)');
   fireEvent.input(note, { target: { value: 'mejoró' } });
   fireEvent.blur(note);
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }));
   fireEvent.click(screen.getByRole('button', { name: 'Muy bien' }));
   await waitFor(async () => expect(await row()).toMatchObject({ mood: 5, mood_note: 'mejoró' }));
 });
