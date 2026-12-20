@@ -50,8 +50,9 @@ type SuggestionApiResponse = {
   constraints: DerivedConstraints;
   biofeedback_notes?: string[];
   workout: SuggestedWorkout;
-  /** Minutos con los que se pidió la rutina. */
+  /** Minutos y lugar con los que se pidió la rutina. */
   duration_min?: number;
+  place?: GymPlace;
   today_plan?: DayPlanEntry | null;
   training_configured?: boolean;
   training_activities?: Activity[] | null;
@@ -75,6 +76,7 @@ type GetSuggestionResponse = {
     created_at: string;
     workout: SuggestedWorkout;
     duration_min?: number;
+    place?: GymPlace;
   } | null;
 };
 
@@ -250,8 +252,9 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   const home = cached.workout.activity === 'casa';
   const workout = withoutUnsafeJumps(cached.workout, {
     durationMin: cached.duration_min ?? cached.today_plan?.minutes ?? 45, readiness, constraints, catalog,
-    allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : undefined,
+    allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
+    protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
   });
   return workout === cached.workout ? cached : { ...cached, workout, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
@@ -467,6 +470,7 @@ export function SugerenciaEntreno({
           body: JSON.stringify({ date, ...prefs }),
         })),
         duration_min: prefs.duration_min,
+        place: prefs.place,
       };
       setData(res);
       setOffline(false);
@@ -519,6 +523,7 @@ export function SugerenciaEntreno({
             biofeedback_notes: cur.biofeedback_notes ?? cur.constraints.biofeedback_notes ?? [],
             workout: cur.suggestion.workout,
             duration_min: cur.suggestion.duration_min,
+            place: cur.suggestion.place,
             today_plan: cur.today_plan ?? null,
             training_configured: Boolean(cur.training_configured),
             training_activities: cur.training_activities ?? null,

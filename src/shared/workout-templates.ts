@@ -477,7 +477,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 /** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
 export const isCardioExercise = (ex: Pick<CatalogExercise, 'muscle_groups'>): boolean => ex.muscle_groups.map(fold).includes('cardio');
 
-const JUMP_IDS = new Set(['ex_burpees', 'fx_Fast_Skipping', 'fx_Lateral_Bound']);
+const JUMP_IDS = new Set(['ex_burpees', 'fx_Fast_Skipping', 'fx_Lateral_Bound', 'fx_Mountain_Climbers']);
 export const isJumpExercise = (ex: Pick<CatalogExercise, 'id' | 'name'>): boolean =>
   JUMP_IDS.has(ex.id) || /salto|sprint/.test(fold(ex.name));
 

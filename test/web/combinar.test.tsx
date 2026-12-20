@@ -126,6 +126,23 @@ it('sin conexión, la rutina guardada conserva su duración y pierde la cuerda s
   expect(radio('60 min').checked).toBe(true);
 });
 
+it('sin conexión y sin perfil, el sustituto respeta el lugar elegido', async () => {
+  await seedOffline();
+  await localDb.exercises.bulkPut([
+    { id: 'fx_Bicycling_Stationary', name: 'Bicicleta fija', muscle_groups: ['cardio'], place: 'maquinas', images: ['/x.jpg'] },
+    { id: 'fx_Air_Bike', name: 'Bicicleta abdominal', muscle_groups: ['core'], place: 'casa', images: ['/x.jpg'] },
+  ] as any);
+  await localDb.meta.put({
+    key: `suggestion:workout:${todayLocal()}`,
+    value: { ...getRes(null), training_configured: false, training_activities: null, today_plan: null, id: 's1', accepted: 1, source: 'ai', place: 'casa', workout: gymW({ activity: undefined, combine: 'cuerda', cardio_block: ROPE }) },
+  });
+  await localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), pain_regions: JSON.stringify([{ region: 'tobillo_izq', level: 2 }]), updated_at: 'x' });
+  apiJson.mockRejectedValue(new Error('offline'));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/no es cardio real/)).toBeTruthy();
+  expect(screen.queryByText('Bicicleta fija')).toBeNull();
+});
+
 it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', async () => {
   apiJson.mockResolvedValueOnce(getRes(gymW({
     combine: 'cuerda',

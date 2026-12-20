@@ -248,8 +248,9 @@ export type StoredSuggestionPayload = {
   ai_run_id: string | null;
   created_at: string;
   workout: SuggestedWorkout;
-  /** Minutos con los que se pidió. */
+  /** Minutos y lugar con los que se pidió. */
   duration_min?: number;
+  place?: GymPlace;
 };
 
 export async function userToday(db: D1Database, userId: string): Promise<string> {
@@ -991,16 +992,20 @@ export async function getTodayWorkoutSuggestion(
     }
     const duration = Number(prev.duration_min);
     if (duration > 0) suggestion = { ...suggestion, duration_min: duration };
+    if (prev.place) suggestion = { ...suggestion, place: prev.place };
     const home = suggestion.workout.activity === 'casa';
     const safe = withoutUnsafeJumps(suggestion.workout, {
       durationMin: duration || 45, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
       allowedPlaces: ctx.training ? allowedPlaces(ctx.training, home ? 'casa' : 'gimnasio')
         : home ? new Set(['casa']) : placesFor(prev.place ?? 'cualquiera'),
       sessions: ctx.cardio_history ?? [], holdProgress: shouldHoldProgress(ctx.constraints),
+      protectShoulders: Boolean(ctx.training && ctx.tomorrow_plan?.activity === 'natacion'),
     });
     if (safe !== suggestion.workout) {
       suggestion = { ...suggestion, workout: safe };
-      await q.run(
+      // Con el entreno ya hecho solo cambia lo que se muestra: el registro guarda lo que se sugirió.
+      const done = await q.first("SELECT 1 AS x FROM workouts WHERE user_id = :uid AND local_date = ? AND kind = 'gym' AND deleted_at IS NULL LIMIT 1", date);
+      if (!done) await q.run(
         'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
         JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
         suggestion.id,

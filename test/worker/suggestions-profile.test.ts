@@ -520,6 +520,42 @@ it.each([[null], [1]])('dolor de pierna anotado después quita la cuerda de la r
   expect((await get()).suggestion!.workout).toEqual(s.workout);
 });
 
+it('al cambiar saltos cuida pierna y hombro, conserva el número de ejercicios y respeta el esfuerzo máximo', async () => {
+  await saveTraining({ activities: ['gimnasio', 'natacion'], days: { 0: { ...GYM_DAY, combine: 'cuerda' }, 1: { activity: 'natacion', minutes: 60, coach: false } } });
+  const before = await gen({});
+  const jump = (exercise_id: string, name: string) => ({ ...before.workout.gym_exercises![0], exercise_id, name });
+  const only = [jump('ex_burpees', 'Burpees'), jump('fx_Star_Jump', 'Salto de estrella'), jump('fx_Split_Jump', 'Zancada con salto')];
+  await env.DB.prepare('UPDATE suggestions SET output=? WHERE id=?')
+    .bind(JSON.stringify({ source: 'ai', ai_run_id: null, workout: { ...before.workout, target_rpe: 10, gym_exercises: only } }), before.id).run();
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'rodilla_izq', level: 6 }]), NOW).run();
+  const res = await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  const w = res.suggestion!.workout;
+  expect(w.gym_exercises).toHaveLength(3);
+  const rows = (await env.DB.prepare(`SELECT id, name, muscle_groups FROM exercises WHERE id IN (${w.gym_exercises!.map(() => '?').join()})`)
+    .bind(...w.gym_exercises!.map((e) => e.exercise_id)).all<{ id: string; name: string; muscle_groups: string }>()).results;
+  for (const r of rows) {
+    expect(r.id).not.toBe('fx_Mountain_Climbers');
+    expect(r.name).not.toMatch(/salto|burpee/i);
+    expect(r.muscle_groups).not.toMatch(/pecho|hombro/);
+  }
+  expect(w.target_rpe).toBeLessThanOrEqual(res.constraints.rpe_max);
+});
+
+it('si el entreno ya se hizo, el registro de lo sugerido no se reescribe', async () => {
+  await gymTraining('cuerda');
+  const before = await gen({});
+  await ropeSession('hecho', MON, 20);
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'pantorrilla_izq', level: 3 }]), NOW).run();
+  const s = (await getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON)).suggestion!;
+  expect(s.workout.cardio_block?.impact).toBe(false);
+  const stored = await env.DB.prepare('SELECT output FROM suggestions WHERE id=?').bind(before.id).first<{ output: string }>();
+  expect(stored!.output).toContain('fx_Rope_Jumping');
+});
+
 it('el plan del día aplica su combinación y «ninguno» la apaga', async () => {
   await gymTraining('cuerda');
   const planned = await gen({});

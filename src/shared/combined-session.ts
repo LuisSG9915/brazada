@@ -206,7 +206,7 @@ export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout
  * Una rutina guardada puede ser anterior al dolor o la fatiga de hoy: se le cambian los saltos sin rehacer lo demás.
  * Devuelve el mismo objeto si no hay nada que cambiar.
  */
-export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args): SuggestedWorkout {
+export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args & { protectShoulders?: boolean }): SuggestedWorkout {
   if (w.kind !== 'gym') return w;
   const leg = hasLegPain(a.readiness);
   if (!needsLowImpact(a.readiness, a.constraints)) return w;
@@ -216,13 +216,15 @@ export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args): SuggestedWorko
   if (!jumps && !impact) return w;
 
   const find = finder(a);
-  const safe = strengthCatalog(a.catalog, a.readiness, a.constraints).filter((e) => find(e.id) && !isTimedExercise(e));
+  const safe = strengthCatalog(a.catalog, a.readiness, a.constraints).filter((e) =>
+    find(e.id) && !isTimedExercise(e) && isExerciseAllowed(e, a.constraints, 'cualquiera', false, a.allowedPlaces, a.protectShoulders));
   const used = new Set((w.gym_exercises ?? []).map((e) => e.exercise_id));
-  // Cada salto se cambia por otro ejercicio del mismo músculo; si no hay, se quita.
+  // Cada salto se cambia por otro del mismo músculo o, si no hay, por uno de glúteo, core o cualquiera permitido.
   const gym = w.gym_exercises?.flatMap((e) => {
     if (!isJump(e)) return [e];
     const muscle = a.catalog.find((x) => x.id === e.exercise_id)?.muscle_groups[0];
-    const ex = safe.find((x) => x.muscle_groups[0] === muscle && !used.has(x.id));
+    const free = safe.filter((x) => !used.has(x.id));
+    const ex = [muscle, 'glúteo', 'core'].map((m) => free.find((x) => x.muscle_groups[0] === m)).find(Boolean) ?? free[0];
     if (!ex) return [];
     used.add(ex.id);
     return [{ exercise_id: ex.id, name: ex.name, images: ex.images, place: ex.place, sets: e.sets, reps: e.reps, rir: e.rir, rest_s: e.rest_s, weight_kg: null }];
@@ -240,5 +242,7 @@ export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args): SuggestedWorko
     next.warmup_block = buildWarmup(w.warmup_block.duration_min, new Set((gym ?? []).map((e) => e.exercise_id)), a, find);
     if (!next.warmup_block) delete next.warmup_block;
   }
+  next.target_rpe = Math.min(w.target_rpe, a.constraints.rpe_max);
+  next.estimated_duration_min = (next.warmup_block?.duration_min ?? 0) + estimateGymMinutes(gym ?? [], a.durationMin) + (next.cardio_block?.duration_min ?? 0);
   return next;
 }
