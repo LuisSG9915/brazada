@@ -42,7 +42,7 @@ export const manifest = {
       icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
     },
     {
-      name: 'Dictado rápido',
+      name: 'Dictar entreno o agua',
       short_name: 'Dictado',
       description: 'Dicta entreno, agua o molestias en una frase.',
       url: '/?quick=voice',

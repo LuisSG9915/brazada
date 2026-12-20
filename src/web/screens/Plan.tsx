@@ -126,7 +126,7 @@ export function Plan() {
                 ) : d.session.activity !== 'descanso' ? (
                   <span class="plan-day-what">
                     {ACTIVITY_LABEL[d.session.activity] ?? d.session.activity} · <span class="num">{d.session.minutes}</span> min
-                    {d.done ? ' ✓' : <> · <a class="link" href={`/entreno/sugerido?date=${d.date}`}>Entreno sugerido →</a></>}
+                    {d.done ? ' ✓' : <> · <a class="link" href={`/entreno/sugerido?date=${d.date}&desde=plan`}>Ver rutina →</a></>}
                   </span>
                 ) : (
                   <span class="muted">Descanso</span>

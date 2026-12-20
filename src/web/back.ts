@@ -125,6 +125,7 @@ export function parentRouteFor(pathname: string, search = ''): string {
   if (clean === '/hallazgos' || clean === '/revision') return '/progreso';
   if (clean === '/prueba-css' || clean === '/revisar' || clean === '/privacidad') return '/perfil';
   if (clean === '/entreno/guiado') return '/entreno/sugerido';
+  if (clean === '/entreno/sugerido' && new URLSearchParams(search).get('desde') === 'plan') return '/plan';
   const d = new URLSearchParams(search).get('date');
   if (d && isLocalDate(d) && d !== todayLocal()) return `/?date=${d}`;
   return '/';

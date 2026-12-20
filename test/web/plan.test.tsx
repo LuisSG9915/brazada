@@ -71,8 +71,8 @@ it('muestra el plan activo: semana actual, foco, avance con entrenos hechos y ar
   // El avance llega con los entrenos de la semana desde la base local (asíncrono).
   await waitFor(() => expect(screen.getByText(/Avance:/).textContent).toMatch(/1 de 2 sesiones/)); // lunes hecho; miércoles pendiente
   expect(document.querySelector('.plan-day.done')).toBeTruthy();
-  const link = screen.getByRole('link', { name: /Entreno sugerido/ });
-  expect(link.getAttribute('href')).toBe(`/entreno/sugerido?date=${addDays(monday, 2)}`);
+  const link = screen.getByRole('link', { name: /Ver rutina/ });
+  expect(link.getAttribute('href')).toBe(`/entreno/sugerido?date=${addDays(monday, 2)}&desde=plan`);
   fireEvent.click(screen.getByRole('button', { name: 'Archivar plan' }));
   await waitFor(() => expect(save).toHaveBeenCalledWith('plan', expect.objectContaining({ id: 'p1', status: 'archivado' })));
 });

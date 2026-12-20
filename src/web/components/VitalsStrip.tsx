@@ -53,7 +53,7 @@ export function VitalsStrip({ date, night, wellness }: { date: string; night: Ni
   }, [date]);
 
   const isToday = date === todayLocal();
-  const specs = buildVitals({ sleepScore: night?.score ?? null, restingHr: wellness?.resting_hr ?? null, isToday, ...data });
+  const specs = buildVitals({ sleepScore: night?.score ?? null, restingHr: wellness?.resting_hr ?? null, isToday, date, ...data });
   return (
     <section class="vitals-strip" aria-labelledby="vitals-title">
       <h2 id="vitals-title">{isToday ? 'Tu cuerpo hoy' : 'Tu cuerpo ese día'}</h2>

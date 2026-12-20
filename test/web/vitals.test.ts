@@ -4,7 +4,7 @@ import { buildVitals, type VitalsInput } from '../../src/web/vitals';
 const base: VitalsInput = {
   sleepScore: 90, restingHr: 58, breathMinutes: 2,
   medsActive: 2, medsTaken: 1, minor: false,
-  cycleHasLogs: true, cycleDay: 12, isToday: true,
+  cycleHasLogs: true, cycleDay: 12, isToday: true, date: '2026-12-10',
 };
 const find = (i: VitalsInput, id: string) => buildVitals(i).find((v) => v.id === id);
 
@@ -19,24 +19,26 @@ describe('buildVitals', () => {
     expect(find({ ...base, sleepScore: null }, 'sueno')).toMatchObject({ value: '—', pct: 0, aria: 'Sueño, sin datos de anoche, ver detalle' });
   });
   it('fc en reposo con y sin datos', () => {
-    expect(find(base, 'fc')).toMatchObject({ value: '58', pct: 100, href: '/sueno', aria: 'Frecuencia cardiaca en reposo, 58 latidos por minuto, ver detalle' });
+    expect(find(base, 'fc')).toMatchObject({ value: '58', pct: 0, href: '/sueno', aria: 'Frecuencia cardiaca en reposo, 58 latidos por minuto, ver detalle' });
     expect(find({ ...base, restingHr: null }, 'fc')).toMatchObject({ value: '—', pct: 0, aria: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' });
   });
   it('respiración con y sin sesiones', () => {
-    expect(find(base, 'respiracion')).toMatchObject({ value: '2m', pct: 100, href: '/respiracion', aria: 'Respiración, 2 minutos hoy, empezar una sesión' });
+    expect(find(base, 'respiracion')).toMatchObject({ value: '2m', pct: 0, href: '/respiracion', aria: 'Respiración, 2 minutos hoy, empezar una sesión' });
     expect(find({ ...base, breathMinutes: 0 }, 'respiracion')).toMatchObject({ value: '0m', pct: 0 });
   });
   it('en un día pasado los textos dicen «ese día» y no «hoy»', () => {
     const past = { ...base, isToday: false, breathMinutes: 3 };
     expect(find(past, 'respiracion')?.aria).toBe('Respiración, 3 minutos ese día, abrir');
     expect(find(past, 'medicinas')?.aria).toBe('Medicinas, 1 de 2 tomadas ese día');
+    expect(find(past, 'sueno')?.href).toBe('/sueno?date=2026-12-10');
+    expect(find(past, 'fc')?.href).toBe('/sueno?date=2026-12-10');
   });
   it('un valor de respiración de varios dígitos cabe en el anillo', () => {
     expect(find({ ...base, breathMinutes: 120 }, 'respiracion')?.value).toBe('120m');
   });
   it('una suma con decimales se muestra en minutos enteros', () => {
     expect(find({ ...base, breathMinutes: 1.1 + 2.2 + 2.8000000000000003 }, 'respiracion')).toMatchObject({ value: '6m', aria: 'Respiración, 6 minutos hoy, empezar una sesión' });
-    expect(find({ ...base, breathMinutes: 0.5 }, 'respiracion')).toMatchObject({ value: '1m', pct: 100 });
+    expect(find({ ...base, breathMinutes: 0.5 }, 'respiracion')).toMatchObject({ value: '1m', pct: 0 });
   });
   it('medicinas: proporción y ocultas sin medicamentos o en menores', () => {
     expect(find(base, 'medicinas')).toMatchObject({ value: '1/2', pct: 50, href: '/medicamentos', aria: 'Medicinas, 1 de 2 tomadas hoy' });
@@ -44,7 +46,7 @@ describe('buildVitals', () => {
     expect(find({ ...base, minor: true }, 'medicinas')).toBeUndefined();
   });
   it('ciclo: día, registrar sin estimación y oculto sin registros', () => {
-    expect(find(base, 'ciclo')).toMatchObject({ value: 'D12', pct: 100, href: '/ciclo', aria: 'Ciclo, día 12, ver detalle' });
+    expect(find(base, 'ciclo')).toMatchObject({ value: 'D12', pct: 0, href: '/ciclo', aria: 'Ciclo, día 12, ver detalle' });
     expect(find({ ...base, cycleDay: null }, 'ciclo')).toMatchObject({ value: '+', pct: 0, aria: 'Ciclo, registrar' });
     expect(find({ ...base, cycleHasLogs: false }, 'ciclo')).toBeUndefined();
   });

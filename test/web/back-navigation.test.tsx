@@ -115,6 +115,8 @@ describe('back navigation coordinator', () => {
       expect(routeSpy).toHaveBeenCalledWith(expected, true);
     }
     expect(parentRouteFor('/perfil')).toBe('/');
+    expect(parentRouteFor('/entreno/sugerido', '?date=2026-12-01&desde=plan')).toBe('/plan');
+    expect(parentRouteFor('/entreno/sugerido')).toBe('/');
   });
 
   it('muestra toast de doble-atrás en / y devuelve exit en el segundo toque dentro de 2s', () => {
@@ -156,14 +158,14 @@ describe('back navigation coordinator', () => {
     expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Check-in/ }).getAttribute('href')).toBe('/checkin');
 
-    // Entrar a Dictado rápido y probar botón Volver
-    fireEvent.click(screen.getByRole('button', { name: /Dictado rápido/ }));
+    // Entrar a Dictar entreno o agua y probar botón Volver
+    fireEvent.click(screen.getByRole('button', { name: /Dictar entreno o agua/ }));
     expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(screen.getByRole('link', { name: /Comida/ })).toBeTruthy();
 
-    // Volver a entrar a Dictado rápido y retroceder con hardware back (LIFO: QuickLog -> hoja +)
-    fireEvent.click(screen.getByRole('button', { name: /Dictado rápido/ }));
+    // Volver a entrar a Dictar entreno o agua y retroceder con hardware back (LIFO: QuickLog -> hoja +)
+    fireEvent.click(screen.getByRole('button', { name: /Dictar entreno o agua/ }));
     expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
 
     act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });

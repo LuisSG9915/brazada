@@ -3,9 +3,6 @@ import { render, screen } from '@testing-library/preact';
 import { Descubre } from '../../src/web/screens/Descubre';
 
 const LINKS: [string, string][] = [
-  ['Foto de comida', '/comida/nueva?captura=foto'],
-  ['Dictar comida', '/comida/nueva?captura=voz'],
-  ['Check-in', '/checkin'],
   ['Cierra tu día', '/cerrar-dia'],
   ['Preguntar a Tali', '/coach'],
   ['Prueba de ritmo en alberca', '/prueba-css'],
@@ -14,16 +11,16 @@ const LINKS: [string, string][] = [
   ['Medidas del cuerpo', '/medidas'],
 ];
 
-it('muestra el título y los tres grupos', () => {
+it('muestra el título y los dos grupos', () => {
   render(<Descubre />);
   expect(screen.getByRole('heading', { level: 1, name: 'Descubre' })).toBeTruthy();
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Registra más rápido', 'Más herramientas', 'Tu salud']);
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Herramientas', 'Tu salud']);
 });
 
 it('cada grupo tiene tres elementos, sin cuadros sueltos en una segunda fila', () => {
   const { container } = render(<Descubre />);
   const counts = Array.from(container.querySelectorAll('.discover-grid')).map((g) => g.children.length);
-  expect(counts).toEqual([3, 3, 3]);
+  expect(counts).toEqual([3, 3]);
 });
 
 it.each(LINKS)('«%s» es un enlace directo a %s', (name, href) => {
@@ -34,7 +31,7 @@ it.each(LINKS)('«%s» es un enlace directo a %s', (name, href) => {
 it('no repite avances ni ajustes: cada cosa vive en su pestaña', () => {
   const { container } = render(<Descubre />);
   const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href') ?? '');
-  for (const gone of ['/revision', '/hallazgos', '/plan', '/sueno', '/respiracion']) expect(hrefs).not.toContain(gone);
+  for (const gone of ['/revision', '/hallazgos', '/plan', '/sueno', '/respiracion', '/checkin', '/comida/nueva?captura=foto', '/comida/nueva?captura=voz']) expect(hrefs).not.toContain(gone);
   expect(hrefs.some((h) => h.startsWith('/perfil'))).toBe(false);
   expect(screen.queryByRole('heading', { name: 'En progreso' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Ajustes útiles' })).toBeNull();
@@ -42,9 +39,9 @@ it('no repite avances ni ajustes: cada cosa vive en su pestaña', () => {
 
 it('cada tile enlaza a una descripción que solo oye el lector de pantalla', () => {
   render(<Descubre />);
-  const a = screen.getByRole('link', { name: 'Foto de comida' });
+  const a = screen.getByRole('link', { name: 'Cierra tu día' });
   const desc = document.getElementById(a.getAttribute('aria-describedby')!)!;
-  expect(desc.textContent).toMatch(/foto/i);
+  expect(desc.textContent).toMatch(/proteína/i);
   expect(desc.classList.contains('sr')).toBe(true);
 });
 

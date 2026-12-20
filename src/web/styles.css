@@ -2508,7 +2508,6 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
   border-radius: var(--r-lg); background: var(--tone-bg); color: var(--tone-fg);
 }
 .discover-title { font-size: 0.85rem; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
-.discover-tile--registrar { --tone-bg: var(--float-soft); --tone-fg: var(--float-deep); }
 .discover-tile--entender { --tone-bg: var(--tile-deep); --tone-fg: var(--night); }
 .discover-tile--salud { --tone-bg: var(--lane-soft); --tone-fg: var(--lane); }
 .discover-tile:focus-visible { outline: 3px solid var(--tone-fg); outline-offset: 3px; border-radius: var(--r-lg); }

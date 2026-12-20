@@ -18,7 +18,7 @@ const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 /** Se emite tras guardar entreno o bienestar desde el dictado, con la fecha local en `detail`, para que Hoy recargue. */
 export const DAY_CHANGED_EVENT = 'brazada:day-changed';
 
-/** Dictado rápido: una frase mezclada se vuelve borradores que se confirman de un toque. */
+/** «Dictar entreno o agua»: una frase mezclada se vuelve borradores que se confirman de un toque. */
 export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg: string) => void; onBack?: () => void }) {
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<QuickLogDraft | null>(null);

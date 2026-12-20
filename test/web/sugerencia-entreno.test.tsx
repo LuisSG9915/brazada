@@ -470,3 +470,16 @@ it('sin conexión, elegir Fútbol en día de caminata arma fútbol', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar sugerencia' }));
   expect(await screen.findByRole('heading', { level: 2, name: 'Fútbol' })).toBeTruthy();
 });
+
+it('como pestaña no lleva Volver; abierta desde el plan vuelve al plan', async () => {
+  apiJson.mockResolvedValue(swimResponse);
+  history.replaceState(null, '', '/entreno/sugerido');
+  const first = render(<SugerenciaEntreno />);
+  expect(screen.getByRole('heading', { level: 1, name: 'Rutina' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Volver' })).toBeNull();
+  first.unmount();
+  history.replaceState(null, '', '/entreno/sugerido?date=2026-12-10&desde=plan');
+  render(<SugerenciaEntreno />);
+  expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/plan');
+  history.replaceState(null, '', '/');
+});

@@ -263,7 +263,7 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
       if (kind === 'meal') route('/comida');
       else {
         setSharedText(null);
-        setNotice('Listo: lo verás en Dictado rápido para confirmarlo.');
+        setNotice('Listo: lo verás en «Dictar entreno o agua» para confirmarlo.');
       }
     } catch (err) {
       setError(err instanceof PendingAiFullError ? err.message : 'No se pudo guardar. Intenta de nuevo.');

@@ -69,7 +69,7 @@ describe('PWA manifest shortcuts', () => {
   it('declara los 4 accesos directos esperados', () => {
     expect(manifest.shortcuts.map((s) => ({ name: s.name, url: s.url }))).toEqual([
       { name: '+250 ml agua', url: '/?quick=water' },
-      { name: 'Dictado rápido', url: '/?quick=voice' },
+      { name: 'Dictar entreno o agua', url: '/?quick=voice' },
       { name: 'Modo piscina', url: '/entreno/piscina' },
       { name: 'Nueva comida', url: '/comida' },
     ]);
@@ -86,10 +86,10 @@ describe('App quick query actions', () => {
     expect(screen.getByRole('button', { name: 'Deshacer' })).toBeTruthy();
   });
 
-  it('?quick=voice abre el diálogo de Dictado rápido y limpia el query param', async () => {
+  it('?quick=voice abre el diálogo de Dictar entreno o agua y limpia el query param', async () => {
     window.history.replaceState(null, '', '/?quick=voice');
     render(<App />);
-    expect(await screen.findByRole('dialog', { name: 'Dictado rápido' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Dictar entreno o agua' })).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe(''));
   });
 });

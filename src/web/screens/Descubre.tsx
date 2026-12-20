@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { isGentleMode } from '../gentle-mode';
 import {
-  IconAlert, IconCamera, IconChart, IconCheck, IconDrop, IconMic, IconMoon, IconSparkles, IconWave,
+  IconAlert, IconChart, IconDrop, IconMoon, IconSparkles, IconWave,
 } from '../components/Icons';
 
-type Tone = 'registrar' | 'entender' | 'salud';
+type Tone = 'entender' | 'salud';
 type Item = { href: string; icon: ComponentChildren; title: string; desc: string };
 type Group = { title: string; tone: Tone; items: Item[] };
 
@@ -23,22 +23,14 @@ function Tile({ item, tone, id }: { item: Item; tone: Tone; id: string }) {
 
 /**
  * Descubre: lo que se puede hacer y quizá no se sabía, como mosaico de iconos por grupo.
- * Los avances viven en Progreso, lo vital en Hoy y los ajustes en Perfil: aquí no se repiten.
+ * Los avances viven en Progreso, lo vital en Hoy, el registro en el menú + y los ajustes en Perfil: aquí no se repiten.
  */
 export function Descubre() {
   const gentle = isGentleMode();
 
   const groups: Group[] = [
     {
-      title: 'Registra más rápido', tone: 'registrar',
-      items: [
-        { href: '/comida/nueva?captura=foto', icon: <IconCamera size={44} />, title: 'Foto de comida', desc: 'Toma una foto y estimamos calorías y proteína.' },
-        { href: '/comida/nueva?captura=voz', icon: <IconMic size={44} />, title: 'Dictar comida', desc: 'Di lo que comiste; lo convertimos en registro.' },
-        { href: '/checkin', icon: <IconCheck size={44} />, title: 'Check-in', desc: 'Cuenta cómo dormiste y te sientes; ajustamos tu día.' },
-      ],
-    },
-    {
-      title: 'Más herramientas', tone: 'entender',
+      title: 'Herramientas', tone: 'entender',
       items: [
         { href: '/cerrar-dia', icon: <IconMoon size={44} />, title: 'Cierra tu día', desc: 'Ideas para completar tu proteína antes de dormir.' },
         { href: '/coach', icon: <IconSparkles size={44} />, title: 'Preguntar a Tali', desc: 'Coach IA que responde con tus datos reales.' },
@@ -58,7 +50,7 @@ export function Descubre() {
   return (
     <main>
       <header class="top"><h1>Descubre</h1></header>
-      <p class="muted discover-intro">Todo lo que puedes hacer en Tali Fitness, a un toque.</p>
+      <p class="muted discover-intro">Herramientas y salud, a un toque.</p>
       {groups.map((g, gi) => (
         <section key={g.title} class="discover-group" aria-labelledby={`dg-${gi}`}>
           <h2 id={`dg-${gi}`}>{g.title}</h2>

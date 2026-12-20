@@ -12,7 +12,7 @@ import { useBackHandler } from '../back';
 import { useDialogFocus } from '../a11y';
 
 /** Rutas donde se muestra la barra: las pantallas principales, no los formularios. */
-const TAB_PATHS = ['/', '/descubre', '/progreso'];
+const TAB_PATHS = ['/', '/descubre', '/entreno/sugerido', '/progreso'];
 
 export function TabBar() {
   const { path, route } = useLocation();
@@ -29,7 +29,9 @@ export function TabBar() {
   useBackHandler(visible && open && form !== null, () => setForm(null));
 
   if (!visible) return null;
-  const date = queryDate();
+  // El plan abre rutinas de días futuros: desde ahí la barra navega y registra en hoy, no en el futuro.
+  const urlDate = queryDate();
+  const date = urlDate && urlDate <= todayLocal() ? urlDate : null;
   const gentle = isGentleMode();
   const suffix = date ? `?date=${date}` : '';
 
@@ -67,7 +69,7 @@ export function TabBar() {
         <div class="sheet-backdrop" onClick={() => setOpen(false)}>
           <div ref={dialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div class="sheet-head">
-              <strong>{form === 'voz' ? 'Dictado rápido' : form === 'peso' ? 'Registrar peso' : 'Registrar'}</strong>
+              <strong>{form === 'voz' ? 'Dictar entreno o agua' : form === 'peso' ? 'Registrar peso' : 'Registrar'}</strong>
               <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setOpen(false)}>×</button>
             </div>
             {form === 'peso' ? (
@@ -94,7 +96,7 @@ export function TabBar() {
                   <button type="button" class="sheet-card" onClick={() => setForm('peso')}><IconScale size={26} /><span>Peso</span></button>
                 )}
                 <button type="button" class={gentle ? 'sheet-card sheet-card-wide' : 'sheet-card'} onClick={() => setForm('voz')}>
-                  <IconSparkles size={26} /><span>Dictado rápido</span>
+                  <IconSparkles size={26} /><span>Dictar entreno o agua</span>
                 </button>
               </>
             )}
@@ -108,7 +110,7 @@ export function TabBar() {
         <button type="button" class="tab-fab" aria-label="Registrar" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <IconPlus size={26} />
         </button>
-        {tab(`/entreno/sugerido${suffix}`, 'Rutina', <IconWave size={22} />, false)}
+        {tab(`/entreno/sugerido${suffix}`, 'Rutina', <IconWave size={22} />, path === '/entreno/sugerido', true)}
         {tab('/progreso', 'Progreso', <IconChart size={22} />, path === '/progreso', true)}
       </nav>
     </>

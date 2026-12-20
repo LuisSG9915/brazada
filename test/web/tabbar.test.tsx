@@ -84,7 +84,7 @@ it('la hoja ofrece primero foto y dictado de comida, también en un día pasado'
     ['Foto de comida', '/comida/nueva?captura=foto&date=2026-12-01'],
     ['Dictar comida', '/comida/nueva?captura=voz&date=2026-12-01'],
   ]);
-  expect(screen.getByRole('button', { name: 'Dictado rápido' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Dictar entreno o agua' })).toBeTruthy();
 });
 
 it('Deshacer en el aviso de agua borra el registro', async () => {
@@ -119,4 +119,21 @@ it('en modo suave el menú + no ofrece Peso', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
   expect(screen.queryByRole('button', { name: 'Peso' })).toBeNull();
   localStorage.removeItem('brazada.gentle_mode');
+});
+
+it('Rutina es una pestaña: conserva la barra, se marca activa y reemplaza el historial', () => {
+  mount();
+  const before = history.length;
+  fireEvent.click(screen.getByRole('link', { name: 'Rutina' }));
+  expect(location.pathname).toBe('/entreno/sugerido');
+  expect(history.length).toBe(before);
+  expect(screen.getByRole('link', { name: 'Rutina' }).getAttribute('aria-current')).toBe('page');
+});
+
+it('desde una rutina futura del plan, la barra navega y registra en hoy', () => {
+  history.replaceState(null, '', '/entreno/sugerido?date=2999-01-01&desde=plan');
+  mount();
+  expect(screen.getByRole('link', { name: 'Hoy' }).getAttribute('href')).toBe('/');
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  expect(screen.getByRole('link', { name: /Entreno/ }).getAttribute('href')).toBe('/entreno/nuevo');
 });

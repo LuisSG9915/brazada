@@ -124,9 +124,9 @@ function QuickActionCoordinator() {
     <>
       {voiceOpen && (
         <div class="sheet-backdrop" onClick={() => setVoiceOpen(false)}>
-          <div ref={voiceDialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Dictado rápido" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+          <div ref={voiceDialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Dictar entreno o agua" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div class="sheet-head">
-              <strong>Dictado rápido</strong>
+              <strong>Dictar entreno o agua</strong>
               <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setVoiceOpen(false)}>×</button>
             </div>
             <QuickLog
@@ -166,7 +166,8 @@ function NuevoEntrenoRoute() {
 
 function SugerenciaEntrenoRoute() {
   const { route } = useLocation();
-  return <SugerenciaEntreno onUseDraft={(href) => route(href)} />;
+  // Al cambiar de día (del plan a la pestaña) se monta de nuevo: no debe quedar a la vista la rutina del otro día.
+  return <SugerenciaEntreno key={queryDate() ?? todayLocal()} onUseDraft={(href) => route(href)} />;
 }
 
 function ReproductorRutinaRoute() {

@@ -328,7 +328,8 @@ export function SugerenciaEntreno({
   const today = todayLocal();
   const date = queryDate() ?? today;
   const suffix = date !== today ? `?date=${date}` : '';
-  const backHref = date !== today ? `/?date=${date}` : '/';
+  /** Es una pestaña: solo lleva «Volver» cuando se abre desde un día del plan. */
+  const fromPlan = new URLSearchParams(location.search).get('desde') === 'plan';
 
   const [mode, setMode] = useState<'auto' | 'swim' | 'gym'>('auto');
   const [duration, setDuration] = useState<number>(45);
@@ -580,9 +581,9 @@ export function SugerenciaEntreno({
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
+        {fromPlan && <a class="back-btn" href="/plan" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/plan'); }}><IconBack size={20} /></a>}
         <div class="subbar-title">
-          <h1>Entreno sugerido</h1>
+          <h1>Rutina</h1>
           {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
         </div>
       </header>
