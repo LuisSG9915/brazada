@@ -419,24 +419,6 @@ button,
   font-weight: 700;
 }
 
-.avg-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  background: color-mix(in srgb, var(--foam) 72%, var(--tile));
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  font-size: 0.94rem;
-}
-
-.avg-card .num {
-  font-weight: 700;
-  color: var(--ink);
-}
-
 /* Banners */
 .banner {
   display: flex;
@@ -2337,11 +2319,13 @@ main .pillar h2 { margin: 0; font-size: 1.15rem; }
 
 /* ── Nivel de la mascota (Progreso) ─────────────────────── */
 .mascot-level-top { display: flex; align-items: center; gap: 1rem; }
-.mascot-level-info { flex: 1; min-width: 0; }
 .mascot-level-info p { margin: 0 0 0.4rem; }
 .mascot-level-info progress { width: 100%; }
 progress { accent-color: var(--olive); }
-.mascot-level .btn { margin-top: 0.8rem; }
+.tali-card { display: flex; flex-direction: column; gap: 0.8rem; }
+.tali-card h2, .tali-card h3, .tali-card .section-head { margin: 0; }
+.tali-card h3 { font-size: 1rem; }
+.tali-card [aria-label='Racha'] p { margin: 0.2rem 0 0; }
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
   padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px));

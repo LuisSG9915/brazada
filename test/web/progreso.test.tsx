@@ -78,8 +78,8 @@ it('muestra el nivel de Tali con XP, avance y lo que viene', async () => {
   expect(card.textContent).toMatch(/150 XP/);
   expect(card.textContent).toMatch(/faltan 250 para Constante/);
   expect(card.textContent).toMatch(/En el siguiente nivel: banda deportiva/);
-  // La Tali de la racha también lleva lo desbloqueado.
-  await waitFor(() => expect(screen.getByLabelText('Racha').querySelector('[data-gear="goggles"]')).toBeTruthy());
+  // La Tali de la tarjeta lleva lo desbloqueado.
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Tali' }).querySelector('[data-gear="goggles"]')).toBeTruthy());
 });
 
 it('nivel máximo: barra completa y sin siguiente nivel', async () => {
@@ -90,7 +90,7 @@ it('nivel máximo: barra completa y sin siguiente nivel', async () => {
   expect((card.querySelector('progress') as HTMLProgressElement).value).toBe(100);
 });
 
-it('abre el vestidor desde la tarjeta de nivel', async () => {
+it('abre el vestidor desde la tarjeta Tali', async () => {
   apiJson.mockResolvedValue(data());
   render(<Progreso />);
   fireEvent.click(await screen.findByRole('button', { name: 'Abrir vestidor' }));
@@ -190,4 +190,33 @@ it('registra el peso desde la tarjeta Peso y lo muestra al momento', async () =>
   const rows = await localDb.table('body_metric').toArray();
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ weight_kg: 79.9, local_date: todayLocal(), source: 'manual' });
+});
+
+it('una sola tarjeta Tali, después de los datos, con racha, nivel, vestidor e insignias', async () => {
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  const card = await screen.findByRole('region', { name: 'Tali' });
+  for (const el of [screen.getByLabelText('Racha'), screen.getByLabelText(/^Nivel 1 de 6/), screen.getByRole('button', { name: 'Abrir vestidor' }), screen.getByRole('heading', { name: /Insignias/ })]) expect(card.contains(el)).toBe(true);
+  const travesias = screen.getByRole('region', { name: 'Travesías' });
+  expect(travesias.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('en modo suave la tarjeta Tali va sin racha, con nivel e insignias', async () => {
+  localStorage.setItem('brazada.gentle_mode', '1');
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  await screen.findByRole('region', { name: 'Tali' });
+  expect(screen.queryByLabelText('Racha')).toBeNull();
+  expect(screen.getByLabelText(/^Nivel 1 de 6/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /Insignias/ })).toBeTruthy();
+  localStorage.removeItem('brazada.gentle_mode');
+});
+
+it('/progreso#racha lleva el foco a la tarjeta Tali al cargar', async () => {
+  history.replaceState(null, '', '/progreso#racha');
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  const card = await screen.findByRole('region', { name: 'Tali' });
+  await waitFor(() => expect(document.activeElement).toBe(card));
+  history.replaceState(null, '', '/');
 });

@@ -680,3 +680,22 @@ it('la lista de comidas va justo después de la tarjeta de nutrición', async ()
   const comidas = await screen.findByRole('region', { name: 'Comidas' });
   expect(comidas.compareDocumentPosition(document.querySelector('.pillars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+it('el promedio de 7 días va dentro de Nutrición: sin kcal en modo suave y oculto sin historial', async () => {
+  apiJson.mockResolvedValue(day);
+  const first = render(<Hoy />);
+  const card = await screen.findByLabelText('Metas principales');
+  expect(card.textContent).toMatch(/Promedio de 7 días: 2210 kcal · 131\.5 g de proteína/);
+  first.unmount();
+
+  localStorage.setItem('brazada.gentle_mode', '1');
+  const second = render(<Hoy />);
+  expect((await screen.findByLabelText('Metas principales')).textContent).toMatch(/Promedio de 7 días: 131\.5 g de proteína/);
+  second.unmount();
+  localStorage.removeItem('brazada.gentle_mode');
+
+  // Primero se pinta la copia local, que sí trae promedio; se va al llegar la respuesta.
+  apiJson.mockResolvedValue({ ...day, avg7: { kcal: 0, protein_g: 0 } });
+  render(<Hoy />);
+  await waitFor(() => expect(screen.getByLabelText('Metas principales').textContent).not.toMatch(/Promedio de 7 días/));
+});

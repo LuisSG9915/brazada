@@ -5,7 +5,7 @@ import { isGentleMode } from '../gentle-mode';
 export function StreakBadge({ streak }: { streak: number }) {
   if (streak < 1 || isGentleMode()) return null;
   return (
-    <a class="streak-badge" href="/progreso" aria-label={`Racha: ${streak} ${streak === 1 ? 'día seguido' : 'días seguidos'}`}>
+    <a class="streak-badge" href="/progreso#racha" aria-label={`Racha: ${streak} ${streak === 1 ? 'día seguido' : 'días seguidos'}`}>
       <IconFlame size={16} />
       <span class="num">{streak}</span>
       <span>{streak === 1 ? 'día seguido' : 'días seguidos'}</span>

@@ -82,6 +82,11 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
       {day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
         <WeeklyBufferNote class="muted planned-note" message={day.weekly_buffer.message} />
       )}
+      {(day.avg7.kcal > 0 || day.avg7.protein_g > 0) && (
+        <p class="muted planned-note">
+          Promedio de 7 días: {!isGentleMode() && <><span class="num">{day.avg7.kcal}</span> kcal · </>}<span class="num">{day.avg7.protein_g} g</span> de proteína
+        </p>
+      )}
       <details class="more more-macros">
         <summary>Ver carbohidratos y grasa</summary>
         <MacroBar small label="Carbohidratos" unit="g" consumed={c.carbs_g} target={t?.carbs_g ?? null} />

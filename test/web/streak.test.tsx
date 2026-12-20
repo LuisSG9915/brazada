@@ -30,7 +30,7 @@ it('comidas borradas no cuentan; un hueco se perdona y dos seguidos la cortan', 
 
 it('la insignia muestra la racha y no aparece con 0 (sin castigo)', () => {
   const { container, rerender } = render(<StreakBadge streak={5} />);
-  expect(screen.getByRole('link', { name: 'Racha: 5 días seguidos' }).getAttribute('href')).toBe('/progreso');
+  expect(screen.getByRole('link', { name: 'Racha: 5 días seguidos' }).getAttribute('href')).toBe('/progreso#racha');
   rerender(<StreakBadge streak={1} />);
   expect(screen.getByRole('link', { name: 'Racha: 1 día seguido' })).toBeTruthy();
   rerender(<StreakBadge streak={0} />);

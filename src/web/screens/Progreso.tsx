@@ -237,6 +237,21 @@ export function Progreso() {
     return () => window.removeEventListener(WEIGHT_EVENT, on);
   }, []);
 
+  // La racha de Hoy enlaza a /progreso#racha: al cargar, lleva a la tarjeta y le pasa el foco
+  // después de que el anunciador de rutas lo ponga en el h1.
+  const ready = loaded && data !== null;
+  useEffect(() => {
+    if (!ready || location.hash !== '#racha') return;
+    const timer = setTimeout(() => {
+      const el = document.getElementById('racha');
+      if (!el) return;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      el.focus({ preventScroll: true });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
   if (!loaded) return <main aria-busy="true"><span class="sr">Cargando tu progreso…</span><div class="sk-card" /><div class="sk-card" /></main>;
   if (!data) {
     return (
@@ -266,38 +281,10 @@ export function Progreso() {
         <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
       </nav>
 
-      {!gentle && <section class="card streak-card" aria-label="Racha">
-        <Mascot mood={celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
-        <div>
-          <span class="num streak-num">{streak}</span>
-          <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
-          <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
-          {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
-        </div>
-      </section>}
-
-      <section class="card mascot-level" aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}>
-        <div class="section-head">
-          <h2>{mascot.name}</h2>
-          <span class="count-pill">Nivel {mascot.level} de {MASCOT_MAX_LEVEL}</span>
-        </div>
-        <p class="muted"><Jargon term="Niveles de Tali">¿Cómo sube de nivel?</Jargon></p>
-        <div class="mascot-level-top">
-          <Mascot mood="happy" size={72} name={getMascotName()} />
-          <div class="mascot-level-info"><LevelProgress state={mascot} /></div>
-        </div>
-        {mascot.nextGear.length > 0 && (
-          <p class="muted">En el siguiente nivel: {mascot.nextGear.map((g) => MASCOT_GEAR.find((x) => x.gear === g)!.label.toLowerCase()).join(' y ')}.</p>
-        )}
-        <button type="button" class="btn full" onClick={() => setDressing(true)}>Abrir vestidor</button>
-      </section>
-      <Vestidor open={dressing} onClose={() => setDressing(false)} />
-
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>
         <StreakCalendar days={data.days} />
       </section>
-
 
       <section class="card" aria-label="Esta semana">
         <h2>Esta semana</h2>
@@ -342,8 +329,32 @@ export function Progreso() {
 
       <AdvancedMetrics />
 
-      <section class="card" aria-label="Insignias">
-        <h2>Insignias <span class="count-pill">{earned}/{badges.length}</span></h2>
+      <section id="racha" class="card tali-card" tabIndex={-1} aria-label="Tali">
+        <div class="section-head">
+          <h2>{getMascotName()}</h2>
+          <span class="count-pill">Nivel {mascot.level} de {MASCOT_MAX_LEVEL}</span>
+        </div>
+        <div class="mascot-level-top">
+          <Mascot mood={gentle ? 'happy' : celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
+          {!gentle && (
+            <div role="group" aria-label="Racha">
+              <span class="num streak-num">{streak}</span>
+              <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
+              <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
+              {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
+            </div>
+          )}
+        </div>
+        <div class="mascot-level-info" role="group" aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}>
+          <h3>{mascot.name}</h3>
+          <LevelProgress state={mascot} />
+          {mascot.nextGear.length > 0 && (
+            <p class="muted">En el siguiente nivel: {mascot.nextGear.map((g) => MASCOT_GEAR.find((x) => x.gear === g)!.label.toLowerCase()).join(' y ')}.</p>
+          )}
+          <p class="muted"><Jargon term="Niveles de Tali">¿Cómo sube de nivel?</Jargon></p>
+        </div>
+        <button type="button" class="btn full" onClick={() => setDressing(true)}>Abrir vestidor</button>
+        <h3>Insignias <span class="count-pill">{earned}/{badges.length}</span></h3>
         <ul class="badges">
           {badges.map((b) => {
             const Icon = BADGE_ICON[b.id] ?? IconSparkles;
@@ -356,6 +367,7 @@ export function Progreso() {
           })}
         </ul>
       </section>
+      <Vestidor open={dressing} onClose={() => setDressing(false)} />
     </main>
   );
 }

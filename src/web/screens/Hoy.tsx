@@ -489,11 +489,6 @@ export function Hoy() {
           )}
         </details>
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
-
-        <div class="avg-card">
-          <span class="muted">Promedio de 7 días</span>
-          <span>{!isGentleMode() && <><span class="num">{day.avg7.kcal}</span> kcal · </>}<span class="num">{day.avg7.protein_g} g</span> proteína</span>
-        </div>
       </div>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
     </main>
