@@ -23,4 +23,6 @@ export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
     'mood', 'mood_note',
   ],
   workout: [...DEVICE_METRICS],
+  // Una app anterior no conoce los bloques cronometrados y no debe convertirlos en series de pesas.
+  gym_set: ['block', 'duration_s'],
 };

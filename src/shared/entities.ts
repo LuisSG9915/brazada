@@ -162,6 +162,9 @@ export const gymSetSchema = z.object({
   weight_kg: opt(num.min(0).max(1000)),
   rir: opt(z.number().int().min(0).max(10)),
   rpe: opt(num.min(1).max(10)),
+  /** Sin bloque = serie de pesas. Los bloques cronometrados usan duration_s y dejan reps, peso y RIR en null. */
+  block: opt(z.enum(['calentamiento', 'principal', 'cardio'])),
+  duration_s: opt(z.number().int().min(1).max(3600)),
   updated_at: iso,
   deleted_at: opt(iso),
 });

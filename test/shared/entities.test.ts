@@ -150,6 +150,9 @@ describe('cotas numéricas y longitudes máximas', () => {
     expect(gymSetSchema.safeParse({ ...gymBase, rir: 11 }).success).toBe(false);
     expect(gymSetSchema.safeParse({ ...gymBase, rpe: 11 }).success).toBe(false);
     expect(gymSetSchema.safeParse({ ...gymBase, reps: 10, weight_kg: 60, rir: 2, rpe: 8 }).success).toBe(true);
+    for (const ok of [1, 3600]) expect(gymSetSchema.parse({ ...gymBase, block: 'cardio', duration_s: ok }).duration_s).toBe(ok);
+    for (const bad of [0, 3601, 1.5]) expect(gymSetSchema.safeParse({ ...gymBase, duration_s: bad }).success).toBe(false);
+    expect(gymSetSchema.safeParse({ ...gymBase, block: 'otro' }).success).toBe(false);
 
     const mealBase = { id: 'm1', eaten_at: ISO, slot: 'comida', input_mode: 'text', updated_at: ISO };
     expect(mealSchema.safeParse({ ...mealBase, raw_input: 'a'.repeat(4001) }).success).toBe(false);

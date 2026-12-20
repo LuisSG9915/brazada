@@ -251,6 +251,36 @@ it('historial de gym agrupa por workout_id más reciente y no mezcla dos sesione
   expect(sets.every((s) => s.reps === 12 && s.weight_kg === 12)).toBe(true);
 });
 
+it('calentamiento e intervalos no cambian el historial de pesas, las series efectivas ni el hombro', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['gimnasio'];
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW).run();
+  const set = (id: string, ord: number, ex: string, reps: number | null, kg: number | null, block: string | null, s: number | null) =>
+    env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,block,duration_s,updated_at) VALUES (?,'w1','u1',?,?,?,?,?,?,?,?)",
+    ).bind(id, ord, ex, reps, kg, reps == null ? null : 2, block, s, NOW);
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-09','2026-12-09T18:00:00Z','gym',45,'fuerza',?)",
+    ).bind(NOW),
+    ...[1, 2, 3].map((o) => set(`p${o}`, o, 'ex_press_inclinado', 8, 10, null, null)),
+  ]);
+  const snap = async () => {
+    const c = await loadSuggestionContext(env.DB, 'u1', D);
+    return { weekly: c.weekly_sets_by_muscle, history: [...c.gym_history], sessions: [...(c.gym_sessions ?? [])], readiness: c.readiness, constraints: c.constraints };
+  };
+  const before = await snap();
+  await env.DB.batch([
+    set('c1', 4, 'ex_rot_externa', null, null, 'calentamiento', 50),
+    set('c2', 5, 'fx_Band_Pull_Apart', null, null, 'calentamiento', 50),
+    ...Array.from({ length: 8 }, (_, i) => set(`r${i}`, 6 + i, 'fx_Rope_Jumping', null, null, 'cardio', 30)),
+  ]);
+  expect(await snap()).toEqual(before);
+});
+
 it('selectAllowedExercisesForPrompt incluye todos los de plantillas + historial + muestreo balanceado por músculo y lugar', () => {
   const catalog: CatalogExercise[] = [];
   // 50 ejercicios "AAA..." de pecho en casa que antes llenaban slice(0, 45)

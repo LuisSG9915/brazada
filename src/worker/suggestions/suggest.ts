@@ -279,7 +279,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
            JOIN workouts w ON w.id = gs.workout_id
            JOIN exercises e ON e.id = gs.exercise_id
           WHERE gs.user_id = :uid AND w.user_id = :uid
-            AND gs.deleted_at IS NULL AND w.deleted_at IS NULL
+            AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND (gs.block IS NULL OR gs.block = 'principal')
             AND w.local_date BETWEEN ? AND ?`,
         weekAgo,
         yesterday,
@@ -561,7 +561,7 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string,
          FROM gym_sets gs
          JOIN workouts w ON w.id = gs.workout_id
         WHERE gs.user_id = :uid AND w.user_id = :uid
-          AND gs.deleted_at IS NULL AND w.deleted_at IS NULL
+          AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND (gs.block IS NULL OR gs.block = 'principal')
           AND w.local_date >= ? AND w.local_date < ?
         ORDER BY w.local_date DESC, w.started_at DESC, w.id DESC, gs.ord ASC`,
       addDays(date, -56),
