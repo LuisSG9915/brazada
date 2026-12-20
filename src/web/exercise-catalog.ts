@@ -1,0 +1,19 @@
+import { apiFetch } from './api';
+import { localDb } from './db/local';
+
+const KEY = 'exercise_catalog_at';
+const MAX_AGE_MS = 7 * 86_400_000;
+
+/** Guarda el catálogo completo en el teléfono, como mucho una vez por semana: sin él no se puede armar una rutina de pesas sin conexión. */
+export async function refreshExerciseCatalog(): Promise<void> {
+  try {
+    const last = Number((await localDb.meta.get(KEY))?.value ?? 0);
+    if (Date.now() - last < MAX_AGE_MS) return;
+    const res = await apiFetch('/api/exercises');
+    if (!res?.ok) return;
+    const list = (await res.json()) as { id: string }[];
+    if (!Array.isArray(list) || !list.length) return;
+    await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
+    await localDb.meta.put({ key: KEY, value: Date.now() });
+  } catch { /* sin red: se intenta en la próxima visita */ }
+}

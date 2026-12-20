@@ -7,6 +7,7 @@ import { navigateBack } from '../back';
 import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
+import { refreshExerciseCatalog } from '../exercise-catalog';
 import { addDays } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
 import {
@@ -458,6 +459,7 @@ export function SugerenciaEntreno({
       try {
         await syncNow().catch(() => undefined);
         const cur = await apiJson<GetSuggestionResponse>(`/api/suggestions/workout?date=${date}`);
+        void refreshExerciseCatalog();
         if (!active) return;
         if (cur.training_configured) {
           setConfigured(true);

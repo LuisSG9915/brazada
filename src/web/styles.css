@@ -2016,6 +2016,10 @@ details.more[open] summary::after {
 .week-coach { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: 600; }
 
 /* Reproductor guiado de ejercicios */
+/* Los tres botones pasan a su propia fila: a 375 px se encimaban con el título. */
+.player-shell .subbar { flex-wrap: wrap; }
+.player-shell .subbar-title { flex: 1 1 calc(100% - 4rem); }
+
 .player-sound-btn {
   display: inline-flex;
   align-items: center;
@@ -2653,12 +2657,12 @@ a.plan-line:active {
 
 /* ── Plan multi-semana (/plan) ──────────────────────────── */
 .plan-focus { font-weight: 700; color: var(--lane); }
-.plan-days { list-style: none; margin: 0.6rem 0 0.9rem; padding: 0; display: grid; gap: 0.35rem; }
+.plan-days { list-style: none; margin: 0.6rem 0 0.9rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 .plan-day { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; padding: 0.5rem 0.7rem; border-radius: var(--r-sm); background: var(--lane-soft); }
 .plan-day.done { background: var(--ok-soft); }
 .plan-day-when { white-space: nowrap; }
-.plan-day-what { text-align: right; }
-.plan-combine { width: auto; max-width: 100%; margin: 0.4rem 0 0; }
+.plan-day-what { min-width: 0; text-align: right; }
+.plan-combine { width: 100%; max-width: 100%; margin: 0.4rem 0 0; }
 
 /* ── Ciclo menstrual (/ciclo) ───────────────────────────── */
 .ciclo-disclaimer { font-size: 0.85rem; }

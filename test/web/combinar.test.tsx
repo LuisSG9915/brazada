@@ -4,7 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 
 const apiJson = vi.fn();
-vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a), apiFetch: vi.fn() }));
+const apiFetch = vi.fn();
+vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a), apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
@@ -44,6 +45,7 @@ const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInput
 
 beforeEach(async () => {
   apiJson.mockReset();
+  apiFetch.mockReset();
   localStorage.clear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
   window.history.replaceState(null, '', '/entreno/sugerido');
@@ -149,6 +151,20 @@ it('sin conexión y sin catálogo guardado no falla', async () => {
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('region', { name: 'Sesión sugerida' })).toBeTruthy();
   expect(screen.queryByText(/de descanso$/)).toBeNull();
+});
+
+it('con conexión guarda el catálogo de ejercicios una vez por semana para poder armar rutinas sin red', async () => {
+  apiFetch.mockImplementation(async () => Response.json([{ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] }]));
+  apiJson.mockResolvedValue(getRes(gymW()));
+  const r = render(<SugerenciaEntreno />);
+  await waitFor(async () => expect(await localDb.exercises.count()).toBe(1));
+  expect(apiFetch).toHaveBeenCalledWith('/api/exercises');
+  await waitFor(async () => expect(await localDb.meta.get('exercise_catalog_at')).toBeTruthy());
+  r.unmount();
+  render(<SugerenciaEntreno />);
+  await screen.findByText('Fuerza');
+  await new Promise((ok) => setTimeout(ok, 50));
+  expect(apiFetch).toHaveBeenCalledTimes(1);
 });
 
 const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
