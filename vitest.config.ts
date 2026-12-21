@@ -13,7 +13,11 @@ export default defineConfig(async () => {
               remoteBindings: false,
               wrangler: { configPath: './wrangler.jsonc' },
               miniflare: {
-                bindings: { TEST_MIGRATIONS: migrations, DEV_LOG_OTP: '1', REVIEWER_EMAILS: 'rev@x.com' },
+                // Los WEBAUTHN_* fijan el dominio de producción: `.dev.vars` los cambia a localhost.
+                bindings: {
+                  TEST_MIGRATIONS: migrations, DEV_LOG_OTP: '1', REVIEWER_EMAILS: 'rev@x.com',
+                  WEBAUTHN_RP_ID: 'brazada.lectal.app', WEBAUTHN_ORIGIN: 'https://brazada.lectal.app',
+                },
               },
             }),
           ],
