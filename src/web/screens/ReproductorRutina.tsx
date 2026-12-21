@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { HowToSteps } from '../components/HowToSteps';
 import { fmtWeight, weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput } from '../units';
 import { setCelebration } from '../celebrate';
@@ -824,6 +825,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           {ex.notes && <p class="sugg-note">{ex.notes}</p>}
 
           {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} paused={paused || (timed && !timedRunning)} />}
+          {ex.block === 'calentamiento' && <HowToSteps id={ex.exercise_id} name={ex.name} />}
 
           {timed && (
             <div class="player-timed-box">

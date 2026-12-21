@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { HowToSteps } from '../components/HowToSteps';
 import { fmtWeight } from '../../shared/units';
 import { getUnits, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
@@ -857,6 +858,7 @@ export function SugerenciaEntreno({
                     <li key={ex.exercise_id} class="sugg-ex-card">
                       <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.work_s} s</span></div>
                       <ExerciseImages name={ex.name} images={ex.images} />
+                      <HowToSteps id={ex.exercise_id} name={ex.name} />
                       {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                     </li>
                   ))}

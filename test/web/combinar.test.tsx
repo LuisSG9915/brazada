@@ -189,6 +189,13 @@ it('sin conexión y sin perfil, una sesión de casa usa solo ejercicios de casa'
   expect(ids.filter((id) => places.get(id) !== 'casa')).toEqual([]);
 });
 
+it('el calentamiento muestra los pasos de cada ejercicio', async () => {
+  apiJson.mockResolvedValueOnce(getRes(gymW())).mockResolvedValue(postRes(gymW()));
+  render(<SugerenciaEntreno />);
+  const steps = await screen.findByRole('list', { name: 'Cómo hacer Bicho muerto' });
+  expect(steps.querySelectorAll('li').length).toBeGreaterThanOrEqual(2);
+});
+
 it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', async () => {
   apiJson.mockResolvedValueOnce(getRes(gymW({
     combine: 'cuerda',

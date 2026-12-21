@@ -1913,6 +1913,8 @@ details.more[open] summary::after {
   gap: 0.65rem;
 }
 
+.sugg-howto { margin: 0.5rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; line-height: 1.4; }
+
 .workout-sets { margin-top: 0.4rem; }
 .workout-sets ul { margin: 0.2rem 0 0.4rem; padding-left: 1.1rem; display: grid; gap: 0.15rem; }
 .workout-sets .sublabel { margin: 0.5rem 0 0; }

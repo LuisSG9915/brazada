@@ -302,6 +302,13 @@ const savedSets = async () => {
   return () => save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);
 };
 
+it('el modo guiado muestra los pasos del ejercicio de calentamiento', async () => {
+  const w = combinedDraft.workout;
+  await localDb.meta.put({ key: 'workout_draft', value: { ...combinedDraft, workout: { ...w, warmup_block: { ...w.warmup_block, exercises: [w.warmup_block.exercises[1]] } } } });
+  render(<ReproductorRutina onDone={vi.fn()} />);
+  expect(await screen.findByRole('list', { name: 'Cómo hacer Bicho muerto' })).toBeTruthy();
+});
+
 it('playerSteps: sin bloques devuelve los mismos ejercicios; con bloques, calentamiento, pesas y cardio', () => {
   expect(playerSteps(sampleDraft.workout as any)).toEqual(sampleDraft.workout.gym_exercises);
   expect(playerSteps(combinedDraft.workout as any).map((s) => [s.block, s.exercise_id, s.sets, s.reps])).toEqual([

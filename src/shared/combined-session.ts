@@ -36,8 +36,8 @@ const ROUND_S = 60;
 const WARMUP_WORK_S = 50;
 const WARMUP_CHANGE_S = 10;
 const ROPE = 'fx_Rope_Jumping';
-const BIKE = 'fx_Bicycling_Stationary';
-const WARMUP_IDS = [
+export const BIKE = 'fx_Bicycling_Stationary';
+export const WARMUP_IDS = [
   'fx_Band_Pull_Apart', 'ex_rot_externa', 'fx_Hip_Circles_prone', 'fx_Inchworm', 'fx_Bodyweight_Squat',
   'fx_Butt_Lift_Bridge', 'fx_Dead_Bug', 'fx_Glute_Kickback', 'fx_Monster_Walk',
 ];
