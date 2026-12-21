@@ -25,6 +25,19 @@ export function stopClips(): void {
   playing = [];
 }
 
+/** Los clips ya van casi al máximo: sin limitador, subir la ganancia en alberca los satura. */
+function limiter(ctx: AudioContext): AudioNode {
+  if (typeof ctx.createDynamicsCompressor !== 'function') return ctx.destination;
+  const node = ctx.createDynamicsCompressor();
+  node.threshold.value = -3;
+  node.knee.value = 0;
+  node.ratio.value = 20;
+  node.attack.value = 0.002;
+  node.release.value = 0.1;
+  node.connect(ctx.destination);
+  return node;
+}
+
 export function playClips(ctx: AudioContext, urls: string[], gain: number, onFail: () => void): void {
   const mine = generation;
   const load = async (url: string) => {
@@ -39,7 +52,7 @@ export function playClips(ctx: AudioContext, urls: string[], gain: number, onFai
       if (mine !== generation) return;
       const volume = ctx.createGain();
       volume.gain.value = gain;
-      volume.connect(ctx.destination);
+      volume.connect(gain > 1 ? limiter(ctx) : ctx.destination);
       let at = ctx.currentTime;
       for (const buffer of buffers) {
         const source = ctx.createBufferSource();

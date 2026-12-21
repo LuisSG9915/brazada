@@ -129,3 +129,14 @@ it.each(['beeps', 'mute'] as const)('en modo %s no carga ni habla', (mode) => {
   expect(fetchMock).not.toHaveBeenCalled();
   expect(speak).not.toHaveBeenCalled();
 });
+
+it('en alberca pasa por un limitador para no saturar', async () => {
+  const param = () => ({ value: 0 });
+  const limiter = { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect: vi.fn() };
+  ctx.createDynamicsCompressor = () => limiter;
+  speakEs('1', 'voice', 'pool');
+  await flush();
+  expect((gains[0] as any).connect).toHaveBeenCalledWith(limiter);
+  expect(limiter.connect).toHaveBeenCalledWith(ctx.destination);
+  expect(limiter.ratio.value).toBeGreaterThanOrEqual(12);
+});
