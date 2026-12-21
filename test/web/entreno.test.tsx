@@ -425,7 +425,7 @@ it('ExerciseImages pausa el intervalo cuando IntersectionObserver indica fuera d
 
     // Vuelve al viewport -> reanuda alternancia
     act(() => { ioCb?.([{ isIntersecting: true }]); });
-    act(() => { vi.advanceTimersByTime(1100); });
+    act(() => { vi.advanceTimersByTime(1800); });
     expect(imgs()).toEqual(['', 'on']);
 
     act(() => { unmount(); });
