@@ -105,7 +105,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const nextReps = prev ? prev.reps : String(targetEx.reps);
     setRepsInput(nextReps);
     setWeightInput(kgTextToInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : '')));
-    setRirInput('');
+    setRirInput(prev ? prev.rir : '');
     setTimedRunning(false);
     setTimedEndAtMs(null);
     timedSpokenRef.current = null;
@@ -591,38 +591,41 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     try {
       const id = newId();
       const workoutDate = draft.date ?? queryDate() ?? todayLocal();
-      await save('workout', {
-        id,
-        local_date: workoutDate,
-        // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
-        started_at: workoutDate === todayLocal() && sessionStartedAtMs != null ? new Date(sessionStartedAtMs).toISOString() : null,
-        kind: 'gym',
-        activity: draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
-        stroke: null,
-        duration_min: dur,
-        moving_min: null,
-        distance_m: null,
-        avg_hr: null,
-        swolf: null,
-        kcal_device: null,
-        rpe,
-        notes: notes.trim() || null,
-        source: 'manual',
-      });
-      let ord = 0;
-      for (const s of logged) {
-        await save('gym_set', {
-          id: newId(),
-          workout_id: id,
-          ord: ++ord,
-          exercise_id: s.exercise_id,
-          reps: n(s.reps),
-          weight_kg: n(s.weight_kg),
-          rir: n(s.rir),
-          ...(s.block ? { block: s.block, duration_s: s.duration_s, ...(s.rounds ? { rounds: s.rounds } : {}) } : {}),
+      // Una sola transacción: si algo falla no queda un entreno a medias ni se duplica al reintentar.
+      await localDb.transaction('rw', [localDb.table('workout'), localDb.table('gym_set'), localDb.outbox, localDb.meta], async () => {
+        await save('workout', {
+          id,
+          local_date: workoutDate,
+          // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
+          started_at: workoutDate === todayLocal() && sessionStartedAtMs != null ? new Date(sessionStartedAtMs).toISOString() : null,
+          kind: 'gym',
+          activity: draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
+          stroke: null,
+          duration_min: dur,
+          moving_min: null,
+          distance_m: null,
+          avg_hr: null,
+          swolf: null,
+          kcal_device: null,
+          rpe,
+          notes: notes.trim() || null,
+          source: 'manual',
         });
-      }
-      await localDb.meta.delete('workout_draft');
+        let ord = 0;
+        for (const s of logged) {
+          await save('gym_set', {
+            id: newId(),
+            workout_id: id,
+            ord: ++ord,
+            exercise_id: s.exercise_id,
+            reps: n(s.reps),
+            weight_kg: n(s.weight_kg),
+            rir: n(s.rir),
+            ...(s.block ? { block: s.block, duration_s: s.duration_s, ...(s.rounds ? { rounds: s.rounds } : {}) } : {}),
+          });
+        }
+        await localDb.meta.delete('workout_draft');
+      });
       if (workoutDate === todayLocal() && sessionStartedAtMs != null) scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
       clearSession();
       await syncNow().catch(() => undefined);
@@ -905,6 +908,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <button type="button" class="btn" disabled={exIdx === 0 && setIdx === 0} onClick={goBackStep}>
               Anterior
             </button>
+            {!timed && (
+              <button type="button" class="btn" onClick={togglePause}>
+                {paused ? <IconPlay size={16} /> : <IconPause size={16} />}
+                <span>{paused ? 'Seguir' : 'Pausar'}</span>
+              </button>
+            )}
             <button type="button" class="btn" onClick={skipExercise}>
               <IconSkipForward size={16} />
               <span>Saltar ejercicio</span>

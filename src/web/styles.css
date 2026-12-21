@@ -2066,7 +2066,8 @@ details.more[open] summary::after {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 2.3rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0.3rem 0.7rem;
   border-radius: var(--r-pill);
   border: 1px solid var(--border);

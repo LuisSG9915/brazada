@@ -89,11 +89,11 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
 
   fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
 
-  // Serie 2 hereda reps=12 y kg=10, con RIR vacío
+  // Serie 2 hereda reps=12, kg=10 y el RIR anterior
   expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('12');
   expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
-  expect((screen.getByLabelText('RIR') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('RIR') as HTMLInputElement).value).toBe('2');
 
   fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
   expect(await screen.findByText('Sigue · Serie 1 de 1')).toBeTruthy();
@@ -122,7 +122,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   const setCalls = save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);
   expect(setCalls).toEqual([
     expect.objectContaining({ ord: 1, exercise_id: 'fx_Dumbbell_Squat', reps: 12, weight_kg: 10, rir: 2 }),
-    expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 12, weight_kg: 10, rir: null }),
+    expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 12, weight_kg: 10, rir: 2 }),
     expect.objectContaining({ ord: 3, exercise_id: 'ex_plancha', reps: 40, weight_kg: null, rir: null }),
   ]);
 
@@ -411,4 +411,40 @@ it('volver durante el descanso repite el intervalo completo y sustituye su regis
   const sets = await savedSets();
   await waitFor(() => expect(sets()).toHaveLength(1));
   expect(sets()[0]).toMatchObject({ block: 'calentamiento', duration_s: 50 });
+});
+
+it('guardado atómico: si falla una serie no queda entreno a medias', async () => {
+  const actual = await vi.importActual<typeof import('../../src/web/db/local')>('../../src/web/db/local');
+  let sets = 0;
+  save.mockImplementation((async (entity: any, data: any) => {
+    if (entity === 'gym_set' && ++sets === 2) throw new Error('disco lleno');
+    await actual.save(entity, data);
+  }) as any);
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina onDone={vi.fn()} />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
+  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Saltar ejercicio/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Guardar entreno/ }));
+
+  expect(await screen.findByText(/No se pudo guardar/)).toBeTruthy();
+  expect(await localDb.table('workout').count()).toBe(0);
+  expect(await localDb.table('gym_set').count()).toBe(0);
+  expect(await localDb.outbox.count()).toBe(0);
+  expect(await localDb.meta.get('workout_draft')).toBeTruthy();
+  save.mockImplementation(async () => {});
+});
+
+it('pausa en una serie de fuerza congela el reloj de la sesión', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  expect(screen.getByText(/· 0:00/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy();
 });
