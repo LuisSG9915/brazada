@@ -8,7 +8,7 @@ declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url:
 // Shell de la app precargado; /api/* y /privacidad.html nunca pasan por el fallback SPA.
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//] }));
 
 // Web Share Target: guarda la imagen compartida en un cache temporal y abre /compartir.
 const SHARE_CACHE = 'brazada-share';

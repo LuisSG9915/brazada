@@ -739,6 +739,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           <SessionsCard />
           <ExportCard />
           <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
+          <p class="muted"><a href="/voz/LICENSE.md" target="_blank" rel="noopener">Powered by KittenML</a></p>
         </details>
       </section>
 

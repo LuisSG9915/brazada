@@ -221,3 +221,8 @@ it('sin Modo Detalle oculta la sección de Calibración de porciones', () => {
   render(<Perfil />);
   expect(screen.queryByLabelText('Calibración de porciones')).toBeNull();
 });
+
+it('muestra la atribución de la voz', () => {
+  render(<Perfil />);
+  expect(screen.getByText('Powered by KittenML').getAttribute('href')).toBe('/voz/LICENSE.md');
+});
