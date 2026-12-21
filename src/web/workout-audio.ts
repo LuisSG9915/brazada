@@ -1,3 +1,5 @@
+import { clipsFor, playClips, stopClips } from './voz-clips';
+
 export type SoundMode = 'voice' | 'beeps' | 'mute';
 export type AudioProfile = 'standard' | 'pool';
 export const PLAYER_SOUND_KEY = 'brazada.player_sound';
@@ -191,8 +193,21 @@ export function playDone(mode: SoundMode, profile: AudioProfile = loadAudioProfi
   vibrate([120, 60, 120, 60, 200]);
 }
 
+/** Usa el clip pregenerado; si falta o falla, la voz del sistema dice la frase completa. */
 export function speakEs(text: string, mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
   if (mode !== 'voice') return;
+  stopClips();
+  const urls = clipsFor(text);
+  const ctx = urls ? getContext() : null;
+  if (urls && ctx && typeof ctx.createBufferSource === 'function' && typeof ctx.decodeAudioData === 'function') {
+    stopSynth();
+    playClips(ctx, urls, profile === 'pool' ? 1.6 : 1, () => speakSynth(text, profile));
+    return;
+  }
+  speakSynth(text, profile);
+}
+
+function speakSynth(text: string, profile: AudioProfile): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
   try {
     if (speechTimer !== null) {
@@ -227,11 +242,16 @@ export function speakEs(text: string, mode: SoundMode, profile: AudioProfile = l
 }
 
 export function stopSpeech(): void {
+  stopClips();
+  stopSynth();
+}
+
+function stopSynth(): void {
   if (speechTimer !== null) {
     clearTimeout(speechTimer);
     speechTimer = null;
   }
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined' || !window.speechSynthesis) return;
   try {
     window.speechSynthesis.cancel();
   } catch {
