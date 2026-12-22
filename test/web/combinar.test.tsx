@@ -9,7 +9,8 @@ vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
-import { SugerenciaEntreno, buildLocalFallback, localCardioSessions } from '../../src/web/screens/SugerenciaEntreno';
+import { SugerenciaEntreno, buildLocalFallback } from '../../src/web/screens/SugerenciaEntreno';
+import { localCardioSessions } from '../../src/web/local-context';
 import { Plan } from '../../src/web/screens/Plan';
 import { TrainingProfileForm } from '../../src/web/components/TrainingProfileForm';
 import { todayLocal } from '../../src/web/today';

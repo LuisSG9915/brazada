@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 export type SetPart = { title: string | null; items: string[] };
 
 const BLOCK_TITLE: Record<string, string> = { calentamiento: 'Calentamiento', principal: 'Pesas', cardio: 'Cardio' };
-const SWIM_BLOCK: Record<string, string> = { calentamiento: 'Calentamiento', tecnica: 'Técnica', principal: 'Principal', afloje: 'Afloje' };
+export const SWIM_BLOCK: Record<string, string> = { calentamiento: 'Calentamiento', tecnica: 'Técnica', principal: 'Principal', afloje: 'Afloje' };
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const byOrd = (a: Row, b: Row) => Number(a.ord) - Number(b.ord);
 

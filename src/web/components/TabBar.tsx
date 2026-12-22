@@ -110,7 +110,7 @@ export function TabBar() {
         <button type="button" class="tab-fab" aria-label="Registrar" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <IconPlus size={26} />
         </button>
-        {tab(`/entreno/sugerido${suffix}`, 'Rutina', <IconWave size={22} />, path === '/entreno/sugerido', true)}
+        {tab(`/entreno/sugerido${suffix}`, 'Ejercicio', <IconWave size={22} />, path === '/entreno/sugerido', true)}
         {tab('/progreso', 'Progreso', <IconChart size={22} />, path === '/progreso', true)}
       </nav>
     </>

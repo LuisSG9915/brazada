@@ -1,3 +1,4 @@
+import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { CoachReader } from '../components/CoachReader';
 import { weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
@@ -45,7 +46,6 @@ const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'p
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
 const EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel'];
 const RESTS = [10, 15, 20, 30, 60];
-const PLACES: [string, string][] = [['', 'Todos'], ['casa', 'Casa'], ['ligas', 'Ligas'], ['mancuernas', 'Mancuernas'], ['kettlebell', 'Kettlebell'], ['pelota', 'Pelota'], ['gimnasio', 'Gimnasio']];
 /** Series comunes en metros: [reps, metros por repetición]. */
 const PRESETS: [number, number][] = [[8, 25], [4, 50], [8, 50], [6, 100], [10, 100], [4, 200]];
 
@@ -79,18 +79,9 @@ function nearestEffort(rpe: number): number {
   return best;
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
-const matchesPlace = (rowPlace: string | null | undefined, filter: string) =>
-  !filter || (filter === 'gimnasio' ? GYM_PLACES.has(rowPlace ?? '') : rowPlace === filter);
-
 async function searchLocalExercises(q: string, place: string): Promise<Exercise[]> {
-  const words = fold(q).split(/\s+/).filter(Boolean);
-  const rows = (await localDb.exercises.toArray()) as unknown as Exercise[];
-  return rows
-    .filter((r) => matchesPlace(r.place, place) && words.every((w) => fold(r.name).includes(w)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const rows = (await localDb.exercises.toArray()) as unknown as (Exercise & { place: string | null })[];
+  return filterExercises(rows, { q, place });
 }
 
 function isCoachDay(date: string): boolean {
@@ -156,6 +147,10 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
           setKind('otro');
           if (act && (OTHER_ACTIVITIES as string[]).includes(act)) setActivity(act as OtherActivity);
         }
+        // Desde la ficha de un ejercicio: entra ya con su primera serie.
+        const picked = params?.get('ejercicio');
+        const ex = picked ? ((await localDb.exercises.get(picked)) as unknown as Exercise | undefined) : undefined;
+        if (ex) setGym([{ exercise_id: ex.id, name: ex.name, images: ex.images ?? [], reps: '', weight_kg: '', rir: '' }]);
         const dur = params?.get('dur');
         if (dur && Number(dur) > 0) setF((cur) => ({ ...cur, duration: dur }));
         return;
@@ -205,8 +200,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const cachedTp = cachedTrainingProfile();
   const homeAllowed = cachedTp?.activities.includes('casa') ? allowedPlaces(cachedTp, 'casa') : null;
   const placeOptions: [string, string][] = kind === 'casa'
-    ? [['', homeAllowed ? 'Mi equipo' : 'Todos'], ...PLACES.filter(([v]) => v !== '' && v !== 'gimnasio' && (!homeAllowed || homeAllowed.has(v)))]
-    : PLACES;
+    ? [['', homeAllowed ? 'Mi equipo' : 'Todos'], ...PLACE_OPTIONS.filter(([v]) => v !== '' && v !== 'gimnasio' && (!homeAllowed || homeAllowed.has(v)))]
+    : PLACE_OPTIONS;
   const effectivePlace = placeOptions.some(([v]) => v === place) ? place : '';
 
   const exCacheRef = useRef<Map<string, Exercise[]>>(new Map());

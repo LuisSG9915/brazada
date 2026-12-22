@@ -18,7 +18,10 @@ import { useDialogFocus, useRouteAnnouncer } from './a11y';
 const Perfil = lazy(() => import('./screens/Perfil').then((m) => m.Perfil));
 const NuevaComida = lazy(() => import('./screens/NuevaComida').then((m) => m.NuevaComida));
 const NuevoEntreno = lazy(() => import('./screens/NuevoEntreno').then((m) => m.NuevoEntreno));
-const SugerenciaEntreno = lazy(() => import('./screens/SugerenciaEntreno').then((m) => m.SugerenciaEntreno));
+const Ejercicio = lazy(() => import('./screens/Ejercicio').then((m) => m.Ejercicio));
+const SesionEntreno = lazy(() => import('./screens/SesionEntreno').then((m) => m.SesionEntreno));
+const FichaEjercicio = lazy(() => import('./screens/FichaEjercicio').then((m) => m.FichaEjercicio));
+const HistorialEntrenos = lazy(() => import('./screens/HistorialEntrenos').then((m) => m.HistorialEntrenos));
 const ReproductorRutina = lazy(() => import('./screens/ReproductorRutina').then((m) => m.ReproductorRutina));
 const CheckIn = lazy(() => import('./screens/CheckIn').then((m) => m.CheckIn));
 const Bienvenida = lazy(() => import('./screens/Bienvenida').then((m) => m.Bienvenida));
@@ -164,10 +167,22 @@ function NuevoEntrenoRoute() {
   return <NuevoEntreno onDone={() => navigateBack(backUrl())} />;
 }
 
-function SugerenciaEntrenoRoute() {
+function SesionEntrenoRoute(props: { id?: string }) {
+  const { params } = useRoute();
+  const id = props.id ?? params.id;
+  return <SesionEntreno key={id} id={id} />;
+}
+
+function FichaEjercicioRoute(props: { id?: string }) {
+  const { params } = useRoute();
+  const id = props.id ?? params.id;
+  return <FichaEjercicio key={id} id={id} />;
+}
+
+function EjercicioRoute() {
   const { route } = useLocation();
   // Al cambiar de día (del plan a la pestaña) se monta de nuevo: no debe quedar a la vista la rutina del otro día.
-  return <SugerenciaEntreno key={queryDate() ?? todayLocal()} onUseDraft={(href) => route(href)} />;
+  return <Ejercicio key={queryDate() ?? todayLocal()} onUseDraft={(href) => route(href)} />;
 }
 
 function ReproductorRutinaRoute() {
@@ -241,7 +256,10 @@ export function App() {
           <Route path="/comida/nueva" component={NuevaComidaRoute} />
           <Route path="/comida/editar/:id" component={EditarComidaRoute} />
           <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
-          <Route path="/entreno/sugerido" component={SugerenciaEntrenoRoute} />
+          <Route path="/entreno/sugerido" component={EjercicioRoute} />
+          <Route path="/entreno/sesion/:id" component={SesionEntrenoRoute} />
+          <Route path="/entreno/ejercicio/:id" component={FichaEjercicioRoute} />
+          <Route path="/entreno/historial" component={HistorialEntrenos} />
           <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
           <Route path="/entreno/piscina" component={ReproductorRutinaRoute} />
           <Route path="/checkin" component={CheckInRoute} />

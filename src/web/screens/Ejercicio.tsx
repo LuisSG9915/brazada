@@ -1,0 +1,230 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
+import {
+  MUSCLE_GROUPS, PLACE_OPTIONS, SWIM_FOCUS_LABEL, filterExercises, monthSummary, sessionOfDay,
+  type HistorySport, type MuscleGroup, type SessionOption, type Sport, type WorkoutRow,
+} from '../../shared/exercise-library';
+import { WARMUP_IDS, needsLowImpact } from '../../shared/combined-session';
+import { isCardioExercise, isExerciseAllowed, isJumpExercise, type CatalogExercise } from '../../shared/workout-templates';
+import { IconAlert, IconChevronRight, IconPlay, IconPlus } from '../components/Icons';
+import { refreshExerciseCatalog } from '../exercise-catalog';
+import { loadLibrary, loadWorkouts, type Library } from '../picked-session';
+import { queryDate, todayLocal } from '../today';
+import { mToSwim, swimUnit } from '../units';
+import { SugerenciaEntreno } from './SugerenciaEntreno';
+
+type Tab = 'para-ti' | Sport;
+const TABS: [Tab, string][] = [['para-ti', 'Para ti'], ['alberca', 'Alberca'], ['pesas', 'Pesas'], ['cardio', 'Cardio'], ['movilidad', 'Movilidad']];
+const CARDIO: [string, string][] = [['caminata', 'Caminata'], ['carrera', 'Carrera'], ['bici', 'Bici'], ['futbol', 'Fútbol']];
+const PAGE = 24;
+
+export const distanceLabel = (m: number, swim: boolean): string =>
+  swim ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}` : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
+
+/** Lo que hoy no conviene: dolor, fatiga o saltos que habría que cambiar. */
+export const isDiscouraged = (ex: CatalogExercise, lib: Library): boolean =>
+  !isExerciseAllowed(ex, lib.constraints) || (needsLowImpact(lib.readiness, lib.constraints) != null && isJumpExercise(ex));
+
+export function ChipGroup<T extends string>({ label, options, value, onPick }: {
+  label: string; options: [T, string][]; value: T; onPick: (v: T) => void;
+}) {
+  return (
+    <div class="chips sport-chips" role="group" aria-label={label}>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" class={v === value ? 'chip on' : 'chip'} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void }) {
+  const { url, route } = useLocation();
+  const params = new URL(url, 'https://brazada.local').searchParams;
+  const ver = params.get('ver');
+  const tab: Tab = TABS.find(([k]) => k === ver)?.[0] ?? 'para-ti';
+
+  function pick(k: Tab) {
+    const q = new URLSearchParams();
+    if (k !== 'para-ti') q.set('ver', k);
+    const date = queryDate();
+    if (date) q.set('date', date);
+    const qs = q.toString();
+    route(qs ? `/entreno/sugerido?${qs}` : '/entreno/sugerido', true);
+  }
+
+  // El plan abre la rutina de un día concreto: ahí no se explora.
+  if (params.get('desde') === 'plan') return <SugerenciaEntreno onUseDraft={onUseDraft} />;
+
+  // En pantallas angostas la pestaña elegida puede quedar fuera de la vista.
+  const showSelected = (el: HTMLButtonElement | null) => { el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); };
+
+  const tabs = (
+    <nav class="sport-tabs" aria-label="Deportes">
+      {TABS.map(([k, l]) => (
+        <button key={k} ref={k === tab ? showSelected : undefined} type="button" class={k === tab ? 'sport-tab on' : 'sport-tab'} aria-current={k === tab ? 'true' : undefined} onClick={() => pick(k)}>{l}</button>
+      ))}
+    </nav>
+  );
+  if (tab === 'para-ti') return <SugerenciaEntreno onUseDraft={onUseDraft} tabs={tabs} />;
+  return (
+    <main class="screen-enter">
+      <header class="subbar">
+        <div class="subbar-title"><h1>Ejercicio</h1></div>
+        <a class="link" href="/entreno/historial">Historial</a>
+      </header>
+      {tabs}
+      <SportPanel key={tab} sport={tab} />
+    </main>
+  );
+}
+
+function SportPanel({ sport }: { sport: Sport }) {
+  const date = queryDate() ?? todayLocal();
+  const [lib, setLib] = useState<Library | null>(null);
+  const [rows, setRows] = useState<WorkoutRow[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const [l, w] = await Promise.all([loadLibrary(date), loadWorkouts()]);
+      if (active) { setLib(l); setRows(w); }
+    };
+    void (async () => {
+      await load();
+      await refreshExerciseCatalog();
+      if (active) await load();
+    })().catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [date]);
+
+  if (failed) return <p class="error" role="alert">No se pudieron leer tus datos. Cierra la app y vuelve a abrirla.</p>;
+  if (!lib) return <div class="skeleton-stack" aria-busy="true"><span class="sr">Cargando…</span><div class="sk-card sm" /><div class="sk-card" /></div>;
+
+  const suffix = `?ver=${sport}${date !== todayLocal() ? `&date=${date}` : ''}`;
+  const sessions = lib.sessions.filter((s) => s.sport === sport);
+  const next = sessionOfDay(sessions, date);
+  const strength = lib.catalog.filter((x) => !isCardioExercise(x));
+  const dateParam = date !== todayLocal() ? `&date=${date}` : '';
+
+  return (
+    <>
+      {sport !== 'movilidad' && (
+        <MonthCard sport={sport} rows={rows} date={date}>
+          {next && <a class="btn primary full" href={`/entreno/sesion/${next.id}${suffix}`}><IconPlay size={17} /><span>Empezar</span></a>}
+          {next && <p class="muted sport-next">{next.title}</p>}
+        </MonthCard>
+      )}
+      {lib.constraints.labels_es.length > 0 && (
+        <div class="constraint-list" aria-label="Avisos de hoy">
+          {lib.constraints.labels_es.map((l) => <span key={l} class="constraint-pill"><IconAlert size={14} /><span>{l}</span></span>)}
+        </div>
+      )}
+      {sport === 'cardio' && (
+        <section aria-labelledby="cardio-reg">
+          <h2 id="cardio-reg">Registrar</h2>
+          <ul class="sport-list" role="list">
+            {CARDIO.map(([k, l]) => (
+              <li key={k}><a class="sport-row" href={`/entreno/nuevo?tab=otro&act=${k}${dateParam}`}><strong>{l}</strong><IconPlus size={18} /></a></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {sessions.length > 0 && <Sessions list={sessions} suffix={suffix} byFocus={sport === 'alberca'} />}
+      {sport === 'pesas' && <Exercises list={strength} lib={lib} suffix={suffix} filters />}
+      {sport === 'cardio' && <Exercises list={lib.catalog.filter(isCardioExercise)} lib={lib} suffix={suffix} />}
+      {sport === 'movilidad' && <Exercises list={lib.catalog.filter((x) => WARMUP_IDS.includes(x.id))} lib={lib} suffix={suffix} />}
+    </>
+  );
+}
+
+function MonthCard({ sport, rows, date, children }: { sport: HistorySport; rows: WorkoutRow[]; date: string; children?: ComponentChildren }) {
+  const t = monthSummary(rows, sport, date);
+  return (
+    <section class="card sport-hero" aria-label="Este mes">
+      <p class="muted">Este mes</p>
+      <p class="sport-stats num">
+        <span><strong>{t.sessions}</strong> {t.sessions === 1 ? 'sesión' : 'sesiones'}</span>
+        <span><strong>{t.minutes.toLocaleString('es-MX')}</strong> min</span>
+        {t.distance_m > 0 && <span><strong>{distanceLabel(t.distance_m, sport === 'alberca')}</strong></span>}
+      </p>
+      {children}
+    </section>
+  );
+}
+
+const BLOCKED: Record<'avisos' | 'equipo', string> = { avisos: 'Hoy no conviene por tus avisos', equipo: 'Falta equipo o el catálogo' };
+
+function Sessions({ list, suffix, byFocus }: { list: SessionOption[]; suffix: string; byFocus: boolean }) {
+  const [focus, setFocus] = useState('');
+  const shown = focus ? list.filter((s) => s.focus === focus) : list;
+  return (
+    <section aria-labelledby="sesiones">
+      <h2 id="sesiones">Sesiones</h2>
+      {byFocus && <ChipGroup label="Objetivo" options={[['', 'Todas'], ...Object.entries(SWIM_FOCUS_LABEL)]} value={focus} onPick={setFocus} />}
+      <ul class="sport-list" role="list">
+        {shown.map((s) => {
+          const w = s.workout;
+          return (
+            <li key={s.id}>
+              {w ? (
+                <a class="sport-row" href={`/entreno/sesion/${s.id}${suffix}`}>
+                  <span>
+                    <strong>{s.title}</strong>
+                    <small class="muted num">
+                      {w.kind === 'swim' ? `${w.total_distance_m?.toLocaleString('es-MX')} ${swimUnit()}` : `${w.gym_exercises?.length} ejercicios`} · ~{w.estimated_duration_min} min
+                    </small>
+                  </span>
+                  <IconChevronRight size={18} />
+                </a>
+              ) : (
+                <div class="sport-row off"><span><strong>{s.title}</strong><small>{BLOCKED[s.blocked ?? 'avisos']}</small></span></div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExercise[]; lib: Library; suffix: string; filters?: boolean }) {
+  const [q, setQ] = useState('');
+  const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
+  const [place, setPlace] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [q, muscle, place]);
+  const found = filterExercises(list, { q, place, muscle: muscle || null });
+
+  return (
+    <section aria-labelledby="ejercicios">
+      <h2 id="ejercicios">Ejercicios</h2>
+      {filters && list.length > 0 && (
+        <div class="sport-filters">
+          <label class="sr" for="ej-q">Buscar ejercicio</label>
+          <input id="ej-q" value={q} enterKeyHint="search" placeholder="Buscar ejercicio" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+          <ChipGroup label="Músculo" options={[['', 'Todos'], ...MUSCLE_GROUPS] as [MuscleGroup | '', string][]} value={muscle} onPick={setMuscle} />
+          <label for="ej-equipo">Equipo</label>
+          <select id="ej-equipo" value={place} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
+            {PLACE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+      )}
+      {list.length === 0 && <p class="muted">Conéctate a internet una vez para descargar los ejercicios.</p>}
+      {list.length > 0 && found.length === 0 && <p class="muted" role="status">Ningún ejercicio coincide. Quita un filtro.</p>}
+      <ul class="ex-list" role="list">
+        {found.slice(0, limit).map((x) => (
+          <li key={x.id}>
+            <a class="ex-pick" href={`/entreno/ejercicio/${encodeURIComponent(x.id)}${suffix}`}>
+              {x.images[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
+              <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small>
+                {isDiscouraged(x, lib) && <><br /><small class="ex-warn">Hoy no conviene</small></>}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {found.length > limit && <button type="button" class="btn full" onClick={() => setLimit(limit + PAGE)}>Ver más ({found.length - limit})</button>}
+    </section>
+  );
+}

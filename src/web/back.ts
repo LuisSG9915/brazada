@@ -119,12 +119,25 @@ function showExitToast(): void {
   }, EXIT_WINDOW_MS);
 }
 
+/** Pestaña de Ejercicio desde la que se abrió una ficha (`?ver=pesas`), en el mismo día. */
+export function exerciseHomeFor(search: string): string {
+  const q = new URLSearchParams(search);
+  const keep = new URLSearchParams();
+  const ver = q.get('ver');
+  const date = q.get('date');
+  if (ver && /^[a-z]+$/.test(ver)) keep.set('ver', ver);
+  if (date && isLocalDate(date)) keep.set('date', date);
+  const qs = keep.toString();
+  return qs ? `/entreno/sugerido?${qs}` : '/entreno/sugerido';
+}
+
 /** Calcula la ruta padre a la que debe volver el botón atrás desde `pathname`. */
 export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   if (clean === '/hallazgos' || clean === '/revision') return '/progreso';
   if (clean === '/prueba-css' || clean === '/revisar' || clean === '/privacidad') return '/perfil';
-  if (clean === '/entreno/guiado') return '/entreno/sugerido';
+  if (clean === '/entreno/guiado' || clean === '/entreno/historial') return '/entreno/sugerido';
+  if (clean.startsWith('/entreno/sesion/') || clean.startsWith('/entreno/ejercicio/')) return exerciseHomeFor(search);
   if (clean === '/entreno/sugerido' && new URLSearchParams(search).get('desde') === 'plan') return '/plan';
   const d = new URLSearchParams(search).get('date');
   if (d && isLocalDate(d) && d !== todayLocal()) return `/?date=${d}`;

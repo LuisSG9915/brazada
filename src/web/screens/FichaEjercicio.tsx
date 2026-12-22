@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { CatalogExercise } from '../../shared/workout-templates';
+import { exerciseHomeFor, navigateBack } from '../back';
+import { ExerciseImages } from '../components/ExerciseImages';
+import { HowToSteps } from '../components/HowToSteps';
+import { IconAlert, IconBack } from '../components/Icons';
+import { EQUIP_LABEL } from '../components/TrainingProfileForm';
+import { loadLibrary } from '../picked-session';
+import { queryDate, todayLocal } from '../today';
+import { cachedTrainingProfile } from '../training-profile';
+import { isDiscouraged } from './Ejercicio';
+
+const equipment = (place: string | null) => (!place || place === 'casa' ? 'Sin equipo' : place === 'gimnasio' ? 'Gimnasio' : EQUIP_LABEL[place] ?? place);
+
+export function FichaEjercicio({ id }: { id: string }) {
+  const today = todayLocal();
+  const date = queryDate() ?? today;
+  const [ex, setEx] = useState<CatalogExercise | null | undefined>(undefined);
+  const [warn, setWarn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    loadLibrary(date).then((l) => {
+      if (!active) return;
+      const found = l.catalog.find((x) => x.id === id) ?? null;
+      setEx(found);
+      setWarn(found != null && isDiscouraged(found, l));
+    }).catch(() => { if (active) setEx(null); });
+    return () => { active = false; };
+  }, [id, date]);
+
+  const back = exerciseHomeFor(location.search);
+  const acts = cachedTrainingProfile()?.activities ?? [];
+  const tab = acts.includes('casa') && !acts.includes('gimnasio') ? 'casa' : 'gym';
+  return (
+    <main class="screen-enter">
+      <header class="subbar">
+        <button type="button" class="back-btn" onClick={() => navigateBack(back)} aria-label="Volver"><IconBack size={20} /></button>
+        {/* El título de la página se toma del h1: aparece hasta saber el nombre. */}
+        <div class="subbar-title">{ex !== undefined && <h1>{ex?.name ?? 'Ejercicio'}</h1>}</div>
+      </header>
+      {ex === null && <p>No encontramos ese ejercicio. <a class="link" href={back}>Ver ejercicios</a></p>}
+      {ex && (
+        <>
+          {warn && <p class="constraint-pill"><IconAlert size={14} /><span>Hoy no conviene por tus avisos de dolor o cansancio.</span></p>}
+          <ExerciseImages name={ex.name} images={ex.images} />
+          <dl class="week-stats">
+            <dt>Músculos</dt><dd>{ex.muscle_groups.join(', ') || '—'}</dd>
+            <dt>Equipo</dt><dd>{equipment(ex.place)}</dd>
+          </dl>
+          <HowToSteps id={ex.id} name={ex.name} />
+          <a class="btn primary full" href={`/entreno/nuevo?tab=${tab}&ejercicio=${encodeURIComponent(ex.id)}${date !== today ? `&date=${date}` : ''}`}>Registrar este ejercicio</a>
+        </>
+      )}
+    </main>
+  );
+}

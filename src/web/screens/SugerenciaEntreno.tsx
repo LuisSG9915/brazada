@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
 import { fmtWeight } from '../../shared/units';
@@ -9,20 +10,18 @@ import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
 import { refreshExerciseCatalog } from '../exercise-catalog';
+import { loadLocalContext } from '../local-context';
 import { addDays } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
 import {
   chooseAutoKind,
-  deriveReadinessAndConstraints,
   shouldHoldProgress,
   type DerivedConstraints,
   type ReadinessSummary,
-  type WorkoutHistoryRow,
 } from '../../shared/readiness';
 import {
   buildDeterministicSuggestion,
   type CardioBlock,
-  type CatalogExercise,
   type GymPlace,
   type SuggestPrefs,
   type SuggestedWorkout,
@@ -35,7 +34,7 @@ import { cachedTrainingProfile, fetchTrainingProfile, removeEquipmentRemote } fr
 import { availableModes, buildCoachFocus, buildSportWorkout, buildWalkSuggestion, isSportActivity, tomorrowNote } from '../../shared/day-builders';
 import { COMBINE_LABEL, COMBINE_OPTIONS, allowedPlaces, planForDate, type Activity, type Combine, type DayActivity, type DayPlanEntry } from '../../shared/training-profile';
 import {
-  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, needsLowImpact,
+  COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, needsLowImpact,
 } from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, type Goal } from '../../shared/progression';
@@ -195,62 +194,6 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
   return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
 }
 
-/** Intervalos de cardio guardados en el teléfono, como los lee el servidor (56 días, del más reciente al más antiguo). */
-export async function localCardioSessions(date: string) {
-  const from = addDays(date, -56);
-  const workouts = (await localDb.table('workout').toArray())
-    .filter((w) => !w.deleted_at && String(w.local_date) >= from && String(w.local_date) < date)
-    // Mismo orden que el servidor: fecha, hora de inicio (sin hora al final) e id, todo de mayor a menor.
-    .sort((a, b) => String(b.local_date).localeCompare(String(a.local_date))
-      || String(b.started_at ?? '').localeCompare(String(a.started_at ?? ''))
-      || (String(b.id) < String(a.id) ? -1 : String(b.id) > String(a.id) ? 1 : 0));
-  const order = new Map(workouts.map((w, i) => [String(w.id), i]));
-  const rows = (await localDb.table('gym_set').toArray())
-    .filter((s) => !s.deleted_at && s.block === 'cardio' && order.has(String(s.workout_id)))
-    .sort((a, b) => order.get(String(a.workout_id))! - order.get(String(b.workout_id))! || Number(a.ord) - Number(b.ord));
-  return groupCardioSessions(rows.map((s) => {
-    const w = workouts[order.get(String(s.workout_id))!];
-    return {
-      workout_id: String(s.workout_id), exercise_id: String(s.exercise_id), duration_s: s.duration_s == null ? null : Number(s.duration_s), rounds: s.rounds == null ? null : Number(s.rounds),
-      duration_min: Number(w.duration_min ?? 0), rpe: w.rpe == null ? null : Number(w.rpe),
-    };
-  }));
-}
-
-/** Estado de hoy, catálogo e historial guardados en el teléfono. */
-async function loadLocalContext(date: string) {
-  const wellness = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
-  const d28 = addDays(date, -28);
-  const rawWorkouts = (await localDb.table('workout').toArray())
-    .filter((w) => !w.deleted_at && String(w.local_date) >= d28 && String(w.local_date) <= date);
-  const allWorkouts = rawWorkouts
-    .map((w) => ({
-      local_date: String(w.local_date),
-      kind: (w.kind as 'swim' | 'gym' | 'other') ?? 'swim',
-      duration_min: Number(w.duration_min ?? 30),
-      distance_m: w.distance_m == null ? null : Number(w.distance_m),
-      rpe: w.rpe == null ? null : Number(w.rpe),
-      load_srpe: w.load_srpe == null ? null : Number(w.load_srpe),
-    })) satisfies WorkoutHistoryRow[];
-
-  const catalog = (await localDb.exercises.toArray()).map((e) => ({
-    id: String(e.id),
-    name: String(e.name),
-    muscle_groups: Array.isArray(e.muscle_groups) ? (e.muscle_groups as string[]) : [],
-    place: (e.place as string | null) ?? null,
-    images: Array.isArray(e.images) ? (e.images as string[]) : [],
-  })) satisfies CatalogExercise[];
-
-  const { readiness, constraints } = deriveReadinessAndConstraints({
-    date,
-    wellness: wellness && !wellness.deleted_at ? (wellness as any) : null,
-    workouts28d: allWorkouts,
-    yesterdayGymMuscles: [],
-  });
-  const cardioSessions = await localCardioSessions(date);
-  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions };
-}
-
 /** Quita los saltos de la rutina guardada si el dolor o la fatiga se anotaron después. */
 async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
   const { wellness, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
@@ -405,7 +348,10 @@ export function SugerenciaEntreno({
   onUseDraft = (href: string) => {
     if (typeof location !== 'undefined') location.assign(href);
   },
+  tabs,
 }: {
+  /** Pestañas por deporte; sin ellas la pantalla se muestra sola (al abrirla desde el plan). */
+  tabs?: ComponentChildren;
   onUseDraft?: (href: string) => void;
 }) {
   const detail = isDetailMode();
@@ -705,10 +651,12 @@ export function SugerenciaEntreno({
       <header class="subbar">
         {fromPlan && <a class="back-btn" href="/plan" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/plan'); }}><IconBack size={20} /></a>}
         <div class="subbar-title">
-          <h1>Rutina</h1>
+          <h1>{tabs ? 'Ejercicio' : 'Rutina'}</h1>
           {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
         </div>
+        {tabs && <a class="link" href="/entreno/historial">Historial</a>}
       </header>
+      {tabs}
 
       {offline && (
         <p class="banner offline">

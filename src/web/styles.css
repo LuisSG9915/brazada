@@ -2995,3 +2995,32 @@ section.card[id][tabindex="-1"] { scroll-margin-top: 9rem; }
 .vital-ring--ciclo { --vital: var(--vital-ciclo); }
 :root[data-theme='dark'] .vital-ring--respiracion { --vital: var(--stage-light); }
 @media (prefers-reduced-motion: reduce) { .vital-arc { transition: none; } }
+
+/* ── Ejercicio: pestañas por deporte, sesiones y ejercicios ── */
+.sport-tabs { display: flex; gap: 0.25rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.sport-tabs::-webkit-scrollbar { display: none; }
+.sport-tab {
+  flex: 1 0 auto; min-height: 2.75rem; padding: 0 0.35rem; border: 0; border-bottom: 3px solid transparent; background: none;
+  font: 700 0.98rem var(--num); color: var(--muted); white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.sport-tab.on { color: var(--ink); border-bottom-color: var(--terra-ink); }
+.sport-tab:focus-visible { outline: 3px solid var(--float); outline-offset: -3px; border-radius: var(--r-sm); }
+.sport-hero { display: grid; gap: 0.6rem; }
+.sport-hero p { margin: 0; }
+.sport-stats { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.sport-stats strong { font-size: 1.5rem; }
+.sport-hero .sport-next { text-align: center; }
+.sport-list { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.sport-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 3.25rem; padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--foam); color: var(--ink); text-decoration: none;
+}
+.sport-row small { display: block; font-size: 0.875rem; }
+.sport-row svg { flex: none; }
+.sport-row.off { background: none; border-style: dashed; color: var(--muted); }
+.sport-row:focus-visible, a.ex-pick:focus-visible { outline: 3px solid var(--float); outline-offset: 2px; }
+.sport-filters { display: grid; gap: 0.6rem; }
+a.ex-pick { text-decoration: none; }
+.ex-warn { color: var(--alert); font-weight: 700; }
+.sport-chips .chip { min-height: 2.75rem; }
+h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }

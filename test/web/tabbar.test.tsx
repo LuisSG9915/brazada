@@ -16,7 +16,7 @@ const mount = () => render(<LocationProvider><TabBar /></LocationProvider>);
 
 it('muestra las 4 pestañas y marca Hoy como activa', () => {
   mount();
-  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Descubre', 'Rutina', 'Progreso']);
+  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['Hoy', 'Descubre', 'Ejercicio', 'Progreso']);
   expect(screen.getByRole('link', { name: 'Hoy' }).getAttribute('aria-current')).toBe('page');
 });
 
@@ -121,13 +121,13 @@ it('en modo suave el menú + no ofrece Peso', () => {
   localStorage.removeItem('brazada.gentle_mode');
 });
 
-it('Rutina es una pestaña: conserva la barra, se marca activa y reemplaza el historial', () => {
+it('Ejercicio es una pestaña: conserva la barra, se marca activa y reemplaza el historial', () => {
   mount();
   const before = history.length;
-  fireEvent.click(screen.getByRole('link', { name: 'Rutina' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Ejercicio' }));
   expect(location.pathname).toBe('/entreno/sugerido');
   expect(history.length).toBe(before);
-  expect(screen.getByRole('link', { name: 'Rutina' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: 'Ejercicio' }).getAttribute('aria-current')).toBe('page');
 });
 
 it('desde una rutina futura del plan, la barra navega y registra en hoy', () => {
