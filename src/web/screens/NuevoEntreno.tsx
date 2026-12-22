@@ -12,6 +12,7 @@ import { newId } from '../../shared/ids';
 import { estimateSeriesDuration, estimateSwimDuration } from '../../shared/swim';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { EFFORTS, EffortPicker } from '../components/EffortPicker';
+import { OwnExerciseForm } from '../components/OwnExercises';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
 import { compressScreenshot } from '../image';
@@ -80,8 +81,8 @@ function nearestEffort(rpe: number): number {
 }
 
 async function searchLocalExercises(q: string, place: string): Promise<Exercise[]> {
-  const rows = (await localDb.exercises.toArray()) as unknown as (Exercise & { place: string | null })[];
-  return filterExercises(rows, { q, place });
+  const rows = (await localDb.exercises.toArray()) as unknown as (Exercise & { place: string | null; archived?: boolean })[];
+  return filterExercises(rows.filter((x) => !x.archived), { q, place });
 }
 
 function isCoachDay(date: string): boolean {
@@ -108,6 +109,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
   const [exQ, setExQ] = useState('');
+  const [creating, setCreating] = useState(false);
   const [place, setPlace] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [exOffline, setExOffline] = useState(false);
@@ -619,6 +621,14 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                 <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small></span>
               </button></li>
             ))}</ul>
+            <details class="more" open={creating} onToggle={(e) => setCreating((e.target as HTMLDetailsElement).open)}>
+              <summary>¿No está? Crea tu ejercicio</summary>
+              {creating && <OwnExerciseForm name={exQ.trim()} onSaved={(x) => {
+                exCacheRef.current.clear();
+                setGym([...gym, { exercise_id: x.id, name: x.name, images: [], reps: '', weight_kg: '', rir: '' }]);
+                setCreating(false);
+              }} />}
+            </details>
             {gym.map((g, i) => (
               <fieldset key={`${g.exercise_id}-${i}`} class="set">
                 <legend>{g.name}{g.block ? ` · ${g.block === 'cardio' ? 'cardio' : 'calentamiento'}` : ''}</legend>

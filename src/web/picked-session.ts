@@ -11,7 +11,7 @@ export type Library = { sessions: SessionOption[]; catalog: CatalogExercise[]; r
 
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
 export async function loadLibrary(date: string, durationMin = 45): Promise<Library> {
-  const [{ catalog, readiness, constraints }, profile] = await Promise.all([
+  const [{ catalog, ownExercises, readiness, constraints }, profile] = await Promise.all([
     localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)), localDb.table('profile').get('profile'),
   ]);
   const pool = profile?.pool_length_m === 50 ? 50 : 25;
@@ -26,7 +26,7 @@ export async function loadLibrary(date: string, durationMin = 45): Promise<Libra
     ...(tp && acts.includes(gymActivity) ? { allowedPlaces: allowedPlaces(tp, gymActivity) } : {}),
     gymActivity,
   });
-  return { sessions, catalog, readiness, constraints };
+  return { sessions, catalog: [...catalog, ...ownExercises], readiness, constraints };
 }
 
 export async function loadWorkouts(): Promise<WorkoutRow[]> {

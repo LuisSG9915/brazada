@@ -3,7 +3,7 @@ import { it, expect, beforeEach } from 'vitest';
 import { scoped, SYNC_TABLES } from '../../src/worker/db/scoped';
 import { resetDb } from './helpers';
 
-const ALL_TABLES = ['users','sessions','auth_codes','profiles','body_metrics','foods','recipes','recipe_items','meals','meal_items','water_logs','workouts','swim_sets','gym_sets','exercises','wellness','plans','cycle_logs','practice_logs','medications','medication_logs','day_status','goals','week_goals','daily_targets','tdee_estimates','ai_runs','suggestions','integrations','portion_calibration','benchmarks','push_subscriptions'];
+const ALL_TABLES = ['users','sessions','auth_codes','profiles','body_metrics','foods','recipes','recipe_items','meals','meal_items','water_logs','workouts','swim_sets','gym_sets','habits','habit_logs','exercises','wellness','plans','cycle_logs','practice_logs','medications','medication_logs','day_status','goals','week_goals','daily_targets','tdee_estimates','ai_runs','suggestions','integrations','portion_calibration','benchmarks','push_subscriptions'];
 
 beforeEach(async () => {
   await resetDb();
@@ -41,5 +41,5 @@ it('scoped acepta :uid repetido y parámetros posicionales', async () => {
 });
 
 it('SYNC_TABLES lista las entidades sincronizables', () => {
-  expect([...SYNC_TABLES].sort()).toEqual(['body_metrics','cycle_logs','day_status','goals','gym_sets','meal_items','meals','medication_logs','medications','plans','practice_logs','profiles','recipe_items','recipes','swim_sets','water_logs','week_goals','wellness','workouts']);
+  expect([...SYNC_TABLES].sort()).toEqual(['body_metrics','cycle_logs','day_status','goals','gym_sets','habit_logs','habits','meal_items','meals','medication_logs','medications','plans','practice_logs','profiles','recipe_items','recipes','swim_sets','water_logs','week_goals','wellness','workouts']);
 });

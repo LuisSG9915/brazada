@@ -3046,3 +3046,15 @@ h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }
 .program-option { display: grid; gap: 0.5rem; padding: 0.8rem 0; }
 .program-option + .program-option { border-top: 1px solid var(--border); }
 .program-days { border: 0; padding: 0; margin: 0; }
+.week-goals-list .habit-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.habit-row p, .habit-item p { margin: 0; }
+.habit-count { display: flex; gap: 0.35rem; align-items: center; }
+.habit-count input { width: 5rem; text-align: center; }
+.habit-count .btn { min-width: 2.75rem; padding-inline: 0; }
+.habit-dots { list-style: none; display: flex; gap: 0.35rem; padding: 0; margin: 0.4rem 0; }
+.habit-dots li { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: var(--tile-deep); font-weight: 700; }
+.habit-dots li.met { background: var(--lane); color: var(--foam); }
+.cal-day a { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; color: var(--ink-2); font-size: 0.8rem; text-decoration: none; }
+.cal-day.on a { color: var(--foam); }
+.own-exercise { display: grid; gap: 0.5rem; margin: 0.6rem 0; }
+details.more code { overflow-wrap: anywhere; }

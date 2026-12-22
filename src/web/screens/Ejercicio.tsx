@@ -9,6 +9,7 @@ import { WARMUP_IDS, needsLowImpact } from '../../shared/combined-session';
 import { isCardioExercise, isExerciseAllowed, isJumpExercise, type CatalogExercise } from '../../shared/workout-templates';
 import { IconAlert, IconChevronRight, IconPlay, IconPlus } from '../components/Icons';
 import { refreshExerciseCatalog } from '../exercise-catalog';
+import { OwnExercises } from '../components/OwnExercises';
 import { loadLibrary, loadWorkouts, type Library } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { mToSwim, swimUnit } from '../units';
@@ -132,6 +133,7 @@ function SportPanel({ sport }: { sport: Sport }) {
         </section>
       )}
       {sessions.length > 0 && <Sessions list={sessions} suffix={suffix} byFocus={sport === 'alberca'} />}
+      {sport === 'pesas' && <OwnExercises onChange={() => { void loadLibrary(date).then(setLib).catch(() => undefined); }} />}
       {sport === 'pesas' && <Exercises list={strength} lib={lib} suffix={suffix} filters />}
       {sport === 'cardio' && <Exercises list={lib.catalog.filter(isCardioExercise)} lib={lib} suffix={suffix} />}
       {sport === 'movilidad' && <Exercises list={lib.catalog.filter((x) => WARMUP_IDS.includes(x.id))} lib={lib} suffix={suffix} />}

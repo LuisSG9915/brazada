@@ -42,6 +42,8 @@ const Coach = lazy(() => import('./screens/Coach').then((m) => m.Coach));
 const Plan = lazy(() => import('./screens/Plan').then((m) => m.Plan));
 const Ciclo = lazy(() => import('./screens/Ciclo').then((m) => m.Ciclo));
 const Medidas = lazy(() => import('./screens/Medidas').then((m) => m.Medidas));
+const Habitos = lazy(() => import('./screens/Habitos').then((m) => m.Habitos));
+const MiHistorial = lazy(() => import('./screens/MiHistorial').then((m) => m.MiHistorial));
 const Metas = lazy(() => import('./screens/Metas').then((m) => m.Metas));
 const Medicamentos = lazy(() => import('./screens/Medicamentos').then((m) => m.Medicamentos));
 const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Respiracion));
@@ -303,6 +305,8 @@ export function App() {
           <Route path="/medicamentos" component={Medicamentos} />
           <Route path="/medidas" component={Medidas} />
           <Route path="/metas" component={Metas} />
+          <Route path="/habitos" component={Habitos} />
+          <Route path="/historial" component={MiHistorial} />
           <Route path="/respiracion" component={Respiracion} />
           <Route default component={NotFound} />
         </Router>

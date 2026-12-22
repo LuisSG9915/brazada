@@ -38,12 +38,12 @@ it('muestra racha, peso e insignias ganadas', async () => {
   expect(screen.getByText(/\/7/)).toBeTruthy();
 });
 
-it('los accesos de Progreso son solo avances: semana, hallazgos y plan', async () => {
+it('los accesos de Progreso son solo avances: semana, hallazgos, plan e historial', async () => {
   apiJson.mockResolvedValue(data());
   render(<Progreso />);
   const nav = await screen.findByRole('navigation', { name: 'Explora tu progreso' });
   const hrefs = Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-  expect(hrefs).toEqual(['/revision', '/hallazgos', '/plan']);
+  expect(hrefs).toEqual(['/revision', '/hallazgos', '/plan', '/historial']);
 });
 
 it('sin peso suficiente da una pista en vez de gráfica', async () => {

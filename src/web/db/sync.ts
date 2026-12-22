@@ -1,7 +1,7 @@
 import type { EntityName } from '../../shared/entities';
 import { setSyncStatus } from '../sync-status';
 import { hydratePreferences } from './preferences';
-import { localDb, localKey, getRejected, claimPendingAi, listPendingAi, releaseStalePendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
+import { ENTITIES, localDb, localKey, getRejected, claimPendingAi, listPendingAi, releaseStalePendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
 
 // 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
 export const SYNC_BATCH = 50;
@@ -78,6 +78,8 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       cursor,
+      // Tablas que esta versión conoce: el servidor no manda filas de otras (romperían la sincronización).
+      entities: ENTITIES,
       mutations: batch.map(({ id, entity, op, data, updated_at }) => ({ id, entity, op, data, updated_at })),
     }),
   });

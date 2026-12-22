@@ -344,7 +344,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         date,
       ),
     ]),
-    searchExercises(db, userId, ''),
+    // Los ejercicios propios no entran: su nombre es texto libre y no se sabe si son seguros con dolor o cansancio.
+    searchExercises(db, userId, '').then((list) => list.filter((e) => e.owner === 'global')),
     loadTrainingProfile(db, userId),
     loadCssHistory(db, userId, 1),
   ]);

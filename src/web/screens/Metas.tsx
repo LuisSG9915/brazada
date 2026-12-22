@@ -59,10 +59,10 @@ function NewGoal({ onCreated }: { onCreated: () => void }) {
     const read = async () => {
       const [list, sets] = await Promise.all([localDb.exercises.toArray(), localDb.table('gym_set').toArray()]);
       const used = new Set(sets.filter((s) => !s.deleted_at && s.weight_kg).map((s) => s.exercise_id));
-      const items = list.map((x) => ({ id: x.id, name: String(x.name) })).filter((x) => !isTimedExercise(x)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      const items = list.filter((x) => !x.archived).map((x) => ({ id: x.id, name: String(x.name) })).filter((x) => !isTimedExercise(x)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
       if (!off) setExercises({ mine: items.filter((x) => used.has(x.id)), rest: items.filter((x) => !used.has(x.id)) });
     };
-    void read().then(refreshExerciseCatalog).then(read).catch(() => undefined);
+    void read().then(() => refreshExerciseCatalog()).then(read).catch(() => undefined);
     return () => { off = true; };
   }, []);
 

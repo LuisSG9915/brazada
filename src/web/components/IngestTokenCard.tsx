@@ -37,7 +37,7 @@ export function IngestTokenCard() {
   return (
     <section class="card" aria-label="Ingesta automática">
       <h2>Ingesta automática</h2>
-      <p class="muted">Token para que un puente del teléfono (Atajos, Tasker…) envíe sueño, FC, VFC y entrenos del reloj a <code>POST /api/ingest/health</code>.</p>
+      <p class="muted">Token para que un puente del teléfono (Atajos, Tasker…) envíe pasos, peso, sueño, FC, VFC y entrenos del reloj a <code>POST /api/ingest/health</code>.</p>
       {token && (
         <>
           <p class="muted">Cópialo ahora: no se vuelve a mostrar.</p>
@@ -50,6 +50,19 @@ export function IngestTokenCard() {
         </button>
         {configured && <button type="button" class="link alert" disabled={busy} onClick={() => void revoke()}>Revocar</button>}
       </div>
+      <details class="more">
+        <summary>Mandar tus pasos desde un iPhone</summary>
+        <p class="muted">Todavía no lo hemos probado en un iPhone real. Con la app Atajos de Apple. El token da permiso para escribir en tu cuenta: no compartas el atajo con él dentro.</p>
+        <ol>
+          <li>Genera el token aquí y cópialo.</li>
+          <li>En Atajos crea uno nuevo con <strong>Buscar muestras de salud</strong>: tipo Pasos, fecha de inicio hoy. Si usas Apple Watch, filtra una sola fuente para no contar dos veces.</li>
+          <li>Agrega <strong>Calcular estadísticas</strong> (Suma) y <strong>Redondear número</strong>.</li>
+          <li>Agrega <strong>Formatear fecha</strong> con la fecha actual y el formato <code>yyyy-MM-dd</code>.</li>
+          <li>Agrega <strong>Obtener contenido de URL</strong> con <code>{location.origin}/api/ingest/health</code>, método POST y el encabezado <code>Authorization</code> con el valor <code>Bearer</code>, un espacio y tu token.</li>
+          <li>En el cuerpo elige JSON: <code>date</code> (texto) con la fecha, <code>source</code> (texto) con <code>atajos</code> y <code>steps</code> (número) con el resultado redondeado.</li>
+          <li>En Automatización, prográmalo cada noche con «Ejecutar inmediatamente».</li>
+        </ol>
+      </details>
       {error && <p class="error" role="alert">{error}</p>}
     </section>
   );

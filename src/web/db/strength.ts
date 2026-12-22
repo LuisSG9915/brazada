@@ -15,7 +15,7 @@ export async function loadStrength(exerciseId?: string): Promise<ExerciseStrengt
   const read = async () => new Map((await localDb.exercises.bulkGet(ids)).flatMap((x) => (x ? [[x.id, String(x.name)] as const] : [])));
   let names = await read();
   // Sin el nombre no se sabe si sus «repeticiones» son segundos (planchas).
-  if (ids.some((i) => !names.has(i))) { await refreshExerciseCatalog(); names = await read(); }
+  if (ids.some((i) => !names.has(i))) { await refreshExerciseCatalog(true); names = await read(); }
   return [...strengthHistories(workouts, sets, (i) => names.get(i))]
     .map(([id, history]) => ({ id, name: names.get(id) ?? 'Ejercicio', history }))
     .sort((a, b) => b.history.sessions.at(-1)!.date.localeCompare(a.history.sessions.at(-1)!.date) || a.name.localeCompare(b.name, 'es'));

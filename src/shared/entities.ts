@@ -1,3 +1,4 @@
+import { HABIT_KINDS, HABIT_NAME_MAX, HABIT_SOURCES, HABIT_UNIT_MAX, HABIT_VALUE_MAX, habitValid } from './habits';
 import { z } from 'zod';
 import { isLocalDate } from './dates';
 import { AI_NAME_MAX } from './entity-constants';
@@ -311,6 +312,27 @@ export const weekGoalSchema = z.object({
   deleted_at: opt(iso),
 }).refine((g) => weekGoalValid(g), { message: 'meta_invalida' });
 
+export const habitSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(HABIT_NAME_MAX),
+  kind: z.enum(HABIT_KINDS),
+  target: opt(num),
+  unit: opt(z.string().trim().max(HABIT_UNIT_MAX)),
+  source: z.enum(HABIT_SOURCES).default('manual'),
+  status: z.enum(['activo', 'archivado']).default('activo'),
+  updated_at: iso,
+  deleted_at: opt(iso),
+}).refine((h) => habitValid(h), { message: 'habito_invalido' });
+
+export const habitLogSchema = z.object({
+  id,
+  habit_id: id,
+  local_date: date,
+  value: num.min(0).max(HABIT_VALUE_MAX),
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -367,6 +389,8 @@ export const ENTITY_SCHEMAS = {
   day_status: dayStatusSchema,
   goal: goalSchema,
   week_goal: weekGoalSchema,
+  habit: habitSchema,
+  habit_log: habitLogSchema,
 } as const;
 
 export { AI_NAME_MAX, KEEP_IF_NULL } from './entity-constants';
@@ -392,6 +416,8 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   day_status: 'day_status',
   goal: 'goals',
   week_goal: 'week_goals',
+  habit: 'habits',
+  habit_log: 'habit_logs',
 };
 
 export type Mutation = {

@@ -51,6 +51,7 @@ export function Descubre() {
     <main>
       <header class="top"><h1>Descubre</h1></header>
       <p class="muted discover-intro">Herramientas y salud, a un toque.</p>
+      <a class="card week-link" href="/habitos"><strong>Tus hábitos</strong><span class="muted">Pasos, sueño, alcohol, pantallas o los que elijas →</span></a>
       {groups.map((g, gi) => (
         <section key={g.title} class="discover-group" aria-labelledby={`dg-${gi}`}>
           <h2 id={`dg-${gi}`}>{g.title}</h2>

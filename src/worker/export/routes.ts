@@ -27,6 +27,8 @@ const TABLES: Record<string, string> = {
   day_status: 'SELECT * FROM day_status WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date',
   goals: 'SELECT * FROM goals WHERE user_id = :uid AND deleted_at IS NULL ORDER BY start_date, id',
   week_goals: 'SELECT * FROM week_goals WHERE user_id = :uid AND deleted_at IS NULL ORDER BY week_start, id',
+  habits: 'SELECT * FROM habits WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
+  habit_logs: 'SELECT l.*, h.name AS habit_name FROM habit_logs l LEFT JOIN habits h ON h.id = l.habit_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
   practice_logs: 'SELECT * FROM practice_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, logged_at',
   body_metrics: 'SELECT * FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, id',
   daily_steps: 'SELECT * FROM daily_steps WHERE user_id = :uid ORDER BY local_date',

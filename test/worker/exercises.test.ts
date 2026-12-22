@@ -70,3 +70,39 @@ it('place=gimnasio incluye barra, máquinas y poleas', async () => {
   expect(ids).toContain('ex_face_pull');
   expect(gym.every((x) => ['gimnasio', 'barra', 'maquinas', 'poleas'].includes(x.place))).toBe(true);
 });
+
+const send = (h: Record<string, string>, method: string, path: string, body?: unknown) =>
+  SELF.fetch(`https://x/api/exercises${path}`, { method, headers: { ...h, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+const list = async (h: Record<string, string>, qs = '') => (await SELF.fetch(`https://x/api/exercises${qs}`, { headers: h })).json<any[]>();
+
+it('crear, cambiar y quitar un ejercicio propio; nadie más puede tocarlo', async () => {
+  const h1 = await login('u1'), h2 = await login('u2');
+  const input = { name: 'Remo en máquina azul', muscle: 'espalda', place: 'gimnasio' };
+  const res = await send(h1, 'POST', '', input);
+  expect(res.status).toBe(201);
+  const x = await res.json<any>();
+  expect(x).toMatchObject({ name: input.name, muscle_groups: ['espalda'], owner: 'mio' });
+  expect((await send(h1, 'POST', '', { ...input, name: 'REMO EN MAQUINA AZUL' })).status).toBe(409);
+  expect((await send(h1, 'POST', '', { ...input, name: 'x', muscle: 'espalda' })).status).toBe(400);
+  expect((await send(h1, 'POST', '', { ...input, name: 'Otro', muscle: 'nariz' })).status).toBe(400);
+  expect((await send(h2, 'PUT', `/${x.id}`, input)).status).toBe(404);
+  expect((await send(h2, 'DELETE', `/${x.id}`)).status).toBe(404);
+  expect((await send(h1, 'PUT', '/ex_colgarse', input)).status).toBe(409);
+  expect((await send(h1, 'PUT', '/ex_colgarse', { ...input, name: 'Mío' })).status).toBe(404);
+  expect((await send(h1, 'DELETE', '/ex_colgarse')).status).toBe(404);
+  expect((await send(h1, 'PUT', `/${x.id}`, { ...input, name: 'Remo azul' })).status).toBe(200);
+  expect((await send(h1, 'DELETE', `/${x.id}`)).status).toBe(200);
+  expect((await list(h1)).some((e) => e.id === x.id)).toBe(false);
+  // Archivado: conserva el nombre para el historial.
+  expect((await list(h1, '?archived=1')).find((e) => e.id === x.id)).toMatchObject({ name: 'Remo azul', archived: true });
+  expect((await list(h2, '?archived=1')).some((e) => e.id === x.id)).toBe(false);
+});
+
+it('pasos por rango: solo los propios y con un tope de días', async () => {
+  const h = await login('u1'); await login('u2');
+  await env.DB.batch(['u1', 'u2'].map((u, i) => env.DB.prepare("INSERT INTO daily_steps (user_id, local_date, steps, source, updated_at) VALUES (?, '2026-12-08', ?, 'x', ?)").bind(u, 5000 + i, NOW)));
+  const get = (qs: string) => SELF.fetch(`https://x/api/day/steps?${qs}`, { headers: h });
+  expect(await (await get('from=2026-12-03&to=2026-12-09')).json()).toEqual({ '2026-12-08': 5000 });
+  expect((await get('from=2026-01-01&to=2026-12-09')).status).toBe(400);
+  expect((await get('from=x')).status).toBe(400);
+});

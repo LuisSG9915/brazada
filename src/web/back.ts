@@ -134,7 +134,8 @@ export function exerciseHomeFor(search: string): string {
 /** Calcula la ruta padre a la que debe volver el botón atrás desde `pathname`. */
 export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
-  if (clean === '/hallazgos' || clean === '/revision') return '/progreso';
+  if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial') return '/progreso';
+  if (clean === '/habitos') return '/descubre';
   if (clean === '/prueba-css' || clean === '/revisar' || clean === '/privacidad') return '/perfil';
   if (clean === '/entreno/guiado' || clean === '/entreno/historial') return '/entreno/sugerido';
   if (clean.startsWith('/entreno/sesion/') || clean.startsWith('/entreno/ejercicio/')) return exerciseHomeFor(search);

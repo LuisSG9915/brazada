@@ -58,7 +58,7 @@ async function exerciseNames(goals: Goal[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
   const names = await read();
   // Teléfono nuevo: la meta llegó antes que el catálogo.
-  return ids.every((i) => names.has(i)) ? names : refreshExerciseCatalog().then(read);
+  return ids.every((i) => names.has(i)) ? names : refreshExerciseCatalog(true).then(read);
 }
 
 /** Lee las metas, calcula su avance y marca las recién cumplidas. */

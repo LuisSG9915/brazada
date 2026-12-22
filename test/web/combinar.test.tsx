@@ -275,7 +275,7 @@ it('con conexión guarda el catálogo de ejercicios una vez por semana para pode
   apiJson.mockResolvedValue(getRes(gymW()));
   const r = render(<SugerenciaEntreno />);
   await waitFor(async () => expect(await localDb.exercises.count()).toBe(1));
-  expect(apiFetch).toHaveBeenCalledWith('/api/exercises');
+  expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
   await waitFor(async () => expect(await localDb.meta.get('exercise_catalog_at')).toBeTruthy());
   r.unmount();
   render(<SugerenciaEntreno />);

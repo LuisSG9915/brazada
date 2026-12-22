@@ -54,13 +54,17 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
       load_srpe: w.load_srpe == null ? null : Number(w.load_srpe),
     })) satisfies WorkoutHistoryRow[];
 
-  const catalog = (await localDb.exercises.toArray()).map((e) => ({
+  const toCatalog = (e: Record<string, unknown>) => ({
     id: String(e.id),
     name: String(e.name),
     muscle_groups: Array.isArray(e.muscle_groups) ? (e.muscle_groups as string[]) : [],
     place: (e.place as string | null) ?? null,
     images: Array.isArray(e.images) ? (e.images as string[]) : [],
-  })) satisfies CatalogExercise[];
+  }) satisfies CatalogExercise;
+  const rows = (await localDb.exercises.toArray()) as Record<string, unknown>[];
+  // Los propios van aparte: el motor de sugerencias no sabe si son seguros con dolor o cansancio.
+  const catalog = rows.filter((e) => e.owner !== 'mio').map(toCatalog);
+  const ownExercises = rows.filter((e) => e.owner === 'mio' && !e.archived).map(toCatalog);
 
   const derived = deriveReadinessAndConstraints({
     date,
@@ -71,5 +75,5 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
   const { readiness, constraints } = derived;
   const plan_dose = planDose(activePlan((await localDb.table('plan').toArray()) as PlanRow[], date), date);
   const cardioSessions = await localCardioSessions(date);
-  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose };
+  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, ownExercises };
 }

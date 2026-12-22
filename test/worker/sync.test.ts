@@ -729,7 +729,7 @@ async function pullAll(pageSize: number) {
   const seen = new Set<string>();
   let cursor: string | null = null;
   for (let pages = 0; pages < 50; pages++) {
-    const r: Awaited<ReturnType<typeof changesSince>> = await changesSince(env.DB, 'u1', cursor, pageSize);
+    const r: Awaited<ReturnType<typeof changesSince>> = await changesSince(env.DB, 'u1', cursor, undefined, pageSize);
     for (const c of r.changes) seen.add(String(c.data.id));
     cursor = r.cursor || cursor;
     if (!r.more) return { seen, pages: pages + 1 };
@@ -929,4 +929,24 @@ it('plan: un cliente viejo que lo archiva no borra el programa', async () => {
   await applyMutations(env.DB, 'u1', [plan(T2, { status: 'archivado' })]);
   expect(await row('SELECT status, program, program_days FROM plans WHERE id=?', 'p1')).toEqual({ status: 'archivado', program: 'cero_a_5k', program_days: '135' });
   expect((await applyMutations(env.DB, 'u1', [plan('2026-12-31T00:00:00.000Z', { program_days: '531' })])).rejected[0]?.reason).toBe('datos_invalidos');
+});
+
+it('hábitos: exigen consentimiento, id por día y dueño; un cliente viejo no los recibe', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  const m = (entity: 'habit' | 'habit_log', id: string, data: Record<string, unknown>, updated_at = T1): Mutation => ({ id, entity, op: 'upsert', updated_at, data: { id, updated_at, ...data } as any });
+  const why = async (x: Mutation, u = 'u1') => (await applyMutations(env.DB, u, [x])).rejected[0]?.reason;
+  const habit = m('habit', 'h1', { name: 'Alcohol', kind: 'max', target: 0, unit: 'copas' });
+  await env.DB.prepare("UPDATE profiles SET health_consent_at = NULL WHERE user_id = 'u1'").run();
+  expect(await why(habit)).toBe('consentimiento_requerido');
+  await env.DB.batch([grantConsent('u1'), grantConsent('u2')]);
+  expect(await why(habit)).toBeUndefined();
+  expect(await why(m('habit', 'h2', { name: 'x', kind: 'min', target: 0 }))).toBe('datos_invalidos');
+  const log = (date: string, id = `h1_${date}`) => m('habit_log', id, { habit_id: 'h1', local_date: date, value: 1 });
+  expect(await why(log('2026-12-10'))).toBeUndefined();
+  expect(await why(log('2026-12-11', 'otro'))).toBe('datos_invalidos');
+  expect(await why(log('2026-12-12'), 'u2')).toBe('padre_ajeno');
+  const seen = async (known?: string[]) => (await changesSince(env.DB, 'u1', null, known)).changes.map((c) => c.entity).filter((e) => e.startsWith('habit'));
+  expect(await seen()).toEqual([]);
+  expect(await seen(['meal'])).toEqual([]);
+  expect(await seen(['habit', 'habit_log'])).toEqual(['habit', 'habit_log']);
 });

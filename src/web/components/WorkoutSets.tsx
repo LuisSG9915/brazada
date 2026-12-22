@@ -71,7 +71,7 @@ export function WorkoutSets({ workoutId }: { workoutId: string }) {
       const ids = [...new Set(gym.map((g) => String(g.exercise_id)))];
       let found = (await localDb.exercises.bulkGet(ids)).filter(Boolean);
       if (found.length < ids.length) {
-        await refreshExerciseCatalog();
+        await refreshExerciseCatalog(true);
         found = (await localDb.exercises.bulkGet(ids)).filter(Boolean);
       }
       const names = new Map(found.map((e) => [String(e!.id), String(e!.name)]));

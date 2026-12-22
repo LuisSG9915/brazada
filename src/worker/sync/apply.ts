@@ -1,3 +1,4 @@
+import { habitLogId } from '../../shared/habits';
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
 import { ageFromBirthDate, bmiOf, edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
@@ -24,6 +25,7 @@ const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
   meal_item: [['meal_id', 'meals'], ['recipe_id', 'recipes']],
   recipe_item: [['recipe_id', 'recipes']],
   medication_log: [['medication_id', 'medications']],
+  habit_log: [['habit_id', 'habits']],
   swim_set: [['workout_id', 'workouts']],
   gym_set: [['workout_id', 'workouts']],
 };
@@ -69,7 +71,7 @@ export async function applyMutations(
 const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAINT|constraint failed/i.test(e.message);
 
 /** Entidades de salud sensible (LFPDPPP/GDPR art. 9). */
-const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric', 'medication', 'medication_log']);
+const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric', 'medication', 'medication_log', 'habit', 'habit_log']);
 
 /** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
@@ -117,6 +119,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
   if (name !== 'wellness' && name !== 'profile' && data.id !== m.id) throw new Reject('datos_invalidos');
 
   if (name === 'day_status' && data.id !== dayStatusId(String(data.local_date))) throw new Reject('datos_invalidos');
+
+  if (name === 'habit_log' && data.id !== habitLogId(String(data.habit_id), String(data.local_date))) throw new Reject('datos_invalidos');
 
   if (existing && m.updated_at <= existing.updated_at) {
     // Perdió el last-write-wins. En bienestar, el reloj (ingesta) pudo adelantar la fila sin saber de lo que la persona
@@ -325,6 +329,12 @@ const NAME_BY_TABLE = Object.fromEntries(
   (Object.entries(ENTITY_TABLE) as [EntityName, SyncTable][]).map(([e, t]) => [t, e]),
 ) as Record<SyncTable, EntityName>;
 
+/**
+ * Entidades que solo se mandan a quien dice conocerlas. Un cliente que recibe una tabla que no tiene aborta la
+ * transacción y deja de sincronizar hasta actualizarse. Toda entidad nueva se agrega aquí.
+ */
+const LATE_ENTITIES = new Set<EntityName>(['habit', 'habit_log']);
+
 /** Filas por página de cambios (por petición). */
 export const CHANGES_PAGE = 500;
 /** Solape al pedir cambios: filas escritas casi a la vez por otra petición (reloj, ingest) pueden haber quedado atrás del cursor. */
@@ -338,14 +348,15 @@ const MAX_PAGE = 8000;
  * (muchas filas con el mismo `synced_at`), el tamaño se duplica hasta avanzar.
  */
 export async function changesSince(
-  db: D1Database, userId: string, cursor: string | null, pageSize = CHANGES_PAGE,
+  db: D1Database, userId: string, cursor: string | null, known?: string[], pageSize = CHANGES_PAGE,
 ): Promise<{ changes: { entity: EntityName; data: Row }[]; cursor: string; more: boolean }> {
   const s = scoped(db, userId);
+  const tables = SYNC_TABLES.filter((t) => !LATE_ENTITIES.has(NAME_BY_TABLE[t]) || known?.includes(NAME_BY_TABLE[t]));
   const from = cursor === null ? null : new Date(Date.parse(cursor) - CURSOR_OVERLAP_MS).toISOString();
   for (let limit = pageSize; ; limit *= 2) {
     let bound: string | null = null; // exclusivo: lo más lejos que todas las tablas están completas
     const fetched: { entity: EntityName; data: Row; at: string }[] = [];
-    for (const table of SYNC_TABLES) {
+    for (const table of tables) {
       const rows = from === null
         ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`, limit + 1)
         : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`, from, limit + 1);

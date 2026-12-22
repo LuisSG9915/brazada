@@ -262,6 +262,7 @@ export function Progreso() {
         <section class="card empty-progress"><Mascot mood="rest" /><p><strong>Sin conexión</strong></p><p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p></section>
         <GoalsCard />
         <StrengthCard />
+        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Lo guardado en este teléfono →</span></a>
       </main>
     );
   }
@@ -283,6 +284,7 @@ export function Progreso() {
         <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
         <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
         <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
+        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Peso, sueño, comida y entrenos desde el inicio →</span></a>
       </nav>
 
       <GoalsCard version={data} />
@@ -290,6 +292,7 @@ export function Progreso() {
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>
         <StreakCalendar days={data.days} />
+        <a class="link" href="/historial">Ver todo tu historial</a>
       </section>
 
       <section class="card" aria-label="Esta semana">

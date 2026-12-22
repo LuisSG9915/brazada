@@ -15,6 +15,8 @@ import { SessionsCard } from '../components/SessionsCard';
 import { ExportCard } from '../components/ExportCard';
 import { DeleteAccountCard } from '../components/DeleteAccountCard';
 import { ConsentCard } from '../components/ConsentCard';
+import { InstallIosCard } from '../components/InstallIosCard';
+import { isInstalled, isIos } from '../ios';
 import { IngestTokenCard } from '../components/IngestTokenCard';
 import { HealthConnectCard, isHealthConnectHost } from '../components/HealthConnectCard';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
@@ -648,7 +650,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         <details class="more">
           <summary>Recordatorios</summary>
           <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida o si hoy te toca entrenar.</p>
-          {!native && !pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
+          {!native && !pushSupported && isIos() && !isInstalled() && <InstallIosCard />}
+          {!native && !pushSupported && !(isIos() && !isInstalled()) && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app; en iPhone hace falta iOS 16.4 o posterior).</p>}
           {native && !localOn && (
             <button type="button" class="btn primary full" disabled={pushBusy} onClick={enableLocal}>
               {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
@@ -764,7 +767,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
             <span><strong>Modo detalle</strong><br />
               <span class="muted">Muestra métricas avanzadas y datos del reloj.</span></span>
           </label>
-          {detailMode && <IngestTokenCard />}
+          {(detailMode || isIos()) && <IngestTokenCard />}
           {detailMode && (
             <section class="card" aria-label="Calibración de porciones">
               <details class="more">

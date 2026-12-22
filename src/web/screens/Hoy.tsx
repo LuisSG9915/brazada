@@ -5,6 +5,8 @@ import { needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
 import { takeCelebration, celebrationText } from '../celebrate';
 import { GoalsCard } from '../components/GoalsCard';
+import { HabitsCard } from '../components/HabitsCard';
+import { InstallIosCard } from '../components/InstallIosCard';
 import { WeekGoalsCard } from '../components/WeekGoalsCard';
 import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
@@ -379,6 +381,8 @@ export function Hoy() {
         )}
         {date === today && <GoalsCard compact version={day} />}
         {date === today && <WeekGoalsCard today={today} version={day} />}
+        <HabitsCard date={date} steps={day.steps} />
+        {date === today && <InstallIosCard dismissible />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
