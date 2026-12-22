@@ -3,7 +3,7 @@ import { it, expect, beforeEach } from 'vitest';
 import { scoped, SYNC_TABLES } from '../../src/worker/db/scoped';
 import { resetDb } from './helpers';
 
-const ALL_TABLES = ['users','sessions','auth_codes','profiles','body_metrics','foods','recipes','recipe_items','meals','meal_items','water_logs','workouts','swim_sets','gym_sets','habits','habit_logs','exercises','wellness','plans','cycle_logs','practice_logs','medications','medication_logs','day_status','goals','week_goals','daily_targets','tdee_estimates','ai_runs','suggestions','integrations','portion_calibration','benchmarks','push_subscriptions'];
+const ALL_TABLES = ['users','sessions','auth_codes','profiles','body_metrics','foods','recipes','recipe_items','meals','meal_items','water_logs','workouts','swim_sets','gym_sets','habits','habit_logs','progress_photos','exercises','wellness','plans','cycle_logs','practice_logs','medications','medication_logs','day_status','goals','week_goals','daily_targets','tdee_estimates','ai_runs','suggestions','integrations','portion_calibration','benchmarks','push_subscriptions'];
 
 beforeEach(async () => {
   await resetDb();

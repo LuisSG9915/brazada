@@ -8,6 +8,7 @@ import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
 import { MEASURES, latestWithChange, parseMeasure, type MeasureKey } from '../../shared/body-measures';
+import { ProgressPhotos } from '../components/ProgressPhotos';
 import { IconBack } from '../components/Icons';
 import { isGentleMode } from '../gentle-mode';
 import { isMinorProfile } from '../consent-gate';
@@ -19,7 +20,7 @@ export function Medidas() {
   const gentle = isGentleMode();
   const units = getUnits();
   const [rows, setRows] = useState<BodyRow[]>([]);
-  const [minor, setMinor] = useState(false);
+  const [minor, setMinor] = useState<boolean | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -64,6 +65,7 @@ export function Medidas() {
         <p class="card">{gentle
           ? 'Esta sección está oculta mientras uses el modo suave. Si quieres verla, puedes hablarlo con tu profesional de salud.'
           : 'Tali Fitness es para mayores de 18 años: no guarda datos de salud con la fecha de nacimiento de tu perfil.'}</p>
+        <ProgressPhotos onlyDelete />
       </main>
     );
   }
@@ -97,6 +99,7 @@ export function Medidas() {
         })}
         {!MEASURES.some((m) => latestWithChange(rows, m.key)) && <p class="muted">Aún no hay medidas.</p>}
       </section>
+      {minor === false && <ProgressPhotos />}
     </main>
   );
 }

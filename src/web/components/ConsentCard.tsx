@@ -16,7 +16,7 @@ export function ConsentCard({ onWithdrawn = () => location.assign('/consentimien
     if (busy) return;
     setBusy(true); setError('');
     try {
-      const res = await apiFetch('/api/account/consent/withdraw', { method: 'POST' });
+      const res = await apiFetch('/api/account/consent/withdraw', { method: 'POST', body: '{}' });
       if (!res.ok) throw new Error(String(res.status));
       await disableHcBackground().catch(() => undefined);
       await syncNow().catch(() => undefined); // trae el perfil sin consentimiento
@@ -32,6 +32,7 @@ export function ConsentCard({ onWithdrawn = () => location.assign('/consentimien
       <h2>Permiso sobre tus datos de salud</h2>
       {minor && <p class="banner banner-alert" role="note">Tali Fitness es para mayores de 18 años. Con tu fecha de nacimiento, el servidor no guarda tus datos de salud (sueño, ánimo, ciclo, peso) ni activa el Coach. Si la fecha es un error, corrígela en tu perfil.</p>}
       <p class="muted">Puedes retirarlo cuando quieras. Dejaremos de recibir sueño, ánimo, ciclo y peso, y el Coach quedará en pausa. Tus datos actuales se conservan; si quieres borrarlos, usa «Eliminar cuenta y datos».</p>
+      <p class="muted">Las fotos de progreso tienen su propio permiso: <a href="/medidas">bórralas en Medidas</a>.</p>
       {!open ? (
         <button type="button" class="btn" onClick={() => setOpen(true)}>Retirar mi permiso</button>
       ) : (

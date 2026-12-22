@@ -11,7 +11,7 @@ const NativeExport = registerPlugin<NativeExportPlugin>('Export');
 const isAndroidNative = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
 /** En Android el WebView no descarga blobs: el plugin nativo baja el archivo con la cookie de sesión y lo comparte. */
-async function fetchAndSave(url: string, name: string, mimeType: string) {
+export async function fetchAndSave(url: string, name: string, mimeType: string) {
   if (isAndroidNative()) {
     await NativeExport.shareFile({ path: url, filename: name, mimeType });
     return;

@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public class ExportPlugin extends Plugin {
 
     private static final Pattern ALLOWED_PATH =
-        Pattern.compile("^/api/export/(report/\\d{4}-\\d{2}-\\d{2}|data\\.json|csv/[a-z_]+)$");
+        Pattern.compile("^/api/(export/(report/\\d{4}-\\d{2}-\\d{2}|data\\.json|csv/[a-z_]+)|progress-photos/[A-Za-z0-9_-]{1,64}/image)$");
     private static final Pattern SAFE_NAME = Pattern.compile("^[A-Za-z0-9._-]{1,80}$");
     private static final long MAX_BYTES = 25L * 1024 * 1024;
 
@@ -47,7 +47,8 @@ public class ExportPlugin extends Plugin {
             call.reject("nombre_invalido");
             return;
         }
-        if (mimeType == null || !("application/json".equals(mimeType) || "text/csv".equals(mimeType) || "text/html".equals(mimeType))) {
+        if (mimeType == null || !("application/json".equals(mimeType) || "text/csv".equals(mimeType) || "text/html".equals(mimeType)
+            || "image/webp".equals(mimeType) || "image/jpeg".equals(mimeType) || "image/png".equals(mimeType))) {
             call.reject("tipo_invalido");
             return;
         }

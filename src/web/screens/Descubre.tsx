@@ -42,7 +42,7 @@ export function Descubre() {
       items: [
         { href: '/ciclo', icon: <IconDrop size={44} />, title: 'Ciclo menstrual', desc: 'Registro y estimación orientativa.' },
         { href: '/medicamentos', icon: <IconAlert size={44} />, title: 'Medicamentos y suplementos', desc: 'Registro diario y aviso opcional.' },
-        ...(gentle ? [] : [{ href: '/medidas', icon: <IconChart size={44} />, title: 'Medidas del cuerpo', desc: 'Cintura, cadera, pecho, brazo y muslo.' }]),
+        ...(gentle ? [] : [{ href: '/medidas', icon: <IconChart size={44} />, title: 'Medidas y fotos', desc: 'Cintura, cadera, pecho, brazo, muslo y fotos de progreso.' }]),
       ],
     },
   ];

@@ -42,12 +42,13 @@ export function Privacidad() {
     <p><strong>Cuánto tiempo.</strong> Conservamos tus datos mientras tengas cuenta. Tu sesión caduca tras 30 días sin usar la app. Al eliminar tu cuenta borramos tus datos y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse.</p>
     <p><strong>Errores técnicos.</strong> Si la app falla, enviamos el mensaje del error y la pantalla donde ocurrió, sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números largos). Los conservamos 30 días y solo sirven para corregir fallas.</p>
     <p><strong>Consentimiento.</strong> Tratamos tus datos de salud solo con tu consentimiento expreso, que das al empezar. Puedes retirarlo cuando quieras en Perfil → Permiso sobre tus datos de salud: dejamos de recibir esos datos y el Coach queda en pausa hasta que lo aceptes de nuevo.</p>
+    <p><strong>Fotos de progreso.</strong> Son opcionales y piden un permiso aparte. Se guardan en tu cuenta y solo se muestran con tu sesión; quien administra el servidor podría tener acceso técnico a ellas. No se analizan con inteligencia artificial, no se envían al Coach y no se comparten. Antes de subirlas quitamos los metadatos, incluida la ubicación. Puedes descargar o borrar cada una, o borrarlas todas y retirar el permiso, en Medidas.</p>
     <p><strong>Menores de edad.</strong> Tali Fitness es solo para personas de 18 años o más y no está dirigida a menores. Si crees que una persona menor de edad creó una cuenta, escríbenos y la eliminaremos.</p>
   </section>
 
       <section class="card" aria-label="Control">
         <h2>Tu control</h2>
-        <p>Puedes exportar una copia de tus datos (JSON y CSV) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
+        <p>Puedes exportar una copia de tus datos (JSON y CSV; las fotos de progreso se descargan una por una en Medidas) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
       </section>
 
       <p><a href="/">Volver a Tali Fitness</a></p>

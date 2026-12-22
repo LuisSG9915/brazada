@@ -523,7 +523,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
               <WeightField id="weight" label="Peso de hoy" value={weight} onValue={setWeight} />
             </div>
           </div>
-          {!isGentleMode() && <p><a href="/medidas">Registrar medidas del cuerpo (cintura, cadera…)</a></p>}
+          {!isGentleMode() && <p><a href="/medidas">Medidas del cuerpo y fotos de progreso</a></p>}
         </section>
 
         <section class="card">

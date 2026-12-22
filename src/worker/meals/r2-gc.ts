@@ -31,6 +31,14 @@ async function findReferencedKeys(db: D1Database, keys: string[]): Promise<Set<s
         .prepare(`SELECT photo_key AS key FROM meals WHERE deleted_at IS NULL AND photo_key IN (${placeholders})`)
         .bind(...chunk),
     ];
+    const progressKeys = chunk.filter((k) => k.includes('/progress/'));
+    if (progressKeys.length > 0) {
+      stmts.push(
+        db
+          .prepare(`SELECT photo_key AS key FROM progress_photos WHERE photo_key IN (${progressKeys.map(() => '?').join(', ')})`)
+          .bind(...progressKeys),
+      );
+    }
     const labelKeys = chunk.filter((k) => k.startsWith('labels/'));
     if (labelKeys.length > 0) {
       const labelPlaceholders = labelKeys.map(() => '?').join(', ');
@@ -52,7 +60,7 @@ async function findReferencedKeys(db: D1Database, keys: string[]): Promise<Set<s
 
 /**
  * Elimina objetos huérfanos en `env.PHOTOS` con más de 24 h de antigüedad
- * que no estén referenciados por `meals.photo_key` (ni `foods.label_photo_key`) en D1.
+ * que no estén referenciados por `meals.photo_key` (ni `foods.label_photo_key` ni `progress_photos.photo_key`) en D1.
  * No-op seguro si el binding `PHOTOS` no está configurado.
  */
 export async function runR2OrphanGc(env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket }, opts: R2GcOptions = {}): Promise<R2GcResult> {

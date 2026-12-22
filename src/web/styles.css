@@ -3058,3 +3058,8 @@ h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }
 .cal-day.on a { color: var(--foam); }
 .own-exercise { display: grid; gap: 0.5rem; margin: 0.6rem 0; }
 details.more code { overflow-wrap: anywhere; }
+.body-photos { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.body-photo { margin: 0; }
+.body-photo img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--tile-deep); border-radius: var(--r-md); }
+.body-photo figcaption { font-size: 0.85rem; margin-top: 0.3rem; }
+.progress-photos .check-row { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.6rem; }

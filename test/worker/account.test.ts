@@ -86,13 +86,17 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
   await env.PHOTOS.put(`labels/${userId}/mio.webp`, 'etiqueta');
   await env.PHOTOS.put(`labels/${userId}/comp.webp`, 'etiqueta compartida');
   await env.PHOTOS.put(`${other}/meal.webp`, 'otro');
+  await env.PHOTOS.put(`${userId}/progress/p1.webp`, 'cuerpo');
+  await env.DB.prepare("INSERT INTO progress_photos VALUES ('p1', ?, '2026-12-10', 'frente', ?, 'x')").bind(userId, `${userId}/progress/p1.webp`).run();
+  // Una clave ajena escrita en una comida propia no puede borrar la foto de otra persona.
+  await env.DB.prepare('UPDATE meals SET photo_key = ? WHERE user_id = ?').bind(`${other}/meal.webp`, userId).run();
   await env.PHOTOS.put(`labels/${other}/x.webp`, 'otro');
 
   const res = await post('/api/account/delete', { confirm: 'ELIMINAR' }, cookie);
   expect(res.status).toBe(204);
   expect(res.headers.get('set-cookie')).toMatch(/sid=;.*Max-Age=0/i);
 
-  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'wellness', 'habits', 'habit_logs', 'goals', 'week_goals']) {
+  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'wellness', 'habits', 'habit_logs', 'goals', 'week_goals', 'progress_photos']) {
     const row = await env.DB.prepare(`SELECT count(*) n FROM ${t} WHERE user_id = ?`).bind(userId).first<{ n: number }>();
     expect(row!.n, t).toBe(0);
   }
@@ -109,6 +113,7 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
   expect(await env.PHOTOS.get(`${userId}/meal.webp`)).toBeNull();
   expect(await env.PHOTOS.get(`labels/${userId}/mio.webp`)).toBeNull();
   expect(await env.PHOTOS.get(`labels/${userId}/comp.webp`)).toBeNull();
+  expect(await env.PHOTOS.get(`${userId}/progress/p1.webp`)).toBeNull();
   expect(await env.PHOTOS.get(`${other}/meal.webp`)).not.toBeNull();
   expect(await env.PHOTOS.get(`labels/${other}/x.webp`)).not.toBeNull();
   expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(401);

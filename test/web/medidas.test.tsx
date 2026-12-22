@@ -5,6 +5,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/consent-gate', () => ({ isMinorProfile: vi.fn(async () => false), needsConsent: vi.fn(async () => false) }));
 
+vi.mock('../../src/web/api', () => ({ apiFetch: vi.fn(), apiJson: vi.fn(async () => { throw new Error('sin red'); }) }));
+
 import { localDb } from '../../src/web/db/local';
 import { Medidas } from '../../src/web/screens/Medidas';
 

@@ -8,7 +8,7 @@ const LINKS: [string, string][] = [
   ['Prueba de ritmo en alberca', '/prueba-css'],
   ['Ciclo menstrual', '/ciclo'],
   ['Medicamentos y suplementos', '/medicamentos'],
-  ['Medidas del cuerpo', '/medidas'],
+  ['Medidas y fotos', '/medidas'],
 ];
 
 it('muestra el título y los dos grupos', () => {
@@ -48,7 +48,7 @@ it('cada tile enlaza a una descripción que solo oye el lector de pantalla', () 
 it('en modo suave no ofrece las medidas del cuerpo', () => {
   localStorage.setItem('brazada.gentle_mode', '1');
   render(<Descubre />);
-  expect(screen.queryByRole('link', { name: 'Medidas del cuerpo' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Medidas y fotos' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Ciclo menstrual' })).toBeTruthy();
   localStorage.clear();
 });
