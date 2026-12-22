@@ -827,3 +827,18 @@ it('día completo: cada persona marca la misma fecha, se puede deshacer y volver
   expect(bad.rejected[0]).toMatchObject({ reason: 'datos_invalidos' });
   expect(JSON.stringify(await changesSince(env.DB, 'u2', null as any))).toContain(id);
 });
+
+it('cambiar la zona de la cuenta no mueve de día una comida al editarla', async () => {
+  await mkUser('u1');
+  const eaten_at = '2026-12-10T05:30:00Z'; // 9 dic en CDMX, 10 dic en Madrid
+  const day = async () => (await row('SELECT local_date FROM meals WHERE id=?', 'm1')).local_date;
+  await applyMutations(env.DB, 'u1', [meal('m1', T1, { eaten_at })]);
+  await env.DB.prepare("UPDATE users SET tz = 'Europe/Madrid' WHERE id = 'u1'").run();
+  await applyMutations(env.DB, 'u1', [meal('m1', T2, { eaten_at })]);
+  expect(await day()).toBe('2026-12-09');
+  await applyMutations(env.DB, 'u1', [meal('m1', '2026-12-09T11:10:00.000Z', { eaten_at, local_date: '2026-12-09' })]);
+  expect(await day()).toBe('2026-12-09');
+  // Una fecha que no corresponde a la hora se ignora.
+  await applyMutations(env.DB, 'u1', [meal('m1', '2026-12-09T11:20:00.000Z', { eaten_at, local_date: '2026-11-01' })]);
+  expect(await day()).toBe('2026-12-10');
+});

@@ -38,7 +38,7 @@ it('flujo completo crea usuario y sesión', async () => {
   expect(cookie).toMatch(/SameSite=Lax/i);
   const me = await SELF.fetch('https://x/api/me', { headers: { cookie: cookie.split(';')[0] } });
   expect(me.status).toBe(200);
-  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City', is_reviewer: false });
+  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City', tz_updated_at: null, is_reviewer: false });
   const profile = await env.DB.prepare('SELECT user_id FROM profiles WHERE user_id = ?').bind(userId).first();
   expect(profile).not.toBeNull();
 });
@@ -202,4 +202,46 @@ it('seguridad: una IP no puede pedir más de 10 códigos por hora (aunque cambie
   const st = await codes(11);
   expect(st.slice(0, 10).every((s) => s === 204 || s === 503)).toBe(true);
   expect(st[10]).toBe(429);
+});
+
+const DAY = 86_400_000;
+const loginCookie = async () => (await post('/api/auth/verify', { email: EMAIL, code: await requestCode() })).headers.get('set-cookie')!.split(';')[0];
+const me = (cookie: string) => SELF.fetch('https://x/api/me', { headers: { cookie } });
+const session = () => env.DB.prepare('SELECT expires_at, created_at FROM sessions').first<{ expires_at: string; created_at: string }>();
+
+it('la sesión se renueva con el uso: fila y cookie, como máximo una vez al día', async () => {
+  const cookie = await loginCookie();
+  expect((await me(cookie)).headers.get('set-cookie')).toBeNull();
+  await env.DB.prepare('UPDATE sessions SET expires_at = ?').bind(new Date(Date.now() + 5 * DAY).toISOString()).run();
+  const res = await me(cookie);
+  expect(res.headers.get('set-cookie')).toContain(cookie);
+  expect(res.headers.get('set-cookie')).toMatch(/Max-Age=2592000.*HttpOnly/i);
+  expect(Date.parse((await session())!.expires_at)).toBeGreaterThan(Date.now() + 29 * DAY);
+  expect((await me(cookie)).headers.get('set-cookie')).toBeNull();
+});
+
+it('renovar no rejuvenece una sesión sin created_at (la reautenticación reciente sigue exigiéndose)', async () => {
+  const cookie = await loginCookie();
+  await env.DB.prepare('UPDATE sessions SET created_at = NULL, expires_at = ?').bind(new Date(Date.now() + 5 * DAY).toISOString()).run();
+  await me(cookie);
+  expect(Date.parse((await session())!.created_at)).toBeLessThan(Date.now() - 24 * DAY);
+});
+
+it('el sync en segundo plano no gasta la renovación que necesita el WebView', async () => {
+  const cookie = await loginCookie();
+  const exp = new Date(Date.now() + 5 * DAY).toISOString();
+  await env.DB.prepare('UPDATE sessions SET expires_at = ?').bind(exp).run();
+  await post('/api/integrations/health-sync', {}, cookie);
+  expect((await session())!.expires_at).toBe(exp);
+});
+
+it('zona horaria: el primer dispositivo la confirma, otro no la pisa y un cambio explícito sí', async () => {
+  const cookie = await loginCookie();
+  const setTz = async (tz: unknown, claim: boolean) => { const r = await post('/api/me/tz', { tz, claim }, cookie); return r.ok ? ((await r.json()) as any).tz : r.status; };
+  expect(((await (await me(cookie)).json()) as any).tz_updated_at).toBeNull();
+  expect(await setTz('America/Tijuana', true)).toBe('America/Tijuana');
+  expect(await setTz('Europe/Madrid', true)).toBe('America/Tijuana');
+  expect(await setTz('Europe/Madrid', false)).toBe('Europe/Madrid');
+  for (const bad of ['UTC', 'Etc/GMT+6', '+06:00', 'America/Nada', 5]) expect(await setTz(bad, false)).toBe(400);
+  expect((await post('/api/me/tz', { tz: 'Europe/Madrid' })).status).toBe(401);
 });

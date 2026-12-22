@@ -354,6 +354,8 @@ export function scheduleWatchMerge(tz: string, sessionStartMs: number): void {
   }
 }
 
+/** Zona vigente para los reintentos: puede cambiar con la app abierta (viaje). */
+let watchTz = '';
 let watchCleanup: (() => void) | null = null;
 
 /**
@@ -362,9 +364,10 @@ let watchCleanup: (() => void) | null = null;
  * abierta o se reanuda sin reiniciar la sesión. Idempotente.
  */
 export function startHealthConnectWatch(tz: string): void {
+  watchTz = tz; // antes de salir: los vigías ya registrados deben usar la zona nueva
   if (watchCleanup || typeof window === 'undefined' || !isHealthConnectHost()) return;
-  const onOnline = () => { void autoSyncHealthConnect(tz); };
-  const onVis = () => { if (document.visibilityState === 'visible') void autoSyncHealthConnect(tz); };
+  const onOnline = () => { void autoSyncHealthConnect(watchTz); };
+  const onVis = () => { if (document.visibilityState === 'visible') void autoSyncHealthConnect(watchTz); };
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVis);
   watchCleanup = () => {

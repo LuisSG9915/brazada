@@ -14,6 +14,13 @@ export function newSessionId(): string {
 export const REAUTH_MAX_AGE_MS = 15 * 60_000;
 /** Cada cuánto se refresca `last_seen_at` (no se escribe en cada petición). */
 const LAST_SEEN_EVERY_MS = 60 * 60_000;
+/** La sesión se renueva con el uso, como máximo una vez al día. */
+const RENEW_EVERY_MS = 24 * 60 * 60_000;
+/**
+ * El sync de Android en segundo plano manda la cookie a mano y no puede guardar la nueva: si renovara la fila,
+ * el WebView no recibiría cookie fresca y la suya caducaría igual a los 30 días.
+ */
+const NO_RENEW = /^\/api\/integrations\/health-sync/;
 
 /**
  * Lo que se guarda en D1 es 'h:' + SHA-256 del id de la cookie: quien lea la base no puede usarlo como cookie.
@@ -33,12 +40,32 @@ export async function createSession(db: D1Database, userId: string, userAgent: s
   return id;
 }
 
-/** Crea la sesión y pone la cookie: el mismo camino para el código por correo y la passkey. */
-export async function startSession(c: Context<AppEnv>, userId: string): Promise<void> {
-  const sid = await createSession(c.env.DB, userId, c.req.header('user-agent') ?? null);
+function setSessionCookie(c: Context<AppEnv>, sid: string): void {
   setCookie(c, SESSION_COOKIE, sid, {
     httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_MS / 1000,
   });
+}
+
+/** Crea la sesión y pone la cookie: el mismo camino para el código por correo y la passkey. */
+export async function startSession(c: Context<AppEnv>, userId: string): Promise<void> {
+  const sid = await createSession(c.env.DB, userId, c.req.header('user-agent') ?? null);
+  setSessionCookie(c, sid);
+}
+
+/** Alarga la sesión y su cookie otros 30 días. No toca respuestas que ya ponen cookie (borrar cuenta) o que se cachean (fotos). */
+async function renewSession(c: Context<AppEnv>, sid: string, row: SessionRow & { hash: string }): Promise<void> {
+  const left = Date.parse(row.expires_at) - Date.now();
+  if (left > SESSION_TTL_MS - RENEW_EVERY_MS || NO_RENEW.test(c.req.path)) return;
+  if (c.res.status === 401 || c.res.headers.has('set-cookie') || c.res.headers.has('cache-control')) return;
+  // `created_at` se rellena antes de perder el vencimiento original: de él depende la reautenticación reciente.
+  const created = row.created_at ?? new Date(Date.parse(row.expires_at) - SESSION_TTL_MS).toISOString();
+  try {
+    const res = await c.env.DB.prepare('UPDATE sessions SET expires_at = ?, created_at = ? WHERE id = ?')
+      .bind(new Date(Date.now() + SESSION_TTL_MS).toISOString(), created, row.hash).run();
+    if (res.meta.changes) setSessionCookie(c, sid);
+  } catch (err) {
+    console.error('session renew error', err);
+  }
 }
 
 interface SessionRow { id: string; user_id: string; expires_at: string; created_at: string | null; last_seen_at: string | null }
@@ -82,7 +109,7 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (PUBLIC.some((r) => r.test(c.req.path))) return next();
   const sid = getCookie(c, SESSION_COOKIE);
   const row = sid ? await findSession(c.env.DB, sid) : null;
-  if (!row || row.expires_at <= new Date().toISOString()) return c.json({ error: 'no_autenticado' }, 401);
+  if (!sid || !row || row.expires_at <= new Date().toISOString()) return c.json({ error: 'no_autenticado' }, 401);
   c.set('userId', row.user_id);
   c.set('sessionId', row.hash);
   const stale = !row.last_seen_at || Date.now() - Date.parse(row.last_seen_at) > LAST_SEEN_EVERY_MS;
@@ -91,4 +118,5 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     try { c.executionCtx.waitUntil(upd); } catch { /* sin executionCtx (tests): la promesa ya corre */ }
   }
   await next();
+  await renewSession(c, sid, row);
 };

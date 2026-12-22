@@ -89,9 +89,24 @@ app.onError((err, c) => {
 });
 
 app.get('/api/me', async (c) => {
-  const user = await c.env.DB.prepare('SELECT id AS userId, email, tz FROM users WHERE id = ?')
+  const user = await c.env.DB.prepare('SELECT id AS userId, email, tz, tz_updated_at FROM users WHERE id = ?')
     .bind(c.var.userId).first();
   return user ? c.json({ ...user, is_reviewer: await isReviewer(c.env, c.var.userId) }) : c.json({ error: 'no_autenticado' }, 401);
+});
+
+/** Zona IANA con región («America/Tijuana»). UTC y desfases fijos se rechazan: los reportan navegadores que ocultan la zona real. */
+function isRegionTz(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || tz.length > 64 || !/^[A-Z][A-Za-z_]+\/[A-Za-z0-9_+\-/]+$/.test(tz) || tz.startsWith('Etc/')) return false;
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }); return true; } catch { return false; }
+}
+
+/** `claim`: el dispositivo solo fija la zona si nadie la había confirmado. Responde siempre con la vigente. */
+app.post('/api/me/tz', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { tz?: unknown; claim?: unknown } | null;
+  if (!body || !isRegionTz(body.tz)) return c.json({ error: 'datos_invalidos' }, 400);
+  await c.env.DB.prepare(`UPDATE users SET tz = ?, tz_updated_at = ? WHERE id = ?${body.claim === true ? ' AND tz_updated_at IS NULL' : ''}`)
+    .bind(body.tz, new Date().toISOString(), c.var.userId).run();
+  return c.json(await c.env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(c.var.userId).first<{ tz: string }>());
 });
 
 export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISOString()) {

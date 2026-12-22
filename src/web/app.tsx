@@ -6,7 +6,8 @@ import { TabBar } from './components/TabBar';
 import { QuickLog } from './components/QuickLog';
 import { useActionToast } from './components/ActionToast';
 import { watchSwUpdates } from './sw-update';
-import { queryDate, setUserTz, todayLocal } from './today';
+import { getUserTz, queryDate, setUserTz, todayLocal } from './today';
+import { deviceTz, deviceTzChanged, reconcileTz, type Me } from './device-tz';
 import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
@@ -53,18 +54,34 @@ export function initSession(): Promise<void> {
   sessionStarted = true;
   startAutoSync();
   return fetch('/api/me', { credentials: 'include' })
-    .then((r) => (r.ok ? (r.json() as Promise<{ tz?: string }>) : null))
-    .then((me) => {
+    .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
+    .then(async (me) => {
       if (!me) return;
-      if (me.tz) setUserTz(me.tz);
-      return autoSyncHealthConnect(me.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+      await applyTz(me);
+      const { userId } = me;
+      if (!userId || stopTzWatch) return;
+      // Viaje con la app abierta: al volver a primer plano se detecta la zona nueva.
+      const onVis = () => {
+        if (document.visibilityState === 'visible' && deviceTzChanged(userId)) void applyTz({ ...me, tz: getUserTz() }).catch(() => undefined);
+      };
+      document.addEventListener('visibilitychange', onVis);
+      stopTzWatch = () => { document.removeEventListener('visibilitychange', onVis); stopTzWatch = null; };
     })
     .catch(() => undefined);
+}
+
+let stopTzWatch: (() => void) | null = null;
+
+async function applyTz(me: Me): Promise<void> {
+  const tz = await reconcileTz(me);
+  if (tz) setUserTz(tz);
+  await autoSyncHealthConnect(tz ?? deviceTz());
 }
 
 /** Resetea la sesión activa (p. ej. al cerrar sesión o expirar cookie) para permitir un nuevo initSession(). */
 export function resetSession(): void {
   sessionStarted = false;
+  stopTzWatch?.();
   stopAutoSync();
 }
 

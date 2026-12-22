@@ -3,7 +3,7 @@ import { edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
 import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
 import { dayStatusId } from '../../shared/entity-constants';
-import { localDate } from '../../shared/dates';
+import { addDays, localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { srpe, hooper } from '../../shared/load';
 import { exerciseKcalNet } from '../../shared/targets';
@@ -229,8 +229,13 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
     const eatenAt = String(data.eaten_at ?? '');
     if (!isIsoDateTime(eatenAt)) throw new Reject('datos_invalidos');
     const u = await s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+    const sent = data.local_date == null ? null : String(data.local_date);
     try {
-      data.local_date = localDate(eatenAt, u?.tz ?? 'America/Mexico_City');
+      const derived = localDate(eatenAt, u?.tz ?? 'America/Mexico_City');
+      // La zona de la cuenta puede cambiar (viaje): una comida ya registrada no debe saltar de día al editarla.
+      const prev = sent ? null : await s.first<{ local_date: string }>(
+        'SELECT local_date FROM meals WHERE id = ? AND user_id = :uid AND eaten_at = ?', data.id, eatenAt);
+      data.local_date = sent && sent >= addDays(derived, -1) && sent <= addDays(derived, 1) ? sent : prev?.local_date ?? derived;
     } catch (e) {
       if (e instanceof RangeError) throw new Reject('datos_invalidos');
       throw e;

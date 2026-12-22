@@ -6,7 +6,7 @@ import { todayLocal } from './today';
 
 /**
  * Recordatorios de comidas en la app nativa de Android: notificaciones locales (el WebView no tiene Web Push).
- * Se programan los próximos días; al abrir o cerrar la app se reprograman y se omiten las comidas ya registradas hoy.
+ * Se repiten a diario aunque la app no se abra; al abrirla o cerrarla se revisan y se omite lo ya registrado hoy.
  */
 export const REMINDER_SLOTS = ['desayuno', 'comida', 'cena'] as const;
 export type ReminderSlot = (typeof REMINDER_SLOTS)[number];
@@ -19,7 +19,6 @@ export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot | ExtraR
 
 const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
-const DAYS_AHEAD = 3;
 export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30', checkin: null, cierre: null };
 
 const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
@@ -38,6 +37,52 @@ const COPY: Record<ReminderSlot, { title: string; body: string }> = {
 export const isNativeReminders = (): boolean => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+type LocalNotification = Parameters<typeof LocalNotifications.schedule>[0]['notifications'][number];
+type Schedule = NonNullable<LocalNotification['schedule']>;
+
+/**
+ * Horarios de un aviso diario que no caduca. Android no permite «a diario, menos hoy»: si lo de hoy ya está hecho se
+ * usan los otros 6 días de la semana, más avisos sueltos para este mismo día en las próximas 4 semanas.
+ * El siguiente refresco (al abrir la app otro día) vuelve al aviso diario único. No usar `at` + `repeats`:
+ * el plugin repite cada `at - ahora`, no cada 24 h.
+ */
+function dailySchedules(hhmm: string, doneToday: boolean): Schedule[] {
+  const [hour, minute] = hhmm.split(':').map(Number);
+  const today = new Date();
+  today.setHours(hour, minute, 0, 0);
+  if (!doneToday || today.getTime() <= Date.now()) return [{ on: { hour, minute, second: 0 }, allowWhileIdle: true }];
+  const others = [1, 2, 3, 4, 5, 6].map((d) => ({ on: { weekday: ((today.getDay() + d) % 7) + 1, hour, minute, second: 0 }, allowWhileIdle: true }));
+  const sameWeekday = [7, 14, 21, 28].map((d) => {
+    const at = new Date(today);
+    at.setDate(at.getDate() + d);
+    return { at, allowWhileIdle: true };
+  });
+  return [...others, ...sameWeekday];
+}
+
+/** Los refrescos van en fila: dos a la vez podrían dejar programados el aviso diario y los semanales. */
+let queue: Promise<void> = Promise.resolve();
+/** Lo último programado por grupo en esta ejecución; al arrancar siempre se reprograma (forzar detención borra las alarmas). */
+const applied = new Map<number, string>();
+
+/** Deja programado exactamente `build()` en el rango [from, to). Reprogramar quita el aviso visible, así que sin cambios no se toca. */
+function refreshRange(from: number, to: number, build: () => Promise<LocalNotification[]>): Promise<void> {
+  if (!isNativeReminders()) return Promise.resolve();
+  queue = queue.then(async () => {
+    const granted = (await LocalNotifications.checkPermissions()).display === 'granted';
+    const wanted = granted ? await build() : [];
+    const signature = JSON.stringify([Intl.DateTimeFormat().resolvedOptions().timeZone, wanted]);
+    if (applied.get(from) === signature) return;
+    applied.delete(from);
+    const { notifications: pending } = await LocalNotifications.getPending();
+    const ours = pending.filter((n) => n.id >= from && n.id < to);
+    if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
+    if (wanted.length) await LocalNotifications.schedule({ notifications: wanted });
+    applied.set(from, signature);
+  }).catch(() => undefined); // el plugin no está disponible: sin recordatorios locales
+  return queue;
+}
 
 export function getLocalReminders(): LocalReminderConfig {
   try {
@@ -64,17 +109,11 @@ export async function requestReminderPermission(): Promise<boolean> {
   return (await LocalNotifications.requestPermissions()).display === 'granted';
 }
 
-async function cancelOurs(): Promise<void> {
-  const { notifications } = await LocalNotifications.getPending();
-  const ours = notifications.filter((n) => n.id >= ID_BASE && n.id < ID_BASE + 100);
-  if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
-}
-
+/** Apaga y cancela todo: al cerrar sesión o borrar datos. */
 export async function cancelLocalReminders(): Promise<void> {
   if (!isNativeReminders()) return;
-  await cancelOurs().catch(() => undefined);
-  // Al cerrar sesión o borrar datos también se apagan los avisos de tomas.
-  try { localStorage.removeItem('brazada.med_reminders'); } catch { /* sin almacenamiento */ }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(MED_KEY); } catch { /* sin almacenamiento */ }
+  await refreshLocalReminders();
   await refreshMedReminders();
 }
 
@@ -98,55 +137,29 @@ async function loggedSlotsToday(): Promise<Set<string>> {
 }
 
 /** Reprograma las notificaciones según la configuración guardada. Seguro de llamar muchas veces. */
-export async function refreshLocalReminders(): Promise<void> {
-  if (!isNativeReminders()) return;
-  try {
-    await cancelOurs();
+export function refreshLocalReminders(): Promise<void> {
+  return refreshRange(ID_BASE, ID_BASE + 100, async () => {
     const cfg = getLocalReminders();
-    if (!cfg.on) return;
-    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+    if (!cfg.on) return [];
     // Modo suave: sin invitación a registrar comida; un aviso neutro.
     const gentle = isGentleMode();
     const logged = await loggedSlotsToday();
-    const now = Date.now();
-    const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
-    for (let day = 0; day < DAYS_AHEAD; day++) {
-      REMINDER_SLOTS.forEach((slot, i) => {
-        const hhmm = cfg[slot];
-        if (!hhmm || (day === 0 && logged.has(slot))) return;
-        const [h, m] = hhmm.split(':').map(Number);
-        const at = new Date();
-        at.setDate(at.getDate() + day);
-        at.setHours(h, m, 0, 0);
-        if (at.getTime() <= now) return;
-        notifications.push({
-          id: ID_BASE + day * 10 + i + 1, ...(gentle ? GENTLE_COPY : COPY[slot]), schedule: { at, allowWhileIdle: true },
-          extra: { url: gentle ? '/' : `/comida/nueva?slot=${slot}` },
-        });
-      });
-    }
     const checkinDone = await checkinDoneToday();
-    EXTRA_REMINDERS.forEach((k, j) => {
-      const hhmm = cfg[k];
-      if (!hhmm) return;
-      for (let day = 0; day < DAYS_AHEAD; day++) {
-        if (day === 0 && k === 'checkin' && checkinDone) continue;
-        const [h, m] = hhmm.split(':').map(Number);
-        const at = new Date();
-        at.setDate(at.getDate() + day);
-        at.setHours(h, m, 0, 0);
-        if (at.getTime() <= now) continue;
-        const c = EXTRA_COPY[k];
+    const entries = [
+      ...REMINDER_SLOTS.map((slot) => ({
+        hhmm: cfg[slot], done: logged.has(slot),
+        copy: gentle ? { ...GENTLE_COPY, url: '/' } : { ...COPY[slot], url: `/comida/nueva?slot=${slot}` },
+      })),
+      ...EXTRA_REMINDERS.map((k) => ({
+        hhmm: cfg[k], done: k === 'checkin' && checkinDone,
         // Modo suave: el cierre del día (kcal, proteína) se cambia por el aviso neutro.
-        const copy = gentle && k === 'cierre' ? { ...GENTLE_COPY, url: '/' } : c;
-        notifications.push({
-          id: ID_BASE + day * 10 + REMINDER_SLOTS.length + j + 1, title: copy.title, body: copy.body,
-          schedule: { at, allowWhileIdle: true }, extra: { url: copy.url },
-        });
-      }
-    });
-    if (notifications.length) await LocalNotifications.schedule({ notifications });
-  } catch { /* el plugin no está disponible: sin recordatorios locales */ }
+        copy: gentle && k === 'cierre' ? { ...GENTLE_COPY, url: '/' } : EXTRA_COPY[k],
+      })),
+    ];
+    return entries.flatMap(({ hhmm, done, copy }, i) => (hhmm ? dailySchedules(hhmm, done) : []).map((schedule, k) => ({
+      id: ID_BASE + k * 10 + i + 1, title: copy.title, body: copy.body, schedule, extra: { url: copy.url },
+    })));
+  });
 }
 
 /** Al tocar una notificación abre el registro de la comida. Devuelve la función de limpieza. */
@@ -159,10 +172,11 @@ export function installReminderTapHandler(go: (url: string) => void): () => void
     if (typeof url === 'string' && url.startsWith('/')) go(url);
   }).then((h) => { if (disposed) void h.remove(); else handle = h; }).catch(() => undefined);
 
-  const onVis = () => { void refreshLocalReminders(); };
-  document.addEventListener('visibilitychange', onVis);
-  void refreshLocalReminders();
-  return () => { disposed = true; document.removeEventListener('visibilitychange', onVis); void handle?.remove(); };
+  // También al ocultarse: recoge lo registrado, sincronizado o cambiado (modo suave) mientras estuvo abierta.
+  const refresh = () => { void refreshLocalReminders(); void refreshMedReminders(); };
+  document.addEventListener('visibilitychange', refresh);
+  refresh();
+  return () => { disposed = true; document.removeEventListener('visibilitychange', refresh); void handle?.remove(); };
 }
 
 /** Aviso de prueba a los 3 segundos. */
@@ -195,36 +209,18 @@ export async function setMedRemindersOn(on: boolean): Promise<boolean> {
 }
 
 /**
- * Reprograma los avisos de tomas: uno por medicamento con hora, los próximos días. Apagado por defecto.
+ * Reprograma los avisos de tomas: uno diario por medicamento con hora. Apagado por defecto.
  * El texto no lleva el nombre (se ve en la pantalla bloqueada) y es igual en modo suave.
  */
-export async function refreshMedReminders(): Promise<void> {
-  if (!isNativeReminders()) return;
-  try {
-    const { notifications: pending } = await LocalNotifications.getPending();
-    const ours = pending.filter((n) => n.id >= MED_ID_BASE && n.id < MED_ID_MAX);
-    if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
-    if (!getMedRemindersOn()) return;
-    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+export function refreshMedReminders(): Promise<void> {
+  return refreshRange(MED_ID_BASE, MED_ID_MAX, async () => {
+    if (!getMedRemindersOn()) return [];
     const { activeMeds, takenIds } = await import('./meds');
     const meds = (await activeMeds()).filter((m) => m.time_hhmm && HHMM.test(m.time_hhmm)).slice(0, 30);
-    const takenToday = await takenIds(todayLocal());
-    const now = Date.now();
-    const notifications: Parameters<typeof LocalNotifications.schedule>[0]['notifications'] = [];
-    meds.forEach((m, i) => {
-      for (let day = 0; day < DAYS_AHEAD; day++) {
-        if (day === 0 && takenToday.has(m.id)) continue;
-        const [h, min] = m.time_hhmm!.split(':').map(Number);
-        const at = new Date();
-        at.setDate(at.getDate() + day);
-        at.setHours(h, min, 0, 0);
-        if (at.getTime() <= now) continue;
-        notifications.push({
-          id: MED_ID_BASE + i * 10 + day, title: 'Tali Fitness', body: `Tienes una toma programada a las ${m.time_hhmm}.`,
-          schedule: { at, allowWhileIdle: true }, extra: { url: '/medicamentos' },
-        });
-      }
-    });
-    if (notifications.length) await LocalNotifications.schedule({ notifications });
-  } catch { /* el plugin no está disponible */ }
+    const taken = await takenIds(todayLocal());
+    return meds.flatMap((m, i) => dailySchedules(m.time_hhmm!, taken.has(m.id)).map((schedule, k) => ({
+      id: MED_ID_BASE + i * 10 + k, title: 'Tali Fitness', body: `Tienes una toma programada a las ${m.time_hhmm}.`,
+      schedule, extra: { url: '/medicamentos' },
+    })));
+  });
 }
