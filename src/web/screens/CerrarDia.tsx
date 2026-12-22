@@ -9,6 +9,7 @@ import { isoForLocalDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { NUTRIENT_KEYS, clampGrams, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import type { WeeklyBuffer } from '../../shared/targets';
+import { DayCompleteToggle } from '../components/DayCompleteToggle';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { IconBack } from '../components/Icons';
@@ -131,6 +132,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
         </label>
         <button type="submit" class="btn full" disabled={!res && !error}>Proponer con esto</button>
       </form>
+      <section class="card"><DayCompleteToggle date={date} /></section>
       {!res && !error && (
         <section class="card empty-progress" aria-busy="true" role="status">
           <Mascot mood="swim" name={getMascotName()} />
@@ -141,7 +143,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
       {res && res.options.length === 0 && (
         <section class="card empty-progress">
           <Mascot mood={res.reason === 'nada_que_cerrar' ? 'happy' : 'rest'} name={getMascotName()} />
-          <p><strong>{res.reason === 'nada_que_cerrar' ? '¡Tu día ya está cerrado!' : 'No encontré una opción que cierre bien tu día.'}</strong></p>
+          <p><strong>{res.reason === 'nada_que_cerrar' ? '¡Ya cubriste tus metas de hoy!' : 'No encontré una opción que cierre bien tu día.'}</strong></p>
           {res.reason !== 'nada_que_cerrar' && <a class="btn" href={`/comida/nueva${queryDate() ? `?date=${queryDate()}` : ''}`}>Registrar comida</a>}
         </section>
       )}
@@ -153,7 +155,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
           {res.tomorrow_plan && res.tomorrow_plan.activity !== 'descanso' && (
             <p class="muted">Mañana tienes {PLAN_LABEL[res.tomorrow_plan.activity] ?? res.tomorrow_plan.activity} ({res.tomorrow_plan.minutes} min): conviene incluir carbohidratos.</p>
           )}
-          {weeklyBuffer?.meaningful && weeklyBuffer.message && (
+          {!isGentleMode() && weeklyBuffer?.meaningful && weeklyBuffer.message && (
             <WeeklyBufferNote class="muted" message={weeklyBuffer.message} />
           )}
           {res.options.map((o, idx) => {

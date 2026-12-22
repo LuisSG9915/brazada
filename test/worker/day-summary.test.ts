@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { resetDb } from './helpers';
+import { markComplete, resetDb } from './helpers';
 import { daySummary } from '../../src/worker/day/summary';
+import { loadSuggestionContext } from '../../src/worker/suggestions/suggest';
 
 const NOW = '2026-12-09T12:00:00Z';
 const D = '2026-12-09';
@@ -167,4 +168,28 @@ it('meals[].kcal_err suma el error de cada alimento vigente; sin alimentos es 0'
   const { meals } = await daySummary(env.DB, 'u1', D);
   expect(meals.find((m) => m.id === 'm1')!.kcal_err).toBeCloseTo(155.8);
   expect(meals.find((m) => m.id === 'm2')!.kcal_err).toBe(0);
+});
+
+it('un desayuno suelto en días sin marcar no sube la meta, no abre colchón ni frena la progresión', async () => {
+  const PAST = ['2026-12-06', '2026-12-07', '2026-12-08'];
+  const base = await daySummary(env.DB, 'u1', D);
+  for (const [i, d] of PAST.entries()) {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,'u1',?,?,'desayuno','manual',?)").bind(`m${i}`, d, NOW, NOW),
+      env.DB.prepare("INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,'u1',100,310,25,30,10,?)").bind(`i${i}`, `m${i}`, NOW),
+      env.DB.prepare("INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,basis) VALUES ('u1',?,2200,144,'{}')").bind(d),
+    ]);
+  }
+  const partial = await daySummary(env.DB, 'u1', D);
+  expect(partial.targets!.kcal).toBe(base.targets!.kcal);
+  expect(partial.weekly_buffer?.meaningful ?? false).toBe(false);
+  expect(partial.avg7.kcal).toBe(310);
+  expect((await loadSuggestionContext(env.DB, 'u1', D)).constraints.codes).not.toContain('hold_progress');
+
+  // Los mismos días, confirmados como completos, sí son un déficit real.
+  await markComplete('u1', ...PAST);
+  const complete = await daySummary(env.DB, 'u1', D);
+  expect(complete.targets!.kcal).toBeGreaterThan(base.targets!.kcal);
+  expect(complete.weekly_buffer?.meaningful).toBe(true);
+  expect((await loadSuggestionContext(env.DB, 'u1', D)).constraints.codes).toContain('hold_progress');
 });

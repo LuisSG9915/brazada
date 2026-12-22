@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { markComplete, resetDb } from './helpers';
 import { estimateTdeeWeek, runWeeklyTdee } from '../../src/worker/tdee/estimate';
 import { bmr } from '../../src/shared/targets';
 
@@ -18,7 +18,8 @@ async function user(u: string, profile = true) {
 }
 const weigh = (u: string, date: string, kg: number) =>
   env.DB.prepare('INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES (?,?,?,?,?)').bind(`b${++n}`, u, date, kg, NOW).run();
-async function eat(u: string, date: string, kcal: number) {
+async function eat(u: string, date: string, kcal: number, complete = true) {
+  if (complete) await markComplete(u, date);
   const id = `m${++n}`;
   await env.DB.batch([
     env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)").bind(id, u, date, NOW, NOW),
@@ -108,4 +109,15 @@ it('las metas del día usan el TDEE adaptativo cuando existe', async () => {
   expect(after.targets.kcal).toBe(tdee);
   const basis = await env.DB.prepare("SELECT basis FROM daily_targets WHERE user_id='u1' AND local_date='2026-12-14'").first<any>();
   expect(JSON.parse(basis.basis).tdee_source).toBe('adaptive');
+});
+
+it('los días sin marcar como completos no cuentan ni bajan el promedio', async () => {
+  await user('u1');
+  await weigh('u1', '2026-12-06', 80);
+  for (const d of days(W1, 4)) await eat('u1', d, 2500);
+  for (const d of days(W1, 7).slice(4)) await eat('u1', d, 300, false);
+  await weigh('u1', '2026-12-09', 80); await weigh('u1', '2026-12-12', 80);
+  expect(await estimateTdeeWeek(env.DB, 'u1', W1)).toEqual({ status: 'invalid', reason: 'pocos_registros' });
+  await eat('u1', '2026-12-11', 2200);
+  expect(await estimateTdeeWeek(env.DB, 'u1', W1)).toMatchObject({ status: 'ok', loggedDays: 5, intakeAvg: 2500 });
 });

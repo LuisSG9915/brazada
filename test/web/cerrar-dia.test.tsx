@@ -40,7 +40,7 @@ it('muestra la opción con sus alimentos y macros, y la registra como comida', a
 it('día ya cerrado: lo celebra sin ofrecer registrar', async () => {
   reply = async () => ({ date: '2026-12-09', remaining: { kcal: 10, protein_g: 2, carbs_g: 0 }, options: [], reason: 'nada_que_cerrar' });
   render(<CerrarDia />);
-  expect(await screen.findByText('¡Tu día ya está cerrado!')).toBeTruthy();
+  expect(await screen.findByText('¡Ya cubriste tus metas de hoy!')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Registrar comida' })).toBeNull();
 });
 

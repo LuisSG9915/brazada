@@ -2480,6 +2480,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .onb-step h1 { margin: 0; }
 .onb-step p { margin: 0; }
 .onb-step label, .onb-step input, .onb-step .grid2, .onb-step .quick-opts { width: 100%; text-align: left; }
+.onb-step input[type='checkbox'] { width: 1.25rem; }
 .onb-step .quick-opts { margin-bottom: 0.3rem; }
 .goal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; width: 100%; }
 .goal-card {

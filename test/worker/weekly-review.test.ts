@@ -110,3 +110,11 @@ it('loadWeeklyReview enriquece con sueño promedio, metros nadados, peso EMA y a
   expect(await runWeeklyReview(testEnv(), SUN, send)).toEqual({ sent: 1, pruned: 0 });
   expect(sent[0].p.body).toContain('1800 m');
 });
+
+it('modo suave: el aviso semanal no lleva conteos', async () => {
+  await user('u1', { meals: WEEK });
+  await env.DB.prepare("INSERT INTO profiles (user_id,ed_screen_positive,updated_at) VALUES ('u1',1,?)").bind(NOW).run();
+  await runWeeklyReview(testEnv(), SUN, send);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].p.body).not.toMatch(/\d/);
+});

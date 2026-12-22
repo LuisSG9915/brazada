@@ -26,3 +26,6 @@ export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
   // Una app anterior no conoce los bloques cronometrados y no debe convertirlos en series de pesas.
   gym_set: ['block', 'duration_s', 'rounds'],
 };
+
+/** Id de la marca «día completo»; con prefijo para no confundirse con `wellness`, cuyo id es la fecha. */
+export const dayStatusId = (localDate: string) => `dia_${localDate}`;

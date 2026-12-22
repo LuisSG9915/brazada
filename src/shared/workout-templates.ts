@@ -344,7 +344,7 @@ export const GYM_TEMPLATES: GymTemplate[] = [
     focus: 'traccion',
     baseRpe: 6,
     shoulderSafe: true,
-    summary: 'Fuerza de jalón para mejorar el agarre y equilibrar el hombro.',
+    summary: 'Fuerza de jalón para la espalda y el equilibrio del hombro.',
     slots: [
       { candidates: ['ex_dominadas', 'ex_jalon_pecho', 'ex_ligas_streamline', 'fx_Two-Arm_Kettlebell_Row', 'fx_Bent_Over_Two-Dumbbell_Row', 'fx_Overhead_Slam'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
       { candidates: ['ex_remo_mancuerna', 'ex_remo_barra', 'ex_remo_sentado', 'fx_Back_Flyes_-_With_Bands', 'fx_Alternating_Renegade_Row'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
@@ -358,7 +358,7 @@ export const GYM_TEMPLATES: GymTemplate[] = [
     title: 'Empuje de tren superior',
     focus: 'empuje',
     baseRpe: 6,
-    summary: 'Fuerza de pecho, hombro y tríceps para completar el trabajo en agua.',
+    summary: 'Fuerza de pecho, hombro y tríceps.',
     slots: [
       { candidates: ['ex_press_banca', 'fx_Dumbbell_Bench_Press', 'ex_lagartijas', 'fx_Medicine_Ball_Chest_Pass'], sets: 4, reps: 10, rir: 2, rest_s: 75 },
       { candidates: ['ex_press_inclinado', 'fx_Dumbbell_Floor_Press', 'fx_Cross_Over_-_With_Bands'], sets: 3, reps: 12, rir: 2, rest_s: 60 },
@@ -369,10 +369,10 @@ export const GYM_TEMPLATES: GymTemplate[] = [
   },
   {
     id: 'gym_pierna_potencia',
-    title: 'Pierna y potencia de salida',
+    title: 'Pierna y potencia',
     focus: 'pierna',
     baseRpe: 7,
-    summary: 'Empuje en pared, virajes y patada sólida.',
+    summary: 'Fuerza de pierna, glúteo y pantorrilla.',
     slots: [
       { candidates: ['ex_sentadilla', 'ex_sentadilla_goblet', 'fx_Dumbbell_Squat', 'fx_Squats_-_With_Bands', 'fx_Bodyweight_Squat', 'fx_Physioball_Hip_Bridge'], sets: 4, reps: 10, rir: 2, rest_s: 90 },
       { candidates: ['ex_peso_muerto_rumano', 'fx_Stiff-Legged_Dumbbell_Deadlift', 'fx_Kettlebell_One-Legged_Deadlift', 'fx_Band_Good_Morning', 'fx_Ball_Leg_Curl'], sets: 3, reps: 10, rir: 2, rest_s: 75 },
@@ -383,7 +383,7 @@ export const GYM_TEMPLATES: GymTemplate[] = [
   },
   {
     id: 'gym_fullbody_nadador',
-    title: 'Fuerza completa para nadador',
+    title: 'Fuerza de cuerpo completo',
     focus: 'completo',
     baseRpe: 6,
     summary: 'Sesión balanceada de tracción, pierna, estabilidad y core.',
@@ -415,7 +415,7 @@ export const GYM_TEMPLATES: GymTemplate[] = [
     focus: 'ligas',
     baseRpe: 5,
     shoulderSafe: true,
-    summary: 'Simulación de jalón acuático, rotadores y estabilidad de cadera.',
+    summary: 'Jalón con liga, rotadores del hombro y estabilidad de cadera.',
     slots: [
       { candidates: ['ex_ligas_streamline'], sets: 4, reps: 15, rir: 2, rest_s: 45, notes: 'Mantener codos altos' },
       { candidates: ['ex_rot_externa', 'fx_Internal_Rotation_with_Band'], sets: 3, reps: 15, rir: 3, rest_s: 45 },

@@ -63,6 +63,13 @@ const SLOT_MESSAGES: Record<ReminderSlot, ReminderPushPayload> = {
   },
 };
 
+/** Modo suave (tamizaje alimentario positivo): sin invitación a registrar comida, proteína ni peso. */
+const GENTLE_MESSAGE: ReminderPushPayload = {
+  title: 'Tali Fitness',
+  body: '¿Cómo vas hoy? Toca para abrir tu espacio.',
+  url: '/',
+};
+
 export function vapidConfig(env: Env): VapidConfig | null {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return null;
   return {
@@ -97,6 +104,7 @@ type UserReminderSubRow = {
   desayuno_time: string | null;
   comida_time: string | null;
   cena_time: string | null;
+  gentle: number | null;
   endpoint: string;
   p256dh: string;
   auth: string;
@@ -109,6 +117,7 @@ type UserWithSubs = {
   desayuno_time: string | null;
   comida_time: string | null;
   cena_time: string | null;
+  gentle: boolean;
   subs: PushSubscriptionRow[];
 };
 
@@ -128,10 +137,12 @@ export async function runMealReminders(
     await env.DB.prepare(
       `SELECT u.id AS user_id, u.tz,
               mr.enabled, mr.desayuno_time, mr.comida_time, mr.cena_time,
+              p.ed_screen_positive AS gentle,
               ps.endpoint, ps.p256dh, ps.auth
          FROM users u
          JOIN push_subscriptions ps ON ps.user_id = u.id
-         LEFT JOIN meal_reminders mr ON mr.user_id = u.id`,
+         LEFT JOIN meal_reminders mr ON mr.user_id = u.id
+         LEFT JOIN profiles p ON p.user_id = u.id`,
     ).all<UserReminderSubRow>()
   ).results;
 
@@ -146,6 +157,7 @@ export async function runMealReminders(
         desayuno_time: r.desayuno_time,
         comida_time: r.comida_time,
         cena_time: r.cena_time,
+        gentle: r.gentle === 1,
         subs: [],
       };
       userMap.set(r.user_id, entry);
@@ -219,8 +231,11 @@ export async function runMealReminders(
       ]);
       if (loggedMealRes.results.length > 0 || alreadySentRes.results.length > 0) continue;
 
-      await deliverAndLog(u, today, slot, SLOT_MESSAGES[slot], prunedEndpoints);
+      await deliverAndLog(u, today, slot, u.gentle ? { ...GENTLE_MESSAGE, tag: SLOT_MESSAGES[slot].tag } : SLOT_MESSAGES[slot], prunedEndpoints);
     }
+
+    // Modo suave: los avisos de proteína faltante y de pesaje no se envían.
+    if (u.gentle) continue;
 
     // Push contextual F5a: cierre de día (~19:30 local) si ya registró al menos 1 comida hoy y le faltan >= 25 g de proteína.
     if (nowMin >= DAY_CLOSE_FROM_MIN && nowMin < DAY_CLOSE_TO_MIN) {

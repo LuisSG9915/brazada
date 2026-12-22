@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Env } from '../env';
+import { hasHealthConsent } from '../consent';
 import type { AiProvider } from '../ai/provider';
 import { aiQuota, runAi } from '../ai/run';
 import { computeAcwr, type WorkoutHistoryRow } from '../../shared/readiness';
@@ -96,17 +97,24 @@ async function narrativeData(db: D1Database, userId: string, end: string) {
   };
 }
 
+async function edPositive(db: D1Database, userId: string): Promise<boolean> {
+  const row = await db.prepare('SELECT ed_screen_positive FROM profiles WHERE user_id = ?').bind(userId).first<{ ed_screen_positive: number | null }>();
+  return row?.ed_screen_positive === 1;
+}
+
 /** Un intento sin respuesta más viejo que esto se da por muerto y se puede reclamar otra vez. */
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 
 /**
  * Narrativa dominical con IA: una sola llamada a la vez por semana y usuario (el intento se anota antes de llamar).
+ * Sin consentimiento de salud, o con tamizaje alimentario positivo, no se envía nada a la IA.
  * Si la IA falla se borra el intento, para reintentar en la siguiente apertura. Null = usar el texto determinista.
  */
 export async function aiWeeklyReview(env: Env, userId: string, end: string, provider?: AiProvider): Promise<string[] | null> {
   // Entre semana se muestra la del domingo anterior; se genera el domingo, o el lunes si nadie abrió a tiempo.
   const sunday = addDays(end, weekdayIndex(end) === 6 ? 0 : -(weekdayIndex(end) + 1));
   const q = scoped(env.DB, userId);
+  if (!(await hasHealthConsent(env.DB, userId)) || (await edPositive(env.DB, userId))) return null;
   const read = async () => {
     const row = await q.first<{ output: string; created_at: string }>(
       `SELECT output, created_at FROM suggestions WHERE user_id = :uid AND kind = 'weekly_review_ai' AND for_date = ?`, sunday);
@@ -213,11 +221,12 @@ export async function runWeeklyReview(
 
     const review = await loadWeeklyReview(env.DB, userId, today);
     if (review.loggedDays === 0) continue;
+    const body = (await edPositive(env.DB, userId)) ? 'Tu resumen está listo. Ábrelo cuando quieras.' : weekPushBody(review);
 
     let anyOk = false;
     for (const sub of subs) {
       try {
-        const res = await sendFn(sub, { title: 'Tu semana en Tali Fitness', body: weekPushBody(review), url: '/revision', tag: 'brazada-week' }, vapid);
+        const res = await sendFn(sub, { title: 'Tu semana en Tali Fitness', body, url: '/revision', tag: 'brazada-week' }, vapid);
         if (res.gone) {
           await env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?').bind(userId, sub.endpoint).run();
           pruned++;

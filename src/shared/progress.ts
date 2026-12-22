@@ -49,13 +49,13 @@ export function tdeeStatusCopy(s: TdeeStatus): { badge: string; detail: string }
     if (missDays > 0 && missWeights === 0) {
       return {
         badge,
-        detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas esta semana para seguir afinando tus kcal.`,
+        detail: `Te ${missDays === 1 ? 'falta 1 día completo' : `faltan ${missDays} días completos`} esta semana para seguir afinando tus kcal.`,
       };
     }
     if (missDays > 0 && missWeights > 0) {
       return {
         badge,
-        detail: `Con ${s.min_logged_days} días de comidas y ${s.min_weigh_ins} pesajes esta semana seguiremos afinando tus kcal (${weeksLabel}).`,
+        detail: `Con ${s.min_logged_days} días completos y ${s.min_weigh_ins} pesajes esta semana seguiremos afinando tus kcal (${weeksLabel}).`,
       };
     }
     return {
@@ -74,13 +74,13 @@ export function tdeeStatusCopy(s: TdeeStatus): { badge: string; detail: string }
   if (missDays > 0 && missWeights === 0) {
     return {
       badge,
-      detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas esta semana para afinar tus kcal.`,
+      detail: `Te ${missDays === 1 ? 'falta 1 día completo' : `faltan ${missDays} días completos`} esta semana para afinar tus kcal.`,
     };
   }
   if (missDays > 0 && missWeights > 0) {
     return {
       badge,
-      detail: `Te ${missDays === 1 ? 'falta 1 día' : `faltan ${missDays} días`} de comidas y ${missWeights === 1 ? '1 pesaje' : `${missWeights} pesajes`} esta semana para afinar tus kcal.`,
+      detail: `Te ${missDays === 1 ? 'falta 1 día completo' : `faltan ${missDays} días completos`} y ${missWeights === 1 ? '1 pesaje' : `${missWeights} pesajes`} esta semana para afinar tus kcal.`,
     };
   }
   return {

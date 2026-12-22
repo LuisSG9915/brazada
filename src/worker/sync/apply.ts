@@ -2,6 +2,7 @@ import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
 import { edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
 import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
+import { dayStatusId } from '../../shared/entity-constants';
 import { localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { srpe, hooper } from '../../shared/load';
@@ -29,6 +30,7 @@ const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
 function keyOf(entity: EntityName, id: string) {
   if (entity === 'wellness') return { where: 'user_id = :uid AND local_date = ?', params: [id] };
   if (entity === 'profile') return { where: 'user_id = :uid', params: [] as unknown[] };
+  if (entity === 'day_status') return { where: 'user_id = :uid AND id = ?', params: [id] };
   return { where: 'id = ?', params: [id] };
 }
 
@@ -106,6 +108,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
   const data = parsed.data as Row;
   if (name === 'wellness' && data.local_date !== m.id) throw new Reject('datos_invalidos');
   if (name !== 'wellness' && name !== 'profile' && data.id !== m.id) throw new Reject('datos_invalidos');
+
+  if (name === 'day_status' && data.id !== dayStatusId(String(data.local_date))) throw new Reject('datos_invalidos');
 
   if (existing && m.updated_at <= existing.updated_at) {
     // Perdió el last-write-wins. En bienestar, el reloj (ingesta) pudo adelantar la fila sin saber de lo que la persona
@@ -191,7 +195,7 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
   const allCols = [...cols, ...(hasDeleted ? ['deleted_at'] : []), 'user_id', 'synced_at'];
   const placeholders = allCols.map((c) => (c === 'synced_at' ? SQL_NOW : '?'));
   const vals = [...cols.map((k) => data[k] ?? null), ...(hasDeleted ? [null] : []), userId];
-  const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : 'id';
+  const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : name === 'day_status' ? 'user_id, id' : 'id';
   const noUpdate = [...pk.split(', '), 'user_id'];
   const keep = KEEP_IF_NULL[name] ?? [];
   const updates = allCols.filter((c) => !noUpdate.includes(c))
@@ -201,7 +205,7 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
      ON CONFLICT(${pk}) DO UPDATE SET ${updates}
      WHERE ${table}.user_id = excluded.user_id AND ${table}.updated_at < excluded.updated_at`,
   ).bind(...vals).run();
-  if (res.meta.changes === 0 && name !== 'wellness' && name !== 'profile') {
+  if (res.meta.changes === 0 && name !== 'wellness' && name !== 'profile' && name !== 'day_status') {
     // Sin cambios: o perdió LWW (válido) o la fila es de otro usuario (carrera tras la lectura previa).
     const cur = await db.prepare(`SELECT user_id FROM ${table} WHERE id = ?`).bind(data.id).first<{ user_id: string }>();
     if (cur && cur.user_id !== userId) throw new Reject('id_ajeno');

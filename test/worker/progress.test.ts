@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { markComplete, resetDb } from './helpers';
 
 const NOW = '2026-12-09T12:00:00Z';
 const get = (path: string, cookie: string) => SELF.fetch(`https://x${path}`, { headers: { cookie } });
@@ -66,6 +66,7 @@ it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana
   await meal('u1', '2026-12-07', 2100, 120);
   await meal('u1', '2026-12-08', 2200, 130);
   await meal('u1', '2026-12-09', 2000, 110);
+  await markComplete('u1', '2026-12-07', '2026-12-08');
   await env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',80.2,?)").bind(NOW).run();
 
   const j0: any = await (await get('/api/progress/2026-12-09', c)).json();
@@ -74,7 +75,7 @@ it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana
     valid_weeks: 0,
     is_adaptive: false,
     tdee_kcal: null,
-    week_logged_days: 3,
+    week_logged_days: 2, // el tercer día no está marcado como completo
     week_weigh_ins: 1,
     min_logged_days: 5,
     min_weigh_ins: 2,
@@ -94,7 +95,7 @@ it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana
     valid_weeks: 3,
     is_adaptive: true,
     tdee_kcal: 2580,
-    week_logged_days: 3,
+    week_logged_days: 2,
     week_weigh_ins: 2,
     min_logged_days: 5,
     min_weigh_ins: 2,

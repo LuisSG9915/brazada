@@ -10,6 +10,8 @@ beforeEach(resetDb);
 const user = async (userId: string) => {
   await env.DB.prepare(`INSERT INTO users (id, email, tz, created_at) VALUES (?, ?, 'America/Mexico_City', '2026-01-01T00:00:00Z')`)
     .bind(userId, `${userId}@x.com`).run();
+  await env.DB.prepare(`INSERT INTO profiles (user_id, birth_date, health_consent_at, updated_at) VALUES (?, '1990-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
+    .bind(userId).run();
   return userId;
 };
 
@@ -58,6 +60,20 @@ describe('IA de la Ola 3', () => {
     expect(await aiWeeklyReview(env, userId, '2026-12-15', provider)).toEqual(['a', 'b', 'c']);
     expect(calls).toHaveLength(1);
     expect(calls[0].startsWith('strong:')).toBe(true);
+  });
+
+  it('sin consentimiento de salud o con tamizaje alimentario positivo no se llama a la IA', async () => {
+    const userId = await user('wr_gate');
+    await env.DB.prepare(
+      `INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at)
+       VALUES ('m_gate', ?, '2026-12-12', '2026-12-12T18:00:00Z', 'comida', 'manual', '2026-12-12T18:00:00Z')`,
+    ).bind(userId).run();
+    const { provider, calls } = fake({ lines: ['a', 'b', 'c'] });
+    await env.DB.prepare('UPDATE profiles SET ed_screen_positive = 1 WHERE user_id = ?').bind(userId).run();
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', provider)).toBeNull();
+    await env.DB.prepare('UPDATE profiles SET ed_screen_positive = 0, health_consent_at = NULL WHERE user_id = ?').bind(userId).run();
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', provider)).toBeNull();
+    expect(calls).toHaveLength(0);
   });
 
   it('si la IA falla, la revisión dominical se reintenta en la siguiente apertura', async () => {

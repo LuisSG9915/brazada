@@ -806,3 +806,24 @@ it('body_metric: acepta cadera, pecho, brazo y muslo y rechaza valores fuera de 
   expect(r.rejected.map((x) => x.id)).toEqual(['bm2']);
   expect(await row('SELECT hip_cm, chest_cm, arm_cm, thigh_cm FROM body_metrics WHERE id=?', 'bm1')).toEqual({ hip_cm: 95, chest_cm: 100, arm_cm: 31, thigh_cm: 55 });
 });
+
+it('día completo: cada persona marca la misma fecha, se puede deshacer y volver a marcar', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  const id = 'dia_2026-12-09';
+  const mark = (updated_at: string, op: 'upsert' | 'delete' = 'upsert', data: any = { id, local_date: '2026-12-09' }): Mutation =>
+    ({ id, entity: 'day_status', op, updated_at, data: op === 'delete' ? {} : data });
+  const live = async (u: string) => (await row("SELECT count(*) n FROM day_status WHERE user_id = ? AND deleted_at IS NULL", u)).n;
+
+  expect((await applyMutations(env.DB, 'u1', [mark(T1)])).applied).toEqual([id]);
+  expect((await applyMutations(env.DB, 'u2', [mark(T1)])).applied).toEqual([id]);
+  await applyMutations(env.DB, 'u1', [mark(T2, 'delete')]);
+  expect([await live('u1'), await live('u2')]).toEqual([0, 1]);
+  expect((await applyMutations(env.DB, 'u1', [mark(T1)])).stale).toEqual([{ entity: 'day_status', id }]);
+  expect(await live('u1')).toBe(0);
+  await applyMutations(env.DB, 'u1', [mark('2026-12-09T11:30:00.000Z')]);
+  expect(await live('u1')).toBe(1);
+
+  const bad = await applyMutations(env.DB, 'u1', [mark('2026-12-09T11:40:00.000Z', 'upsert', { id, local_date: '2026-12-08' })]);
+  expect(bad.rejected[0]).toMatchObject({ reason: 'datos_invalidos' });
+  expect(JSON.stringify(await changesSince(env.DB, 'u2', null as any))).toContain(id);
+});

@@ -270,6 +270,14 @@ export const medicationLogSchema = z.object({
   deleted_at: opt(iso),
 });
 
+/** «Día completo»: la fila viva es la marca (id = `dayStatusId(local_date)`). */
+export const dayStatusSchema = z.object({
+  id,
+  local_date: date,
+  updated_at: iso,
+  deleted_at: opt(iso),
+});
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -321,6 +329,7 @@ export const ENTITY_SCHEMAS = {
   practice_log: practiceLogSchema,
   medication: medicationSchema,
   medication_log: medicationLogSchema,
+  day_status: dayStatusSchema,
 } as const;
 
 export { AI_NAME_MAX, KEEP_IF_NULL } from './entity-constants';
@@ -343,6 +352,7 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   practice_log: 'practice_logs',
   medication: 'medications',
   medication_log: 'medication_logs',
+  day_status: 'day_status',
 };
 
 export type Mutation = {

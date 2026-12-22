@@ -378,3 +378,21 @@ it('worker onError devuelve JSON uniforme 500 { error: error_interno }', async (
   expect(res.status).toBe(500);
   expect(await res.json()).toEqual({ error: 'error_interno' });
 });
+
+it('modo suave: aviso neutro en horarios de comida, sin proteína faltante ni pesaje', async () => {
+  await login('u1');
+  await addSub('u1');
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO profiles (user_id,protein_g_per_kg,ed_screen_positive,updated_at) VALUES ('u1',1.8,1,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',70,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1','2026-12-10','2026-12-10T20:00:00Z','comida','manual',?)").bind(NOW),
+  ]);
+  const sent: PushPayload[] = [];
+  const send = async (_: PushSubscriptionRow, p: PushPayload) => { sent.push(p); return { ok: true, status: 201, gone: false }; };
+  await runMealReminders(testEnv(), new Date('2026-12-10T17:05:00Z'), send); // 11:05, desayuno
+  await runMealReminders(testEnv(), new Date('2026-12-11T01:35:00Z'), send); // jueves 19:35, cierre
+  await runMealReminders(testEnv(), new Date('2026-12-11T14:35:00Z'), send); // viernes 08:35, pesaje
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ title: 'Tali Fitness', url: '/' });
+  expect(sent[0].body).not.toMatch(/desayun|comida|proteína|peso/i);
+});

@@ -5,7 +5,7 @@ import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
   'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
-  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log',
+  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log', 'day_status',
 ];
 
 export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
@@ -86,7 +86,10 @@ class LocalDb extends Dexie {
     // v9: tabla `practice_log` (sesiones de respiración y descanso).
     this.version(9).stores(v5Stores);
     // v10: tablas `medication` y `medication_log` (medicamentos y suplementos; el log se busca por medicamento).
-    this.version(10).stores({ ...v5Stores, medication: 'id, updated_at', medication_log: 'id, local_date, medication_id, updated_at' });
+    const v10Stores = { ...v5Stores, medication: 'id, updated_at', medication_log: 'id, local_date, medication_id, updated_at' };
+    this.version(10).stores(v10Stores);
+    // v11: tabla `day_status` (marca de «día completo»).
+    this.version(11).stores(v10Stores);
   }
 }
 

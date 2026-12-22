@@ -139,6 +139,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     trainingProfileRes,
     stepsRes,
     sessionsWeekRes,
+    completeRes,
   ] = await db.batch([
     q.stmt(
       `SELECT m.local_date, ${NUTRIENT_SUMS}
@@ -207,7 +208,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       'SELECT COUNT(*) AS n FROM workouts WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
       weekOf(date)[0], date,
     ),
+    q.stmt(
+      'SELECT local_date FROM day_status WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
+      addDays(date, -6), date,
+    ),
   ]);
+  /** Solo los días marcados como completos comparan consumo contra meta. */
+  const completeDays = new Set((completeRes.results as { local_date: string }[]).map((r) => r.local_date));
 
   const perDay = perDayRes.results as (Nutrients & { local_date: string })[];
   const today = perDay.find((d) => d.local_date === date);
@@ -339,7 +346,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   // Recarga de carbos: déficit energético severo en los 3 días previos (misma regla que readiness `recarga_carbs`).
   const energyDays: EnergyBalanceDay[] = [];
   for (const d of perDay) {
-    if (d.local_date >= date) continue;
+    if (d.local_date >= date || !completeDays.has(d.local_date)) continue;
     const row = targetRows.find((r) => r.local_date === d.local_date);
     if (!row || row.kcal == null || row.kcal <= 0) continue;
     energyDays.push({
@@ -401,7 +408,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   });
   const targetByDate = new Map(targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, r.kcal! - carbReloadKcal(r.basis)]));
   const pastDays = perDay
-    .filter((d) => d.local_date < date && d.kcal > 0)
+    .filter((d) => d.local_date < date && d.kcal > 0 && completeDays.has(d.local_date))
     .sort((a, b) => a.local_date.localeCompare(b.local_date))
     .map((d) => ({
       date: d.local_date,

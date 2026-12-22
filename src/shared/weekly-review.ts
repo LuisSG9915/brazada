@@ -97,7 +97,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
 
   let tip: string;
   if (loggedDays === 0) tip = 'Esta semana no registraste comidas. Empieza mañana con una sola: ya cuenta.';
-  else if (loggedDays < 5) tip = 'Apunta aunque sea una comida al día: con 5 días la tendencia ya es confiable.';
+  else if (loggedDays < 5) tip = 'Apunta aunque sea una comida al día. Cuando registres todo, marca el día como completo: con 5 se afinan tus metas.';
   else if (proteinDaysHit != null && proteinDaysHit < 4) tip = 'Tu reto: sumar proteína en la cena o una colación. Prueba "Cierra tu día".';
   else if (workouts === 0) tip = 'Agenda un entreno corto para la semana que viene, aunque sean 20 minutos.';
   else if (recomposition_signal) tip = 'Señal de recomposición corporal: mantienes peso mientras bajas cintura con buena proteína. Sigue así.';
@@ -105,7 +105,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
 
   let next_week_action: string;
   if (loggedDays < 5) {
-    next_week_action = 'Registra al menos una comida al día durante 5 días para consolidar tu tendencia.';
+    next_week_action = 'Registra todo lo que comes durante 5 días y marca cada uno como completo.';
   } else if (avg_sleep_h != null && avg_sleep_h < 6.5) {
     next_week_action = 'Acuéstate 30 minutos antes al menos 3 noches para mejorar tu recuperación.';
   } else if (proteinDaysHit != null && proteinDaysHit < 4) {

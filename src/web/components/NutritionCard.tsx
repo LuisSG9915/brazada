@@ -5,6 +5,7 @@ import { getUnits } from '../units';
 import { round1, type Day } from '../day-local';
 import { isGentleMode } from '../gentle-mode';
 import { IconCamera, IconCheck, IconPlus } from './Icons';
+import { DayCompleteToggle } from './DayCompleteToggle';
 import { MacroBar } from './MacroBar';
 
 function gap(rem: number, unit: string, what: string) {
@@ -79,7 +80,7 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
           {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
         </p>
       )}
-      {day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
+      {!isGentleMode() && day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
         <WeeklyBufferNote class="muted planned-note" message={day.weekly_buffer.message} />
       )}
       {(day.avg7.kcal > 0 || day.avg7.protein_g > 0) && (
@@ -87,6 +88,7 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
           Promedio de 7 días: {!isGentleMode() && <><span class="num">{day.avg7.kcal}</span> kcal · </>}<span class="num">{day.avg7.protein_g} g</span> de proteína
         </p>
       )}
+      <DayCompleteToggle date={day.date} refreshKey={day} disabled={!day.meals?.length} />
       <details class="more more-macros">
         <summary>Ver carbohidratos y grasa</summary>
         <MacroBar small label="Carbohidratos" unit="g" consumed={c.carbs_g} target={t?.carbs_g ?? null} />

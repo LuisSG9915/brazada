@@ -1,3 +1,4 @@
+import { DAY_COMPLETE_SQL } from '../day/complete';
 import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, type CardioSession } from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
@@ -203,7 +204,7 @@ Reglas:
 - La suma de reps * distance_m no debe exceder "volumen_max_m".
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.`;
 
-const SYSTEM_GYM = `Eres un preparador físico para nadadores. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
+const gymSystem = (swims: boolean) => `Eres un preparador físico${swims ? ' para nadadores' : ''}. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
 Responde SOLO con JSON válido según el esquema.
 Reglas:
 - "template_id" debe ser uno de los ids en "templates".
@@ -315,6 +316,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
           WHERE mi.user_id = :uid AND m.user_id = :uid
             AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
             AND m.local_date BETWEEN ? AND ?
+            AND ${DAY_COMPLETE_SQL}
           GROUP BY m.local_date`,
         threeDaysAgo,
         yesterday,
@@ -1303,7 +1305,7 @@ export async function generateWorkoutSuggestion(
       const aiRes = await runAi(
         { env: deps.env, userId: deps.userId, kind: 'suggest_workout', provider: deps.provider },
         {
-          system: SYSTEM_GYM,
+          system: gymSystem(ctx.training?.activities.includes('natacion') ?? false),
           user: userPrompt,
           jsonSchema: { name: 'suggest_gym_workout', schema: gymAiJsonSchema },
         },

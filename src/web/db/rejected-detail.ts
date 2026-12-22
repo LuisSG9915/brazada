@@ -6,7 +6,7 @@ const LABEL: Record<EntityName, string> = {
   meal: 'Comida', meal_item: 'Alimento de una comida', recipe: 'Receta', recipe_item: 'Ingrediente de una receta',
   water_log: 'Agua', workout: 'Entreno', swim_set: 'Serie de natación', gym_set: 'Serie de fuerza',
   wellness: 'Check-in o sueño', body_metric: 'Peso o medidas', profile: 'Perfil', plan: 'Plan de entrenamiento',
-  cycle_log: 'Ciclo menstrual', practice_log: 'Respiración o descanso', medication: 'Medicamento', medication_log: 'Toma de medicamento',
+  cycle_log: 'Ciclo menstrual', practice_log: 'Respiración o descanso', medication: 'Medicamento', medication_log: 'Toma de medicamento', day_status: 'Día completo',
 };
 const PARENT: Partial<Record<EntityName, [EntityName, string]>> = {
   meal_item: ['meal', 'meal_id'], swim_set: ['workout', 'workout_id'], gym_set: ['workout', 'workout_id'],

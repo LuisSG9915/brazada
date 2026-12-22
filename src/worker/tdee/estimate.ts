@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { DAY_COMPLETE_SQL } from '../day/complete';
 import { addDays, ageOn, localDate } from '../../shared/dates';
 import { bmr, exerciseKcalNet, type Sex, type WorkoutKind } from '../../shared/targets';
 import { MIN_LOGGED_DAYS, MIN_WEIGH_INS, measuredTdee, mondayOf, nextTdee, trendSeries, weekIsValid } from '../../shared/tdee';
@@ -19,6 +20,7 @@ export async function estimateTdeeWeek(db: Env['DB'], userId: string, weekStart:
   const intake = await db.prepare(
     `SELECT m.local_date, SUM(mi.kcal) AS kcal FROM meal_items mi JOIN meals m ON m.id = mi.meal_id AND m.user_id = mi.user_id
       WHERE mi.user_id = ? AND mi.deleted_at IS NULL AND m.deleted_at IS NULL AND m.local_date BETWEEN ? AND ?
+        AND ${DAY_COMPLETE_SQL}
       GROUP BY m.local_date HAVING SUM(mi.kcal) > 0`,
   ).bind(userId, weekStart, weekEnd).all<{ local_date: string; kcal: number }>();
   const loggedDays = intake.results.length;

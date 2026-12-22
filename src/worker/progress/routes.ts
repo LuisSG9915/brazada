@@ -83,7 +83,11 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
   const latestAdaptive = adaptiveRows[0] ?? null;
   const weights = [...lastPerDay].map(([date, kg]) => ({ date, kg }));
   const weekStart = mondayOf(end);
-  const weekLoggedDays = days.filter((d) => d.date >= weekStart && d.kcal > 0).length;
+  // Mismo criterio que `estimateTdeeWeek`: solo cuentan los días marcados como completos.
+  const completeDays = new Set((await q.all<{ local_date: string }>(
+    'SELECT local_date FROM day_status WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?', weekStart, end,
+  )).map((r) => r.local_date));
+  const weekLoggedDays = days.filter((d) => d.date >= weekStart && d.kcal > 0 && completeDays.has(d.date)).length;
   const weekWeighIns = weights.filter((w) => w.date >= weekStart && w.date <= end).length;
   const tdee_status: TdeeStatus = {
     confidence: tdeeConfidence(validWeeks),

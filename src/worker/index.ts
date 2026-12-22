@@ -121,8 +121,8 @@ export default {
     ctx.waitUntil(safeWait('pending-deletions', processPendingDeletions(env)));
     // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones, se purgan sesiones/códigos expirados y se limpian fotos huérfanas en R2.
     const t = new Date(controller.scheduledTime);
-    // Los lunes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior.
-    if (t.getUTCDay() === 1 && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
+    // Lunes y martes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior; el martes recoge el domingo marcado como completo el lunes.
+    if ((t.getUTCDay() === 1 || t.getUTCDay() === 2) && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
       ctx.waitUntil(safeWait('weekly-tdee', runWeeklyTdee(env)));
     }
     if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) {
