@@ -1,5 +1,5 @@
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
-import { edPositiveLocked } from '../../shared/safety';
+import { ageFromBirthDate, bmiOf, edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
 import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
 import { dayStatusId } from '../../shared/entity-constants';
@@ -8,6 +8,8 @@ import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../
 import { srpe, hooper } from '../../shared/load';
 import { exerciseKcalNet } from '../../shared/targets';
 import { mergeWatchWorkouts } from '../workouts/merge';
+import { goalSafetyError, isBodyGoal, type Goal } from '../../shared/goals';
+import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
 import { hasHealthConsent, CONSENT_REQUIRED } from '../consent';
 
 export type Rejection = { id: string; reason: string };
@@ -46,7 +48,11 @@ export async function applyMutations(
       if ((await applyOne(db, userId, m)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
       applied.push(m.id);
     } catch (e) {
-      if (e instanceof Reject) rejected.push({ id: m.id, reason: e.reason });
+      if (e instanceof Reject) {
+        rejected.push({ id: m.id, reason: e.reason });
+        // El teléfono descarta la meta rechazada: si aquí hay una versión anterior, debe recuperarla.
+        if (m.entity === 'goal' && e.reason !== CONSENT_REQUIRED) stale.push({ entity: 'goal', id: m.id });
+      }
       else if (isConstraintError(e)) rejected.push({ id: m.id, reason: 'conflicto' });
       else {
         // Transitorio (red, límites de D1…): falla la petición entera para que el cliente conserve
@@ -80,7 +86,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
   if (m.updated_at > maxAt) m = { ...m, updated_at: maxAt };
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
-  if (HEALTH_ENTITIES.has(name) && m.op === 'upsert' && !(await hasHealthConsent(db, userId))) throw new Reject(CONSENT_REQUIRED);
+  const isHealth = HEALTH_ENTITIES.has(name) || (name === 'goal' && ['weight', 'measure'].includes(String(m.data?.kind)));
+  if (isHealth && m.op === 'upsert' && !(await hasHealthConsent(db, userId))) throw new Reject(CONSENT_REQUIRED);
   const db_ = scoped(db, userId);
 
   // Existencia, propiedad y last-write-wins
@@ -130,10 +137,12 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
     const f = await db_.first(`SELECT id FROM foods WHERE id = ? AND ${visibleFood()}`, data.food_id);
     if (!f) throw new Reject('alimento_inexistente');
   }
-  if (name === 'gym_set') {
+  if (name === 'gym_set' || (name === 'goal' && data.exercise_id != null)) {
     const x = await db_.first('SELECT id FROM exercises WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)', data.exercise_id);
     if (!x) throw new Reject('ejercicio_inexistente');
   }
+
+  if (name === 'goal') await checkGoal(db, userId, data as unknown as Goal);
 
   await derive(db, userId, name, data);
 
@@ -143,6 +152,32 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
   if (name === 'workout' && data.started_at && data.source === 'manual') {
     await mergeWatchWorkouts(db, userId, [String(data.local_date)]);
   }
+}
+
+/** Seguridad de las metas corporales. Solo al crear o cambiar la meta: cumplirla nunca se rechaza por un bloqueo posterior. */
+async function checkGoal(db: D1Database, userId: string, g: Goal): Promise<void> {
+  const s = scoped(db, userId);
+  const prev = await s.first<Goal>('SELECT * FROM goals WHERE user_id = :uid AND id = ?', g.id);
+  if (prev && prev.kind !== g.kind) throw new Reject('datos_invalidos');
+  if (!isBodyGoal(g.kind)) return;
+  const same = (k: 'metric' | 'target_value' | 'start_value' | 'target_date') => (prev?.[k] ?? null) === (g[k] ?? null);
+  if (prev && !prev.deleted_at && same('metric') && same('target_value') && same('start_value') && same('target_date')) return;
+  const latest = async (col: string) => (await s.first<{ v: number }>(
+    `SELECT ${col} AS v FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND ${col} IS NOT NULL ORDER BY local_date DESC, updated_at DESC LIMIT 1`,
+  ))?.v ?? null;
+  const [u, p, weightKg] = await Promise.all([
+    s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid'),
+    s.first<{ birth_date: string | null; ed_screen_positive: number | null; conditions: string | null; height_cm: number | null }>(
+      'SELECT birth_date, ed_screen_positive, conditions, height_cm FROM profiles WHERE user_id = :uid'),
+    latest('weight_kg'),
+  ]);
+  // Desde el día en que se creó o cambió, no desde que llegó: pudo hacerse sin conexión. Un día de margen por la zona horaria.
+  const day = localDate(String(g.updated_at), u?.tz ?? 'America/Mexico_City');
+  const error = goalSafetyError(g, {
+    age: ageFromBirthDate(p?.birth_date, day), edScreenPositive: p?.ed_screen_positive === 1,
+    pregnantOrLactating: hasPregnancyOrLactation(parseConditions(p?.conditions ?? null)), bmi: bmiOf(weightKg, p?.height_cm),
+  }, { weightKg, heightCm: p?.height_cm ?? null }, g.kind === 'weight' ? weightKg : await latest(String(g.metric)), addDays(day, -1));
+  if (error) throw new Reject('meta_no_segura');
 }
 
 const WELLNESS_MANUAL_COLS = ['sleep_quality', 'fatigue', 'stress', 'soreness', 'mood', 'mood_note', 'pain_regions'] as const;

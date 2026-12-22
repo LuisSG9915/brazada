@@ -3025,3 +3025,12 @@ a.ex-pick { text-decoration: none; }
 .ex-warn { color: var(--alert); font-weight: 700; }
 .sport-chips .chip { min-height: 2.75rem; }
 h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }
+
+.goals-card, .goal-row { display: grid; gap: 0.5rem; }
+.goals-card { gap: 0.9rem; }
+.goals-card h2, .goal-row p { margin: 0; }
+.goal-row progress { width: 100%; }
+.goal-ends { display: flex; justify-content: space-between; gap: 1rem; }
+.goal-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+.goals-done { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid; gap: 0.5rem; }
+.goals-reached:empty { display: none; }

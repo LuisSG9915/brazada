@@ -1,6 +1,6 @@
 export const SYNC_TABLES = [
   'meals', 'meal_items', 'recipes', 'recipe_items', 'water_logs',
-  'workouts', 'swim_sets', 'gym_sets', 'wellness', 'body_metrics', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'day_status',
+  'workouts', 'swim_sets', 'gym_sets', 'wellness', 'body_metrics', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'day_status', 'goals',
 ] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 

@@ -6,6 +6,7 @@ import { GRAM_SOURCES } from './kcal-range';
 import { DEVICE_METRICS } from './workout-metrics';
 import { PATTERN_IDS } from './breath/patterns';
 import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
+import { GOAL_KINDS, goalShapeError } from './goals';
 import type { SyncTable } from '../worker/db/scoped';
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -278,6 +279,23 @@ export const dayStatusSchema = z.object({
   deleted_at: opt(iso),
 });
 
+/** Meta medible: el avance no se guarda, se calcula desde los registros (shared/goals.ts). */
+export const goalSchema = z.object({
+  id,
+  kind: z.enum(GOAL_KINDS),
+  metric: opt(z.string().max(20)),
+  exercise_id: opt(id),
+  target_value: num,
+  target_reps: opt(z.number().int().min(1).max(100)),
+  target_weeks: opt(z.number().int().min(1).max(52)),
+  start_value: num.min(0).max(100_000),
+  start_date: date,
+  target_date: opt(date),
+  completed_at: opt(iso),
+  updated_at: iso,
+  deleted_at: opt(iso),
+}).refine((g) => goalShapeError(g) == null, { message: 'meta_invalida' });
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -330,6 +348,7 @@ export const ENTITY_SCHEMAS = {
   medication: medicationSchema,
   medication_log: medicationLogSchema,
   day_status: dayStatusSchema,
+  goal: goalSchema,
 } as const;
 
 export { AI_NAME_MAX, KEEP_IF_NULL } from './entity-constants';
@@ -353,6 +372,7 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   medication: 'medications',
   medication_log: 'medication_logs',
   day_status: 'day_status',
+  goal: 'goals',
 };
 
 export type Mutation = {

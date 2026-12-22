@@ -4,6 +4,7 @@ import { Jargon } from '../components/Jargon';
 import { needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
 import { takeCelebration, celebrationText } from '../celebrate';
+import { GoalsCard } from '../components/GoalsCard';
 import { WeekGoalsCard } from '../components/WeekGoalsCard';
 import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
@@ -362,6 +363,7 @@ export function Hoy() {
         {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
           <a class="card week-link" href="/revision"><strong>Tu resumen semanal está listo</strong><span class="muted">Mira tu semana y elige tus metas →</span></a>
         )}
+        {date === today && <GoalsCard compact version={day} />}
         {date === today && <WeekGoalsCard today={today} />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}

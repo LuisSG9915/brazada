@@ -842,3 +842,64 @@ it('cambiar la zona de la cuenta no mueve de día una comida al editarla', async
   await applyMutations(env.DB, 'u1', [meal('m1', '2026-12-09T11:20:00.000Z', { eaten_at, local_date: '2026-11-01' })]);
   expect(await day()).toBe('2026-12-10');
 });
+
+const goal = (id: string, extra: Record<string, unknown> = {}, updated_at = T1): Mutation => ({
+  id, entity: 'goal', op: 'upsert', updated_at,
+  data: { id, kind: 'weight', target_value: 75, start_value: 80, start_date: '2026-12-09', updated_at, ...extra } as any,
+});
+async function goalUser(profile = "birth_date='1990-01-01', height_cm=175, ed_screen_positive=0", kg = 80) {
+  await mkUser('u1');
+  await env.DB.prepare(`UPDATE profiles SET ${profile} WHERE user_id='u1'`).run();
+  await env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',?,?)").bind(kg, T1).run();
+}
+const reason = async (m: Mutation) => (await applyMutations(env.DB, 'u1', [m])).rejected[0]?.reason;
+
+it('meta de peso: se guarda si es segura y se rechaza si no', async () => {
+  await goalUser();
+  expect(await reason(goal('g1'))).toBeUndefined();
+  expect(await reason(goal('g2', { target_value: 55 }))).toBe('meta_no_segura'); // IMC < 18.5
+  expect(await reason(goal('g3', { target_date: '2026-12-20' }))).toBe('meta_no_segura'); // > 1 % por semana
+  expect(await reason(goal('g4', { target_date: '2027-02-10' }))).toBeUndefined();
+  // Un punto de partida falso no esconde que la meta es bajar.
+  await env.DB.prepare("UPDATE profiles SET ed_screen_positive=1 WHERE user_id='u1'").run();
+  expect(await reason(goal('g5', { start_value: 70 }))).toBe('meta_no_segura');
+});
+
+it.each([
+  ['menor', "birth_date='2012-01-01', height_cm=175"], ['sin edad', 'birth_date=NULL, height_cm=175'],
+  ['embarazo', `birth_date='1990-01-01', height_cm=175, conditions='["embarazo"]'`], ['sin estatura', "birth_date='1990-01-01', height_cm=NULL"],
+])('meta de bajar bloqueada: %s', async (_n, profile) => {
+  await goalUser(profile);
+  expect(['meta_no_segura', 'consentimiento_requerido']).toContain(await reason(goal('g1')));
+});
+
+it('una meta creada antes del bloqueo se puede cumplir, y mover la fecha sin conexión no la reabre', async () => {
+  await goalUser();
+  await applyMutations(env.DB, 'u1', [goal('g1')]);
+  await env.DB.prepare("UPDATE profiles SET ed_screen_positive=1 WHERE user_id='u1'").run();
+  expect(await reason(goal('g1', { completed_at: T2 }, T2))).toBeUndefined();
+  await env.DB.prepare("UPDATE profiles SET ed_screen_positive=0 WHERE user_id='u1'").run();
+  expect(await reason(goal('g1', { target_date: '2027-06-01' }, '2026-12-09T11:30:00.000Z'))).toBeUndefined();
+  expect(await row('SELECT completed_at, target_date FROM goals WHERE id=?', 'g1')).toEqual({ completed_at: T2, target_date: '2027-06-01' });
+});
+
+it('meta rechazada: devuelve la versión anterior para que el teléfono la recupere', async () => {
+  await goalUser();
+  await applyMutations(env.DB, 'u1', [goal('g1')]);
+  const r = await applyMutations(env.DB, 'u1', [goal('g1', { target_value: 50 }, T2)]);
+  expect(r.rejected).toEqual([{ id: 'g1', reason: 'meta_no_segura' }]);
+  expect(r.stale).toEqual([{ entity: 'goal', id: 'g1' }]);
+});
+
+it('metas: forma, ejercicio existente, dueño y consentimiento solo para las corporales', async () => {
+  await goalUser(); await mkUser('u2');
+  const ex = (await row<{ id: string }>('SELECT id FROM exercises WHERE owner_user_id IS NULL LIMIT 1'))!.id;
+  const s = { kind: 'strength', target_value: 80, start_value: 60, target_reps: 5 };
+  expect(await reason(goal('s1', { ...s, exercise_id: ex }))).toBeUndefined();
+  expect(await reason(goal('s2', { ...s, exercise_id: 'nada' }))).toBe('ejercicio_inexistente');
+  expect(await reason(goal('s3', s))).toBe('datos_invalidos');
+  expect((await applyMutations(env.DB, 'u2', [goal('s1', { ...s, exercise_id: ex }, T2)])).rejected[0]?.reason).toBe('id_ajeno');
+  await env.DB.prepare("UPDATE profiles SET health_consent_at=NULL WHERE user_id='u1'").run();
+  expect(await reason(goal('w1', { kind: 'weekly', target_value: 3, target_weeks: 4, start_value: 0 }))).toBeUndefined();
+  expect(await reason(goal('w2'))).toBe('consentimiento_requerido');
+});

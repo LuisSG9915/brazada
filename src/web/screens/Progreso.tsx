@@ -13,6 +13,7 @@ import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaGoal, 
 import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
 import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
+import { GoalsCard } from '../components/GoalsCard';
 import { WeightForm, WEIGHT_EVENT, type WeightSaved } from '../components/WeightForm';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
@@ -258,6 +259,7 @@ export function Progreso() {
       <main>
         <header class="top"><h1>Progreso</h1></header>
         <section class="card empty-progress"><Mascot mood="rest" /><p><strong>Sin conexión</strong></p><p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p></section>
+        <GoalsCard />
       </main>
     );
   }
@@ -280,6 +282,8 @@ export function Progreso() {
         <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
         <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
       </nav>
+
+      <GoalsCard version={data} />
 
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>

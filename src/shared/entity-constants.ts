@@ -25,6 +25,8 @@ export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
   workout: [...DEVICE_METRICS],
   // Una app anterior no conoce los bloques cronometrados y no debe convertirlos en series de pesas.
   gym_set: ['block', 'duration_s', 'rounds'],
+  // Mover la fecha en un teléfono atrasado no reabre una meta ya cumplida.
+  goal: ['completed_at'],
 };
 
 /** Id de la marca «día completo»; con prefijo para no confundirse con `wellness`, cuyo id es la fecha. */
