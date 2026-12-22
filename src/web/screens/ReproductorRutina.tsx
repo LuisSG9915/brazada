@@ -32,6 +32,7 @@ import {
   type AudioProfile,
   type SoundMode,
 } from '../workout-audio';
+import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
 import {
   SOUND_LABEL, SOUND_ORDER, clearPersistedState, formatClock, nearestEffort, n,
@@ -80,6 +81,18 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const exercises = useMemo(() => (draft ? playerSteps(draft.workout) : []), [draft]);
   const ex: PlayerStep | undefined = exercises[exIdx];
   const timed = ex ? isTimedStep(ex) : false;
+
+  // La voz se descarga aquí, solo con las frases de esta rutina y si está activada.
+  useEffect(() => {
+    if (sound !== 'voice' || exercises.length === 0) return;
+    void prefetchClips([
+      '3', '2', '1', '¡Vamos!', 'Rutina terminada. Buen trabajo.',
+      ...exercises.flatMap((s) => [
+        ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
+        `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, `Sigue ${s.name}.`,
+      ]),
+    ]);
+  }, [exercises, sound]);
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});

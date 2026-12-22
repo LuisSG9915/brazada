@@ -17,6 +17,53 @@ export function clipsFor(text: string): string[] | null {
   return a && b ? [a, b] : null;
 }
 
+/** Los clips no van en la descarga inicial: se guardan la primera vez que se usan y quedan para usarse sin conexión. */
+const VOZ_CACHE = 'brazada-voz-v1';
+const loading = new Map<string, Promise<ArrayBuffer>>();
+
+const openCache = async (): Promise<Cache | null> => {
+  try { return typeof caches === 'undefined' ? null : await caches.open(VOZ_CACHE); } catch { return null; }
+};
+
+async function loadClip(url: string): Promise<ArrayBuffer> {
+  const cache = await openCache();
+  const hit = await cache?.match(url).catch(() => undefined);
+  if (hit) return hit.arrayBuffer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`clip ${res.status}`);
+  // Un archivo que ya no existe responde index.html con 200: no se guarda.
+  if (cache && res.headers.get('content-type')?.startsWith('audio/')) await cache.put(url, res.clone()).catch(() => undefined);
+  return res.arrayBuffer();
+}
+
+/** Una sola descarga por clip aunque la precarga y la reproducción coincidan. */
+function clipBytes(url: string): Promise<ArrayBuffer> {
+  let p = loading.get(url);
+  if (!p) {
+    p = loadClip(url).finally(() => loading.delete(url));
+    loading.set(url, p);
+  }
+  return p.then((b) => b.slice(0)); // decodeAudioData se queda con el búfer
+}
+
+/** Descarga lo que dirá la rutina, para que la cuenta regresiva llegue a tiempo y siga sin señal. Nunca lanza. */
+export async function prefetchClips(texts: string[]): Promise<void> {
+  const urls = [...new Set(texts.flatMap((t) => clipsFor(t) ?? []))];
+  for (let i = 0; i < urls.length; i += 6) await Promise.allSettled(urls.slice(i, i + 6).map(clipBytes));
+  // Clips de versiones anteriores de la voz.
+  const current = new Set(Object.values(manifest).map((f) => `/voz/${f}`));
+  const cache = await openCache();
+  const keys = (await cache?.keys().catch(() => [])) ?? [];
+  await Promise.allSettled(keys.filter((k) => !current.has(new URL(k.url).pathname)).map((k) => cache!.delete(k)));
+}
+
+/** Con mala señal, un aviso tarde confunde: pasado este tiempo lo dice la voz del sistema. */
+const LOAD_TIMEOUT_MS = 1500;
+const inTime = <T>(p: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error('clip lento')), LOAD_TIMEOUT_MS);
+  p.then(resolve, reject).finally(() => clearTimeout(t));
+});
+
 export function stopClips(): void {
   generation += 1;
   for (const source of playing) {
@@ -40,15 +87,11 @@ function limiter(ctx: AudioContext): AudioNode {
 
 export function playClips(ctx: AudioContext, urls: string[], gain: number, onFail: () => void): void {
   const mine = generation;
-  const load = async (url: string) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`clip ${res.status}`);
-    return ctx.decodeAudioData(await res.arrayBuffer());
-  };
+  const load = async (url: string) => ctx.decodeAudioData(await clipBytes(url));
   void (async () => {
     try {
       if (ctx.state === 'suspended') await ctx.resume();
-      const buffers = await Promise.all(urls.map(load));
+      const buffers = await inTime(Promise.all(urls.map(load)));
       if (mine !== generation) return;
       const volume = ctx.createGain();
       volume.gain.value = gain;

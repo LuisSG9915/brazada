@@ -16,7 +16,8 @@ export default defineConfig({
       injectRegister: false,
       includeManifestIcons: false,
       manifest,
-      injectManifest: { globPatterns: ['**/*.{js,css,html,png,woff2,svg,m4a}'] },
+      // Sin m4a: la voz (≈5 MB) se guarda al abrir una rutina guiada (voz-clips.ts).
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,woff2,svg}'] },
     }),
   ],
 });

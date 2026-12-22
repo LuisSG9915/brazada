@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { clipsFor } from '../../src/web/voz-clips';
+import { clipsFor, prefetchClips } from '../../src/web/voz-clips';
 import { resetAudioContext, speakEs, stopSpeech } from '../../src/web/workout-audio';
 
 let sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[];
@@ -9,7 +9,7 @@ let speak: ReturnType<typeof vi.fn>;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 const ok = () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
 const spoken = () => speak.mock.calls.map((c) => c[0].text);
 
 beforeEach(() => {
@@ -139,4 +139,52 @@ it('en alberca pasa por un limitador para no saturar', async () => {
   expect((gains[0] as any).connect).toHaveBeenCalledWith(limiter);
   expect(limiter.connect).toHaveBeenCalledWith(ctx.destination);
   expect(limiter.ratio.value).toBeGreaterThanOrEqual(12);
+});
+
+/** Cache API mínima. */
+function fakeCaches(initial: string[] = []) {
+  const store = new Map<string, unknown>(initial.map((u) => [u, { arrayBuffer: async () => new ArrayBuffer(8) }]));
+  const path = (k: string | { url: string }) => (typeof k === 'string' ? k : new URL(k.url).pathname);
+  vi.stubGlobal('caches', { open: async () => ({
+    match: async (k: string) => store.get(path(k)),
+    put: async (k: string, r: unknown) => { store.set(path(k), r); },
+    keys: async () => [...store.keys()].map((k) => ({ url: `https://x${k}` })),
+    delete: async (k: { url: string }) => store.delete(path(k)),
+  }) });
+  return store;
+}
+const response = (type: string) => { const r = { ok: true, headers: new Headers({ 'content-type': type }), arrayBuffer: async () => new ArrayBuffer(8), clone: () => r }; return r; };
+
+it('la precarga baja solo las frases pedidas, una vez, y después suena sin red', async () => {
+  const store = fakeCaches(['/voz/viejo.m4a']);
+  fetchMock.mockImplementation(async () => response('audio/mp4'));
+  await prefetchClips(['1', '1', '¡Vamos!', 'Sin clip']);
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([...clipsFor('1')!, ...clipsFor('¡Vamos!')!]);
+  expect(store.has('/voz/viejo.m4a')).toBe(false);
+  fetchMock.mockClear();
+  fetchMock.mockRejectedValue(new Error('sin red'));
+  speakEs('¡Vamos!', 'voice');
+  await flush();
+  expect(sources).toHaveLength(1);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('no guarda index.html como clip', async () => {
+  const store = fakeCaches();
+  fetchMock.mockImplementation(async () => response('text/html'));
+  await prefetchClips(['1']);
+  expect(store.size).toBe(0);
+});
+
+it('si el clip tarda, lo dice la voz del sistema a tiempo y no suena doble', async () => {
+  vi.useFakeTimers();
+  let done!: (v: unknown) => void;
+  fetchMock.mockImplementation(() => new Promise((r) => { done = r; }));
+  speakEs('¡Vamos!', 'voice');
+  await vi.advanceTimersByTimeAsync(1600);
+  expect(spoken()).toEqual(['¡Vamos!']);
+  done(ok());
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sources).toHaveLength(0);
+  vi.useRealTimers();
 });
