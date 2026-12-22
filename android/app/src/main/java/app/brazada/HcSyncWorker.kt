@@ -5,6 +5,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -22,6 +23,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Period
+import java.time.ZoneId
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Sync de Health Connect sin abrir la app: lee los últimos 3 días (sueño, FC en reposo, VFC y pasos)
@@ -56,11 +59,14 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         fun can(record: kotlin.reflect.KClass<out Record>) = HealthPermission.getReadPermission(record) in granted
         val data = try {
+            val sleep = if (can(SleepSessionRecord::class)) readAll<SleepSessionRecord>(client, start, end).map(::toSleep) else emptyList()
+            val restingHr = if (can(RestingHeartRateRecord::class)) readAll<RestingHeartRateRecord>(client, start, end).map { HcSample(it.time, it.beatsPerMinute.toDouble()) } else emptyList()
             HcDay(
-                sleep = if (can(SleepSessionRecord::class)) readAll<SleepSessionRecord>(client, start, end).map(::toSleep) else emptyList(),
-                restingHr = if (can(RestingHeartRateRecord::class)) readAll<RestingHeartRateRecord>(client, start, end).map { HcSample(it.time, it.beatsPerMinute.toDouble()) } else emptyList(),
+                sleep = sleep,
+                restingHr = restingHr,
                 hrv = if (can(HeartRateVariabilityRmssdRecord::class)) readAll<HeartRateVariabilityRmssdRecord>(client, start, end).map { HcSample(it.time, it.heartRateVariabilityMillis) } else emptyList(),
                 steps = if (can(StepsRecord::class)) readSteps(client, today) else emptyMap(),
+                nightHr = if (can(HeartRateRecord::class)) readNightHr(client, zone, sleep, restingHr) else emptyMap(),
             )
         } catch (e: Exception) {
             Log.w(TAG, "lectura de Health Connect falló", e)
@@ -118,6 +124,22 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             name?.let { HcStage(it, st.startTime, st.endTime) }
         },
     )
+
+    /** FC de cada noche sin FC en reposo del reloj, para estimarla. Es un extra: si una noche falla, se omite. */
+    private suspend fun readNightHr(client: HealthConnectClient, zone: ZoneId, sleep: List<HcSleep>, restingHr: List<HcSample>): Map<String, List<HcSample>> {
+        val out = HashMap<String, List<HcSample>>()
+        for ((day, night) in HcPayload.nightsToEstimate(zone, sleep, restingHr)) {
+            try {
+                out[day] = readAll<HeartRateRecord>(client, night.start, night.end)
+                    .flatMap { r -> r.samples.map { HcSample(it.time, it.beatsPerMinute.toDouble()) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "FC de la noche $day no disponible", e)
+            }
+        }
+        return out
+    }
 
     private suspend fun readSteps(client: HealthConnectClient, today: LocalDate): Map<String, Long> {
         val from = LocalDateTime.of(today.minusDays(2), java.time.LocalTime.MIDNIGHT)

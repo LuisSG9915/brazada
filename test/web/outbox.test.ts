@@ -272,10 +272,12 @@ it('clearLocalData borra el diagnóstico de Health Connect (meta y localStorage)
   await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 2, error: null, missingPermission: [], at: '2026-12-09T12:00:00.000Z' } });
   localStorage.setItem('hc_diag', '{"days":1}');
   localStorage.setItem('hc_last_sync', '123');
+  localStorage.setItem('hc_backfilled_rhr', '1');
   await clearLocalData();
   expect(await localDb.meta.get('hc_diag')).toBeUndefined();
   expect(localStorage.getItem('hc_diag')).toBeNull();
   expect(localStorage.getItem('hc_last_sync')).toBeNull();
+  expect(localStorage.getItem('hc_backfilled_rhr')).toBeNull();
 });
 
 it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola y respeta offline', async () => {

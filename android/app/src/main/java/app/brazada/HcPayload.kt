@@ -20,6 +20,8 @@ data class HcDay(
     val restingHr: List<HcSample>,
     val hrv: List<HcSample>,
     val steps: Map<String, Long>,
+    /** FC de la noche por día local de despertar, solo donde el reloj no dio FC en reposo. */
+    val nightHr: Map<String, List<HcSample>> = emptyMap(),
 )
 
 /**
@@ -62,6 +64,33 @@ object HcPayload {
         return HcSleep(b.first().start, b.last().end, if (withStages) stages else emptyList())
     }
 
+    private const val RHR_MIN_NIGHT_MS = 3 * 3_600_000L // menos es siesta
+    private const val RHR_BUCKET_MS = 5 * 60_000L
+    private const val RHR_MIN_BUCKETS = 12
+
+    private fun spanMs(s: HcSleep) = Duration.between(s.start, s.end).toMillis()
+
+    /**
+     * FC en reposo estimada para relojes que no la comparten: percentil 20 de los promedios de 5 min durante
+     * el sueño. null si la noche es corta o tiene pocas lecturas (misma regla que estimateRestingHr en JS).
+     */
+    internal fun estimateRestingHr(night: HcSleep, samples: List<HcSample>): Long? {
+        if (spanMs(night) < RHR_MIN_NIGHT_MS) return null
+        val means = samples
+            .filter { !it.time.isBefore(night.start) && it.time.isBefore(night.end) && it.value in 30.0..120.0 }
+            .groupBy({ Duration.between(night.start, it.time).toMillis() / RHR_BUCKET_MS }, { it.value })
+            .values.map { it.average() }.sorted()
+        return if (means.size < RHR_MIN_BUCKETS) null else round(means[(means.size - 1) / 5])
+    }
+
+    /** Noches (por día local de despertar) cuya FC en reposo hay que estimar: de 3 h o más y sin dato del reloj ese día. */
+    fun nightsToEstimate(zone: ZoneId, sleep: List<HcSleep>, restingHr: List<HcSample>): Map<String, HcSleep> {
+        fun dayOf(t: Instant) = t.atZone(zone).toLocalDate().toString()
+        val measured = restingHr.map { dayOf(it.time) }.toSet()
+        return sleep.groupBy { dayOf(it.end) }.filterKeys { it !in measured }
+            .mapValues { pickNight(it.value)!! }.filterValues { spanMs(it) >= RHR_MIN_NIGHT_MS }
+    }
+
     fun build(date: String, zone: ZoneId, d: HcDay): Map<String, Any>? {
         val out = LinkedHashMap<String, Any>()
         out["date"] = date
@@ -92,7 +121,9 @@ object HcPayload {
         }
 
         val rhr = d.restingHr.filter { dayOf(it.time) == date }.map { it.value }
+        val estimated = if (rhr.isEmpty() && sleep != null) estimateRestingHr(sleep, d.nightHr[date].orEmpty()) else null
         if (rhr.isNotEmpty()) out["resting_hr"] = round(rhr.average())
+        else if (estimated != null) out["resting_hr"] = estimated
 
         val hrv = d.hrv.filter { dayOf(it.time) == date }.map { it.value }
         if (hrv.isNotEmpty()) out["hrv_ms"] = floor(hrv.average() * 10 + 0.5) / 10

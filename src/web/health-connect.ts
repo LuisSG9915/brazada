@@ -10,6 +10,7 @@ const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 7;
 const BACKFILL_DAYS = 90; // primera sincronización: trae hasta 90 días de historial
 const LS_BACKFILL = 'hc_backfilled';
+const LS_RHR_BACKFILL = 'hc_backfilled_rhr'; // ídem para la FC en reposo estimada: quien ya tenía historial lo relee una vez
 const CHUNK_DAYS = 30;
 const PARALLEL = 5;
 const AUTO_SYNC_MIN_MS = 6 * 3_600_000;
@@ -106,6 +107,8 @@ export interface DayData {
   hr: HealthSample[];
   workouts: Workout[];
   weight?: HealthSample[];
+  /** FC de la noche por día local de despertar, solo donde el reloj no dio FC en reposo. Aparte de `hr`, que es de los entrenos. */
+  nightHr?: Record<string, HealthSample[]>;
   /** Total de pasos por día local (ya agregado, sin contar dos veces teléfono y reloj). */
   steps?: Record<string, number>;
 }
@@ -143,6 +146,43 @@ export function pickNight(sessions: HealthSample[]): HealthSample | undefined {
   return { ...best[0]!, startDate: best[0]!.startDate, endDate: best[best.length - 1]!.endDate, ...(withStages ? { stages } : {}) };
 }
 
+const RHR_MIN_NIGHT_MS = 3 * 3_600_000; // menos es siesta
+const RHR_BUCKET_MS = 5 * 60_000;
+const RHR_MIN_BUCKETS = 12;
+const NIGHT_HR_LIMIT = 50_000;
+
+/**
+ * FC en reposo estimada para relojes que no la comparten (Samsung Health solo escribe FC suelta): percentil 20 de
+ * los promedios de 5 min durante el sueño. Las cubetas evitan que una ráfaga pese de más; el percentil, que mande un
+ * mínimo falso. null si la noche es corta o tiene pocas lecturas. Misma regla en HcPayload.kt.
+ */
+export function estimateRestingHr(night: HealthSample, samples: HealthSample[]): number | null {
+  if (spanMs(night) < RHR_MIN_NIGHT_MS) return null;
+  const t0 = +new Date(night.startDate), t1 = +new Date(night.endDate);
+  const buckets = new Map<number, number[]>();
+  for (const x of samples) {
+    const t = +new Date(x.startDate);
+    if (t < t0 || t >= t1 || x.value < 30 || x.value > 120) continue;
+    const k = Math.floor((t - t0) / RHR_BUCKET_MS);
+    const b = buckets.get(k);
+    if (b) b.push(x.value); else buckets.set(k, [x.value]);
+  }
+  if (buckets.size < RHR_MIN_BUCKETS) return null;
+  const means = [...buckets.values()].map(avg).sort((a, b) => a - b);
+  return Math.round(means[Math.floor((means.length - 1) / 5)]!);
+}
+
+/** Noches (por día local de despertar) cuya FC en reposo hay que estimar: de 3 h o más y sin dato del reloj ese día. */
+export function nightsToEstimate(tz: string, sleep: HealthSample[], restingHr: HealthSample[]): [string, HealthSample][] {
+  const measured = new Set(restingHr.map((x) => dayIn(x.startDate, tz)));
+  const byDay = new Map<string, HealthSample[]>();
+  for (const x of sleep) {
+    const day = dayIn(x.endDate, tz);
+    if (!measured.has(day)) byDay.set(day, [...(byDay.get(day) ?? []), x]);
+  }
+  return [...byDay].map(([day, xs]): [string, HealthSample] => [day, pickNight(xs)!]).filter(([, n]) => spanMs(n) >= RHR_MIN_NIGHT_MS);
+}
+
 /** Arma el payload de ingest de un día local. null si no hay datos. */
 export function buildPayload(date: string, tz: string, d: DayData) {
   const out: Record<string, unknown> = { date, source: 'health_connect' };
@@ -169,7 +209,9 @@ export function buildPayload(date: string, tz: string, d: DayData) {
   }
 
   const rhr = d.restingHr.filter((s) => dayIn(s.startDate, tz) === date).map((s) => s.value);
+  const estimated = !rhr.length && sleep ? estimateRestingHr(sleep, d.nightHr?.[date] ?? []) : null;
   if (rhr.length) out.resting_hr = Math.round(avg(rhr));
+  else if (estimated != null) out.resting_hr = estimated;
 
   const hrv = d.hrv.filter((s) => dayIn(s.startDate, tz) === date).map((s) => s.value);
   if (hrv.length) out.hrv_ms = Math.round(avg(hrv) * 10) / 10;
@@ -257,7 +299,9 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
   /** Sin permiso, esa lectura queda vacía y el resto se sincroniza; cualquier otro fallo es un error. */
   const optional = <T,>(type: (typeof READ)[number], read: Promise<T[]>): Promise<T[]> =>
     read.catch((e) => { if (missingPermission.includes(type)) return []; throw e; });
-  const backfilled = (() => { try { return localStorage.getItem(LS_BACKFILL) === '1'; } catch { return false; } })();
+  const backfilled = (() => {
+    try { return localStorage.getItem(LS_BACKFILL) === '1' && localStorage.getItem(LS_RHR_BACKFILL) === '1'; } catch { return false; }
+  })();
   const windowDays = backfilled ? WINDOW_DAYS : BACKFILL_DAYS;
   const since = Math.max(backfilled && last ? last - 2 * DAY_MS : 0, now - windowDays * DAY_MS);
   const start = new Date(since - DAY_MS).toISOString(); // un día extra: el sueño empieza la noche anterior
@@ -266,6 +310,7 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
   let days = 0;
   let samples = 0;
   let error: string | null = null;
+  let nightHrFailed = false;
   try {
     const [sleep, restingHr, hrv, workouts] = await Promise.all([
       optional('sleep', readAll('sleep', start, end)),
@@ -278,6 +323,18 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
       Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
     ))).flat();
 
+    // FC de cada noche sin FC en reposo del reloj, para estimarla. Es un extra: si falla, el resto se sincroniza igual.
+    const nightHr: Record<string, HealthSample[]> = {};
+    if (!missingPermission.includes('heartRate')) {
+      await inBatches(nightsToEstimate(tz, sleep, restingHr), async ([day, n]) => {
+        try {
+          const r = await Health.readSamples({ dataType: 'heartRate', startDate: n.startDate, endDate: n.endDate, limit: NIGHT_HR_LIMIT, ascending: true });
+          // Al tope vendría solo el inicio de la noche: mejor no estimar.
+          if (r.samples.length < NIGHT_HR_LIMIT) nightHr[day] = r.samples;
+        } catch { nightHrFailed = true; }
+      });
+    }
+
     // Sin permiso de peso o pasos, el resto se sincroniza igual.
     const weight = await readAll('weight', start, end).catch(() => []);
     // Cubetas de 24 h desde una medianoche local aproximada (hoy a esta hora, menos el tiempo transcurrido).
@@ -285,7 +342,7 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
       .format(new Date(now)).split(':').map(Number);
     const midnight = now - (h * 60 + m) * 60_000;
     const steps = await readSteps(tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(() => ({}));
-    const data: DayData = { sleep, restingHr, hrv, hr, workouts, weight, steps };
+    const data: DayData = { sleep, restingHr, hrv, hr, nightHr, workouts, weight, steps };
     samples = sleep.length + restingHr.length + hrv.length + hr.length + workouts.length + weight.length;
     const payloads: object[] = [];
     for (let i = windowDays; i >= 0; i--) {
@@ -303,7 +360,10 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
 
   // La marca del último sync solo avanza si todo se subió: si no, la siguiente ventana dejaría huecos.
   if (!error) {
-    try { localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1'); } catch { /* sin almacenamiento */ }
+    try {
+      localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1');
+      if (!nightHrFailed) localStorage.setItem(LS_RHR_BACKFILL, '1');
+    } catch { /* sin almacenamiento */ }
     await syncNow().catch(() => undefined);
   }
   const result: HcSyncResult = { days, samples, error, missingPermission, at: new Date().toISOString() };

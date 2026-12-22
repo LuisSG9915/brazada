@@ -110,7 +110,7 @@ it('sin datos del día → null', () => {
 });
 
 it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 52 }] : [],
@@ -127,7 +127,7 @@ it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente
 });
 
 it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización ya subida', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -140,7 +140,7 @@ it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización 
 });
 
 it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el error como diagnóstico', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -157,7 +157,7 @@ it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el e
 });
 
 it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permisos faltantes', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   Health.checkAuthorization.mockResolvedValue({
     readAuthorized: ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'],
   });
@@ -174,7 +174,7 @@ it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permiso
 });
 
 it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');
   Health.isAvailable.mockResolvedValue({ available: true });
@@ -193,7 +193,7 @@ it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena l
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
 
   startHealthConnectWatch(TZ);
   window.dispatchEvent(new Event('online'));
@@ -220,7 +220,7 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
 
   startHealthConnectWatch(TZ);
   stopHealthConnectWatch();
@@ -230,7 +230,7 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
 });
 
 it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar ahora', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const nowIso = new Date().toISOString();
@@ -248,7 +248,7 @@ it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar a
 });
 
 it('HealthConnectCard muestra los días con datos del reloj, el último error y ofrece Reintentar', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const today = todayLocal();
@@ -294,7 +294,7 @@ function hrvFails() {
 }
 
 it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL.filter((t) => t !== 'heartRateVariability') });
   hrvFails();
@@ -306,7 +306,7 @@ it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async ()
 });
 
 it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la marca', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
   hrvFails();
   expect(await hcSync(TZ)).toMatchObject({ error: 'SecurityException', missingPermission: [] });
@@ -314,7 +314,7 @@ it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la
 });
 
 it('al conceder un permiso que faltaba se vuelve a leer el historial de 90 días', async () => {
-  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
   localStorage.setItem('hc_last_sync', String(Date.now()));
   await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 1, error: null, missingPermission: ['heartRateVariability'], at: 'x' } });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
@@ -323,4 +323,93 @@ it('al conceder un permiso que faltaba se vuelve a leer el historial de 90 días
   const oldest = Math.min(...Health.readSamples.mock.calls.filter(([o]) => o.dataType === 'heartRateVariability').map(([o]) => Date.parse(o.startDate)));
   expect(Date.now() - oldest).toBeGreaterThan(85 * 86_400_000);
   expect(localStorage.getItem('hc_backfilled')).toBe('1');
+});
+
+/** Lecturas de FC cada `stepMin` minutos desde `start`. */
+const beats = (start: string, stepMin: number, values: number[]) =>
+  values.map((value, i) => { const t = new Date(Date.parse(start) + i * stepMin * 60_000).toISOString(); return { startDate: t, endDate: t, value }; }) as any[];
+const NIGHT = { startDate: '2026-12-09T06:00:00Z', endDate: '2026-12-09T12:00:00Z' };
+const dayWith = (o: any) => buildPayload('2026-12-09', TZ, { sleep: [s(NIGHT)], restingHr: [], hrv: [], hr: [], workouts: [], ...o } as any) as any;
+
+it('sin FC en reposo del reloj, la estima con el percentil 20 de la FC durante el sueño', () => {
+  // 21 lecturas, una por cubeta: 50..70; el percentil 20 es la quinta más baja (índice 4).
+  const values = Array.from({ length: 21 }, (_, i) => 70 - i);
+  expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, values) } }).resting_hr).toBe(54);
+});
+
+it('la FC en reposo que sí mide el reloj gana a la estimada', () => {
+  const nightHr = { '2026-12-09': beats(NIGHT.startDate, 10, Array(20).fill(50)) };
+  expect(dayWith({ nightHr, restingHr: [{ startDate: '2026-12-09T14:00:00Z', value: 61 }] }).resting_hr).toBe(61);
+});
+
+it('una ráfaga de lecturas pesa como una sola cubeta de 5 minutos', () => {
+  const burst = beats(NIGHT.startDate, 0.05, Array(90).fill(45)); // 90 lecturas en 4.5 min
+  const rest = beats('2026-12-09T06:10:00Z', 10, Array(20).fill(60));
+  expect(dayWith({ nightHr: { '2026-12-09': [...burst, ...rest] } }).resting_hr).toBe(60);
+});
+
+it('ignora lecturas imposibles o fuera de la noche', () => {
+  const ok = beats(NIGHT.startDate, 10, Array(20).fill(58));
+  const bad = [...beats('2026-12-09T09:30:00Z', 5, Array(20).fill(20)), ...beats('2026-12-09T12:00:00Z', 5, Array(20).fill(40))];
+  expect(dayWith({ nightHr: { '2026-12-09': [...ok, ...bad] } }).resting_hr).toBe(58);
+});
+
+it('no estima con menos de 12 cubetas ni con una siesta de menos de 3 horas', () => {
+  expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(11).fill(55)) } }).resting_hr).toBeUndefined();
+  expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(12).fill(55)) } }).resting_hr).toBe(55);
+  const nap = s({ startDate: '2026-12-09T20:00:00Z', endDate: '2026-12-09T22:59:00Z' });
+  expect(dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } }).resting_hr).toBeUndefined();
+});
+
+/** Noche de 7 h que terminó hace una hora, con FC cada 10 min; `over` cambia lo que responde un tipo de dato. */
+function mockNight(over: Record<string, () => any[]> = {}) {
+  const end = Date.now() - 3_600_000, start = end - 7 * 3_600_000;
+  const night = { startDate: new Date(start).toISOString(), endDate: new Date(end).toISOString() };
+  const byType: Record<string, () => any[]> = { sleep: () => [s(night)], heartRate: () => beats(night.startDate, 10, Array(42).fill(52)), ...over };
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({ samples: byType[dataType]?.() ?? [] }));
+  apiFetch.mockImplementation(async () => new Response('{}', { status: 200 }));
+  return night;
+}
+const sentBodies = () => apiFetch.mock.calls.map(([, o]) => JSON.parse(o.body));
+const hrReads = () => Health.readSamples.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'heartRate');
+const backfillDone = () => { localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_last_sync', String(Date.now())); };
+
+it('hcSync lee la FC de la noche y manda la FC en reposo estimada', async () => {
+  backfillDone();
+  const night = mockNight();
+  expect((await hcSync(TZ)).error).toBeNull();
+  expect(sentBodies().find((b) => b.sleep)?.resting_hr).toBe(52);
+  expect(hrReads()).toEqual([expect.objectContaining({ startDate: night.startDate, endDate: night.endDate })]);
+});
+
+it('hcSync no lee la FC de la noche si el reloj ya dio la FC en reposo o falta el permiso', async () => {
+  backfillDone();
+  const night = mockNight({ restingHeartRate: () => [{ startDate: night.endDate, endDate: night.endDate, value: 60 }] });
+  await hcSync(TZ);
+  expect(hrReads()).toHaveLength(0);
+  mockNight();
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL.filter((t) => t !== 'heartRate') });
+  await hcSync(TZ);
+  expect(hrReads()).toHaveLength(0);
+});
+
+it('si falla la FC de la noche se sube el resto y el historial queda pendiente de estimar', async () => {
+  mockNight({ heartRate: () => { throw new Error('rate limited'); } });
+  expect(await hcSync(TZ)).toMatchObject({ days: 1, error: null });
+  expect(sentBodies()[0].resting_hr).toBeUndefined();
+  expect(localStorage.getItem('hc_backfilled')).toBe('1');
+  expect(localStorage.getItem('hc_backfilled_rhr')).toBeNull();
+});
+
+it('quien ya tenía el historial lo vuelve a leer una vez para estimar la FC en reposo', async () => {
+  backfillDone();
+  localStorage.removeItem('hc_backfilled_rhr');
+  mockNight();
+  const oldestSleep = () => Math.min(...Health.readSamples.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'sleep').map((o) => Date.parse(o.startDate)));
+  await hcSync(TZ);
+  expect(Date.now() - oldestSleep()).toBeGreaterThan(85 * 86_400_000);
+  Health.readSamples.mockClear();
+  await hcSync(TZ);
+  expect(Date.now() - oldestSleep()).toBeLessThan(8 * 86_400_000);
 });

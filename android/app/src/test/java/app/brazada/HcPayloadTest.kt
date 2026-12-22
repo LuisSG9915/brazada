@@ -32,7 +32,8 @@ class HcPayloadTest {
         }
         val stepsJson = input.getJSONObject("steps")
         val steps = stepsJson.keys().asSequence().associateWith { stepsJson.getLong(it) }
-        return HcDay(sleep, samples(input.getJSONArray("restingHr")), samples(input.getJSONArray("hrv")), steps)
+        val nightHr = input.optJSONObject("nightHr")?.let { n -> n.keys().asSequence().associateWith { samples(n.getJSONArray(it)) } } ?: emptyMap()
+        return HcDay(sleep, samples(input.getJSONArray("restingHr")), samples(input.getJSONArray("hrv")), steps, nightHr)
     }
 
     /** Normaliza JSON a estructuras comparables: mapas ordenados, listas y números como Double. */
@@ -59,6 +60,17 @@ class HcPayloadTest {
                 assertEquals(c.getString("name"), norm(expected), norm(got))
             }
         }
+    }
+
+    @Test
+    fun soloSeEstimanNochesLargasSinDatoDelReloj() {
+        val zone = ZoneId.of("America/Mexico_City")
+        fun sleep(a: String, b: String) = HcSleep(Instant.parse(a), Instant.parse(b), emptyList())
+        val measured = sleep("2026-12-15T05:00:00Z", "2026-12-15T12:00:00Z")
+        val nap = sleep("2026-12-16T20:00:00Z", "2026-12-16T21:00:00Z")
+        val night = sleep("2026-12-17T05:00:00Z", "2026-12-17T12:00:00Z")
+        val rhr = listOf(HcSample(Instant.parse("2026-12-15T14:00:00Z"), 60.0))
+        assertEquals(mapOf("2026-12-17" to night), HcPayload.nightsToEstimate(zone, listOf(measured, nap, night), rhr))
     }
 
     @Test

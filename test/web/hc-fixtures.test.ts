@@ -13,8 +13,13 @@ const TZ = 'America/Mexico_City';
 const mins = (a: string, b: string) => Math.trunc((Date.parse(b) - Date.parse(a)) / 60000);
 const stage = (stage: string, startDate: string, endDate: string) => ({ stage, startDate, endDate, durationMinutes: mins(startDate, endDate) });
 
-type Case = { name: string; date: string; input: { sleep: any[]; restingHr: any[]; hrv: any[]; steps: Record<string, number> } };
+type Case = { name: string; date: string; input: { sleep: any[]; restingHr: any[]; hrv: any[]; steps: Record<string, number>; nightHr?: Record<string, any[]> } };
 const empty = { sleep: [], restingHr: [], hrv: [], steps: {} };
+
+/** Lecturas de FC cada `stepSec` segundos desde `start`. */
+const beats = (start: string, stepSec: number, values: number[]) =>
+  values.map((value, i) => ({ startDate: new Date(Date.parse(start) + i * stepSec * 1000).toISOString(), value }));
+const night = [{ startDate: '2026-12-17T05:00:00Z', endDate: '2026-12-17T12:00:00Z', stages: [] }];
 
 const cases: Case[] = [
   {
@@ -77,6 +82,49 @@ const cases: Case[] = [
   },
   { name: 'pasos', date: '2026-12-17', input: { ...empty, steps: { '2026-12-17': 8348 } } },
   { name: 'cero pasos y nada más: sin datos', date: '2026-12-17', input: { ...empty, steps: { '2026-12-17': 0 } } },
+  {
+    name: 'FC en reposo estimada con la FC de la noche', date: '2026-12-17',
+    input: { ...empty, sleep: night, nightHr: { '2026-12-17': beats('2026-12-17T05:03:20Z', 600, Array.from({ length: 41 }, (_, i) => 52 + ((i * 7) % 23))) } },
+  },
+  {
+    name: 'la FC en reposo medida gana a la estimada', date: '2026-12-17',
+    input: { ...empty, sleep: night, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 63 }], nightHr: { '2026-12-17': beats('2026-12-17T05:00:00Z', 600, Array(20).fill(50)) } },
+  },
+  {
+    name: 'estimada: ráfaga, valores imposibles, fuera de la noche y promedio en .5', date: '2026-12-17',
+    input: {
+      ...empty, sleep: night,
+      nightHr: {
+        '2026-12-17': [
+          ...beats('2026-12-17T04:55:00Z', 60, [40, 40, 40, 40, 40]),
+          ...beats('2026-12-17T05:00:00Z', 10, Array(29).fill(45)),
+          ...beats('2026-12-17T05:10:00Z', 150, Array.from({ length: 40 }, (_, i) => 57 + (i % 2))),
+          ...beats('2026-12-17T10:30:00Z', 60, [20, 29, 121, 200]),
+          ...beats('2026-12-17T12:00:00Z', 60, [41, 41, 41]),
+        ],
+      },
+    },
+  },
+  { name: 'estimada: 11 cubetas no alcanzan', date: '2026-12-17', input: { ...empty, sleep: night, nightHr: { '2026-12-17': beats('2026-12-17T05:00:00Z', 300, Array(11).fill(55)) } } },
+  { name: 'estimada: 12 cubetas alcanzan', date: '2026-12-17', input: { ...empty, sleep: night, nightHr: { '2026-12-17': beats('2026-12-17T05:00:00Z', 300, Array(12).fill(55)) } } },
+  {
+    name: 'estimada: siesta de menos de 3 h no cuenta', date: '2026-12-17',
+    input: {
+      ...empty, sleep: [{ startDate: '2026-12-17T20:00:00Z', endDate: '2026-12-17T22:59:59Z', stages: [] }],
+      nightHr: { '2026-12-17': beats('2026-12-17T20:00:00Z', 300, Array(30).fill(55)) },
+    },
+  },
+  {
+    name: 'estimada: noche partida, cuenta la FC de las dos sesiones', date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T05:00:00Z', endDate: '2026-12-17T07:00:00Z', stages: [] },
+        { startDate: '2026-12-17T07:30:00Z', endDate: '2026-12-17T10:00:00Z', stages: [] },
+      ],
+      nightHr: { '2026-12-17': beats('2026-12-17T05:00:00Z', 900, [...Array(8).fill(60), ...Array(12).fill(51)]) },
+    },
+  },
   { name: 'día sin datos', date: '2026-12-16', input: { ...empty, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 59 }] } },
 ];
 

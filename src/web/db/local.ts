@@ -230,7 +230,7 @@ export async function deletePendingAi(id: string): Promise<void> {
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try {
-    for (const k of ['brazada.training_profile', 'brazada.week_review_seen', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
+    for (const k of ['brazada.training_profile', 'brazada.week_review_seen', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_backfilled_rhr', 'hc_diag']) {
       localStorage.removeItem(k);
     }
     // Metas y reflexiones de la semana que escribió la cuenta anterior.
