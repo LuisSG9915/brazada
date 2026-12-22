@@ -142,7 +142,7 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
     const res = await postBatch(fetchFn, batch);
     const rejectedIds = new Map(res.rejected.map((r) => [r.id, r.reason]));
     const at = new Date().toISOString();
-    await localDb.transaction('rw', localDb.outbox, localDb.meta, localDb.table('goal'), async () => {
+    await localDb.transaction('rw', localDb.outbox, localDb.meta, localDb.table('goal'), localDb.table('week_goal'), async () => {
       await localDb.outbox.bulkDelete(batch.map((m) => m.seq!));
       if (rejectedIds.size) {
         const prev = await getRejected();
@@ -151,8 +151,8 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
         await localDb.meta.put({ key: 'rejected', value: [...prev, ...added] });
         // Una meta que el servidor no acepta no se queda en el teléfono; si había una versión anterior, viene en `changes`.
         for (const r of added) {
-          if (r.entity === 'goal' && r.reason !== 'consentimiento_requerido' && !(await localDb.outbox.where('id').equals(r.id).count())) {
-            await localDb.table('goal').delete(r.id);
+          if ((r.entity === 'goal' || r.entity === 'week_goal') && r.reason !== 'consentimiento_requerido' && !(await localDb.outbox.where('id').equals(r.id).count())) {
+            await localDb.table(r.entity).delete(r.id);
           }
         }
       }

@@ -1,0 +1,33 @@
+import { expect, it } from 'vitest';
+import { strengthHistories, type StrengthSet } from '../../src/shared/strength';
+
+const W = [['a', '2026-10-01'], ['b', '2026-11-01'], ['c', '2026-12-01']].map(([id, local_date]) => ({ id: id!, local_date: local_date! }));
+const set = (workout_id: string, reps: number, weight_kg: number | null, extra: Partial<StrengthSet> = {}): StrengthSet => ({ workout_id, exercise_id: 'x', reps, weight_kg, ...extra });
+const one = (sets: StrengthSet[], name = 'Sentadilla', w: Parameters<typeof strengthHistories>[0] = W) => strengthHistories(w, sets, () => name).get('x');
+
+it('récord de peso y 1RM estimado pueden ser de días distintos', () => {
+  const h = one([set('a', 10, 70), set('b', 1, 80), set('c', 5, 60)])!;
+  expect(h.record).toEqual({ value: 80, reps: 1, date: '2026-11-01' });
+  expect(h.e1rm).toEqual({ value: 93.3, date: '2026-10-01' });
+  expect(h.isNew).toBe(false);
+});
+it('más de 12 repeticiones efectivas no estiman 1RM', () => {
+  const h = one([set('a', 20, 40), set('b', 10, 50, { rir: 4 })])!;
+  expect(h.e1rm).toBeNull();
+  expect(h.record.value).toBe(50);
+  expect(h.isNew).toBe(true);
+});
+it('mismo peso con más repeticiones es récord; igualar no', () => {
+  expect(one([set('a', 5, 60), set('b', 6, 60)])!.isNew).toBe(true);
+  expect(one([set('a', 5, 60), set('b', 5, 60)])!.isNew).toBe(false);
+  expect(one([set('a', 5, 60)])!.isNew).toBe(false);
+});
+it('sin peso cuenta repeticiones, sin sumar RIR; las planchas, segundos', () => {
+  expect(one([set('a', 8, null, { rir: 5 }), set('b', 10, 0)])).toMatchObject({ mode: 'reps', record: { value: 10 }, e1rm: null });
+  expect(one([set('a', 45, null)], 'Plancha lateral')).toMatchObject({ mode: 'time', record: { value: 45 } });
+});
+it('ignora calentamiento, cardio, series borradas y entrenos borrados', () => {
+  const bad = [set('a', 5, 99, { block: 'calentamiento' }), set('a', 5, 99, { duration_s: 30 }), set('a', 5, 99, { deleted_at: 'x' }), set('z', 5, 99)];
+  expect(one(bad)).toBeUndefined();
+  expect(one([set('a', 5, 99)], 'x', [{ ...W[0]!, deleted_at: 'x' }])).toBeUndefined();
+});

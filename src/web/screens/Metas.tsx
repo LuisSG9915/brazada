@@ -7,6 +7,8 @@ import { isTimedExercise } from '../../shared/progression';
 import { lengthIn, lengthUnit, weightIn, weightUnit } from '../../shared/units';
 import { navigateBack } from '../back';
 import { GoalRow, GoalsReached, useGoals } from '../components/GoalsCard';
+import { WeekGoalsEditor } from '../components/WeekGoalsCard';
+import { mondayOf } from '../../shared/tdee';
 import { IconBack } from '../components/Icons';
 import { createGoal, moveGoalDate, previewStart, type GoalInput, type GoalView } from '../db/goals';
 import { localDb, remove } from '../db/local';
@@ -204,6 +206,11 @@ export function Metas() {
   const { state, reached, reload } = useGoals();
   // Trae primero lo que haya en la cuenta (otro teléfono pudo crear o cumplir una meta).
   useEffect(() => { void syncNow().then(reload).catch(() => undefined); }, []);
+  // Hoy enlaza a /metas#semana.
+  const ready = state !== null;
+  useEffect(() => {
+    if (ready && location.hash === '#semana') document.getElementById('semana')?.scrollIntoView?.({ block: 'start' });
+  }, [ready]);
   const changed = () => { void reload(); sync(); };
   return (
     <main class="screen-enter">
@@ -214,6 +221,10 @@ export function Metas() {
       <GoalsReached goals={reached} />
       {state && <>
         {state.active.map((v) => <ActiveGoal key={v.goal.id} view={v} week={state.week} onChange={changed} />)}
+        <section id="semana" class="card" aria-label="Metas de esta semana">
+          <h2>Esta semana</h2>
+          <WeekGoalsEditor week={mondayOf(todayLocal())} today={todayLocal()} />
+        </section>
         {state.active.length < MAX_ACTIVE_GOALS
           ? <NewGoal onCreated={changed} />
           : <p class="card muted">Tienes {MAX_ACTIVE_GOALS} metas activas, el máximo. Quita una o cúmplela para crear otra.</p>}

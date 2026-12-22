@@ -1,5 +1,5 @@
 /** Tablas de salud sensible: al borrar, la fila queda como tombstone para sincronizar y luego se elimina de verdad. */
-const TOMBSTONE_TABLES = ['cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'goals'] as const;
+const TOMBSTONE_TABLES = ['cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'goals', 'week_goals'] as const;
 
 /** Días que se conserva un tombstone. Un teléfono sin sincronizar más tiempo que esto no recibirá el borrado. */
 export const TOMBSTONE_TTL_DAYS = 90;

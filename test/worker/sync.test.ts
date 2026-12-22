@@ -903,3 +903,18 @@ it('metas: forma, ejercicio existente, dueño y consentimiento solo para las cor
   expect(await reason(goal('w1', { kind: 'weekly', target_value: 3, target_weeks: 4, start_value: 0 }))).toBeUndefined();
   expect(await reason(goal('w2'))).toBe('consentimiento_requerido');
 });
+
+it('metas de la semana: se guardan, exigen lunes y campos según el tipo, y no son de otro', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  const wg = (id: string, extra: Record<string, unknown>, updated_at = T1): Mutation => ({
+    id, entity: 'week_goal', op: 'upsert', updated_at, data: { id, week_start: '2026-12-07', kind: 'text', done: 0, updated_at, ...extra } as any,
+  });
+  const why = async (m: Mutation, u = 'u1') => (await applyMutations(env.DB, u, [m])).rejected[0]?.reason;
+  expect(await why(wg('a', { text: 'Caminar' }))).toBeUndefined();
+  expect(await why(wg('b', { kind: 'sleep_nights', target: 5, threshold: 7.5 }))).toBeUndefined();
+  expect((await row('SELECT threshold FROM week_goals WHERE id=?', 'b')).threshold).toBe(7.5);
+  expect(await why(wg('c', { text: 'x', week_start: '2026-12-08' }))).toBe('datos_invalidos');
+  expect(await why(wg('d', { kind: 'water_days', target: 5 }))).toBe('datos_invalidos');
+  expect(await why(wg('e', { kind: 'sleep_nights', target: 8, threshold: 7 }))).toBe('datos_invalidos');
+  expect(await why(wg('a', { text: 'Robar' }, T2), 'u2')).toBe('id_ajeno');
+});

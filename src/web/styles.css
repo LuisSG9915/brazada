@@ -3034,3 +3034,10 @@ h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }
 .goal-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
 .goals-done { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid; gap: 0.5rem; }
 .goals-reached:empty { display: none; }
+.week-goals-editor, .week-goals-editor form, .week-legacy { display: grid; gap: 0.6rem; }
+.week-goal-item { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.strength-list { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.4rem; }
+.strength-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; min-height: 2.75rem; padding: 0.3rem 0; color: inherit; text-decoration: none; }
+.strength-row strong { text-decoration: underline; text-underline-offset: 0.2em; }
+.strength-row .muted { flex-basis: 100%; }
+#semana { scroll-margin-top: 6rem; }

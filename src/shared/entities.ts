@@ -7,6 +7,7 @@ import { DEVICE_METRICS } from './workout-metrics';
 import { PATTERN_IDS } from './breath/patterns';
 import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
 import { GOAL_KINDS, goalShapeError } from './goals';
+import { WEEK_GOAL_KINDS, WEEK_GOAL_TEXT_MAX, weekGoalValid } from './week-goals';
 import type { SyncTable } from '../worker/db/scoped';
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -296,6 +297,19 @@ export const goalSchema = z.object({
   deleted_at: opt(iso),
 }).refine((g) => goalShapeError(g) == null, { message: 'meta_invalida' });
 
+/** Meta de una semana: las medibles se cuentan desde los registros (shared/week-goals.ts); `done` solo aplica a las de texto. */
+export const weekGoalSchema = z.object({
+  id,
+  week_start: date,
+  kind: z.enum(WEEK_GOAL_KINDS),
+  target: opt(z.number().int().min(1).max(14)),
+  threshold: opt(num),
+  text: opt(z.string().max(WEEK_GOAL_TEXT_MAX)),
+  done: z.number().int().min(0).max(1).default(0),
+  updated_at: iso,
+  deleted_at: opt(iso),
+}).refine((g) => weekGoalValid(g), { message: 'meta_invalida' });
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -349,6 +363,7 @@ export const ENTITY_SCHEMAS = {
   medication_log: medicationLogSchema,
   day_status: dayStatusSchema,
   goal: goalSchema,
+  week_goal: weekGoalSchema,
 } as const;
 
 export { AI_NAME_MAX, KEEP_IF_NULL } from './entity-constants';
@@ -373,6 +388,7 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   medication_log: 'medication_logs',
   day_status: 'day_status',
   goal: 'goals',
+  week_goal: 'week_goals',
 };
 
 export type Mutation = {

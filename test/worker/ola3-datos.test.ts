@@ -69,6 +69,7 @@ describe('Ola 3: datos', () => {
       env.DB.prepare("INSERT INTO cycle_logs (id,user_id,local_date,flow,symptoms,notes,updated_at) VALUES ('cy1','x1','2026-12-10',2,'[\"colicos\"]','nota','x')"),
       env.DB.prepare("INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at) VALUES ('pr1','x1','2026-12-10','respiracion','caja',3,'x','x')"),
       env.DB.prepare("INSERT INTO goals (id, user_id, kind, target_value, target_weeks, start_value, start_date, updated_at) VALUES ('go1', 'x1', 'weekly', 3, 4, 0, '2026-12-10', '2026-12-10T00:00:00Z')"),
+      env.DB.prepare("INSERT INTO week_goals (id, user_id, week_start, kind, target, updated_at) VALUES ('wg1', 'x1', '2026-12-07', 'workouts', 3, '2026-12-10T00:00:00Z')"),
       env.DB.prepare("INSERT INTO medications (id,user_id,name,kind,updated_at) VALUES ('md1','x1','Vitamina D','suplemento','x')"),
       env.DB.prepare("INSERT INTO medication_logs (id,user_id,medication_id,local_date,taken_at,updated_at) VALUES ('md1_2026-12-10','x1','md1','2026-12-10','x','x')"),
       env.DB.prepare("INSERT INTO wellness (user_id,local_date,mood,mood_note,updated_at) VALUES ('x1','2026-12-10',4,'bien','x')"),
@@ -86,7 +87,8 @@ describe('Ola 3: datos', () => {
     expect(data.wellness[0].user_id).toBeUndefined();
     expect(data.goals).toEqual([expect.objectContaining({ id: 'go1', kind: 'weekly', target_value: 3 })]);
     expect(data.goals[0].user_id).toBeUndefined();
-    for (const t of ['plans', 'cycle_logs', 'practice_logs', 'goals']) {
+    expect(data.week_goals).toEqual([expect.objectContaining({ id: 'wg1', kind: 'workouts', target: 3 })]);
+    for (const t of ['plans', 'cycle_logs', 'practice_logs', 'goals', 'week_goals']) {
       expect((await h.request(`/csv/${t}`, {}, env)).status, t).toBe(200);
     }
   });

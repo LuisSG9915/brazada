@@ -364,7 +364,7 @@ export function Hoy() {
           <a class="card week-link" href="/revision"><strong>Tu resumen semanal está listo</strong><span class="muted">Mira tu semana y elige tus metas →</span></a>
         )}
         {date === today && <GoalsCard compact version={day} />}
-        {date === today && <WeekGoalsCard today={today} />}
+        {date === today && <WeekGoalsCard today={today} version={day} />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />

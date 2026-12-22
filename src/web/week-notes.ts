@@ -1,10 +1,9 @@
 import { addDays } from '../shared/dates';
 
-export const MAX_GOALS = 3;
 export const MAX_REFLECTION = 1000;
 export const WEEK_GOALS_EVENT = 'brazada:week-goals';
 
-export interface WeekGoal { id: string; text: string; done: boolean }
+export interface LegacyGoal { text: string; done: boolean }
 export interface Reflection { worked: string; change: string }
 
 /** Lunes de la semana que contiene `date`: clave de las metas. */
@@ -26,23 +25,25 @@ function write(key: string, value: unknown): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ }
 }
 
-export function getGoals(key: string): WeekGoal[] {
-  const g = read<WeekGoal[]>(`brazada.week_goals.${key}`, []);
-  return Array.isArray(g) ? g.filter((x) => x && typeof x.text === 'string').slice(0, MAX_GOALS) : [];
+const LEGACY = 'brazada.week_goals.';
+
+/** Metas de texto que versiones anteriores guardaban solo en el teléfono, desde la semana `from`. */
+export function legacyGoals(from: string): { week: string; goals: LegacyGoal[] }[] {
+  try {
+    return Object.keys(localStorage).filter((k) => k.startsWith(LEGACY) && k.slice(LEGACY.length) >= from).sort()
+      .map((k) => {
+        const g = read<LegacyGoal[]>(k, []);
+        return { week: k.slice(LEGACY.length), goals: Array.isArray(g) ? g.filter((x) => x && typeof x.text === 'string' && x.text.trim()) : [] };
+      })
+      .filter((w) => w.goals.length > 0);
+  } catch { return []; }
 }
 
-export function saveGoals(key: string, goals: WeekGoal[]): void {
-  write(`brazada.week_goals.${key}`, goals.slice(0, MAX_GOALS));
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(WEEK_GOALS_EVENT));
-}
-
-/** Añade una meta (texto recortado). Devuelve false si ya hay 3, está vacía o repetida. */
-export function addGoal(key: string, text: string): boolean {
-  const t = text.trim().slice(0, 140);
-  const goals = getGoals(key);
-  if (!t || goals.length >= MAX_GOALS || goals.some((g) => g.text === t)) return false;
-  saveGoals(key, [...goals, { id: `${Date.now().toString(36)}${goals.length}`, text: t, done: false }]);
-  return true;
+/** Las lee y las borra del teléfono, también las de semanas pasadas. */
+export function takeLegacyGoals(from: string): { week: string; goals: LegacyGoal[] }[] {
+  const out = legacyGoals(from);
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(LEGACY)) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
+  return out;
 }
 
 export function getReflection(weekEnd: string): Reflection {

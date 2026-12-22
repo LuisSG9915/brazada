@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { CatalogExercise } from '../../shared/workout-templates';
 import { exerciseHomeFor, navigateBack } from '../back';
 import { ExerciseImages } from '../components/ExerciseImages';
+import { StrengthSection } from '../components/Strength';
 import { HowToSteps } from '../components/HowToSteps';
 import { IconAlert, IconBack } from '../components/Icons';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
@@ -40,6 +41,7 @@ export function FichaEjercicio({ id }: { id: string }) {
         <div class="subbar-title">{ex !== undefined && <h1>{ex?.name ?? 'Ejercicio'}</h1>}</div>
       </header>
       {ex === null && <p>No encontramos ese ejercicio. <a class="link" href={back}>Ver ejercicios</a></p>}
+      {ex === null && <StrengthSection id={id} />}
       {ex && (
         <>
           {warn && <p class="constraint-pill"><IconAlert size={14} /><span>Hoy no conviene por tus avisos de dolor o cansancio.</span></p>}
@@ -48,6 +50,7 @@ export function FichaEjercicio({ id }: { id: string }) {
             <dt>Músculos</dt><dd>{ex.muscle_groups.join(', ') || '—'}</dd>
             <dt>Equipo</dt><dd>{equipment(ex.place)}</dd>
           </dl>
+          <StrengthSection id={ex.id} />
           <HowToSteps id={ex.id} name={ex.name} />
           <a class="btn primary full" href={`/entreno/nuevo?tab=${tab}&ejercicio=${encodeURIComponent(ex.id)}${date !== today ? `&date=${date}` : ''}`}>Registrar este ejercicio</a>
         </>

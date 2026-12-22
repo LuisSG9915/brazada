@@ -5,7 +5,7 @@ import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
   'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
-  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log', 'day_status', 'goal',
+  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log', 'day_status', 'goal', 'week_goal',
 ];
 
 export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
@@ -58,8 +58,8 @@ class LocalDb extends Dexie {
       meta: 'key',
       foods: 'id, name_es',
     };
-    // `plan` no tiene local_date: se indexa por su fecha de inicio.
-    for (const e of ENTITIES) v1Stores[e] = e === 'plan' ? 'id, start_date, updated_at' : 'id, local_date, updated_at';
+    // `plan` y `week_goal` no tienen local_date: se indexan por su fecha de inicio.
+    for (const e of ENTITIES) v1Stores[e] = e === 'plan' ? 'id, start_date, updated_at' : e === 'week_goal' ? 'id, week_start, updated_at' : 'id, local_date, updated_at';
     this.version(1).stores(v1Stores);
     this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
     const v3Stores = { ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' };
@@ -92,6 +92,8 @@ class LocalDb extends Dexie {
     this.version(11).stores(v10Stores);
     // v12: tabla `goal` (metas medibles).
     this.version(12).stores(v10Stores);
+    // v13: tabla `week_goal` (metas de la semana) e índice para el historial de un ejercicio.
+    this.version(13).stores({ ...v10Stores, gym_set: 'id, workout_id, exercise_id, updated_at' });
   }
 }
 
@@ -225,6 +227,8 @@ export async function clearLocalData(): Promise<void> {
     for (const k of ['brazada.training_profile', 'brazada.week_review_seen', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'hc_last_sync', 'hc_backfilled', 'hc_diag']) {
       localStorage.removeItem(k);
     }
+    // Metas y reflexiones de la semana que escribió la cuenta anterior.
+    for (const k of Object.keys(localStorage)) if (k.startsWith('brazada.week_goals.') || k.startsWith('brazada.reflection.')) localStorage.removeItem(k);
     // Sesiones de piscina y rutinas guiadas a medias (ReproductorPiscina, ReproductorRutina) de la cuenta anterior.
     for (const k of Object.keys(sessionStorage)) if (k.startsWith('brazada.pool:') || k.startsWith('brazada.player_state.')) sessionStorage.removeItem(k);
   } catch { /* almacenamiento no disponible */ }

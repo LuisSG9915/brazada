@@ -51,7 +51,7 @@ export async function applyMutations(
       if (e instanceof Reject) {
         rejected.push({ id: m.id, reason: e.reason });
         // El teléfono descarta la meta rechazada: si aquí hay una versión anterior, debe recuperarla.
-        if (m.entity === 'goal' && e.reason !== CONSENT_REQUIRED) stale.push({ entity: 'goal', id: m.id });
+        if ((m.entity === 'goal' || m.entity === 'week_goal') && e.reason !== CONSENT_REQUIRED) stale.push({ entity: m.entity, id: m.id });
       }
       else if (isConstraintError(e)) rejected.push({ id: m.id, reason: 'conflicto' });
       else {

@@ -13,6 +13,7 @@ import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaGoal, 
 import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
 import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
+import { StrengthCard } from '../components/Strength';
 import { GoalsCard } from '../components/GoalsCard';
 import { WeightForm, WEIGHT_EVENT, type WeightSaved } from '../components/WeightForm';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
@@ -260,6 +261,7 @@ export function Progreso() {
         <header class="top"><h1>Progreso</h1></header>
         <section class="card empty-progress"><Mascot mood="rest" /><p><strong>Sin conexión</strong></p><p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p></section>
         <GoalsCard />
+        <StrengthCard />
       </main>
     );
   }
@@ -314,6 +316,8 @@ export function Progreso() {
         <WeightLine weights={data.weights} />
         <WeightForm id="progress-weight" date={todayLocal()} />
       </section>}
+
+      <StrengthCard />
 
       <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>

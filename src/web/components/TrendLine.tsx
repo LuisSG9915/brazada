@@ -6,10 +6,12 @@ const W = 320, H = 110, AXIS = 16, PAD_L = 30, TOP = 8;
 type Props = {
   title: string; view: TrendView; buckets: { key: string; value: number | null }[];
   fmt: (v: number) => string; color: string;
+  /** Etiqueta del eje; por defecto, la de `view`. */
+  label?: (key: string, i: number) => string | null;
 };
 
 /** Línea con puntos por día o mes. Escala el eje a los datos (no desde cero) y corta la línea donde faltan valores. */
-export function TrendLine({ title, view, buckets, fmt, color }: Props) {
+export function TrendLine({ title, view, buckets, fmt, color, label }: Props) {
   const vals = buckets.map((b) => b.value).filter((v): v is number => v != null);
   if (!vals.length) return null;
   const lo = Math.min(...vals), hi = Math.max(...vals), mid = (lo + hi) / 2;
@@ -26,6 +28,7 @@ export function TrendLine({ title, view, buckets, fmt, color }: Props) {
     if (!runs.length) runs.push([]);
     runs[runs.length - 1].push([x(i), y(b.value)]);
   });
+  const tick = label ?? ((key: string) => labelOf(view, key));
   const dot = view === 'month' ? 2 : 3.2;
   return (
     <figure class="trend-line">
@@ -45,7 +48,7 @@ export function TrendLine({ title, view, buckets, fmt, color }: Props) {
         {buckets.map((b, i) => (
           <g key={b.key}>
             {b.value != null && <circle cx={x(i)} cy={y(b.value)} r={dot} fill={color} />}
-            {labelOf(view, b.key) && <text class="trend-tick" x={x(i)} y={H + 12} text-anchor="middle">{labelOf(view, b.key)}</text>}
+            {tick(b.key, i) && <text class="trend-tick" x={x(i)} y={H + 12} text-anchor="middle">{tick(b.key, i)}</text>}
           </g>
         ))}
       </svg>
