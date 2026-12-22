@@ -45,6 +45,26 @@ const HOW_TO: Record<string, string[]> = {
     'Empuja un pie hacia atrás y arriba, con la rodilla doblada, apretando el glúteo.',
     'Baja sin arquear la espalda. A mitad del tiempo cambia de pierna.',
   ],
+  ex_colgarse: [
+    'Sujeta la barra con las manos al ancho de los hombros y los pulgares alrededor.',
+    'Cuélgate con los brazos rectos y baja los hombros, lejos de las orejas.',
+    'Respira y aguanta sin balancearte. Baja con los pies al banco, sin saltar.',
+  ],
+  ex_dominada_escapular: [
+    'Cuélgate de la barra con los brazos rectos.',
+    'Sin doblar los codos, baja los hombros y junta los omóplatos: el cuerpo sube unos centímetros.',
+    'Aguanta un segundo y regresa lento.',
+  ],
+  ex_remo_invertido: [
+    'Pon una barra a la altura de la cintura y acuéstate debajo, con los talones en el piso.',
+    'Con el cuerpo recto, jala el pecho hacia la barra.',
+    'Baja lento. Si cuesta, dobla las rodillas o sube la barra.',
+  ],
+  ex_dominada_negativa: [
+    'Súbete a un banco firme hasta tener la barbilla arriba de la barra.',
+    'Despega los pies y baja lo más lento que puedas, hasta estirar los brazos.',
+    'Vuelve a subir con el banco, sin saltar.',
+  ],
   fx_Monster_Walk: [
     'Pon la liga alrededor de las piernas, arriba de las rodillas.',
     'Baja a media sentadilla.',

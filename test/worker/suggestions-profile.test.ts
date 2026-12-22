@@ -638,3 +638,36 @@ it('el resumen nombra el cardio y la ruta rechaza combinaciones desconocidas', a
   });
   expect(res.status).toBe(400);
 });
+
+// ---- Plan multi-semana ----
+const savePlan = (start: string, weeks: number, extra: { id?: string; program?: string } = {}) => env.DB.prepare(
+  "INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,program,updated_at) VALUES (?,'u1','Mi plan',?,?,3,'activo',?,?)",
+).bind(extra.id ?? 'p1', start, weeks, extra.program ?? null, NOW).run();
+
+it('semana de descarga: menos series y esfuerzo, sin quitar la cuerda ni decir que vienes cansado', async () => {
+  await gymTraining();
+  const before = await gen({ combine: 'cuerda' });
+  await savePlan('2026-11-30', 2); // el 7 es la semana 2 de 2
+  const after = await gen({ combine: 'cuerda' });
+  const sets = (r: typeof before) => r.workout.gym_exercises!.reduce((a, e) => a + e.sets, 0);
+  expect(sets(after)).toBeLessThan(sets(before));
+  expect(after.workout.target_rpe).toBeLessThanOrEqual(6);
+  expect(after.workout.cardio_block).toMatchObject({ exercise_id: 'fx_Rope_Jumping', impact: true });
+  expect(after.constraints).toEqual(before.constraints);
+  expect(after.plan_dose!.label).toContain('semana 2 de 2: descarga');
+});
+
+it('un plan nuevo rehace la sugerencia guardada, salvo que ya se haya aceptado; un programa no la toca', async () => {
+  await gymTraining();
+  const first = await gen({});
+  const today = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+  await savePlan(MON, 9, { id: 'prog', program: 'cero_a_5k' });
+  expect((await today()).suggestion!.id).toBe(first.id);
+  await env.DB.prepare("UPDATE plans SET status='archivado'").run();
+  await savePlan(MON, 4);
+  const second = (await today()).suggestion!.id;
+  expect(second).not.toBe(first.id);
+  expect((await today()).suggestion!.id).toBe(second);
+  await env.DB.batch([env.DB.prepare('UPDATE suggestions SET accepted=1'), env.DB.prepare("UPDATE plans SET status='archivado'")]);
+  expect((await today()).suggestion!.id).toBe(second);
+});

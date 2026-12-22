@@ -138,6 +138,7 @@ it('permite activar recordatorios de comidas y guardar horarios personalizados',
         desayuno_time: '10:30',
         comida_time: '16:00',
         cena_time: '21:30',
+        entreno_time: null,
       }),
     }),
   );

@@ -113,7 +113,7 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
 
   const s0 = await (await SELF.fetch('https://x/api/push/settings', { headers: h1 })).json<any>();
   expect(s0.subscribed).toBe(false);
-  expect(s0.reminders).toEqual({ enabled: true, desayuno_time: '11:00', comida_time: '16:00', cena_time: '21:30' });
+  expect(s0.reminders).toEqual({ enabled: true, desayuno_time: '11:00', comida_time: '16:00', cena_time: '21:30', entreno_time: null });
 
   const subRes = await SELF.fetch('https://x/api/push/subscribe', {
     method: 'POST',
@@ -132,13 +132,19 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
   const remRes = await SELF.fetch('https://x/api/push/reminders', {
     method: 'POST',
     headers: { ...h1, 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null }),
+    body: JSON.stringify({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null, entreno_time: '18:00' }),
   });
   expect(remRes.status).toBe(200);
+  // Una app anterior no manda entreno_time: se conserva.
+  await SELF.fetch('https://x/api/push/reminders', {
+    method: 'POST',
+    headers: { ...h1, 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null }),
+  });
 
   const s1 = await (await SELF.fetch('https://x/api/push/settings', { headers: h1 })).json<any>();
   expect(s1.subscribed).toBe(true);
-  expect(s1.reminders).toEqual({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null });
+  expect(s1.reminders).toEqual({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null, entreno_time: '18:00' });
 
   const unsubRes = await SELF.fetch('https://x/api/push/unsubscribe', {
     method: 'POST',
@@ -395,4 +401,21 @@ it('modo suave: aviso neutro en horarios de comida, sin proteína faltante ni pe
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ title: 'Tali Fitness', url: '/' });
   expect(sent[0].body).not.toMatch(/desayun|comida|proteína|peso/i);
+});
+
+it('entreno: avisa solo el día planeado, una vez, y no si ya entrenó; el modo suave también lo recibe', async () => {
+  await login('u1'); await addSub('u1');
+  const send = vi.fn(async (_s: PushSubscriptionRow, _p: PushPayload) => ({ ok: true, status: 201, gone: false }));
+  const tick = async (iso: string) => { send.mockClear(); await runMealReminders(testEnv(), new Date(iso), send); return send.mock.calls.map((c) => c[1].url); };
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO meal_reminders (user_id, enabled, desayuno_time, comida_time, cena_time, entreno_time, updated_at) VALUES ('u1',1,NULL,NULL,NULL,'18:00',?)").bind(NOW),
+    env.DB.prepare("INSERT INTO profiles (user_id, ed_screen_positive, updated_at) VALUES ('u1',1,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,program,program_days,updated_at) VALUES ('p1','u1','x','2026-12-07',9,3,'activo','cero_a_5k','135',?)").bind(NOW),
+  ]);
+  // 18:05 en CDMX = 00:05 UTC del día siguiente. El 10 fue jueves; el 11, viernes.
+  expect(await tick('2026-12-11T00:05:00Z')).toEqual([]);
+  expect(await tick('2026-12-12T00:05:00Z')).toEqual(['/plan']);
+  expect(await tick('2026-12-12T00:20:00Z')).toEqual([]);
+  await env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at) VALUES ('w','u1','2026-12-14','other',30,?)").bind(NOW).run();
+  expect(await tick('2026-12-15T00:05:00Z')).toEqual([]);
 });

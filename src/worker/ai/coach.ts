@@ -1,3 +1,4 @@
+import { programProgress, programSession, programWeek, type ProgramWorkoutRow } from '../../shared/programs';
 import { hasHealthConsent } from '../consent';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -7,7 +8,7 @@ import { ageFromBirthDate } from '../../shared/safety';
 import { CRISIS_SUPPORT_MESSAGE, ED_COACH_MESSAGE, crisisKind } from '../../shared/crisis';
 import { allergenNote, coachSafety, cleanName, guardCoachAnswer, type CoachSafety } from './coach-safety';
 import { computeEwmaAcwr, computeMonotonyStrain } from '../../shared/load';
-import { FOCUS_LABEL, activePlan, planEnd, planWeek, type PlanRow } from '../../shared/plan';
+import { FOCUS_LABEL, activePlan, planEnd, planWeek, programOf, type PlanRow } from '../../shared/plan';
 import type { TrainingProfile } from '../../shared/training-profile';
 import { loadSuggestionContext, type SuggestionContext } from '../suggestions/suggest';
 import type { AiProvider } from './provider';
@@ -79,13 +80,18 @@ function readinessLine({ date, has_checkin, readiness, constraints }: Suggestion
 /** Plan multi-semana activo: semana, foco, avance y sesiones pendientes (mismo cálculo que la pantalla Plan). */
 function planLine(
   plans: PlanRow[], training: TrainingProfile | null, date: string,
-  workouts: { local_date: string; activity: string | null }[],
+  workouts: { local_date: string; activity: string | null }[], programRows: ProgramWorkoutRow[],
 ): string {
-  const plan = activePlan(plans);
+  const plan = activePlan(plans, date);
   if (!plan) return 'Plan de entrenamiento: ninguno activo.';
   const end = planEnd(plan);
   const name = `Plan activo: "${cleanName(plan.name)}"${plan.goal ? `, objetivo: ${GOAL_LABEL[plan.goal] ?? plan.goal}` : ''}`;
   if (date < plan.start_date) return `${name}, empieza el ${plan.start_date}.`;
+  const program = programOf(plan);
+  if (program) {
+    const p = programProgress(plan.id, program, programRows);
+    return `${name}, programa para principiantes: ${p.done} de ${p.total} sesiones hechas${p.next ? `, sigue la ${p.next} (semana ${programWeek(p.next)}): ${programSession(program, p.next).rationale_es}` : ', terminado.'}`;
+  }
   if (date > end) return `${name}, terminó el ${end} y sigue sin archivar.`;
   const view = planWeek(training, plan, date, workouts);
   const pending = view.days
@@ -149,7 +155,7 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
       start, date,
     ),
     q.stmt(
-      `SELECT id, name, goal, start_date, weeks, days_per_week, status FROM plans
+      `SELECT id, name, goal, start_date, weeks, days_per_week, status, program, program_days FROM plans
         WHERE user_id = :uid AND status = 'activo' AND deleted_at IS NULL`,
     ),
   ])]);
@@ -231,7 +237,13 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
   head.push(t ? `TDEE adaptativo: ${Math.round(t.tdee_kcal)} kcal/día.` : 'TDEE: sin estimación.');
   head.push(`Carga (4 semanas): ACWR ${acwr != null ? r1(acwr) : 'sin datos suficientes'}; monotonía ${r1(strain.monotony)}, strain ${strain.strain} (7 días).`);
   head.push(readinessLine(suggestion));
-  head.push(planLine(plans.results as PlanRow[], suggestion.training, date, workoutRows));
+  const planRows = plans.results as PlanRow[];
+  const current = activePlan(planRows, date);
+  // El avance de un programa sale de todos sus entrenos, no solo de los últimos 28 días.
+  const programRows = current && programOf(current)
+    ? await q.all<ProgramWorkoutRow>('SELECT id, rpe FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND local_date >= ? AND substr(id, 1, ?) = ?', current.start_date, current.id.length + 2, `${current.id}_s`)
+    : [];
+  head.push(planLine(planRows, suggestion.training, date, workoutRows, programRows));
 
   const foods = (topFoods.results as { name: string | null; n: number }[]).filter((f) => f.name);
   const foodLine = foods.length

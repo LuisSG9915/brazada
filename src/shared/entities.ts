@@ -6,6 +6,7 @@ import { GRAM_SOURCES } from './kcal-range';
 import { DEVICE_METRICS } from './workout-metrics';
 import { PATTERN_IDS } from './breath/patterns';
 import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
+import { PROGRAM_DAYS_RE, PROGRAM_IDS } from './programs';
 import { GOAL_KINDS, goalShapeError } from './goals';
 import { WEEK_GOAL_KINDS, WEEK_GOAL_TEXT_MAX, weekGoalValid } from './week-goals';
 import type { SyncTable } from '../worker/db/scoped';
@@ -318,6 +319,8 @@ export const planSchema = z.object({
   weeks: z.number().int().min(1).max(12),
   days_per_week: z.number().int().min(1).max(7),
   status: z.enum(['activo', 'archivado']).default('activo'),
+  program: opt(z.enum(PROGRAM_IDS)),
+  program_days: opt(z.string().regex(PROGRAM_DAYS_RE)),
   updated_at: iso,
   deleted_at: opt(iso),
 });

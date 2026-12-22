@@ -125,6 +125,8 @@ export type SuggestedWorkout = {
   /** Fuera de gym_exercises: una app anterior los ignora en vez de guardar segundos como repeticiones. */
   warmup_block?: WarmupBlock;
   cardio_block?: CardioBlock;
+  /** Tramos cronometrados seguidos, sin descanso entre ellos (correr y caminar). */
+  interval_steps?: TimedExercise[];
   combine?: Combine;
   rest_activities?: string[];
   walk?: { minutes: number; distance_km: number; pace: 'suave' | 'ligero' | 'rapido' };

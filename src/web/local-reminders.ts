@@ -1,6 +1,8 @@
 import { isGentleMode } from './gentle-mode';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { addDays } from '../shared/dates';
+import { dayEntryOf } from '../shared/plan';
 import { localDb } from './db/local';
 import { todayLocal } from './today';
 
@@ -11,21 +13,22 @@ import { todayLocal } from './today';
 export const REMINDER_SLOTS = ['desayuno', 'comida', 'cena'] as const;
 export type ReminderSlot = (typeof REMINDER_SLOTS)[number];
 
-/** Avisos que no son comidas: el check-in de la mañana y cerrar el día. Quien ya tenía la config guardada los recibe apagados. */
-export const EXTRA_REMINDERS = ['checkin', 'cierre'] as const;
+/** Avisos que no son comidas: el check-in de la mañana, cerrar el día y el entreno (solo los días planeados). Quien ya tenía la config guardada los recibe apagados. */
+export const EXTRA_REMINDERS = ['checkin', 'cierre', 'entreno'] as const;
 export type ExtraReminder = (typeof EXTRA_REMINDERS)[number];
 
 export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot | ExtraReminder, string | null>;
 
 const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
-export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30', checkin: null, cierre: null };
+export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30', checkin: null, cierre: null, entreno: null };
 
 const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
 
 const EXTRA_COPY: Record<ExtraReminder, { title: string; body: string; url: string }> = {
   checkin: { title: 'Tali Fitness', body: '¿Cómo amaneciste? Un check-in de 20 segundos ajusta tu día.', url: '/checkin' },
   cierre: { title: 'Tali Fitness', body: '¿Cerramos el día? Mira si te falta algo por registrar.', url: '/cerrar-dia' },
+  entreno: { title: 'Tali Fitness', body: 'Hoy toca entrenar. ¿Empezamos?', url: '/entreno/sugerido' },
 };
 
 const COPY: Record<ReminderSlot, { title: string; body: string }> = {
@@ -90,7 +93,7 @@ export function getLocalReminders(): LocalReminderConfig {
     if (raw && typeof raw === 'object') {
       const pick = (s: ReminderSlot) => (typeof raw[s] === 'string' && HHMM.test(raw[s]) ? raw[s] : null);
       const pickX = (k: ExtraReminder) => (typeof raw[k] === 'string' && HHMM.test(raw[k]) ? raw[k] : null);
-      return { on: raw.on === true, desayuno: pick('desayuno'), comida: pick('comida'), cena: pick('cena'), checkin: pickX('checkin'), cierre: pickX('cierre') };
+      return { on: raw.on === true, desayuno: pick('desayuno'), comida: pick('comida'), cena: pick('cena'), checkin: pickX('checkin'), cierre: pickX('cierre'), entreno: pickX('entreno') };
     }
   } catch { /* almacenamiento o JSON inválido */ }
   return { ...DEFAULT_LOCAL_REMINDERS };
@@ -127,6 +130,36 @@ async function checkinDoneToday(): Promise<boolean> {
   }
 }
 
+const TRAINING_DAYS_AHEAD = 28;
+/** Tope por los ids del grupo; con 3 entrenos por semana alcanza para 3 semanas. */
+const TRAINING_MAX = 9;
+
+/**
+ * Avisos sueltos para los próximos días con entreno. A diferencia de los de comidas, se acaban si la app no se abre
+ * en semanas: el plan pudo terminar y no se insiste.
+ */
+async function trainingSchedules(hhmm: string): Promise<{ schedule: Schedule; program: boolean }[]> {
+  try {
+    const { localTrainings } = await import('./db/programs');
+    const [hour, minute] = hhmm.split(':').map(Number);
+    const today = todayLocal();
+    const dates = Array.from({ length: TRAINING_DAYS_AHEAD }, (_, i) => addDays(today, i));
+    const trainings = await localTrainings(dates);
+    const trained = (await localDb.table('workout').where('local_date').equals(today).toArray()).some((w) => !w.deleted_at);
+    const out: { schedule: Schedule; program: boolean }[] = [];
+    for (let i = 0; i < dates.length && out.length < TRAINING_MAX; i++) {
+      const [y, m, d] = dates[i].split('-').map(Number);
+      const at = new Date(y, m - 1, d, hour, minute, 0, 0);
+      if (at.getTime() <= Date.now() || (i === 0 && trained)) continue;
+      const t = trainings[i];
+      if (t && dayEntryOf(t)?.activity !== 'descanso') out.push({ schedule: { at, allowWhileIdle: true }, program: t.kind === 'program' });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function loggedSlotsToday(): Promise<Set<string>> {
   try {
     const meals = await localDb.table('meal').where('local_date').equals(todayLocal()).toArray();
@@ -150,15 +183,20 @@ export function refreshLocalReminders(): Promise<void> {
         hhmm: cfg[slot], done: logged.has(slot),
         copy: gentle ? { ...GENTLE_COPY, url: '/' } : { ...COPY[slot], url: `/comida/nueva?slot=${slot}` },
       })),
-      ...EXTRA_REMINDERS.map((k) => ({
+      ...EXTRA_REMINDERS.filter((k) => k !== 'entreno').map((k) => ({
         hhmm: cfg[k], done: k === 'checkin' && checkinDone,
         // Modo suave: el cierre del día (kcal, proteína) se cambia por el aviso neutro.
         copy: gentle && k === 'cierre' ? { ...GENTLE_COPY, url: '/' } : EXTRA_COPY[k],
       })),
     ];
-    return entries.flatMap(({ hhmm, done, copy }, i) => (hhmm ? dailySchedules(hhmm, done) : []).map((schedule, k) => ({
+    const daily = entries.flatMap(({ hhmm, done, copy }, i) => (hhmm ? dailySchedules(hhmm, done) : []).map((schedule, k) => ({
       id: ID_BASE + k * 10 + i + 1, title: copy.title, body: copy.body, schedule, extra: { url: copy.url },
     })));
+    const training = (cfg.entreno ? await trainingSchedules(cfg.entreno) : []).map(({ schedule, program }, k) => ({
+      id: ID_BASE + k * 10 + 9, title: EXTRA_COPY.entreno.title, body: EXTRA_COPY.entreno.body, schedule,
+      extra: { url: program ? '/plan' : EXTRA_COPY.entreno.url },
+    }));
+    return [...daily, ...training];
   });
 }
 

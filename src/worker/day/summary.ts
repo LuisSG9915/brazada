@@ -1,10 +1,12 @@
+import { dayEntryOf } from '../../shared/plan';
+import { loadDayTraining } from '../training/day-plan';
 import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
 import { addDays, ageOn, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
 import { kcalSafetyFloor } from '../../shared/safety';
-import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
+import { type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
 import { computeEnergyBalance3d, type EnergyBalanceDay } from '../../shared/readiness';
 import { mealError, type GramSource, type RangeItem } from '../../shared/kcal-range';
@@ -253,7 +255,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const profile = (profileRes.results[0] as ProfileRow | undefined) ?? null;
   const suggRow = (suggRes.results[0] as { id: string; output: string; accepted: number | null } | undefined) ?? null;
   const trainingProfile = parseTrainingProfile(trainingProfileRes.results[0] as TrainingProfileRow | undefined);
-  const todayPlan = trainingProfile && trainingProfile.activities.length > 0 ? planForDate(trainingProfile, date) : null;
+  const todayPlan = dayEntryOf(await loadDayTraining(db, userId, date, trainingProfile));
 
   const out: DaySummary = {
     date,

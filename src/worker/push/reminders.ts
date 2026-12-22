@@ -1,4 +1,7 @@
 import type { Env } from '../env';
+import { dayEntryOf } from '../../shared/plan';
+import { loadDayTraining } from '../training/day-plan';
+import { loadTrainingProfile } from '../training/routes';
 import { localDate, weekOf } from '../../shared/dates';
 import { sendWebPush, type PushPayload, type PushSubscriptionRow, type VapidConfig } from './webpush';
 
@@ -63,6 +66,13 @@ const SLOT_MESSAGES: Record<ReminderSlot, ReminderPushPayload> = {
   },
 };
 
+const TRAINING_MESSAGE: ReminderPushPayload = {
+  title: 'Hoy toca entrenar',
+  body: '¿Empezamos? Toca para ver tu sesión.',
+  url: '/entreno/sugerido',
+  tag: 'brazada-entreno',
+};
+
 /** Modo suave (tamizaje alimentario positivo): sin invitación a registrar comida, proteína ni peso. */
 const GENTLE_MESSAGE: ReminderPushPayload = {
   title: 'Tali Fitness',
@@ -104,6 +114,7 @@ type UserReminderSubRow = {
   desayuno_time: string | null;
   comida_time: string | null;
   cena_time: string | null;
+  entreno_time: string | null;
   gentle: number | null;
   endpoint: string;
   p256dh: string;
@@ -117,6 +128,7 @@ type UserWithSubs = {
   desayuno_time: string | null;
   comida_time: string | null;
   cena_time: string | null;
+  entreno_time: string | null;
   gentle: boolean;
   subs: PushSubscriptionRow[];
 };
@@ -136,7 +148,7 @@ export async function runMealReminders(
   const rows = (
     await env.DB.prepare(
       `SELECT u.id AS user_id, u.tz,
-              mr.enabled, mr.desayuno_time, mr.comida_time, mr.cena_time,
+              mr.enabled, mr.desayuno_time, mr.comida_time, mr.cena_time, mr.entreno_time,
               p.ed_screen_positive AS gentle,
               ps.endpoint, ps.p256dh, ps.auth
          FROM users u
@@ -157,6 +169,7 @@ export async function runMealReminders(
         desayuno_time: r.desayuno_time,
         comida_time: r.comida_time,
         cena_time: r.cena_time,
+        entreno_time: r.entreno_time,
         gentle: r.gentle === 1,
         subs: [],
       };
@@ -232,6 +245,21 @@ export async function runMealReminders(
       if (loggedMealRes.results.length > 0 || alreadySentRes.results.length > 0) continue;
 
       await deliverAndLog(u, today, slot, u.gentle ? { ...GENTLE_MESSAGE, tag: SLOT_MESSAGES[slot].tag } : SLOT_MESSAGES[slot], prunedEndpoints);
+    }
+
+    // Entreno: solo los días planeados y si aún no hay ninguno registrado. Apagado mientras no se elija una hora.
+    const trainMin = hhmmToMin(u.entreno_time);
+    if (trainMin != null && nowMin >= trainMin && nowMin < trainMin + 60) {
+      const [trained, alreadySent] = await env.DB.batch([
+        env.DB.prepare('SELECT 1 FROM workouts WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL LIMIT 1').bind(u.user_id, today),
+        env.DB.prepare("SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = 'entreno'").bind(u.user_id, today),
+      ]);
+      if (trained.results.length === 0 && alreadySent.results.length === 0) {
+        const training = await loadDayTraining(env.DB, u.user_id, today, await loadTrainingProfile(env.DB, u.user_id));
+        if (training && dayEntryOf(training)?.activity !== 'descanso') {
+          await deliverAndLog(u, today, 'entreno', { ...TRAINING_MESSAGE, url: training.kind === 'program' ? '/plan' : '/entreno/sugerido' }, prunedEndpoints);
+        }
+      }
     }
 
     // Modo suave: los avisos de proteína faltante y de pesaje no se envían.

@@ -203,6 +203,11 @@ function EjercicioRoute() {
   return <Ejercicio key={queryDate() ?? todayLocal()} onUseDraft={(href) => route(href)} />;
 }
 
+function PlanRoute() {
+  const { route } = useLocation();
+  return <Plan onStart={route} />;
+}
+
 function ReproductorRutinaRoute() {
   return <ReproductorRutina onDone={() => navigateBack(backUrl())} />;
 }
@@ -293,7 +298,7 @@ export function App() {
           <Route path="/revisar" component={RevisarAlimentos} />
           <Route path="/compartir" component={CompartirRoute} />
           <Route path="/coach" component={Coach} />
-          <Route path="/plan" component={Plan} />
+          <Route path="/plan" component={PlanRoute} />
           <Route path="/ciclo" component={Ciclo} />
           <Route path="/medicamentos" component={Medicamentos} />
           <Route path="/medidas" component={Medidas} />

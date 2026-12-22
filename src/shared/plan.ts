@@ -1,5 +1,7 @@
 import { addDays } from './dates';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from './training-profile';
+import { isProgramDay, isProgramId, programProgress, programSession, type ProgramId, type ProgramProgress, type ProgramWorkoutRow } from './programs';
+import type { DerivedConstraints } from './readiness';
 
 /**
  * Planes de entrenamiento multi-semana: plan activo, semana actual y sesiones planeadas
@@ -17,6 +19,9 @@ export type PlanRow = {
   weeks: number;
   days_per_week: number;
   status: PlanStatus;
+  /** Programa para principiantes; sin él, las sesiones salen del perfil. */
+  program?: string | null;
+  program_days?: string | null;
   deleted_at?: string | null;
 };
 
@@ -42,11 +47,15 @@ export function planEnd(plan: Pick<PlanRow, 'start_date' | 'weeks'>): string {
   return addDays(plan.start_date, plan.weeks * 7 - 1);
 }
 
-/** Plan activo más reciente (por fecha de inicio); null si no hay ninguno. */
-export function activePlan(plans: PlanRow[]): PlanRow | null {
-  const act = plans.filter((p) => p.status === 'activo' && !p.deleted_at);
-  if (act.length === 0) return null;
-  return [...act].sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id.localeCompare(a.id))[0];
+/**
+ * Plan activo más reciente (por fecha de inicio); null si no hay ninguno. Con `date` prefiere uno que ya empezó y no ha
+ * terminado: un plan a futuro no tapa al vigente. Los programas no caducan por calendario.
+ */
+export function activePlan(plans: PlanRow[], date?: string): PlanRow | null {
+  const act = plans.filter((p) => p.status === 'activo' && !p.deleted_at)
+    .sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id.localeCompare(a.id));
+  const current = date && act.find((p) => date >= p.start_date && (programOf(p) != null || date <= planEnd(p)));
+  return current || act[0] || null;
 }
 
 /** Número de semana del plan (1-based) que contiene `date`; null si la fecha queda fuera. */
@@ -118,4 +127,72 @@ export function planWeek(
   const chosen = new Set([...active.filter((x) => x.done), ...active.filter((x) => !x.done)].slice(0, plan.days_per_week));
   const days = all.map((x) => (active.includes(x) && !chosen.has(x) ? { date: x.date, session: null, done: false } : x));
   return { week, focus, days, doneCount: days.filter((x) => x.done).length, plannedCount: chosen.size };
+}
+
+/** Programa de un plan; null si es un plan normal o de una versión más nueva de la app. */
+export const programOf = (plan: PlanRow | null): ProgramId | null => (plan && isProgramId(plan.program) ? plan.program : null);
+
+/** Lo que toca un día: la sesión del programa, el día del plan o la semana del perfil. */
+export type DayTraining =
+  | { kind: 'program'; program: ProgramId; progress: ProgramProgress; done: boolean }
+  | { kind: 'profile'; entry: DayPlanEntry };
+
+/**
+ * Une plan y perfil. El programa manda en sus días; en un plan normal, los días que pasan de `days_per_week` son de descanso.
+ * `workouts`: todos los del programa y, al menos, los de la semana del plan.
+ */
+export function trainingForDate(
+  plan: PlanRow | null, profile: TrainingProfile | null, date: string,
+  workouts: (ProgramWorkoutRow & { local_date: string; activity: string | null })[],
+): DayTraining | null {
+  const program = programOf(plan);
+  if (plan && program && date >= plan.start_date) {
+    const progress = programProgress(plan.id, program, workouts);
+    const done = workouts.some((w) => !w.deleted_at && w.local_date === date && w.id.startsWith(`${plan.id}_s`));
+    if (done || (progress.next != null && isProgramDay(plan.program_days, date))) return { kind: 'program', program, progress, done };
+  }
+  if (!profile || profile.activities.length === 0) return null;
+  const entry = planForDate(profile, date);
+  if (plan && !program && entry.activity !== 'descanso') {
+    const day = planWeek(profile, plan, date, workouts.filter((w) => !w.deleted_at)).days.find((d) => d.date === date);
+    if (day && !day.session) return { kind: 'profile', entry: { activity: 'descanso', minutes: entry.minutes, coach: false } };
+  }
+  return { kind: 'profile', entry };
+}
+
+/** El entreno del día como entrada de la semana, para metas de comida y avisos. */
+export function dayEntryOf(t: DayTraining | null): DayPlanEntry | null {
+  if (!t) return null;
+  if (t.kind === 'profile') return t.entry;
+  const minutes = programSession(t.program, t.progress.next ?? t.progress.total).estimated_duration_min;
+  return { activity: t.program === 'cero_a_5k' ? 'carrera' : 'gimnasio', minutes, coach: false };
+}
+
+/** Ajuste de la semana del plan a la sesión del día. `key` cambia cuando la sugerencia guardada ya no corresponde. */
+export type PlanDose = { key: string; label: string; volume: number; rpe: number; hold: boolean };
+
+/** null si no hay plan vigente. Los programas traen su propia progresión y no ajustan los demás entrenos. */
+export function planDose(plan: PlanRow | null, date: string): PlanDose | null {
+  const week = plan && !plan.program ? weekNumberFor(plan, date) : null;
+  if (!plan || week == null) return null;
+  const focus = weekFocus(week, plan.weeks);
+  const dose = {
+    base: { label: 'base, sin llegar al límite', volume: 1, rpe: 7, hold: false },
+    carga: { label: 'carga, sumas volumen con calma', volume: 1, rpe: 10, hold: false },
+    consolidacion: { label: 'consolidación, sin subir la carga', volume: 1, rpe: 10, hold: true },
+    descarga: { label: 'descarga, menos volumen', volume: 0.6, rpe: 6, hold: true },
+  }[focus];
+  return { ...dose, key: `${plan.id}|${focus}`, label: `${plan.name}, semana ${week} de ${plan.weeks}: ${dose.label}.` };
+}
+
+/**
+ * Límites para dosificar la sesión. Solo bajan la exigencia y van aparte de los avisos de salud:
+ * una semana de descarga no significa que el cuerpo venga cansado.
+ */
+export function withPlanDose(c: DerivedConstraints, dose: PlanDose | null): DerivedConstraints {
+  if (!dose) return c;
+  return {
+    ...c, volume_factor: Math.min(c.volume_factor, dose.volume), rpe_max: Math.min(c.rpe_max, dose.rpe),
+    codes: dose.hold && !c.codes.includes('hold_progress') ? [...c.codes, 'hold_progress'] : c.codes,
+  };
 }

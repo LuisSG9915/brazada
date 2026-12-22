@@ -7,7 +7,7 @@ import type { SoundMode } from './workout-audio';
 /** Modelo del reproductor de rutina guiada: tipos, persistencia de sesión y utilidades. */
 
 export type Phase = 'work' | 'rest' | 'summary';
-export type TimedBlock = 'calentamiento' | 'cardio';
+export type TimedBlock = 'calentamiento' | 'cardio' | 'intervalo';
 /** Paso del reproductor. En los bloques cronometrados, `reps` son los segundos de trabajo. */
 export type PlayerStep = SuggestedGymExercise & { block?: TimedBlock };
 export type LoggedEntry = {
@@ -28,6 +28,8 @@ export type LoggedEntry = {
 export type Draft = {
   date?: string;
   suggestionId?: string | null;
+  /** Sesión de un programa: el id del entreno marca cuál se hizo. */
+  program?: { planId: string; session: number };
   workout: SuggestedWorkout;
 };
 
@@ -72,6 +74,7 @@ export function playerSteps(w: SuggestedWorkout): PlayerStep[] {
     exercise_id: e.exercise_id, name: e.name, images: e.images, place: e.place, sets, reps: e.work_s, rir: 0, rest_s: e.rest_s,
     block, ...(e.notes ? { notes: e.notes } : {}),
   });
+  if (w.interval_steps) return w.interval_steps.map((e) => step('intervalo', e, 1));
   return [
     ...(w.warmup_block?.exercises ?? []).map((e) => step('calentamiento', e, 1)),
     ...(w.gym_exercises ?? []),
@@ -87,6 +90,7 @@ export const isSameStep = (a: Pick<LoggedEntry, 'exercise_id' | 'block'>, b: Pla
 /** «Serie 2 de 4», «Intervalo 3 de 8» o «Paso 1 de 5». */
 export function stepLabel(steps: PlayerStep[], exIdx: number, setIdx: number): string {
   const s = steps[exIdx];
+  if (s.block === 'intervalo') return `Tramo ${exIdx + 1} de ${steps.length}`;
   if (s.block === 'cardio') return `Intervalo ${setIdx + 1} de ${s.sets}`;
   if (s.block === 'calentamiento') return `Paso ${exIdx + 1} de ${steps.filter((x) => x.block === 'calentamiento').length}`;
   return `Serie ${setIdx + 1} de ${s.sets}`;
@@ -98,6 +102,9 @@ export function loggedSummary(logged: LoggedEntry[]): string {
     const c = logged.filter((l) => l.block === b).length;
     return c === 0 && b ? null : `${c} ${c === 1 ? one : many}`;
   };
+  // Correr y caminar por tramos no lleva series.
+  const legs = count('intervalo', 'tramo', 'tramos');
+  if (legs) return legs;
   return new Intl.ListFormat('es', { type: 'conjunction' }).format([
     count(undefined, 'serie', 'series'), count('calentamiento', 'paso de calentamiento', 'pasos de calentamiento'), count('cardio', 'intervalo', 'intervalos'),
   ].filter((x): x is string => x !== null));

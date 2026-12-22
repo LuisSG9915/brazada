@@ -32,6 +32,7 @@ import {
   type AudioProfile,
   type SoundMode,
 } from '../workout-audio';
+import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
 import {
@@ -87,7 +88,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (sound !== 'voice' || exercises.length === 0) return;
     void prefetchClips([
       '3', '2', '1', '¡Vamos!', 'Rutina terminada. Buen trabajo.',
-      ...exercises.flatMap((s) => [
+      ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
         ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
         `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, `Sigue ${s.name}.`,
       ]),
@@ -133,7 +134,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       const d = entry?.value as Draft | undefined;
       if (!active) return;
       if (d?.workout?.kind === 'swim' && d.workout.swim_blocks?.length) setSwimDraft(d);
-      if (d?.workout?.kind === 'gym' && d.workout.gym_exercises?.length) {
+      if (d?.workout?.interval_steps?.length || (d?.workout?.kind === 'gym' && d.workout.gym_exercises?.length)) {
         setDraft(d);
         clearedSessionRef.current = false;
         const saved = readPersistedState(sessionKeyFor(d));
@@ -393,6 +394,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     speakEs('Rutina terminada. Buen trabajo.', sound, audioProfile);
   }
 
+  /** «Corre suave, 1 minuto 30 segundos». */
+  function announceLeg(step: PlayerStep, seconds: number) {
+    const m = Math.floor(seconds / 60), s = seconds % 60;
+    const span = [m ? `${m} ${m === 1 ? 'minuto' : 'minutos'}` : '', s ? `${s} segundos` : ''].filter(Boolean).join(' ');
+    setAnnouncement(`${step.name}, ${span}.`);
+    speakEs(`${step.name}, ${span}`, sound, audioProfile);
+  }
+
   function startTimedExercise() {
     if (!ex || !timed) return;
     const target = Math.max(1, Number(repsInput) || ex.reps);
@@ -405,8 +414,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (paused || startedAtMs == null) setStartedAtMs(now);
     setPaused(false);
     setTimedRunning(true);
-    setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
     playGo(sound, audioProfile);
+    if (ex.block === 'intervalo') {
+      announceLeg(ex, seconds);
+      return;
+    }
+    setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
     speakEs(`Empieza, ${seconds} segundos`, sound, audioProfile);
   }
 
@@ -446,8 +459,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       return;
     }
 
-    const restSec = ex.rest_s > 0 ? ex.rest_s : 60;
     const nextEx = exercises[next.exIdx];
+    if (ex.block === 'intervalo') {
+      // Los tramos van seguidos: sin pantalla de descanso.
+      goToNextAfterRest();
+      announceLeg(nextEx, nextEx.reps);
+      return;
+    }
+    const restSec = ex.rest_s > 0 ? ex.rest_s : 60;
     setRestTotal(restSec);
     setRestLeft(restSec);
     setRestEndAtMs(now + restSec * 1000);
@@ -587,6 +606,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (sound !== 'mute') playTick(sound, next);
   }
 
+  /** Con menos del 70 % hecho, el entreno se guarda pero la sesión del programa sigue pendiente. */
+  const programDone = draft?.workout.interval_steps
+    // Por tiempo: un tramo cortado a los pocos segundos no cuenta como entero.
+    ? logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
+    : logged.length >= 0.7 * exercises.reduce((a, s) => a + s.sets, 0);
+
   async function saveWorkout(e: Event) {
     e.preventDefault();
     if (!draft) return;
@@ -602,7 +627,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
     setBusy(true);
     try {
-      const id = newId();
+      const run = draft.workout.activity === 'carrera';
+      const id = draft.program && programDone ? programWorkoutId(draft.program.planId, draft.program.session, newId().slice(-8)) : newId();
       const workoutDate = draft.date ?? queryDate() ?? todayLocal();
       // Una sola transacción: si algo falla no queda un entreno a medias ni se duplica al reintentar.
       await localDb.transaction('rw', [localDb.table('workout'), localDb.table('gym_set'), localDb.outbox, localDb.meta], async () => {
@@ -611,8 +637,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           local_date: workoutDate,
           // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
           started_at: workoutDate === todayLocal() && sessionStartedAtMs != null ? new Date(sessionStartedAtMs).toISOString() : null,
-          kind: 'gym',
-          activity: draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
+          kind: run ? 'other' : 'gym',
+          activity: run ? 'carrera' : draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
           stroke: null,
           duration_min: dur,
           moving_min: null,
@@ -625,7 +651,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           source: 'manual',
         });
         let ord = 0;
-        for (const s of logged) {
+        for (const s of run ? [] : logged) {
           await save('gym_set', {
             id: newId(),
             workout_id: id,
@@ -760,7 +786,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
-  const blockBadge = ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
+  const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
     : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
 
   return (
@@ -832,7 +858,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <h2>{ex.name}</h2>
 
           <p class="player-target num">
-            {ex.block ? `${ex.reps} s` : timed
+            {ex.block ? spanEs(ex.reps) : timed
               ? `${ex.reps} s · RIR ${ex.rir}`
               : `${ex.reps} reps${ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR ${ex.rir}`}
           </p>
@@ -854,7 +880,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     onClick={startTimedExercise}
                   >
                     <IconPlay size={17} />
-                    <span>{paused ? 'Seguir' : `Empezar ${Number(repsInput) || ex.reps} s`}</span>
+                    <span>{paused ? 'Seguir' : `Empezar ${ex.block === 'intervalo' ? spanEs(ex.reps) : `${Number(repsInput) || ex.reps} s`}`}</span>
                   </button>
                 ) : (
                   <button
@@ -914,7 +940,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           <button type="button" class="btn primary full" onClick={completeCurrentSet}>
             <IconCheck size={18} />
-            <span>{!ex.block ? 'Serie lista' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
+            <span>{!ex.block ? 'Serie lista' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
           </button>
 
           <div class="item-row player-nav-row">
@@ -927,10 +953,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <span>{paused ? 'Seguir' : 'Pausar'}</span>
               </button>
             )}
-            <button type="button" class="btn" onClick={skipExercise}>
-              <IconSkipForward size={16} />
-              <span>Saltar ejercicio</span>
-            </button>
+            {ex.block !== 'intervalo' && (
+              <button type="button" class="btn" onClick={skipExercise}>
+                <IconSkipForward size={16} />
+                <span>Saltar ejercicio</span>
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -997,6 +1025,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
               <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
+            {draft.program && !programDone && <p role="status">Hiciste menos del 70 % de la sesión. Se guarda el entreno, pero la sesión sigue pendiente en tu programa.</p>}
             <label for="pl-dur">Duración (min)</label>
             <input
               id="pl-dur"

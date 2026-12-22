@@ -48,6 +48,7 @@ type PushSettings = {
     desayuno_time: string | null;
     comida_time: string | null;
     cena_time: string | null;
+    entreno_time?: string | null;
   };
 };
 
@@ -117,7 +118,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const native = isNativeReminders();
   const [extra, setExtra] = useState(() => {
     const c = getLocalReminders();
-    return { checkinOn: Boolean(c.checkin), checkin: c.checkin ?? '08:30', cierreOn: Boolean(c.cierre), cierre: c.cierre ?? '21:00' };
+    return { checkinOn: Boolean(c.checkin), checkin: c.checkin ?? '08:30', cierreOn: Boolean(c.cierre), cierre: c.cierre ?? '21:00', entrenoOn: Boolean(c.entreno), entreno: c.entreno ?? '18:00' };
   });
   const [localOn, setLocalOn] = useState(() => native && getLocalReminders().on);
   const [pushBusy, setPushBusy] = useState(false);
@@ -196,6 +197,8 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         const s = await apiJson<PushSettings>('/api/push/settings');
         if (!s || typeof s.configured !== 'boolean') return;
         setPushSettings(s);
+        const training = s.reminders.entreno_time;
+        setExtra((x) => ({ ...x, entrenoOn: s.reminders.enabled && Boolean(training), entreno: training ?? x.entreno }));
         setRem({
           desayunoOn: s.reminders.enabled && Boolean(s.reminders.desayuno_time),
           desayuno: s.reminders.desayuno_time ?? '11:00',
@@ -302,7 +305,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
 
   const localConfig = (on: boolean) => ({
     on, desayuno: rem.desayunoOn ? rem.desayuno : null, comida: rem.comidaOn ? rem.comida : null, cena: rem.cenaOn ? rem.cena : null,
-    checkin: extra.checkinOn ? extra.checkin : null, cierre: extra.cierreOn ? extra.cierre : null,
+    checkin: extra.checkinOn ? extra.checkin : null, cierre: extra.cierreOn ? extra.cierre : null, entreno: extra.entrenoOn ? extra.entreno : null,
   });
 
   async function enableLocal() {
@@ -362,10 +365,11 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         return;
       }
       const payload = {
-        enabled: rem.desayunoOn || rem.comidaOn || rem.cenaOn,
+        enabled: rem.desayunoOn || rem.comidaOn || rem.cenaOn || extra.entrenoOn,
         desayuno_time: rem.desayunoOn ? rem.desayuno : null,
         comida_time: rem.comidaOn ? rem.comida : null,
         cena_time: rem.cenaOn ? rem.cena : null,
+        entreno_time: extra.entrenoOn ? extra.entreno : null,
       };
       await apiJson('/api/push/reminders', { method: 'POST', body: JSON.stringify(payload) });
       setPushMsg('Horarios de recordatorios guardados.');
@@ -643,7 +647,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       <section id="recordatorios" tabIndex={-1} class="card" aria-label="Recordatorios">
         <details class="more">
           <summary>Recordatorios</summary>
-          <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida del día.</p>
+          <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida o si hoy te toca entrenar.</p>
           {!native && !pushSupported && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app).</p>}
           {native && !localOn && (
             <button type="button" class="btn primary full" disabled={pushBusy} onClick={enableLocal}>
@@ -685,6 +689,14 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
                   </label>
                   <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
                     onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
+                </div>
+                <div class="reminder-row">
+                  <label class="reminder-check">
+                    <input type="checkbox" checked={extra.entrenoOn} onChange={(e) => setExtra({ ...extra, entrenoOn: (e.target as HTMLInputElement).checked })} />
+                    <span>Entreno (solo los días que te toca)</span>
+                  </label>
+                  <input aria-label="Hora recordatorio entreno" type="time" disabled={!extra.entrenoOn} value={extra.entreno}
+                    onInput={(e) => setExtra({ ...extra, entreno: (e.target as HTMLInputElement).value })} />
                 </div>
                 {native && (
                   <>

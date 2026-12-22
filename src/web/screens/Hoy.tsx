@@ -11,7 +11,10 @@ import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
-import { planForDate, type TrainingProfile } from '../../shared/training-profile';
+import { dayEntryOf, trainingForDate, type DayTraining } from '../../shared/plan';
+import { PROGRAMS } from '../../shared/programs';
+import { localDayTraining } from '../db/programs';
+import { type TrainingProfile } from '../../shared/training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { describeRejected } from '../db/rejected-detail';
 import { weekReviewDue } from '../week-review-seen';
@@ -215,7 +218,16 @@ export function Hoy() {
   const suffix = date !== today ? `?date=${date}` : '';
   const heading = date === today ? 'Hoy' : date === addDays(today, -1) ? 'Ayer' : formatShortDateEs(date);
 
-  const plan = tp && tp.activities.length > 0 ? planForDate(tp, date) : null;
+  const [training, setTraining] = useState<{ date: string; value: DayTraining | null } | null>(null);
+  useEffect(() => {
+    let off = false;
+    void localDayTraining(date).then((t) => { if (!off) setTraining({ date, value: t }); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [date, day, tp]);
+  // Mientras se lee el plan guardado se muestra la semana del perfil.
+  const todayTraining = training?.date === date ? training.value : trainingForDate(null, tp, date, []);
+  const plan = dayEntryOf(todayTraining);
+  const program = todayTraining?.kind === 'program' ? todayTraining : null;
   // Sin perfil guardado ni entrenamiento cargado no se infiere nada: ni tarjeta ni cambio de mascota.
   const mp = getMovementProfile() ?? storedMp;
   const goal = mp || tp ? movementDefaults(mp, tp?.activities ?? []).goal : null;
@@ -262,9 +274,11 @@ export function Hoy() {
     );
   }
   const t = day.targets;
-  const planDone = !!plan && plan.activity !== 'descanso'
+  const planDone = program ? program.done : !!plan && plan.activity !== 'descanso'
     && !!day.workouts?.some((w) => w.activity === PLAN_WORKOUT[plan.activity]);
-  const planText = plan
+  const planText = program
+    ? `${heading}: ${PROGRAMS[program.program].name}${program.done ? '' : ` · sesión ${program.progress.next}`}`
+    : plan
     ? plan.activity === 'descanso'
       ? `${heading}: descanso`
       : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
@@ -478,7 +492,7 @@ export function Hoy() {
             workouts={day.workouts ?? []}
             plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
             suggestion={nextStep.kind === 'entreno' ? null : day.workout_suggestion?.title ?? null}
-            href={`/entreno/sugerido${suffix}`}
+            href={program ? '/plan' : `/entreno/sugerido${suffix}`}
             onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
           />
           <RestCard wellness={day.wellness} night={day.sleep_night} energy={energy} detail={detail} suffix={suffix}

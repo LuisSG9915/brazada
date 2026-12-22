@@ -32,28 +32,28 @@ beforeEach(async () => { vi.resetModules(); mod = await import('../../src/web/lo
 describe('recordatorios locales', () => {
   it('cancela solo ids propios y programa un aviso diario sin caducidad por franja', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
-    await saveLocalReminders({ on: true, desayuno: '11:00', comida: '16:00', cena: null, checkin: null, cierre: null });
+    await saveLocalReminders({ on: true, desayuno: '11:00', comida: '16:00', cena: null, checkin: null, cierre: null, entreno: null });
     expect(cancel).toHaveBeenCalledWith({ notifications: [{ id: 9011 }] });
     expect(scheduled().map((n) => n.schedule.on)).toEqual([{ hour: 11, minute: 0, second: 0 }, { hour: 16, minute: 0, second: 0 }]);
   });
   it('omite solo hoy la franja ya registrada: quedan los otros 6 días y este mismo día en 4 semanas', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
     state.meals = [{ slot: 'desayuno' }];
-    await saveLocalReminders({ on: true, desayuno: '11:00', comida: null, cena: null, checkin: null, cierre: null });
+    await saveLocalReminders({ on: true, desayuno: '11:00', comida: null, cena: null, checkin: null, cierre: null, entreno: null });
     const n = scheduled(); // 18 dic 2026 es viernes (6 en Android)
     expect(n.flatMap((x) => x.schedule.on?.weekday ?? []).sort()).toEqual([1, 2, 3, 4, 5, 7]);
     expect(n.flatMap((x) => x.schedule.at ?? []).map((d) => [d.getMonth(), d.getDate(), d.getHours()])).toEqual([[11, 25, 11], [0, 1, 11], [0, 8, 11], [0, 15, 11]]);
     expect(new Set(n.map((x) => x.id)).size).toBe(10);
   });
   it('apagado no programa nada', async () => {
-    await saveLocalReminders({ on: false, desayuno: '11:00', comida: null, cena: null, checkin: null, cierre: null });
+    await saveLocalReminders({ on: false, desayuno: '11:00', comida: null, cena: null, checkin: null, cierre: null, entreno: null });
     await refreshLocalReminders();
     expect(schedule).not.toHaveBeenCalled();
     expect(getLocalReminders().on).toBe(false);
   });
   it('check-in y cierre: ids propios, destino correcto y se apagan solos si están en null', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
-    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: '08:30', cierre: '21:00' });
+    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: '08:30', cierre: '21:00', entreno: null });
     const calls = schedule.mock.calls as unknown as [{ notifications: { id: number; extra: { url: string } }[] }][];
     const n = calls[0][0].notifications;
     expect(n).toHaveLength(2);
@@ -65,7 +65,7 @@ describe('recordatorios locales', () => {
   it('hoy no avisa el check-in si ya se hizo', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
     state.wellness = { sleep_quality: 3, fatigue: 3 };
-    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: '08:30', cierre: null });
+    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: '08:30', cierre: null, entreno: null });
     expect(scheduled().some((x) => x.schedule.on && !x.schedule.on.weekday)).toBe(false);
     expect(scheduled()).toHaveLength(10);
   });
@@ -78,7 +78,7 @@ describe('recordatorios locales', () => {
   it('modo suave: el cierre del día es un aviso neutro hacia /', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
     localStorage.setItem('brazada.gentle_mode', '1');
-    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: null, cierre: '21:00' });
+    await saveLocalReminders({ on: true, desayuno: null, comida: null, cena: null, checkin: null, cierre: '21:00', entreno: null });
     const calls = schedule.mock.calls as unknown as [{ notifications: { extra: { url: string } }[] }][];
     expect(calls[0][0].notifications.every((x) => x.extra.url === '/')).toBe(true);
   });
@@ -134,4 +134,24 @@ describe('recordatorios locales', () => {
     expect(schedule).not.toHaveBeenCalled();
     expect(mod.getMedRemindersOn()).toBe(false);
   });
+});
+
+it('entreno: solo los próximos días con entreno, sueltos y con ids propios; hoy no si ya entrenó', async () => {
+  vi.doMock('../../src/web/db/programs', () => ({
+    localTrainings: async (dates: string[]) => dates.map((_, i) => (i % 2 === 0 ? { kind: 'program', program: 'cero_a_5k', progress: { next: 1, total: 27 }, done: false } : null)),
+  }));
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
+  const cfg = { on: true, desayuno: null, comida: null, cena: null, checkin: null, cierre: null, entreno: '18:00' };
+  await saveLocalReminders(cfg);
+  const first = scheduled();
+  expect(first).toHaveLength(9);
+  expect(first.map((n) => n.schedule.at!.getDate()).slice(0, 3)).toEqual([18, 20, 22]);
+  expect(first[0]!.extra.url).toBe('/plan');
+  expect(new Set(first.map((n) => n.id)).size).toBe(9);
+  expect(first.every((n) => n.id > 9000 && n.id < 9099)).toBe(true);
+  schedule.mockClear();
+  state.meals = [{ slot: 'x' }]; // el mock devuelve esta fila también para `workout`
+  await saveLocalReminders(cfg);
+  expect(scheduled()[0]!.schedule.at!.getDate()).toBe(20);
+  vi.doUnmock('../../src/web/db/programs');
 });

@@ -36,7 +36,8 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 /** Isométricos por tiempo (planchas): sus "reps" son segundos y no siguen la doble progresión. */
 export function isTimedExercise(ex: { id: string; name: string }): boolean {
-  return fold(ex.name).includes('plancha');
+  const name = fold(ex.name);
+  return name.includes('plancha') || name.includes('colgarse');
 }
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);

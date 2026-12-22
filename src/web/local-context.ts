@@ -1,3 +1,4 @@
+import { activePlan, planDose, type PlanRow } from '../shared/plan';
 import { addDays } from '../shared/dates';
 import { groupCardioSessions } from '../shared/combined-session';
 import { deriveReadinessAndConstraints, type WorkoutHistoryRow } from '../shared/readiness';
@@ -61,12 +62,14 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
     images: Array.isArray(e.images) ? (e.images as string[]) : [],
   })) satisfies CatalogExercise[];
 
-  const { readiness, constraints } = deriveReadinessAndConstraints({
+  const derived = deriveReadinessAndConstraints({
     date,
     wellness: wellness && !wellness.deleted_at ? (wellness as any) : null,
     workouts28d: allWorkouts,
     yesterdayGymMuscles,
   });
+  const { readiness, constraints } = derived;
+  const plan_dose = planDose(activePlan((await localDb.table('plan').toArray()) as PlanRow[], date), date);
   const cardioSessions = await localCardioSessions(date);
-  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions };
+  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose };
 }

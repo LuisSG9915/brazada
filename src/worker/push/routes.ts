@@ -52,6 +52,8 @@ const remindersInput = z.object({
   desayuno_time: hhmm.nullable(),
   comida_time: hhmm.nullable(),
   cena_time: hhmm.nullable(),
+  /** Ausente en apps anteriores: se conserva el valor guardado. */
+  entreno_time: hhmm.nullable().optional(),
 });
 
 export const pushRoutes = new Hono<AppEnv>();
@@ -65,7 +67,8 @@ pushRoutes.get('/settings', async (c) => {
     desayuno_time: string | null;
     comida_time: string | null;
     cena_time: string | null;
-  }>('SELECT enabled, desayuno_time, comida_time, cena_time FROM meal_reminders WHERE user_id = :uid');
+    entreno_time: string | null;
+  }>('SELECT enabled, desayuno_time, comida_time, cena_time, entreno_time FROM meal_reminders WHERE user_id = :uid');
 
   const count = sub?.n ?? 0;
   return c.json({
@@ -79,8 +82,9 @@ pushRoutes.get('/settings', async (c) => {
           desayuno_time: row.desayuno_time,
           comida_time: row.comida_time,
           cena_time: row.cena_time,
+          entreno_time: row.entreno_time,
         }
-      : { ...DEFAULT_REMINDERS },
+      : { ...DEFAULT_REMINDERS, entreno_time: null },
   });
 });
 
@@ -141,25 +145,26 @@ pushRoutes.post('/reminders', async (c) => {
 
   const db = scoped(c.env.DB, c.var.userId);
   const now = new Date().toISOString();
-  const { enabled, desayuno_time, comida_time, cena_time } = input.data;
+  const { enabled, desayuno_time, comida_time, cena_time, entreno_time } = input.data;
 
   await db.run(
-    `INSERT INTO meal_reminders (user_id, enabled, desayuno_time, comida_time, cena_time, updated_at)
-     VALUES (:uid, ?, ?, ?, ?, ?)
+    `INSERT INTO meal_reminders (user_id, enabled, desayuno_time, comida_time, cena_time, entreno_time, updated_at)
+     VALUES (:uid, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        enabled = excluded.enabled,
        desayuno_time = excluded.desayuno_time,
        comida_time = excluded.comida_time,
        cena_time = excluded.cena_time,
-       updated_at = excluded.updated_at`,
+${entreno_time === undefined ? '' : '       entreno_time = excluded.entreno_time,\n'}       updated_at = excluded.updated_at`,
     enabled ? 1 : 0,
     desayuno_time,
     comida_time,
     cena_time,
+    entreno_time ?? null,
     now,
   );
 
-  return c.json({ enabled, desayuno_time, comida_time, cena_time });
+  return c.json({ enabled, desayuno_time, comida_time, cena_time, ...(entreno_time === undefined ? {} : { entreno_time }) });
 });
 
 pushRoutes.post('/test', async (c) => {

@@ -918,3 +918,15 @@ it('metas de la semana: se guardan, exigen lunes y campos según el tipo, y no s
   expect(await why(wg('e', { kind: 'sleep_nights', target: 8, threshold: 7 }))).toBe('datos_invalidos');
   expect(await why(wg('a', { text: 'Robar' }, T2), 'u2')).toBe('id_ajeno');
 });
+
+it('plan: un cliente viejo que lo archiva no borra el programa', async () => {
+  await mkUser('u1');
+  const plan = (updated_at: string, extra: Record<string, unknown>): Mutation => ({
+    id: 'p1', entity: 'plan', op: 'upsert', updated_at,
+    data: { id: 'p1', name: 'x', start_date: '2026-12-07', weeks: 9, days_per_week: 3, status: 'activo', updated_at, ...extra } as any,
+  });
+  expect((await applyMutations(env.DB, 'u1', [plan(T1, { program: 'cero_a_5k', program_days: '135' })])).rejected).toEqual([]);
+  await applyMutations(env.DB, 'u1', [plan(T2, { status: 'archivado' })]);
+  expect(await row('SELECT status, program, program_days FROM plans WHERE id=?', 'p1')).toEqual({ status: 'archivado', program: 'cero_a_5k', program_days: '135' });
+  expect((await applyMutations(env.DB, 'u1', [plan('2026-12-31T00:00:00.000Z', { program_days: '531' })])).rejected[0]?.reason).toBe('datos_invalidos');
+});

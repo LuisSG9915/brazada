@@ -5,10 +5,12 @@ import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { FOCUS_LABEL, activePlan, planEnd, planWeek, planWeekStart, type PlanRow } from '../../shared/plan';
+import { FOCUS_LABEL, activePlan, planEnd, planWeek, planWeekStart, programOf, type PlanRow } from '../../shared/plan';
 import { cachedTrainingProfile, fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { COMBINE_LABEL, COMBINE_OPTIONS, canCombine, weekdayIndex, withCombine, type Combine, type TrainingProfile } from '../../shared/training-profile';
 import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
+import { ActiveProgram, ProgramPicker } from '../components/ProgramCard';
+import { refreshLocalReminders } from '../local-reminders';
 import { IconBack } from '../components/Icons';
 import { dowLabel } from '../components/WeekBars';
 
@@ -26,7 +28,7 @@ const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado
  * ver la semana actual con las sesiones del perfil de entrenamiento, el avance con los
  * entrenos registrados y archivar. Funciona sin red (Dexie + outbox).
  */
-export function Plan() {
+export function Plan({ onStart = (href: string) => { location.assign(href); } }: { onStart?: (href: string) => void }) {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [profile, setProfile] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [busy, setBusy] = useState(false);
@@ -37,6 +39,7 @@ export function Plan() {
   const [daysPerWeek, setDaysPerWeek] = useState('3');
 
   async function reload() {
+    void refreshLocalReminders();
     const rows = (await localDb.table('plan').toArray()) as PlanRow[];
     setPlans(rows.filter((p) => !p.deleted_at));
   }
@@ -47,7 +50,8 @@ export function Plan() {
   }, []);
 
   const date = todayLocal();
-  const plan = activePlan(plans);
+  const plan = activePlan(plans, date);
+  const program = programOf(plan);
 
   // Entrenos de la semana en curso para el avance (se recalcula al volver a la pantalla).
   const [weekDone, setWeekDone] = useState<{ local_date: string; activity: string | null }[]>([]);
@@ -60,7 +64,7 @@ export function Plan() {
       .catch(() => undefined);
   }, [plan?.id, plan?.start_date, date]);
 
-  const view = plan ? planWeek(profile, plan, date, weekDone) : null;
+  const view = plan && !program ? planWeek(profile, plan, date, weekDone) : null;
 
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const [combineMsg, setCombineMsg] = useState('');
@@ -131,6 +135,7 @@ export function Plan() {
         <div class="subbar-title"><h1>Plan de entrenamiento</h1></div>
       </header>
 
+      {plan && program && <ActiveProgram key={plan.id} plan={plan} program={program} busy={busy} onArchive={() => void archive(plan)} onStart={onStart} />}
       {plan && view && (
         <section class="card plan-active" aria-label={`Plan activo: ${plan.name}`}>
           <div class="section-head">
@@ -180,6 +185,8 @@ export function Plan() {
         </section>
       )}
 
+      {!program && <ProgramPicker hasPlan={plan != null} onStarted={() => void reload()} />}
+
       <section class="card" aria-label="Crear plan">
         <h2>{plan ? 'Crear otro plan' : 'Crear un plan'}</h2>
         <form onSubmit={createPlan}>
@@ -207,7 +214,7 @@ export function Plan() {
             onInput={(e) => setDaysPerWeek((e.target as HTMLInputElement).value)} />
           <button type="submit" class="btn primary full" disabled={busy}>Crear plan</button>
         </form>
-        <p class="muted">Las sesiones salen de tu perfil de entrenamiento, hasta los días por semana que elijas; el avance cuenta los entrenos que registras.</p>
+        <p class="muted">Las sesiones salen de tu perfil de entrenamiento, hasta los días por semana que elijas; el avance cuenta los entrenos que registras. La semana del plan ajusta la rutina sugerida: base y descarga bajan la exigencia.</p>
       </section>
     </main>
   );

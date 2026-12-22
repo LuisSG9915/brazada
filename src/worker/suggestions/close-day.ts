@@ -1,3 +1,5 @@
+import { dayEntryOf } from '../../shared/plan';
+import { loadDayTraining } from '../training/day-plan';
 import { visibleFood } from '../foods/visibility';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -15,7 +17,7 @@ import {
   type NutrientKey,
   type Nutrients,
 } from '../../shared/nutrition';
-import { planForDate, type DayPlanEntry } from '../../shared/training-profile';
+import { type DayPlanEntry } from '../../shared/training-profile';
 import { frequentFoods, ftsQuery, type FoodHit } from '../foods/routes';
 import { loadTrainingProfile } from '../training/routes';
 import { daySummary } from '../day/summary';
@@ -293,7 +295,7 @@ export async function closeDay(
   }
   if (usual.length === 0 && recipes.length === 0) return { error: 'sin_alimentos' };
 
-  const rawTomorrow = tp && tp.activities.length > 0 ? planForDate(tp, addDays(date, 1)) : null;
+  const rawTomorrow = dayEntryOf(await loadDayTraining(env.DB, userId, addDays(date, 1), tp));
   const tomorrowPlan = rawTomorrow && rawTomorrow.activity !== 'descanso' ? rawTomorrow : null;
 
   const byFoodId = new Map(usual.map((f) => [f.id, f]));

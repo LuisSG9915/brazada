@@ -1,3 +1,6 @@
+import { withPlanDose, type DayTraining, type PlanDose } from '../../shared/plan';
+import { PROGRAMS } from '../../shared/programs';
+import { localDayTraining } from '../db/programs';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
@@ -48,6 +51,7 @@ type SuggestionApiResponse = {
   has_checkin: boolean;
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  plan_dose?: PlanDose | null;
   biofeedback_notes?: string[];
   workout: SuggestedWorkout;
   /** Minutos y lugar con los que se pidió la rutina. */
@@ -69,6 +73,7 @@ type GetSuggestionResponse = {
   has_checkin: boolean;
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  plan_dose?: PlanDose | null;
   biofeedback_notes?: string[];
   suggestion: {
     id: string;
@@ -196,7 +201,11 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
 
 /** Quita los saltos de la rutina guardada si el dolor o la fatiga se anotaron después. */
 async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
-  const { wellness, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
+  const { wellness, catalog, readiness, constraints, cardioSessions, plan_dose } = await loadLocalContext(date);
+  // Cambió el plan o su semana: la rutina guardada ya no corresponde, salvo que se haya aceptado.
+  if (cached.accepted !== 1 && (cached.plan_dose?.key ?? '') !== (plan_dose?.key ?? '')) {
+    return buildLocalFallback(date, { mode: 'auto', duration_min: cached.duration_min ?? cached.today_plan?.minutes ?? 45 });
+  }
   if (!wellness || wellness.deleted_at) return cached;
   const tp = cachedTrainingProfile();
   const home = cached.workout.activity === 'casa';
@@ -214,15 +223,19 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
   const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
   const rawGoal = String(profile?.goal ?? 'mantener');
   const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
-  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions } = await loadLocalContext(date);
+  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose } = await loadLocalContext(date);
+  /** Límites para dosificar: los de salud más la semana del plan. */
+  const dose = withPlanDose(constraints, plan_dose);
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   const gymCatalog = strengthCatalog(catalog, readiness, constraints);
   const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
-  const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) =>
-    applyCombination(w, {
-      combine, durationMin, readiness, constraints, catalog, allowedPlaces: allowed, sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
+  const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) => {
+    const out = applyCombination(w, {
+      combine, durationMin, readiness, constraints, catalog, allowedPlaces: allowed, sessions: cardioSessions, holdProgress: shouldHoldProgress(dose),
     });
+    return { ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) };
+  };
 
   const lastWalks = rawWorkouts
     .filter((w) => String(w.local_date) < date && w.activity === 'caminata')
@@ -258,9 +271,9 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
     if (coachActivity) {
       workout = buildCoachFocus({ activity: coachActivity, minutes: durationMin, readiness, constraints });
     } else if (targetKind === 'sport' && sportActivity) {
-      workout = buildSportWorkout(sportActivity, durationMin, constraints, { goal, lastWalks });
+      workout = buildSportWorkout(sportActivity, durationMin, dose, { goal, lastWalks });
     } else if (targetKind === 'walk') {
-      workout = buildWalkSuggestion({ goal, dayMinutes: durationMin, lastWalks, constraints });
+      workout = buildWalkSuggestion({ goal, dayMinutes: durationMin, lastWalks, constraints: dose });
     } else {
       const allowed = targetKind === 'casa'
         ? allowedPlaces(tp, 'casa')
@@ -270,7 +283,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
       workout = buildDeterministicSuggestion({
         date,
         readiness,
-        constraints,
+        constraints: dose,
         prefs: {
           ...prefs,
           mode: targetKind,
@@ -305,6 +318,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
       readiness,
       constraints,
       biofeedback_notes: constraints.biofeedback_notes,
+      plan_dose,
       workout,
       today_plan: plan,
       training_configured: true,
@@ -317,11 +331,11 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
   const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date) : prefs.mode;
   const combine = resolveCombine({ requested: prefs.combine, plan: null, targetKind: autoKind, coach: false });
   const base = prefs.mode === 'sport' && prefs.activity
-    ? buildSportWorkout(prefs.activity, prefs.duration_min, constraints, { goal, lastWalks })
+    ? buildSportWorkout(prefs.activity, prefs.duration_min, dose, { goal, lastWalks })
     : buildDeterministicSuggestion({
       date,
       readiness,
-      constraints,
+      constraints: dose,
       prefs: { ...prefs, duration_min: strengthMinutes(prefs.duration_min, combine), ...(homeOnly ? { allowedPlaces: homeOnly } : {}) },
       poolLengthM: poolLen,
       catalog: gymCatalog,
@@ -337,6 +351,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
     readiness,
     constraints,
     biofeedback_notes: constraints.biofeedback_notes,
+      plan_dose,
     workout,
   };
 }
@@ -377,6 +392,10 @@ export function SugerenciaEntreno({
   const [showAdjust, setShowAdjust] = useState(false);
 
   const [data, setData] = useState<SuggestionApiResponse | null>(null);
+  const [program, setProgram] = useState<Extract<DayTraining, { kind: 'program' }> | null>(null);
+  useEffect(() => {
+    void localDayTraining(date).then((t) => setProgram(t?.kind === 'program' ? t : null)).catch(() => undefined);
+  }, [date]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -476,6 +495,7 @@ export function SugerenciaEntreno({
             has_checkin: cur.has_checkin,
             readiness: cur.readiness,
             constraints: cur.constraints,
+            plan_dose: cur.plan_dose ?? null,
             biofeedback_notes: cur.biofeedback_notes ?? cur.constraints.biofeedback_notes ?? [],
             workout: cur.suggestion.workout,
             duration_min: cur.suggestion.duration_min,
@@ -657,6 +677,7 @@ export function SugerenciaEntreno({
         {tabs && <a class="link" href="/entreno/historial">Historial</a>}
       </header>
       {tabs}
+      {program && <a class="card week-link" href="/plan"><strong>{program.done ? '✓ ' : ''}{PROGRAMS[program.program].name}</strong><span class="muted">{program.done ? 'Sesión de hoy hecha →' : `Hoy toca la sesión ${program.progress.next} →`}</span></a>}
 
       {offline && (
         <p class="banner offline">
@@ -729,6 +750,7 @@ export function SugerenciaEntreno({
               </div>
             </div>
 
+            {data.plan_dose && data.workout.kind !== 'rest' && data.workout.kind !== 'coach' && <p class="plan-focus">{data.plan_dose.label}</p>}
             <p class="sugg-rationale">{data.workout.rationale_es}</p>
 
             {biofeedbackNotes.length > 0 && (
