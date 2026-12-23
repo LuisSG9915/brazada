@@ -105,7 +105,7 @@ export function SesionEntreno({ id }: { id: string }) {
               {w.gym_exercises.map((ex) => (
                 <li key={ex.exercise_id} class="sugg-ex-card">
                   <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.sets}×{ex.reps} · {ex.rest_s} s desc.</span></div>
-                  <ExerciseImages name={ex.name} images={ex.images} />
+                  <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                   <HowToSteps id={ex.exercise_id} name={ex.name} collapsible />
                   {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                 </li>

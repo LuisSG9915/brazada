@@ -828,7 +828,7 @@ export function SugerenciaEntreno({
                   {data.workout.warmup_block.exercises.map((ex) => (
                     <li key={ex.exercise_id} class="sugg-ex-card">
                       <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.work_s} s</span></div>
-                      <ExerciseImages name={ex.name} images={ex.images} />
+                      <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                       <HowToSteps id={ex.exercise_id} name={ex.name} />
                       {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                     </li>
@@ -852,7 +852,7 @@ export function SugerenciaEntreno({
                     {configured && ex.place && ex.place !== 'casa' && data.workout.activity &&
                       (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
                       noHaveButton(data.workout.activity, ex.place)}
-                    {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} />}
+                    <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                     <HowToSteps id={ex.exercise_id} name={ex.name} collapsible />
                     {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                   </li>
@@ -873,7 +873,7 @@ export function SugerenciaEntreno({
                   {configured && cardio.place && cardio.place !== 'casa' &&
                     (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
                     noHaveButton(data.workout.activity, cardio.place)}
-                  <ExerciseImages name={cardio.name} images={cardio.images} />
+                  <ExerciseImages id={cardio.exercise_id} name={cardio.name} images={cardio.images} />
                   <HowToSteps id={cardio.exercise_id} name={cardio.name} collapsible />
                   {cardio.notes && <p class="sugg-note">{cardio.notes}</p>}
                 </div>

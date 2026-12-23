@@ -91,7 +91,7 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
                     <strong>{ex.name}</strong>
                     <span class="num">{ex.sets} × {ex.exercise_id === 'ex_colgarse' ? spanEs(ex.reps) : ex.reps}</span>
                   </div>
-                  {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} />}
+                  <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                   <HowToSteps id={ex.exercise_id} name={ex.name} />
                   {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                 </li>

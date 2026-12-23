@@ -634,7 +634,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             {gym.map((g, i) => (
               <fieldset key={`${g.exercise_id}-${i}`} class="set">
                 <legend>{g.name}{g.block ? ` · ${g.block === 'cardio' ? 'cardio' : 'calentamiento'}` : ''}</legend>
-                {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
+                {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages id={g.exercise_id} name={g.name} images={g.images} />}
                 {g.block ? (
                   <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.seconds ?? ''} onInput={(e) => updGym(i, { seconds: (e.target as HTMLInputElement).value })} />
                 ) : isMobility(g.exercise_id) ? (

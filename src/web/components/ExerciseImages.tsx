@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { animationOf } from '../exercise-anim';
+import { ExerciseAnim } from './ExerciseAnim';
 
 /** Fotos de inicio y final del ejercicio, alternándose como animación simple (estáticas si se pide menos movimiento o fuera de pantalla).
  *  Cada foto dice si es el inicio o el final, y la persona puede pausar en una pose. */
 const HOLD_MS = 1800;
 const STEP = ['1 · Inicio', '2 · Final'];
 
-export function ExerciseImages({ name, images, paused = false }: { name: string; images: string[]; paused?: boolean }) {
+function Photos({ name, images, paused = false }: { name: string; images: string[]; paused?: boolean }) {
   const [frame, setFrame] = useState(0);
   const [inView, setInView] = useState(true);
   const [held, setHeld] = useState(false);
@@ -48,5 +50,22 @@ export function ExerciseImages({ name, images, paused = false }: { name: string;
         </button>
       )}
     </div>
+  );
+}
+
+/** Cómo se hace el ejercicio: la animación si existe; si no, sus fotos. `photosToggle` deja cambiar entre las dos. */
+export function ExerciseImages({ id, name, images, paused, photosToggle = false }: {
+  id?: string; name: string; images: string[]; paused?: boolean; photosToggle?: boolean;
+}) {
+  const [photos, setPhotos] = useState(false);
+  const move = id ? animationOf(id) : undefined;
+  if (!move) return <Photos name={name} images={images} paused={paused} />;
+  return (
+    <>
+      {photos ? <Photos name={name} images={images} paused={paused} /> : <ExerciseAnim move={move} name={name} paused={paused} />}
+      {photosToggle && images.length > 0 && (
+        <button type="button" class="link" onClick={() => setPhotos(!photos)}>{photos ? 'Ver animación' : 'Ver fotos'}</button>
+      )}
+    </>
   );
 }

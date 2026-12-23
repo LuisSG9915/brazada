@@ -48,7 +48,7 @@ export function FichaEjercicio({ id }: { id: string }) {
       {ex && (
         <>
           {warn && <p class="constraint-pill"><IconAlert size={14} /><span>Hoy no conviene por tus avisos de dolor o cansancio.</span></p>}
-          <ExerciseImages name={ex.name} images={ex.images} />
+          <ExerciseImages id={ex.id} name={ex.name} images={ex.images} photosToggle />
           <dl class="week-stats">
             <dt>Músculos</dt><dd>{ex.muscle_groups.join(', ') || '—'}</dd>
             <dt>Equipo</dt><dd>{equipment(ex.place)}</dd>

@@ -120,7 +120,7 @@ it('permite cambiar a Ejercicios en Casa y regenerar mostrando imágenes del eje
 
   expect(await screen.findByText('Fuerza y core en casa')).toBeTruthy();
   expect(screen.getByText('Plancha')).toBeTruthy();
-  expect(screen.getAllByAltText(/Plancha:/)[0].getAttribute('src')).toBe('/ex/Plank/0.jpg');
+  expect(screen.getByRole('img', { name: 'Animación de Plancha' })).toBeTruthy();
 });
 
 it('Usar este entreno guarda el borrador y NuevoEntreno ?draft=1 lo pre-llena ajustando largos a alberca de 50 m', async () => {
