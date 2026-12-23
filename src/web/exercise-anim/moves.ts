@@ -4,18 +4,21 @@ import {
 
 /** Fase: segundos, avance inicial, avance final y texto. El avance va de 0 (inicio) a 1 (final); -1 es el otro lado. */
 type Phase = [number, number, number, string];
-export type Move = {
+export type BaseMove = {
   /** Encuadre del SVG: x, y, ancho y alto, con y hacia abajo. */
   box: [number, number, number, number];
   timeline: Phase[];
-  pose: (s: number) => Pose;
-  muscles: Muscle[];
-  /** Puntos que no deben moverse: apoyos y agarres fijos. */
-  anchors: (p: Pose) => Point[];
   /** Postura que se aguanta: el músculo se marca todo el tiempo. */
   hold?: boolean;
   /** Segundo del bucle que se queda fijo mientras corre el tiempo de la serie. */
   steadyAt?: number;
+};
+/** Movimiento que se entiende de perfil. */
+export type Move = BaseMove & {
+  pose: (s: number) => Pose;
+  muscles: Muscle[];
+  /** Puntos que no deben moverse: apoyos y agarres fijos. */
+  anchors: (p: Pose) => Point[];
   /** Pierna que trabaja, si cambia con el lado. */
   working?: (s: number) => 'near' | 'far';
   behind?: (p: Pose, s: number) => string;
@@ -247,7 +250,7 @@ const calfRaise = (s: number): Pose => {
   return { hip, sh, head: 0, ...both({ knee, ank, foot, ...armTo(sh, [sh[0] + 15, sh[1] + 2]) }) };
 };
 
-export const MOVES: Record<string, Move> = {
+export const SIDE_MOVES: Record<string, Move> = {
   fx_Bodyweight_Squat: squat(squatWith(7, (b, s) => armAt(b.sh, mix(-88, 0, s), mix(-82, 5, s))), 'De pie, con los pies al ancho de los hombros.'),
   ex_sentadilla: squat(backSquat, 'De pie, con la barra en la espalda alta.', { box: [-72, -192, 154, 200], front: (p) => plate(backBar(p)) }),
   ex_sentadilla_goblet: squat(

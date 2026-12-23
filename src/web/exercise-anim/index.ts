@@ -1,7 +1,11 @@
 import { drawArm, drawLeg, drawMuscle, drawTrunk, type Muscle } from './body';
-import { MOVES, type Move } from './moves';
+import { drawScene } from './body3';
+import { SIDE_MOVES, type Move as SideMove } from './moves';
+import { TURN_MOVES, type TurnMove } from './moves3';
 
-export { MOVES, type Move };
+export type Move = SideMove | TurnMove;
+export { SIDE_MOVES, TURN_MOVES };
+export const MOVES: Record<string, Move> = { ...SIDE_MOVES, ...TURN_MOVES };
 
 /** Animación del ejercicio, o undefined si solo tiene fotos. */
 export const animationOf = (id: string): Move | undefined => (Object.hasOwn(MOVES, id) ? MOVES[id] : undefined);
@@ -22,17 +26,22 @@ export function sample(m: Move, t: number): { s: number; text: string } {
   return { s: first[1], text: first[3] };
 }
 
+function drawSide(m: SideMove, s: number, power: number): string {
+  const p = m.pose(s);
+  const side = m.working?.(s) ?? 'near';
+  // Cada músculo va justo encima de la parte que lo lleva, para que nada lo tape.
+  const muscles = (wanted: (k: Muscle) => boolean) => m.muscles.filter(wanted).map((k) => drawMuscle(p, k, power, side)).join('');
+  const ofFarLeg = (k: Muscle) => side === 'far' && (k === 'cuadriceps' || k === 'femoral');
+  const ofArm = (k: Muscle) => k === 'triceps';
+  return (m.behind?.(p, s) ?? '') + drawArm(p, true) + drawLeg(p, true) + muscles(ofFarLeg) + drawTrunk(p) + drawLeg(p, false)
+    + muscles((k) => !ofFarLeg(k) && !ofArm(k)) + (m.front?.(p, s) ?? '') + drawArm(p, false) + muscles(ofArm) + (m.top?.(p, s) ?? '');
+}
+
 /** Contenido del SVG en el segundo `t`. */
 export function frame(m: Move, t: number): { svg: string; text: string } {
   const { s, text } = sample(m, t);
+  const power = m.hold ? 1 : Math.min(1, Math.abs(s));
+  if (!('view' in m)) return { svg: drawSide(m, s, power), text };
   const p = m.pose(s);
-  const power = Math.abs(s);
-  const side = m.working?.(s) ?? 'near';
-  // Cada músculo va justo encima de la parte que lo lleva, para que nada lo tape.
-  const muscles = (wanted: (k: Muscle) => boolean) => m.muscles.filter(wanted).map((k) => drawMuscle(p, k, m.hold ? 1 : power, side)).join('');
-  const ofFarLeg = (k: Muscle) => side === 'far' && (k === 'cuadriceps' || k === 'femoral');
-  const ofArm = (k: Muscle) => k === 'triceps';
-  const svg = (m.behind?.(p, s) ?? '') + drawArm(p, true) + drawLeg(p, true) + muscles(ofFarLeg) + drawTrunk(p) + drawLeg(p, false)
-    + muscles((k) => !ofFarLeg(k) && !ofArm(k)) + (m.front?.(p, s) ?? '') + drawArm(p, false) + muscles(ofArm) + (m.top?.(p, s) ?? '');
-  return { svg, text };
+  return { svg: drawScene(p, m.muscles, power, m.view, m.props?.(p, s), m.ground), text };
 }

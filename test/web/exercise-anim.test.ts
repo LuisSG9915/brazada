@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { howTo } from '../../src/shared/exercise-howto';
 import { BONES, angle, type Point, type Pose } from '../../src/web/exercise-anim/body';
-import { MOVES, animationOf, frame, sample, totalSeconds } from '../../src/web/exercise-anim';
+import { MOVES, SIDE_MOVES, TURN_MOVES, animationOf, frame, sample, totalSeconds } from '../../src/web/exercise-anim';
+import { frontOf, hipOf, project, shoulderOf, size, sub, dot, upOf, type Pose3, type Vec } from '../../src/web/exercise-anim/body3';
 
 const FIRST_BATCH = [
   'fx_Bodyweight_Squat', 'ex_sentadilla', 'ex_sentadilla_goblet', 'fx_Dumbbell_Squat', 'ex_zancadas', 'ex_peso_muerto_rumano',
@@ -13,12 +14,12 @@ const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const turn = (d: number) => ((d + 540) % 360) - 180;
 /** Cuadros de todo el bucle, cada 50 ms. */
 const poses = (id: string): Pose[] => {
-  const m = MOVES[id]!;
+  const m = SIDE_MOVES[id]!;
   return Array.from({ length: Math.ceil(totalSeconds(m) / 0.05) }, (_, i) => m.pose(sample(m, i * 0.05).s));
 };
 
 it('la primera tanda tiene 24 animaciones de ejercicios del catálogo', () => {
-  expect(Object.keys(MOVES).sort()).toEqual([...FIRST_BATCH].sort());
+  expect(Object.keys(SIDE_MOVES).sort()).toEqual([...FIRST_BATCH].sort());
   for (const id of FIRST_BATCH) expect(howTo(id), id).toBeDefined();
   expect(animationOf('ex_desconocido')).toBeUndefined();
   expect(animationOf('constructor')).toBeUndefined();
@@ -48,7 +49,7 @@ describe.each(FIRST_BATCH)('%s', (id) => {
   });
 
   it('nada atraviesa el piso y los apoyos no se mueven', () => {
-    const m = MOVES[id]!;
+    const m = SIDE_MOVES[id]!;
     const first = m.anchors(m.pose(sample(m, 0).s));
     expect(first.length).toBeGreaterThan(0);
     for (const p of poses(id)) {
@@ -68,7 +69,7 @@ describe.each(FIRST_BATCH)('%s', (id) => {
   });
 
   it('dibuja números válidos dentro del cuadro y un texto por fase', () => {
-    const m = MOVES[id]!;
+    const m = SIDE_MOVES[id]!;
     const [x, y, w, h] = m.box;
     for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
     for (const p of poses(id)) {
@@ -82,15 +83,90 @@ describe.each(FIRST_BATCH)('%s', (id) => {
 });
 
 it('el músculo resaltado no queda tapado por el brazo', () => {
-  const m = MOVES.ex_ext_triceps!;
+  const m = SIDE_MOVES.ex_ext_triceps!;
   const svg = frame(m, 2).svg;
   expect(svg.lastIndexOf('--anim-muscle')).toBeGreaterThan(svg.lastIndexOf('--anim-shirt)'));
 });
 
 it('las zancadas alternan la pierna de adelante', () => {
-  const m = MOVES.ex_zancadas!;
+  const m = SIDE_MOVES.ex_zancadas!;
   const right = m.pose(1), left = m.pose(-1);
   expect(right.near.ank[0]).toBeGreaterThan(right.far.ank[0]);
   expect(left.far.ank[0]).toBeGreaterThan(left.near.ank[0]);
   expect(m.timeline.some((k) => k[2] === -1)).toBe(true);
+});
+
+const SECOND_BATCH = [
+  'ex_rot_externa', 'fx_Internal_Rotation_with_Band', 'fx_Band_Pull_Apart', 'ex_plancha_lateral', 'fx_Monster_Walk', 'ex_pajaros',
+  'fx_Reverse_Flyes', 'fx_Reverse_Flyes_With_External_Rotation', 'fx_Back_Flyes_-_With_Bands', 'fx_Cross_Over_-_With_Bands', 'ex_face_pull',
+  'ex_pallof', 'ex_press_militar', 'fx_Dumbbell_Shoulder_Press', 'fx_Shoulder_Press_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press',
+  'fx_Squats_-_With_Bands', 'fx_Calf_Raises_-_With_Bands', 'fx_External_Rotation', 'fx_Hip_Circles_prone',
+];
+const poses3 = (id: string): Pose3[] => {
+  const m = TURN_MOVES[id]!;
+  return Array.from({ length: Math.ceil(totalSeconds(m) / 0.05) }, (_, i) => m.pose(sample(m, i * 0.05).s));
+};
+const far = (a: Vec, b: Vec) => size(sub(a, b));
+
+it('la segunda tanda tiene 20 animaciones y ninguna repite ejercicio', () => {
+  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH].sort());
+  expect(Object.keys(MOVES)).toHaveLength(44);
+  for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
+});
+
+describe.each(SECOND_BATCH)('%s', (id) => {
+  it('los huesos no cambian de largo y el cuerpo queda recto', () => {
+    for (const p of poses3(id)) {
+      expect(far(p.pelvis, p.chest)).toBeCloseTo(BONES.torso, 1);
+      expect(size(p.right)).toBeCloseTo(1, 3);
+      expect(Math.abs(dot(p.right, upOf(p)))).toBeLessThan(0.02);
+      for (const side of ['R', 'L'] as const) {
+        const l = p[side];
+        expect(far(hipOf(p, side), l.knee)).toBeCloseTo(BONES.thigh, 1);
+        expect(far(l.knee, l.ank)).toBeCloseTo(BONES.shin, 1);
+        expect(far(shoulderOf(p, side), l.elb)).toBeCloseTo(BONES.upper, 1);
+        expect(far(l.elb, l.hand)).toBeCloseTo(BONES.fore, 1);
+      }
+    }
+  });
+
+  it('las rodillas se doblan hacia el frente y nada atraviesa el piso', () => {
+    for (const p of poses3(id)) {
+      const front = frontOf(p);
+      for (const side of ['R', 'L'] as const) {
+        const l = p[side], hip = hipOf(p, side);
+        const axis = sub(l.ank, hip);
+        const along = dot(sub(l.knee, hip), axis) / dot(axis, axis);
+        const out: Vec = [0, 1, 2].map((i) => l.knee[i]! - hip[i]! - axis[i]! * along) as Vec;
+        // Sentado con el torso inclinado, el frente de las piernas es el del pie y no el del pecho.
+        expect(Math.max(dot(out, front), dot(out, l.toe))).toBeGreaterThan(-1.5);
+        for (const q of [l.knee, l.ank, l.elb, l.hand]) expect(q[1]).toBeGreaterThan(1.5);
+      }
+    }
+  });
+
+  it('los apoyos no se mueven y el bucle no salta', () => {
+    const m = TURN_MOVES[id]!, all = poses3(id);
+    const first = m.anchors(all[0]!);
+    expect(first.length).toBeGreaterThan(0);
+    all.forEach((p, i) => {
+      m.anchors(p).forEach((q, k) => expect(far(q, first[k]!), `apoyo ${k}`).toBeLessThan(0.3));
+      const next = all[(i + 1) % all.length]!;
+      for (const [a, b] of [[p.pelvis, next.pelvis], [p.R.hand, next.R.hand], [p.L.hand, next.L.hand], [p.R.ank, next.R.ank], [p.R.knee, next.R.knee]] as const) expect(far(a, b)).toBeLessThan(9);
+    });
+  });
+
+  it('queda dentro del cuadro, con números válidos y un texto por fase', () => {
+    const m = TURN_MOVES[id]!;
+    const [x, y, w, h] = m.box;
+    for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
+    for (const p of poses3(id)) {
+      for (const q of [p.chest, p.R.hand, p.L.hand, p.R.ank, p.L.ank, p.R.elb, p.L.elb, p.R.knee, p.L.knee]) {
+        const { at } = project(q, m.view);
+        expect(at[0]).toBeGreaterThan(x + 5); expect(at[0]).toBeLessThan(x + w - 5);
+        expect(-at[1]).toBeGreaterThan(y + 5); expect(-at[1]).toBeLessThan(y + h - 1);
+      }
+    }
+    for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
+  });
 });
