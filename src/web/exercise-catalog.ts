@@ -1,7 +1,8 @@
 import { apiFetch } from './api';
 import { localDb } from './db/local';
 
-const KEY = 'exercise_catalog_at';
+/** Cambia cuando el catálogo crece: así cada teléfono lo vuelve a pedir sin esperar la semana. */
+const KEY = 'exercise_catalog_at_2';
 const MAX_AGE_MS = 7 * 86_400_000;
 
 /** Con ids sin nombre (un ejercicio creado en otro teléfono) no se espera la semana, pero tampoco se pide en cada pantalla. */

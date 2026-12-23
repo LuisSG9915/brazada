@@ -38,6 +38,9 @@ describe('ejercicios', () => {
     expect(filterExercises(list, { q: 'BICEPS' }).map((x) => x.name)).toEqual(['Curl de bíceps']);
     expect(filterExercises(list, { place: 'gimnasio' }).map((x) => x.name)).toEqual(['Press de banca']);
     expect(filterExercises(list, { muscle: 'pecho', q: 'curl' })).toEqual([]);
+    const byLevel = ['ex_plancha', 'fx_Front_Barbell_Squat', 'propio'].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa' }));
+    expect(filterExercises(byLevel, { level: 'experto' }).map((x) => x.id)).toEqual(['fx_Front_Barbell_Squat']);
+    expect(filterExercises(byLevel, { level: null })).toHaveLength(3);
   });
 });
 

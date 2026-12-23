@@ -1,3 +1,4 @@
+import { levelOf, type Level } from './exercise-meta';
 import type { DerivedConstraints } from './readiness';
 import {
   GYM_TEMPLATES, SWIM_TEMPLATES, filterGymTemplates, filterSwimTemplates, resolveGymTemplate, scaleSwimTemplate,
@@ -65,6 +66,8 @@ const GROUP_OF: Record<string, MuscleGroup> = {
 /** Grupo del músculo principal (el primero de la lista). */
 export const muscleOf = (ex: Pick<CatalogExercise, 'muscle_groups'>): MuscleGroup | null => GROUP_OF[fold(ex.muscle_groups[0] ?? '')] ?? null;
 
+export const LEVEL_OPTIONS: [Level, string][] = [['principiante', 'Principiante'], ['intermedio', 'Intermedio'], ['experto', 'Experto']];
+
 export const PLACE_OPTIONS: [string, string][] = [
   ['', 'Todos'], ['casa', 'Casa'], ['ligas', 'Ligas'], ['mancuernas', 'Mancuernas'], ['kettlebell', 'Kettlebell'], ['pelota', 'Pelota'], ['gimnasio', 'Gimnasio'],
 ];
@@ -73,12 +76,12 @@ const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
 export const matchesPlace = (rowPlace: string | null | undefined, filter: string): boolean =>
   !filter || (filter === 'gimnasio' ? GYM_PLACES.has(rowPlace ?? '') : rowPlace === filter);
 
-export function filterExercises<T extends Pick<CatalogExercise, 'name' | 'muscle_groups' | 'place'>>(
-  list: T[], f: { q?: string; place?: string; muscle?: MuscleGroup | null },
+export function filterExercises<T extends Pick<CatalogExercise, 'name' | 'muscle_groups' | 'place'> & { id?: string }>(
+  list: T[], f: { q?: string; place?: string; muscle?: MuscleGroup | null; level?: Level | null },
 ): T[] {
   const words = fold(f.q ?? '').split(/\s+/).filter(Boolean);
   return list
-    .filter((x) => matchesPlace(x.place, f.place ?? '') && (!f.muscle || muscleOf(x) === f.muscle) && words.every((w) => fold(x.name).includes(w)))
+    .filter((x) => matchesPlace(x.place, f.place ?? '') && (!f.muscle || muscleOf(x) === f.muscle) && (!f.level || levelOf(x.id ?? '') === f.level) && words.every((w) => fold(x.name).includes(w)))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 

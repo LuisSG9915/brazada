@@ -40,9 +40,9 @@ async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
   await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
 }
 
-// Fotos de ejercicios: no se precargan (≈19 MB); se guardan la primera vez que se ven (cache-first, FIFO max 120).
+// Fotos de ejercicios: no se precargan (≈35 MB); se guardan la primera vez que se ven (cache-first, FIFO max 240).
 const EX_CACHE = 'brazada-ex-v1';
-const EX_CACHE_MAX = 120;
+const EX_CACHE_MAX = 240;
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex/')) return;

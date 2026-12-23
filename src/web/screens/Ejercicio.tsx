@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
+import { isMobility, levelOf, type Level } from '../../shared/exercise-meta';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import {
-  MUSCLE_GROUPS, PLACE_OPTIONS, SWIM_FOCUS_LABEL, filterExercises, monthSummary, sessionOfDay,
+  LEVEL_OPTIONS, MUSCLE_GROUPS, PLACE_OPTIONS, SWIM_FOCUS_LABEL, filterExercises, monthSummary, sessionOfDay,
   type HistorySport, type MuscleGroup, type SessionOption, type Sport, type WorkoutRow,
 } from '../../shared/exercise-library';
 import { WARMUP_IDS, needsLowImpact } from '../../shared/combined-session';
@@ -106,7 +107,7 @@ function SportPanel({ sport }: { sport: Sport }) {
   const suffix = `?ver=${sport}${date !== todayLocal() ? `&date=${date}` : ''}`;
   const sessions = lib.sessions.filter((s) => s.sport === sport);
   const next = sessionOfDay(sessions, date);
-  const strength = lib.catalog.filter((x) => !isCardioExercise(x));
+  const strength = lib.catalog.filter((x) => !isCardioExercise(x) && !isMobility(x.id));
   const dateParam = date !== todayLocal() ? `&date=${date}` : '';
 
   return (
@@ -136,7 +137,7 @@ function SportPanel({ sport }: { sport: Sport }) {
       {sport === 'pesas' && <OwnExercises onChange={() => { void loadLibrary(date).then(setLib).catch(() => undefined); }} />}
       {sport === 'pesas' && <Exercises list={strength} lib={lib} suffix={suffix} filters />}
       {sport === 'cardio' && <Exercises list={lib.catalog.filter(isCardioExercise)} lib={lib} suffix={suffix} />}
-      {sport === 'movilidad' && <Exercises list={lib.catalog.filter((x) => WARMUP_IDS.includes(x.id))} lib={lib} suffix={suffix} />}
+      {sport === 'movilidad' && <Exercises list={lib.catalog.filter((x) => WARMUP_IDS.includes(x.id) || isMobility(x.id))} lib={lib} suffix={suffix} filters />}
     </>
   );
 }
@@ -195,9 +196,10 @@ function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExerci
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
   const [place, setPlace] = useState('');
+  const [level, setLevel] = useState<Level | ''>('');
   const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [q, muscle, place]);
-  const found = filterExercises(list, { q, place, muscle: muscle || null });
+  useEffect(() => setLimit(PAGE), [q, muscle, place, level]);
+  const found = filterExercises(list, { q, place, muscle: muscle || null, level: level || null });
 
   return (
     <section aria-labelledby="ejercicios">
@@ -211,6 +213,11 @@ function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExerci
           <select id="ej-equipo" value={place} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
             {PLACE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
+          <label for="ej-nivel">Nivel</label>
+          <select id="ej-nivel" value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value as Level | '')}>
+            <option value="">Todos</option>
+            {LEVEL_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
         </div>
       )}
       {list.length === 0 && <p class="muted">Conéctate a internet una vez para descargar los ejercicios.</p>}
@@ -220,7 +227,7 @@ function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExerci
           <li key={x.id}>
             <a class="ex-pick" href={`/entreno/ejercicio/${encodeURIComponent(x.id)}${suffix}`}>
               {x.images[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
-              <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small>
+              <span>{x.name}<br /><small class="muted">{[x.muscle_groups.slice(0, 3).join(', '), levelOf(x.id)].filter(Boolean).join(' · ')}</small>
                 {isDiscouraged(x, lib) && <><br /><small class="ex-warn">Hoy no conviene</small></>}</span>
             </a>
           </li>

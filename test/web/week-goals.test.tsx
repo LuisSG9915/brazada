@@ -17,7 +17,7 @@ const outbox = () => localDb.outbox.toArray();
 beforeEach(async () => {
   localStorage.clear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
-  await localDb.meta.put({ key: 'exercise_catalog_at', value: Date.now() });
+  await localDb.meta.put({ key: 'exercise_catalog_at_2', value: Date.now() });
 });
 afterEach(cleanup);
 

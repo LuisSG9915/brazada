@@ -8,6 +8,8 @@ import { localDb } from '../../src/web/db/local';
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => { throw new Error('offline'); }), apiFetch: vi.fn(async () => { throw new Error('offline'); }) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
+import { apiFetch } from '../../src/web/api';
+import { refreshExerciseCatalog } from '../../src/web/exercise-catalog';
 import { Ejercicio } from '../../src/web/screens/Ejercicio';
 import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
 import { HistorialEntrenos } from '../../src/web/screens/HistorialEntrenos';
@@ -62,6 +64,44 @@ it('Pesas filtra ejercicios por músculo y Cardio lista los suyos', async () => 
   mount('/entreno/sugerido?ver=cardio', <Ejercicio />);
   expect(await screen.findByRole('link', { name: /Saltar la cuerda/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Carrera' }).getAttribute('href')).toBe('/entreno/nuevo?tab=otro&act=carrera');
+});
+
+it('Movilidad lista los estiramientos y Pesas no; Nivel filtra y los propios solo salen en Todos', async () => {
+  await localDb.exercises.bulkPut([
+    { id: 'fx_Childs_Pose', name: 'Postura del niño', muscle_groups: ['espalda baja'], place: 'casa', images: [] },
+    { id: 'fx_Front_Barbell_Squat', name: 'Sentadilla frontal', muscle_groups: ['cuádriceps'], place: 'barra', images: [] },
+    { id: 'mio1', name: 'A mi manera', muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' },
+  ] as any);
+  const v = mount('/entreno/sugerido?ver=movilidad', <Ejercicio />);
+  expect(await screen.findByRole('link', { name: /Postura del niño/ })).toBeTruthy();
+  v.unmount();
+  mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  const level = await screen.findByLabelText('Nivel');
+  const list = () => [...document.querySelectorAll('.ex-pick')].map((x) => x.textContent);
+  expect(list().some((t) => t?.includes('A mi manera'))).toBe(true);
+  fireEvent.input(screen.getByLabelText('Buscar ejercicio'), { target: { value: 'postura' } });
+  expect(await screen.findByText(/Ningún ejercicio coincide/)).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Buscar ejercicio'), { target: { value: '' } });
+  fireEvent.change(level, { target: { value: 'experto' } });
+  await waitFor(() => expect(list()).toHaveLength(1));
+  expect(list()[0]).toMatch(/Sentadilla frontal.*experto/);
+});
+
+it('la ficha dice el nivel; la de un ejercicio propio abre sin nivel ni pasos', async () => {
+  await localDb.exercises.put({ id: 'mio1', name: 'A mi manera', muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' } as any);
+  const v = mount('/entreno/ejercicio/ex_plancha?ver=pesas', <FichaEjercicio id="ex_plancha" />);
+  expect((await screen.findByText('Nivel')).nextElementSibling?.textContent).toBe('Principiante');
+  v.unmount();
+  mount('/entreno/ejercicio/mio1?ver=pesas', <FichaEjercicio id="mio1" />);
+  expect(await screen.findByRole('heading', { name: 'A mi manera' })).toBeTruthy();
+  expect(screen.queryByText('Nivel')).toBeNull();
+});
+
+it('un teléfono con el catálogo anterior recién descargado vuelve a pedirlo', async () => {
+  await localDb.meta.put({ key: 'exercise_catalog_at', value: Date.now() });
+  vi.mocked(apiFetch).mockClear();
+  await refreshExerciseCatalog();
+  expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
 });
 
 it('sin catálogo explica qué hacer', async () => {

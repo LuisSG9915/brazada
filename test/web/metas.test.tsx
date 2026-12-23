@@ -19,7 +19,7 @@ beforeEach(async () => {
   localStorage.clear();
   vi.stubGlobal('fetch', fetchMock);
   await Promise.all(localDb.tables.map((t) => t.clear()));
-  await localDb.meta.put({ key: 'exercise_catalog_at', value: Date.now() });
+  await localDb.meta.put({ key: 'exercise_catalog_at_2', value: Date.now() });
   await localDb.exercises.put({ id: 'sq', name: 'Sentadilla' });
   await localDb.table('profile').put({ id: 'profile', birth_date: '1990-01-01', height_cm: 175, updated_at: at });
   await localDb.table('body_metric').put({ id: 'b1', local_date: addDays(T, -1), weight_kg: 80, updated_at: at });

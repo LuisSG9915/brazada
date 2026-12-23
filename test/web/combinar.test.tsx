@@ -276,7 +276,7 @@ it('con conexión guarda el catálogo de ejercicios una vez por semana para pode
   const r = render(<SugerenciaEntreno />);
   await waitFor(async () => expect(await localDb.exercises.count()).toBe(1));
   expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
-  await waitFor(async () => expect(await localDb.meta.get('exercise_catalog_at')).toBeTruthy());
+  await waitFor(async () => expect(await localDb.meta.get('exercise_catalog_at_2')).toBeTruthy());
   r.unmount();
   render(<SugerenciaEntreno />);
   await screen.findByText('Fuerza');

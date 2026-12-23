@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { LEVEL_OPTIONS } from '../../shared/exercise-library';
+import { levelOf } from '../../shared/exercise-meta';
 import type { CatalogExercise } from '../../shared/workout-templates';
 import { exerciseHomeFor, navigateBack } from '../back';
 import { ExerciseImages } from '../components/ExerciseImages';
@@ -18,6 +20,7 @@ export function FichaEjercicio({ id }: { id: string }) {
   const date = queryDate() ?? today;
   const [ex, setEx] = useState<CatalogExercise | null | undefined>(undefined);
   const [warn, setWarn] = useState(false);
+  const level = LEVEL_OPTIONS.find(([k]) => k === levelOf(id))?.[1];
 
   useEffect(() => {
     let active = true;
@@ -49,6 +52,7 @@ export function FichaEjercicio({ id }: { id: string }) {
           <dl class="week-stats">
             <dt>Músculos</dt><dd>{ex.muscle_groups.join(', ') || '—'}</dd>
             <dt>Equipo</dt><dd>{equipment(ex.place)}</dd>
+            {level && <><dt>Nivel</dt><dd>{level}</dd></>}
           </dl>
           <StrengthSection id={ex.id} />
           <HowToSteps id={ex.id} name={ex.name} />
