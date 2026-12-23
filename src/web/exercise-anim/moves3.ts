@@ -53,7 +53,7 @@ const ROTATION: View = { turn: 68, tilt: 26 };
 const rotate = (from: number, to: number) => (s: number): Pose3 => standing((sh, k) => (k === 1
   ? armDir(sh, [0.06, -1, 0.05], level(mix(from, to, s)))
   : onHip(STAND)(sh, k)));
-const rotation = (from: number, to: number, anchorZ: number, timeline: BaseMove['timeline']): TurnMove => ({
+export const rotation = (from: number, to: number, anchorZ: number, timeline: BaseMove['timeline']): TurnMove => ({
   box: [-96, -176, 192, 206], view: ROTATION, pose: rotate(from, to), muscles: ['hombro-der'], timeline,
   anchors: (p) => [p.R.elb, ...feet(p)],
   ground: shadow(4, 0, 26, 32, ROTATION),
@@ -86,7 +86,7 @@ export const PRESS: BaseMove['timeline'] = [
   [0.5, 1, 1, 'Abdomen firme, sin arquear la espalda.'],
   [1.7, 1, 0, 'Baja lento a los hombros.'],
 ];
-const bandUnderFeet = (view: View) => (p: Pose3): Piece[] => [
+export const bandUnderFeet = (view: View) => (p: Pose3): Piece[] => [
   cord([p.R.hand, [-3, 1.5, 13]], view, 'band', 2.8, -12), cord([p.L.hand, [-3, 1.5, -13]], view, 'band', 2.8, -12),
   cord([[-3, 1.5, 13], [-3, 1.5, -13]], view, 'band', 2.8, -12),
 ];

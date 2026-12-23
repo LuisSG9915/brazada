@@ -12,11 +12,11 @@ import {
 
 type Timeline = Move['timeline'];
 /** Entra, sostiene y sale. Con el tiempo corriendo se queda en la postura (`steadyAt`). */
-const held = (start: string, go: string, hold: string, back = 'Regresa lento. A la mitad, cambia de lado.'): { timeline: Timeline; steadyAt: number; hold: true } => ({
+export const held = (start: string, go: string, hold: string, back = 'Regresa lento. A la mitad, cambia de lado.'): { timeline: Timeline; steadyAt: number; hold: true } => ({
   timeline: [[0.7, 0, 0, start], [1.4, 0, 1, go], [2.8, 1, 1, hold], [1.3, 1, 0, back]], steadyAt: 3, hold: true,
 });
 /** Repite el mismo tramo sin parar. */
-const loop = (seconds: number, texts: string[]): { timeline: Timeline; steady: true; hold: true } => ({
+export const loop = (seconds: number, texts: string[]): { timeline: Timeline; steady: true; hold: true } => ({
   timeline: texts.map((t) => [seconds, 0, 1, t]), steady: true, hold: true,
 });
 
@@ -24,18 +24,18 @@ const loop = (seconds: number, texts: string[]): { timeline: Timeline; steady: t
 
 const REACH = BONES.upper + BONES.fore - 0.1;
 /** Mano hacia un punto, sin pasar del largo del brazo. */
-const armNear = (sh: Point, to: Point, out = false) => armTo(sh, move(sh, angle(sh, to), Math.min(REACH, distance(sh, to))), out);
-const legNear = (hip: Point, ank: Point, foot = -90) => legTo(hip, move(hip, angle(hip, ank), Math.min(BONES.thigh + BONES.shin - 0.05, distance(hip, ank))), foot);
-const LYING: Move['box'] = [-86, -108, 188, 120];
-const lieMat = () => mat(-80, 94);
-const LIE_HIP: Point = [0, 11], LIE_SH: Point = [-50, 11];
+export const armNear = (sh: Point, to: Point, out = false) => armTo(sh, move(sh, angle(sh, to), Math.min(REACH, distance(sh, to))), out);
+export const legNear = (hip: Point, ank: Point, foot = -90) => legTo(hip, move(hip, angle(hip, ank), Math.min(BONES.thigh + BONES.shin - 0.05, distance(hip, ank))), foot);
+export const LYING: Move['box'] = [-86, -108, 188, 120];
+export const lieMat = () => mat(-80, 94);
+export const LIE_HIP: Point = [0, 11], LIE_SH: Point = [-50, 11];
 /** Boca arriba, con la cabeza a la izquierda; las manos sujetan el muslo de la pierna cercana si se pide. */
 const lying = (near: { knee: Point; ank: Point; foot: number }, far: { knee: Point; ank: Point; foot: number }, holdAt?: (near: { knee: Point }) => Point): Pose => {
   const arm = holdAt ? armNear(LIE_SH, holdAt(near)) : armAt(LIE_SH, -5);
   return { hip: LIE_HIP, sh: LIE_SH, head: 0, near: { ...near, ...arm }, far: { ...far, ...arm } };
 };
 const flatLeg = legAt(LIE_HIP, -2, -2, 0);
-const bentLeg = legTo(LIE_HIP, [36, 7]);
+export const bentLeg = legTo(LIE_HIP, [36, 7]);
 const behindThigh = (u: number) => ({ knee }: { knee: Point }): Point => move(mixPoint(LIE_HIP, knee, u), angle(LIE_HIP, knee) - 90, 6);
 const lieAnchors = (p: Pose): Point[] => [p.hip, p.sh, p.far.ank];
 
@@ -294,18 +294,18 @@ export const near3 = (from: Vec, to: Vec, max = REACH): Vec => { const d = size(
 export const arm3 = (sh: Vec, to: Vec, pole: Vec): Arm => armIk(sh, near3(sh, to), pole);
 export const leg3 = (hip: Vec, to: Vec, pole: Vec, toe: Vec): Leg => legIk(hip, near3(hip, to, 84.95), pole, toe);
 /** Muslo y espinilla por dirección. */
-const legBy = (hip: Vec, thigh: Vec, shin: Vec, toe: Vec): Leg => {
+export const legBy = (hip: Vec, thigh: Vec, shin: Vec, toe: Vec): Leg => {
   const knee = add(hip, unit(thigh), BONES.thigh);
   return { knee, ank: add(knee, unit(shin), BONES.shin), toe };
 };
 const turned = (deg: number): Vec => [-sin(deg), 0, cos(deg)];
 const SEATED: Frame = upright([0, 11, 0], 2);
-const SUPINE: Frame = { pelvis: [0, 11, 0], chest: [-50, 11, 0], right: RIGHT, top: [-1, 0.05, 0] };
+export const SUPINE: Frame = { pelvis: [0, 11, 0], chest: [-50, 11, 0], right: RIGHT, top: [-1, 0.05, 0] };
 const along: Vec = [1, -0.02, 0];
 export const v = {
   open: V(62, 14), front: V(90, 8), nape: V(-64, 10), arms: V(82, 8), floor: V(58, 26), lie: V(26, 26), side: V(90, 14), behind: V(-74, 24), feet: V(16, 12), neck: V(82, 6), lat: V(90, 8), hip: V(52, 12),
 };
-const stand = (view: TurnMove['view']) => shadow(4, 0, 26, 32, view);
+export const stand = (view: TurnMove['view']) => shadow(4, 0, 26, 32, view);
 
 const figureFour = (s: number): Pose3 => {
   const lift = mix(56, 100, s);
@@ -334,9 +334,9 @@ const waistTwist = (s: number): Pose3 => {
   return build(f, standLeg, (sh, k) => arm3(sh, add(f.pelvis, [2, 9, 15 * k]), add([-0.5, 0, 0], turned(48 * s), k)));
 };
 /** De lado en el piso, con la cabeza sobre el brazo de abajo. */
-const LAID = sideways([0, 24, 0], 4, 14);
+export const LAID = sideways([0, 24, 0], 4, 14);
 const lowArm = (sh: Vec): Arm => armDir(sh, [0.25, -0.04, -1], [0.5, 0.05, -0.6]);
-const lowLeg = (hip: Vec): Leg => legBy(hip, [0.72, 0, 0.7], [-0.75, 0, 0.66], [0.6, 0, 0.8]);
+export const lowLeg = (hip: Vec): Leg => legBy(hip, [0.72, 0, 0.7], [-0.75, 0, 0.66], [0.6, 0, 0.8]);
 const sideQuad = (s: number): Pose3 => build(LAID, (hip, k) => {
   if (k === -1) return lowLeg(hip);
   const back = mix(8, -14, s);

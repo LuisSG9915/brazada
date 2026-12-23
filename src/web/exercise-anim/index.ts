@@ -1,14 +1,17 @@
 import { drawArm, drawLeg, drawMuscle, drawTrunk, type Muscle } from './body';
 import { drawScene } from './body3';
 import { FIRST_MOVES, type Move as SideMove } from './moves';
+import { CABLE_SIDE, CABLE_TURN } from './cables';
 import { DUMBBELL_SIDE, DUMBBELL_TURN } from './dumbbells';
+import { GYM_SIDE, GYM_TURN } from './gym';
+import { HOME_SIDE, HOME_TURN } from './home';
 import { MORE_MOVES } from './moves-more';
 import { FIRST_TURNS, type TurnMove } from './moves3';
 import { SIDE_STRETCHES, TURN_STRETCHES } from './stretches';
 
 export type Move = SideMove | TurnMove;
-export const SIDE_MOVES: Record<string, SideMove> = { ...FIRST_MOVES, ...MORE_MOVES, ...SIDE_STRETCHES, ...DUMBBELL_SIDE };
-export const TURN_MOVES: Record<string, TurnMove> = { ...FIRST_TURNS, ...TURN_STRETCHES, ...DUMBBELL_TURN };
+export const SIDE_MOVES: Record<string, SideMove> = { ...FIRST_MOVES, ...MORE_MOVES, ...SIDE_STRETCHES, ...DUMBBELL_SIDE, ...HOME_SIDE, ...GYM_SIDE, ...CABLE_SIDE };
+export const TURN_MOVES: Record<string, TurnMove> = { ...FIRST_TURNS, ...TURN_STRETCHES, ...DUMBBELL_TURN, ...HOME_TURN, ...GYM_TURN, ...CABLE_TURN };
 export const MOVES: Record<string, Move> = { ...SIDE_MOVES, ...TURN_MOVES };
 
 /** Animación del ejercicio, o undefined si solo tiene fotos. */

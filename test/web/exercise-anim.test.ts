@@ -112,10 +112,166 @@ const DUMBBELL_TURN_IDS = [
   'fx_Incline_Dumbbell_Flyes',
   'fx_Lying_Rear_Delt_Raise',
 ];
-const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS, ...DUMBBELL_SIDE_IDS];
+const HOME_SIDE_IDS = [
+  'ex_crunch',
+  'fx_Tuck_Crunch',
+  'fx_Crunch_-_Hands_Overhead',
+  'fx_Sit-Up',
+  'fx_3_4_Sit-Up',
+  'fx_Jackknife_Sit-Up',
+  'fx_Cocoons',
+  'fx_Reverse_Crunch',
+  'fx_Bent-Knee_Hip_Raise',
+  'fx_Bottoms_Up',
+  'fx_Leg_Pull-In',
+  'fx_Scissor_Kick',
+  'fx_Flat_Bench_Leg_Pull-In',
+  'fx_Flat_Bench_Lying_Leg_Raise',
+  'fx_Seated_Leg_Tucks',
+  'fx_Hyperextensions_With_No_Hyperextension_Bench',
+  'fx_Flutter_Kicks',
+  'fx_Bench_Dips',
+  'fx_Incline_Push-Up',
+  'fx_Push-Ups_With_Feet_Elevated',
+  'fx_Plyo_Push-up',
+  'fx_Mountain_Climbers',
+  'fx_Butt-Ups',
+  'fx_Handstand_Push-Ups',
+  'fx_Natural_Glute_Ham_Raise',
+  'ex_rueda',
+  'fx_Leg_Lift',
+  'fx_Wind_Sprints',
+  'fx_Step-up_with_Knee_Raise',
+  'fx_Freehand_Jump_Squat',
+  'fx_Knee_Tuck_Jump',
+  'fx_Double_Leg_Butt_Kick',
+  'fx_Split_Jump',
+  'fx_Standing_Long_Jump',
+  'ex_salto_cajon',
+  'fx_Fast_Skipping',
+  'fx_Trail_Running_Walking',
+  'fx_Bicycling',
+];
+const HOME_TURN_IDS = [
+  'fx_Push-Up_Wide',
+  'fx_Push-Ups_-_Close_Triceps_Position',
+  'fx_Pushups_Close_and_Wide_Hand_Positions',
+  'fx_Incline_Push-Up_Close-Grip',
+  'fx_Incline_Push-Up_Wide',
+  'fx_Push_Up_to_Side_Plank',
+  'fx_Isometric_Wipers',
+  'fx_Spider_Crawl',
+  'fx_Russian_Twist',
+  'fx_Oblique_Crunches_-_On_The_Floor',
+  'fx_Elbow_to_Knee',
+  'fx_Frog_Sit-Ups',
+  'fx_Cross-Body_Crunch',
+  'fx_Alternate_Heel_Touchers',
+  'fx_Star_Jump',
+  'fx_Lateral_Bound',
+  'fx_Isometric_Chest_Squeezes',
+];
+const GYM_SIDE_IDS = [
+  'ex_prensa',
+  'fx_Calf_Press_On_The_Leg_Press_Machine',
+  'fx_Hack_Squat',
+  'ex_ext_cuadriceps',
+  'fx_Single-Leg_Leg_Extension',
+  'fx_Seated_Leg_Curl',
+  'ex_curl_femoral',
+  'fx_Standing_Leg_Curl',
+  'fx_Seated_Calf_Raise',
+  'fx_Leverage_Chest_Press',
+  'fx_Machine_Bench_Press',
+  'fx_Leverage_Incline_Chest_Press',
+  'fx_Leverage_Shoulder_Press',
+  'fx_Dip_Machine',
+  'fx_Leverage_High_Row',
+  'fx_Leverage_Iso_Row',
+  'fx_Lying_T-Bar_Row',
+  'fx_Machine_Bicep_Curl',
+  'fx_Machine_Preacher_Curls',
+  'fx_Machine_Triceps_Extension',
+  'fx_Ab_Crunch_Machine',
+  'fx_V-Bar_Pullup',
+  'fx_Band_Assisted_Pull-Up',
+  'ex_fondos',
+  'fx_Dips_-_Triceps_Version',
+  'ex_elev_piernas',
+  'fx_Hanging_Pike',
+  'ex_peso_muerto',
+  'ex_curl_biceps',
+  'fx_Straight-Arm_Pulldown',
+  'fx_Smith_Machine_Squat',
+  'fx_Smith_Machine_Bench_Press',
+  'fx_Smith_Machine_Incline_Bench_Press',
+  'fx_Barbell_Glute_Bridge',
+  'fx_Walking_Treadmill',
+  'fx_Running_Treadmill',
+  'fx_Stairmaster',
+];
+const GYM_TURN_IDS = [
+  'fx_Butterfly',
+  'fx_Reverse_Machine_Flyes',
+  'fx_Thigh_Abductor',
+  'fx_Thigh_Adductor',
+  'fx_Cable_Internal_Rotation',
+  'fx_Cable_Crossover',
+];
+const CABLE_SIDE_IDS = [
+  'fx_Cable_Chest_Press',
+  'fx_Cable_Crunch',
+  'fx_Cable_Hammer_Curls_-_Rope_Attachment',
+  'fx_Standing_Biceps_Cable_Curl',
+  'fx_Cable_Preacher_Curl',
+  'fx_Cable_One_Arm_Tricep_Extension',
+  'fx_Reverse_Grip_Triceps_Pushdown',
+  'fx_Triceps_Pushdown_-_Rope_Attachment',
+  'fx_Cable_Rope_Overhead_Triceps_Extension',
+  'fx_Close-Grip_Front_Lat_Pulldown',
+  'fx_Underhand_Cable_Pulldowns',
+  'fx_One_Arm_Lat_Pulldown',
+  'fx_Seated_One-arm_Cable_Pulley_Rows',
+  'fx_Front_Cable_Raise',
+  'fx_Kneeling_High_Pulley_Row',
+  'fx_One-Legged_Cable_Kickback',
+  'fx_Pull_Through',
+  'fx_Body_Tricep_Press',
+  'fx_Barbell_Incline_Bench_Press_-_Medium_Grip',
+  'fx_Close-Grip_Barbell_Bench_Press',
+  'fx_Barbell_Lunge',
+  'fx_Barbell_Shrug',
+  'fx_Front_Barbell_Squat',
+  'fx_Reverse_Grip_Bent-Over_Rows',
+  'fx_Stiff-Legged_Barbell_Deadlift',
+  'fx_Trap_Bar_Deadlift',
+  'fx_Reverse_Barbell_Curl',
+  'ex_kettlebell_swing',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Thruster',
+];
+const CABLE_TURN_IDS = [
+  'fx_Cable_Hip_Adduction',
+  'fx_Band_Hip_Adductions',
+  'fx_Cable_Rear_Delt_Fly',
+  'fx_Cable_Seated_Lateral_Raise',
+  'fx_Cable_Shoulder_Press',
+  'fx_External_Rotation_with_Cable',
+  'fx_Low_Cable_Crossover',
+  'fx_Standing_Cable_Lift',
+  'fx_Standing_Cable_Wood_Chop',
+  'fx_Barbell_Shoulder_Press',
+  'fx_Kettlebell_Windmill',
+  'fx_Lateral_Raise_-_With_Bands',
+  'fx_Upright_Row_-_With_Bands',
+];
+const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS, ...DUMBBELL_SIDE_IDS, ...HOME_SIDE_IDS, ...GYM_SIDE_IDS, ...CABLE_SIDE_IDS];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
-const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline', 'fx_Chin_To_Chest_Stretch'];
-const FAST: Record<string, number> = { fx_Overhead_Slam: 30 };
+const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline', 'fx_Chin_To_Chest_Stretch', 'fx_Smith_Machine_Squat', 'fx_Barbell_Lunge'];
+const FAST: Record<string, number> = {
+  fx_Overhead_Slam: 30, fx_Mountain_Climbers: 22, fx_Wind_Sprints: 10, fx_Freehand_Jump_Squat: 21, fx_Double_Leg_Butt_Kick: 14, fx_Split_Jump: 13, fx_Standing_Long_Jump: 24,
+  ex_salto_cajon: 26, fx_Fast_Skipping: 20, fx_Trail_Running_Walking: 11, fx_Running_Treadmill: 11, fx_Star_Jump: 20, fx_Push_Up_to_Side_Plank: 17, ex_kettlebell_swing: 15,
+};
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const turn = (d: number) => ((d + 540) % 360) - 180;
 /** Cuadros de todo el bucle, cada 50 ms. */
@@ -124,7 +280,7 @@ const poses = (id: string): Pose[] => {
   return Array.from({ length: Math.ceil(totalSeconds(m) / 0.05) }, (_, i) => m.pose(sample(m, i * 0.05).s));
 };
 
-it('las tandas de perfil suman 79 animaciones de ejercicios del catálogo', () => {
+it('las animaciones de perfil son las esperadas y todas tienen pasos escritos', () => {
   expect(Object.keys(SIDE_MOVES).sort()).toEqual([...SIDE_IDS].sort());
   for (const id of SIDE_IDS) expect(howTo(id), id).toBeDefined();
   expect(animationOf('ex_desconocido')).toBeUndefined();
@@ -214,13 +370,13 @@ const poses3 = (id: string): Pose3[] => {
 };
 const far = (a: Vec, b: Vec) => size(sub(a, b));
 
-it('las de frente son 41 y ninguna repite ejercicio', () => {
-  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS].sort());
-  expect(Object.keys(MOVES)).toHaveLength(166);
+it('las de frente son las esperadas y ninguna repite ejercicio', () => {
+  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HOME_TURN_IDS, ...GYM_TURN_IDS, ...CABLE_TURN_IDS].sort());
+  expect(Object.keys(MOVES)).toHaveLength(307);
   for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
 });
 
-describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS])('%s', (id) => {
+describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HOME_TURN_IDS, ...GYM_TURN_IDS, ...CABLE_TURN_IDS])('%s', (id) => {
   it('los huesos no cambian de largo y el cuerpo queda recto', () => {
     for (const p of poses3(id)) {
       expect(far(p.pelvis, p.chest)).toBeCloseTo(BONES.torso, 1);
@@ -258,7 +414,7 @@ describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS])('%s'
     all.forEach((p, i) => {
       m.anchors(p).forEach((q, k) => expect(far(q, first[k]!), `apoyo ${k}`).toBeLessThan(0.3));
       const next = all[(i + 1) % all.length]!;
-      for (const [a, b] of [[p.pelvis, next.pelvis], [p.R.hand, next.R.hand], [p.L.hand, next.L.hand], [p.R.ank, next.R.ank], [p.R.knee, next.R.knee]] as const) expect(far(a, b)).toBeLessThan(9);
+      for (const [a, b] of [[p.pelvis, next.pelvis], [p.R.hand, next.R.hand], [p.L.hand, next.L.hand], [p.R.ank, next.R.ank], [p.R.knee, next.R.knee]] as const) expect(far(a, b)).toBeLessThan(FAST[id] ?? 9);
     });
   });
 

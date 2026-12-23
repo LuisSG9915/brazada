@@ -10,10 +10,10 @@ import {
 
 type Phase = Move['timeline'][number];
 const n = (v: number) => v.toFixed(1);
-const round = (p: Point, r: number, color: string, extra = '') => `<circle cx="${n(p[0])}" cy="${n(-p[1])}" r="${r}" fill="var(--anim-${color})" ${extra}/>`;
+export const round = (p: Point, r: number, color: string, extra = '') => `<circle cx="${n(p[0])}" cy="${n(-p[1])}" r="${r}" fill="var(--anim-${color})" ${extra}/>`;
 const bigBall = (p: Point, r: number) => round(p, r, 'ball', 'fill-opacity=".85"') + round([p[0] - r * 0.35, p[1] + r * 0.4], r * 0.22, 'floor', 'opacity=".45"');
 const medBall = (p: Point) => round(p, 12, 'ball') + `<path d="M${at([p[0] - 11, p[1] + 3])}Q${at([p[0], p[1] - 4])} ${at([p[0] + 11, p[1] + 3])}" fill="none" stroke="var(--anim-floor)" stroke-width="1.4" opacity=".7"/>`;
-const kettle = (hand: Point) => `<path d="M${at([hand[0] - 5, hand[1] - 7])}Q${at([hand[0] - 6, hand[1] + 2])} ${at(hand)}Q${at([hand[0] + 6, hand[1] + 2])} ${at([hand[0] + 5, hand[1] - 7])}" fill="none" stroke="var(--anim-steel)" stroke-width="3"/>` + round([hand[0], hand[1] - 13], 9, 'steel');
+export const kettle = (hand: Point) => `<path d="M${at([hand[0] - 5, hand[1] - 7])}Q${at([hand[0] - 6, hand[1] + 2])} ${at(hand)}Q${at([hand[0] + 6, hand[1] + 2])} ${at([hand[0] + 5, hand[1] - 7])}" fill="none" stroke="var(--anim-steel)" stroke-width="3"/>` + round([hand[0], hand[1] - 13], 9, 'steel');
 export const hangDown = (sh: Point): Point => [sh[0] - 1, sh[1] - ARM + 0.1];
 export const reps = (start: string, go: string, hold: string, back: string, [a, b, c, d] = [0.6, 1.3, 0.6, 1.6]): Phase[] => [[a!, 0, 0, start], [b!, 0, 1, go], [c!, 1, 1, hold], [d!, 1, 0, back]];
 /** Punto hacia el pecho desde el torso: `along` sube del hombro hacia la cadera y `out` sale al frente. */
@@ -102,13 +102,13 @@ const PULLEY: Point = [66, 176];
 
 /* ── Sentado y en bicicleta ── */
 
-const seatedRow = (s: number): Pose => {
+export const seatedRow = (s: number): Pose => {
   const hip: Point = [0, 34];
   const sh = move(hip, mix(86, 95, s), BONES.torso);
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [75, 30], 0), ...armTo(sh, mixPoint([sh[0] + 54.5, 73], [14, 58], s)) }) };
 };
-const CRANK: Point = [20, 33];
-const cycling = (s: number): Pose => {
+export const CRANK: Point = [20, 33];
+export const cycling = (s: number): Pose => {
   const hip: Point = [-12, 102];
   const sh = move(hip, 56, BONES.torso);
   const pedal = (turn: number) => legTo(hip, [CRANK[0] + 17 * Math.sin(turn) - 6, CRANK[1] + 17 * Math.cos(turn) + 8], -98);
@@ -212,8 +212,8 @@ const hang = (from: number, to: number) => (s: number): Pose => {
   const hip = move(sh, -91, BONES.torso);
   return { hip, sh, armRoot: root, head: 2, ...both({ ...legAt(hip, -86, -128), ...armTo(root, GRIP) }) };
 };
-const rig = floor(-60, 60) + block(46, 212, 5, 212) + block(0, 209, 51, 4);
-const grip = () => round(GRIP, 3.4, 'steel');
+export const rig = floor(-60, 60) + block(46, 212, 5, 212) + block(0, 209, 51, 4);
+export const grip = () => round(GRIP, 3.4, 'steel');
 const STEP: Point = [24, 77];
 const negative = (s: number): Pose => {
   if (s <= 1) return pullup(1 - s);

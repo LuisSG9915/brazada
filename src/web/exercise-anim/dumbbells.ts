@@ -26,7 +26,7 @@ const endOn = (l: Side, shift = false) => dumbbellEnd(shift ? far(l.hand) : l.ha
 
 const UPPER = -93, OPEN = -89, SHUT = 44;
 const curlArm = (sh: Point, s: number, upper = UPPER, open = OPEN, shut = SHUT) => armAt(sh, upper, mix(open, shut, Math.max(0, s)));
-const standCurl = (s: number): Pose => {
+export const standCurl = (s: number): Pose => {
   const { hip, ...leg } = legs(1, 2);
   const sh = move(hip, 90, BONES.torso);
   return { hip, sh, head: 0, ...both({ ...leg, ...curlArm(sh, s) }) };
@@ -54,7 +54,7 @@ const concentration = (s: number): Pose => {
   const leg = legTo(hip, [46, 7]);
   return { hip, sh, head: 14, near: { ...leg, ...curlArm(sh, s, -92, -90, 52) }, far: { ...leg, ...armTo(sh, [44, 54]) } };
 };
-const preacher = (s: number): Pose => {
+export const preacher = (s: number): Pose => {
   const { hip, ...leg } = legs(4, 8);
   const sh = move(hip, 78, BONES.torso);
   return { hip, sh, head: 8, near: { ...leg, ...armAt(sh, -48, mix(82, -40, s)) }, far: { ...leg, ...armTo(sh, [36, 112]) } };
@@ -74,12 +74,12 @@ const wristMove = (start: string, go: string): Move => ({
 
 /* ── Hombro y tríceps, de perfil ── */
 
-const frontRaise = (s: number): Pose => {
+export const frontRaise = (s: number): Pose => {
   const { hip, ...leg } = legs(1, 2);
   const sh = move(hip, 90, BONES.torso), d = mix(-76, 0, s);
   return { hip, sh, head: 0, ...both({ ...leg, ...armAt(sh, d - 2, d + 3) }) };
 };
-const shrug = (s: number): Pose => {
+export const shrug = (s: number): Pose => {
   const { hip, ...leg } = legs(1, 2);
   const sh = move(hip, 90, BONES.torso), root: Point = [sh[0], sh[1] + mix(-1, 7, s)];
   return { hip, sh, armRoot: root, head: 0, ...both({ ...leg, ...armAt(root, -91) }) };
@@ -88,6 +88,9 @@ const overOne = (s: number): Pose => {
   const p = overheadTriceps(s);
   return { ...p, far: { ...p.far, ...armTo(p.sh, [p.hip[0] + 6, p.hip[1] + 8]) } };
 };
+
+/** Trapecio por encima del hombro: al subir, el brazo lo taparía. */
+export const trapMark = (p: Pose, s: number): string => `<g opacity="${(0.3 + 0.65 * s).toFixed(2)}">${line([[p.sh[0] - 3, p.sh[1] + 13], [p.armRoot![0] - 5, p.armRoot![1] + 3]], 'muscle', 7)}</g>`;
 
 /* ── Banco ── */
 
@@ -109,7 +112,7 @@ const bentPullover = (s: number): Pose => {
   const sh: Point = [0, 55], hip: Point = [Math.sqrt(BONES.torso ** 2 - 49), 48], d = mix(66, 138, s);
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [hip[0] + 38, 7]), ...armAt(sh, d, d + 44) }) };
 };
-const chestRow = (s: number): Pose => {
+export const chestRow = (s: number): Pose => {
   const hip: Point = [-18, 66], sh = move(hip, 42, BONES.torso);
   const toe = onToes([-52, 0], 44);
   return { hip, sh, head: 14, ...both({ ...legTo(hip, toe.ank, toe.foot), ...armTo(sh, mixPoint([sh[0], sh[1] - 55.8], nearChest(hip, sh, 32, 3), s)) }) };
@@ -139,7 +142,7 @@ const bulgarian = (s: number): Pose => {
   const hip = mixPoint([-12, 87], [-27, 55], s), sh = move(hip, mix(88, 80, s), BONES.torso), arm = armAt(sh, -92, -88);
   return { hip, sh, head: 0, near: { ...legTo(hip, [8, 7]), ...arm }, far: { ...legTo(hip, [-70, 51], 92), ...arm } };
 };
-const seatedCalf = (s: number): Pose => {
+export const seatedCalf = (s: number): Pose => {
   const hip: Point = [0, 50], sh = move(hip, 88, BONES.torso);
   const { ank, foot } = onToes([62, 12], mix(-14, 30, s));
   const near = legTo(hip, ank, foot);
@@ -207,8 +210,7 @@ export const DUMBBELL_SIDE: Record<string, Move> = {
   fx_Dumbbell_Shrug: {
     box: [-58, -190, 116, 136], closeUp: true, pose: shrug, muscles: ['cuello'], anchors: feet, timeline: reps('De pie, con los brazos estirados.', 'Sube los hombros hacia las orejas.', 'Aguanta un segundo, sin girarlos.', 'Baja lento.', [0.6, 0.9, 0.8, 1.2]),
     behind: (p) => floor(-60, 70) + dumbbell(far(p.far.hand)), 
-    // El trapecio va por encima del hombro: al subir, el brazo lo taparía.
-    top: (p, s) => `<g opacity="${(0.3 + 0.65 * s).toFixed(2)}">${line([[p.sh[0] - 3, p.sh[1] + 13], [p.armRoot![0] - 5, p.armRoot![1] + 3]], 'muscle', 7)}</g>` + dumbbell(p.near.hand),
+    top: (p, s) => trapMark(p, s) + dumbbell(p.near.hand),
   },
   fx_Standing_Dumbbell_Triceps_Extension: {
     box: [-76, -234, 154, 242], pose: overheadTriceps, muscles: ['triceps'], anchors: (p) => [p.near.elb, p.near.ank],
@@ -294,18 +296,18 @@ export const DUMBBELL_SIDE: Record<string, Move> = {
 const w = { front: V(72, 10), side: V(50, 14), seat: V(56, 12), head: V(-52, 26), prone: V(58, 16), incline: V(54, 20), wide: V(74, 10), curl: V(74, 8) };
 const both3 = (p: Pose3, along: Vec | ((k: 1 | -1) => Vec), view: TurnMove['view']): Piece[] => (['R', 'L'] as const).map((x) => dumbbell3(p[x].hand, typeof along === 'function' ? along(x === 'R' ? 1 : -1) : along, view));
 /** Brazo casi recto que sube hacia un plano: 0 = al costado, 90 = al frente. */
-const raised = (sh: Vec, k: 1 | -1, deg: number, plane: number) => {
+export const raised = (sh: Vec, k: 1 | -1, deg: number, plane: number) => {
   const dir = (d: number): Vec => [sin(d) * sin(plane), -cos(d), sin(d) * cos(plane) * k];
   return armDir(sh, dir(deg - 3), dir(deg + 7 * (deg / 90)));
 };
 const seated = (arm: Parameters<typeof build>[2]) => build(SEAT, seatLeg, arm);
-const stool = (view: TurnMove['view'], back = false): Piece[] => [
+export const stool = (view: TurnMove['view'], back = false): Piece[] => [
   solid([[[-14, 42, 9], 3], [[-14, 42, -9], 3], [[24, 42, 9], 3], [[24, 42, -9], 3]], view, 'pad', -12),
   ...(back ? [solid([[[-16, 48, 9], 3], [[-16, 48, -9], 3], [[-22, 98, 9], 3], [[-22, 98, -9], 3]], view, 'pad', -26)] : []),
   cord([[2, 39, 0], [2, 1, 0]], view, 'gear', 5, -24), cord([[-18, 1, 0], [24, 1, 0]], view, 'gear', 5, -24),
 ];
 const RAISE = (start: string): Timeline => reps(start, 'Sube los brazos hacia los lados.', 'Hasta la altura de los hombros.', 'Baja lento, sin balancearte.');
-const oneSide = (s: number): Pose3 => standing((sh, k) => (k === 1 ? raised(sh, 1, mix(8, 88, s), 6) : arm3(sh, [16, 104, -44], [-0.4, -0.6, -1])));
+export const oneSide = (s: number): Pose3 => standing((sh, k) => (k === 1 ? raised(sh, 1, mix(8, 88, s), 6) : arm3(sh, [16, 104, -44], [-0.4, -0.6, -1])));
 const cuban = (s: number): Pose3 => {
   const turn = mix(-84, 88, Math.min(1, s)), up = Math.max(0, s - 1);
   return standing((sh, k) => {

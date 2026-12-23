@@ -81,8 +81,8 @@ export const squat = (pose: Move['pose'], start: string, extra: Partial<Move> = 
   behind: (p, s) => floor(-60, 70) + trail((u) => { const h = pose(u).hip; return [h[0] - 15, h[1]]; }) + (extra.behind?.(p, s) ?? ''),
 });
 /** La barra va sobre la espalda alta, detrás del cuello. */
-const backBar = (p: Pose): Point => move(move(p.sh, angle(p.hip, p.sh) + 90, 9), angle(p.hip, p.sh), 3);
-const backSquat = squatWith(12, (b) => armTo(b.sh, move(move(b.sh, b.lean + 90, 9), b.lean, 3), true));
+export const backBar = (p: Pose): Point => move(move(p.sh, angle(p.hip, p.sh) + 90, 9), angle(p.hip, p.sh), 3);
+export const backSquat = squatWith(12, (b) => armTo(b.sh, move(move(b.sh, b.lean + 90, 9), b.lean, 3), true));
 const chestWeight = (sh: Point, lean: number): Point => move(move(sh, lean - 90, 17), lean, -9);
 
 /** Frente de la pierna a la altura `y`: por ahí baja el peso, pegado al cuerpo. */
@@ -101,7 +101,7 @@ export const hinge = (lean: number, thigh: number) => (s: number): Pose => {
   }
   return { hip, sh, head: mix(0, 14, s), ...both({ ...leg, ...armAt(sh, angle(sh, [shinFront(hip, leg.knee, leg.ank, y), y])) }) };
 };
-const deadlift = (pose: Move['pose'], start: string, weight: (p: Point) => string): Move => ({
+export const deadlift = (pose: Move['pose'], start: string, weight: (p: Point) => string): Move => ({
   box: STANDING, pose, muscles: ['femoral', 'gluteo'], anchors: feet,
   timeline: [
     [0.6, 0, 0, start],
@@ -216,13 +216,13 @@ export const benchPress = (s: number): Pose => {
   const sh: Point = [0, 54], hip: Point = [50, 54];
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [84, 7]), ...armTo(sh, mixPoint([2, 109], [16, 69], s)) }) };
 };
-const pushdown = (s: number): Pose => {
+export const pushdown = (s: number): Pose => {
   const { hip, ...leg } = legs(6, 8);
   const sh = move(hip, 82, BONES.torso);
   return { hip, sh, head: 4, ...both({ ...leg, ...armAt(sh, -98, mix(12, -92, s)) }) };
 };
-const PULLEY: Point = [40, 172];
-const barRow = (s: number): Pose => {
+export const PULLEY: Point = [40, 172];
+export const barRow = (s: number): Pose => {
   const { hip, ...leg } = legs(8, 30);
   const sh = move(hip, 38, BONES.torso);
   return { hip, sh, head: 16, ...both({ ...leg, ...armTo(sh, mixPoint([sh[0] - 1, sh[1] - 55.9], move(move(hip, 38, 19), -52, 14), s)) }) };
@@ -236,7 +236,7 @@ const oneArmRow = (s: number): Pose => {
     far: { ...legAt(hip, -90, -180, 90), ...armAt(sh, -90) },
   };
 };
-const pulldown = (s: number): Pose => {
+export const pulldown = (s: number): Pose => {
   const hip: Point = [0, 55];
   const sh = move(hip, mix(95, 104, s), BONES.torso);
   return { hip, sh, head: mix(4, -4, s), ...both({ ...legTo(hip, [41, 7]), ...armTo(sh, mixPoint([8, 158], [6, 104], s)) }) };
