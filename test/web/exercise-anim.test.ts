@@ -18,6 +18,51 @@ const THIRD_BATCH = [
   'fx_Standing_Dumbbell_Calf_Raise', 'fx_Bicycling_Stationary', 'fx_Inchworm', 'ex_colgarse', 'ex_dominada_escapular', 'ex_remo_invertido',
   'ex_dominada_negativa', 'fx_Chin-Up', 'fx_Elliptical_Trainer', 'fx_Rowing_Stationary',
 ];
+const SIDE_STRETCH_IDS = [
+  'fx_90_90_Hamstring',
+  'fx_Calf_Stretch_Hands_Against_Wall',
+  'fx_Calf_Stretch_Elbows_Against_Wall',
+  'fx_Cat_Stretch',
+  'fx_Childs_Pose',
+  'fx_Chin_To_Chest_Stretch',
+  'fx_Dynamic_Back_Stretch',
+  'fx_Front_Leg_Raises',
+  'fx_Standing_Toe_Touches',
+  'fx_Hug_Knees_To_Chest',
+  'fx_One_Knee_To_Chest',
+  'fx_Leg-Up_Hamstring_Stretch',
+  'fx_Kneeling_Forearm_Stretch',
+  'fx_Kneeling_Hip_Flexor',
+  'fx_One_Arm_Against_Wall',
+  'fx_Pelvic_Tilt_Into_Bridge',
+  'fx_Runners_Stretch',
+  'fx_Seated_Calf_Stretch',
+  'fx_Shoulder_Circles',
+  'fx_Standing_Hip_Flexors',
+  'fx_Standing_Soleus_And_Achilles_Stretch',
+  'fx_Upper_Back_Stretch',
+  'fx_Worlds_Greatest_Stretch',
+];
+const TURN_STRETCH_IDS = [
+  'fx_Ankle_Circles',
+  'fx_Ankle_On_The_Knee',
+  'fx_Arm_Circles',
+  'fx_Dancers_Stretch',
+  'fx_Dynamic_Chest_Stretch',
+  'fx_Knee_Across_The_Body',
+  'fx_Middle_Back_Stretch',
+  'fx_On_Your_Side_Quad_Stretch',
+  'fx_Seated_Floor_Hamstring_Stretch',
+  'fx_Shoulder_Stretch',
+  'fx_Side-Lying_Floor_Stretch',
+  'fx_Side_Neck_Stretch',
+  'fx_Side_Lying_Groin_Stretch',
+  'fx_Standing_Hip_Circles',
+  'fx_Standing_Lateral_Stretch',
+  'fx_Triceps_Stretch',
+  'fx_Wrist_Circles',
+];
+const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
 const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline'];
 const FAST: Record<string, number> = { fx_Overhead_Slam: 30 };
@@ -29,14 +74,14 @@ const poses = (id: string): Pose[] => {
   return Array.from({ length: Math.ceil(totalSeconds(m) / 0.05) }, (_, i) => m.pose(sample(m, i * 0.05).s));
 };
 
-it('las tandas de perfil suman 56 animaciones de ejercicios del catálogo', () => {
-  expect(Object.keys(SIDE_MOVES).sort()).toEqual([...FIRST_BATCH, ...THIRD_BATCH].sort());
-  for (const id of [...FIRST_BATCH, ...THIRD_BATCH]) expect(howTo(id), id).toBeDefined();
+it('las tandas de perfil suman 79 animaciones de ejercicios del catálogo', () => {
+  expect(Object.keys(SIDE_MOVES).sort()).toEqual([...SIDE_IDS].sort());
+  for (const id of SIDE_IDS) expect(howTo(id), id).toBeDefined();
   expect(animationOf('ex_desconocido')).toBeUndefined();
   expect(animationOf('constructor')).toBeUndefined();
 });
 
-describe.each([...FIRST_BATCH, ...THIRD_BATCH])('%s', (id) => {
+describe.each(SIDE_IDS)('%s', (id) => {
   it('los huesos no cambian de largo', () => {
     for (const p of poses(id)) {
       expect(dist(p.hip, p.sh)).toBeCloseTo(BONES.torso, 1);
@@ -82,7 +127,7 @@ describe.each([...FIRST_BATCH, ...THIRD_BATCH])('%s', (id) => {
     const m = SIDE_MOVES[id]!;
     const [x, y, w, h] = m.box;
     for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
-    for (const p of poses(id)) {
+    if (!m.closeUp) for (const p of poses(id)) {
       for (const l of [p.near, p.far]) for (const q of [l.ank, l.hand, l.knee, p.sh]) {
         expect(q[0]).toBeGreaterThan(x + 4); expect(q[0]).toBeLessThan(x + w - 4);
         expect(-q[1]).toBeGreaterThan(y + 4); expect(-q[1]).toBeLessThan(y + h);
@@ -119,13 +164,13 @@ const poses3 = (id: string): Pose3[] => {
 };
 const far = (a: Vec, b: Vec) => size(sub(a, b));
 
-it('las de frente son 24 y ninguna repite ejercicio', () => {
-  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH].sort());
-  expect(Object.keys(MOVES)).toHaveLength(80);
+it('las de frente son 41 y ninguna repite ejercicio', () => {
+  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS].sort());
+  expect(Object.keys(MOVES)).toHaveLength(120);
   for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
 });
 
-describe.each(SECOND_BATCH)('%s', (id) => {
+describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS])('%s', (id) => {
   it('los huesos no cambian de largo y el cuerpo queda recto', () => {
     for (const p of poses3(id)) {
       expect(far(p.pelvis, p.chest)).toBeCloseTo(BONES.torso, 1);
@@ -171,7 +216,7 @@ describe.each(SECOND_BATCH)('%s', (id) => {
     const m = TURN_MOVES[id]!;
     const [x, y, w, h] = m.box;
     for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
-    for (const p of poses3(id)) {
+    if (!m.closeUp) for (const p of poses3(id)) {
       for (const q of [p.chest, p.R.hand, p.L.hand, p.R.ank, p.L.ank, p.R.elb, p.L.elb, p.R.knee, p.L.knee]) {
         const { at } = project(q, m.view);
         expect(at[0]).toBeGreaterThan(x + 5); expect(at[0]).toBeLessThan(x + w - 5);

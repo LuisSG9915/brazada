@@ -133,7 +133,17 @@ function armDepth(p: Pose3, side: 'R' | 'L', view: View): { depth: number; far: 
   return { far, depth: far ? own : Math.max(own, depthOf([p.pelvis, p.chest], view)) + 2.5 };
 }
 
-export type Muscle3 = 'hombros' | 'hombro-der' | 'pecho' | 'espalda' | 'abdomen' | 'costado' | 'piernas' | 'pantorrillas' | 'gluteos' | 'gluteo-der';
+type Zone = 'hombro' | 'gluteo' | 'flanco' | 'triceps' | 'femoral' | 'cuadriceps' | 'aductor' | 'pantorrilla' | 'antebrazo';
+/** Zonas de los dos lados, o de uno solo con `-der` o `-izq`. */
+export type Muscle3 = 'hombros' | 'pecho' | 'espalda' | 'abdomen' | 'costado' | 'piernas' | 'pantorrillas' | 'gluteos' | 'antebrazos' | 'cuello' | `${Zone}-der` | `${Zone}-izq`;
+
+/** Parte de atrás de la pierna: lo contrario de hacia donde apunta el pie, perpendicular al muslo. */
+function legBack(hip: Vec, l: Limbs): Vec {
+  const thigh = unit(sub(l.knee, hip)), shin = unit(sub(l.ank, l.knee));
+  const bendTo = sub(shin, thigh);
+  const v = size(bendTo) > 0.25 ? bendTo : unit(add([0, 0, 0], l.toe, -1));
+  return unit(add(v, thigh, -dot(v, thigh)));
+}
 
 function muscles(p: Pose3, names: Muscle3[], power: number, view: View): Piece[] {
   const up = upOf(p), front = frontOf(p);
@@ -144,12 +154,19 @@ function muscles(p: Pose3, names: Muscle3[], power: number, view: View): Piece[]
     out.push({ depth: depthOf(host, view) + bias, svg: tube(a, b, r, r * 0.85, view, tone('muscle'), extra) });
   for (const name of names) {
     for (const side of ['R', 'L'] as const) {
-      if (name.endsWith('-der') && side === 'L') continue;
+      if ((name.endsWith('-der') && side === 'L') || (name.endsWith('-izq') && side === 'R')) continue;
       const l = p[side], k = side === 'R' ? 1 : -1;
       const sh = shoulderOf(p, side), hip = hipOf(p, side);
       const toElbow = unit(sub(l.elb, sh));
       if (name.startsWith('hombro')) out.push({ depth: armDepth(p, side, view).depth + 0.5, svg: tube(add(sh, toElbow, -1), add(sh, toElbow, 9), 4.8, 4.1, view, tone('muscle'), extra) });
       else if (name.startsWith('gluteo')) spot(add(add(hip, p.right, 6.5 * k), front, -4), add(add(add(hip, up, 7), p.right, 5 * k), front, -3), 4.8, 3, [hip, l.knee]);
+      else if (name.startsWith('triceps')) spot(add(mixVec(sh, l.elb, 0.35), front, -1.5), add(mixVec(sh, l.elb, 0.85), front, -1.5), 3, 6, [sh, l.elb]);
+      else if (name.startsWith('antebrazo')) spot(mixVec(l.elb, l.hand, 0.12), mixVec(l.elb, l.hand, 0.6), 2.9, 4, [l.elb, l.hand]);
+      else if (name.startsWith('flanco')) spot(add(add(p.pelvis, p.right, 9 * k), up, 12), add(add(p.pelvis, p.right, 11.5 * k), up, 34), 4.2, 2, [p.pelvis, p.chest]);
+      else if (name.startsWith('femoral')) spot(add(mixVec(hip, l.knee, 0.3), legBack(hip, l), 3.4), add(mixVec(hip, l.knee, 0.8), legBack(hip, l), 3), 3.8, 3, [hip, l.knee]);
+      else if (name.startsWith('cuadriceps')) spot(add(mixVec(hip, l.knee, 0.3), legBack(hip, l), -3.4), add(mixVec(hip, l.knee, 0.8), legBack(hip, l), -3), 3.8, 3, [hip, l.knee]);
+      else if (name.startsWith('aductor')) spot(add(mixVec(hip, l.knee, 0.18), p.right, -4 * k), add(mixVec(hip, l.knee, 0.66), p.right, -3 * k), 3.8, 3, [hip, l.knee]);
+      else if (name === 'pantorrilla-der' || name === 'pantorrilla-izq') spot(add(mixVec(l.knee, l.ank, 0.14), legBack(hip, l), 2), add(mixVec(l.knee, l.ank, 0.5), legBack(hip, l), 2), 3.6, 2, [l.knee, l.ank]);
       else if (name === 'piernas') spot(mixVec(hip, l.knee, 0.3), mixVec(hip, l.knee, 0.8), 4.4, 2.6, [hip, l.knee]);
       else if (name === 'pantorrillas') spot(add(mixVec(l.knee, l.ank, 0.14), front, -2), add(mixVec(l.knee, l.ank, 0.5), front, -2), 3.6, 2, [l.knee, l.ank]);
       else if (name === 'pecho' && facing > 0.1) {
@@ -162,6 +179,10 @@ function muscles(p: Pose3, names: Muscle3[], power: number, view: View): Piece[]
         const c = add(add(p.pelvis, front, 6), p.right, 3.6 * k);
         spot(add(c, up, 10), add(c, up, 27), 3.4, 1.5, [p.pelvis, p.chest]);
       }
+    }
+    if (name === 'cuello') {
+      const n0 = add(p.chest, up, 3), side3 = p.shoulders ?? p.right;
+      spot(add(n0, side3, -5), add(add(p.chest, up, 9), side3, -4), 3, 30, [p.pelvis, p.chest]);
     }
     if (name === 'costado') {
       // En plancha lateral trabaja el lado de abajo.

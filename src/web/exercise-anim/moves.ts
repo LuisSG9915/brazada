@@ -12,6 +12,8 @@ export type BaseMove = {
   hold?: boolean;
   /** Segundo del bucle que se queda fijo mientras corre el tiempo de la serie. */
   steadyAt?: number;
+  /** Encuadre cerrado a la parte que se mueve: el resto del cuerpo puede quedar fuera. */
+  closeUp?: boolean;
   /** Velocidad pareja en cada fase, como al pedalear. */
   steady?: boolean;
 };
@@ -131,7 +133,7 @@ export const lunge = (side: number): Pose => {
 
 /* ── Puentes y hip thrust: boca arriba, cabeza a la izquierda ── */
 
-const bridge = (s: number, raised = false): Pose => {
+export const bridge = (s: number, raised = false): Pose => {
   const sh: Point = [0, 10];
   const hip = move(sh, mix(0, 24.8, s), BONES.torso);
   const arm = armAt(sh, -6);
@@ -158,10 +160,10 @@ const thrust = (s: number): Pose => {
 
 /* ── En cuatro puntos ── */
 
-const KNEE_HIP: Point = [0, 50];
-const KNEE_SH: Point = move(KNEE_HIP, 10.3, BONES.torso);
-const kneeling = legAt(KNEE_HIP, -90, -180, 90);
-const support = armAt(KNEE_SH, -90);
+export const KNEE_HIP: Point = [0, 50];
+export const KNEE_SH: Point = move(KNEE_HIP, 10.3, BONES.torso);
+export const kneeling = legAt(KNEE_HIP, -90, -180, 90);
+export const support = armAt(KNEE_SH, -90);
 const kickback = (s: number): Pose => ({
   hip: KNEE_HIP, sh: KNEE_SH, head: 4,
   near: { ...legAt(KNEE_HIP, mix(-90, -172, s), mix(-180, -262, s), mix(-270, -262, s)), ...support },

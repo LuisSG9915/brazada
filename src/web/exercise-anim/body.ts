@@ -3,8 +3,9 @@
 export type Point = [number, number];
 /** `foot` es la dirección de la planta: -90 = apoyada en el piso. */
 export type Side = { knee: Point; ank: Point; foot: number; elb: Point; hand: Point };
-/** `armRoot`: de dónde salen los brazos cuando los hombros suben o bajan respecto al torso. */
-export type Pose = { hip: Point; sh: Point; head: number; near: Side; far: Side; armRoot?: Point };
+/** `arch`: cuánto se redondea la espalda, en cm.
+ *  `armRoot`: de dónde salen los brazos cuando los hombros suben o bajan respecto al torso. */
+export type Pose = { hip: Point; sh: Point; head: number; near: Side; far: Side; armRoot?: Point; arch?: number };
 
 export const BONES = { shin: 42, thigh: 43, torso: 50, upper: 29, fore: 27 } as const;
 export const ARM = BONES.upper + BONES.fore;
@@ -69,8 +70,10 @@ export function drawArm(pose: Pose, far: boolean): string {
     + limb(sh, elb, 5.4, 4.2, tone('skin', far)) + limb(sh, move(sh, angle(sh, elb), 13), 6.4, 5.8, tone('shirt', far));
 }
 
-export function drawTrunk({ hip, sh, head }: Pose): string {
+export function drawTrunk({ hip, sh, head, arch = 0 }: Pose): string {
   const d = angle(hip, sh);
+  /** Punto de la espalda a `h` cm de la cadera; con `arch` se curva hacia atrás. */
+  const spine = (h: number): Point => move(move(hip, d, h), d + 90, arch * Math.sin((Math.PI * Math.max(0, h)) / BONES.torso));
   const neck = move(sh, d + head * 0.4, 9);
   const c = move(neck, d + head, 10);
   const front = d + head - 90;
@@ -82,13 +85,13 @@ export function drawTrunk({ hip, sh, head }: Pose): string {
     + `<ellipse rx="9.4" ry="11" fill="${tone('skin', false)}" ${face}/>`
     + `<path fill="var(--anim-hair)" ${face} d="M6 -8.6A9.6 11.3 0 0 0 -9.6 0Q-9.4 4 -7.4 6.6Q-5.4 3 -4.6 -2.4Q0 -4.6 6 -8.6Z"/>`
     + `<circle cx="${n(nose[0])}" cy="${n(-nose[1])}" r="2" fill="${tone('skin', false)}"/><circle cx="${n(eye[0])}" cy="${n(-eye[1])}" r="1.1" fill="#2d2a26"/>`
-    + limb(move(hip, d, 2), move(hip, d, 24), 10.4, 9, shirt) + limb(move(hip, d, 22), move(hip, d, 40), 9, 11, shirt)
-    + limb(move(hip, d, 40), sh, 11, 7.2, shirt) + limb(move(hip, d, -1), move(hip, d, 5), 10.2, 10, tone('short', false));
+    + limb(spine(2), spine(arch ? 14 : 24), 10.4, arch ? 9.6 : 9, shirt) + (arch ? limb(spine(13), spine(26), 9.8, 9.6, shirt) : '') + limb(spine(arch ? 25 : 22), spine(40), arch ? 9.6 : 9, 11, shirt)
+    + limb(spine(40), sh, 11, 7.2, shirt) + limb(move(hip, d, -1), move(hip, d, 5), 10.2, 10, tone('short', false));
 }
 
 /* ── Músculo que trabaja ── */
 
-export type Muscle = 'cuadriceps' | 'femoral' | 'gluteo' | 'pantorrilla' | 'pecho' | 'espalda' | 'lumbar' | 'abdomen' | 'triceps' | 'biceps';
+export type Muscle = 'cuadriceps' | 'femoral' | 'gluteo' | 'pantorrilla' | 'pecho' | 'espalda' | 'lumbar' | 'abdomen' | 'triceps' | 'biceps' | 'antebrazo' | 'cuello' | 'hombro';
 
 /** Franja sobre un segmento, del lado `side` (1 = izquierda del sentido a→b), entre las fracciones `from` y `to`. */
 function strip(a: Point, b: Point, side: 1 | -1, from: number, to: number, offset: number, r: number, power: number): string {
@@ -98,18 +101,24 @@ function strip(a: Point, b: Point, side: 1 | -1, from: number, to: number, offse
 }
 
 export function drawMuscle(pose: Pose, muscle: Muscle, power: number, side: 'near' | 'far' = 'near'): string {
-  const { hip, sh } = pose;
+  const { hip, sh, arch = 0 } = pose;
   const l = pose[side];
   switch (muscle) {
     case 'cuadriceps': return strip(hip, l.knee, 1, 0.32, 0.82, 3.2, 3.8, power);
     case 'femoral': return strip(hip, l.knee, -1, 0.24, 0.84, 3.4, 3.8, power);
     case 'pantorrilla': return strip(l.knee, l.ank, -1, 0.14, 0.52, 2.6, 3.4, power);
     case 'triceps': return strip(sh, l.elb, -1, 0.35, 0.85, 1.8, 2.8, power);
+    case 'antebrazo': return strip(l.elb, l.hand, 1, 0.12, 0.62, 0.6, 2.7, power);
+    case 'hombro': return strip(pose.armRoot ?? sh, l.elb, -1, 0, 0.3, 0.6, 4.4, power);
+    case 'cuello': {
+      const d = angle(hip, sh);
+      return limb(move(move(sh, d, 1), d + 90, 1.5), move(move(sh, d + pose.head * 0.4, 10), d + pose.head + 90, 2.5), 3, 2.6, 'var(--anim-muscle)', `opacity="${n(0.3 + 0.65 * power)}"`);
+    }
     case 'biceps': return strip(sh, l.elb, 1, 0.35, 0.85, 1.8, 2.8, power);
-    case 'abdomen': return strip(hip, sh, -1, 0.2, 0.62, 5.4, 3.6, power);
+    case 'abdomen': return strip(hip, sh, -1, 0.2, 0.62, 5.4 - arch, 3.6, power);
     case 'pecho': return strip(hip, sh, -1, 0.7, 0.92, 5.6, 4.6, power);
-    case 'espalda': return strip(hip, sh, 1, 0.34, 0.9, 5.8, 4.4, power);
-    case 'lumbar': return strip(hip, sh, 1, 0.1, 0.42, 5.2, 3.6, power);
+    case 'espalda': return strip(hip, sh, 1, 0.34, 0.9, 5.8 + arch * 0.8, 4.4, power);
+    case 'lumbar': return strip(hip, sh, 1, 0.1, 0.42, 5.2 + arch * 0.6, 3.6, power);
     case 'gluteo': {
       const back = angle(hip, sh) + 90;
       const under = ((angle(hip, l.knee) - 90 - back + 540) % 360) - 180;

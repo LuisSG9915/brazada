@@ -17,32 +17,32 @@ export type TurnMove = BaseMove & {
   ground?: string;
 };
 
-const UP: Vec = [0, 1, 0], RIGHT: Vec = [0, 0, 1], FRONT: Vec = [1, 0, 0], DOWN: Vec = [0, -1, 0];
+export const UP: Vec = [0, 1, 0], RIGHT: Vec = [0, 0, 1], FRONT: Vec = [1, 0, 0], DOWN: Vec = [0, -1, 0];
 const K = { R: 1, L: -1 } as const;
 type Side = 'R' | 'L';
-type Arm = { elb: Vec; hand: Vec };
-type Leg = Omit<Limbs, 'elb' | 'hand'>;
-type Frame = Pick<Pose3, 'pelvis' | 'chest' | 'right' | 'top' | 'shoulders'>;
+export type Arm = { elb: Vec; hand: Vec };
+export type Leg = Omit<Limbs, 'elb' | 'hand'>;
+export type Frame = Pick<Pose3, 'pelvis' | 'chest' | 'right' | 'top' | 'shoulders'>;
 
 /** Arma la postura a partir del torso y de cómo va cada pierna y cada brazo. */
-function build(f: Frame, leg: (hip: Vec, k: 1 | -1, side: Side) => Leg, arm: (shoulder: Vec, k: 1 | -1, side: Side) => Arm): Pose3 {
+export function build(f: Frame, leg: (hip: Vec, k: 1 | -1, side: Side) => Leg, arm: (shoulder: Vec, k: 1 | -1, side: Side) => Arm): Pose3 {
   const bare = f as Pose3;
   const side = (x: Side): Limbs => ({ ...leg(hipOf(bare, x), K[x], x), ...arm(shoulderOf(bare, x), K[x], x) });
   return { ...f, R: side('R'), L: side('L') };
 }
-const upright = (pelvis: Vec, lean = 0): Frame => ({ pelvis, chest: add(pelvis, [sin(lean), cos(lean), 0], BONES.torso), right: RIGHT, top: [sin(lean * 0.3), cos(lean * 0.3), 0] });
+export const upright = (pelvis: Vec, lean = 0): Frame => ({ pelvis, chest: add(pelvis, [sin(lean), cos(lean), 0], BONES.torso), right: RIGHT, top: [sin(lean * 0.3), cos(lean * 0.3), 0] });
 
 /* ── De pie ── */
 
-const STAND = upright([0, 91.4, 0], 1);
-const standLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [0, 7, 11 * k], FRONT, [1, 0, 0.25 * k]);
-const standing = (arm: Parameters<typeof build>[2]) => build(STAND, standLeg, arm);
-const feet = (p: Pose3): Vec[] => [p.R.ank, p.L.ank];
+export const STAND = upright([0, 91.4, 0], 1);
+export const standLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [0, 7, 11 * k], FRONT, [1, 0, 0.25 * k]);
+export const standing = (arm: Parameters<typeof build>[2]) => build(STAND, standLeg, arm);
+export const feet = (p: Pose3): Vec[] => [p.R.ank, p.L.ank];
 /** Dirección horizontal: 0 = al frente, 90 = hacia la derecha del cuerpo. */
-const level = (deg: number): Vec => [cos(deg), 0, sin(deg)];
-const relaxed = (sh: Vec, k: 1 | -1): Arm => armDir(sh, [0.04, -1, 0.14 * k], [0.22, -1, 0.02 * k]);
-const onHip = (p: Frame) => (sh: Vec, k: 1 | -1): Arm => armIk(sh, add(p.pelvis, [3, 9, 15 * k]), [-0.5, 0, k]);
-const post = (x: number, z: number, top: number, view: View): Piece => cord([[x, 0, z], [x, top, z]], view, 'gear', 5, -4);
+export const level = (deg: number): Vec => [cos(deg), 0, sin(deg)];
+export const relaxed = (sh: Vec, k: 1 | -1): Arm => armDir(sh, [0.04, -1, 0.14 * k], [0.22, -1, 0.02 * k]);
+export const onHip = (p: Frame) => (sh: Vec, k: 1 | -1): Arm => armIk(sh, add(p.pelvis, [3, 9, 15 * k]), [-0.5, 0, k]);
+export const post = (x: number, z: number, top: number, view: View): Piece => cord([[x, 0, z], [x, top, z]], view, 'gear', 5, -4);
 
 /* ── Rotaciones de hombro ── */
 
@@ -63,7 +63,7 @@ const rotation = (from: number, to: number, anchorZ: number, timeline: BaseMove[
 
 /* ── Brazos al frente o abiertos, a la altura del hombro ── */
 
-const openArms = (from: number, to: number, elbow = 0) => (s: number): Pose3 => standing((sh, k) => {
+export const openArms = (from: number, to: number, elbow = 0) => (s: number): Pose3 => standing((sh, k) => {
   const deg = mix(from, to, s);
   const flip = (v: Vec): Vec => [v[0], v[1], v[2] * k];
   return armDir(sh, flip(add(level(deg + elbow), DOWN, 0.05)), flip(level(deg - elbow)));
@@ -119,7 +119,7 @@ const FLY: BaseMove['timeline'] = [
 /* ── Acostado de lado ── */
 
 /** Torso de lado, mirando a la cámara y con la cabeza a la derecha; `tilt` es la inclinación hacia la cabeza. */
-const sideways = (chest: Vec, tilt: number, head = tilt): Frame => {
+export const sideways = (chest: Vec, tilt: number, head = tilt): Frame => {
   const up: Vec = [0, sin(tilt), -cos(tilt)];
   return { pelvis: add(chest, up, -BONES.torso), chest, right: [0, cos(tilt), sin(tilt)], top: [0, sin(head), -cos(head)] };
 };
@@ -239,16 +239,16 @@ const airBike = (s: number): Pose3 => {
 
 /* ── Encuadres ── */
 
-const TALL: BaseMove['box'] = [-92, -176, 184, 192];
+export const TALL: BaseMove['box'] = [-92, -176, 184, 192];
 const OVERHEAD: BaseMove['box'] = [-96, -222, 192, 236];
-const V = (turn: number, tilt: number): View => ({ turn, tilt });
+export const V = (turn: number, tilt: number): View => ({ turn, tilt });
 const views = {
   pull: V(62, 16), back: V(-68, 16), cross: V(62, 14), face: V(42, 12), pallof: V(40, 16), press: V(64, 8), seat: V(52, 10),
   plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), twist: V(68, 20), rope: V(64, 8), bike: V(24, 24), eight: V(72, 22), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
 };
 const PULLEY: Vec = [92, 158, 0], CABLE: Vec = [14, 128, 88];
 
-export const TURN_MOVES: Record<string, TurnMove> = {
+export const FIRST_TURNS: Record<string, TurnMove> = {
   ex_rot_externa: rotation(-58, 48, -74, [
     [0.6, 0, 0, 'Codo pegado al costado, en ángulo recto.'],
     [1.4, 0, 1, 'Gira el antebrazo hacia afuera.'],
