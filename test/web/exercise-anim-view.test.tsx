@@ -82,7 +82,7 @@ it('la ficha deja ver las fotos y volver; sin fotos no lo ofrece', () => {
 });
 
 it('un ejercicio sin animación conserva sus fotos', () => {
-  const { container } = render(<ExerciseImages id="fx_Zottman_Curl" name="Curl Zottman" images={PHOTOS} photosToggle />);
+  const { container } = render(<ExerciseImages id="sin_animacion" name="Ejercicio con fotos" images={PHOTOS} photosToggle />);
   expect(container.querySelectorAll('img')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Ver animación' })).toBeNull();
 });
