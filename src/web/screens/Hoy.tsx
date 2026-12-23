@@ -308,13 +308,6 @@ export function Hoy() {
   // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
   const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
   const hasMeals = !!day.meals?.length;
-  const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
-    : mood === 'strong' ? '¡Buen entreno de fuerza!'
-    : mood === 'hydrated' ? '¡Agua al día!'
-    : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
-    : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
-    : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
-    : `${(day.meals?.length ?? 0) === 1 ? 'Llevas 1 comida registrada' : `Llevas ${day.meals?.length ?? 0} comidas registradas`}${isGentleMode() ? '. Gracias por cuidarte.' : `, con ${Math.round(day.consumed.protein_g)} g de proteína.`}`;
   // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
   const dayKcalRange = dayRange(day.meals ?? []);
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
@@ -324,6 +317,16 @@ export function Hoy() {
     closeProteinG: !isGentleMode() && date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
       ? Math.round(day.remaining.protein_g) : null,
   });
+  // Tali invita a lo mismo que pide la tarjeta de siguiente paso.
+  const mascotMsg = mood === 'sleepy' ? 'Dormiste poco. Hoy con calma, está bien.'
+    : mood === 'strong' ? '¡Buen entreno de fuerza!'
+    : mood === 'hydrated' ? '¡Agua al día!'
+    : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
+    : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
+    : !hasMeals && nextStep.kind === 'perfil' ? 'Completa tu perfil y calculo tus metas.'
+    : !hasMeals && nextStep.kind === 'checkin' ? 'Empecemos por cómo amaneciste.'
+    : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'
+    : `${(day.meals?.length ?? 0) === 1 ? 'Llevas 1 comida registrada' : `Llevas ${day.meals?.length ?? 0} comidas registradas`}${isGentleMode() ? '. Gracias por cuidarte.' : `, con ${Math.round(day.consumed.protein_g)} g de proteína.`}`;
   const items = sceneProps(day);
   const registered = [items.food && 'comida', items.workout && 'entreno', items.recovery && 'cómo te sientes'].filter(Boolean).join(', ');
   const stageClass = navDir === -1 ? 'day-stage dir-prev' : navDir === 1 ? 'day-stage dir-next' : 'day-stage screen-enter';
@@ -394,19 +397,19 @@ export function Hoy() {
             <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>Entendido</button>
           </p>
         )}
+        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
         <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
-        <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />
+        {/* El check-in ya pregunta el ánimo: mientras sea el siguiente paso, no se pregunta dos veces. */}
+        {nextStep.kind !== 'checkin' && <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />}
         <MoodSupportCard />
         <ReCribado onlyWhenDue />
 
-        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
         {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
           <a class="card week-link" href="/revision"><strong>Tu resumen semanal está listo</strong><span class="muted">Mira tu semana y elige tus metas →</span></a>
         )}
         {date === today && <GoalsCard compact version={day} />}
         {date === today && <WeekGoalsCard today={today} version={day} />}
         <HabitsCard date={date} steps={day.steps} />
-        {date === today && <InstallIosCard dismissible />}
 
         <NutritionCard day={day} kcalRange={kcalRange} detail={detail} date={date !== today ? date : null}
           onAddWater={() => void addGlass()} onUndoWater={(id) => void undoWater(id)} />
@@ -511,6 +514,8 @@ export function Hoy() {
             askCheckin={!items.recovery && nextStep.kind !== 'checkin'} />
         </div>
 
+        {/* Instalar se propone cuando la app ya sirvió de algo: con un registro hecho. */}
+        {date === today && streak > 0 && <InstallIosCard dismissible />}
         <details class="more-today">
           <summary>Más de hoy</summary>
           {settled && date === today && <FindingCard today={today} />}

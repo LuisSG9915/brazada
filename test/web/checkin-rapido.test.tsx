@@ -349,3 +349,22 @@ it('el dolor se guarda del lado elegido y el resumen del check-in queda para Hoy
   tap('Guardar');
   await waitFor(() => expect(takeCheckinResult()).toMatch(/hombro izq\./));
 });
+
+it('el ánimo elegido se guarda con el check-in y sin elegirlo no se toca', async () => {
+  const answer = () => {
+    fireEvent.click(screen.getByRole('button', { name: '¿Cómo dormiste? Bien' }));
+    fireEvent.click(screen.getByRole('button', { name: '¿Y tu energía? Alta' }));
+    fireEvent.click(screen.getByRole('button', { name: '¿Algún dolor o molestia? No' }));
+  };
+  save.mockClear();
+  const first = render(<CheckIn onDone={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Cómo te sientes? Bien' }));
+  answer();
+  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ mood: 4, sleep_quality: 2 })));
+  first.unmount();
+  save.mockClear();
+  render(<CheckIn onDone={vi.fn()} />);
+  answer();
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect((save.mock.calls as any[])[0][1]).not.toHaveProperty('mood');
+});

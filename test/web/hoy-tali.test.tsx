@@ -52,7 +52,7 @@ it('cada elemento del diorama aparece con su registro', async () => {
 });
 
 it('los brotes salen al guardar el ánimo, sin volver a pedir el día', async () => {
-  api();
+  api({ wellness: { hooper: null, sleep_h: 7 } });
   const { container } = render(<Hoy />);
   fireEvent.click(await screen.findByRole('button', { name: 'Bien' }));
   await waitFor(() => expect(container.querySelector('[data-item="recovery"]')).toBeTruthy());

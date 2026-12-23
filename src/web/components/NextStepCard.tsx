@@ -77,7 +77,7 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
       card = <Shell href="/perfil" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
       break;
     case 'checkin':
-      card = <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> tres toques, 10 segundos</Shell>;
+      card = <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> ánimo, sueño, energía y dolor en 10 segundos</Shell>;
       break;
     case 'comida':
       card = <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;

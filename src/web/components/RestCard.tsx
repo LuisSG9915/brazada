@@ -37,7 +37,7 @@ export function RestCard({ wellness, night, energy, detail, suffix, askCheckin }
         </details>
       )}
       {energy?.level === 'baja' && <a class="btn energy-breath" href={breathHref({ patternId: 'suave', minutes: 3, trigger: 'manual' })}>Probar un ejercicio de respiración</a>}
-      {askCheckin && <a class="link pillar-more" href={`/checkin${suffix}`}>Contar cómo me siento</a>}
+      {askCheckin && <a class="link pillar-more" href={`/checkin${suffix}`}>Hacer check-in</a>}
     </section>
   );
 }

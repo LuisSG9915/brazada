@@ -576,7 +576,7 @@ it('el chip de ánimo guarda el ánimo del día sin tocar sueño ni vitales', as
 it('el ánimo guardado se marca como elegido y la nota se guarda al salir del campo', async () => {
   const d = todayLocal();
   await localDb.table('wellness').put({ id: d, local_date: d, mood: 2, mood_note: 'día pesado', updated_at: `${d}T08:00:00.000Z` });
-  apiJson.mockResolvedValue(day);
+  apiJson.mockResolvedValue({ ...day, wellness: { hooper: null, sleep_h: null, mood: 2 } });
   render(<Hoy />);
   // Con ánimo ya elegido la tarjeta se resume; "Cambiar" reabre los emojis.
   fireEvent.click(await screen.findByRole('button', { name: 'Cambiar' }));
@@ -755,4 +755,34 @@ it('quitar una comida se puede deshacer', async () => {
   await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
   fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
   await waitFor(() => expect(localDb.table('meal').get('m1')).resolves.toMatchObject({ deleted_at: null }));
+});
+
+it('Tali y el siguiente paso piden lo mismo, y el ánimo no se pregunta dos veces', async () => {
+  apiJson.mockResolvedValue({ ...day, meals: [], wellness: null });
+  const { container, unmount } = render(<Hoy />);
+  const next = await screen.findByRole('link', { name: /Check-in matutino/ });
+  expect(container.querySelector('.mascot-bubble')!.textContent).toBe('Empecemos por cómo amaneciste.');
+  expect(container.querySelector('.mood-card')).toBeNull();
+  // Va justo después del resumen, antes de los anillos.
+  expect(next.compareDocumentPosition(container.querySelector('.vitals-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  unmount();
+  apiJson.mockResolvedValue({ ...day, meals: [], wellness: { hooper: 12, sleep_h: null } });
+  const again = render(<Hoy />);
+  await screen.findByRole('link', { name: /Registra tu primera comida/ });
+  expect(again.container.querySelector('.mascot-bubble')!.textContent).toMatch(/primera comida/);
+  expect(again.container.querySelector('.mood-card')).toBeTruthy();
+});
+
+it('en iPhone, instalar se propone después del primer registro', async () => {
+  const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
+  apiJson.mockResolvedValue({ ...day, meals: [] });
+  const first = render(<Hoy />);
+  await screen.findByText(/Mostrando|Nutrición/);
+  expect(screen.queryByText(/en tu iPhone/)).toBeNull();
+  first.unmount();
+  const d = todayLocal();
+  await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
+  render(<Hoy />);
+  expect(await screen.findByText(/en tu iPhone/)).toBeTruthy();
+  ua.mockRestore();
 });

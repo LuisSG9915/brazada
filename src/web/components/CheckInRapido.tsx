@@ -5,6 +5,7 @@ import { syncNow } from '../db/sync';
 import { queryDate, todayLocal } from '../today';
 import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
+import { MOODS } from './MoodPicker';
 import { IconBack } from './Icons';
 import { checkinSummary, setCheckinResult } from '../checkin-result';
 
@@ -49,6 +50,8 @@ const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)
 
 export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: () => void }) {
   const [answers, setAnswers] = useState<Partial<Record<Question['key'], number>>>({});
+  /** Opcional: no cuenta como pregunta ni frena el guardado. Sin tocar, se conserva el ánimo que ya hubiera. */
+  const [mood, setMood] = useState<number | null>(null);
   const [selectedZones, setSelectedZones] = useState<string[]>([]);
   const [intensity, setIntensity] = useState<PainIntensity>('leve');
   const [saving, setSaving] = useState(false);
@@ -79,6 +82,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       hrv_ms: prev?.hrv_ms ?? null,
       ...stages,
       pain_regions: painRegions, source: 'manual',
+      ...(mood != null ? { mood } : {}),
     });
     setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
     void syncNow().catch(() => undefined);
@@ -122,11 +126,23 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       </header>
       <div class="hero-top">
         <Mascot mood={saving ? 'happy' : 'swim'} name={getMascotName()} />
-        <p class="mascot-bubble">{saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Tres toques y listo.'}</p>
+        <p class="mascot-bubble">{saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Unos toques y listo.'}</p>
       </div>
       <div class="quick-steps" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0} aria-valuemax={3} aria-valuenow={answered}>
         {[0, 1, 2].map((i) => <span key={i} class={i < answered ? 'on' : ''} />)}
       </div>
+      <fieldset class="card quick-q" disabled={saving}>
+        <legend>¿Cómo te sientes? <span class="muted">(opcional)</span></legend>
+        <div class="mood-opts">
+          {MOODS.map((m) => (
+            <button key={m.value} type="button" class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
+              aria-pressed={mood === m.value} aria-label={`¿Cómo te sientes? ${m.label}`} onClick={() => setMood(m.value)}>
+              <span class="mood-emoji" aria-hidden="true">{m.emoji}</span>
+              <span class="mood-label">{m.label}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
       {QUESTIONS.map((q) => (
         <fieldset key={q.key} class="card quick-q" disabled={saving}>
           <legend>{q.title}</legend>
