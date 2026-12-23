@@ -38,7 +38,9 @@ export const ingestInput = z.object({
   }).optional(),
   resting_hr: z.number().int().min(25).max(140).optional(),
   hrv_ms: z.number().min(1).max(300).optional(),
+  spo2_pct: z.number().min(70).max(100).optional(),
   steps: z.number().int().min(0).max(200_000).optional(),
+  active_kcal: z.number().min(0).max(15_000).optional(),
   weight_kg: z.number().min(20).max(400).optional(),
   workouts: z.array(workoutIn).max(50).default([]),
 });
@@ -82,12 +84,13 @@ export const handleIngest = async (c: Context<AppEnv>) => {
 
   const sleepH = d.sleep ? round((Date.parse(d.sleep.end) - Date.parse(d.sleep.start)) / 3_600_000) : null;
   if (d.sleep && !(sleepH! > 0 && sleepH! <= 16)) return c.json({ error: 'datos_invalidos' }, 400);
-  if (d.sleep || d.resting_hr != null || d.hrv_ms != null) {
+  const hasWellness = Boolean(d.sleep) || d.resting_hr != null || d.hrv_ms != null || d.spo2_pct != null;
+  if (hasWellness) {
     // Un día de bienestar que la persona borró no resucita (misma regla que los entrenos). Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
     const fill = (col: string) => `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
-    const cols = ['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages'];
+    const cols = ['sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms', 'spo2_pct', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages'];
     const sl = d.sleep;
-    const vals = [sleepH, sl ? hhmmIn(sl.start, tz) : null, sl ? hhmmIn(sl.end, tz) : null, d.resting_hr ?? null, d.hrv_ms ?? null,
+    const vals = [sleepH, sl ? hhmmIn(sl.start, tz) : null, sl ? hhmmIn(sl.end, tz) : null, d.resting_hr ?? null, d.hrv_ms ?? null, d.spo2_pct ?? null,
       sl?.deep_min ?? null, sl?.rem_min ?? null, sl?.light_min ?? null, sl?.awake_min ?? null, sl?.awakenings ?? null,
       sl?.stages?.length ? JSON.stringify(sl.stages) : null];
     stmts.push(db.prepare(
@@ -122,6 +125,13 @@ export const handleIngest = async (c: Context<AppEnv>) => {
     ).bind(userId, d.date, d.steps, d.source, now));
   }
 
+  if (d.active_kcal != null) {
+    stmts.push(db.prepare(
+      `INSERT INTO daily_energy (user_id, local_date, active_kcal, source, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, local_date) DO UPDATE SET active_kcal = excluded.active_kcal, source = excluded.source, updated_at = excluded.updated_at`,
+    ).bind(userId, d.date, d.active_kcal, d.source, now));
+  }
+
   if (d.weight_kg != null) {
     // Un pesaje a mano ese día manda; el id fijo por día hace la ingesta idempotente y respeta lo borrado.
     stmts.push(db.prepare(
@@ -138,7 +148,7 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   // Entrenos del reloj: fusionarlos con la sesión guiada de la misma hora (síncrono, idempotente).
   const withStart = d.workouts.filter((w) => w.start).map((w) => localDate(w.start, tz));
   if (withStart.length) await mergeWatchWorkouts(db, userId, withStart);
-  return c.json({ ok: true, wellness: d.sleep || d.resting_hr != null || d.hrv_ms != null ? 1 : 0, workouts: d.workouts.length });
+  return c.json({ ok: true, wellness: hasWellness ? 1 : 0, workouts: d.workouts.length });
 };
 ingestRoutes.post('/health', handleIngest);
 

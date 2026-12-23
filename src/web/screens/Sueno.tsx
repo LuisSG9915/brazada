@@ -18,7 +18,7 @@ import { IconBack, IconChevronLeft, IconChevronRight, IconMoon } from '../compon
 
 type Night = {
   sleep_h: number | null; bed_time: string | null; wake_time: string | null;
-  awakenings: number | null; sleep_stages: unknown; resting_hr: number | null; hrv_ms: number | null;
+  awakenings: number | null; sleep_stages: unknown; resting_hr: number | null; hrv_ms: number | null; spo2_pct: number | null;
 };
 
 const TABS: { param: string | null; view: TrendView | null; label: string }[] = [
@@ -47,7 +47,7 @@ export function Sueno() {
       if (!alive) return;
       setNight(r && !r.deleted_at ? {
         sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, wake_time: (r.wake_time as string) ?? null,
-        awakenings: num(r.awakenings), sleep_stages: r.sleep_stages, resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
+        awakenings: num(r.awakenings), sleep_stages: r.sleep_stages, resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms), spo2_pct: num(r.spo2_pct),
       } : null);
     });
     // 30 noches previas (regularidad y promedio) y hasta 6 días después (para completar la semana mostrada).
@@ -155,8 +155,8 @@ export function Sueno() {
             <section class="card"><p class="muted">Tu reloj no envió las fases de esta noche. Con una sincronización nueva de Health Connect aparecerán aquí.</p></section>
           )}
 
-          {(night.resting_hr != null || night.hrv_ms != null) && (
-            <section class="card sleep-vitals" aria-label="Pulso y VFC">
+          {(night.resting_hr != null || night.hrv_ms != null || night.spo2_pct != null) && (
+            <section class="card sleep-vitals" aria-label="Pulso, VFC y oxígeno">
               {night.resting_hr != null && (
                 <div><p><span class="muted">FC en reposo</span> <span class="num">{night.resting_hr}</span> lpm</p>
                   {hrRange && <Meter value={night.resting_hr} range={hrRange} min={hrRange.low - (hrRange.high - hrRange.low)} max={hrRange.high + (hrRange.high - hrRange.low)} label="FC en reposo" />}</div>
@@ -164,6 +164,9 @@ export function Sueno() {
               {night.hrv_ms != null && (
                 <div><p><span class="muted"><Jargon term="VFC" /></span> <span class="num">{night.hrv_ms}</span> ms</p>
                   {hrvRange && <Meter value={night.hrv_ms} range={hrvRange} min={hrvRange.low - (hrvRange.high - hrvRange.low)} max={hrvRange.high + (hrvRange.high - hrvRange.low)} label="VFC" />}</div>
+              )}
+              {night.spo2_pct != null && (
+                <div><p><span class="muted">Oxígeno en sangre (SpO₂)</span> <span class="num">{night.spo2_pct}</span> % <span class="muted">media de la noche</span></p></div>
               )}
               {(hrRange || hrvRange) && <p class="muted field-hint">Comparado con tu propio promedio de las últimas noches.</p>}
             </section>

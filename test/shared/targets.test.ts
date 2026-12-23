@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate, otherMet } from '../../src/shared/targets';
+import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate, otherMet, MAX_ACTIVE_EXTRA_KCAL } from '../../src/shared/targets';
 
 const profile = { sex: 'M' as const, heightCm: 178, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
 const swim = { kind: 'swim' as const, rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol', srpe: 312 };
@@ -114,4 +114,40 @@ it('plannedExerciseEstimate: carrera proyecta más kcal que caminata', () => {
 it('ACTIVITY_LABEL de workout-metrics etiqueta futbol', async () => {
   const { ACTIVITY_LABEL } = await import('../../src/shared/workout-metrics');
   expect(ACTIVITY_LABEL.futbol).toBe('Fútbol');
+});
+
+// Actividad diaria del reloj (kcal activas): solo suma lo que no está ya en la meta.
+const rest = { profile, weightKg: 80, age: 35 }; // BMR 1742.5; el ×1.2 ya incluye 348.5 kcal de actividad
+const walk = { kind: 'gym' as const, rpe: 8, durationMin: 56.25, srpe: 100 }; // (5-1)*80*0.9375 = 300 kcal
+
+it('kcal activas: sin dato, 0 o por debajo de lo ya incluido, la meta es idéntica', () => {
+  const base = dailyTargets({ ...rest, workouts: [] });
+  for (const activeKcal of [undefined, null, 0, 166, 348]) {
+    expect(dailyTargets({ ...rest, workouts: [], activeKcal })).toEqual(base);
+  }
+});
+
+it('kcal activas: suma solo el excedente sobre el factor de actividad', () => {
+  const t = dailyTargets({ ...rest, workouts: [], activeKcal: 648.5 });
+  expect(t.kcal).toBe(2091 + 300);
+  expect(t.basis.active_extra_kcal).toBe(300);
+});
+
+it('kcal activas: descuenta el entreno una sola vez, con el mayor entre MET y reloj', () => {
+  const base = dailyTargets({ ...rest, workouts: [walk] });
+  expect(dailyTargets({ ...rest, workouts: [walk], activeKcal: 648.5 })).toEqual(base);
+  expect(dailyTargets({ ...rest, workouts: [walk], activeKcal: 900 }).basis.active_extra_kcal).toBe(252); // 900-300-348.5
+  expect(dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 350 }], activeKcal: 900 }).basis.active_extra_kcal).toBe(202);
+  expect(dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 100 }], activeKcal: 900 }).basis.active_extra_kcal).toBe(252);
+});
+
+it('kcal activas: descuenta la sesión planeada y tiene tope', () => {
+  expect(dailyTargets({ ...rest, workouts: [], activeKcal: 648.5, plannedKcal: 300 }).kcal).toBe(2091);
+  expect(dailyTargets({ ...rest, workouts: [], activeKcal: 9000 }).basis.active_extra_kcal).toBe(MAX_ACTIVE_EXTRA_KCAL);
+});
+
+it('kcal activas: con TDEE adaptativo descuenta la actividad habitual que ya trae', () => {
+  const adaptive = { tdeeKcal: 2500, exerciseAvgKcal: 0 }; // 757.5 kcal sobre el BMR
+  expect(dailyTargets({ ...rest, adaptive, workouts: [], activeKcal: 700 }).kcal).toBe(2500);
+  expect(dailyTargets({ ...rest, adaptive, workouts: [], activeKcal: 857.5 }).kcal).toBe(2600);
 });

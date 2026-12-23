@@ -15,6 +15,8 @@ export type WorkoutInput = {
   stroke?: string | null;
   /** Actividad concreta para kind 'other' (caminata, carrera, bici…). */
   activity?: string | null;
+  /** Kcal que midió el reloj en este entreno; solo sirven para no contarlo dos veces en la actividad del día. */
+  kcalDevice?: number | null;
 };
 
 /** MET aproximado por actividad de tipo 'other' (Compendium of Physical Activities). */
@@ -61,6 +63,8 @@ export const GOAL_ADJUST: Record<Goal, number> = {
 };
 /** Mantenimiento sin ejercicio nunca baja de esto cuando se usa el TDEE adaptativo. */
 const MIN_MAINTENANCE_KCAL = 1100;
+/** Tope de kcal por actividad diaria: algunos relojes sobreestiman mucho. */
+export const MAX_ACTIVE_EXTRA_KCAL = 800;
 export const FAT_MIN_G_PER_KG = 0.8;
 export const WATER_ML_PER_KG = 35;
 /** Enfermedad renal: proteína conservadora (g/kg) y sin meta de agua; el ajuste real lo define su profesional. */
@@ -97,6 +101,10 @@ export function dailyTargets(input: {
   workouts: (WorkoutInput & { srpe: number })[];
   /** TDEE adaptativo (§6.3): sustituye a `BMR × 1.2 + ejercicio promedio`; se le suma solo el ejercicio del día. */
   adaptive?: { tdeeKcal: number; exerciseAvgKcal: number } | null;
+  /** Kcal activas de todo el día según el reloj (incluyen los entrenos). */
+  activeKcal?: number | null;
+  /** Kcal de la sesión planeada que se suman aparte a la meta. */
+  plannedKcal?: number;
 }): DailyTargets {
   const { profile, weightKg: kg, age, workouts, adaptive } = input;
   const base = bmr({ sex: profile.sex, weightKg: kg, heightCm: profile.heightCm, age });
@@ -111,9 +119,14 @@ export function dailyTargets(input: {
   const goal = effectiveGoal(profile.goal, safetyCtx);
   const adjust = GOAL_ADJUST[goal];
 
-  const maintenance = adaptive
-    ? Math.max(MIN_MAINTENANCE_KCAL, adaptive.tdeeKcal - adaptive.exerciseAvgKcal) + exercise
-    : base * 1.2 + exercise;
+  const baseNoExercise = adaptive
+    ? Math.max(MIN_MAINTENANCE_KCAL, adaptive.tdeeKcal - adaptive.exerciseAvgKcal)
+    : base * 1.2;
+  // Del reloj solo suma lo que la meta aún no trae: ni los entrenos, ni el plan, ni la actividad habitual ya incluida.
+  const included = Math.max(base * 0.2, baseNoExercise - base) + (input.plannedKcal ?? 0)
+    + workouts.reduce((s, w) => s + Math.max(exerciseKcalNet(w, kg), w.kcalDevice ?? 0), 0);
+  const activeExtra = Math.round(Math.min(MAX_ACTIVE_EXTRA_KCAL, Math.max(0, (input.activeKcal ?? 0) - included)));
+  const maintenance = baseNoExercise + exercise + activeExtra;
   const rawKcal = Math.round(maintenance * (1 + adjust));
   const safetyFloor = kcalSafetyFloor(profile.sex, age);
   const kcal = Math.max(rawKcal, safetyFloor);
@@ -133,6 +146,7 @@ export function dailyTargets(input: {
       load_class: loadClass, goal_adjust: adjust, goal_requested: profile.goal, goal_effective: goal,
       weight_kg: kg, safety_floor: safetyFloor, safety_override: goal !== profile.goal,
       safety_floor_applied: kcal > rawKcal,
+      ...(activeExtra > 0 ? { active_extra_kcal: activeExtra } : {}),
     },
   };
 }

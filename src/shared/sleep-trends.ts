@@ -2,11 +2,11 @@ import { addDays, weekOf } from './dates';
 import { scoreAll, stageTotals, isHHMM, STAGE_ORDER, type NightRow, type StageName } from './sleep';
 
 export type TrendView = 'week' | 'month' | 'year';
-export type TrendRow = NightRow & { wake_time: string | null; resting_hr?: number | null; hrv_ms?: number | null };
+export type TrendRow = NightRow & { wake_time: string | null; resting_hr?: number | null; hrv_ms?: number | null; spo2_pct?: number | null };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
-const vals = (rs: TrendRow[], k: 'resting_hr' | 'hrv_ms') => rs.map((r) => r[k]).filter((v): v is number => v != null && Number.isFinite(v));
+const vals = (rs: TrendRow[], k: 'resting_hr' | 'hrv_ms' | 'spo2_pct') => rs.map((r) => r[k]).filter((v): v is number => v != null && Number.isFinite(v));
 const round = (n: number | null, d = 0) => (n == null ? null : Math.round(n * 10 ** d) / 10 ** d);
 
 /** Primer día del mes `n` meses después (o antes) del de `date`. */
@@ -51,9 +51,9 @@ export function meanClock(times: (string | null)[]): string | null {
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
-export type TrendBucket = { key: string; sleep_h: number | null; score: number | null; nights: number; hr: number | null; hrv: number | null };
+export type TrendBucket = { key: string; sleep_h: number | null; score: number | null; nights: number; hr: number | null; hrv: number | null; spo2: number | null };
 export type TrendSummary = {
-  nights: number; avgH: number | null; avgScore: number | null; avgBed: string | null; avgWake: string | null; avgHr: number | null; avgHrv: number | null;
+  nights: number; avgH: number | null; avgScore: number | null; avgBed: string | null; avgWake: string | null; avgHr: number | null; avgHrv: number | null; avgSpo2: number | null;
   stages: Record<StageName, { min: number; pct: number }> | null;
 };
 
@@ -74,7 +74,7 @@ export function aggregateTrend(rows: TrendRow[], view: TrendView, date: string):
     const sc = rs.map((r) => scores[r.date]?.score).filter((s): s is number => s != null);
     return {
       key, sleep_h: round(mean(rs.map((r) => r.sleep_h as number)), 2), score: round(mean(sc)), nights: rs.length,
-      hr: round(mean(vals(all, 'resting_hr'))), hrv: round(mean(vals(all, 'hrv_ms')), 1),
+      hr: round(mean(vals(all, 'resting_hr'))), hrv: round(mean(vals(all, 'hrv_ms')), 1), spo2: round(mean(vals(all, 'spo2_pct')), 1),
     };
   });
   const withStages = sleepRows.filter((r) => r.stages.length).map((r) => stageTotals(r.stages));
@@ -90,7 +90,7 @@ export function aggregateTrend(rows: TrendRow[], view: TrendView, date: string):
     summary: {
       nights: sleepRows.length, avgH: round(mean(sleepRows.map((r) => r.sleep_h as number)), 2), avgScore: round(mean(allScores)),
       avgBed: meanClock(sleepRows.map((r) => r.bed_time)), avgWake: meanClock(sleepRows.map((r) => r.wake_time)), stages,
-      avgHr: round(mean(vals(inRange, 'resting_hr'))), avgHrv: round(mean(vals(inRange, 'hrv_ms')), 1),
+      avgHr: round(mean(vals(inRange, 'resting_hr'))), avgHrv: round(mean(vals(inRange, 'hrv_ms')), 1), avgSpo2: round(mean(vals(inRange, 'spo2_pct')), 1),
     },
   };
 }

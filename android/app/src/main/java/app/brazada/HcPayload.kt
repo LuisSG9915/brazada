@@ -22,10 +22,13 @@ data class HcDay(
     val steps: Map<String, Long>,
     /** FC de la noche por día local de despertar, solo donde el reloj no dio FC en reposo. */
     val nightHr: Map<String, List<HcSample>> = emptyMap(),
+    /** Kcal activas por día local, ya agregadas. */
+    val activeKcal: Map<String, Double> = emptyMap(),
+    val spo2: List<HcSample> = emptyList(),
 )
 
 /**
- * Port de `buildPayload` (src/web/health-connect.ts) limitado a sueño, FC en reposo, VFC y pasos.
+ * Port de `buildPayload` (src/web/health-connect.ts) limitado a sueño, FC en reposo, VFC, SpO₂, pasos y kcal activas.
  * Las reglas deben seguir idénticas a las de JS: los fixtures de src/web (scripts/gen-hc-fixtures.ts)
  * se comparan en HcPayloadTest. Devuelve null si ese día no hay datos.
  */
@@ -128,10 +131,18 @@ object HcPayload {
         val hrv = d.hrv.filter { dayOf(it.time) == date }.map { it.value }
         if (hrv.isNotEmpty()) out["hrv_ms"] = floor(hrv.average() * 10 + 0.5) / 10
 
+        // SpO₂: media de lo medido mientras dormía; fuera de 70-100 es error del sensor.
+        val oxygen = if (sleep == null) emptyList() else d.spo2
+            .filter { !it.time.isBefore(sleep.start) && it.time.isBefore(sleep.end) && it.value in 70.0..100.0 }.map { it.value }
+        if (oxygen.isNotEmpty()) out["spo2_pct"] = floor(oxygen.average() * 10 + 0.5) / 10
+
+        val activeKcal = round(d.activeKcal[date] ?: 0.0)
+        if (activeKcal > 0) out["active_kcal"] = activeKcal
+
         val steps = d.steps[date]
         if (steps != null && steps != 0L) out["steps"] = steps
 
-        return if (out.containsKey("sleep") || out.containsKey("resting_hr") || out.containsKey("hrv_ms") || out.containsKey("steps")) out else null
+        return if (out.containsKey("sleep") || out.containsKey("resting_hr") || out.containsKey("hrv_ms") || out.containsKey("steps") || out.containsKey("active_kcal")) out else null
     }
 
     /** JSON mínimo (mapas, listas, cadenas, números) sin depender de org.json, para poder probarlo en JUnit. */

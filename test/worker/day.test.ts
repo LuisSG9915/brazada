@@ -58,7 +58,7 @@ it('perfil completo con natación: metas de T6', async () => {
   expect(j.weight_kg).toBe(80);
   expect(j.wellness).toEqual({
     hooper: 12, sleep_h: 7.5, sleep_quality: 3,
-    mood: null, mood_note: null, stress: null, fatigue: null, resting_hr: null, hrv_ms: null,
+    mood: null, mood_note: null, stress: null, fatigue: null, resting_hr: null, hrv_ms: null, spo2_pct: null,
   });
   expect(j.workouts).toEqual([{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: null, duration_min: 52, rpe: 6, load_srpe: 312, kcal_net: 500, activity: null,
     avg_hr: null, max_hr: null, kcal_device: null, steps: null, avg_cadence_spm: null, ascent_m: null, descent_m: null,

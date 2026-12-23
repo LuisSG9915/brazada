@@ -1,5 +1,6 @@
 package app.brazada
 
+import android.content.pm.PackageManager
 import androidx.activity.result.ActivityResult
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
@@ -40,6 +41,12 @@ class HealthBgPlugin : Plugin() {
     private fun featureAvailable(c: HealthConnectClient) =
         c.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
+    /** La web puede ser más nueva que el APK: le dice si esta versión ya declara el permiso de SpO₂. */
+    private fun oxygenDeclared() = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains("android.permission.health.READ_OXYGEN_SATURATION") == true
+    }.getOrDefault(false)
+
     @PluginMethod
     fun status(call: PluginCall) {
         scope.launch {
@@ -54,6 +61,7 @@ class HealthBgPlugin : Plugin() {
             out.put("lastRunAt", prefs.lastRunAt)
             out.put("lastDays", prefs.lastDays)
             out.put("lastResult", prefs.lastResult)
+            out.put("oxygenDeclared", oxygenDeclared())
             call.resolve(out)
         }
     }

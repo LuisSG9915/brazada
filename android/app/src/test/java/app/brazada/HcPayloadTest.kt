@@ -33,7 +33,9 @@ class HcPayloadTest {
         val stepsJson = input.getJSONObject("steps")
         val steps = stepsJson.keys().asSequence().associateWith { stepsJson.getLong(it) }
         val nightHr = input.optJSONObject("nightHr")?.let { n -> n.keys().asSequence().associateWith { samples(n.getJSONArray(it)) } } ?: emptyMap()
-        return HcDay(sleep, samples(input.getJSONArray("restingHr")), samples(input.getJSONArray("hrv")), steps, nightHr)
+        val activeKcal = input.optJSONObject("activeKcal")?.let { k -> k.keys().asSequence().associateWith { k.getDouble(it) } } ?: emptyMap()
+        val spo2 = input.optJSONArray("spo2")?.let { samples(it) } ?: emptyList()
+        return HcDay(sleep, samples(input.getJSONArray("restingHr")), samples(input.getJSONArray("hrv")), steps, nightHr, activeKcal, spo2)
     }
 
     /** Normaliza JSON a estructuras comparables: mapas ordenados, listas y números como Double. */

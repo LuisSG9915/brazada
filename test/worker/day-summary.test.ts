@@ -193,3 +193,30 @@ it('un desayuno suelto en días sin marcar no sube la meta, no abre colchón ni 
   expect(complete.weekly_buffer?.meaningful).toBe(true);
   expect((await loadSuggestionContext(env.DB, 'u1', D)).constraints.codes).toContain('hold_progress');
 });
+
+const setActive = (kcal: number) => env.DB.prepare(
+  "INSERT OR REPLACE INTO daily_energy (user_id, local_date, active_kcal, source, updated_at) VALUES ('u1', ?, ?, 'health_connect', ?)",
+).bind(D, kcal, NOW).run();
+
+it('las kcal activas suben la meta solo por el excedente y no duplican el entreno', async () => {
+  const before = await daySummary(env.DB, 'u1', D);
+  expect(before).toMatchObject({ active_kcal: null, active_extra_kcal: 0 });
+  await setActive(900);
+  const s = await daySummary(env.DB, 'u1', D);
+  expect(s.active_kcal).toBe(900);
+  expect(s.active_extra_kcal).toBeGreaterThan(0);
+  expect(s.targets!.kcal - before.targets!.kcal).toBe(s.active_extra_kcal);
+  expect(s.remaining!.kcal).toBe(s.targets!.kcal);
+  // Al registrar un entreno que ya venía en esas kcal, la meta total no cambia: solo pasa de un rubro a otro.
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,load_srpe,kcal_net,updated_at) VALUES ('w1','u1',?,'gym',60,5,300,200,?)",
+  ).bind(D, NOW).run();
+  const w = await daySummary(env.DB, 'u1', D);
+  expect(w.active_extra_kcal).toBe(s.active_extra_kcal - 200);
+  expect(w.targets!.kcal).toBe(s.targets!.kcal);
+});
+
+it('wellness expone spo2_pct', async () => {
+  await env.DB.prepare("INSERT INTO wellness (user_id, local_date, spo2_pct, updated_at) VALUES ('u1', ?, 96.4, ?)").bind(D, NOW).run();
+  expect((await daySummary(env.DB, 'u1', D)).wellness).toMatchObject({ spo2_pct: 96.4 });
+});

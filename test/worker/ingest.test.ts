@@ -172,3 +172,25 @@ it('POST /api/integrations/health-sync acepta la misma ingesta con sesión (sin 
   const anon = await SELF.fetch('https://x/api/integrations/health-sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) });
   expect(anon.status).toBe(401);
 });
+
+it('guarda SpO₂ y kcal activas; un envío sin ellas no las borra y lo manual no se pisa', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  const energy = () => env.DB.prepare('SELECT local_date, active_kcal, source FROM daily_energy WHERE user_id = ?').bind('u1').all<any>().then((r) => r.results);
+  expect((await ingest(tok, payload({ spo2_pct: 96.4, active_kcal: 420 }))).status).toBe(200);
+  expect((await ingest(tok, payload())).status).toBe(200);
+  expect((await wellness('u1'))[0]).toMatchObject({ spo2_pct: 96.4 });
+  expect(await energy()).toEqual([{ local_date: '2026-12-09', active_kcal: 420, source: 'bridge' }]);
+  await env.DB.prepare("UPDATE wellness SET source = 'manual', spo2_pct = 95 WHERE user_id = 'u1'").run();
+  await ingest(tok, payload({ spo2_pct: 99, active_kcal: 510 }));
+  expect((await wellness('u1'))[0]).toMatchObject({ spo2_pct: 95 });
+  expect((await energy())[0].active_kcal).toBe(510);
+  expect((await ingest(tok, payload({ spo2_pct: 12 }))).status).toBe(400);
+});
+
+it('solo kcal activas no crea un registro de bienestar', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  expect((await ingest(tok, { date: '2026-12-09', active_kcal: 300 })).status).toBe(200);
+  expect(await wellness('u1')).toHaveLength(0);
+});

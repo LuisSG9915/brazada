@@ -19,6 +19,10 @@ export type DaySummary = {
   sodium_incomplete: boolean;
   water_ml: number;
   steps: number | null;
+  /** Kcal activas de todo el día según el reloj. */
+  active_kcal: number | null;
+  /** Parte de `active_kcal` que subió la meta (lo que no estaba ya incluido). */
+  active_extra_kcal: number;
   active_min: number;
   sessions_week: number;
   water_logs: { id: string; ml: number; logged_at: string }[];
@@ -34,7 +38,7 @@ export type DaySummary = {
     hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
     mood: number | null; mood_note: string | null;
     stress: number | null; fatigue: number | null;
-    resting_hr: number | null; hrv_ms: number | null;
+    resting_hr: number | null; hrv_ms: number | null; spo2_pct: number | null;
   } | null;
   weight_kg: number | null;
   workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
@@ -113,7 +117,7 @@ type WellnessRow = {
   hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
   mood: number | null; mood_note: string | null;
   stress: number | null; fatigue: number | null;
-  resting_hr: number | null; hrv_ms: number | null;
+  resting_hr: number | null; hrv_ms: number | null; spo2_pct: number | null;
 };
 
 type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number; ed_screen_positive: number | null; conditions: string | null };
@@ -142,6 +146,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     stepsRes,
     sessionsWeekRes,
     completeRes,
+    energyRes,
   ] = await db.batch([
     q.stmt(
       `SELECT m.local_date, ${NUTRIENT_SUMS}
@@ -173,7 +178,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      `SELECT hooper, sleep_h, sleep_quality, mood, mood_note, stress, fatigue, resting_hr, hrv_ms
+      `SELECT hooper, sleep_h, sleep_quality, mood, mood_note, stress, fatigue, resting_hr, hrv_ms, spo2_pct
          FROM wellness WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL`,
       date,
     ),
@@ -214,6 +219,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       'SELECT local_date FROM day_status WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
       addDays(date, -6), date,
     ),
+    q.stmt('SELECT active_kcal FROM daily_energy WHERE user_id = :uid AND local_date = ?', date),
   ]);
   /** Solo los días marcados como completos comparan consumo contra meta. */
   const completeDays = new Set((completeRes.results as { local_date: string }[]).map((r) => r.local_date));
@@ -263,6 +269,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     sodium_incomplete: mealRows.some((r) => r.sodium_unknown === 1),
     water_ml: waterMl,
     steps: (stepsRes.results[0] as { steps: number } | undefined)?.steps ?? null,
+    active_kcal: (energyRes.results[0] as { active_kcal: number } | undefined)?.active_kcal ?? null,
+    active_extra_kcal: 0,
     active_min: Math.round(workouts.reduce((s, w) => s + (w.duration_min ?? 0), 0)),
     sessions_week: (sessionsWeekRes.results[0] as { n: number } | undefined)?.n ?? 0,
     water_logs: waterLogs,
@@ -276,7 +284,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
           hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality,
           mood: wellness.mood, mood_note: wellness.mood_note,
           stress: wellness.stress, fatigue: wellness.fatigue,
-          resting_hr: wellness.resting_hr, hrv_ms: wellness.hrv_ms,
+          resting_hr: wellness.resting_hr, hrv_ms: wellness.hrv_ms, spo2_pct: wellness.spo2_pct,
         }
       : null,
     weight_kg: w?.weight_kg ?? null,
@@ -298,7 +306,11 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
 
   const adaptive = (adaptiveRes.results[0] as { tdee_kcal: number; exercise_avg_kcal: number | null } | undefined) ?? null;
   const age = ageOn(profile.birth_date, date);
+  const planned = workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso'
+    ? { activity: todayPlan.activity, est: plannedExerciseEstimate(todayPlan, w.weight_kg) } : null;
   const baseTargets = dailyTargets({
+    activeKcal: out.active_kcal,
+    plannedKcal: planned?.est.kcal ?? 0,
     adaptive: adaptive ? { tdeeKcal: adaptive.tdee_kcal, exerciseAvgKcal: adaptive.exercise_avg_kcal ?? 0 } : null,
     profile: {
       sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener',
@@ -309,12 +321,14 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     age,
     workouts: workouts.map((x) => ({
       kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, activity: x.activity, srpe: x.load_srpe ?? 0,
+      kcalDevice: x.kcal_device,
     })),
   });
+  out.active_extra_kcal = Number(baseTargets.basis.active_extra_kcal ?? 0);
 
   let t = baseTargets;
-  if (workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso') {
-    const est = plannedExerciseEstimate(todayPlan, w.weight_kg);
+  if (planned) {
+    const { est } = planned;
     if (est.kcal > 0 || est.carbs_bonus > 0 || est.water_ml > 0) {
       const kcal = baseTargets.kcal + est.kcal;
       const carbs_g = baseTargets.carbs_g + est.carbs_bonus;
@@ -329,13 +343,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
         basis: {
           ...baseTargets.basis,
           planned_projection: true,
-          planned_activity: todayPlan.activity,
+          planned_activity: planned.activity,
           planned_exercise_kcal: est.kcal,
         },
       };
       out.planned_projection = {
         active: true,
-        label: PLANNED_LABEL[todayPlan.activity],
+        label: PLANNED_LABEL[planned.activity],
         exercise_kcal: est.kcal,
       };
     }

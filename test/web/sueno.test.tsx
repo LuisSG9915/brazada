@@ -45,6 +45,13 @@ it('FC en reposo y VFC se comparan con tu línea base (≥7 noches previas)', as
   expect(screen.getByRole('img', { name: 'VFC: Estable' })).toBeTruthy();
 });
 
+it('muestra el SpO₂ de la noche aunque no haya FC ni VFC', async () => {
+  await put({ resting_hr: null, hrv_ms: null, spo2_pct: 96.4, sleep_stages: null });
+  render(<Sueno />);
+  expect(await screen.findByText('Oxígeno en sangre (SpO₂)')).toBeTruthy();
+  expect(screen.getByText('96.4')).toBeTruthy();
+});
+
 it('sin línea base suficiente no muestra medidor de FC', async () => {
   await put({ resting_hr: 60, sleep_stages: null });
   render(<Sueno />);

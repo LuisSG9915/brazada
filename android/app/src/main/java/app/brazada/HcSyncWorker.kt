@@ -5,8 +5,10 @@ import android.util.Log
 import android.webkit.CookieManager
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -27,7 +29,7 @@ import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Sync de Health Connect sin abrir la app: lee los últimos 3 días (sueño, FC en reposo, VFC y pasos)
+ * Sync de Health Connect sin abrir la app: lee los últimos 3 días (sueño, FC en reposo, VFC, SpO₂, pasos y kcal activas)
  * y los manda a /api/integrations/health-sync con la cookie de sesión del WebView. Es un subconjunto
  * del sync completo de la web; entrenos y peso siguen viniendo de ahí.
  */
@@ -67,6 +69,10 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 hrv = if (can(HeartRateVariabilityRmssdRecord::class)) readAll<HeartRateVariabilityRmssdRecord>(client, start, end).map { HcSample(it.time, it.heartRateVariabilityMillis) } else emptyList(),
                 steps = if (can(StepsRecord::class)) readSteps(client, today) else emptyMap(),
                 nightHr = if (can(HeartRateRecord::class)) readNightHr(client, zone, sleep, restingHr) else emptyMap(),
+                activeKcal = if (can(ActiveCaloriesBurnedRecord::class)) extra("kcal activas", emptyMap()) { readActiveKcal(client, today) } else emptyMap(),
+                spo2 = if (can(OxygenSaturationRecord::class)) extra("SpO₂", emptyList()) {
+                    readAll<OxygenSaturationRecord>(client, start, end).map { HcSample(it.time, it.percentage.value) }
+                } else emptyList(),
             )
         } catch (e: Exception) {
             Log.w(TAG, "lectura de Health Connect falló", e)
@@ -139,6 +145,25 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             }
         }
         return out
+    }
+
+    /** Lectura opcional: si falla se omite y el resto se sincroniza. */
+    private suspend fun <T> extra(name: String, empty: T, read: suspend () -> T): T = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "$name no disponible", e)
+        empty
+    }
+
+    private suspend fun readActiveKcal(client: HealthConnectClient, today: LocalDate): Map<String, Double> {
+        val from = today.minusDays(2).atStartOfDay()
+        val to = today.plusDays(1).atStartOfDay()
+        val groups = client.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), TimeRangeFilter.between(from, to), Period.ofDays(1)),
+        )
+        return groups.associate { it.startTime.toLocalDate().toString() to (it.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0) }
     }
 
     private suspend fun readSteps(client: HealthConnectClient, today: LocalDate): Map<String, Long> {

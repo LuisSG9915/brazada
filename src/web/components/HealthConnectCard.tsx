@@ -9,7 +9,7 @@ import { hcConnect, hcStatus, hcSync, isHealthConnectHost, lastSync, loadHcDiag,
 
 const PERMISSION_LABEL: Record<string, string> = {
   sleep: 'sueño', restingHeartRate: 'FC en reposo', heartRateVariability: 'VFC', heartRate: 'frecuencia cardíaca',
-  workouts: 'entrenos', weight: 'peso', steps: 'pasos',
+  workouts: 'entrenos', weight: 'peso', steps: 'pasos', calories: 'calorías activas', oxygenSaturation: 'oxígeno en sangre',
 };
 
 /** Días de los últimos 7 con datos del reloj (sueño, FC reposo o VFC) en la base local. */
@@ -113,7 +113,7 @@ export function HealthConnectCard() {
       {state === 'unavailable' && <p class="muted">Health Connect no está disponible en este teléfono. Instálalo desde Play Store.</p>}
       {state !== 'loading' && state !== 'unavailable' && (
         <>
-          <p class="muted">Trae sueño, FC en reposo, VFC y entrenos que tu reloj ya copió a Health Connect. Se sincroniza al abrir la app.</p>
+          <p class="muted">Trae sueño, oxígeno en sangre, FC en reposo, VFC, calorías activas y entrenos que tu reloj ya copió a Health Connect. Se sincroniza al abrir la app.</p>
           {last && <p class="muted">Última sincronización: {new Date(last).toLocaleString('es-MX')}</p>}
           {days7 != null && (
             <p class="muted" aria-label="Días con datos del reloj en los últimos 7 días">
@@ -157,7 +157,7 @@ export function HealthConnectCard() {
           {!bg.featureAvailable && <p class="muted">Tu versión de Health Connect no permite leer en segundo plano.</p>}
           {bg.featureAvailable && !bg.enabled && (
             <>
-              <p class="muted">Lee sueño, FC en reposo, VFC y pasos cada ~6 horas aunque no abras la app, para tener Hoy y el Coach al día. Puedes apagarlo cuando quieras.</p>
+              <p class="muted">Lee sueño, oxígeno en sangre, FC en reposo, VFC, pasos y calorías activas cada ~6 horas aunque no abras la app, para tener Hoy y el Coach al día. Puedes apagarlo cuando quieras.</p>
               <button type="button" class="btn" disabled={busy} onClick={() => void bgToggle(true)}>Activar en segundo plano</button>
             </>
           )}

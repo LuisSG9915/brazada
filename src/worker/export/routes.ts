@@ -34,6 +34,7 @@ const TABLES: Record<string, string> = {
   // Solo fecha y pose: las imágenes se descargan una por una en Medidas.
   progress_photos: 'SELECT * FROM progress_photos WHERE user_id = :uid ORDER BY local_date, pose',
   daily_steps: 'SELECT * FROM daily_steps WHERE user_id = :uid ORDER BY local_date',
+  daily_energy: 'SELECT * FROM daily_energy WHERE user_id = :uid ORDER BY local_date',
   daily_targets: 'SELECT * FROM daily_targets WHERE user_id = :uid ORDER BY local_date',
   // Derecho de acceso (ARCO): también lo que la app calculó o guardó de ti.
   benchmarks: 'SELECT * FROM benchmarks WHERE user_id = :uid ORDER BY 1',

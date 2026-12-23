@@ -3,7 +3,7 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { h } from 'preact';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
-const { apiFetch, syncNow, isNativePlatform, getPlatform, Health } = vi.hoisted(() => ({
+const { apiFetch, syncNow, isNativePlatform, getPlatform, Health, bgStatus } = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   syncNow: vi.fn(),
   isNativePlatform: vi.fn(() => false),
@@ -14,7 +14,9 @@ const { apiFetch, syncNow, isNativePlatform, getPlatform, Health } = vi.hoisted(
     requestAuthorization: vi.fn(),
     readSamples: vi.fn(),
     queryWorkouts: vi.fn(),
+    queryAggregated: vi.fn(),
   },
+  bgStatus: vi.fn(),
 }));
 
 vi.mock('@capacitor/core', () => ({
@@ -23,7 +25,7 @@ vi.mock('@capacitor/core', () => ({
     getPlatform: () => getPlatform(),
   },
   // Plugin nativo del sync en segundo plano (health-bg.ts): aquí siempre apagado.
-  registerPlugin: () => ({ status: async () => ({ available: true, enabled: false, granted: false }), enable: async () => undefined }),
+  registerPlugin: () => ({ status: () => bgStatus(), enable: async () => undefined }),
 }));
 vi.mock('@capgo/capacitor-health', () => ({ Health }));
 vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));
@@ -55,6 +57,10 @@ beforeEach(async () => {
   Health.requestAuthorization.mockReset();
   Health.readSamples.mockReset();
   Health.queryWorkouts.mockReset();
+  Health.queryAggregated.mockReset();
+  Health.queryAggregated.mockResolvedValue({ samples: [] });
+  bgStatus.mockReset();
+  bgStatus.mockResolvedValue({ available: true, enabled: false, granted: false });
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
 });
@@ -110,7 +116,7 @@ it('sin datos del día → null', () => {
 });
 
 it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 52 }] : [],
@@ -127,7 +133,7 @@ it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente
 });
 
 it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización ya subida', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -140,7 +146,7 @@ it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización 
 });
 
 it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el error como diagnóstico', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -157,7 +163,7 @@ it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el e
 });
 
 it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permisos faltantes', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.checkAuthorization.mockResolvedValue({
     readAuthorized: ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'],
   });
@@ -168,13 +174,13 @@ it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permiso
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
 
   const r = await hcSync(TZ);
-  expect(r.missingPermission).toEqual(['weight', 'steps']);
+  expect(r.missingPermission).toEqual(['weight', 'steps', 'calories']);
   expect(await localDb.meta.get('hc_diag')).toMatchObject({ value: { days: 1, samples: 1, error: null } });
   expect(JSON.parse(localStorage.getItem('hc_diag')!)).toMatchObject({ days: 1, error: null });
 });
 
 it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');
   Health.isAvailable.mockResolvedValue({ available: true });
@@ -193,7 +199,7 @@ it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena l
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
 
   startHealthConnectWatch(TZ);
   window.dispatchEvent(new Event('online'));
@@ -220,7 +226,7 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
 
   startHealthConnectWatch(TZ);
   stopHealthConnectWatch();
@@ -230,7 +236,7 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
 });
 
 it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar ahora', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const nowIso = new Date().toISOString();
@@ -248,7 +254,7 @@ it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar a
 });
 
 it('HealthConnectCard muestra los días con datos del reloj, el último error y ofrece Reintentar', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const today = todayLocal();
@@ -282,7 +288,7 @@ it('buildPayload incluye el último peso y los pasos del día', async () => {
   expect(p).toMatchObject({ weight_kg: 70.4, steps: 8123 });
 });
 
-const ALL = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps'];
+const ALL = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps', 'calories'];
 /** FC en reposo de hoy; la VFC falla como lo hace el plugin sin permiso. */
 function hrvFails() {
   const nowIso = new Date().toISOString();
@@ -294,7 +300,7 @@ function hrvFails() {
 }
 
 it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL.filter((t) => t !== 'heartRateVariability') });
   hrvFails();
@@ -306,7 +312,7 @@ it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async ()
 });
 
 it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la marca', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
   hrvFails();
   expect(await hcSync(TZ)).toMatchObject({ error: 'SecurityException', missingPermission: [] });
@@ -314,7 +320,7 @@ it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la
 });
 
 it('al conceder un permiso que faltaba se vuelve a leer el historial de 90 días', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   localStorage.setItem('hc_last_sync', String(Date.now()));
   await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 1, error: null, missingPermission: ['heartRateVariability'], at: 'x' } });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
@@ -373,7 +379,7 @@ function mockNight(over: Record<string, () => any[]> = {}) {
 }
 const sentBodies = () => apiFetch.mock.calls.map(([, o]) => JSON.parse(o.body));
 const hrReads = () => Health.readSamples.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'heartRate');
-const backfillDone = () => { localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_last_sync', String(Date.now())); };
+const backfillDone = () => { localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]'); localStorage.setItem('hc_last_sync', String(Date.now())); };
 
 it('hcSync lee la FC de la noche y manda la FC en reposo estimada', async () => {
   backfillDone();
@@ -412,4 +418,53 @@ it('quien ya tenía el historial lo vuelve a leer una vez para estimar la FC en 
   Health.readSamples.mockClear();
   await hcSync(TZ);
   expect(Date.now() - oldestSleep()).toBeLessThan(8 * 86_400_000);
+});
+
+const androidApp = (oxygenDeclared?: boolean) => {
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  bgStatus.mockResolvedValue({ available: true, enabled: false, granted: false, ...(oxygenDeclared == null ? {} : { oxygenDeclared }) });
+};
+const OXY = [...ALL, 'oxygenSaturation'];
+
+it('un APK que no declara SpO₂ no la pide, no la lee ni la da por faltante', async () => {
+  backfillDone();
+  mockNight();
+  androidApp();
+  expect((await hcSync(TZ)).missingPermission).toEqual([]);
+  expect(Health.checkAuthorization.mock.calls.every(([o]) => !o.read.includes('oxygenSaturation'))).toBe(true);
+  expect(Health.readSamples.mock.calls.some(([o]) => o.dataType === 'oxygenSaturation')).toBe(false);
+});
+
+it('hcSync manda SpO₂ de la noche y kcal activas del día', async () => {
+  backfillDone();
+  const night = mockNight({ oxygenSaturation: () => [{ startDate: night.startDate, endDate: night.startDate, value: 96 }] });
+  androidApp(true);
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: OXY });
+  const at = new Date().toISOString();
+  Health.queryAggregated.mockImplementation(async ({ dataType }: { dataType: string }) => ({ samples: dataType === 'calories' ? [{ startDate: at, endDate: at, value: 420.4 }] : [] }));
+  expect((await hcSync(TZ)).error).toBeNull();
+  expect(sentBodies().find((b) => b.sleep)?.spo2_pct).toBe(96);
+  expect(sentBodies().find((b) => b.active_kcal != null)?.active_kcal).toBe(420);
+});
+
+it('si fallan SpO₂ y kcal activas, el resto se sincroniza', async () => {
+  backfillDone();
+  mockNight({ oxygenSaturation: () => { throw new Error('x'); } });
+  androidApp(true);
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: OXY });
+  Health.queryAggregated.mockRejectedValue(new Error('x'));
+  expect(await hcSync(TZ)).toMatchObject({ days: 1, error: null });
+});
+
+it('al conceder un dato nuevo lee su historial una sola vez', async () => {
+  backfillDone();
+  localStorage.removeItem('hc_backfilled_types');
+  mockNight();
+  const span = () => Date.now() - Math.min(...Health.queryAggregated.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'calories').map((o) => Date.parse(o.startDate)));
+  await hcSync(TZ);
+  expect(span()).toBeGreaterThan(85 * 86_400_000);
+  Health.queryAggregated.mockClear();
+  await hcSync(TZ);
+  expect(span()).toBeLessThan(9 * 86_400_000);
 });

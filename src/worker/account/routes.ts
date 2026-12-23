@@ -11,7 +11,7 @@ const DeleteBody = z.object({ confirm: z.literal('ELIMINAR') });
 const USER_TABLES = [
   'meal_items', 'meals', 'swim_sets', 'gym_sets', 'benchmarks', 'workouts', 'plans',
   'recipe_items', 'recipes', 'water_logs', 'wellness', 'cycle_logs', 'practice_logs', 'medication_logs', 'medications', 'day_status', 'goals', 'week_goals', 'habit_logs', 'habits', 'body_metrics', 'progress_photos',
-  'daily_steps', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions',
+  'daily_steps', 'daily_energy', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions',
   'integrations', 'portion_calibration', 'training_profiles', 'push_subscriptions',
   'sessions', 'meal_reminders', 'reminder_logs', 'weekly_review_logs',
   'idempotency_keys', 'passkeys', 'webauthn_challenges', 'profiles',

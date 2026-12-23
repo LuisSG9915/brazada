@@ -41,9 +41,9 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
     // 7 días antes del rango alimentan solo la regularidad de la puntuación.
     localDb.table('wellness').where('local_date').between(addDays(range.start, -7), range.end, true, true).toArray().then((rs) => {
       if (!alive) return;
-      setRows(rs.filter((r) => !r.deleted_at && (r.sleep_h != null || r.resting_hr != null || r.hrv_ms != null)).map((r) => ({
+      setRows(rs.filter((r) => !r.deleted_at && (r.sleep_h != null || r.resting_hr != null || r.hrv_ms != null || r.spo2_pct != null)).map((r) => ({
         date: String(r.local_date), sleep_h: num(r.sleep_h), bed_time: (r.bed_time as string) ?? null, wake_time: (r.wake_time as string) ?? null,
-        stages: parseSleepStages(r.sleep_stages), resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms),
+        stages: parseSleepStages(r.sleep_stages), resting_hr: num(r.resting_hr), hrv_ms: num(r.hrv_ms), spo2_pct: num(r.spo2_pct),
       })));
     });
     return () => { alive = false; };
@@ -72,7 +72,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
 
       {!agg && <div class="sk-card" aria-busy="true" role="status"><span class="sr">Cargando tendencias…</span></div>}
 
-      {agg && s && s.nights === 0 && s.avgHr == null && s.avgHrv == null && (
+      {agg && s && s.nights === 0 && s.avgHr == null && s.avgHrv == null && s.avgSpo2 == null && (
         <section class="card empty-progress">
           <Mascot mood="rest" name={getMascotName()} />
           <p><strong>Sin noches en este periodo</strong></p>
@@ -80,7 +80,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
         </section>
       )}
 
-      {agg && s && (s.nights > 0 || s.avgHr != null || s.avgHrv != null) && (
+      {agg && s && (s.nights > 0 || s.avgHr != null || s.avgHrv != null || s.avgSpo2 != null) && (
         <>
           <section class="card" aria-label="Resumen del periodo">
             <ul class="trend-stats">
@@ -92,6 +92,7 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
               <li><span class="muted">Despiertas</span><span class="num">{s.avgWake ?? '–'}</span></li></>}
               {s.avgHr != null && <li><span class="muted">FC en reposo promedio</span><span class="num">{s.avgHr} <span class="muted">lpm</span></span></li>}
               {s.avgHrv != null && <li><span class="muted"><Jargon term="VFC">VFC promedio</Jargon></span><span class="num">{s.avgHrv} <span class="muted">ms</span></span></li>}
+              {s.avgSpo2 != null && <li><span class="muted">SpO₂ promedio</span><span class="num">{s.avgSpo2} <span class="muted">%</span></span></li>}
             </ul>
             {s.nights > 0 && <p class="muted field-hint">{s.nights} {s.nights === 1 ? 'noche registrada' : 'noches registradas'} en el periodo.</p>}
           </section>
@@ -120,6 +121,14 @@ export function SuenoTendencias({ view, date }: { view: TrendView; date: string 
               <TrendLine title="VFC (ms)" view={view} color="var(--lane)" fmt={(v) => `${v} ms`}
                 buckets={agg.buckets.map((b) => ({ key: b.key, value: b.hrv }))} />
               <p class="muted field-hint">La VFC varía mucho entre personas: compara contigo, no con otros.</p>
+            </section>
+          )}
+
+          {s.avgSpo2 != null && (
+            <section class="card" aria-label="Tendencia de SpO₂">
+              <TrendLine title="Oxígeno en sangre (%)" view={view} color="var(--night)" fmt={(v) => `${v} %`}
+                buckets={agg.buckets.map((b) => ({ key: b.key, value: b.spo2 }))} />
+              <p class="muted field-hint">Media de cada noche según tu reloj. Es una referencia de bienestar, no una medición médica.</p>
             </section>
           )}
 

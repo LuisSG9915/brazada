@@ -13,6 +13,7 @@ export type WaterLog = { id: string; ml: number; logged_at: string };
 export type Day = {
   date: string; consumed: Nutrients; water_ml: number;
   sodium_incomplete?: boolean; // falta en respuestas guardadas por versiones anteriores
+  active_kcal?: number | null; active_extra_kcal?: number;
   steps?: number | null; active_min?: number; sessions_week?: number;
   water_logs?: WaterLog[];
   targets: { kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number } | null;
@@ -22,7 +23,7 @@ export type Day = {
     hooper: number | null; sleep_h: number | null; sleep_quality?: number | null;
     mood?: number | null; mood_note?: string | null;
     stress?: number | null; fatigue?: number | null;
-    resting_hr?: number | null; hrv_ms?: number | null;
+    resting_hr?: number | null; hrv_ms?: number | null; spo2_pct?: number | null;
   } | null;
   sleep_night?: NightSummary | null; // fases y puntuación desde la base local
   meals?: MealSummary[];
@@ -111,6 +112,7 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
         fatigue: numOpt(localWellness.fatigue),
         resting_hr: numOpt(localWellness.resting_hr),
         hrv_ms: numOpt(localWellness.hrv_ms),
+        spo2_pct: numOpt(localWellness.spo2_pct),
       }
     : (cached?.wellness ?? null);
 
@@ -134,6 +136,8 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
     meals,
     workouts,
     steps: cached?.steps ?? null,
+    active_kcal: cached?.active_kcal ?? null,
+    active_extra_kcal: cached?.active_extra_kcal ?? 0,
     sessions_week: sessionsWeek,
     avg7: cached?.avg7 ?? { kcal: 0, protein_g: 0 },
     wellness,

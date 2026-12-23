@@ -13,7 +13,7 @@ const TZ = 'America/Mexico_City';
 const mins = (a: string, b: string) => Math.trunc((Date.parse(b) - Date.parse(a)) / 60000);
 const stage = (stage: string, startDate: string, endDate: string) => ({ stage, startDate, endDate, durationMinutes: mins(startDate, endDate) });
 
-type Case = { name: string; date: string; input: { sleep: any[]; restingHr: any[]; hrv: any[]; steps: Record<string, number>; nightHr?: Record<string, any[]> } };
+type Case = { name: string; date: string; input: { sleep: any[]; restingHr: any[]; hrv: any[]; steps: Record<string, number>; nightHr?: Record<string, any[]>; activeKcal?: Record<string, number>; spo2?: any[] } };
 const empty = { sleep: [], restingHr: [], hrv: [], steps: {} };
 
 /** Lecturas de FC cada `stepSec` segundos desde `start`. */
@@ -125,6 +125,22 @@ const cases: Case[] = [
       nightHr: { '2026-12-17': beats('2026-12-17T05:00:00Z', 900, [...Array(8).fill(60), ...Array(12).fill(51)]) },
     },
   },
+  { name: 'kcal activas: redondeo de .5 y solo del día', date: '2026-12-17', input: { ...empty, activeKcal: { '2026-12-16': 900, '2026-12-17': 420.5 } } },
+  { name: 'kcal activas en cero no cuentan', date: '2026-12-17', input: { ...empty, activeKcal: { '2026-12-17': 0 } } },
+  { name: 'kcal activas que redondean a cero no cuentan', date: '2026-12-17', input: { ...empty, activeKcal: { '2026-12-17': 0.4 } } },
+  {
+    name: 'SpO₂: solo dentro de la noche, sin valores imposibles y a un decimal', date: '2026-12-17',
+    input: {
+      ...empty, sleep: night,
+      spo2: [
+        { startDate: '2026-12-17T04:59:59Z', value: 80 }, { startDate: '2026-12-17T05:00:00Z', value: 97 },
+        { startDate: '2026-12-17T07:00:00Z', value: 95.5 }, { startDate: '2026-12-17T08:00:00Z', value: 0 },
+        { startDate: '2026-12-17T09:00:00Z', value: 96 }, { startDate: '2026-12-17T09:30:00Z', value: 101 },
+        { startDate: '2026-12-17T12:00:00Z', value: 80 },
+      ],
+    },
+  },
+  { name: 'SpO₂ sin noche no se envía', date: '2026-12-17', input: { ...empty, spo2: [{ startDate: '2026-12-17T07:00:00Z', value: 97 }] } },
   { name: 'día sin datos', date: '2026-12-16', input: { ...empty, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 59 }] } },
 ];
 

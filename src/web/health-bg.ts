@@ -13,6 +13,8 @@ export type HcBgStatus = {
   lastRunAt: number;
   lastDays: number;
   lastResult: string | null;
+  /** Esta versión de la app declara el permiso de SpO₂; las anteriores no traen el campo. */
+  oxygenDeclared?: boolean;
 };
 
 interface HealthBgPlugin {

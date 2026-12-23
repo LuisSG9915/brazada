@@ -80,6 +80,9 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
           {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
         </p>
       )}
+      {!isGentleMode() && (day.active_extra_kcal ?? 0) > 0 && (
+        <p class="muted planned-note">Tu actividad de hoy según el reloj sube la meta (+<span class="num">{day.active_extra_kcal}</span> kcal)</p>
+      )}
       {!isGentleMode() && day.weekly_buffer?.meaningful && day.weekly_buffer.message && (
         <WeeklyBufferNote class="muted planned-note" message={day.weekly_buffer.message} />
       )}

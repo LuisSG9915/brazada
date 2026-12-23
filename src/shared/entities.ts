@@ -193,6 +193,7 @@ export const wellnessSchema = z.object({
   hooper: opt(z.number().int()), // derivado
   resting_hr: opt(z.number().int().min(20).max(250)),
   hrv_ms: opt(num.min(0).max(500)),
+  spo2_pct: opt(num.min(50).max(100)),
   /** Ánimo que reporta la persona (1 = muy mal … 5 = muy bien); no lo mide el reloj. */
   mood: opt(z.number().int().min(1).max(5)),
   mood_note: opt(z.string().max(2000)),

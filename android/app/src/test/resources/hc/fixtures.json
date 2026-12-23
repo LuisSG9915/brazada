@@ -1494,6 +1494,130 @@
     }
   },
   {
+    "name": "kcal activas: redondeo de .5 y solo del día",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {},
+      "activeKcal": {
+        "2026-12-16": 900,
+        "2026-12-17": 420.5
+      }
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "active_kcal": 421
+    }
+  },
+  {
+    "name": "kcal activas en cero no cuentan",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {},
+      "activeKcal": {
+        "2026-12-17": 0
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "kcal activas que redondean a cero no cuentan",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {},
+      "activeKcal": {
+        "2026-12-17": 0.4
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "SpO₂: solo dentro de la noche, sin valores imposibles y a un decimal",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [
+        {
+          "startDate": "2026-12-17T05:00:00Z",
+          "endDate": "2026-12-17T12:00:00Z",
+          "stages": []
+        }
+      ],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {},
+      "spo2": [
+        {
+          "startDate": "2026-12-17T04:59:59Z",
+          "value": 80
+        },
+        {
+          "startDate": "2026-12-17T05:00:00Z",
+          "value": 97
+        },
+        {
+          "startDate": "2026-12-17T07:00:00Z",
+          "value": 95.5
+        },
+        {
+          "startDate": "2026-12-17T08:00:00Z",
+          "value": 0
+        },
+        {
+          "startDate": "2026-12-17T09:00:00Z",
+          "value": 96
+        },
+        {
+          "startDate": "2026-12-17T09:30:00Z",
+          "value": 101
+        },
+        {
+          "startDate": "2026-12-17T12:00:00Z",
+          "value": 80
+        }
+      ]
+    },
+    "expected": {
+      "date": "2026-12-17",
+      "source": "health_connect",
+      "sleep": {
+        "start": "2026-12-17T05:00:00Z",
+        "end": "2026-12-17T12:00:00Z"
+      },
+      "spo2_pct": 96.2
+    }
+  },
+  {
+    "name": "SpO₂ sin noche no se envía",
+    "tz": "America/Mexico_City",
+    "date": "2026-12-17",
+    "input": {
+      "sleep": [],
+      "restingHr": [],
+      "hrv": [],
+      "steps": {},
+      "spo2": [
+        {
+          "startDate": "2026-12-17T07:00:00Z",
+          "value": 97
+        }
+      ]
+    },
+    "expected": null
+  },
+  {
     "name": "día sin datos",
     "tz": "America/Mexico_City",
     "date": "2026-12-16",
