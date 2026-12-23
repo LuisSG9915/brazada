@@ -396,7 +396,7 @@ it('saltar sin empezar no guarda fila, y volver atrás no borra el registro de o
   tapBtn(/Empezar 30 s/);
   await advance(30_250);
   tapBtn(/Saltar descanso/);
-  tapBtn(/Pausar/);
+  tapBtn('Pausar');
   await advance(60_000);
   expect(screen.getByText('0:30')).toBeTruthy();
   tapBtn(/Saltar intervalo/);

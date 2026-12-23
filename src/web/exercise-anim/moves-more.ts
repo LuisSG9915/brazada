@@ -117,6 +117,27 @@ const cycling = (s: number): Pose => {
   return { hip, sh, head: 14, near: { ...pedal(turn), ...arm }, far: { ...pedal(turn + Math.PI), ...arm } };
 };
 
+/** Un ciclo de la elíptica por unidad de `s`: cada mano va al revés que el pie de su lado. */
+const elliptical = (s: number): Pose => {
+  const hip: Point = [0, 102];
+  const sh = move(hip, 86, BONES.torso);
+  const side = (turn: number): Side => ({
+    ...legTo(hip, [6 + 22 * Math.cos(turn), 31 + 9 * Math.sin(turn)]), ...armTo(sh, [37 - 13 * Math.cos(turn), 124]),
+  });
+  const turn = -2 * Math.PI * s;
+  return { hip, sh, head: 2, near: side(turn), far: side(turn + Math.PI) };
+};
+const ellipticalSide = (l: Side, color: string) => line([l.hand, [44, 58], [l.ank[0] + 26, l.ank[1] - 10]], color, 4) + line([[l.ank[0] - 10, l.ank[1] - 10], [l.ank[0] + 26, l.ank[1] - 10]], color, 5);
+
+/** Remo por etapas: de 0 a 1 empujan las piernas, a 2 se inclina el torso y a 3 jalan los brazos. */
+const rower = (s: number): Pose => {
+  const push = Math.min(1, s), lean = Math.max(0, Math.min(1, s - 1)), pull = Math.max(0, s - 2);
+  const hip: Point = [mix(22, -12.6, push), 36];
+  const sh = move(hip, mix(64, 106, lean), BONES.torso);
+  const straight: Point = [sh[0] + 53, sh[1] - 16];
+  return { hip, sh, head: mix(8, -4, lean), ...both({ ...legTo(hip, [70, 31], 8), ...armTo(sh, mixPoint(straight, nearChest(hip, sh, 27, 11), pull)) }) };
+};
+
 /* ── Acostado ── */
 
 const dumbbellPullover = (s: number): Pose => {
@@ -391,6 +412,34 @@ export const MORE_MOVES: Record<string, Move> = {
         + line([CRANK, pedal(p.far.ank)], 'steel', 4);
     },
     front: (p) => line([CRANK, [p.near.ank[0] + 6, p.near.ank[1] - 8]], 'steel', 4) + round(CRANK, 6, 'steel'),
+  },
+  fx_Elliptical_Trainer: {
+    box: [-74, -188, 178, 196], pose: elliptical, muscles: ['cuadriceps', 'gluteo'], anchors: (p) => [p.hip, p.sh], hold: true, steady: true,
+    timeline: [
+      [1.5, 0, 1, 'Todo el pie en el pedal y torso recto.'],
+      [1.5, 0, 1, 'Todo el pie en el pedal y torso recto.'],
+      [1.5, 0, 1, 'Empuja y jala las barras con ritmo parejo.'],
+      [1.5, 0, 1, 'Empuja y jala las barras con ritmo parejo.'],
+    ],
+    behind: (p) => floor(-62, 98) + line([[-48, 3], [88, 3]], 'gear', 5) + line([[66, 4], [58, 138]], 'gear', 6) + round([74, 32], 20, 'pad', 'opacity=".55"') + block(48, 146, 20, 12, 'gear')
+      + ellipticalSide(p.far, 'floor'),
+    front: (p) => ellipticalSide(p.near, 'steel'),
+  },
+  fx_Rowing_Stationary: {
+    box: [-86, -120, 222, 130], pose: rower, muscles: ['espalda', 'cuadriceps'], anchors: (p) => [p.near.ank], hold: true,
+    timeline: [
+      [0.5, 0, 0, 'Rodillas dobladas y brazos estirados.'],
+      [0.7, 0, 1, 'Primero empujan las piernas.'],
+      [0.45, 1, 2, 'Luego inclina un poco el torso atrás.'],
+      [0.45, 2, 3, 'Al final, jala hacia el abdomen.'],
+      [0.4, 3, 3, 'Espalda recta.'],
+      [0.5, 3, 2, 'De regreso: primero los brazos.'],
+      [0.5, 2, 1, 'Luego el torso.'],
+      [0.9, 1, 0, 'Al final, dobla las rodillas.'],
+    ],
+    behind: (p) => floor(-78, 128) + line([[-62, 18], [92, 18]], 'gear', 5) + line([[-58, 18], [-58, 2]], 'gear', 5) + line([[92, 18], [92, 2]], 'gear', 5) + line([[80, 18], [82, 50]], 'gear', 4)
+      + round([110, 40], 22, 'pad', 'opacity=".55"') + block(p.hip[0] - 14, 27, 28, 6, 'pad') + line([[102, 56], p.near.hand], 'steel', 1.4),
+    top: (p) => round(p.near.hand, 3, 'steel'),
   },
   fx_Inchworm: {
     box: [-56, -186, 230, 196], pose: inchworm, muscles: ['abdomen', 'femoral'], anchors: () => [[0, 0]], hold: true,

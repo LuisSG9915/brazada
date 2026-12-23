@@ -5,7 +5,8 @@ import { BONES, limb, mix, type Point } from './body';
 export type Vec = [number, number, number];
 export type Limbs = { knee: Vec; ank: Vec; toe: Vec; elb: Vec; hand: Vec };
 /** `right` es el lado derecho del cuerpo; `top` la dirección de la cabeza; `toe` la dirección de la punta del pie. */
-export type Pose3 = { pelvis: Vec; chest: Vec; right: Vec; top: Vec; R: Limbs; L: Limbs };
+/** `shoulders`: lado derecho a la altura de los hombros, cuando el torso gira respecto a la cadera. */
+export type Pose3 = { pelvis: Vec; chest: Vec; right: Vec; top: Vec; shoulders?: Vec; R: Limbs; L: Limbs };
 /** `turn`: 0 = de perfil mirando a la derecha, 90 = de frente. `tilt`: grados de altura de la cámara. */
 export type View = { turn: number; tilt: number };
 export type Piece = { depth: number; svg: string };
@@ -24,7 +25,7 @@ export const cos = (d: number): number => Math.cos(d * RAD);
 
 const sideOf = (p: Pose3, side: 'R' | 'L') => (side === 'R' ? 1 : -1);
 export const hipOf = (p: Pose3, side: 'R' | 'L'): Vec => add(p.pelvis, p.right, HIP * sideOf(p, side));
-export const shoulderOf = (p: Pose3, side: 'R' | 'L'): Vec => add(p.chest, p.right, SHOULDER * sideOf(p, side));
+export const shoulderOf = (p: Pose3, side: 'R' | 'L'): Vec => add(p.chest, p.shoulders ?? p.right, SHOULDER * sideOf(p, side));
 export const upOf = (p: Pose3): Vec => unit(sub(p.chest, p.pelvis));
 /** Hacia dónde mira el pecho. */
 export const frontOf = (p: Pose3): Vec => unit(cross(upOf(p), p.right));
@@ -173,7 +174,8 @@ function muscles(p: Pose3, names: Muscle3[], power: number, view: View): Piece[]
 
 function head(p: Pose3, view: View): Piece {
   const up = upOf(p), top = unit(p.top);
-  const face = unit(cross(top, p.right));
+  const right = p.shoulders ?? p.right;
+  const face = unit(cross(top, right));
   const neck = add(p.chest, up, 9);
   const c = add(neck, top, 10);
   const seen = project(face, view).depth - project([0, 0, 0], view).depth;
@@ -185,7 +187,7 @@ function head(p: Pose3, view: View): Piece {
     const nose = project(add(c, face, 9.6), view).at;
     svg += `<circle cx="${n(nose[0])}" cy="${n(-nose[1])}" r="1.9" fill="${tone(seen > 0.5 ? 'skin-far' : 'skin')}"/>`;
     for (const k of [1, -1]) {
-      const eye = add(add(add(c, face, 7.6), p.right, 3.4 * k), top, 1.8);
+      const eye = add(add(add(c, face, 7.6), right, 3.4 * k), top, 1.8);
       const q = project(eye, view);
       if (q.depth > project(c, view).depth + 0.5) svg += `<circle cx="${n(q.at[0])}" cy="${n(-q.at[1])}" r="1.1" fill="#2d2a26"/>`;
     }
@@ -195,7 +197,10 @@ function head(p: Pose3, view: View): Piece {
 
 function trunk(p: Pose3, view: View): Piece {
   const up = upOf(p);
-  const pair = (h: number, w: number, r: number): Ball[] => [1, -1].map((k): Ball => [add(add(p.pelvis, up, h), p.right, w * k), r]);
+  const pair = (h: number, w: number, r: number): Ball[] => {
+    const right = h > 30 ? p.shoulders ?? p.right : p.right;
+    return [1, -1].map((k): Ball => [add(add(p.pelvis, up, h), right, w * k), r]);
+  };
   return {
     depth: depthOf([p.pelvis, p.chest], view),
     svg: hull([...pair(48, 14, 6.4), ...pair(38, 8, 9.6), ...pair(20, 5.5, 8.6)], view, tone('shirt'))

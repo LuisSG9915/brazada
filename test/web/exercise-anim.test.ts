@@ -16,7 +16,7 @@ const THIRD_BATCH = [
   'fx_Straight-Arm_Dumbbell_Pullover', 'fx_Dumbbell_Bench_Press', 'ex_press_inclinado', 'fx_Dumbbell_Floor_Press', 'ex_press_frances',
   'fx_Speed_Band_Overhead_Triceps', 'fx_Tricep_Dumbbell_Kickback', 'fx_Kettlebell_One-Legged_Deadlift', 'fx_Band_Good_Morning', 'fx_Dumbbell_Lunges',
   'fx_Standing_Dumbbell_Calf_Raise', 'fx_Bicycling_Stationary', 'fx_Inchworm', 'ex_colgarse', 'ex_dominada_escapular', 'ex_remo_invertido',
-  'ex_dominada_negativa', 'fx_Chin-Up',
+  'ex_dominada_negativa', 'fx_Chin-Up', 'fx_Elliptical_Trainer', 'fx_Rowing_Stationary',
 ];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
 const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline'];
@@ -29,7 +29,7 @@ const poses = (id: string): Pose[] => {
   return Array.from({ length: Math.ceil(totalSeconds(m) / 0.05) }, (_, i) => m.pose(sample(m, i * 0.05).s));
 };
 
-it('las tandas de perfil suman 54 animaciones de ejercicios del catálogo', () => {
+it('las tandas de perfil suman 56 animaciones de ejercicios del catálogo', () => {
   expect(Object.keys(SIDE_MOVES).sort()).toEqual([...FIRST_BATCH, ...THIRD_BATCH].sort());
   for (const id of [...FIRST_BATCH, ...THIRD_BATCH]) expect(howTo(id), id).toBeDefined();
   expect(animationOf('ex_desconocido')).toBeUndefined();
@@ -111,7 +111,7 @@ const SECOND_BATCH = [
   'fx_Reverse_Flyes', 'fx_Reverse_Flyes_With_External_Rotation', 'fx_Back_Flyes_-_With_Bands', 'fx_Cross_Over_-_With_Bands', 'ex_face_pull',
   'ex_pallof', 'ex_press_militar', 'fx_Dumbbell_Shoulder_Press', 'fx_Shoulder_Press_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press',
   'fx_Squats_-_With_Bands', 'fx_Calf_Raises_-_With_Bands', 'fx_External_Rotation', 'fx_Hip_Circles_prone',
-  'fx_Medicine_Ball_Full_Twist', 'fx_Kettlebell_Figure_8',
+  'fx_Medicine_Ball_Full_Twist', 'fx_Kettlebell_Figure_8', 'fx_Rope_Jumping', 'fx_Air_Bike',
 ];
 const poses3 = (id: string): Pose3[] => {
   const m = TURN_MOVES[id]!;
@@ -119,9 +119,9 @@ const poses3 = (id: string): Pose3[] => {
 };
 const far = (a: Vec, b: Vec) => size(sub(a, b));
 
-it('las de frente son 22 y ninguna repite ejercicio', () => {
+it('las de frente son 24 y ninguna repite ejercicio', () => {
   expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH].sort());
-  expect(Object.keys(MOVES)).toHaveLength(76);
+  expect(Object.keys(MOVES)).toHaveLength(80);
   for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
 });
 
@@ -180,6 +180,18 @@ describe.each(SECOND_BATCH)('%s', (id) => {
     }
     for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
   });
+});
+
+it('en la bicicleta abdominal el codo se acerca a la rodilla contraria', () => {
+  const p = TURN_MOVES.fx_Air_Bike!.pose(1), q = TURN_MOVES.fx_Air_Bike!.pose(-1);
+  expect(far(p.L.elb, p.R.knee)).toBeLessThan(far(q.L.elb, q.R.knee) - 20);
+  expect(far(q.R.elb, q.L.knee)).toBeLessThan(far(p.R.elb, p.L.knee) - 20);
+});
+
+it('la cuerda pasa por debajo cuando los pies están en el aire', () => {
+  const jump = TURN_MOVES.fx_Rope_Jumping!;
+  const lowest = (s: number) => Math.min(...jump.pose(s).R.ank.slice(1, 2));
+  expect(lowest(0.5)).toBeGreaterThan(lowest(0) + 5);
 });
 
 it('al bajar los hombros colgado de la barra, el cuerpo sube', () => {

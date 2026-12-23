@@ -22,7 +22,7 @@ const K = { R: 1, L: -1 } as const;
 type Side = 'R' | 'L';
 type Arm = { elb: Vec; hand: Vec };
 type Leg = Omit<Limbs, 'elb' | 'hand'>;
-type Frame = Pick<Pose3, 'pelvis' | 'chest' | 'right' | 'top'>;
+type Frame = Pick<Pose3, 'pelvis' | 'chest' | 'right' | 'top' | 'shoulders'>;
 
 /** Arma la postura a partir del torso y de cómo va cada pierna y cada brazo. */
 function build(f: Frame, leg: (hip: Vec, k: 1 | -1, side: Side) => Leg, arm: (shoulder: Vec, k: 1 | -1, side: Side) => Arm): Pose3 {
@@ -206,6 +206,37 @@ const figureEight = (s: number): Pose3 => {
   });
 };
 
+/* ── Cardio ── */
+
+/** Una vuelta de cuerda por unidad de `s`; pasa bajo los pies en la mitad. */
+const airborne = (s: number): number => Math.max(0, cos(360 * ((s % 1) - 0.5) * 1.3));
+const ropeJump = (s: number): Pose3 => {
+  const up = airborne(s);
+  // Cae en la punta con las rodillas un poco dobladas.
+  const f = upright([-2, 89 + 10 * up, 0], 3);
+  return build(f, (hip, k) => legIk(hip, [0, 12 + 9 * up, 8 * k], FRONT, unit([1, -0.35 - 0.7 * up, 0.12 * k])),
+    (sh, k) => armIk(sh, [17 + 3 * sin(360 * s), f.pelvis[1] + 8 + 3 * cos(360 * s), 37 * k], [-0.8, -0.4, 0.3 * k]));
+};
+const ropeOf = (p: Pose3, s: number): Vec[] => {
+  const turn = 90 - 360 * s, reach = p.R.hand[1] - 1.5;
+  return Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24, out = reach * sin(180 * t) ** 0.55;
+    return add(mixVec(p.R.hand, p.L.hand, t), [cos(turn), sin(turn), 0], out);
+  });
+};
+const airBike = (s: number): Pose3 => {
+  const up: Vec = [-cos(30), sin(30), 0], front: Vec = [sin(30), cos(30), 0];
+  const pelvis: Vec = [0, 11, 0], twistBy = 36 * s;
+  const shoulders: Vec = add([0, 0, cos(twistBy)], front, -sin(twistBy));
+  const f: Frame = { pelvis, chest: add(pelvis, up, BONES.torso), right: RIGHT, top: unit([-0.7, 0.72, 0]), shoulders };
+  const ear = add(add(f.chest, up, 9), f.top, 9);
+  return build(f, (hip, k) => {
+    const bent = (1 + s * k) / 2, thigh = mix(17, 112, bent), shin = mix(13, -4, bent);
+    const knee = add(hip, [cos(thigh), sin(thigh), 0], BONES.thigh);
+    return { knee, ank: add(knee, [cos(shin), sin(shin), 0], BONES.shin), toe: [-sin(shin), cos(shin), 0] };
+  }, (sh, k) => armIk(sh, add(ear, shoulders, 10 * k), add(add([0, 0, 0], shoulders, k), [0.75, 0.35, 0], 0.9)));
+};
+
 /* ── Encuadres ── */
 
 const TALL: BaseMove['box'] = [-92, -176, 184, 192];
@@ -213,7 +244,7 @@ const OVERHEAD: BaseMove['box'] = [-96, -222, 192, 236];
 const V = (turn: number, tilt: number): View => ({ turn, tilt });
 const views = {
   pull: V(62, 16), back: V(-68, 16), cross: V(62, 14), face: V(42, 12), pallof: V(40, 16), press: V(64, 8), seat: V(52, 10),
-  plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), twist: V(68, 20), eight: V(72, 22), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
+  plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), twist: V(68, 20), rope: V(64, 8), bike: V(24, 24), eight: V(72, 22), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
 };
 const PULLEY: Vec = [92, 158, 0], CABLE: Vec = [14, 128, 88];
 
@@ -464,6 +495,31 @@ export const TURN_MOVES: Record<string, TurnMove> = {
     ],
     props: (_, s) => [kettlebell3(eight(s), [0, -13, 0], views.eight),
       trail3(Array.from({ length: 41 }, (_v, i) => add(eight(i / 40), DOWN, 13)), views.eight)],
+  },
+  fx_Rope_Jumping: {
+    box: [-100, -208, 200, 226], view: views.rope, pose: ropeJump, muscles: ['pantorrillas'], anchors: () => [[0, 0, 0]], ground: shadow(4, 0, 26, 32, views.rope), hold: true, steady: true,
+    timeline: [
+      [0.7, 0, 1, 'Codos pegados y giro con las muñecas.'],
+      [0.7, 0, 1, 'Codos pegados y giro con las muñecas.'],
+      [0.7, 0, 1, 'Codos pegados y giro con las muñecas.'],
+      [0.7, 0, 1, 'Saltos bajos: cae en la punta de los pies.'],
+      [0.7, 0, 1, 'Saltos bajos: cae en la punta de los pies.'],
+      [0.7, 0, 1, 'Saltos bajos: cae en la punta de los pies.'],
+    ],
+    props: (p, s) => [cord(ropeOf(p, s), views.rope, 'band', 2.6)],
+  },
+  fx_Air_Bike: {
+    box: [-104, -98, 208, 122], view: views.bike, pose: airBike, muscles: ['abdomen'], anchors: (p) => [p.pelvis, p.chest], ground: shadow(-4, 0, 84, 30, views.bike), hold: true,
+    timeline: [
+      [0.4, 0, 0, 'Hombros despegados y rodillas arriba.'],
+      [0.8, 0, 1, 'Acerca un codo a la rodilla contraria.'],
+      [0.4, 1, 1, 'La otra pierna se estira.'],
+      [1.3, 1, -1, 'Cambia de lado con ritmo lento.'],
+      [0.4, -1, -1, 'No jales el cuello.'],
+      [1.3, -1, 1, 'Cambia de lado con ritmo lento.'],
+      [0.4, 1, 1, 'La otra pierna se estira.'],
+      [0.8, 1, 0, 'Regresa al centro.'],
+    ],
   },
   fx_Hip_Circles_prone: {
     box: [-84, -106, 184, 126], view: views.crawl, pose: hipCircle, muscles: ['gluteo-der'], anchors: (p) => [p.pelvis, p.chest, p.L.knee, p.R.hand],

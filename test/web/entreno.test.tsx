@@ -205,8 +205,7 @@ it('ejercicios: filtra por lugar, muestra fotos y guarda las series', async () =
   const pick = await screen.findByRole('button', { name: /Salto con cuerda/ });
   expect(pick.querySelector('img')!.getAttribute('src')).toBe('/ex/Rope_Jumping/0.jpg');
   fireEvent.click(pick);
-  const fotos = screen.getAllByAltText(/Salto con cuerda/);
-  expect(fotos.map((i) => i.getAttribute('src'))).toEqual(expect.arrayContaining(['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg']));
+  expect(screen.getByRole('img', { name: 'Animación de Salto con cuerda' })).toBeTruthy();
   setVal('Duración (min)', '20');
   fireEvent.input(screen.getByLabelText('Reps Salto con cuerda 1'), { target: { value: '100' } });
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
