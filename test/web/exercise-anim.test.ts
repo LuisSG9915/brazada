@@ -80,3 +80,17 @@ describe.each(FIRST_BATCH)('%s', (id) => {
     for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
   });
 });
+
+it('el músculo resaltado no queda tapado por el brazo', () => {
+  const m = MOVES.ex_ext_triceps!;
+  const svg = frame(m, 2).svg;
+  expect(svg.lastIndexOf('--anim-muscle')).toBeGreaterThan(svg.lastIndexOf('--anim-shirt)'));
+});
+
+it('las zancadas alternan la pierna de adelante', () => {
+  const m = MOVES.ex_zancadas!;
+  const right = m.pose(1), left = m.pose(-1);
+  expect(right.near.ank[0]).toBeGreaterThan(right.far.ank[0]);
+  expect(left.far.ank[0]).toBeGreaterThan(left.near.ank[0]);
+  expect(m.timeline.some((k) => k[2] === -1)).toBe(true);
+});

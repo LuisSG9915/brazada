@@ -7,7 +7,9 @@ const FRAME_S = 1 / 32;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Movimiento completo en bucle. Con movimiento reducido espera a que la persona lo pida; fuera de pantalla se detiene. */
-export function ExerciseAnim({ move, name, paused = false }: { move: Move; name: string; paused?: boolean }) {
+export function ExerciseAnim({ move, name, paused = false, holding = false }: { move: Move; name: string; paused?: boolean; holding?: boolean }) {
+  /** Con el tiempo de la serie corriendo, una postura que se aguanta no se mueve. */
+  const steady = holding && move.steadyAt != null;
   const [playing, setPlaying] = useState(() => !reducedMotion());
   const [slow, setSlow] = useState(false);
   const [inView, setInView] = useState(typeof IntersectionObserver === 'undefined');
@@ -23,9 +25,9 @@ export function ExerciseAnim({ move, name, paused = false }: { move: Move; name:
   };
 
   useEffect(() => {
-    time.current = 0;
+    time.current = steady ? move.steadyAt! : 0;
     draw();
-  }, [move]);
+  }, [move, steady]);
 
   useEffect(() => {
     const el = box.current;
@@ -39,7 +41,7 @@ export function ExerciseAnim({ move, name, paused = false }: { move: Move; name:
   }, []);
 
   useEffect(() => {
-    if (paused || !playing || !inView) return;
+    if (paused || steady || !playing || !inView) return;
     let id = 0;
     let last = performance.now();
     let pending = 0;
@@ -57,14 +59,14 @@ export function ExerciseAnim({ move, name, paused = false }: { move: Move; name:
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [move, paused, playing, inView, slow]);
+  }, [move, paused, steady, playing, inView, slow]);
 
   return (
     <div class="ex-anim" ref={box}>
       <svg ref={svg} viewBox={move.box.join(' ')} role="img" aria-label={`Animación de ${name}`} />
       <div class="ex-anim-bar">
         <p>{phase}</p>
-        {!paused && (
+        {!paused && !steady && (
           <>
             <button type="button" aria-pressed={slow} aria-label={`Lento: ${name}`} onClick={() => setSlow(!slow)}>Lento</button>
             <button type="button" aria-label={`${playing ? 'Pausar' : 'Ver'} movimiento de ${name}`} onClick={() => setPlaying(!playing)}>

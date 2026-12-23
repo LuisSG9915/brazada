@@ -86,3 +86,18 @@ it('un ejercicio sin animación conserva sus fotos', () => {
   expect(container.querySelectorAll('img')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Ver animación' })).toBeNull();
 });
+
+it('mientras corre el tiempo, la plancha se queda en la postura; el bicho muerto sigue moviéndose', () => {
+  const plank = render(<ExerciseImages id="ex_plancha" name="Plancha" images={PHOTOS} holding />);
+  const held = drawing(plank.container);
+  for (let i = 0; i < 8; i++) {
+    run(1000);
+    expect(drawing(plank.container)).toBe(held);
+    expect(screen.getByText('Aprieta abdomen y glúteos, y respira.')).toBeTruthy();
+  }
+  plank.unmount();
+  const bug = render(<ExerciseImages id="fx_Dead_Bug" name="Bicho muerto" images={PHOTOS} holding />);
+  const start = drawing(bug.container);
+  run(1500);
+  expect(drawing(bug.container)).not.toBe(start);
+});

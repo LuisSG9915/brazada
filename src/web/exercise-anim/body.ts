@@ -106,7 +106,7 @@ export function drawMuscle(pose: Pose, muscle: Muscle, power: number, side: 'nea
     case 'triceps': return strip(sh, l.elb, -1, 0.35, 0.85, 1.8, 2.8, power);
     case 'abdomen': return strip(hip, sh, -1, 0.2, 0.62, 5.4, 3.6, power);
     case 'pecho': return strip(hip, sh, -1, 0.7, 0.92, 5.6, 4.6, power);
-    case 'espalda': return strip(hip, sh, 1, 0.5, 0.9, 5.4, 4.4, power);
+    case 'espalda': return strip(hip, sh, 1, 0.34, 0.9, 5.8, 4.4, power);
     case 'lumbar': return strip(hip, sh, 1, 0.1, 0.42, 5.2, 3.6, power);
     case 'gluteo': {
       const back = angle(hip, sh) + 90;

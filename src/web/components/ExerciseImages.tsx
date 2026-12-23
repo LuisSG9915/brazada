@@ -54,15 +54,15 @@ function Photos({ name, images, paused = false }: { name: string; images: string
 }
 
 /** Cómo se hace el ejercicio: la animación si existe; si no, sus fotos. `photosToggle` deja cambiar entre las dos. */
-export function ExerciseImages({ id, name, images, paused, photosToggle = false }: {
-  id?: string; name: string; images: string[]; paused?: boolean; photosToggle?: boolean;
+export function ExerciseImages({ id, name, images, paused, holding, photosToggle = false }: {
+  id?: string; name: string; images: string[]; paused?: boolean; holding?: boolean; photosToggle?: boolean;
 }) {
   const [photos, setPhotos] = useState(false);
   const move = id ? animationOf(id) : undefined;
   if (!move) return <Photos name={name} images={images} paused={paused} />;
   return (
     <>
-      {photos ? <Photos name={name} images={images} paused={paused} /> : <ExerciseAnim move={move} name={name} paused={paused} />}
+      {photos ? <Photos name={name} images={images} paused={paused} /> : <ExerciseAnim move={move} name={name} paused={paused} holding={holding} />}
       {photosToggle && images.length > 0 && (
         <button type="button" class="link" onClick={() => setPhotos(!photos)}>{photos ? 'Ver animación' : 'Ver fotos'}</button>
       )}

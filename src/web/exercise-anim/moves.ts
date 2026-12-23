@@ -14,6 +14,10 @@ export type Move = {
   anchors: (p: Pose) => Point[];
   /** Postura que se aguanta: el músculo se marca todo el tiempo. */
   hold?: boolean;
+  /** Segundo del bucle que se queda fijo mientras corre el tiempo de la serie. */
+  steadyAt?: number;
+  /** Pierna que trabaja, si cambia con el lado. */
+  working?: (s: number) => 'near' | 'far';
   behind?: (p: Pose, s: number) => string;
   front?: (p: Pose, s: number) => string;
   top?: (p: Pose, s: number) => string;
@@ -106,14 +110,18 @@ const deadlift = (pose: Move['pose'], start: string, weight: (p: Point) => strin
 
 /** Tobillo al levantar el talón `lift` grados con la punta del pie fija en `toe`. */
 const onToes = (toe: Point, lift: number) => ({ ank: move(toe, 157.6 - lift, 18.4), foot: -90 - lift });
-const lunge = (s: number): Pose => {
+const toeOf = (l: Side): Point => move(move(l.ank, l.foot, 7), l.foot + 90, 17);
+/** Zancada con la pierna cercana; con `s` negativo, con la otra. */
+const lunge = (side: number): Pose => {
+  const s = Math.abs(side);
   const step = Math.min(1, s * 2), drop = Math.max(0, s * 2 - 1);
   const hip = s < 0.5 ? mixPoint([-23, 90], [15, 76.5], step) : mixPoint([15, 76.5], [23, 51], drop);
   const sh = move(hip, 88, BONES.torso);
   const arm = armAt(sh, -93, -84);
   const front: Point = [mix(-26, 62, step), 7 + 9 * Math.sin(Math.PI * step)];
   const back = onToes([-9, 0], mix(0, 35, step) + 25 * drop);
-  return { hip, sh, head: 0, near: { ...legTo(hip, front), ...arm }, far: { ...legTo(hip, back.ank, back.foot), ...arm } };
+  const lead = { ...legTo(hip, front), ...arm }, rear = { ...legTo(hip, back.ank, back.foot), ...arm };
+  return { hip, sh, head: 0, near: side < 0 ? rear : lead, far: side < 0 ? lead : rear };
 };
 
 /* ── Puentes y hip thrust: boca arriba, cabeza a la izquierda ── */
@@ -251,13 +259,20 @@ export const MOVES: Record<string, Move> = {
     { behind: (p) => dumbbell([p.far.hand[0] + 4, p.far.hand[1] + 2]), top: (p) => dumbbell(p.near.hand) },
   ),
   ex_zancadas: {
-    box: [-72, -186, 166, 194], pose: lunge, muscles: ['cuadriceps', 'gluteo'], anchors: (p) => [move(move(p.far.ank, p.far.foot, 7), p.far.foot + 90, 17)],
+    box: [-72, -186, 166, 194], pose: lunge, muscles: ['cuadriceps', 'gluteo'], working: (s) => (s < 0 ? 'far' : 'near'),
+    // La punta del pie de atrás.
+    anchors: (p) => [toeOf(p.near.ank[0] < p.far.ank[0] ? p.near : p.far)],
     timeline: [
       [0.6, 0, 0, 'De pie, con el torso recto.'],
       [1.2, 0, 0.5, 'Da un paso largo hacia delante.'],
       [1.3, 0.5, 1, 'Baja la rodilla de atrás cerca del piso.'],
       [0.5, 1, 1, 'La rodilla de adelante queda sobre el pie.'],
-      [2, 1, 0, 'Empuja con el pie de adelante para subir.'],
+      [1.8, 1, 0, 'Empuja con el pie de adelante para subir.'],
+      [0.4, 0, 0, 'Cambia de pierna.'],
+      [1.2, 0, -0.5, 'Da el paso con la otra pierna.'],
+      [1.3, -0.5, -1, 'Baja la rodilla de atrás cerca del piso.'],
+      [0.5, -1, -1, 'La rodilla de adelante queda sobre el pie.'],
+      [1.8, -1, 0, 'Empuja con el pie de adelante para subir.'],
     ],
     behind: () => floor(-60, 86),
   },
@@ -304,7 +319,7 @@ export const MOVES: Record<string, Move> = {
     behind: () => mat(-58, 84),
   },
   ex_pantorrilla: {
-    box: [-72, -200, 154, 208], pose: calfRaise, muscles: ['pantorrilla'], anchors: (p) => [move(move(p.near.ank, p.near.foot, 7), p.near.foot + 90, 17)],
+    box: [-72, -200, 154, 208], pose: calfRaise, muscles: ['pantorrilla'], anchors: (p) => [toeOf(p.near)],
     timeline: [
       [0.7, 0, 0, 'Talones abajo, con la pantorrilla estirada.'],
       [1.2, 0, 1, 'Sube los talones lo más alto que puedas.'],
@@ -393,17 +408,17 @@ export const MOVES: Record<string, Move> = {
     top: () => `<circle cx="${GRIP[0]}" cy="${-GRIP[1]}" r="3.4" fill="var(--anim-steel)"/>`,
   },
   ex_plancha: {
-    box: [-14, -76, 200, 86], pose: plank, muscles: ['abdomen'], anchors: (p) => [p.near.elb, p.near.ank], hold: true,
+    box: [-14, -76, 200, 86], pose: plank, muscles: ['abdomen'], anchors: (p) => [p.near.elb, p.near.ank], hold: true, steadyAt: 3,
     timeline: [
       [0.8, 0, 0, 'Codos debajo de los hombros y rodillas apoyadas.'],
       [1.3, 0, 1, 'Sube las rodillas hasta quedar recto.'],
       [3.2, 1, 1, 'Aprieta abdomen y glúteos, y respira.'],
-      [1.2, 1, 0, 'Para descansar, apoya las rodillas.'],
+      [1.2, 1, 0, 'Al terminar, apoya las rodillas.'],
     ],
     behind: () => mat(-6, 178),
   },
   ex_bird_dog: {
-    box: [-108, -92, 232, 102], pose: birdDog, muscles: ['lumbar', 'gluteo'], anchors: (p) => [p.hip, p.sh],
+    box: [-108, -92, 232, 102], pose: birdDog, muscles: ['lumbar', 'gluteo'], working: (s) => (s > 0 ? 'far' : 'near'), anchors: (p) => [p.hip, p.sh],
     timeline: [
       [0.6, 0, 0, 'En cuatro puntos, con la espalda recta.'],
       [1.4, 0, 1, 'Estira un brazo y la pierna contraria.'],

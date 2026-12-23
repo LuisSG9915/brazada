@@ -1,4 +1,4 @@
-import { drawArm, drawLeg, drawMuscle, drawTrunk } from './body';
+import { drawArm, drawLeg, drawMuscle, drawTrunk, type Muscle } from './body';
 import { MOVES, type Move } from './moves';
 
 export { MOVES, type Move };
@@ -27,7 +27,12 @@ export function frame(m: Move, t: number): { svg: string; text: string } {
   const { s, text } = sample(m, t);
   const p = m.pose(s);
   const power = Math.abs(s);
-  const svg = (m.behind?.(p, s) ?? '') + drawArm(p, true) + drawLeg(p, true) + drawTrunk(p) + drawLeg(p, false)
-    + m.muscles.map((k) => drawMuscle(p, k, m.hold ? 1 : power)).join('') + (m.front?.(p, s) ?? '') + drawArm(p, false) + (m.top?.(p, s) ?? '');
+  const side = m.working?.(s) ?? 'near';
+  // Cada músculo va justo encima de la parte que lo lleva, para que nada lo tape.
+  const muscles = (wanted: (k: Muscle) => boolean) => m.muscles.filter(wanted).map((k) => drawMuscle(p, k, m.hold ? 1 : power, side)).join('');
+  const ofFarLeg = (k: Muscle) => side === 'far' && (k === 'cuadriceps' || k === 'femoral');
+  const ofArm = (k: Muscle) => k === 'triceps';
+  const svg = (m.behind?.(p, s) ?? '') + drawArm(p, true) + drawLeg(p, true) + muscles(ofFarLeg) + drawTrunk(p) + drawLeg(p, false)
+    + muscles((k) => !ofFarLeg(k) && !ofArm(k)) + (m.front?.(p, s) ?? '') + drawArm(p, false) + muscles(ofArm) + (m.top?.(p, s) ?? '');
   return { svg, text };
 }
