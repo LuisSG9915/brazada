@@ -41,7 +41,7 @@ it('sin q lista todos los globales (para elegir)', async () => {
 it('salto con cuerda: se encuentra por "cuerda", es de casa y trae dos fotos', async () => {
   const h = await login('u1');
   const hits = await (await SELF.fetch('https://x/api/exercises?q=cuerda', { headers: h })).json<any[]>();
-  expect(hits[0]).toMatchObject({ id: 'fx_Rope_Jumping', name: 'Salto con cuerda', place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] });
+  expect(hits.find((x) => x.id === 'fx_Rope_Jumping')).toMatchObject({ id: 'fx_Rope_Jumping', name: 'Salto con cuerda', place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] });
 });
 
 it('filtra por lugar y conserva los ejercicios previos con sus fotos', async () => {

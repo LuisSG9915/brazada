@@ -281,6 +281,59 @@ it('calentamiento e intervalos no cambian el historial de pesas, las series efec
   expect(await snap()).toEqual(before);
 });
 
+it('estirar ayer no cuenta como fuerza ni cambia el estado de hoy', async () => {
+  await login('u1');
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-09','2026-12-09T18:00:00Z','gym',45,'fuerza',?)",
+  ).bind(NOW).run();
+  const add = (id: string, exercise: string) => env.DB.prepare(
+    "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',1,?,30,NULL,2,?)",
+  ).bind(id, exercise, NOW).run();
+  await add('s1', 'fx_Dynamic_Chest_Stretch');
+  const stretched = await loadSuggestionContext(env.DB, 'u1', D);
+  expect(stretched.readiness.gym_upper_push_yesterday).toBe(false);
+  expect(stretched.weekly_sets_by_muscle).toEqual({});
+  await add('s2', 'ex_press_banca');
+  expect((await loadSuggestionContext(env.DB, 'u1', D)).readiness.gym_upper_push_yesterday).toBe(true);
+});
+
+it('la IA no recibe estiramientos, ni ejercicios de experto si es principiante', async () => {
+  await login('u1');
+  const tp = defaultTrainingProfile();
+  tp.activities = ['gimnasio'];
+  tp.week[3] = { activity: 'gimnasio', minutes: 60, coach: false };
+  await env.DB.prepare(
+    'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
+  ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW).run();
+  // Con historial de un ejercicio de experto y un estiramiento: ambos entrarían a la lista si no se filtraran.
+  const gym = (i: number) => [
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES (?,'u1',?,?,'gym',45,'fuerza',?)",
+    ).bind(`w${i}`, `2026-11-${20 + i}`, `2026-11-${20 + i}T18:00:00Z`, NOW),
+    ...['fx_Front_Barbell_Squat', 'fx_Childs_Pose'].map((ex, k) => env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,?,10,20,2,?)",
+    ).bind(`g${i}_${k}`, `w${i}`, k + 1, ex, NOW)),
+  ];
+  const allowed = async () => {
+    let ids: string[] = [];
+    const spy: AiProvider = { name: 'fake', model: 'm', async complete(req) {
+      ids = JSON.parse(req.user).allowed_exercises.map((e: { id: string }) => e.id);
+      return { text: '{}' };
+    } };
+    await generateWorkoutSuggestion({ env, userId: 'u1', provider: spy }, { date: D, mode: 'gym', duration_min: 60, focus: 'auto', place: 'cualquiera' });
+    expect(ids.length).toBeGreaterThan(0);
+    return ids;
+  };
+  await env.DB.batch(Array.from({ length: 7 }, (_, i) => gym(i)).flat());
+  const novice = await allowed();
+  expect(novice).not.toContain('fx_Front_Barbell_Squat');
+  expect(novice).not.toContain('fx_Childs_Pose');
+  await env.DB.batch(gym(7));
+  const seasoned = await allowed();
+  expect(seasoned).toContain('fx_Front_Barbell_Squat');
+  expect(seasoned).not.toContain('fx_Childs_Pose');
+});
+
 it('selectAllowedExercisesForPrompt incluye todos los de plantillas + historial + muestreo balanceado por músculo y lugar', () => {
   const catalog: CatalogExercise[] = [];
   // 50 ejercicios "AAA..." de pecho en casa que antes llenaban slice(0, 45)

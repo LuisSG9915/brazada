@@ -1,6 +1,7 @@
 import { activePlan, planDose, withPlanDose, type PlanDose, type PlanRow } from '../../shared/plan';
 import { DAY_COMPLETE_SQL } from '../day/complete';
-import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, type CardioSession } from '../../shared/combined-session';
+import { isMobility } from '../../shared/exercise-meta';
+import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, isBeginner, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, type CardioSession } from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
@@ -243,6 +244,8 @@ export type SuggestionContext = {
   css_pace_100_s?: number | null;
   /** Series efectivas (RIR ≤ 4) por grupo muscular normalizado en los últimos 7 días. */
   weekly_sets_by_muscle?: Record<string, number>;
+  /** Con pocos entrenos de pesas recientes no se sugieren ejercicios de experto. */
+  beginner?: boolean;
 };
 
 export type StoredSuggestionPayload = {
@@ -292,7 +295,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         date,
       ),
       q.stmt(
-        `SELECT w.local_date, e.muscle_groups, gs.rir
+        `SELECT w.local_date, gs.exercise_id, e.muscle_groups, gs.rir
            FROM gym_sets gs
            JOIN workouts w ON w.id = gs.workout_id
            JOIN exercises e ON e.id = gs.exercise_id
@@ -368,7 +371,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const wellnessRows = batchRes[1].results as WellnessRow[];
   const wellness = wellnessRows.find((r) => r.local_date === date) ?? null;
   const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string })[];
-  const gymSets7dRows = batchRes[3].results as { local_date: string; muscle_groups: string; rir: number | null }[];
+  const gymSets7dRows = batchRes[3].results as { local_date: string; exercise_id: string; muscle_groups: string; rir: number | null }[];
   const swimSets7dRows = batchRes[4].results as {
     workout_id: string;
     local_date: string;
@@ -437,6 +440,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const shoulderGymSets: ShoulderGymEntry[] = [];
   const effectiveSetEntries: EffectiveSetEntry[] = [];
   for (const r of gymSets7dRows) {
+    if (isMobility(r.exercise_id)) continue; // estirar no es carga de fuerza
     try {
       const parsed = JSON.parse(r.muscle_groups);
       if (Array.isArray(parsed)) {
@@ -574,6 +578,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     pool_length_m: profile?.pool_length_m === 50 ? 50 : 25,
     css_pace_100_s: effectiveCss,
     weekly_sets_by_muscle: weeklyEffectiveSetsByMuscle(effectiveSetEntries),
+    beginner: isBeginner(workouts28d),
     goal: profile?.goal ?? 'mantener',
     has_checkin: Boolean(wellness),
     readiness,
@@ -1028,6 +1033,7 @@ export async function getTodayWorkoutSuggestion(
         : home ? new Set(['casa']) : placesFor(prev.place ?? 'cualquiera'),
       sessions: ctx.cardio_history ?? [], holdProgress: shouldHoldProgress(ctx.constraints),
       protectShoulders: Boolean(ctx.training && ctx.tomorrow_plan?.activity === 'natacion'),
+      beginner: ctx.beginner,
     });
     if (safe !== suggestion.workout) {
       suggestion = { ...suggestion, workout: safe };
@@ -1143,7 +1149,7 @@ export async function generateWorkoutSuggestion(
   const strengthMin = combine ? combineBudget(durationMin, combine).strengthMin : durationMin;
   const gymPrefs: SuggestPrefs = { ...prefs, duration_min: strengthMin };
   // El cardio va en su propio bloque: ni las plantillas ni la IA lo ven como pesas.
-  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness, ctx.constraints);
+  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness, ctx.constraints, ctx.beginner);
 
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;

@@ -11,7 +11,7 @@ export type Library = { sessions: SessionOption[]; catalog: CatalogExercise[]; r
 
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
 export async function loadLibrary(date: string, durationMin = 45): Promise<Library> {
-  const [{ catalog, ownExercises, readiness, constraints }, profile] = await Promise.all([
+  const [{ catalog, ownExercises, readiness, constraints, beginner }, profile] = await Promise.all([
     localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)), localDb.table('profile').get('profile'),
   ]);
   const pool = profile?.pool_length_m === 50 ? 50 : 25;
@@ -22,7 +22,7 @@ export async function loadLibrary(date: string, durationMin = 45): Promise<Libra
     durationMin, constraints, poolLengthM: pool, medianSwimM: readiness.median_swim_m,
     // Sin perfil no se dan por hechas las paletas, igual que en la sugerencia.
     swimEquipment: tp && acts.includes('natacion') ? tp.equipment.natacion : ['aletas', 'pull_buoy', 'snorkel'],
-    catalog: strengthCatalog(catalog, readiness, constraints),
+    catalog: strengthCatalog(catalog, readiness, constraints, beginner),
     ...(tp && acts.includes(gymActivity) ? { allowedPlaces: allowedPlaces(tp, gymActivity) } : {}),
     gymActivity,
   });

@@ -9,7 +9,7 @@ import { InstallIosCard } from '../../src/web/components/InstallIosCard';
 import { OwnExercises } from '../../src/web/components/OwnExercises';
 import { addHabit, habitViews, loadHabits } from '../../src/web/db/habits';
 import { localDb } from '../../src/web/db/local';
-import { loadLocalContext } from '../../src/web/local-context';
+import { loadLocalContext, localYesterdayMuscles } from '../../src/web/local-context';
 import { Habitos } from '../../src/web/screens/Habitos';
 import { MiHistorial } from '../../src/web/screens/MiHistorial';
 import { todayLocal } from '../../src/web/today';
@@ -120,4 +120,19 @@ it('iPhone sin instalar ve los pasos; instalado o en Android, no', async () => {
   expect(render(<InstallIosCard />).container.textContent).toBe('');
   nav({ userAgent: 'Mozilla/5.0 (Linux; Android 15)', platform: 'Linux', maxTouchPoints: 5 });
   expect(render(<InstallIosCard />).container.textContent).toBe('');
+});
+
+it('en el teléfono, estirar ayer no cuenta como pesas y el nivel sale de los entrenos', async () => {
+  const gym = (id: string, d: string) => ({ id, local_date: d, kind: 'gym', duration_min: 40, updated_at: AT });
+  await localDb.exercises.bulkPut([
+    { id: 'fx_Dynamic_Chest_Stretch', name: 'Apertura dinámica de pecho', muscle_groups: ['pecho'] },
+    { id: 'ex_remo_barra', name: 'Remo con barra', muscle_groups: ['espalda'] },
+  ]);
+  await localDb.table('workout').bulkPut(Array.from({ length: 7 }, (_, i) => gym(`g${i}`, addDays(T, -1 - i))));
+  await localDb.table('gym_set').bulkPut(['fx_Dynamic_Chest_Stretch', 'ex_remo_barra'].map((exercise_id, i) =>
+    ({ id: `s${i}`, workout_id: 'g0', ord: i, exercise_id, updated_at: AT })));
+  expect(await localYesterdayMuscles(T)).toEqual(['espalda']);
+  expect((await loadLocalContext(T)).beginner).toBe(true);
+  await localDb.table('workout').put(gym('g7', addDays(T, -10)));
+  expect((await loadLocalContext(T)).beginner).toBe(false);
 });

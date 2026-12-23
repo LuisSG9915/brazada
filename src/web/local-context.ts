@@ -1,6 +1,7 @@
 import { activePlan, planDose, type PlanRow } from '../shared/plan';
 import { addDays } from '../shared/dates';
-import { groupCardioSessions } from '../shared/combined-session';
+import { groupCardioSessions, isBeginner } from '../shared/combined-session';
+import { isMobility } from '../shared/exercise-meta';
 import { deriveReadinessAndConstraints, type WorkoutHistoryRow } from '../shared/readiness';
 import type { CatalogExercise } from '../shared/workout-templates';
 import { localDb } from './db/local';
@@ -34,7 +35,7 @@ export async function localYesterdayMuscles(date: string): Promise<string[]> {
     .filter((w) => !w.deleted_at && w.local_date === yesterday).map((w) => String(w.id)));
   if (!ids.size) return [];
   const sets = (await localDb.table('gym_set').where('workout_id').anyOf([...ids]).toArray()).filter((s) => !s.deleted_at);
-  const found = await localDb.exercises.bulkGet([...new Set(sets.map((s) => String(s.exercise_id)))]);
+  const found = await localDb.exercises.bulkGet([...new Set(sets.map((s) => String(s.exercise_id)))].filter((id) => !isMobility(id)));
   return found.flatMap((e) => (Array.isArray(e?.muscle_groups) ? (e.muscle_groups as string[]) : []));
 }
 
@@ -75,5 +76,5 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
   const { readiness, constraints } = derived;
   const plan_dose = planDose(activePlan((await localDb.table('plan').toArray()) as PlanRow[], date), date);
   const cardioSessions = await localCardioSessions(date);
-  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, ownExercises };
+  return { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, ownExercises, beginner: isBeginner(allWorkouts) };
 }

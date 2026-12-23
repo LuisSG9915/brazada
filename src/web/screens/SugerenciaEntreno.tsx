@@ -201,7 +201,7 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
 
 /** Quita los saltos de la rutina guardada si el dolor o la fatiga se anotaron después. */
 async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
-  const { wellness, catalog, readiness, constraints, cardioSessions, plan_dose } = await loadLocalContext(date);
+  const { wellness, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date);
   // Cambió el plan o su semana: la rutina guardada ya no corresponde, salvo que se haya aceptado.
   if (cached.accepted !== 1 && (cached.plan_dose?.key ?? '') !== (plan_dose?.key ?? '')) {
     return buildLocalFallback(date, { mode: 'auto', duration_min: cached.duration_min ?? cached.today_plan?.minutes ?? 45 });
@@ -214,6 +214,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
+    beginner,
   });
   return workout === cached.workout ? cached : { ...cached, workout, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
@@ -223,12 +224,12 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
   const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
   const rawGoal = String(profile?.goal ?? 'mantener');
   const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
-  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose } = await loadLocalContext(date);
+  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date);
   /** Límites para dosificar: los de salud más la semana del plan. */
   const dose = withPlanDose(constraints, plan_dose);
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
-  const gymCatalog = strengthCatalog(catalog, readiness, constraints);
+  const gymCatalog = strengthCatalog(catalog, readiness, constraints, beginner);
   const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
   const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) => {
     const out = applyCombination(w, {
