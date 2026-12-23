@@ -182,6 +182,30 @@ const bandCalf = (s: number): Pose3 => {
     (sh, k) => armIk(sh, add(sh, [9, 5, 6 * k]), [0.2, -1, 0.4 * k]));
 };
 
+/* ── Balón y kettlebell ── */
+
+/** Cadera y hombros giran juntos; los pies se quedan. */
+const turnFrame = (deg: number): Frame => {
+  const pelvis: Vec = [0, 88, 0];
+  return { pelvis, chest: add(pelvis, UP, BONES.torso), right: [sin(deg), 0, cos(deg)], top: UP };
+};
+const ballOf = (deg: number): Vec => [40 * cos(deg), 112, -40 * sin(deg)];
+const twist = (s: number): Pose3 => {
+  const f = turnFrame(58 * s), ball = ballOf(58 * s);
+  return build(f, (hip, k) => legIk(hip, [0, 7, 15 * k], [1, 0, 0.2 * k], [1, 0, 0.25 * k]), (sh, k) => armIk(sh, add(ball, f.right, 10 * k), add(DOWN, f.right, 0.8 * k)));
+};
+const BENT: Frame = { pelvis: [-24, 58, 0], chest: add([-24, 58, 0], [cos(28), sin(28), 0], BONES.torso), right: RIGHT, top: unit([1, 0.55, 0]) };
+/** Recorrido en ocho: pasa entre las piernas hacia atrás y rodea cada una por fuera. */
+const eight = (s: number): Vec => [6 - 15 * sin(720 * s), 39, 39 * sin(360 * s)];
+const figureEight = (s: number): Pose3 => {
+  const at = eight(s);
+  return build(BENT, (hip, k) => legIk(hip, [0, 7, 27 * k], [1, 0, 0.4 * k], [1, 0, 0.45 * k]), (sh, k) => {
+    // La mano libre espera entre las piernas para recibir la pesa.
+    const holding = Math.max(0, Math.min(1, (at[2] * k + 4) / 12));
+    return armIk(sh, mixVec([10, 42, 5 * k], at, holding), [-0.5, 0.2, k]);
+  });
+};
+
 /* ── Encuadres ── */
 
 const TALL: BaseMove['box'] = [-92, -176, 184, 192];
@@ -189,7 +213,7 @@ const OVERHEAD: BaseMove['box'] = [-96, -222, 192, 236];
 const V = (turn: number, tilt: number): View => ({ turn, tilt });
 const views = {
   pull: V(62, 16), back: V(-68, 16), cross: V(62, 14), face: V(42, 12), pallof: V(40, 16), press: V(64, 8), seat: V(52, 10),
-  plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
+  plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), twist: V(68, 20), eight: V(72, 22), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
 };
 const PULLEY: Vec = [92, 158, 0], CABLE: Vec = [14, 128, 88];
 
@@ -417,6 +441,29 @@ export const TURN_MOVES: Record<string, TurnMove> = {
       cord([[0, 31, -22], [0, 1, -22]], views.lying, 'gear', 5, -70), cord([[0, 31, 116], [0, 1, 116]], views.lying, 'gear', 5, -70),
       dumbbell3(p.R.hand, RIGHT, views.lying),
     ],
+  },
+  fx_Medicine_Ball_Full_Twist: {
+    box: TALL, view: views.twist, pose: twist, muscles: ['abdomen'], anchors: feet, ground: shadow(4, 0, 28, 36, views.twist), hold: true,
+    timeline: [
+      [0.5, 0, 0, 'De pie, con el balón frente al abdomen.'],
+      [1.2, 0, 1, 'Gira cadera y hombros hacia un lado.'],
+      [0.4, 1, 1, 'Pásale el balón a tu compañero.'],
+      [1.8, 1, -1, 'Recíbelo por el otro lado.'],
+      [0.4, -1, -1, 'Sin compañero, gira de lado a lado.'],
+      [1.2, -1, 0, 'Regresa al centro.'],
+    ],
+    props: (_, s) => [solid([[ballOf(58 * s), 12]], views.twist, 'ball', 4)],
+  },
+  fx_Kettlebell_Figure_8: {
+    box: [-92, -128, 184, 150], view: views.eight, pose: figureEight, muscles: ['piernas'], anchors: feet, ground: shadow(4, 0, 40, 54, views.eight), hold: true,
+    timeline: [
+      [2, 0, 0.5, 'Pasa la pesa entre las piernas y rodea una.'],
+      [2, 0.5, 1, 'Cambia de mano y rodea la otra.'],
+      [2, 0, 0.5, 'Espalda recta y mirada al frente.'],
+      [2, 0.5, 1, 'Dibuja un ocho, sin subir el torso.'],
+    ],
+    props: (_, s) => [kettlebell3(eight(s), [0, -13, 0], views.eight),
+      trail3(Array.from({ length: 41 }, (_v, i) => add(eight(i / 40), DOWN, 13)), views.eight)],
   },
   fx_Hip_Circles_prone: {
     box: [-84, -106, 184, 126], view: views.crawl, pose: hipCircle, muscles: ['gluteo-der'], anchors: (p) => [p.pelvis, p.chest, p.L.knee, p.R.hand],

@@ -1529,7 +1529,7 @@ details.more[open] summary::after {
   --anim-shirt: #4f6f52; --anim-shirt-far: #3c5540;
   --anim-short: #3d405b; --anim-short-far: #2d2f45;
   --anim-shoe: #2d2a26; --anim-shoe-far: #1d1b18;
-  --anim-steel: #7d7a74; --anim-gear: #b8b0a0; --anim-floor: #cfc6b0; --anim-pad: #8fa38d; --anim-band: #a8527f;
+  --anim-steel: #7d7a74; --anim-gear: #b8b0a0; --anim-floor: #cfc6b0; --anim-pad: #8fa38d; --anim-band: #a8527f; --anim-ball: #7b8fb0;
   --anim-muscle: var(--terra);
   margin: 0.45rem 0;
   border-radius: var(--r-md);
@@ -1542,7 +1542,7 @@ details.more[open] summary::after {
   --anim-shirt: #6f9673; --anim-shirt-far: #4d6c51;
   --anim-short: #6a6f9c; --anim-short-far: #4a4e73;
   --anim-shoe: #e8e2d6; --anim-shoe-far: #aaa393; --anim-hair: #5b4a3a;
-  --anim-steel: #aaa59b; --anim-gear: #7a7366; --anim-floor: #6a6355; --anim-pad: #5f7a62; --anim-band: #d27aa8;
+  --anim-steel: #aaa59b; --anim-gear: #7a7366; --anim-floor: #6a6355; --anim-pad: #5f7a62; --anim-band: #d27aa8; --anim-ball: #7f95ba;
   --anim-muscle: #f0936d;
 }
 

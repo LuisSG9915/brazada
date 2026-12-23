@@ -3,7 +3,8 @@
 export type Point = [number, number];
 /** `foot` es la dirección de la planta: -90 = apoyada en el piso. */
 export type Side = { knee: Point; ank: Point; foot: number; elb: Point; hand: Point };
-export type Pose = { hip: Point; sh: Point; head: number; near: Side; far: Side };
+/** `armRoot`: de dónde salen los brazos cuando los hombros suben o bajan respecto al torso. */
+export type Pose = { hip: Point; sh: Point; head: number; near: Side; far: Side; armRoot?: Point };
 
 export const BONES = { shin: 42, thigh: 43, torso: 50, upper: 29, fore: 27 } as const;
 export const ARM = BONES.upper + BONES.fore;
@@ -16,7 +17,7 @@ export const angle = (a: Point, b: Point): number => Math.atan2(b[1] - a[1], b[0
 export const distance = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /** Articulación intermedia para que dos huesos lleguen de `a` a `b`; `side` dice hacia qué lado se dobla. */
-function joint(a: Point, b: Point, l1: number, l2: number, side: 1 | -1): Point {
+export function joint(a: Point, b: Point, l1: number, l2: number, side: 1 | -1): Point {
   const d = Math.min(l1 + l2, Math.max(Math.abs(l1 - l2), distance(a, b)));
   const cos = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
   return move(a, angle(a, b) + side * Math.acos(Math.max(-1, Math.min(1, cos))) / RAD, l1);
@@ -63,7 +64,7 @@ export function drawLeg(pose: Pose, far: boolean): string {
 
 export function drawArm(pose: Pose, far: boolean): string {
   const l = far ? pose.far : pose.near;
-  const sh = shift(pose.sh, far), elb = shift(l.elb, far), hand = shift(l.hand, far);
+  const sh = shift(pose.armRoot ?? pose.sh, far), elb = shift(l.elb, far), hand = shift(l.hand, far);
   return limb(elb, hand, 4, 2.9, tone('skin', far)) + `<circle cx="${n(hand[0])}" cy="${n(-hand[1])}" r="4" fill="${tone('skin', far)}"/>`
     + limb(sh, elb, 5.4, 4.2, tone('skin', far)) + limb(sh, move(sh, angle(sh, elb), 13), 6.4, 5.8, tone('shirt', far));
 }
@@ -87,7 +88,7 @@ export function drawTrunk({ hip, sh, head }: Pose): string {
 
 /* ── Músculo que trabaja ── */
 
-export type Muscle = 'cuadriceps' | 'femoral' | 'gluteo' | 'pantorrilla' | 'pecho' | 'espalda' | 'lumbar' | 'abdomen' | 'triceps';
+export type Muscle = 'cuadriceps' | 'femoral' | 'gluteo' | 'pantorrilla' | 'pecho' | 'espalda' | 'lumbar' | 'abdomen' | 'triceps' | 'biceps';
 
 /** Franja sobre un segmento, del lado `side` (1 = izquierda del sentido a→b), entre las fracciones `from` y `to`. */
 function strip(a: Point, b: Point, side: 1 | -1, from: number, to: number, offset: number, r: number, power: number): string {
@@ -104,6 +105,7 @@ export function drawMuscle(pose: Pose, muscle: Muscle, power: number, side: 'nea
     case 'femoral': return strip(hip, l.knee, -1, 0.24, 0.84, 3.4, 3.8, power);
     case 'pantorrilla': return strip(l.knee, l.ank, -1, 0.14, 0.52, 2.6, 3.4, power);
     case 'triceps': return strip(sh, l.elb, -1, 0.35, 0.85, 1.8, 2.8, power);
+    case 'biceps': return strip(sh, l.elb, 1, 0.35, 0.85, 1.8, 2.8, power);
     case 'abdomen': return strip(hip, sh, -1, 0.2, 0.62, 5.4, 3.6, power);
     case 'pecho': return strip(hip, sh, -1, 0.7, 0.92, 5.6, 4.6, power);
     case 'espalda': return strip(hip, sh, 1, 0.34, 0.9, 5.8, 4.4, power);

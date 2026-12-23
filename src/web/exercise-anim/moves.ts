@@ -12,6 +12,8 @@ export type BaseMove = {
   hold?: boolean;
   /** Segundo del bucle que se queda fijo mientras corre el tiempo de la serie. */
   steadyAt?: number;
+  /** Velocidad pareja en cada fase, como al pedalear. */
+  steady?: boolean;
 };
 /** Movimiento que se entiende de perfil. */
 export type Move = BaseMove & {
@@ -28,29 +30,29 @@ export type Move = BaseMove & {
 
 /* ── Piso y equipo ── */
 
-const line = (ps: Point[], color: string, w: number, extra = '') =>
+export const line = (ps: Point[], color: string, w: number, extra = '') =>
   `<path d="M${ps.map(at).join('L')}" fill="none" stroke="var(--anim-${color})" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
-const floor = (a: number, b: number) => line([[a, -1], [b, -1]], 'floor', 2);
-const block = (x: number, top: number, w: number, h: number, color = 'gear') =>
+export const floor = (a: number, b: number) => line([[a, -1], [b, -1]], 'floor', 2);
+export const block = (x: number, top: number, w: number, h: number, color = 'gear') =>
   `<rect x="${x}" y="${-top}" width="${w}" height="${h}" rx="2.5" fill="var(--anim-${color})"/>`;
-const bench = (x: number, top: number, w: number) => block(x + 7, top - 5, 4, top - 5) + block(x + w - 11, top - 5, 4, top - 5) + block(x, top, w, 7, 'pad');
+export const bench = (x: number, top: number, w: number) => block(x + 7, top - 5, 4, top - 5) + block(x + w - 11, top - 5, 4, top - 5) + block(x, top, w, 7, 'pad');
 /** Disco de perfil: transparente para no tapar el cuerpo. */
-const plate = (p: Point, r = 22) => `<g transform="translate(${at(p)})"><circle r="${r}" fill="var(--anim-steel)" fill-opacity=".14" stroke="var(--anim-steel)" stroke-width="2"/><circle r="3" fill="var(--anim-steel)"/></g>`;
-const dumbbell = (p: Point, turn = 0) =>
+export const plate = (p: Point, r = 22) => `<g transform="translate(${at(p)})"><circle r="${r}" fill="var(--anim-steel)" fill-opacity=".14" stroke="var(--anim-steel)" stroke-width="2"/><circle r="3" fill="var(--anim-steel)"/></g>`;
+export const dumbbell = (p: Point, turn = 0) =>
   `<g transform="translate(${at(p)}) rotate(${turn})" fill="var(--anim-steel)"><rect x="-11" y="-1.8" width="22" height="3.6"/><rect x="-15" y="-6" width="7" height="12" rx="2"/><rect x="8" y="-6" width="7" height="12" rx="2"/></g>`;
-const dumbbellEnd = (p: Point) => `<g transform="translate(${at(p)})"><circle r="8" fill="var(--anim-steel)" fill-opacity=".45" stroke="var(--anim-steel)" stroke-width="2"/></g>`;
+export const dumbbellEnd = (p: Point) => `<g transform="translate(${at(p)})"><circle r="8" fill="var(--anim-steel)" fill-opacity=".45" stroke="var(--anim-steel)" stroke-width="2"/></g>`;
 /** Recorrido de un punto del cuerpo, en línea de puntos. */
 const trail = (point: (s: number) => Point, from = 0, to = 1) =>
   line(Array.from({ length: 17 }, (_, i) => point(mix(from, to, i / 16))), 'muscle', 1.4, 'stroke-dasharray="1 4" opacity=".75"');
 
-const both = (side: Side) => ({ near: side, far: side });
-const feet = (p: Pose): Point[] => [p.near.ank, p.far.ank];
-const STANDING: Move['box'] = [-72, -186, 154, 194];
+export const both = (side: Side) => ({ near: side, far: side });
+export const feet = (p: Pose): Point[] => [p.near.ank, p.far.ank];
+export const STANDING: Move['box'] = [-72, -186, 154, 194];
 
 /* ── De pie: sentadillas y peso muerto ── */
 
 /** Pies fijos; `shin` y `thigh` son la inclinación de espinilla y muslo desde la vertical. */
-function legs(shin: number, thigh: number, ank: Point = [0, 7]) {
+export function legs(shin: number, thigh: number, ank: Point = [0, 7]) {
   const knee = move(ank, 90 - shin, BONES.shin);
   return { knee, ank, foot: -90, hip: move(knee, 90 + thigh, BONES.thigh) };
 }
@@ -86,7 +88,7 @@ function shinFront(hip: Point, knee: Point, ank: Point, y: number): number {
   const [a, b] = y < knee[1] ? [ank, knee] : [knee, hip];
   return mix(a[0], b[0], (y - a[1]) / (b[1] - a[1])) + mix(9.2, 11.5, Math.max(0, Math.min(1, (y - 40) / 45)));
 }
-const hinge = (lean: number, thigh: number) => (s: number): Pose => {
+export const hinge = (lean: number, thigh: number) => (s: number): Pose => {
   const { hip, ...leg } = legs(mix(4, 3, s), mix(6, thigh, s));
   const sh = move(hip, 90 - mix(1, lean, s), BONES.torso);
   // Con los brazos rectos, la altura de las manos sale del largo del brazo.
@@ -112,10 +114,10 @@ const deadlift = (pose: Move['pose'], start: string, weight: (p: Point) => strin
 /* ── Zancada ── */
 
 /** Tobillo al levantar el talón `lift` grados con la punta del pie fija en `toe`. */
-const onToes = (toe: Point, lift: number) => ({ ank: move(toe, 157.6 - lift, 18.4), foot: -90 - lift });
-const toeOf = (l: Side): Point => move(move(l.ank, l.foot, 7), l.foot + 90, 17);
+export const onToes = (toe: Point, lift: number) => ({ ank: move(toe, 157.6 - lift, 18.4), foot: -90 - lift });
+export const toeOf = (l: Side): Point => move(move(l.ank, l.foot, 7), l.foot + 90, 17);
 /** Zancada con la pierna cercana; con `s` negativo, con la otra. */
-const lunge = (side: number): Pose => {
+export const lunge = (side: number): Pose => {
   const s = Math.abs(side);
   const step = Math.min(1, s * 2), drop = Math.max(0, s * 2 - 1);
   const hip = s < 0.5 ? mixPoint([-23, 90], [15, 76.5], step) : mixPoint([15, 76.5], [23, 51], drop);
@@ -136,7 +138,7 @@ const bridge = (s: number, raised = false): Pose => {
   const planted = { ...legTo(hip, [84.4, 7]), ...arm };
   return { hip, sh, head: mix(0, -24, s), near: planted, far: raised ? { ...legAt(hip, 62, 60), ...arm } : planted };
 };
-const mat = (a: number, b: number) => `<rect x="${a}" y="0" width="${b - a}" height="4" rx="2" fill="var(--anim-pad)" opacity=".6"/>`;
+export const mat = (a: number, b: number) => `<rect x="${a}" y="0" width="${b - a}" height="4" rx="2" fill="var(--anim-pad)" opacity=".6"/>`;
 const bridgeMove = (extra: Partial<Move> = {}, raised = false): Move => ({
   box: [-40, -76, 158, 90], pose: (s) => bridge(s, raised), muscles: ['gluteo', 'femoral'], anchors: (p) => [p.sh, p.near.ank],
   timeline: [
@@ -181,7 +183,7 @@ const deadBug = (s: number): Pose => {
 /* ── Boca abajo ── */
 
 /** Tobillo con el pie apoyado en las puntas. */
-const TOES: Point = [7, 17.5];
+export const TOES: Point = [7, 17.5];
 const pushup = (s: number): Pose => {
   const d = mix(18, 0, s);
   const hip = move(TOES, d, BONES.shin + BONES.thigh);
@@ -208,7 +210,7 @@ const superman = (s: number): Pose => {
 
 /* ── Barra, polea y mancuerna ── */
 
-const benchPress = (s: number): Pose => {
+export const benchPress = (s: number): Pose => {
   const sh: Point = [0, 54], hip: Point = [50, 54];
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [84, 7]), ...armTo(sh, mixPoint([2, 109], [16, 69], s)) }) };
 };
@@ -237,8 +239,8 @@ const pulldown = (s: number): Pose => {
   const sh = move(hip, mix(95, 104, s), BONES.torso);
   return { hip, sh, head: mix(4, -4, s), ...both({ ...legTo(hip, [41, 7]), ...armTo(sh, mixPoint([8, 158], [6, 104], s)) }) };
 };
-const GRIP: Point = [0, 206];
-const pullup = (s: number): Pose => {
+export const GRIP: Point = [0, 206];
+export const pullup = (s: number): Pose => {
   const sh = mixPoint([-3, 150.2], [-14, 203], s);
   const hip = move(sh, mix(-91, -84, s), BONES.torso);
   return { hip, sh, head: mix(4, 6, s), ...both({ ...legAt(hip, mix(-90, -84, s), mix(-108, -116, s)), ...armTo(sh, GRIP) }) };
@@ -250,7 +252,7 @@ const calfRaise = (s: number): Pose => {
   return { hip, sh, head: 0, ...both({ knee, ank, foot, ...armTo(sh, [sh[0] + 15, sh[1] + 2]) }) };
 };
 
-export const SIDE_MOVES: Record<string, Move> = {
+export const FIRST_MOVES: Record<string, Move> = {
   fx_Bodyweight_Squat: squat(squatWith(7, (b, s) => armAt(b.sh, mix(-88, 0, s), mix(-82, 5, s))), 'De pie, con los pies al ancho de los hombros.'),
   ex_sentadilla: squat(backSquat, 'De pie, con la barra en la espalda alta.', { box: [-72, -192, 154, 200], front: (p) => plate(backBar(p)) }),
   ex_sentadilla_goblet: squat(
