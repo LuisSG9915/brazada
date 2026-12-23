@@ -867,7 +867,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           {ex.notes && <p class="sugg-note">{ex.notes}</p>}
 
           {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} paused={paused || (timed && !timedRunning)} />}
-          {ex.block === 'calentamiento' && <HowToSteps id={ex.exercise_id} name={ex.name} />}
+          <HowToSteps id={ex.exercise_id} name={ex.name} collapsible={ex.block !== 'calentamiento'} />
 
           {timed && (
             <div class="player-timed-box">

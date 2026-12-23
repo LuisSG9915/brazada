@@ -853,6 +853,7 @@ export function SugerenciaEntreno({
                       (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
                       noHaveButton(data.workout.activity, ex.place)}
                     {ex.images.length > 0 && <ExerciseImages name={ex.name} images={ex.images} />}
+                    <HowToSteps id={ex.exercise_id} name={ex.name} collapsible />
                     {ex.notes && <p class="sugg-note">{ex.notes}</p>}
                   </li>
                 ))}
@@ -873,6 +874,7 @@ export function SugerenciaEntreno({
                     (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
                     noHaveButton(data.workout.activity, cardio.place)}
                   <ExerciseImages name={cardio.name} images={cardio.images} />
+                  <HowToSteps id={cardio.exercise_id} name={cardio.name} collapsible />
                   {cardio.notes && <p class="sugg-note">{cardio.notes}</p>}
                 </div>
               </>

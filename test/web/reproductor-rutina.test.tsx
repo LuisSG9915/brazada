@@ -7,6 +7,7 @@ vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), sav
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
+import { HowToSteps } from '../../src/web/components/HowToSteps';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 import { playerSteps, sessionKeyFor } from '../../src/web/rutina-player';
 import { playTone, speakEs, stopSpeech } from '../../src/web/workout-audio';
@@ -307,6 +308,22 @@ it('el modo guiado muestra los pasos del ejercicio de calentamiento', async () =
   await localDb.meta.put({ key: 'workout_draft', value: { ...combinedDraft, workout: { ...w, warmup_block: { ...w.warmup_block, exercises: [w.warmup_block.exercises[1]] } } } });
   render(<ReproductorRutina onDone={vi.fn()} />);
   expect(await screen.findByRole('list', { name: 'Cómo hacer Bicho muerto' })).toBeTruthy();
+});
+
+it('en las pesas los pasos empiezan plegados', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina onDone={vi.fn()} />);
+  const details = (await screen.findByText('Cómo se hace')).closest('details')!;
+  expect(details.open).toBe(false);
+  expect(details.textContent).toContain('Pies al ancho de los hombros');
+});
+
+it('los pasos abiertos se cierran al cambiar de ejercicio', () => {
+  const steps = (id: string) => <HowToSteps id={id} name={id} collapsible />;
+  const { container, rerender } = render(steps('ex_plancha'));
+  container.querySelector('details')!.open = true;
+  rerender(steps('ex_superman'));
+  expect(container.querySelector('details')!.open).toBe(false);
 });
 
 it('playerSteps: sin bloques devuelve los mismos ejercicios; con bloques, calentamiento, pesas y cardio', () => {
