@@ -14,10 +14,10 @@ const round = (p: Point, r: number, color: string, extra = '') => `<circle cx="$
 const bigBall = (p: Point, r: number) => round(p, r, 'ball', 'fill-opacity=".85"') + round([p[0] - r * 0.35, p[1] + r * 0.4], r * 0.22, 'floor', 'opacity=".45"');
 const medBall = (p: Point) => round(p, 12, 'ball') + `<path d="M${at([p[0] - 11, p[1] + 3])}Q${at([p[0], p[1] - 4])} ${at([p[0] + 11, p[1] + 3])}" fill="none" stroke="var(--anim-floor)" stroke-width="1.4" opacity=".7"/>`;
 const kettle = (hand: Point) => `<path d="M${at([hand[0] - 5, hand[1] - 7])}Q${at([hand[0] - 6, hand[1] + 2])} ${at(hand)}Q${at([hand[0] + 6, hand[1] + 2])} ${at([hand[0] + 5, hand[1] - 7])}" fill="none" stroke="var(--anim-steel)" stroke-width="3"/>` + round([hand[0], hand[1] - 13], 9, 'steel');
-const hangDown = (sh: Point): Point => [sh[0] - 1, sh[1] - ARM + 0.1];
-const reps = (start: string, go: string, hold: string, back: string, [a, b, c, d] = [0.6, 1.3, 0.6, 1.6]): Phase[] => [[a!, 0, 0, start], [b!, 0, 1, go], [c!, 1, 1, hold], [d!, 1, 0, back]];
+export const hangDown = (sh: Point): Point => [sh[0] - 1, sh[1] - ARM + 0.1];
+export const reps = (start: string, go: string, hold: string, back: string, [a, b, c, d] = [0.6, 1.3, 0.6, 1.6]): Phase[] => [[a!, 0, 0, start], [b!, 0, 1, go], [c!, 1, 1, hold], [d!, 1, 0, back]];
 /** Punto hacia el pecho desde el torso: `along` sube del hombro hacia la cadera y `out` sale al frente. */
-const nearChest = (hip: Point, sh: Point, along: number, out: number): Point => move(move(sh, angle(sh, hip), along), angle(hip, sh) - 90, out);
+export const nearChest = (hip: Point, sh: Point, along: number, out: number): Point => move(move(sh, angle(sh, hip), along), angle(hip, sh) - 90, out);
 
 /* ── Balón medicinal ── */
 
@@ -65,7 +65,7 @@ const ballCurl = (s: number): Pose => {
 
 /* ── Torso inclinado ── */
 
-const bentRow = (end: number) => (s: number): Pose => {
+export const bentRow = (end: number) => (s: number): Pose => {
   const { hip, ...leg } = legs(8, 30);
   const sh = move(hip, 38, BONES.torso);
   return { hip, sh, head: 16, ...both({ ...leg, ...armTo(sh, mixPoint(hangDown(sh), nearChest(hip, sh, 32, end), s)) }) };
@@ -140,7 +140,7 @@ const rower = (s: number): Pose => {
 
 /* ── Acostado ── */
 
-const dumbbellPullover = (s: number): Pose => {
+export const dumbbellPullover = (s: number): Pose => {
   const p = benchPress(0), d = mix(86, 158, s);
   return { ...p, near: { ...p.near, ...armAt(p.sh, d, d + 10) }, far: { ...p.far, ...armAt(p.sh, d, d + 10) } };
 };
@@ -148,7 +148,7 @@ const skullCrusher = (s: number): Pose => {
   const p = benchPress(0), arm = armAt(p.sh, 94, mix(96, 206, s));
   return { ...p, near: { ...p.near, ...arm }, far: { ...p.far, ...arm } };
 };
-const inclinePress = (s: number): Pose => {
+export const inclinePress = (s: number): Pose => {
   const hip: Point = [40, 52];
   const sh = move(hip, 148, BONES.torso);
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [78, 7]), ...armTo(sh, mixPoint([sh[0] + 2, sh[1] + 55.8], [sh[0] + 17, sh[1] + 11], s)) }) };
@@ -157,7 +157,7 @@ const floorPress = (s: number): Pose => {
   const sh: Point = [0, 11], hip: Point = [50, 11];
   return { hip, sh, head: 0, ...both({ ...legTo(hip, [84, 7]), ...armTo(sh, mixPoint([2, 66.6], [27.6, 33], s)) }) };
 };
-const overheadTriceps = (s: number): Pose => {
+export const overheadTriceps = (s: number): Pose => {
   const { hip, ...leg } = legs(3, 5);
   const sh = move(hip, 90, BONES.torso);
   return { hip, sh, head: 0, ...both({ ...leg, ...armAt(sh, 96, mix(222, 97, s)) }) };

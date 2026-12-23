@@ -10,6 +10,8 @@ export type TurnMove = BaseMove & {
   view: View;
   pose: (s: number) => Pose3;
   muscles: Muscle3[];
+  /** Los que trabajan en cada momento, si van por turnos. */
+  active?: (s: number) => Muscle3[];
   /** Puntos que no deben moverse: apoyos y codos fijos. */
   anchors: (p: Pose3) => Vec[];
   props?: (p: Pose3, s: number) => Piece[];
@@ -18,7 +20,7 @@ export type TurnMove = BaseMove & {
 };
 
 export const UP: Vec = [0, 1, 0], RIGHT: Vec = [0, 0, 1], FRONT: Vec = [1, 0, 0], DOWN: Vec = [0, -1, 0];
-const K = { R: 1, L: -1 } as const;
+export const K = { R: 1, L: -1 } as const;
 type Side = 'R' | 'L';
 export type Arm = { elb: Vec; hand: Vec };
 export type Leg = Omit<Limbs, 'elb' | 'hand'>;
@@ -74,11 +76,11 @@ const bandTo = (anchor: Vec, view: View) => (p: Pose3): Piece[] => [
 
 /* ── Empujes sobre la cabeza ── */
 
-const press = (start: Vec, end: Vec, frame: Frame, leg: Parameters<typeof build>[1]) => (s: number): Pose3 => build(frame, leg, (sh, k) => {
+export const press = (start: Vec, end: Vec, frame: Frame, leg: Parameters<typeof build>[1]) => (s: number): Pose3 => build(frame, leg, (sh, k) => {
   const h = mixVec(start, end, s);
   return armIk(sh, [h[0], h[1], h[2] * k], [0.45, -1, 0.5 * k]);
 });
-const PRESS: BaseMove['timeline'] = [
+export const PRESS: BaseMove['timeline'] = [
   [0.6, 0, 0, 'Pesas a la altura de los hombros.'],
   [1.4, 0, 1, 'Empuja hasta estirar los brazos.'],
   [0.5, 1, 1, 'Abdomen firme, sin arquear la espalda.'],
@@ -88,21 +90,21 @@ const bandUnderFeet = (view: View) => (p: Pose3): Piece[] => [
   cord([p.R.hand, [-3, 1.5, 13]], view, 'band', 2.8, -12), cord([p.L.hand, [-3, 1.5, -13]], view, 'band', 2.8, -12),
   cord([[-3, 1.5, 13], [-3, 1.5, -13]], view, 'band', 2.8, -12),
 ];
-const SEAT: Frame = { ...upright([0, 53, 0], -6), top: UP };
-const seatLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [44, 7, 15 * k], [1, 1, 0], [1, 0, 0.25 * k]);
+export const SEAT: Frame = { ...upright([0, 53, 0], -6), top: UP };
+export const seatLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [44, 7, 15 * k], [1, 1, 0], [1, 0, 0.25 * k]);
 
 /* ── Torso inclinado ── */
 
 /** Brazos que pasan de colgar a abrirse hacia los lados. */
-const fly = (frame: Frame, leg: Parameters<typeof build>[1], from: number, to: number) => (s: number): Pose3 => {
+export const fly = (frame: Frame, leg: Parameters<typeof build>[1], from: number, to: number) => (s: number): Pose3 => {
   const deg = mix(from, to, s);
   const back: Vec = [-sin(8) * s, 0, 0];
   return build(frame, leg, (sh, k) => armDir(sh, add([0, -cos(deg), sin(deg) * k], back), add([0, -cos(deg + 14 * s - 6), sin(deg + 14 * s - 6) * k], back)));
 };
 const INCLINE_UP: Vec = [cos(42), sin(42), 0];
-const INCLINE: Frame = { pelvis: [-18, 66, 0], chest: add([-18, 66, 0], INCLINE_UP, BONES.torso), right: RIGHT, top: [cos(58), sin(58), 0] };
-const inclineLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [-66, 12, 13 * k], [1, -1, 0], [0.75, -0.66, 0]);
-const inclineBench = (view: View): Piece[] => {
+export const INCLINE: Frame = { pelvis: [-18, 66, 0], chest: add([-18, 66, 0], INCLINE_UP, BONES.torso), right: RIGHT, top: [cos(58), sin(58), 0] };
+export const inclineLeg = (hip: Vec, k: 1 | -1): Leg => legIk(hip, [-66, 12, 13 * k], [1, -1, 0], [0.75, -0.66, 0]);
+export const inclineBench = (view: View): Piece[] => {
   const at = (h: number, w: number): Vec => add(add(add(INCLINE.pelvis, INCLINE_UP, h), [sin(42), -cos(42), 0], 14), RIGHT, w);
   return [
     solid([[at(4, 7), 3], [at(4, -7), 3], [at(46, 7), 3], [at(46, -7), 3]], view, 'pad', -14),
@@ -242,7 +244,7 @@ const airBike = (s: number): Pose3 => {
 export const TALL: BaseMove['box'] = [-92, -176, 184, 192];
 const OVERHEAD: BaseMove['box'] = [-96, -222, 192, 236];
 export const V = (turn: number, tilt: number): View => ({ turn, tilt });
-const views = {
+export const views = {
   pull: V(62, 16), back: V(-68, 16), cross: V(62, 14), face: V(42, 12), pallof: V(40, 16), press: V(64, 8), seat: V(52, 10),
   plank: V(90, 12), lying: V(74, 14), birds: V(58, 14), incline: V(52, 12), walk: V(84, 8), twist: V(68, 20), rope: V(64, 8), bike: V(24, 24), eight: V(72, 22), squat: V(64, 10), calf: V(48, 10), crawl: V(-56, 16),
 };

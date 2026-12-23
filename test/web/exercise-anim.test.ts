@@ -62,7 +62,57 @@ const TURN_STRETCH_IDS = [
   'fx_Triceps_Stretch',
   'fx_Wrist_Circles',
 ];
-const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS];
+const DUMBBELL_SIDE_IDS = [
+  'ex_curl_martillo',
+  'fx_Dumbbell_Bicep_Curl',
+  'fx_Alternate_Hammer_Curl',
+  'fx_Dumbbell_Alternate_Bicep_Curl',
+  'fx_Zottman_Curl',
+  'fx_Seated_Dumbbell_Curl',
+  'fx_Incline_Dumbbell_Curl',
+  'fx_Incline_Hammer_Curls',
+  'fx_Alternate_Incline_Dumbbell_Curl',
+  'fx_Concentration_Curls',
+  'fx_One_Arm_Dumbbell_Preacher_Curl',
+  'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench',
+  'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
+  'fx_Front_Dumbbell_Raise',
+  'fx_Dumbbell_Shrug',
+  'fx_Standing_Dumbbell_Triceps_Extension',
+  'fx_Dumbbell_One-Arm_Triceps_Extension',
+  'fx_Dumbbell_Bench_Press_with_Neutral_Grip',
+  'fx_One_Arm_Dumbbell_Bench_Press',
+  'fx_Close-Grip_Dumbbell_Press',
+  'fx_Decline_Dumbbell_Bench_Press',
+  'fx_Bent-Arm_Dumbbell_Pullover',
+  'fx_Hammer_Grip_Incline_DB_Bench_Press',
+  'fx_Dumbbell_Incline_Row',
+  'fx_Bent_Over_Two-Dumbbell_Row_With_Palms_In',
+  'fx_Dumbbell_Rear_Lunge',
+  'fx_Dumbbell_Step_Ups',
+  'ex_sentadilla_bulgara',
+  'fx_Dumbbell_Squat_To_A_Bench',
+  'fx_Dumbbell_Seated_One-Leg_Calf_Raise',
+];
+const DUMBBELL_TURN_IDS = [
+  'ex_elev_laterales',
+  'fx_Seated_Side_Lateral_Raise',
+  'fx_One-Arm_Side_Laterals',
+  'fx_Alternating_Deltoid_Raise',
+  'fx_Dumbbell_Scaption',
+  'fx_Cuban_Press',
+  'fx_Arnold_Dumbbell_Press',
+  'fx_Seated_Dumbbell_Press',
+  'fx_Dumbbell_One-Arm_Shoulder_Press',
+  'fx_Standing_Palms-In_Dumbbell_Press',
+  'fx_Dumbbell_Side_Bend',
+  'fx_Cross_Body_Hammer_Curl',
+  'fx_Plie_Dumbbell_Squat',
+  'ex_aperturas',
+  'fx_Incline_Dumbbell_Flyes',
+  'fx_Lying_Rear_Delt_Raise',
+];
+const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS, ...DUMBBELL_SIDE_IDS];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
 const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline', 'fx_Chin_To_Chest_Stretch'];
 const FAST: Record<string, number> = { fx_Overhead_Slam: 30 };
@@ -165,12 +215,12 @@ const poses3 = (id: string): Pose3[] => {
 const far = (a: Vec, b: Vec) => size(sub(a, b));
 
 it('las de frente son 41 y ninguna repite ejercicio', () => {
-  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS].sort());
-  expect(Object.keys(MOVES)).toHaveLength(120);
+  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS].sort());
+  expect(Object.keys(MOVES)).toHaveLength(166);
   for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
 });
 
-describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS])('%s', (id) => {
+describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS])('%s', (id) => {
   it('los huesos no cambian de largo y el cuerpo queda recto', () => {
     for (const p of poses3(id)) {
       expect(far(p.pelvis, p.chest)).toBeCloseTo(BONES.torso, 1);

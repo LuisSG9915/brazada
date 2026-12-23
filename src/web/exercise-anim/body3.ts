@@ -133,7 +133,7 @@ function armDepth(p: Pose3, side: 'R' | 'L', view: View): { depth: number; far: 
   return { far, depth: far ? own : Math.max(own, depthOf([p.pelvis, p.chest], view)) + 2.5 };
 }
 
-type Zone = 'hombro' | 'gluteo' | 'flanco' | 'triceps' | 'femoral' | 'cuadriceps' | 'aductor' | 'pantorrilla' | 'antebrazo';
+type Zone = 'hombro' | 'gluteo' | 'flanco' | 'triceps' | 'femoral' | 'cuadriceps' | 'aductor' | 'pantorrilla' | 'antebrazo' | 'biceps';
 /** Zonas de los dos lados, o de uno solo con `-der` o `-izq`. */
 export type Muscle3 = 'hombros' | 'pecho' | 'espalda' | 'abdomen' | 'costado' | 'piernas' | 'pantorrillas' | 'gluteos' | 'antebrazos' | 'cuello' | `${Zone}-der` | `${Zone}-izq`;
 
@@ -161,6 +161,7 @@ function muscles(p: Pose3, names: Muscle3[], power: number, view: View): Piece[]
       if (name.startsWith('hombro')) out.push({ depth: armDepth(p, side, view).depth + 0.5, svg: tube(add(sh, toElbow, -1), add(sh, toElbow, 9), 4.8, 4.1, view, tone('muscle'), extra) });
       else if (name.startsWith('gluteo')) spot(add(add(hip, p.right, 6.5 * k), front, -4), add(add(add(hip, up, 7), p.right, 5 * k), front, -3), 4.8, 3, [hip, l.knee]);
       else if (name.startsWith('triceps')) spot(add(mixVec(sh, l.elb, 0.35), front, -1.5), add(mixVec(sh, l.elb, 0.85), front, -1.5), 3, 6, [sh, l.elb]);
+      else if (name.startsWith('biceps')) spot(add(mixVec(sh, l.elb, 0.35), front, 1.5), add(mixVec(sh, l.elb, 0.85), front, 1.5), 3, 6, [sh, l.elb]);
       else if (name.startsWith('antebrazo')) spot(mixVec(l.elb, l.hand, 0.12), mixVec(l.elb, l.hand, 0.6), 2.9, 4, [l.elb, l.hand]);
       else if (name.startsWith('flanco')) spot(add(add(p.pelvis, p.right, 9 * k), up, 12), add(add(p.pelvis, p.right, 11.5 * k), up, 34), 4.2, 2, [p.pelvis, p.chest]);
       else if (name.startsWith('femoral')) spot(add(mixVec(hip, l.knee, 0.3), legBack(hip, l), 3.4), add(mixVec(hip, l.knee, 0.8), legBack(hip, l), 3), 3.8, 3, [hip, l.knee]);

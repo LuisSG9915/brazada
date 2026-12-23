@@ -290,9 +290,9 @@ export const SIDE_STRETCHES: Record<string, Move> = {
 
 /* ── De frente, en diagonal o desde atrás ── */
 
-const near3 = (from: Vec, to: Vec, max = REACH): Vec => { const d = size(sub(to, from)); return d <= max ? to : add(from, unit(sub(to, from)), max); };
-const arm3 = (sh: Vec, to: Vec, pole: Vec): Arm => armIk(sh, near3(sh, to), pole);
-const leg3 = (hip: Vec, to: Vec, pole: Vec, toe: Vec): Leg => legIk(hip, near3(hip, to, 84.95), pole, toe);
+export const near3 = (from: Vec, to: Vec, max = REACH): Vec => { const d = size(sub(to, from)); return d <= max ? to : add(from, unit(sub(to, from)), max); };
+export const arm3 = (sh: Vec, to: Vec, pole: Vec): Arm => armIk(sh, near3(sh, to), pole);
+export const leg3 = (hip: Vec, to: Vec, pole: Vec, toe: Vec): Leg => legIk(hip, near3(hip, to, 84.95), pole, toe);
 /** Muslo y espinilla por dirección. */
 const legBy = (hip: Vec, thigh: Vec, shin: Vec, toe: Vec): Leg => {
   const knee = add(hip, unit(thigh), BONES.thigh);
@@ -302,7 +302,7 @@ const turned = (deg: number): Vec => [-sin(deg), 0, cos(deg)];
 const SEATED: Frame = upright([0, 11, 0], 2);
 const SUPINE: Frame = { pelvis: [0, 11, 0], chest: [-50, 11, 0], right: RIGHT, top: [-1, 0.05, 0] };
 const along: Vec = [1, -0.02, 0];
-const v = {
+export const v = {
   open: V(62, 14), front: V(90, 8), nape: V(-64, 10), arms: V(82, 8), floor: V(58, 26), lie: V(26, 26), side: V(90, 14), behind: V(-74, 24), feet: V(16, 12), neck: V(82, 6), lat: V(90, 8), hip: V(52, 12),
 };
 const stand = (view: TurnMove['view']) => shadow(4, 0, 26, 32, view);
@@ -385,7 +385,7 @@ const hipOpen = (s: number): Pose3 => build(STAND, (hip, k) => {
   const thigh: Vec = [cos(rise) * cos(open), sin(rise), cos(rise) * sin(open)];
   return legBy(hip, thigh, [-0.12 * lift, -1, 0], unit([cos(open), -0.1, sin(open)]));
 }, (sh, k) => (k === -1 ? arm3(sh, [22, 112, -42], [-0.4, -0.6, -1]) : onHip(STAND)(sh, 1)));
-const lateral = (s: number): Pose3 => {
+export const lateral = (s: number): Pose3 => {
   const a = 30 * s;
   const f: Frame = { pelvis: [0, 87, -4 * s], chest: add([0, 87, -4 * s], [0, cos(a), sin(a)], BONES.torso), right: [0, -sin(a), cos(a)], top: [0, cos(a + 6 * s), sin(a + 6 * s)] };
   const nape = add(add(f.chest, [0, cos(a), sin(a)], 20), [-7, 0, 0]);

@@ -65,11 +65,11 @@ function squatBase(s: number, shoulderX: number) {
   const sh: Point = [x, hip[1] + Math.sqrt(BONES.torso ** 2 - (x - hip[0]) ** 2)];
   return { hip, sh, leg, head: mix(0, 20, s), lean: angle(hip, sh) };
 }
-const squatWith = (shoulderX: number, arm: (b: ReturnType<typeof squatBase>, s: number) => { elb: Point; hand: Point }) => (s: number): Pose => {
+export const squatWith = (shoulderX: number, arm: (b: ReturnType<typeof squatBase>, s: number) => { elb: Point; hand: Point }) => (s: number): Pose => {
   const b = squatBase(s, shoulderX);
   return { hip: b.hip, sh: b.sh, head: b.head, ...both({ ...b.leg, ...arm(b, s) }) };
 };
-const squat = (pose: Move['pose'], start: string, extra: Partial<Move> = {}): Move => ({
+export const squat = (pose: Move['pose'], start: string, extra: Partial<Move> = {}): Move => ({
   box: STANDING, pose, muscles: ['cuadriceps', 'gluteo'], anchors: feet,
   timeline: [
     [0.6, 0, 0, start],

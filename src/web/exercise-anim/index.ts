@@ -1,13 +1,14 @@
 import { drawArm, drawLeg, drawMuscle, drawTrunk, type Muscle } from './body';
 import { drawScene } from './body3';
 import { FIRST_MOVES, type Move as SideMove } from './moves';
+import { DUMBBELL_SIDE, DUMBBELL_TURN } from './dumbbells';
 import { MORE_MOVES } from './moves-more';
 import { FIRST_TURNS, type TurnMove } from './moves3';
 import { SIDE_STRETCHES, TURN_STRETCHES } from './stretches';
 
 export type Move = SideMove | TurnMove;
-export const SIDE_MOVES: Record<string, SideMove> = { ...FIRST_MOVES, ...MORE_MOVES, ...SIDE_STRETCHES };
-export const TURN_MOVES: Record<string, TurnMove> = { ...FIRST_TURNS, ...TURN_STRETCHES };
+export const SIDE_MOVES: Record<string, SideMove> = { ...FIRST_MOVES, ...MORE_MOVES, ...SIDE_STRETCHES, ...DUMBBELL_SIDE };
+export const TURN_MOVES: Record<string, TurnMove> = { ...FIRST_TURNS, ...TURN_STRETCHES, ...DUMBBELL_TURN };
 export const MOVES: Record<string, Move> = { ...SIDE_MOVES, ...TURN_MOVES };
 
 /** Animación del ejercicio, o undefined si solo tiene fotos. */
@@ -46,5 +47,5 @@ export function frame(m: Move, t: number): { svg: string; text: string } {
   const power = m.hold ? 1 : Math.min(1, Math.abs(s));
   if (!('view' in m)) return { svg: drawSide(m, s, power), text };
   const p = m.pose(s);
-  return { svg: drawScene(p, m.muscles, power, m.view, m.props?.(p, s), m.ground), text };
+  return { svg: drawScene(p, m.active?.(s) ?? m.muscles, power, m.view, m.props?.(p, s), m.ground), text };
 }
