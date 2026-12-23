@@ -149,3 +149,30 @@ it('sin resultados no muestra el crédito', async () => {
   expect(await screen.findByText(/Nada con ese nombre/)).toBeTruthy();
   expect(screen.queryByText(CREDITO)).toBeNull();
 });
+
+const type = (value: string) => fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value } });
+
+it('busca al escribir, una sola vez y sin pedir la búsqueda con IA', async () => {
+  apiJson.mockReset().mockResolvedValue([pan]);
+  render(<FoodSearch onPick={vi.fn()} />);
+  type('p'); type('pa'); type('pan');
+  expect(await screen.findByText(/Pan tostado clásico/)).toBeTruthy();
+  expect(apiJson.mock.calls.map((c: any[]) => c[0])).toEqual(['/api/foods?q=pan&parcial=1']);
+});
+
+it('una respuesta vieja no pisa a la nueva ni aparece tras vaciar el campo', async () => {
+  const pending: Record<string, (v: unknown) => void> = {};
+  apiJson.mockReset().mockImplementation((url: string) => new Promise((r) => { pending[url] = r; }));
+  render(<FoodSearch onPick={vi.fn()} />);
+  type('pan');
+  await waitFor(() => expect(pending['/api/foods?q=pan&parcial=1']).toBeTruthy());
+  type('panela');
+  await waitFor(() => expect(pending['/api/foods?q=panela&parcial=1']).toBeTruthy());
+  pending['/api/foods?q=panela&parcial=1']([{ ...pan, id: 'p9', name_es: 'Queso panela' }]);
+  expect(await screen.findByText(/Queso panela/)).toBeTruthy();
+  pending['/api/foods?q=pan&parcial=1']([pan]);
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.queryByText(/Pan tostado clásico/)).toBeNull();
+  type('');
+  expect(screen.queryByText(/Queso panela/)).toBeNull();
+});

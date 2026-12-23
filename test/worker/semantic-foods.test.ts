@@ -7,7 +7,8 @@ import {
   searchFoodsSemantic,
   upsertFoodEmbedding,
 } from '../../src/worker/foods/semantic';
-import { searchFoodsWithFallback } from '../../src/worker/foods/routes';
+import { Hono } from 'hono';
+import { foodRoutes, searchFoodsWithFallback } from '../../src/worker/foods/routes';
 import { parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
 
@@ -128,4 +129,17 @@ it('searchFoodsSemantic con y sin usuario devuelve la misma forma, con portions'
   const sinUsuario = await searchFoodsSemantic({ DB: env.DB, AI: makeFakeAi(), FOODS_INDEX: idx }, 'pozole', 5);
   expect(Object.keys(sinUsuario[0]).sort()).toEqual(Object.keys(conUsuario[0]).sort());
   expect(JSON.parse(sinUsuario[0].portions!)).toEqual([{ label: '1 plato grande', grams: 500 }]);
+});
+
+it('la búsqueda mientras se escribe no llama a la IA', async () => {
+  await seedUser('u1');
+  const ai = makeFakeAi();
+  const idx = makeFakeIndex([{ id: 'usda_2707823', score: 0.86 }]);
+  const app = new Hono<any>();
+  app.use('*', async (c, next) => { c.set('userId', 'u1'); await next(); });
+  app.route('/', foodRoutes);
+  const bindings = { DB: env.DB, AI: ai, FOODS_INDEX: idx };
+  expect(await (await app.request('/?q=memela&parcial=1', {}, bindings)).json()).toEqual([]);
+  expect(ai.run).not.toHaveBeenCalled();
+  expect(await (await app.request('/?q=memela', {}, bindings)).json()).toHaveLength(1);
 });

@@ -155,11 +155,6 @@ it('lista los entrenos del día con estilo y distancia y permite eliminar uno', 
   render(<Hoy />);
   expect((await screen.findByText(/Natación \(crol\)/)).textContent).toMatch(/250 m · 8 min.*RPE 5.*55 kcal/);
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
-  expect(remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'No' }));
-  expect(remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Eliminar entreno Natación' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminar entreno Natación' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('workout', 'w1'));
 });
 
@@ -189,11 +184,6 @@ it('lista las comidas del día con miniatura, enlace Editar y botón Quitar', as
   expect(screen.getByText(/Pollo, Arroz/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/comida/editar/m1');
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar comida Comida' }));
-  expect(remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'No' }));
-  expect(remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Eliminar comida Comida' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminar comida Comida' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
 });
 
@@ -754,4 +744,15 @@ it('un rechazo se explica sin códigos, enlaza a corregir y se puede reenviar', 
   expect(alert.querySelector('a')!.getAttribute('href')).toBe('/comida/editar/m1');
   fireEvent.click(screen.getByRole('button', { name: 'Volver a enviar' }));
   await waitFor(() => expect(save.mock.calls.map((c: any[]) => c[0])).toEqual(['meal', 'meal_item']));
+});
+
+it('quitar una comida se puede deshacer', async () => {
+  const d = todayLocal();
+  await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida', deleted_at: 'x' });
+  apiJson.mockResolvedValue({ ...day, date: d, meals: [{ id: 'm1', slot: 'comida', eaten_at: `${d}T13:00:00Z`, photo_key: null, kcal: 155, protein_g: 13, items: ['Huevo'] }] });
+  render(<Hoy />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Eliminar comida Comida' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
+  await waitFor(() => expect(localDb.table('meal').get('m1')).resolves.toMatchObject({ deleted_at: null }));
 });

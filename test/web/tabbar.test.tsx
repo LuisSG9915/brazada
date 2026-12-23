@@ -137,3 +137,12 @@ it('desde una rutina futura del plan, la barra navega y registra en hoy', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
   expect(screen.getByRole('link', { name: /Entreno/ }).getAttribute('href')).toBe('/entreno/nuevo');
 });
+
+it('los enlaces de la hoja navegan dentro de la app, sin recargar', async () => {
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+  const link = screen.getByRole('link', { name: 'Comida' });
+  expect(fireEvent.click(link)).toBe(false); // el navegador no sigue el enlace por su cuenta
+  await waitFor(() => expect(location.pathname).toBe('/comida/nueva'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

@@ -950,3 +950,13 @@ it('hábitos: exigen consentimiento, id por día y dueño; un cliente viejo no l
   expect(await seen(['meal'])).toEqual([]);
   expect(await seen(['habit', 'habit_log'])).toEqual(['habit', 'habit_log']);
 });
+
+it('restaurar una comida borrada la revive con sus alimentos', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1'), mealItem('i1', 'm1')]);
+  await applyMutations(env.DB, 'u1', [{ id: 'm1', entity: 'meal', op: 'delete', updated_at: T2, data: {} } as Mutation]);
+  expect((await row('SELECT deleted_at FROM meals WHERE id=?', 'm1')).deleted_at).not.toBeNull();
+  await applyMutations(env.DB, 'u1', [meal('m1', '2026-12-09T11:00:01.000Z', { deleted_at: null })]);
+  expect((await row('SELECT deleted_at FROM meals WHERE id=?', 'm1')).deleted_at).toBeNull();
+  expect((await row('SELECT deleted_at FROM meal_items WHERE id=?', 'i1')).deleted_at).toBeNull();
+});

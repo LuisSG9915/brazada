@@ -303,7 +303,7 @@ it('parse_meal.question muestra respuesta inline y re-invoca /api/meals/parse co
 
 it('acceso directo a Código de barras abre Camara en modo scan y agrega el alimento encontrado', async () => {
   render(<NuevaComida />);
-  fireEvent.click(screen.getByRole('button', { name: /Código de barras/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Escanear código de barras' }));
   const cam = screen.getByTestId('camara');
   expect(cam.getAttribute('data-mode')).toBe('scan');
   fireEvent.click(screen.getByText('mock-codigo'));

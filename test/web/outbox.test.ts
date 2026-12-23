@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { localDb, save, remove, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
+import { localDb, save, remove, restore, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
 import { syncNow, processPendingAi, stopAutoSync, SyncAuthError, AUTH_EXPIRED_EVENT, SYNC_LOCK_NAME } from '../../src/web/db/sync';
 
 type Sent = { cursor: string | null; mutations: any[] };
@@ -398,4 +398,13 @@ it('las sincronizaciones en espera comparten una sola corrida', async () => {
   // La primera hace dos vueltas (lo guardado llegó a la mitad) y las tres en espera, una sola.
   expect(slow).toHaveBeenCalledTimes(3);
   expect(await localDb.outbox.count()).toBe(0);
+});
+
+it('restore deshace un borrado y lo encola después del delete', async () => {
+  await save('meal', { id: 'm1', local_date: '2026-12-09', slot: 'comida' });
+  await remove('meal', 'm1');
+  expect(await restore('meal', 'm1')).toBe(true);
+  expect((await localDb.table('meal').get('m1')).deleted_at).toBeNull();
+  expect((await localDb.outbox.orderBy('seq').toArray()).map((m) => m.op)).toEqual(['upsert', 'delete', 'upsert']);
+  expect(await restore('meal', 'nada')).toBe(false);
 });

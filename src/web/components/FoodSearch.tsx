@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
 import type { BarcodeLookup, FoodDraft, PortionSource, ReviewStatus } from '../../shared/foods-api';
@@ -33,10 +33,17 @@ async function searchLocal(q: string): Promise<FoodLite[]> {
     .slice(0, 20) as unknown as FoodLite[];
 }
 
+const LIVE_DELAY_MS = 300;
+
 export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick: (f: FoodLite) => void }) {
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<FoodLite[] | null>(null);
   const [offline, setOffline] = useState(false);
+  /** Los resultados son de lo que se va escribiendo; «Buscar» hace la búsqueda amplia. */
+  const [live, setLive] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const seq = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [creating, setCreating] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [draft, setDraft] = useState<FoodDraft | null>(null);
@@ -68,16 +75,43 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
     }
   }
 
-  async function run(e?: Event) {
-    e?.preventDefault();
-    if (!q.trim()) return;
+  /** Lo pendiente o en camino deja de contar: solo se muestra la última búsqueda. */
+  function cancel(): number {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    return ++seq.current;
+  }
+  useEffect(() => () => { cancel(); }, []);
+
+  async function search(text: string, partial: boolean) {
+    const mine = cancel();
+    setFailed(false);
     try {
-      const found = await apiJson<FoodLite[]>(`/api/foods?q=${encodeURIComponent(q)}`);
+      const found = await apiJson<FoodLite[]>(`/api/foods?q=${encodeURIComponent(text)}${partial ? '&parcial=1' : ''}`);
+      if (seq.current !== mine) return;
+      setHits(found); setOffline(false); setLive(partial);
       await cacheFoods(found);
-      setHits(found); setOffline(false);
-    } catch {
-      setHits(await searchLocal(q)); setOffline(true);
+    } catch (err) {
+      if (seq.current !== mine) return;
+      if ((err as { status?: number } | null)?.status != null) { if (!partial) setFailed(true); return; }
+      const local = await searchLocal(text);
+      if (seq.current !== mine) return;
+      setHits(local); setOffline(true); setLive(partial);
     }
+  }
+
+  function onType(text: string) {
+    setQ(text);
+    cancel();
+    const clean = text.trim();
+    if (!clean) { setHits(null); setOffline(false); setFailed(false); return; }
+    if (clean.length < 2 || !foodTokens(clean).length) return;
+    timer.current = setTimeout(() => void search(clean, true), LIVE_DELAY_MS);
+  }
+
+  function run(e?: Event) {
+    e?.preventDefault();
+    if (q.trim()) void search(q.trim(), false);
   }
 
   if (scanning) return <Camara mode="scan" onCode={(c) => void onCode(c)} onClose={() => setScanning(false)} />;
@@ -86,8 +120,8 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
   return (
     <form class="search" onSubmit={run} role="search">
       <label for="food-q">Buscar alimento</label>
-      <div class="search-row">
-        <input id="food-q" value={q} enterKeyHint="search" onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="tortilla, pechuga, avena…" />
+      <input id="food-q" type="search" autocomplete="off" value={q} enterKeyHint="search" onInput={(e) => onType((e.target as HTMLInputElement).value)} placeholder="tortilla, pechuga, avena…" />
+      <div class="search-actions">
         <button class="btn">Buscar</button>
         <button type="button" class="btn" onClick={() => setScanning(true)}>Escanear</button>
       </div>
@@ -99,7 +133,11 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
         </div>
       )}
       {offline && <p class="muted">Sin conexión: solo alimentos que ya usaste en este teléfono.</p>}
-      {hits && hits.length === 0 && <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>}
+      {failed && <p class="error" role="alert">No pudimos buscar. Inténtalo de nuevo en un momento.</p>}
+      <p class="sr" role="status">{hits && hits.length > 0 ? `${hits.length} ${hits.length === 1 ? 'resultado' : 'resultados'}` : ''}</p>
+      {hits && hits.length === 0 && (live && !offline
+        ? <p class="muted">Nada con ese nombre todavía. Toca Buscar para ver alimentos parecidos.</p>
+        : <p class="muted">Nada con ese nombre. Prueba con una palabra más corta o créalo.</p>)}
       {hits && hits.length > 0 && (
         <ul class="hits">
           {hits.map((f) => {

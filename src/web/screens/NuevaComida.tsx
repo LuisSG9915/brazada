@@ -662,7 +662,6 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   }
 
   const tabs: [Tab, string][] = [['texto', 'Escribir'], ['foto', 'Foto'], ['repetir', 'Repetir'], ['frecuentes', 'Frecuentes'], ['buscar', 'Buscar']];
-  const tabIndex = Math.max(0, tabs.findIndex(([t]) => t === tab));
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
   const savedComboSigs = new Set(
@@ -754,8 +753,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         />
       )}
 
-      <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
-        <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
+      <div class="tabs tabs-auto" role="tablist">
         {tabs.map(([t, l]) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} class={tab === t ? 'tab on' : 'tab'} onClick={() => setTab(t)}>{l}</button>
         ))}
@@ -776,11 +774,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
                   <span>{recording ? 'Detener' : transcribing ? 'Transcribiendo…' : 'Dictar'}</span>
                 </button>
               )}
-              <button type="button" class="btn" disabled={busy || compressing} onClick={() => setCameraMode('photo')}>
-                <IconCamera size={20} /><span>Foto</span>
-              </button>
-              <button type="button" class="btn" disabled={busy} onClick={() => setCameraMode('scan')}>
-                <IconBarcode size={20} /><span>Código de barras</span>
+              <button type="button" class="btn" aria-label="Escanear código de barras" disabled={busy} onClick={() => setCameraMode('scan')}>
+                <IconBarcode size={20} /><span>Escanear</span>
               </button>
             </div>
             <CookingMethodPicker id="method" method={method} onMethod={setMethod} />

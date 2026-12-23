@@ -764,6 +764,10 @@ button,
   animation: panelIn var(--dur-fast) var(--ease-out) both;
 }
 
+/* Pestañas con textos de largo distinto: cada una mide lo que su texto pide y ninguna se corta. */
+.tabs-auto { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+.tabs-auto .tab.on { background: var(--foam); box-shadow: var(--shadow-pill); }
+
 /* Formularios e inputs (>= 16px para evitar auto-zoom en iOS) */
 form {
   display: flex;
@@ -1037,6 +1041,12 @@ label.chip {
 .search-row {
   display: flex;
   align-items: stretch;
+  gap: 0.5rem;
+}
+
+.search-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
 }
 
@@ -2325,6 +2335,7 @@ details.more[open] summary::after {
 .sheet-card:active { transform: scale(0.96); }
 .tab-toast {
   position: fixed; left: 50%; bottom: calc(5.8rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  display: flex; align-items: center; width: max-content; max-width: calc(100vw - 2rem);
   z-index: 45; padding: 0.4rem 0.9rem; border-radius: var(--r-pill);
   background: var(--lane); color: var(--foam); font: 700 1rem var(--num);
   box-shadow: var(--shadow-pill); pointer-events: none;
@@ -2938,7 +2949,7 @@ a.plan-line:active {
 .weight-form { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
 .weight-form p { margin: 0; }
 .rejected-list { margin: 0; padding-left: 1.25rem; }
-.tab-toast .link { margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; color: inherit; text-decoration: underline; pointer-events: auto; }
+.tab-toast .link { flex: none; margin-left: 0.75rem; min-height: 2.75rem; padding: 0 0.5rem; color: inherit; text-decoration: underline; pointer-events: auto; }
 
 .onb-step-count { text-align: center; margin: 0.25rem 0 0.75rem; font-size: 0.875rem; }
 

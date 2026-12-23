@@ -17,7 +17,8 @@ import { dayEntryOf, trainingForDate, type DayTraining } from '../../shared/plan
 import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
 import { type TrainingProfile } from '../../shared/training-profile';
-import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
+import { localDb, save, remove, restore, getRejected, clearRejected, type RejectedEntry } from '../db/local';
+import { useActionToast } from '../components/ActionToast';
 import { canRetry, describeRejected, rejectedReasons, requeueRejected, type RejectedLine } from '../db/rejected-detail';
 import { weekReviewDue } from '../week-review-seen';
 import { HcAlert } from '../components/HcAlert';
@@ -97,7 +98,7 @@ export function Hoy() {
   // Qué significó el check-in que acaba de hacer (se muestra una sola vez).
   const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
   const [celebration, setCelebration] = useState(() => takeCelebration());
-  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'meal' | 'workout'; id: string } | null>(null);
+  const toast = useActionToast();
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
   const [settled, setSettled] = useState(false);
@@ -204,7 +205,6 @@ export function Hoy() {
   }, [date]);
 
   function stepDate(delta: -1 | 1) {
-    setConfirmDelete(null);
     setNavDir(delta);
     setDate((d) => addDays(d, delta));
   }
@@ -225,14 +225,13 @@ export function Hoy() {
     await load(date);
   }
 
-  async function deleteMeal(id: string) {
-    await remove('meal', id);
-    // load() ya sincroniza antes de pedir el día.
-    await load(date);
-  }
-
-  async function deleteWorkout(id: string) {
-    await remove('workout', id);
+  /** Quita sin preguntar y ofrece deshacer: el servidor solo marca la fila, sus alimentos o series siguen ahí. */
+  async function removeEntry(entity: 'meal' | 'workout', id: string, label: string) {
+    await remove(entity, id);
+    toast.show(`Se quitó: ${label}`, () => void (async () => {
+      if (await restore(entity, id).catch(() => false)) window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
+      else toast.show('No se pudo deshacer. Vuelve a registrarlo.');
+    })());
     // load() ya sincroniza antes de pedir el día.
     await load(date);
   }
@@ -436,15 +435,7 @@ export function Hoy() {
                       {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
                       <div class="meal-actions">
                         <a class="link" href={`/comida/editar/${m.id}${suffix}`}>Editar</a>
-                        {confirmDelete?.kind === 'meal' && confirmDelete.id === m.id ? (
-                          <>
-                            <span class="muted">¿Quitar?</span>
-                            <button type="button" class="link alert" aria-label={`Confirmar eliminar comida ${slotLabel}`} onClick={() => { setConfirmDelete(null); void deleteMeal(m.id); }}>Sí</button>
-                            <button type="button" class="link" onClick={() => setConfirmDelete(null)}>No</button>
-                          </>
-                        ) : (
-                          <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => setConfirmDelete({ kind: 'meal', id: m.id })}>Quitar</button>
-                        )}
+                        <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => void removeEntry('meal', m.id, slotLabel)}>Quitar</button>
                       </div>
                     </div>
                   </li>
@@ -477,15 +468,7 @@ export function Hoy() {
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
                         {detail && w.rpe ? <> · <Jargon term="RPE" /> <span class="num">{w.rpe}</span></> : null}
                         {w.kcal_net && !isGentleMode() ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
-                      {confirmDelete?.kind === 'workout' && confirmDelete.id === w.id ? (
-                        <span class="meal-actions">
-                          <span class="muted">¿Quitar?</span>
-                          <button type="button" class="link alert" aria-label={`Confirmar eliminar entreno ${label}`} onClick={() => { setConfirmDelete(null); void deleteWorkout(w.id); }}>Sí</button>
-                          <button type="button" class="link" onClick={() => setConfirmDelete(null)}>No</button>
-                        </span>
-                      ) : (
-                        <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => setConfirmDelete({ kind: 'workout', id: w.id })}>Quitar</button>
-                      )}
+                      <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => void removeEntry('workout', w.id, label)}>Quitar</button>
                     </div>
                     <WorkoutSets workoutId={w.id} />
                     {detail && (metrics.length > 0 || zones) && (
@@ -538,6 +521,7 @@ export function Hoy() {
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
       </div>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
+      {toast.node}
     </main>
   );
 }

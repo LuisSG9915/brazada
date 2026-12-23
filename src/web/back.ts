@@ -25,7 +25,7 @@ const stack: BackEntry[] = [];
 let activeRouteFn: RouteFn | null = null;
 let popListenerAttached = false;
 let ignorePopCount = 0;
-let pendingSentinelPops = 0;
+const pendingSentinelPops = new Set<number>();
 let flushScheduled = false;
 let lastExitAttempt = 0;
 let exitToastEl: HTMLElement | null = null;
@@ -46,17 +46,19 @@ function pushSentinel(id: number): string {
 
 function flushSentinelPops(): void {
   flushScheduled = false;
-  const count = pendingSentinelPops;
-  pendingSentinelPops = 0;
+  const ids = new Set(pendingSentinelPops);
+  const count = ids.size;
+  pendingSentinelPops.clear();
   if (count <= 0 || typeof history === 'undefined') return;
   // Solo retrocedemos si seguimos parados sobre una capa sentinel (si el usuario navegó a otra ruta, no tocar history).
-  if (!isLayerState(history.state)) return;
+  // Tampoco si arriba ya hay otra capa viva, p. ej. la cámara que abrió la pantalla a la que se navegó.
+  if (!isLayerState(history.state) || !ids.has(history.state.__brazadaLayer)) return;
   ignorePopCount += 1;
   history.go(-count);
 }
 
-function scheduleSentinelPop(): void {
-  pendingSentinelPops += 1;
+function scheduleSentinelPop(id: number): void {
+  pendingSentinelPops.add(id);
   if (!flushScheduled) {
     flushScheduled = true;
     queueMicrotask(flushSentinelPops);
@@ -169,7 +171,7 @@ export function useBackHandler(active: boolean, onBack: () => void): void {
       if (idx !== -1) stack.splice(idx, 1);
       if (entry.sentinelActive) {
         entry.sentinelActive = false;
-        scheduleSentinelPop();
+        scheduleSentinelPop(entry.id);
       }
       detachPopListenerIfIdle();
     };
@@ -237,7 +239,7 @@ export function installBackCoordinator(routeFn: RouteFn): () => void {
     lastExitAttempt = 0;
     hideExitToast();
     ignorePopCount = 0;
-    pendingSentinelPops = 0;
+    pendingSentinelPops.clear();
     detachPopListenerIfIdle();
   };
 }

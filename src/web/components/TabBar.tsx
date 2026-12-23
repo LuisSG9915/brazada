@@ -52,6 +52,17 @@ export function TabBar() {
     items[next].focus();
   }
 
+  /**
+   * Enlaces de la hoja: la hoja detiene el clic, así que el router no lo vería y el navegador recargaría la app.
+   * Reemplaza la entrada de historial que puso la hoja; con Ctrl/Cmd/Mayús manda el navegador.
+   */
+  const go = (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    route((e.currentTarget as HTMLAnchorElement).getAttribute('href')!, true);
+  };
+
   const tab = (href: string, label: string, icon: preact.ComponentChildren, active: boolean, replace = false) => (
     <a
       class={`tb-tab${active ? ' active' : ''}`}
@@ -84,14 +95,14 @@ export function TabBar() {
               />
             ) : (
               <>
-                <a class="sheet-card sheet-card-hero" href={`/comida/nueva?captura=foto${date ? `&date=${date}` : ''}`}><IconCamera size={26} /><span>Foto de comida</span></a>
-                <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`}><IconMic size={26} /><span>Dictar comida</span></a>
-                <a class="sheet-card" href={`/comida/nueva${suffix}`}><IconUtensils size={26} /><span>Comida</span></a>
-                <a class="sheet-card" href={`/entreno/nuevo${suffix}`}><IconWave size={26} /><span>Entreno</span></a>
+                <a class="sheet-card sheet-card-hero" href={`/comida/nueva?captura=foto${date ? `&date=${date}` : ''}`} onClick={go}><IconCamera size={26} /><span>Foto de comida</span></a>
+                <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`} onClick={go}><IconMic size={26} /><span>Dictar comida</span></a>
+                <a class="sheet-card" href={`/comida/nueva${suffix}`} onClick={go}><IconUtensils size={26} /><span>Comida</span></a>
+                <a class="sheet-card" href={`/entreno/nuevo${suffix}`} onClick={go}><IconWave size={26} /><span>Entreno</span></a>
                 <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label={`+${fmtVolume(250, getUnits())} de agua`}>
                   <IconDrop size={26} /><span>Agua</span><small>+{fmtVolume(250, getUnits())}</small>
                 </button>
-                <a class="sheet-card" href={`/checkin${suffix}`}><IconCheck size={26} /><span>Check-in</span></a>
+                <a class="sheet-card" href={`/checkin${suffix}`} onClick={go}><IconCheck size={26} /><span>Check-in</span></a>
                 {!gentle && (
                   <button type="button" class="sheet-card" onClick={() => setForm('peso')}><IconScale size={26} /><span>Peso</span></button>
                 )}

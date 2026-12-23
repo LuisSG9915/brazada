@@ -78,7 +78,10 @@ export const foodRoutes = new Hono<AppEnv>();
 foodRoutes.get('/', async (c) => {
   const q = (c.req.query('q') ?? '').trim();
   if (!ftsQuery(q)) return c.json({ error: 'q_requerido' }, 400);
-  return c.json(await searchFoodsWithFallback(c.env, c.var.userId, q, clampLimit(c.req.query('limit'), 20, 50)));
+  const limit = clampLimit(c.req.query('limit'), 20, 50);
+  // Búsqueda mientras se escribe: solo texto. La semántica llama a la IA y se reserva para la búsqueda completa.
+  if (c.req.query('parcial') === '1') return c.json(await searchFoods(c.env.DB, c.var.userId, q, limit));
+  return c.json(await searchFoodsWithFallback(c.env, c.var.userId, q, limit));
 });
 
 foodRoutes.get('/frequent', async (c) => {

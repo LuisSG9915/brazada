@@ -151,6 +151,14 @@ export async function remove(entity: EntityName, id: string): Promise<void> {
   requestBackgroundSync();
 }
 
+/** Deshace un `remove`: la fila sigue en el teléfono, solo marcada. Devuelve false si ya no está. */
+export async function restore(entity: EntityName, id: string): Promise<boolean> {
+  const row = (await localDb.table(entity).get(id)) as Record<string, unknown> | undefined;
+  if (!row) return false;
+  await save(entity, { ...row, deleted_at: null });
+  return true;
+}
+
 export async function getRejected(): Promise<RejectedEntry[]> {
   return ((await localDb.meta.get('rejected'))?.value as RejectedEntry[] | undefined) ?? [];
 }
