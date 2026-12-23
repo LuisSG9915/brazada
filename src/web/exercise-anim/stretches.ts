@@ -69,7 +69,7 @@ const chinDown = (s: number): Pose => {
   const sh = move(SIT_HIP, 92, BONES.torso);
   const head = mix(0, -44, s);
   const nape = move(move(move(sh, 92 + head * 0.4, 9), 92 + head, 12), 92 + head + 90, 7);
-  return { hip: SIT_HIP, sh, head, arch: mix(0, 3, s), ...both({ ...legAt(SIT_HIP, -2, -2, 0), ...armNear(sh, nape) }) };
+  return { hip: SIT_HIP, sh, head, arch: mix(0, 3, s), ...both({ ...legAt(SIT_HIP, -2, -2, 0), ...armNear(sh, nape, true) }) };
 };
 const swingArms = (s: number): Pose => {
   const { hip, ...leg } = legs(2, 3);
@@ -134,7 +134,7 @@ const pullToe = (s: number): Pose => {
 const shrugRoll = (s: number): Pose => {
   const { hip, ...leg } = legs(1, 2);
   const sh = move(hip, 90, BONES.torso);
-  const turn = 90 - 360 * s;
+  const turn = 360 * s;
   const root: Point = [sh[0] + 5 * Math.cos((turn * Math.PI) / 180), sh[1] - 1 + 5 * Math.sin((turn * Math.PI) / 180)];
   return { hip, sh, armRoot: root, head: 0, ...both({ ...leg, ...armAt(root, -93, -86) }) };
 };
@@ -178,7 +178,7 @@ export const SIDE_STRETCHES: Record<string, Move> = {
   },
   fx_Calf_Stretch_Elbows_Against_Wall: {
     box: [-54, -198, 152, 206], pose: wallLean, muscles: ['pantorrilla'], anchors: (p) => [p.near.ank],
-    ...held('A un paso largo de la pared, antebrazos apoyados.', 'Inclina el cuerpo recto hacia la pared.', 'Aguanta con los talones en el piso.', 'Regresa lento.'),
+    ...held('De pie, a un paso largo de la pared.', 'Apoya los antebrazos e inclina el cuerpo recto.', 'Aguanta con los talones en el piso.', 'Regresa lento.'),
     behind: () => floor(-46, 90) + block(65, 194, 7, 194),
   },
   fx_Cat_Stretch: {
@@ -232,6 +232,8 @@ export const SIDE_STRETCHES: Record<string, Move> = {
   fx_Kneeling_Forearm_Stretch: {
     box: [-70, -106, 160, 116], pose: sitBack, muscles: ['antebrazo'], anchors: (p) => [p.near.hand, p.near.knee],
     ...held('De rodillas, palmas al piso y dedos hacia ti.', 'Lleva la cadera hacia atrás.', 'Las palmas no se despegan.', 'Regresa lento.'), behind: () => mat(-58, 84),
+    // Los dedos apuntan hacia las rodillas.
+    top: (p) => line([p.near.hand, [p.near.hand[0] - 10, 2.6]], 'skin', 5),
   },
   fx_Kneeling_Hip_Flexor: {
     box: [-72, -136, 160, 146], pose: hipFlexor, muscles: ['cuadriceps'], anchors: (p) => [p.near.knee, p.far.ank],
@@ -262,7 +264,7 @@ export const SIDE_STRETCHES: Record<string, Move> = {
   },
   fx_Shoulder_Circles: {
     box: [-58, -188, 116, 92], closeUp: true, pose: shrugRoll, muscles: ['hombro'], anchors: feet,
-    ...loop(2.2, ['Gira los hombros: arriba, adelante y abajo.', 'Lento, con los brazos sueltos.', 'A la mitad, cambia de dirección.']),
+    ...loop(2.2, ['Gira los hombros: adelante, arriba, atrás y abajo.', 'Lento, con los brazos sueltos.', 'A la mitad, cambia de dirección.']),
   },
   fx_Standing_Hip_Flexors: {
     box: STANDING, pose: standFlexor, muscles: ['cuadriceps'], anchors: (p) => [p.far.ank, toeOf(p.near)],

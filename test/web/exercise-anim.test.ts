@@ -64,7 +64,7 @@ const TURN_STRETCH_IDS = [
 ];
 const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
-const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline'];
+const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline', 'fx_Chin_To_Chest_Stretch'];
 const FAST: Record<string, number> = { fx_Overhead_Slam: 30 };
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const turn = (d: number) => ((d + 540) % 360) - 180;
@@ -244,4 +244,11 @@ it('al bajar los hombros colgado de la barra, el cuerpo sube', () => {
     const m = SIDE_MOVES[id]!;
     expect(m.pose(1).sh[1], id).toBeGreaterThan(m.pose(0).sh[1] + 5);
   }
+});
+
+it('los hombros giran adelante, arriba, atrás y abajo', () => {
+  const root = (s: number) => { const p = SIDE_MOVES.fx_Shoulder_Circles!.pose(s); return [p.armRoot![0] - p.sh[0], p.armRoot![1] - p.sh[1]]; };
+  expect(root(0)[0]).toBeGreaterThan(4);
+  expect(root(0.25)[1]).toBeGreaterThan(3);
+  expect(root(0.5)[0]).toBeLessThan(-4);
 });
