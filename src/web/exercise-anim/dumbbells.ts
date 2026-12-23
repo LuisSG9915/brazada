@@ -76,7 +76,7 @@ const wristMove = (start: string, go: string): Move => ({
 
 const frontRaise = (s: number): Pose => {
   const { hip, ...leg } = legs(1, 2);
-  const sh = move(hip, 90, BONES.torso), d = mix(-86, 0, s);
+  const sh = move(hip, 90, BONES.torso), d = mix(-76, 0, s);
   return { hip, sh, head: 0, ...both({ ...leg, ...armAt(sh, d - 2, d + 3) }) };
 };
 const shrug = (s: number): Pose => {
@@ -205,8 +205,10 @@ export const DUMBBELL_SIDE: Record<string, Move> = {
     behind: (p) => floor(-60, 70) + endOn(p.far, true), top: (p) => endOn(p.near),
   },
   fx_Dumbbell_Shrug: {
-    box: [-58, -190, 116, 136], closeUp: true, pose: shrug, muscles: ['cuello', 'hombro'], anchors: feet, timeline: reps('De pie, con los brazos estirados.', 'Sube los hombros hacia las orejas.', 'Aguanta un segundo, sin girarlos.', 'Baja lento.', [0.6, 0.9, 0.8, 1.2]),
-    behind: (p) => floor(-60, 70) + dumbbell(far(p.far.hand)), top: (p) => dumbbell(p.near.hand),
+    box: [-58, -190, 116, 136], closeUp: true, pose: shrug, muscles: ['cuello'], anchors: feet, timeline: reps('De pie, con los brazos estirados.', 'Sube los hombros hacia las orejas.', 'Aguanta un segundo, sin girarlos.', 'Baja lento.', [0.6, 0.9, 0.8, 1.2]),
+    behind: (p) => floor(-60, 70) + dumbbell(far(p.far.hand)), 
+    // El trapecio va por encima del hombro: al subir, el brazo lo taparía.
+    top: (p, s) => `<g opacity="${(0.3 + 0.65 * s).toFixed(2)}">${line([[p.sh[0] - 3, p.sh[1] + 13], [p.armRoot![0] - 5, p.armRoot![1] + 3]], 'muscle', 7)}</g>` + dumbbell(p.near.hand),
   },
   fx_Standing_Dumbbell_Triceps_Extension: {
     box: [-76, -234, 154, 242], pose: overheadTriceps, muscles: ['triceps'], anchors: (p) => [p.near.elb, p.near.ank],
@@ -332,14 +334,18 @@ const plie = (s: number): Pose3 => {
   return build(f, (hip, k) => legIk(hip, [0, 7, 34 * k], [0.7, 0, k], unit([0.75, 0, 0.66 * k])), (sh, k) => arm3(sh, [16, f.chest[1] - 53, 3 * k], [-0.3, 0, k]));
 };
 const LYING: Frame = { pelvis: [50, 54, 0], chest: [0, 54, 0], right: RIGHT, top: [-1, 0.05, 0] };
-const flyArm = (sh: Vec, k: 1 | -1, deg: number, tilt = 0) => armDir(sh, [sin(tilt), cos(deg - 8) * cos(tilt), sin(deg - 8) * k], [sin(tilt), cos(deg + 0) * cos(tilt), sin(deg - 26) * k]);
+const flyArm = (sh: Vec, k: 1 | -1, deg: number, tilt = 0) => armDir(sh, [sin(tilt), cos(deg - 8) * cos(tilt), sin(deg - 8) * k], [sin(tilt), cos(deg - 26) * cos(tilt), sin(deg - 26) * k]);
 const flatFly = (s: number): Pose3 => build(LYING, (hip, k) => legIk(hip, [84, 7, 16 * k], [0.4, 1, 0], [1, 0, 0.2 * k]), (sh, k) => flyArm(sh, k, mix(4, 92, s)));
 const SLOPE: Frame = { pelvis: [40, 52, 0], chest: add([40, 52, 0], [-cos(30), sin(30), 0], BONES.torso), right: RIGHT, top: unit([-0.8, 0.6, 0]) };
 const slopeFly = (s: number): Pose3 => build(SLOPE, (hip, k) => legIk(hip, [78, 7, 16 * k], [0.4, 1, 0], [1, 0, 0.2 * k]), (sh, k) => flyArm(sh, k, mix(4, 92, s), 8));
 const PRONE: Frame = { pelvis: [-34, 62, 0], chest: [16, 62, 0], right: RIGHT, top: unit([1, 0.25, 0]) };
 const proneLeg = (hip: Vec, k: 1 | -1) => legIk(hip, [-104, 16, 12 * k], [0, -1, 0], [0.62, -0.78, 0]);
 const plank3 = (a: Vec, b: Vec, view: TurnMove['view'], bias: number): Piece => solid([[add(a, RIGHT, 9), 3], [add(a, RIGHT, -9), 3], [add(b, RIGHT, 9), 3], [add(b, RIGHT, -9), 3]], view, 'pad', bias);
-const bent = (k: 1 | -1): Vec => [0.2, 0, k];
+/** Agarre de martillo: la mancuerna va atravesada al antebrazo, con el pulgar hacia arriba. */
+const hammer3 = (p: Pose3, view: TurnMove['view']): Piece[] => (['R', 'L'] as const).map((x) => {
+  const f = unit(add(p[x].hand, p[x].elb, -1)), flat = Math.hypot(f[0], f[2]) || 1;
+  return dumbbell3(p[x].hand, [(-f[1] * f[0]) / flat, flat, (-f[1] * f[2]) / flat], view);
+});
 
 export const DUMBBELL_TURN: Record<string, TurnMove> = {
   ex_elev_laterales: {
@@ -358,7 +364,7 @@ export const DUMBBELL_TURN: Record<string, TurnMove> = {
   fx_Alternating_Deltoid_Raise: {
     box: TALL, view: w.side, pose: frontOrSide, muscles: ['hombros'], anchors: feet3, ground: shadow(4, 0, 26, 32, w.side),
     timeline: [[0.5, 0, 0, 'De pie, con las mancuernas a los lados.'], [1.2, 0, 1, 'Súbelas al frente hasta los hombros.'], [0.4, 1, 1, 'Codos un poco doblados.'], [1.4, 1, 0, 'Baja lento.'], [1.2, 0, -1, 'Ahora súbelas hacia los lados.'], [0.4, -1, -1, 'Codos un poco doblados.'], [1.4, -1, 0, 'Baja lento.']],
-    props: (p, s) => both3(p, s > 0 ? RIGHT : FRONT, w.side),
+    props: (p, s) => both3(p, (k) => unit([1 - Math.max(0, s), 0, -Math.max(0, s) * k]), w.side),
   },
   fx_Dumbbell_Scaption: {
     box: TALL, view: w.front, pose: (s) => standing((sh, k) => raised(sh, k, mix(8, 92, s), 38)), muscles: ['hombros'], anchors: feet3, ground: shadow(4, 0, 26, 32, w.front),
@@ -371,7 +377,7 @@ export const DUMBBELL_TURN: Record<string, TurnMove> = {
   },
   fx_Arnold_Dumbbell_Press: {
     box: [-86, -188, 184, 204], view: w.seat, pose: arnold, muscles: ['hombros'], anchors: feet3, ground: shadow(16, 0, 44, 34, w.seat),
-    timeline: reps('Mancuernas al frente, palmas hacia ti.', 'Empuja mientras giras las palmas.', 'Brazos estirados, palmas al frente.', 'Baja girando de regreso.', [0.6, 1.5, 0.5, 1.7]), props: (p) => [...stool(w.seat, true), ...both3(p, RIGHT, w.seat)],
+    timeline: reps('Mancuernas al frente, palmas hacia ti.', 'Empuja mientras giras las palmas.', 'Brazos estirados, palmas al frente.', 'Baja girando de regreso.', [0.6, 1.5, 0.5, 1.7]), props: (p, s) => [...stool(w.seat, true), ...both3(p, (k) => [-sin(180 * s), 0, cos(180 * s) * k], w.seat)],
   },
   fx_Seated_Dumbbell_Press: {
     box: [-86, -188, 184, 204], view: views.seat, pose: press([2, 107, 34], [2, 157, 24], SEAT, seatLeg), muscles: ['hombros'], anchors: feet3, ground: shadow(16, 0, 44, 34, views.seat), timeline: PRESS,
@@ -391,7 +397,7 @@ export const DUMBBELL_TURN: Record<string, TurnMove> = {
   },
   fx_Cross_Body_Hammer_Curl: {
     box: TALL, view: w.curl, pose: crossCurl, muscles: ['biceps-der', 'antebrazo-der'], active: (s) => (s < 0 ? ['biceps-izq', 'antebrazo-izq'] : ['biceps-der', 'antebrazo-der']), anchors: feet3, ground: shadow(4, 0, 26, 32, w.curl),
-    timeline: alternating('De pie, con las palmas hacia el cuerpo.', 'Sube una hacia el hombro contrario.', 'Ahora la otra, cruzando el cuerpo.'), props: (p) => both3(p, bent, w.curl),
+    timeline: alternating('De pie, con las palmas hacia el cuerpo.', 'Sube una hacia el hombro contrario.', 'Ahora la otra, cruzando el cuerpo.'), props: (p) => hammer3(p, w.curl),
   },
   fx_Plie_Dumbbell_Squat: {
     box: TALL, view: w.wide, pose: plie, muscles: ['piernas', 'aductor-der', 'aductor-izq'], anchors: feet3, ground: shadow(4, 0, 34, 50, w.wide),

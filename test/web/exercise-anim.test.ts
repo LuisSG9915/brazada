@@ -302,3 +302,8 @@ it('los hombros giran adelante, arriba, atrás y abajo', () => {
   expect(root(0.25)[1]).toBeGreaterThan(3);
   expect(root(0.5)[0]).toBeLessThan(-4);
 });
+
+it.each(['ex_aperturas', 'fx_Incline_Dumbbell_Flyes'])('%s: abajo, las manos quedan más altas que los codos', (id) => {
+  const p = TURN_MOVES[id]!.pose(1);
+  for (const side of ['R', 'L'] as const) expect(p[side].hand[1]).toBeGreaterThan(p[side].elb[1]);
+});
