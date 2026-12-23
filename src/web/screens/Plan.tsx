@@ -105,7 +105,7 @@ export function Plan({ onStart = (href: string) => { location.assign(href); } }:
         id: newId(), name: n, goal: goal || null, start_date: startDate,
         weeks: w, days_per_week: d, status: 'activo',
       });
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       setName(''); setGoal('');
       await reload();
     } finally {
@@ -118,7 +118,7 @@ export function Plan({ onStart = (href: string) => { location.assign(href); } }:
     setBusy(true);
     try {
       await save('plan', { ...p, status: 'archivado' });
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       await reload();
     } finally {
       setBusy(false);

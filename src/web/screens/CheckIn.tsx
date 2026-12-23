@@ -212,7 +212,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       source,
     });
     if (weight) await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     onDone();
   }
 

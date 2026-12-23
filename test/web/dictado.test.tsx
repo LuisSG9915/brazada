@@ -23,6 +23,7 @@ import { NuevaComida } from '../../src/web/screens/NuevaComida';
 import { localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
+  localStorage.removeItem('brazada.meal_draft');
   save.mockClear(); apiJson.mockClear();
   transcribe = async () => ({ text: 'dos tortillas', ai_run_id: 'w1' });
   startRecording = async () => ({ stop: async () => 'data:audio/webm;base64,AAAA', cancel: vi.fn() });

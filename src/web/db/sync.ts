@@ -70,25 +70,42 @@ export function backoffMs(failures: number, retryAfter: number | null = null): n
   return retryAfter != null ? Math.min(Math.max(retryAfter, 1000), 15 * 60_000) : exp;
 }
 
+/** Tope por petición: una red que no contesta no debe retener el candado de sincronización. */
+export const SYNC_TIMEOUT_MS = 30_000;
+/** Menor que los 2 min tras los que una captura «en proceso» se considera abandonada. */
+const AI_TIMEOUT_MS = 60_000;
+/** Cortes por tiempo que se reintentan antes de avisar a la persona. */
+const AI_MAX_TIMEOUTS = 3;
+
+/** Corre `fn` con una señal que aborta a los `ms`; cubre también la lectura del cuerpo. */
+async function withAbort<T>(ms: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try { return await fn(ctl.signal); } finally { clearTimeout(timer); }
+}
+
 async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<SyncResponse> {
   const cursor = ((await localDb.meta.get('cursor'))?.value as string | undefined) ?? null;
-  const res = await fetchFn('/api/sync', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      cursor,
-      // Tablas que esta versión conoce: el servidor no manda filas de otras (romperían la sincronización).
-      entities: ENTITIES,
-      mutations: batch.map(({ id, entity, op, data, updated_at }) => ({ id, entity, op, data, updated_at })),
-    }),
+  return withAbort(SYNC_TIMEOUT_MS, async (signal) => {
+    const res = await fetchFn('/api/sync', {
+      method: 'POST',
+      signal,
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        cursor,
+        // Tablas que esta versión conoce: el servidor no manda filas de otras (romperían la sincronización).
+        entities: ENTITIES,
+        mutations: batch.map(({ id, entity, op, data, updated_at }) => ({ id, entity, op, data, updated_at })),
+      }),
+    });
+    if (res.status === 401) {
+      handleUnauthorized();
+      throw new SyncAuthError();
+    }
+    if (!res.ok) throw new SyncHttpError(res.status, retryAfterMs(res.headers.get('retry-after')));
+    return await res.json() as SyncResponse;
   });
-  if (res.status === 401) {
-    handleUnauthorized();
-    throw new SyncAuthError();
-  }
-  if (!res.ok) throw new SyncHttpError(res.status, retryAfterMs(res.headers.get('retry-after')));
-  return res.json();
 }
 
 /**
@@ -146,8 +163,15 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
     const at = new Date().toISOString();
     await localDb.transaction('rw', localDb.outbox, localDb.meta, localDb.table('goal'), localDb.table('week_goal'), async () => {
       await localDb.outbox.bulkDelete(batch.map((m) => m.seq!));
+      const known = await getRejected();
+      // Lo que se vuelve a mandar deja de estar rechazado, salvo que el servidor lo rechace otra vez.
+      const resent = new Set(batch.map((m) => `${m.entity}\u0000${m.id}`));
+      const prev = known.filter((r) => !resent.has(`${r.entity}\u0000${r.id}`));
+      if (prev.length !== known.length) {
+        if (prev.length) await localDb.meta.put({ key: 'rejected', value: prev });
+        else await localDb.meta.delete('rejected');
+      }
       if (rejectedIds.size) {
-        const prev = await getRejected();
         const added = batch.filter((m) => rejectedIds.has(m.id))
           .map((m) => ({ id: m.id, entity: m.entity, reason: rejectedIds.get(m.id)!, at }));
         await localDb.meta.put({ key: 'rejected', value: [...prev, ...added] });
@@ -167,7 +191,6 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
     more = res.more === true;
     // Tope por corrida: un servidor que siempre diga «hay más» no deja el ciclo girando.
   } while (((await localDb.outbox.count()) > 0 || more) && ++pulls < 100);
-  await processPendingAi(fetchFn).catch(() => undefined);
   return { sent, received };
 }
 
@@ -208,11 +231,15 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         if (item.cooking_method && item.cooking_method !== 'ninguno') body.cooking_method = item.cooking_method;
       }
 
-      const res = await fetchFn(isQuick ? '/api/ai/quick-log' : '/api/meals/parse', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json', 'idempotency-key': item.id },
-        body: JSON.stringify(body),
+      const { res, parsed } = await withAbort(AI_TIMEOUT_MS, async (signal) => {
+        const r = await fetchFn(isQuick ? '/api/ai/quick-log' : '/api/meals/parse', {
+          method: 'POST',
+          signal,
+          credentials: 'include',
+          headers: { 'content-type': 'application/json', 'idempotency-key': item.id },
+          body: JSON.stringify(body),
+        });
+        return { res: r, parsed: r.ok ? (await r.json()) as { error?: string; crisis?: string; message?: string } | null : null };
       });
       if (res.status === 401) {
         await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined });
@@ -233,7 +260,6 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         failed++;
         continue;
       }
-      const parsed = (await res.json()) as { error?: string; crisis?: string; message?: string } | null;
       if (parsed?.error === 'no_entendido') {
         await updatePendingAi(item.id, {
           status: 'error',
@@ -252,11 +278,17 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined }).catch(() => undefined);
         break;
       }
+      const timedOut = (err as { name?: string } | null)?.name === 'AbortError';
+      if (timedOut && attempts < AI_MAX_TIMEOUTS) {
+        // La clave de idempotencia evita cobrar dos veces: se reintenta en la siguiente corrida.
+        await updatePendingAi(item.id, { status: 'pending', attempts, claimed_at: undefined }).catch(() => undefined);
+        continue;
+      }
       processed++;
       failed++;
       await updatePendingAi(item.id, {
         status: 'error',
-        error: err instanceof Error && err.message ? err.message : 'No se pudo analizar.',
+        error: timedOut ? 'El análisis tardó demasiado. Inténtalo de nuevo.' : err instanceof Error && err.message ? err.message : 'No se pudo analizar.',
         attempts,
         claimed_at: undefined,
       }).catch(() => undefined);
@@ -265,9 +297,19 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
   return { processed, ready, failed };
 }
 
+/** Corrida que aún espera el candado: al empezar leerá toda la cola, así que quien llegue antes puede compartirla. */
+let queued: { fetchFn: typeof fetch; run: Promise<{ sent: number; received: number }> } | null = null;
+
+/** Corridas de esta pestaña que no han soltado el candado. */
+let inFlight = 0;
+
 /** Envía la cola en lotes de 50 y trae cambios. Lanza si la red o el servidor fallan (la cola se conserva). */
 export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; received: number }> {
-  return withSyncLock(async () => {
+  if (queued?.fetchFn === fetchFn) return queued.run;
+  const mine: { fetchFn: typeof fetch; run: Promise<{ sent: number; received: number }> } = { fetchFn, run: null! };
+  const behind = inFlight++ > 0;
+  const run = withSyncLock(async () => {
+    if (queued === mine) queued = null;
     setSyncStatus({ state: 'syncing' });
     try {
       const r = await runSync(fetchFn);
@@ -281,6 +323,10 @@ export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; 
       throw e;
     }
   });
+  // Fuera del candado: analizar una captura puede tardar y no debe retener los registros que siguen.
+  mine.run = run.finally(() => { inFlight--; if (queued === mine) queued = null; }).then(async (r) => { await processPendingAi(fetchFn).catch(() => undefined); return r; });
+  if (behind) queued = mine;
+  return mine.run;
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

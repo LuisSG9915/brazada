@@ -332,7 +332,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       }
     }
     if (fromDraft) await localDb.meta.delete('workout_draft');
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     setCelebration('workout');
     onDone();
   }

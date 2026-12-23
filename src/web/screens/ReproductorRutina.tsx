@@ -667,7 +667,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       });
       if (workoutDate === todayLocal() && sessionStartedAtMs != null) scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
       clearSession();
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       setCelebration('workout');
       onDone();
     } catch {

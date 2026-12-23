@@ -5,6 +5,7 @@ import { HeightField, WeightField } from '../components/UnitFields';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
+import { withTimeout } from '../db/sync-wait';
 import { Mascot } from '../components/Mascot';
 import { newId } from '../../shared/ids';
 import { CONSENT_VERSION } from '../../shared/consent';
@@ -149,11 +150,11 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         if (f.movement) cacheMovementProfile(f.movement);
         setMascotName(f.mascot);
         localSaved.current = true;
-        await syncNow().catch(() => undefined);
+        void syncNow().catch(() => undefined);
       }
-      const tp = await fetchTrainingProfile().catch(() => null);
+      const tp = await withTimeout(fetchTrainingProfile(), 12_000).catch(() => null);
       if (!tp || tp.onboarding_state === 'pending') {
-        await saveTrainingProfile({ ...defaultTrainingProfile(), onboarding_state: 'skipped' });
+        await withTimeout(saveTrainingProfile({ ...defaultTrainingProfile(), onboarding_state: 'skipped' }), 12_000);
       }
       if (destination === 'week') onWeek(); else onDone();
     } catch {

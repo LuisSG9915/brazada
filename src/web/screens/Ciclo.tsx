@@ -92,7 +92,7 @@ export function Ciclo() {
         symptoms: draft.symptoms.length ? JSON.stringify(draft.symptoms) : null,
         notes: draft.notes.trim() || null,
       });
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       await reload();
     } finally {
       setBusy(false);

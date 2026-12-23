@@ -58,6 +58,7 @@ import { NuevaComida } from '../../src/web/screens/NuevaComida';
 import { enqueuePendingAi, localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
+  localStorage.removeItem('brazada.meal_draft');
   save.mockClear();
   remove.mockClear();
   apiJson.mockClear();
@@ -318,7 +319,7 @@ it('bloquea doble envío en Guardar comida mientras está guardando', async () =
   fireEvent.click(btn);
   fireEvent.click(btn);
   expect(btn.disabled).toBe(true);
-  expect(save).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   resolveSave();
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 });
@@ -869,4 +870,24 @@ it('la foto compartida desde otra app se abre y se analiza al entrar, una sola v
   first.unmount();
   render(<NuevaComida />);
   expect(screen.queryByAltText('Vista previa de la comida')).toBeNull();
+});
+
+it('guardar termina aunque la sincronización nunca responda', async () => {
+  const { syncNow } = await import('../../src/web/db/sync');
+  vi.mocked(syncNow).mockImplementationOnce(() => new Promise(() => {}));
+  const onDone = vi.fn();
+  render(<NuevaComida onDone={onDone} />);
+  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: 'tortillas' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Guardar comida' }));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(localStorage.getItem('brazada.meal_draft')).toBeNull();
+});
+
+it('lo escrito sigue ahí al salir y volver', () => {
+  const first = render(<NuevaComida />);
+  fireEvent.input(screen.getByLabelText('¿Qué comiste?'), { target: { value: 'dos quesadillas' } });
+  first.unmount();
+  render(<NuevaComida />);
+  expect((screen.getByLabelText('¿Qué comiste?') as HTMLTextAreaElement).value).toBe('dos quesadillas');
 });

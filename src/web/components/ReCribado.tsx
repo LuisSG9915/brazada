@@ -44,7 +44,7 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
       cacheGentleMode(positive);
       setResult(positive); setDue(false);
       onResult?.(positive);
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
     } catch {
       setError('No se pudo guardar. Intenta de nuevo.');
     } finally {

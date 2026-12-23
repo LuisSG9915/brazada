@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFullError, save, updatePendingAi, type PendingAiEntry } from '../db/local';
 import { processPendingAi, syncNow } from '../db/sync';
+import { syncWithin } from '../db/sync-wait';
 import { startRecording, voiceSupported, type Recording } from '../voice';
 import { addWater } from '../water';
 import { newId } from '../../shared/ids';
@@ -139,7 +140,7 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
       if (draft.water_ml) await addWater(targetDate, draft.water_ml);
       if (draft.pain.length) {
         // Baja primero lo del servidor (p. ej. sueño de Health Connect) para no pisarlo con nulls al fusionar.
-        await syncNow().catch(() => undefined);
+        await syncWithin();
         const prev = await localDb.table('wellness').get(targetDate);
         const base = prev && !prev.deleted_at ? prev : { source: 'manual' };
         let old: { region: string; level: number }[] = [];
@@ -148,7 +149,7 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
         await save('wellness', { ...base, deleted_at: null, local_date: targetDate, pain_regions: JSON.stringify(merged) });
       }
       if (active) await deletePendingAi(active.id).catch(() => undefined);
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       if (w || draft.pain.length) window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: targetDate }));
       onDone('Registrado');
     } catch {

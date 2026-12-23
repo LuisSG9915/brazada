@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { localDb, save, requeueConsentRejected } from '../db/local';
 import { syncNow } from '../db/sync';
+import { syncWithin } from '../db/sync-wait';
 import { CONSENT_VERSION } from '../../shared/consent';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
@@ -19,9 +20,9 @@ export function Consentimiento() {
     try {
       const prev = ((await localDb.table('profile').get('profile')) ?? {}) as Record<string, unknown>;
       await save('profile', { ...prev, health_consent_at: new Date().toISOString(), health_consent_version: CONSENT_VERSION });
-      await syncNow().catch(() => undefined);
+      await syncWithin();
       // El servidor rechazó lo de salud mientras faltaba el consentimiento: se vuelve a mandar.
-      if (await requeueConsentRejected()) await syncNow().catch(() => undefined);
+      if (await requeueConsentRejected()) void syncNow().catch(() => undefined);
       route('/', true);
     } catch {
       setError('No se pudo guardar. Inténtalo de nuevo.');

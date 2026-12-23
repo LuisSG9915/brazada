@@ -306,7 +306,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       finished.current = true;
       await localDb.meta.delete(metaKey).catch(() => undefined);
       await localDb.meta.delete('workout_draft');
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       setCelebration('workout');
       onDone();
     } catch {

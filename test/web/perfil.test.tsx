@@ -79,6 +79,18 @@ it('cerrar sesión llama POST /api/auth/logout con JSON, limpia Dexie y redirige
   expect(await localDb.table('meal').count()).toBe(0);
 });
 
+it('cerrar sesión con cambios sin subir avisa antes de borrarlos', async () => {
+  await localDb.outbox.add({ id: 'm1', entity: 'meal', op: 'upsert', data: {}, updated_at: '2026-12-09T10:00:00Z' });
+  const onLogout = vi.fn();
+  render(<Perfil onLogout={onLogout} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+  expect(await screen.findByText(/1 cambio que no ha subido/)).toBeTruthy();
+  expect(onLogout).not.toHaveBeenCalled();
+  expect(await localDb.outbox.count()).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: /perder el cambio/ }));
+  await waitFor(() => expect(onLogout).toHaveBeenCalled());
+});
+
 it('permite activar recordatorios de comidas y guardar horarios personalizados', async () => {
   apiJson.mockImplementation(async (path: string) => {
     if (path === '/api/push/settings') {

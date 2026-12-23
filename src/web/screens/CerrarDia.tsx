@@ -114,7 +114,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
         id: newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null, grams: i.grams, ...i.nutrients,
       });
     }
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     onDone();
   }
 

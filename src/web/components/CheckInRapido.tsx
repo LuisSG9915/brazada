@@ -81,7 +81,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       pain_regions: painRegions, source: 'manual',
     });
     setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     onDone();
   }
 

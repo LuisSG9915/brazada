@@ -7,6 +7,7 @@ import { voiceSupported } from '../voice';
 import { useVoiceInput } from '../voice-input';
 import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFullError, remove, save, updatePendingAi, type PendingAiEntry } from '../db/local';
 import { processPendingAi, syncNow } from '../db/sync';
+import { syncWithin } from '../db/sync-wait';
 import { newId } from '../../shared/ids';
 import { addDays, isoForLocalDate } from '../../shared/dates';
 import { clampGrams, zeroNutrients } from '../../shared/nutrition';
@@ -48,13 +49,28 @@ function takeCaptureParam(): 'foto' | 'voz' | null {
   return value === 'foto' || value === 'voz' ? value : null;
 }
 
+/** Lo escrito y aún no guardado: volver atrás o cerrar la app no lo borra. Se quita al guardar y al cerrar sesión. */
+const DRAFT_KEY = 'brazada.meal_draft';
+function readDraft(): string {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as { text?: unknown; date?: unknown } | null;
+    return d && typeof d.text === 'string' && d.date === (queryDate() ?? todayLocal()) ? d.text.slice(0, 500) : '';
+  } catch { return ''; }
+}
+function writeDraft(text: string): void {
+  try {
+    if (text.trim()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ text, date: queryDate() ?? todayLocal() }));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch { /* sin almacenamiento */ }
+}
+
 export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void; editId?: string }) {
   const [slot, setSlot] = useState<Slot>(initialSlot);
   const [capture] = useState(() => (editId ? null : takeCaptureParam()));
   /** Foto que llegó desde «Compartir»: se abre en su pestaña y se analiza al entrar. */
   const [sharedPhoto] = useState(() => (editId ? null : takeMealPhoto()));
   const [tab, setTab] = useState<Tab>(editId ? 'buscar' : capture === 'foto' || sharedPhoto ? 'foto' : 'texto');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (editId ? '' : readDraft()));
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(sharedPhoto);
   const [photoNote, setPhotoNote] = useState('');
   const [cameraMode, setCameraMode] = useState<'photo' | 'scan' | null>(capture === 'foto' ? 'photo' : null);
@@ -101,7 +117,14 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const savingRef = useRef(false);
   // Dictado: graba, transcribe y entrega el texto en el campo; los errores van a la nota.
   const { recording, transcribing, toggleVoice: toggleVoiceRaw } = useVoiceInput(
-    (t) => { setText((cur) => `${cur.trim() ? cur.trim() + ' ' : ''}${t}`.slice(0, 500)); setViaVoice(true); },
+    (t) => {
+      setText((cur) => {
+        const next = `${cur.trim() ? cur.trim() + ' ' : ''}${t}`.slice(0, 500);
+        if (!editId) writeDraft(next);
+        return next;
+      });
+      setViaVoice(true);
+    },
     setNote,
   );
   /** Dictar empieza limpiando la nota anterior. */
@@ -279,6 +302,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         return;
       }
       setText('');
+      writeDraft('');
       setNote('Guardado para analizar en cuanto vuelva la señal.');
       await refreshPendingAi();
       return;
@@ -476,7 +500,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         method: 'POST',
         body: JSON.stringify({ from_date: addDays(targetDate, -1), slot, to_date: targetDate, eaten_at: eatenAt }),
       });
-      await syncNow().catch(() => undefined);
+      await syncWithin();
       onDone();
     } catch (err) {
       setNote((err as { status?: number }).status === 404 ? `Ayer no registraste ${SLOT_LABEL[slot].toLowerCase()}.` : 'Repetir necesita conexión.');
@@ -516,7 +540,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   async function deleteRecipe(r: RecipeLite) {
     await remove('recipe', r.id);
     setRecipes((cur) => cur.filter((x) => x.id !== r.id));
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
   }
 
   async function saveComboSuggestion(s: ComboSuggestion) {
@@ -529,7 +553,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       for (const item of s.items) {
         await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: item.food_id, grams: item.grams });
       }
-      await syncNow().catch(() => undefined);
+      await syncWithin();
       const local = await loadLocalRecipes().catch(() => []);
       if (!mountedRef.current) return;
       const created = local.find((r) => r.id === recipeId);
@@ -581,40 +605,43 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         ? (text || editMeta?.raw_input || null)
         : (mode === 'photo' && photoNote.trim() ? photoNote.trim() : editMeta?.raw_input ?? null);
 
-      await save('meal', {
-        id: mealId, local_date: targetDate, eaten_at: eatenAt, slot, input_mode: mode,
-        raw_input: rawInput,
-        cooking_method: method !== 'ninguno' ? method : null,
-        ...(photoKey ? { photo_key: photoKey } : {}),
-        ...(aiRunId ? { ai_run_id: aiRunId } : {}),
-      });
+      // Todo o nada: un fallo a la mitad no deja una comida incompleta que se duplique al reintentar.
+      await localDb.transaction('rw', [localDb.table('meal'), localDb.table('meal_item'), localDb.table('recipe'), localDb.table('recipe_item'), localDb.outbox], async () => {
+        await save('meal', {
+          id: mealId, local_date: targetDate, eaten_at: eatenAt, slot, input_mode: mode,
+          raw_input: rawInput,
+          cooking_method: method !== 'ninguno' ? method : null,
+          ...(photoKey ? { photo_key: photoKey } : {}),
+          ...(aiRunId ? { ai_run_id: aiRunId } : {}),
+        });
 
-      if (editId) {
-        const keptIds = new Set(items.map((i) => i.mealItemId).filter((x): x is string => Boolean(x)));
-        for (const oldId of originalItemIds) {
-          if (!keptIds.has(oldId)) await remove('meal_item', oldId);
+        if (editId) {
+          const keptIds = new Set(items.map((i) => i.mealItemId).filter((x): x is string => Boolean(x)));
+          for (const oldId of originalItemIds) {
+            if (!keptIds.has(oldId)) await remove('meal_item', oldId);
+          }
         }
-      }
 
-      for (const i of items) {
-        await save('meal_item', {
-          id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
-          grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, cal_factor: i.cal_factor ?? null, grams_source: i.grams_source ?? null,
-          ai_name: i.ai_name ?? null, ai_food_id: i.ai_food_id ?? null, ...itemNutrients(i),
-        });
-      }
-
-      if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
-        const recipeId = newId();
-        // El rendimiento es la suma de gramos: nadie tiene que pesar la olla.
-        await save('recipe', {
-          id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0),
-          ...(asCombo ? { is_combo: 1 } : {}),
-        });
         for (const i of items) {
-          if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+          await save('meal_item', {
+            id: i.mealItemId ?? newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null,
+            grams: i.grams, ai_grams: i.ai_grams, ai_confidence: i.ai_confidence, cal_factor: i.cal_factor ?? null, grams_source: i.grams_source ?? null,
+            ai_name: i.ai_name ?? null, ai_food_id: i.ai_food_id ?? null, ...itemNutrients(i),
+          });
         }
-      }
+
+        if (!editId && !hasRecipeItem && asRecipe && recipeName.trim()) {
+          const recipeId = newId();
+          // El rendimiento es la suma de gramos: nadie tiene que pesar la olla.
+          await save('recipe', {
+            id: recipeId, name: recipeName.trim(), yield_g: items.reduce((s, i) => s + i.grams, 0),
+            ...(asCombo ? { is_combo: 1 } : {}),
+          });
+          for (const i of items) {
+            if (i.food_id) await save('recipe_item', { id: newId(), recipe_id: recipeId, food_id: i.food_id, grams: i.grams });
+          }
+        }
+      });
 
       if (activePendingId) {
         await deletePendingAi(activePendingId);
@@ -622,9 +649,12 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         await refreshPendingAi();
       }
 
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
+      if (!editId) writeDraft('');
       setCelebration('meal');
       onDone();
+    } catch {
+      if (mountedRef.current) setNote('No se pudo guardar en el teléfono. Inténtalo de nuevo.');
     } finally {
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
@@ -737,7 +767,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
             {!isOnline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión. Puedes guardarlo para analizar en cuanto vuelva la señal, o usar Repetir, Frecuentes o Buscar.</span></p>}
             <label for="meal-text">¿Qué comiste?</label>
             <textarea id="meal-text" rows={3} maxLength={500} value={text} placeholder="3 huevos revueltos con espinaca, 2 tortillas y café"
-              onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+              onInput={(e) => { const v = (e.target as HTMLTextAreaElement).value; setText(v); if (!editId) writeDraft(v); }} />
             <div class="chips quick-entry" role="group" aria-label="Entrada rápida">
               {voiceSupported() && (
                 <button type="button" class={recording ? 'btn voice-btn recording' : 'btn voice-btn'} disabled={!isOnline || busy || transcribing}

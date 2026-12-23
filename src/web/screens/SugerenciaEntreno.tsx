@@ -12,6 +12,7 @@ import { navigateBack } from '../back';
 import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
+import { syncWithin } from '../db/sync-wait';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { loadLocalContext } from '../local-context';
 import { addDays } from '../../shared/dates';
@@ -469,7 +470,7 @@ export function SugerenciaEntreno({
     let active = true;
     void (async () => {
       try {
-        await syncNow().catch(() => undefined);
+        await syncWithin();
         const cur = await apiJson<GetSuggestionResponse>(`/api/suggestions/workout?date=${date}`);
         void refreshExerciseCatalog();
         if (!active) return;

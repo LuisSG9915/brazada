@@ -18,10 +18,11 @@ import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
 import { type TrainingProfile } from '../../shared/training-profile';
 import { localDb, save, remove, getRejected, clearRejected, type RejectedEntry } from '../db/local';
-import { describeRejected } from '../db/rejected-detail';
+import { canRetry, describeRejected, rejectedReasons, requeueRejected, type RejectedLine } from '../db/rejected-detail';
 import { weekReviewDue } from '../week-review-seen';
 import { HcAlert } from '../components/HcAlert';
 import { syncNow } from '../db/sync';
+import { TimeoutError, syncWithin, withTimeout } from '../db/sync-wait';
 import { isDetailMode } from '../detail-mode';
 import type { MascotMood } from '../components/Mascot';
 import { Diorama } from '../components/Diorama';
@@ -71,6 +72,8 @@ const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'g
 const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata', carrera: 'carrera', bici: 'bici', futbol: 'futbol' };
 /** A partir de esta hora y con al menos esta proteína por cubrir, Hoy ofrece cerrar el día. */
 const CLOSE_DAY_FROM_HOUR = 17;
+const SLOW_LOAD_MS = 2500;
+const DAY_TIMEOUT_MS = 12_000;
 const CLOSE_DAY_MIN_PROTEIN_G = 20;
 
 /** Perfil de movimiento de la base local: respaldo cuando la caché síncrona está vacía. */
@@ -87,9 +90,10 @@ export function Hoy() {
   const [day, setDay] = useState<Day | null>(null);
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [storedMp, setStoredMp] = useState<MovementProfile | null>(null);
-  const [offline, setOffline] = useState(false);
+  /** Por qué se muestra lo guardado: sin señal, o el servidor falló o no contestó a tiempo. */
+  const [stale, setStale] = useState<null | 'red' | 'servidor'>(null);
   const [rejected, setRejected] = useState<RejectedEntry[]>([]);
-  const [rejectedLines, setRejectedLines] = useState<string[]>([]);
+  const [rejectedLines, setRejectedLines] = useState<RejectedLine[]>([]);
   // Qué significó el check-in que acaba de hacer (se muestra una sola vez).
   const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
   const [celebration, setCelebration] = useState(() => takeCelebration());
@@ -97,6 +101,7 @@ export function Hoy() {
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
   const [settled, setSettled] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const loadSeq = useRef(0);
 
   async function load(targetDate = date) {
@@ -106,12 +111,15 @@ export function Hoy() {
     if (loadSeq.current !== seq) return;
     setStoredMp(mpBefore);
     if (initial?.hasData) setDay(initial.day);
+    // Un día vacío espera un poco al servidor; si no contesta, se muestra igual en vez de dejar la pantalla cargando.
+    const slow = initial && !initial.hasData
+      ? setTimeout(() => { if (loadSeq.current === seq) setDay(initial.day); }, SLOW_LOAD_MS) : undefined;
 
     try {
-      await syncNow().catch(() => undefined);
+      await syncWithin();
       if (loadSeq.current !== seq) return;
       // La sincronización pudo traer otro perfil: se relee junto con el día.
-      const [d, mpAfter] = await Promise.all([apiJson<Day>(`/api/day/${targetDate}`), storedMovementProfile()]);
+      const [d, mpAfter] = await Promise.all([withTimeout(apiJson<Day>(`/api/day/${targetDate}`), DAY_TIMEOUT_MS), storedMovementProfile()]);
       if (loadSeq.current !== seq) return;
       setStoredMp(mpAfter);
       if (!d?.consumed) throw new Error('day_invalido');
@@ -119,14 +127,21 @@ export function Hoy() {
       // Las fases y la puntuación viven solo en la base local (el resumen del servidor no las trae).
       const sleepNight = await loadNightSummary(targetDate).catch(() => null);
       if (loadSeq.current !== seq) return;
-      setDay({ ...d, sleep_night: sleepNight });
-      setOffline(false);
-    } catch {
+      // Con envíos pendientes el servidor aún no tiene lo recién guardado: manda lo del teléfono, con las metas nuevas.
+      const pending = await localDb.outbox.count();
+      const own = pending > 0 ? await localDay(targetDate).catch(() => null) : null;
+      if (loadSeq.current !== seq) return;
+      setDay(own?.day ?? { ...d, sleep_night: sleepNight });
+      setStale(null);
+    } catch (err) {
       if (loadSeq.current !== seq) return;
       const fallback = await localDay(targetDate).catch(() => initial);
       if (loadSeq.current !== seq) return;
       if (fallback) setDay(fallback.day);
-      setOffline(true);
+      const status = (err as { status?: unknown } | null)?.status;
+      setStale(typeof status === 'number' || err instanceof TimeoutError || (err instanceof Error && err.message === 'day_invalido') ? 'servidor' : 'red');
+    } finally {
+      clearTimeout(slow);
     }
     const rej = await getRejected();
     const lines = await describeRejected(rej);
@@ -192,6 +207,11 @@ export function Hoy() {
     setConfirmDelete(null);
     setNavDir(delta);
     setDate((d) => addDays(d, delta));
+  }
+
+  async function retryRejected() {
+    setRetrying(true);
+    try { await requeueRejected(); await load(date); } finally { setRetrying(false); }
   }
 
   async function addGlass() {
@@ -300,7 +320,7 @@ export function Hoy() {
   const dayKcalRange = dayRange(day.meals ?? []);
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
   const nextStep = pickNextStep({
-    hasTargets: !!t, hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
+    hasTargets: !!t || day.reason !== 'perfil_incompleto', hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
     workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
     closeProteinG: !isGentleMode() && date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
       ? Math.round(day.remaining.protein_g) : null,
@@ -335,20 +355,25 @@ export function Hoy() {
             <button type="button" class="btn" onClick={() => setCelebration(null)}>Ok</button>
           </p>
         )}
-        {offline && (
+        {stale && (
           <p class="banner offline">
-            <IconWifiOff size={18} />
-            <span>Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.</span>
+            {stale === 'red' ? <IconWifiOff size={18} /> : <IconAlert size={18} />}
+            <span>{stale === 'red'
+              ? 'Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.'
+              : 'No pudimos actualizar tu día. Mostrando lo guardado en el teléfono; lo que registres no se pierde.'}</span>
           </p>
         )}
         {rejected.length > 0 && (
           <div class="banner banner-alert" role="alert">
             <div class="banner-lead">
               <span class="banner-icon"><IconAlert size={18} /></span>
-              <p>{rejected.length === 1 ? '1 registro no se pudo guardar' : `${rejected.length} registros no se pudieron guardar`} en el servidor
-                ({[...new Set(rejected.map((r) => r.reason))].join(', ')}). Revisa los datos y vuelve a capturarlos.</p>
+              <p>{rejected.length === 1 ? '1 registro no se pudo guardar' : `${rejected.length} registros no se pudieron guardar`} en tu cuenta: {rejectedReasons(rejected)}.
+                {rejectedLines.some((l) => l.href) ? ' Toca el registro para corregirlo.' : ''}</p>
             </div>
-            <ul class="rejected-list">{rejectedLines.map((l) => <li key={l}>{l}</li>)}</ul>
+            <ul class="rejected-list">{rejectedLines.map((l) => <li key={`${l.text}${l.href ?? ''}`}>{l.href ? <a href={l.href}>{l.text}</a> : l.text}</li>)}</ul>
+            {rejected.some(canRetry) && (
+              <button type="button" class="btn primary" disabled={retrying} onClick={() => void retryRejected()}>{retrying ? 'Enviando…' : 'Volver a enviar'}</button>
+            )}
             <button type="button" class="btn" onClick={async () => { await clearRejected(); setRejected([]); }}>Entendido</button>
           </div>
         )}

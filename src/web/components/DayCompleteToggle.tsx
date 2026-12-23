@@ -32,7 +32,7 @@ export function DayCompleteToggle({ date, refreshKey, disabled = false }: { date
     } finally {
       setBusy(false);
     }
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
   }
 

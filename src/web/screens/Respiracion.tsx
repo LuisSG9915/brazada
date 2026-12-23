@@ -133,7 +133,7 @@ export function Respiracion() {
     row.current = next;
     await save('practice_log', next);
     setSaved(true);
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
   }
 
   async function pickMoodAfter(v: number | null) {
@@ -141,7 +141,7 @@ export function Respiracion() {
     if (!row.current || v === null) return;
     row.current = { ...row.current, mood_after: v };
     await save('practice_log', row.current);
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
   }
 
   /** Aplica una sugerencia (o el SOS) a la pantalla; con `go` empieza de inmediato. */

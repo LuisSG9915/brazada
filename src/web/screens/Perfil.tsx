@@ -108,6 +108,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [unsent, setUnsent] = useState(0);
   const [pushSettings, setPushSettings] = useState<PushSettings | null>(null);
   const [rem, setRem] = useState<ReminderForm>({
     desayunoOn: true,
@@ -301,7 +302,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       medications: medications.trim().slice(0, MEDICATION_MAX) || null,
     });
     if (weight) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(weight), source: 'manual' });
-    await syncNow().catch(() => undefined);
+    void syncNow().catch(() => undefined);
     setMsg('Perfil guardado.');
   }
 
@@ -472,10 +473,14 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     await sub.unsubscribe();
   }
 
-  async function logout() {
+  async function logout(discard = false) {
     setLoggingOut(true);
     try {
       await syncNow().catch(() => undefined);
+      // Cerrar sesión borra el teléfono: lo que no subió se perdería, así que se pregunta antes.
+      const left = discard ? 0 : await localDb.outbox.count();
+      setUnsent(left);
+      if (left > 0) return;
       // Este navegador deja de recibir avisos de la cuenta que se cierra.
       await dropThisBrowserPush().catch(() => undefined);
       await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
@@ -848,9 +853,15 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       )}
 
       <section class="card">
-        <button type="button" class="link alert" disabled={loggingOut} onClick={logout}>
+        <button type="button" class="link alert" disabled={loggingOut} onClick={() => void logout()}>
           {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>
+        {unsent > 0 && (
+          <div role="alert">
+            <p>{unsent === 1 ? 'Hay 1 cambio que no ha subido' : `Hay ${unsent} cambios que no han subido`} a tu cuenta. Si cierras sesión ahora, se pierde{unsent === 1 ? '' : 'n'}. Conéctate y vuelve a tocar «Cerrar sesión» para conservarlo{unsent === 1 ? '' : 's'}.</p>
+            <button type="button" class="btn alert" disabled={loggingOut} onClick={() => void logout(true)}>Cerrar sesión y perder {unsent === 1 ? 'el cambio' : 'los cambios'}</button>
+          </div>
+        )}
       </section>
     </main>
   );

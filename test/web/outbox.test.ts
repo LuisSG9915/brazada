@@ -364,3 +364,38 @@ it('clearLocalData borra rutinas guiadas y sesiones de piscina a medias', async 
   await clearLocalData();
   expect(Object.keys(sessionStorage)).toEqual(['ajena']);
 });
+
+it('una petición que no contesta se aborta, conserva la cola y suelta el candado', async () => {
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  const realSetTimeout = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: any, ms?: number, ...a: any[]) => realSetTimeout(fn, ms === 30_000 ? 20 : ms, ...a)) as any);
+  const hang = vi.fn((_u: string, init: RequestInit) => new Promise((_, reject) => {
+    init.signal!.addEventListener('abort', () => reject(new DOMException('abortado', 'AbortError')));
+  }));
+  await expect(syncNow(hang as any)).rejects.toThrow('abortado');
+  expect(await localDb.outbox.count()).toBe(1);
+  expect((await syncNow(fakeServer().fn as any)).sent).toBe(1);
+});
+
+it('reenviar con éxito quita el rechazo anterior', async () => {
+  await localDb.meta.put({ key: 'rejected', value: [{ id: 'w1', entity: 'water_log', reason: 'conflicto', at: 'x' }, { id: 'w2', entity: 'water_log', reason: 'conflicto', at: 'x' }] });
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await syncNow(fakeServer().fn as any);
+  expect((await getRejected()).map((r) => r.id)).toEqual(['w2']);
+});
+
+it('las sincronizaciones en espera comparten una sola corrida', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const { fn } = fakeServer();
+  const slow = vi.fn(async (u: string, init: RequestInit) => { await gate; return fn(u, init); });
+  const first = syncNow(slow as any);
+  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+  await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  const waiting = [syncNow(slow as any), syncNow(slow as any), syncNow(slow as any)];
+  release();
+  await Promise.all([first, ...waiting]);
+  // La primera hace dos vueltas (lo guardado llegó a la mitad) y las tres en espera, una sola.
+  expect(slow).toHaveBeenCalledTimes(3);
+  expect(await localDb.outbox.count()).toBe(0);
+});

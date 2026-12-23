@@ -280,6 +280,7 @@ it('stale-while-revalidate: pinta datos locales de Dexie antes de que responda l
   expect(screen.queryByText(/Sin conexión/)).toBeNull();
 
   // Al resolver el servidor, reconcilia con la respuesta fresca
+  await waitFor(() => expect(resolveServer).toBeTypeOf('function'));
   resolveServer({
     ...day,
     date: d,
@@ -303,6 +304,7 @@ it('cancela respuestas viejas al cambiar de fecha rápido', async () => {
   await localDb.meta.put({ key: `day:${today}`, value: { ...day, date: today } });
   render(<Hoy />);
   await screen.findByRole('button', { name: 'Día anterior' });
+  await waitFor(() => expect(resolveToday).toBeTypeOf('function'));
 
   fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${yesterday}`));
@@ -708,4 +710,48 @@ it('el promedio de 7 días va dentro de Nutrición: sin kcal en modo suave y ocu
   apiJson.mockResolvedValue({ ...day, avg7: { kcal: 0, protein_g: 0 } });
   render(<Hoy />);
   await waitFor(() => expect(screen.getByLabelText('Metas principales').textContent).not.toMatch(/Promedio de 7 días/));
+});
+
+it('un error del servidor no se anuncia como falta de conexión', async () => {
+  apiJson.mockRejectedValue(Object.assign(new Error('api 500'), { status: 500 }));
+  render(<Hoy />);
+  expect(await screen.findByText(/No pudimos actualizar tu día/)).toBeTruthy();
+  expect(screen.queryByText(/Sin conexión/)).toBeNull();
+});
+
+it('sin respuesta del servidor no pide completar un perfil y usa las últimas metas', async () => {
+  const d = todayLocal();
+  await localDb.meta.put({ key: `day:${addDays(d, -1)}`, value: { ...day, date: addDays(d, -1) } });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  expect(await screen.findByText(/Sin conexión/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /Completa tu perfil/ })).toBeNull();
+  expect(screen.getByText('Faltan 144 g de proteína')).toBeTruthy();
+});
+
+it('una comida que aún no sube sigue visible aunque el servidor responda sin ella', async () => {
+  const d = todayLocal();
+  await localDb.foods.put({ id: 'f1', name_es: 'Huevo cocido' });
+  await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
+  await localDb.table('meal_item').put({ id: 'i1', meal_id: 'm1', food_id: 'f1', grams: 100, kcal: 155, protein_g: 13 });
+  await localDb.outbox.add({ id: 'm1', entity: 'meal', op: 'upsert', data: {}, updated_at: `${d}T13:00:00Z` });
+  apiJson.mockResolvedValue({ ...day, date: d, meals: [] });
+  render(<Hoy />);
+  await waitFor(async () => expect(await localDb.meta.get(`day:${d}`)).toBeTruthy());
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByText(/Huevo cocido/)).toBeTruthy();
+});
+
+it('un rechazo se explica sin códigos, enlaza a corregir y se puede reenviar', async () => {
+  const d = todayLocal();
+  await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
+  await localDb.table('meal_item').put({ id: 'i1', meal_id: 'm1', food_id: 'f1', grams: 100 });
+  await localDb.meta.put({ key: 'rejected', value: [{ id: 'i1', entity: 'meal_item', reason: 'padre_inexistente', at: 'now' }] });
+  apiJson.mockResolvedValue({ ...day, date: d });
+  render(<Hoy />);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).not.toMatch(/padre_inexistente/);
+  expect(alert.querySelector('a')!.getAttribute('href')).toBe('/comida/editar/m1');
+  fireEvent.click(screen.getByRole('button', { name: 'Volver a enviar' }));
+  await waitFor(() => expect(save.mock.calls.map((c: any[]) => c[0])).toEqual(['meal', 'meal_item']));
 });

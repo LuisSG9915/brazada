@@ -36,6 +36,13 @@ export type Day = {
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Metas del último día anterior guardado: un día sin caché no debe parecer un perfil incompleto. */
+async function lastKnownTargets(date: string): Promise<Day['targets']> {
+  const prev = await localDb.meta.where('key').between('day:', `day:${date}`, true, false).reverse()
+    .filter((r) => (r.value as Day | undefined)?.targets != null).first();
+  return (prev?.value as Day | undefined)?.targets ?? null;
+}
+
 /** Sin red: suma lo guardado en el teléfono y reutiliza las últimas metas conocidas del día. */
 export async function localDay(date: string): Promise<{ day: Day; hasData: boolean }> {
   const rawMeals = (await localDb.table('meal').where('local_date').equals(date).toArray()).filter((m) => !m.deleted_at);
@@ -122,7 +129,10 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
     const sodium = foodRows.get(id)?.sodium_mg;
     return sodium === undefined ? cached?.sodium_incomplete === true : sodium === null;
   });
-  const targets = cached?.targets ?? null;
+  const profile = await localDb.table('profile').get('profile');
+  const profileReady = Boolean(profile?.sex && profile.height_cm && profile.birth_date);
+  const incomplete = cached?.reason === 'perfil_incompleto' && !profileReady;
+  const targets = cached?.targets ?? (incomplete ? null : await lastKnownTargets(date));
   const remaining = targets && {
     kcal: targets.kcal - consumed.kcal, protein_g: targets.protein_g - consumed.protein_g,
     carbs_g: targets.carbs_g - consumed.carbs_g, fat_g: targets.fat_g - consumed.fat_g,
@@ -130,6 +140,7 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
   const sleepNight = await loadNightSummary(date);
   const day: Day = {
     date, consumed, targets, remaining,
+    ...(incomplete ? { reason: 'perfil_incompleto' } : {}),
     sodium_incomplete: sodiumIncomplete,
     water_ml: waterRows.reduce((s, w) => s + w.ml, 0),
     water_logs: waterRows,

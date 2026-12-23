@@ -216,7 +216,7 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
         });
       }
       await clearSharedCache();
-      await syncNow().catch(() => undefined);
+      void syncNow().catch(() => undefined);
       onDone();
     } catch {
       setError('No pudimos guardar el registro. Inténtalo de nuevo.');
