@@ -434,3 +434,24 @@ it('ExerciseImages pausa el intervalo cuando IntersectionObserver indica fuera d
     vi.useRealTimers();
   }
 });
+
+it('abre en lo que entrena la persona y respeta lo que pida la URL', async () => {
+  const { TP_CACHE_KEY } = await import('../../src/web/training-profile');
+  const { defaultTrainingProfile } = await import('../../src/shared/training-profile');
+  const base = defaultTrainingProfile();
+  const cache = (activity: string) => localStorage.setItem(TP_CACHE_KEY, JSON.stringify({
+    ...base, activities: [activity], week: base.week.map(() => ({ activity, minutes: 30, coach: false })), onboarding_state: 'done', updated_at: 'x',
+  }));
+  const selected = () => screen.getByRole('tab', { selected: true }).textContent;
+  cache('gimnasio');
+  const a = render(<NuevoEntreno />);
+  expect(selected()).toBe('Ejercicios');
+  a.unmount();
+  cache('caminata');
+  const b = render(<NuevoEntreno />);
+  expect(selected()).toBe('Otro');
+  b.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=casa');
+  render(<NuevoEntreno />);
+  expect(selected()).toBe('En casa');
+});

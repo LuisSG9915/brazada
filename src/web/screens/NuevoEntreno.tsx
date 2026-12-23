@@ -94,13 +94,26 @@ function isCoachDay(date: string): boolean {
   return plan.activity === 'natacion' && plan.coach;
 }
 
+/** Sin nada pedido en la URL, abre en lo que toca hoy o, en descanso, en la primera actividad de la persona. */
+function usualKind(date: string): { kind: Kind; activity?: OtherActivity } {
+  const tp = cachedTrainingProfile();
+  if (!tp?.week?.length) return { kind: 'rapida' };
+  const today = planForDate(tp, date).activity;
+  const act = today !== 'descanso' ? today : tp.activities[0];
+  if (act === 'gimnasio') return { kind: 'gym' };
+  if (act === 'casa') return { kind: 'casa' };
+  if (act && (OTHER_ACTIVITIES as string[]).includes(act)) return { kind: 'otro', activity: act as OtherActivity };
+  return { kind: 'rapida' };
+}
+
 export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const initParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const isDraftInit = initParams?.get('draft') === '1';
   const initTab = !isDraftInit ? initParams?.get('tab') : null;
   const initDur = !isDraftInit ? initParams?.get('dur') : null;
+  const [usual] = useState(() => (isDraftInit ? { kind: 'rapida' as Kind } : usualKind(queryDate() ?? todayLocal())) as ReturnType<typeof usualKind>);
   const [kind, setKind] = useState<Kind>(
-    initTab === 'gym' ? 'gym' : initTab === 'casa' ? 'casa' : initTab === 'caminata' || initTab === 'otro' ? 'otro' : 'rapida',
+    initTab === 'gym' ? 'gym' : initTab === 'casa' ? 'casa' : initTab === 'caminata' || initTab === 'otro' ? 'otro' : initTab ? 'rapida' : usual.kind,
   );
   const [pool, setPool] = useState(25);
   const [f, setF] = useState({
@@ -117,7 +130,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [exOffline, setExOffline] = useState(false);
   const [fromDraft, setFromDraft] = useState(false);
   const [error, setError] = useState('');
-  const initAct = initTab === 'otro' && (OTHER_ACTIVITIES as string[]).includes(initParams?.get('act') ?? '') ? (initParams!.get('act') as OtherActivity) : 'caminata';
+  const initAct = initTab === 'otro' && (OTHER_ACTIVITIES as string[]).includes(initParams?.get('act') ?? '') ? (initParams!.get('act') as OtherActivity) : (!initTab && usual.activity) || 'caminata';
   const [activity, setActivity] = useState<OtherActivity>(initAct);
   const [km, setKm] = useState('');
   const [date, setDate] = useState(() => queryDate() ?? todayLocal());
@@ -404,7 +417,6 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   }
 
   const tabs: [Kind, string][] = [['rapida', 'Natación'], ['series', 'Series'], ['gym', 'Ejercicios'], ['casa', 'En casa'], ['otro', 'Otro']];
-  const tabIndex = Math.max(0, tabs.findIndex(([k]) => k === kind));
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
   const detail = isDetailMode();
@@ -466,8 +478,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         )}
       </details>
 
-      <div class="tabs" role="tablist" style={{ '--tab-count': tabs.length } as any}>
-        <span class="tab-indicator" aria-hidden="true" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
+      <div class="tabs tabs-auto" role="tablist">
         {tabs.map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k} class={kind === k ? 'tab on' : 'tab'}
             onClick={() => { setKind(k); if (k === 'casa' && place === 'gimnasio') setPlace(''); }}>{l}</button>

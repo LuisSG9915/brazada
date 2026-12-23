@@ -41,7 +41,7 @@ const INT_STAGE_KEYS = ['deep_min', 'rem_min', 'light_min', 'awake_min', 'awaken
 const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : v);
 
 export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () => void; detailed?: boolean }) {
-  const [showDetail, setShowDetail] = useState(detailed);
+  const [showDetail, setShowDetail] = useState(() => detailed || new URLSearchParams(location.search).get('detalle') === '1');
   useBackHandler(!detailed && showDetail, () => setShowDetail(false));
   const [scores, setScores] = useState<Record<string, number | null>>({ sleep_quality: null, fatigue: null, stress: null, soreness: null });
   const [sleep, setSleep] = useState('');

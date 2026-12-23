@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { isGentleMode } from '../gentle-mode';
 import {
-  IconAlert, IconChart, IconDrop, IconMoon, IconSparkles, IconWave,
+  IconPill, IconChart, IconDrop, IconMoon, IconSparkles, IconWave,
 } from '../components/Icons';
 
 type Tone = 'entender' | 'salud';
@@ -41,7 +41,7 @@ export function Descubre() {
       title: 'Tu salud', tone: 'salud',
       items: [
         { href: '/ciclo', icon: <IconDrop size={44} />, title: 'Ciclo menstrual', desc: 'Registro y estimación orientativa.' },
-        { href: '/medicamentos', icon: <IconAlert size={44} />, title: 'Medicamentos y suplementos', desc: 'Registro diario y aviso opcional.' },
+        { href: '/medicamentos', icon: <IconPill size={44} />, title: 'Medicamentos y suplementos', desc: 'Registro diario y aviso opcional.' },
         ...(gentle ? [] : [{ href: '/medidas', icon: <IconChart size={44} />, title: 'Medidas y fotos', desc: 'Cintura, cadera, pecho, brazo, muslo y fotos de progreso.' }]),
       ],
     },

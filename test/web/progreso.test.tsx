@@ -220,3 +220,11 @@ it('/progreso#racha lleva el foco a la tarjeta Tali al cargar', async () => {
   await waitFor(() => expect(document.activeElement).toBe(card));
   history.replaceState(null, '', '/');
 });
+
+it('los avances van antes que los accesos', async () => {
+  apiJson.mockResolvedValue(data());
+  render(<Progreso />);
+  const week = await screen.findByRole('region', { name: 'Esta semana' });
+  const nav = screen.getByRole('navigation', { name: 'Explora tu progreso' });
+  expect(week.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

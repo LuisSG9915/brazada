@@ -2230,7 +2230,9 @@ details.more[open] summary::after {
   text-decoration: none;
   box-shadow: var(--shadow-card);
 }
-.next-card:active { transform: scale(0.985); }
+/* En Tu semana lleva un formulario dentro: va en una columna y no se hunde al tocarlo. */
+section.next-card { flex-direction: column; align-items: stretch; }
+a.next-card:active { transform: scale(0.985); }
 .next-card.done { background: var(--ok-soft); border-color: rgba(79, 111, 82, 0.3); }
 .next-icon {
   flex: none; display: grid; place-items: center;
@@ -2573,7 +2575,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 
 /* ── Revisión dominical ─────────────────────────────────── */
 .week-highlights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-.week-stats { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 1rem; margin: 0; }
+.week-stats { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; margin: 0; }
 .week-stats dt { color: var(--muted, inherit); }
 .week-stats dd { margin: 0; text-align: right; }
 .week-link { display: flex; flex-direction: column; gap: 0.15rem; text-decoration: none; color: inherit; }
@@ -2605,7 +2607,7 @@ main > .card h2 { margin: 0 0 0.7rem; font-size: 1.1rem; }
 .css-steps { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 
 /* ── Racha en Hoy ───────────────────────────────────────── */
-.streak-badge { display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; padding: 0.25rem 0.7rem; border-radius: var(--r-pill); background: var(--float-soft, var(--tile-deep)); color: var(--ink); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+.streak-badge { min-height: 2.75rem; display: inline-flex; align-items: center; gap: 0.3rem; align-self: center; padding: 0.25rem 0.7rem; border-radius: var(--r-pill); background: var(--float-soft, var(--tile-deep)); color: var(--ink); font-weight: 700; font-size: 0.9rem; text-decoration: none; }
 .streak-badge .ico { color: var(--terra-ink); }
 
 /* Pantalla de sueño: hipnograma, barra de fases y tarjetas por fase */
@@ -2987,6 +2989,10 @@ a.plan-line:active {
 .meds-manage li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 
 /* Accesos de Progreso arriba, en cuadrícula: antes quedaban escondidos al final. */
+/* Enlaces y desplegables sueltos: alto de toque completo sin agrandar el texto. */
+header.top .link, header.subbar > .link, .section-head > .link, .card > a.link { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.card > details > summary { padding-block: 0.6rem; }
+
 .progress-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; margin: 0 0 1rem; }
 .progress-links .week-link { margin: 0; min-height: 3.5rem; border: 2px solid var(--lane); }
 .progress-links .week-link strong { color: var(--ink); }
@@ -3107,6 +3113,8 @@ h2 + .sport-chips, .sport-filters { margin-top: 0.6rem; }
 .program-days { border: 0; padding: 0; margin: 0; }
 .week-goals-list .habit-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .habit-row p, .habit-item p { margin: 0; }
+.habit-row > div:first-child { flex: 1 1 8rem; min-width: 0; }
+.habit-row > .btn { flex: none; }
 .habit-count { display: flex; gap: 0.35rem; align-items: center; }
 .habit-count input { width: 5rem; text-align: center; }
 .habit-count .btn { min-width: 2.75rem; padding-inline: 0; }

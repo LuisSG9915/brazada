@@ -19,10 +19,10 @@ import { navigateBack } from '../back';
 import { isGentleMode } from '../gentle-mode';
 
 
-function Delta({ now, before, unit }: { now: number; before: number | undefined; unit: string }) {
+function Delta({ now, before }: { now: number; before: number | undefined }) {
   if (before == null || now === before) return null;
   const d = now - before;
-  return <span class="muted"> ({d > 0 ? '+' : ''}{d} {unit} vs. semana anterior)</span>;
+  return <span class="muted"> · {Math.abs(d)} {d > 0 ? 'más' : 'menos'} que la anterior</span>;
 }
 
 async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
@@ -141,10 +141,10 @@ export function Revision() {
       <section class="card" aria-label="Números">
         <h2>Los números</h2>
         <dl class="week-stats">
-          <dt>Días registrados</dt><dd><span class="num">{r.loggedDays}</span>/7<Delta now={r.loggedDays} before={r.prev?.loggedDays} unit="días" /></dd>
+          <dt>Días registrados</dt><dd><span class="num">{r.loggedDays}</span>/7<Delta now={r.loggedDays} before={r.prev?.loggedDays} /></dd>
           {!gentle && r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
           {r.avgProtein != null && <><dt>Proteína por día</dt><dd><span class="num">{Math.round(r.avgProtein)}</span> g{r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}</dd></>}
-          <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} unit="" /></dd>
+          <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} /></dd>
           {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}</dd></>}
           {r.avg_sleep_h != null && <><dt>Sueño promedio</dt><dd><span class="num">{formatHours(r.avg_sleep_h)}</span></dd></>}
           {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (

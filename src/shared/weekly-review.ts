@@ -84,13 +84,11 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
     ? { loggedDays: prevDays.filter((d) => d.meals > 0).length, workouts: sum(prevDays.map((d) => d.workouts)) }
     : null;
 
+  // Lo que ya va con su comparación en «Los números» (natación, sueño, peso) no se repite aquí.
   const highlights: string[] = [];
   highlights.push(`Registraste comida ${loggedDays} de 7 días`);
-  if (proteinDaysHit != null) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
+  if (proteinDaysHit) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
   highlights.push(workouts ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}` : 'Sin entrenos registrados');
-  if (swim_m != null && swim_m > 0) highlights.push(`Nadaste ${swim_m} m esta semana`);
-  if (avg_sleep_h != null) highlights.push(`Promedio de sueño: ${avg_sleep_h} h`);
-  if (!extras?.gentle && weightDeltaKg != null && weightDeltaKg !== 0) highlights.push(`Tu peso ${weightDeltaKg < 0 ? 'bajó' : 'subió'} ${Math.abs(weightDeltaKg)} kg`);
   if (recomposition_signal) {
     highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
   }

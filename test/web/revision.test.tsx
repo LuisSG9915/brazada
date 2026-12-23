@@ -20,7 +20,7 @@ it('muestra destacados, números con comparación y el consejo', async () => {
   render(<Revision />);
   expect(await screen.findByText('Registraste comida 7 de 7 días')).toBeTruthy();
   expect(screen.getByText('Llegaste a tu proteína 7 días')).toBeTruthy();
-  expect(screen.getByText(/\+4 días vs. semana anterior/)).toBeTruthy();
+  expect(screen.getByText(/4 más que la anterior/)).toBeTruthy();
   expect(screen.getByLabelText('Para la próxima semana').textContent).toMatch(/Vas muy bien|entreno/);
   expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/progreso');
 });

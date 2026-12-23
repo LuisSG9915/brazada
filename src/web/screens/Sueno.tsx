@@ -114,7 +114,8 @@ export function Sueno() {
         <section class="card empty-progress">
           <Mascot mood="rest" name={getMascotName()} />
           <p><strong>Sin datos de sueño</strong></p>
-          <p class="muted">No hay sueño registrado esta noche. Conecta Health Connect en tu perfil o llénalo en el check-in.</p>
+          <p class="muted">No hay sueño registrado esta noche. Anótalo en el check-in o conecta tu reloj en Perfil → Salud.</p>
+          <a class="btn primary" href={`/checkin?detalle=1${date === today ? '' : `&date=${date}`}`}>Anotar mi sueño</a>
         </section>
       )}
 

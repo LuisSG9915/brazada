@@ -322,7 +322,7 @@ export function Hoy() {
     : mood === 'strong' ? '¡Buen entreno de fuerza!'
     : mood === 'hydrated' ? '¡Agua al día!'
     : mood === 'happy' && day.remaining && day.remaining.protein_g <= 0 ? '¡Meta de proteína lista! Gran día.'
-    : mood === 'rest' ? 'Hoy toca descansar. Tú puedes.'
+    : mood === 'rest' ? 'Hoy toca descansar. También es parte de entrenar.'
     : !hasMeals && nextStep.kind === 'perfil' ? 'Completa tu perfil y calculo tus metas.'
     : !hasMeals && nextStep.kind === 'checkin' ? 'Empecemos por cómo amaneciste.'
     : !hasMeals ? '¡Buen día! Empecemos con tu primera comida.'

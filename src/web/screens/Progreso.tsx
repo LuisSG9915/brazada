@@ -280,14 +280,11 @@ export function Progreso() {
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión. Mostrando lo último guardado.' : 'No pudimos actualizar. Mostrando lo último guardado.'}</span></p>}
 
-      <nav class="progress-links" aria-label="Explora tu progreso">
-        <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
-        <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
-        <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
-        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Peso, sueño, comida y entrenos desde el inicio →</span></a>
-      </nav>
-
-      <GoalsCard version={data} />
+      <section class="card" aria-label="Esta semana">
+        <h2>Esta semana</h2>
+        {!gentle && <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />}
+        <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
+      </section>
 
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>
@@ -295,11 +292,14 @@ export function Progreso() {
         <a class="link" href="/historial">Ver todo tu historial</a>
       </section>
 
-      <section class="card" aria-label="Esta semana">
-        <h2>Esta semana</h2>
-        {!gentle && <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />}
-        <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
-      </section>
+      <GoalsCard version={data} />
+
+      <nav class="progress-links" aria-label="Explora tu progreso">
+        <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
+        <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
+        <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
+        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Peso, sueño, comida y entrenos desde el inicio →</span></a>
+      </nav>
 
       {!gentle && data.tdee_status && tdeeCopy && (
         <section class="card" aria-label="Calibración de calorías">

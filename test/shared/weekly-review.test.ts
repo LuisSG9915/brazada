@@ -46,7 +46,7 @@ it('peso: diferencia contra el último registro anterior a la semana; sin pesaje
   expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.3 }] })).weightDeltaKg).toBe(-0.7);
   expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-05', kg: 79 }] })).weightDeltaKg).toBeNull();
   expect(weekReview(prog(days, { weights: [{ date: '2026-12-12', kg: 79 }] })).weightDeltaKg).toBeNull();
-  expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 80.4 }] })).highlights).toContain('Tu peso subió 0.4 kg');
+  expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 80.4 }] })).highlights.join()).not.toMatch(/peso/);
 });
 
 it('consejo según el punto más débil', () => {
