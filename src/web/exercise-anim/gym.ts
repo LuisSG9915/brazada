@@ -116,7 +116,7 @@ export const inclinePad = (p: Pose) => {
 };
 const barBridge = (s: number): Pose => {
   const p = bridge(s), a = armNear(p.sh, move(move(p.hip, 90, 14), 180, 3));
-  return { ...p, near: { ...p.near, ...a }, far: { ...p.far, ...a } };
+  return { ...p, head: -34 * s, near: { ...p.near, ...a }, far: { ...p.far, ...a } };
 };
 
 /* ── Cardio ── */

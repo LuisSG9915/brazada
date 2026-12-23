@@ -483,7 +483,7 @@ it.each(['fx_Cable_Crossover', 'fx_Low_Cable_Crossover'])('%s: los codos siguen 
 it.each([...HOME_SIDE_IDS, ...GYM_SIDE_IDS, ...CABLE_SIDE_IDS])('%s: la cabeza no atraviesa el piso', (id) => {
   for (const p of poses(id)) {
     const d = angle(p.hip, p.sh), rad = Math.PI / 180;
-    expect(p.sh[1] + 9 * Math.sin((d + p.head * 0.4) * rad) + 10 * Math.sin((d + p.head) * rad)).toBeGreaterThan(8);
+    expect(p.sh[1] + 9 * Math.sin((d + p.head * 0.4) * rad) + 10 * Math.sin((d + p.head) * rad)).toBeGreaterThan(8.8);
   }
 });
 it('el peso muerto con piernas rígidas no cambia el ángulo de las rodillas', () => {
