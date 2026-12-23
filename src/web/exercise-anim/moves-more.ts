@@ -228,7 +228,7 @@ export const MORE_MOVES: Record<string, Move> = {
     behind: () => floor(-60, 72), front: (p) => medBall(slamBall(p)),
   },
   fx_Medicine_Ball_Chest_Pass: {
-    box: [-54, -182, 212, 190], pose: chestPass, muscles: ['pecho', 'triceps'], anchors: feet,
+    box: [-54, -182, 212, 190], pose: chestPass, muscles: ['pecho', 'triceps'], anchors: feet, hold: true,
     timeline: [
       [0.7, 0, 0, 'Balón a la altura del pecho.'],
       [0.5, 0, 1, 'Lánzalo estirando los brazos con fuerza.'],
@@ -290,7 +290,7 @@ export const MORE_MOVES: Record<string, Move> = {
       [0.5, -1, -1, 'La cadera no gira.'],
       [1.2, -1, 0, 'Bájala con control.'],
     ],
-    behind: (p) => floor(-8, 172) + kettle([p.far.hand[0] + 4, p.far.hand[1] + 4]), front: (p) => kettle(p.near.hand),
+    behind: (p) => floor(-8, 172) + kettle([p.far.hand[0] + 4, p.far.hand[1] + 5]), front: (p) => kettle([p.near.hand[0], p.near.hand[1] + 4]),
   },
   ex_pullover: {
     box: STANDING, pose: pulldownArm, muscles: ['espalda'], anchors: (p) => [p.hip, p.sh, p.near.ank],
@@ -393,7 +393,7 @@ export const MORE_MOVES: Record<string, Move> = {
     front: (p) => line([CRANK, [p.near.ank[0] + 6, p.near.ank[1] - 8]], 'steel', 4) + round(CRANK, 6, 'steel'),
   },
   fx_Inchworm: {
-    box: [-56, -186, 230, 196], pose: inchworm, muscles: ['abdomen', 'femoral'], anchors: () => [[0, 0]],
+    box: [-56, -186, 230, 196], pose: inchworm, muscles: ['abdomen', 'femoral'], anchors: () => [[0, 0]], hold: true,
     timeline: [
       [0.6, 0, 0, 'De pie, con los pies juntos.'],
       [1.4, 0, 1, 'Dobla la cadera y apoya las manos.'],
@@ -410,7 +410,7 @@ export const MORE_MOVES: Record<string, Move> = {
     },
   },
   ex_colgarse: {
-    box: [-84, -224, 168, 232], pose: hang(4, 11), muscles: ['espalda'], anchors: (p) => [p.near.hand], hold: true, steadyAt: 3,
+    box: [-84, -224, 168, 232], pose: hang(11, 3), muscles: ['espalda'], anchors: (p) => [p.near.hand], hold: true, steadyAt: 3,
     timeline: [
       [0.8, 0, 0, 'Cuélgate con los brazos rectos.'],
       [1, 0, 1, 'Baja los hombros, lejos de las orejas.'],

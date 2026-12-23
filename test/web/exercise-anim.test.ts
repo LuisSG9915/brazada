@@ -181,3 +181,10 @@ describe.each(SECOND_BATCH)('%s', (id) => {
     for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
   });
 });
+
+it('al bajar los hombros colgado de la barra, el cuerpo sube', () => {
+  for (const id of ['ex_colgarse', 'ex_dominada_escapular']) {
+    const m = SIDE_MOVES[id]!;
+    expect(m.pose(1).sh[1], id).toBeGreaterThan(m.pose(0).sh[1] + 5);
+  }
+});
