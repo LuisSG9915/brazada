@@ -138,7 +138,7 @@ export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial') return '/progreso';
   if (clean === '/habitos') return '/descubre';
-  if (clean.startsWith('/perfil/') || clean === '/revisar') return '/perfil';
+  if (clean.startsWith('/perfil/') || clean === '/revisar' || clean === '/uso') return '/perfil';
   if (clean === '/prueba-css') return '/perfil/entrenamiento';
   if (clean === '/privacidad') return '/perfil/datos';
   if (clean === '/medidas') return '/perfil/cuerpo';

@@ -29,6 +29,7 @@ import { DEFAULT_MASCOT_NAME, getMascotName, setMascotName } from '../mascot-nam
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { ReCribado } from '../components/ReCribado';
+import { isUxOn, setUxOn } from '../ux';
 import { cacheGentleMode, isGentleMode } from '../gentle-mode';
 import { ageFromBirthDate, bmiOf, goalBlockedReason, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext } from '../../shared/safety';
 import type { AccuracyBucket, AccuracyGroup, AccuracyReport, AccuracySource } from '../../shared/accuracy';
@@ -147,6 +148,7 @@ export function Perfil({ onLogout = () => location.assign('/login'), seccion }: 
   const [allergies, setAllergies] = useState<string[]>([]);
   const [conditions, setConditions] = useState<string[]>([]);
   const [medications, setMedications] = useState('');
+  const [uxOn, setUxOnState] = useState(isUxOn);
   const [detailMode, setDetailModeState] = useState(isDetailMode);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -612,7 +614,8 @@ export function Perfil({ onLogout = () => location.assign('/login'), seccion }: 
           </ul>
         {isReviewer && (
           <section class="card">
-            <a href="/revisar">Revisar alimentos</a>
+            <p><a href="/revisar">Revisar alimentos</a></p>
+            <p><a href="/uso">Uso de la app</a></p>
           </section>
         )}
 
@@ -890,6 +893,14 @@ export function Perfil({ onLogout = () => location.assign('/login'), seccion }: 
           <section class="card"><SessionsCard /></section>
           <ExportCard />
           <ConsentCard />
+          <section class="card" aria-label="Ayudar a mejorar">
+            <label class="switch-row" for="ux-on">
+              <input id="ux-on" type="checkbox" role="switch" checked={uxOn}
+                onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setUxOn(on); setUxOnState(on); }} />
+              <span><strong>Ayudar a mejorar la app</strong><br />
+                <span class="muted">Cuenta cosas como cuánto toma registrar una comida, sin tu cuenta ni tus datos de salud. Vale para este teléfono. <a href="/privacidad">Qué se cuenta</a></span></span>
+            </label>
+          </section>
           <section class="card" aria-label="Opciones avanzadas">
             <details class="more">
               <summary>Opciones avanzadas</summary>

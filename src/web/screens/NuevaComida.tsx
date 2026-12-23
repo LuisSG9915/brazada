@@ -23,6 +23,7 @@ import { compressMealPhoto } from '../image';
 import { Camara } from '../components/Camara';
 import { NuevoAlimento } from '../components/NuevoAlimento';
 import { navigateBack, useBackHandler } from '../back';
+import { uxFirstMeal, uxMealSaved } from '../ux';
 import {
   METHODS, PHOTO_NOT_UNDERSTOOD, TEXT_NOT_UNDERSTOOD, askedItem, calibratedNote, fromParsed,
   initialSlot, loadLocalMeal, loadLocalRecipes, parsedItems, sourceOf,
@@ -113,6 +114,8 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
   const [editError, setEditError] = useState('');
 
+  /** Para contar cuánto toma registrar, si la persona lo aceptó. */
+  const openedAt = useRef(Date.now());
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
   // Dictado: graba, transcribe y entrega el texto en el campo; los errores van a la nota.
@@ -500,6 +503,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         method: 'POST',
         body: JSON.stringify({ from_date: addDays(targetDate, -1), slot, to_date: targetDate, eaten_at: eatenAt }),
       });
+      uxFirstMeal();
       await syncWithin();
       onDone();
     } catch (err) {
@@ -643,6 +647,11 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
         }
       });
 
+      if (!editId) {
+        uxFirstMeal();
+        // Una captura guardada antes sin señal no mide el registro de ahora.
+        if (!activePendingId) uxMealSaved(mode, Date.now() - openedAt.current);
+      }
       if (activePendingId) {
         await deletePendingAi(activePendingId);
         setActivePendingId(null);

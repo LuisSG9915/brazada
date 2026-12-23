@@ -6,6 +6,7 @@ import { TabBar } from './components/TabBar';
 import { QuickLog } from './components/QuickLog';
 import { useActionToast } from './components/ActionToast';
 import { watchSwUpdates } from './sw-update';
+import { uxReturn } from './ux';
 import { getUserTz, queryDate, setUserTz, todayLocal } from './today';
 import { deviceTz, deviceTzChanged, reconcileTz, type Me } from './device-tz';
 import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
@@ -47,6 +48,7 @@ const MiHistorial = lazy(() => import('./screens/MiHistorial').then((m) => m.MiH
 const Metas = lazy(() => import('./screens/Metas').then((m) => m.Metas));
 const Medicamentos = lazy(() => import('./screens/Medicamentos').then((m) => m.Medicamentos));
 const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Respiracion));
+const MedicionUx = lazy(() => import('./screens/MedicionUx').then((m) => m.MedicionUx));
 const Descubre = lazy(() => import('./screens/Descubre').then((m) => m.Descubre));
 
 let sessionStarted = false;
@@ -60,11 +62,13 @@ export function initSession(): Promise<void> {
     .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
     .then(async (me) => {
       if (!me) return;
+      uxReturn();
       await applyTz(me);
       const { userId } = me;
       if (!userId || stopTzWatch) return;
       // Viaje con la app abierta: al volver a primer plano se detecta la zona nueva.
       const onVis = () => {
+        if (document.visibilityState === 'visible') uxReturn();
         if (document.visibilityState === 'visible' && deviceTzChanged(userId)) void applyTz({ ...me, tz: getUserTz() }).catch(() => undefined);
       };
       document.addEventListener('visibilitychange', onVis);
@@ -300,6 +304,7 @@ export function App() {
           <Route path="/hallazgos" component={Hallazgos} />
           <Route path="/sueno" component={Sueno} />
           <Route path="/revisar" component={RevisarAlimentos} />
+          <Route path="/uso" component={MedicionUx} />
           <Route path="/compartir" component={CompartirRoute} />
           <Route path="/coach" component={Coach} />
           <Route path="/plan" component={PlanRoute} />

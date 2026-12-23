@@ -1,3 +1,4 @@
+import { uxFirstMeal } from '../ux';
 import { WeeklyBufferNote } from '../components/WeeklyBufferNote';
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
@@ -114,6 +115,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
         id: newId(), meal_id: mealId, food_id: i.food_id ?? null, recipe_id: i.recipe_id ?? null, grams: i.grams, ...i.nutrients,
       });
     }
+    uxFirstMeal();
     void syncNow().catch(() => undefined);
     onDone();
   }

@@ -5,6 +5,7 @@ import { assetLinks, passkeyLoginRoutes, passkeyRoutes } from './auth/passkeys';
 import { authRoutes } from './auth/routes';
 import { processPendingDeletions } from './account/pending';
 import { reapplyDeletions } from './account/restore-guard';
+import { uxRoutes, UX_RETENTION_DAYS } from './ux-counters';
 import { clientErrorRoutes, CLIENT_ERRORS_RETENTION_DAYS } from './client-errors';
 import { requireUser } from './auth/session';
 import { sessionRoutes } from './auth/sessions-routes';
@@ -62,6 +63,7 @@ app.route('/api/auth/passkey', passkeyLoginRoutes);
 app.route('/api/passkeys', passkeyRoutes);
 app.route('/api/sessions', sessionRoutes);
 app.route('/api/client-errors', clientErrorRoutes);
+app.route('/api/ux', uxRoutes);
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env)));
 app.route('/api/ai', aiRoutes);
 app.route('/api/foods/review', reviewRoutes);
@@ -119,6 +121,7 @@ export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISO
     db.prepare('DELETE FROM auth_ip_requests WHERE created_at < ?').bind(new Date(Date.parse(nowIso) - 24 * 3_600_000).toISOString()),
     db.prepare('DELETE FROM webauthn_challenges WHERE expires_at < ?').bind(nowIso),
     db.prepare('DELETE FROM client_errors WHERE at < ?').bind(new Date(Date.parse(nowIso) - CLIENT_ERRORS_RETENTION_DAYS * 86_400_000).toISOString()),
+    db.prepare('DELETE FROM ux_counters WHERE week < ?').bind(new Date(Date.parse(nowIso) - UX_RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10)),
   ]);
 }
 

@@ -17,6 +17,7 @@ import { todayLocal } from '../today';
 import { cacheMovementProfile } from '../db/preferences';
 import { isMovementProfile, type MovementProfile } from '../../shared/movement-profile';
 import { useBackHandler } from '../back';
+import { isUxOn, setUxOn, uxOnboardingDone, uxStep } from '../ux';
 import {
   ED_SCREEN_QUESTIONS, ED_SUPPORT_MESSAGE, PREGNANCY_SUPPORT_MESSAGE, ageFromBirthDate, edScreenPositive,
   goalBlockedReason, bmiOf, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext,
@@ -105,6 +106,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
   /** Abierto si ya había algo que revisar. */
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [ux, setUx] = useState(isUxOn);
   const age = ageFromBirthDate(f.birth_date, todayLocal());
   const positive = edScreenPositive(screening);
   const pregnantOrLactating = hasPregnancyOrLactation(f.conditions);
@@ -115,16 +117,19 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
   function next() {
     if (step === 1) {
       if (!consent) { setError('Para continuar, acepta el tratamiento de tus datos de salud.'); return; }
+      setUxOn(ux); uxStep('1');
       setError(''); setStep(2); return;
     }
     if (step === 2) {
       const msg = bodyDataError(f, undefined, getUnits());
       if (msg) { setError(msg); return; }
+      uxStep('2');
       setError(''); setStep(3); return;
     }
     if (step === 3) {
       if (!screeningComplete(screening)) { setError('Responde las 5 preguntas para continuar.'); return; }
       if (f.goal && goalBlockedReason(f.goal, safetyCtx)) upd({ goal: '' });
+      uxStep('3');
       setError(''); setStep(4);
     }
   }
@@ -163,6 +168,8 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       const tp = await withTimeout(fetchTrainingProfile(), 12_000).catch(() => null);
       if (!tp || tp.onboarding_state === 'pending') {
         await withTimeout(saveTrainingProfile({ ...defaultTrainingProfile(), onboarding_state: 'skipped' }), 12_000);
+        // Con el estado leído del servidor: repetir la bienvenida de una cuenta ya hecha no cuenta otra vez.
+        if (tp) uxOnboardingDone();
       }
       if (destination === 'week') onWeek(); else onDone();
     } catch {
@@ -200,6 +207,10 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           <label class="check-row" for="ob-consent" style="text-align:left;display:flex;gap:10px;align-items:flex-start">
             <input id="ob-consent" type="checkbox" checked={consent} onChange={(e) => { setConsent((e.target as HTMLInputElement).checked); setError(''); }} />
             <span>Acepto que Tali Fitness trate mis datos de salud (comidas, peso, sueño, ánimo, ciclo y los que conecte desde Health Connect) para darme metas y sugerencias, según la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Puedo borrar mi cuenta y mis datos cuando quiera.</span>
+          </label>
+          <label class="check-row" for="ob-ux" style="text-align:left;display:flex;gap:10px;align-items:flex-start">
+            <input id="ob-ux" type="checkbox" checked={ux} onChange={(e) => setUx((e.target as HTMLInputElement).checked)} />
+            <span>Opcional: ayudo a mejorar la app con conteos de uso, sin mi cuenta ni mis datos de salud. Puedo quitarlo en Perfil.</span>
           </label>
           <p class="muted">Al continuar confirmas que leíste este aviso.</p>
         </section>

@@ -22,7 +22,7 @@ const pick = (re: RegExp) => fireEvent.click(screen.getByRole('radio', { name: r
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
 const start = () => fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
 const input = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
-const acceptDisclaimer = () => { fireEvent.click(screen.getByRole('checkbox')); fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' })); };
+const acceptDisclaimer = () => { fireEvent.click(screen.getByRole('checkbox', { name: /^Acepto/ })); fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' })); };
 function fillBody(birth = '1991-03-15') {
   fireEvent.click(screen.getByRole('radio', { name: 'Hombre' }));
   input('Fecha de nacimiento', birth); input('Estatura (cm)', '178'); input('Peso (kg)', '80');
@@ -194,4 +194,13 @@ it('tras un fallo de red, cambiar el objetivo sí se guarda y el peso no se dupl
   const calls = save.mock.calls as any[][];
   expect(calls.filter((c) => c[0] === 'profile').at(-1)![1].goal).toBe('ganar');
   expect(new Set(calls.filter((c) => c[0] === 'body_metric').map((c) => c[1].id)).size).toBe(1);
+});
+
+it('los conteos de uso vienen sin marcar y no hacen falta para continuar', () => {
+  render(<Bienvenida onDone={vi.fn()} onWeek={vi.fn()} />);
+  const ux = screen.getByRole('checkbox', { name: /^Opcional: ayudo a mejorar/ }) as HTMLInputElement;
+  expect(ux.checked).toBe(false);
+  acceptDisclaimer();
+  expect(screen.getByText('Cuéntanos de ti')).toBeTruthy();
+  expect(localStorage.getItem('brazada.ux_on')).toBeNull();
 });

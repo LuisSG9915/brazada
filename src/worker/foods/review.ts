@@ -16,7 +16,7 @@ export async function isReviewer(env: Env, userId: string): Promise<boolean> {
   return !!u && list.includes(u.email.trim().toLowerCase());
 }
 
-const onlyReviewers: MiddlewareHandler<AppEnv> = async (c, next) => {
+export const onlyReviewers: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!(await isReviewer(c.env, c.var.userId))) return c.json({ error: 'solo_revisores' }, 403);
   await next();
 };

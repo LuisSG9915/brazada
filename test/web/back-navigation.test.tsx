@@ -215,7 +215,7 @@ describe('back navigation coordinator', () => {
 
   it('Bienvenida: atrás en paso 2 regresa al paso 1', () => {
     render(<Bienvenida onDone={() => {}} onWeek={() => {}} />);
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Acepto/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' }));
     expect(screen.getByText('Cuéntanos de ti')).toBeTruthy();
 
