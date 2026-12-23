@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { buildExerciseSql, musclesEs } from '../../scripts/exercise-lib';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { buildExerciseMeta, buildExerciseSql, buildExerciseSql2, musclesEs } from '../../scripts/exercise-lib';
 import { parseCsv } from '../../scripts/seed-lib';
+import { isMobility, levelOf } from '../../src/shared/exercise-meta';
 
 const fedb = [
   { id: 'Rope_Jumping', name: 'Rope Jumping', category: 'cardio', primaryMuscles: ['quadriceps'], secondaryMuscles: ['calves'], images: ['Rope_Jumping/0.jpg', 'Rope_Jumping/1.jpg'] },
@@ -42,4 +43,47 @@ it('cada imagen referenciada por la migración existe en public/ex', () => {
 
 it('la lista curada tiene al menos 150 ejercicios', () => {
   expect(parseCsv(readFileSync('data/exercise-map.csv', 'utf8')).length).toBeGreaterThanOrEqual(150);
+});
+
+const HEAD2 = 'fedb_id,name_es,place,tipo,nivel,evita\n';
+const fedb2 = fedb.map((e) => ({ ...e, level: 'beginner' })) as any;
+
+it('la segunda carga solo agrega filas y valida cada columna', () => {
+  const sql = buildExerciseSql2(`${HEAD2}Rope_Jumping,Cuerda,casa,,,salto|rodilla`, fedb2);
+  expect(sql).toContain("VALUES ('fx_Rope_Jumping', NULL, 'Cuerda'");
+  expect(sql).not.toMatch(/UPDATE|ALTER|DELETE/);
+  const bad: [string, RegExp][] = [
+    ['No_Existe,X,casa,,,-', /No_Existe/], ['Rope_Jumping,X,gimnasio,,,-', /gimnasio/], ['Rope_Jumping,X,casa,,maestro,-', /maestro/],
+    ['Rope_Jumping,X,casa,,,', /evita vacío/], ['Rope_Jumping,X,casa,,,codo', /codo/],
+    ['Rope_Jumping,X,casa,,,-\nBarbell_Bench_Press_-_Medium_Grip,X,casa,,,-', /nombre repetido/],
+  ];
+  for (const [row, error] of bad) expect(() => buildExerciseSql2(HEAD2 + row, fedb2), row).toThrow(error);
+  expect(() => buildExerciseMeta(`${HEAD2}Rope_Jumping,X,casa,,,-`, 'id,nivel\nfx_Rope_Jumping,experto', fedb2)).toThrow(/id repetido/);
+});
+
+const inserts = (sql: string) => [...sql.matchAll(/INSERT INTO exercises \([^)]*\) VALUES \('([^']+)', NULL, '((?:[^']|'')+)'/g)].map((m) => ({ id: m[1], name: m[2] }));
+
+it('las migraciones no repiten ids ni nombres, y todo ejercicio tiene nivel', () => {
+  const files = readdirSync('migrations').sort().map((f) => readFileSync(`migrations/${f}`, 'utf8'));
+  const names = new Map<string, string>();
+  for (const sql of files) {
+    for (const x of inserts(sql)) {
+      expect(names.has(x.id), x.id).toBe(false);
+      names.set(x.id, x.name);
+    }
+    for (const m of sql.matchAll(/UPDATE exercises SET name = '((?:[^']|'')+)'.* WHERE id = '([^']+)'/g)) names.set(m[2], m[1]);
+  }
+  expect(names.size).toBe(308);
+  expect(new Set(names.values()).size).toBe(308);
+  expect([...names.keys()].filter((id) => levelOf(id) == null)).toEqual([]);
+});
+
+it('los 147 nuevos traen dos fotos que existen y un lugar vigente', () => {
+  const sql = readFileSync('migrations/0054_exercises_2.sql', 'utf8');
+  expect(inserts(sql)).toHaveLength(147);
+  expect(inserts(sql).filter((x) => isMobility(x.id))).toHaveLength(40);
+  expect(sql).not.toContain("'gimnasio'");
+  const paths = [...sql.matchAll(/"(\/ex\/[^"]+\.jpg)"/g)].map((m) => m[1]);
+  expect(paths).toHaveLength(294);
+  expect(paths.filter((p) => !existsSync(`public${p}`))).toEqual([]);
 });

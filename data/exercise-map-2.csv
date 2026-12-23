@@ -1,0 +1,148 @@
+fedb_id,name_es,place,tipo,nivel,evita
+90_90_Hamstring,Estiramiento femoral 90/90,casa,movilidad,,-
+Ankle_Circles,Círculos de tobillo,casa,movilidad,,-
+Ankle_On_The_Knee,Estiramiento de glúteo en cuatro,casa,movilidad,,rodilla
+Arm_Circles,Círculos de brazos,casa,movilidad,,hombro
+Calf_Stretch_Hands_Against_Wall,Pantorrilla con manos en la pared,casa,movilidad,,-
+Calf_Stretch_Elbows_Against_Wall,Pantorrilla con antebrazos en la pared,casa,movilidad,,-
+Cat_Stretch,Estiramiento de gato,casa,movilidad,,-
+Childs_Pose,Postura del niño,casa,movilidad,,rodilla
+Chin_To_Chest_Stretch,Barbilla al pecho,casa,movilidad,,-
+Dancers_Stretch,Giro sentado con pierna cruzada,casa,movilidad,,espalda
+Dynamic_Back_Stretch,Balanceo de brazos al frente,casa,movilidad,,hombro
+Dynamic_Chest_Stretch,Apertura dinámica de pecho,casa,movilidad,,hombro
+Front_Leg_Raises,Balanceo de pierna al frente,casa,movilidad,,-
+Standing_Toe_Touches,Tocar las puntas de pie,casa,movilidad,,espalda
+Hug_Knees_To_Chest,Abrazar las rodillas acostado,casa,movilidad,,-
+Knee_Across_The_Body,Rodilla cruzada acostado,casa,movilidad,,espalda
+Kneeling_Forearm_Stretch,Estiramiento de antebrazo de rodillas,casa,movilidad,,rodilla
+Kneeling_Hip_Flexor,Flexor de cadera de rodillas,casa,movilidad,,rodilla
+Leg-Up_Hamstring_Stretch,Femoral acostado con pierna arriba,casa,movilidad,,-
+Middle_Back_Stretch,Giro de torso de pie,casa,movilidad,,espalda
+On_Your_Side_Quad_Stretch,Cuádriceps acostado de lado,casa,movilidad,,rodilla
+One_Arm_Against_Wall,Dorsal con brazo en la pared,casa,movilidad,,hombro
+One_Knee_To_Chest,Una rodilla al pecho,casa,movilidad,,-
+Pelvic_Tilt_Into_Bridge,Báscula de pelvis a puente,casa,movilidad,principiante,-
+Runners_Stretch,Estiramiento del corredor,casa,movilidad,,rodilla
+Seated_Calf_Stretch,Pantorrilla sentado,casa,movilidad,,-
+Seated_Floor_Hamstring_Stretch,Femoral sentado a una pierna,casa,movilidad,,espalda
+Shoulder_Circles,Círculos de hombros,casa,movilidad,,-
+Shoulder_Stretch,Hombro con brazo cruzado,casa,movilidad,,hombro
+Side-Lying_Floor_Stretch,Estiramiento lateral acostado,casa,movilidad,,hombro
+Side_Neck_Stretch,Estiramiento lateral de cuello,casa,movilidad,,-
+Side_Lying_Groin_Stretch,Aductores acostado de lado,casa,movilidad,,-
+Standing_Hip_Circles,Círculos de cadera de pie,casa,movilidad,,-
+Standing_Hip_Flexors,Flexor de cadera de pie,casa,movilidad,,-
+Standing_Lateral_Stretch,Inclinación lateral de pie,casa,movilidad,,-
+Standing_Soleus_And_Achilles_Stretch,Sóleo y tendón de Aquiles de pie,casa,movilidad,,-
+Triceps_Stretch,Estiramiento de tríceps,casa,movilidad,,hombro
+Upper_Back_Stretch,Estiramiento de espalda alta,casa,movilidad,,-
+Worlds_Greatest_Stretch,Zancada con giro y estiramiento,casa,movilidad,principiante,rodilla
+Wrist_Circles,Círculos de muñeca,casa,movilidad,,-
+3_4_Sit-Up,Abdominales tres cuartos,casa,,,espalda
+Alternate_Heel_Touchers,Toques de talón alternos,casa,,,-
+Bent-Knee_Hip_Raise,Elevación de cadera con rodillas dobladas,casa,,,-
+Butt-Ups,Elevación de cadera en antebrazos,casa,,,hombro
+Cocoons,Crunch completo con brazos atrás,casa,,,espalda
+Cross-Body_Crunch,Crunch cruzado,casa,,,-
+Crunch_-_Hands_Overhead,Crunch con brazos estirados,casa,,,-
+Flat_Bench_Leg_Pull-In,Rodillas al pecho en banco,casa,,,-
+Flat_Bench_Lying_Leg_Raise,Elevación de piernas en banco,casa,,,espalda
+Incline_Push-Up_Close-Grip,Lagartijas inclinadas cerradas,casa,,,hombro
+Incline_Push-Up_Wide,Lagartijas inclinadas abiertas,casa,,,hombro
+Isometric_Chest_Squeezes,Presión de palmas al pecho,casa,,,hombro
+Leg_Pull-In,Rodillas al pecho en el piso,casa,,,-
+Pushups_Close_and_Wide_Hand_Positions,Lagartijas alternando manos,casa,,intermedio,hombro
+Seated_Leg_Tucks,Rodillas al pecho sentado,casa,,,-
+Tuck_Crunch,Crunch con piernas arriba,casa,,,-
+V-Bar_Pullup,Dominadas con agarre neutro,maquinas,,intermedio,-
+Band_Assisted_Pull-Up,Dominadas asistidas con liga,maquinas,,,-
+Body_Tricep_Press,Extensión de tríceps en barra fija,barra,,,hombro
+Barbell_Incline_Bench_Press_-_Medium_Grip,Press inclinado con barra,barra,,,hombro
+Barbell_Lunge,Zancadas con barra,barra,,,rodilla|espalda
+Barbell_Shrug,Encogimiento de hombros con barra,barra,,,espalda
+Close-Grip_Barbell_Bench_Press,Press de banca cerrado,barra,,,hombro
+Front_Barbell_Squat,Sentadilla frontal con barra,barra,,,rodilla|espalda
+Barbell_Shoulder_Press,Press de hombro sentado con barra,barra,,,hombro|espalda
+Reverse_Grip_Bent-Over_Rows,Remo con barra y agarre supino,barra,,,espalda
+Stiff-Legged_Barbell_Deadlift,Peso muerto con piernas rígidas,barra,,,espalda
+Trap_Bar_Deadlift,Peso muerto con barra hexagonal,barra,,,rodilla|espalda
+Reverse_Barbell_Curl,Curl inverso con barra,barra,,,-
+Alternate_Hammer_Curl,Curl martillo alterno,mancuernas,,,-
+Alternate_Incline_Dumbbell_Curl,Curl inclinado alterno,mancuernas,,,-
+Alternating_Deltoid_Raise,Elevación frontal y lateral alterna,mancuernas,,,hombro
+Bent-Arm_Dumbbell_Pullover,Pullover con codos doblados,mancuernas,,,hombro
+Bent_Over_Two-Dumbbell_Row_With_Palms_In,Remo inclinado con palmas enfrentadas,mancuernas,,,espalda
+Close-Grip_Dumbbell_Press,Press cerrado con una mancuerna,mancuernas,,,hombro
+Cross_Body_Hammer_Curl,Curl martillo cruzado,mancuernas,,,-
+Decline_Dumbbell_Bench_Press,Press declinado con mancuernas,mancuernas,,,hombro
+Dumbbell_Alternate_Bicep_Curl,Curl de bíceps alterno,mancuernas,,,-
+Dumbbell_Bench_Press_with_Neutral_Grip,Press de pecho con agarre neutro,mancuernas,,,hombro
+Dumbbell_One-Arm_Shoulder_Press,Press de hombro a un brazo,mancuernas,,,hombro
+Dumbbell_One-Arm_Triceps_Extension,Extensión de tríceps a un brazo,mancuernas,,,hombro
+Dumbbell_Seated_One-Leg_Calf_Raise,Pantorrilla sentado a una pierna,mancuernas,,,-
+Dumbbell_Squat_To_A_Bench,Sentadilla al banco con mancuernas,mancuernas,,principiante,rodilla
+Hammer_Grip_Incline_DB_Bench_Press,Press inclinado con agarre neutro,mancuernas,,,hombro
+Incline_Dumbbell_Curl,Curl inclinado con mancuernas,mancuernas,,,-
+Incline_Dumbbell_Flyes,Aperturas inclinadas con mancuernas,mancuernas,,,hombro
+Incline_Hammer_Curls,Curl martillo inclinado,mancuernas,,,-
+Lying_Rear_Delt_Raise,Pájaros acostado boca abajo,mancuernas,,,-
+One-Arm_Side_Laterals,Elevación lateral a un brazo,mancuernas,,,hombro
+One_Arm_Dumbbell_Bench_Press,Press de pecho a un brazo,mancuernas,,,hombro
+One_Arm_Dumbbell_Preacher_Curl,Curl predicador con mancuerna,mancuernas,,,-
+Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas abajo,mancuernas,,,-
+Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas arriba,mancuernas,,,-
+Seated_Dumbbell_Curl,Curl de bíceps sentado,mancuernas,,,-
+Seated_Dumbbell_Press,Press de hombro sentado con mancuernas,mancuernas,,,hombro|espalda
+Seated_Side_Lateral_Raise,Elevaciones laterales sentado,mancuernas,,,hombro
+Standing_Palms-In_Dumbbell_Press,Press de hombro con palmas enfrentadas,mancuernas,,,hombro|espalda
+Zottman_Curl,Curl Zottman,mancuernas,,,-
+Cable_Chest_Press,Press de pecho en polea,poleas,,,hombro
+Cable_Crunch,Crunch en polea,poleas,,,espalda
+Cable_Hammer_Curls_-_Rope_Attachment,Curl martillo en polea con cuerda,poleas,,,-
+Cable_Hip_Adduction,Aducción de cadera en polea,poleas,,,-
+Cable_One_Arm_Tricep_Extension,Extensión de tríceps en polea a un brazo,poleas,,,-
+Cable_Preacher_Curl,Curl predicador en polea,poleas,,,-
+Cable_Rear_Delt_Fly,Aperturas posteriores en polea,poleas,,,-
+Cable_Rope_Overhead_Triceps_Extension,Tríceps sobre la cabeza en polea,poleas,,,hombro
+Standing_Cable_Lift,Leñador ascendente en polea,poleas,,,hombro|espalda
+Cable_Seated_Lateral_Raise,Elevación lateral en polea sentado,poleas,,,hombro
+Cable_Shoulder_Press,Press de hombro en polea,poleas,,,hombro|espalda
+Close-Grip_Front_Lat_Pulldown,Jalón al pecho con agarre cerrado,poleas,,,-
+External_Rotation_with_Cable,Rotación externa en polea,poleas,,,-
+Front_Cable_Raise,Elevación frontal en polea,poleas,,,hombro
+Kneeling_High_Pulley_Row,Remo de rodillas en polea alta,poleas,,,rodilla
+Low_Cable_Crossover,Cruce en polea baja,poleas,,,hombro
+One-Legged_Cable_Kickback,Patada de glúteo en polea,poleas,,principiante,-
+One_Arm_Lat_Pulldown,Jalón al pecho a un brazo,poleas,,,-
+Pull_Through,Jalón entre piernas en polea,poleas,,,espalda
+Reverse_Grip_Triceps_Pushdown,Extensión de tríceps con agarre supino,poleas,,,-
+Seated_One-arm_Cable_Pulley_Rows,Remo sentado en polea a un brazo,poleas,,,-
+Standing_Biceps_Cable_Curl,Curl de bíceps en polea,poleas,,,-
+Standing_Cable_Wood_Chop,Leñador descendente en polea,poleas,,,hombro|espalda
+Triceps_Pushdown_-_Rope_Attachment,Extensión de tríceps con cuerda,poleas,,,-
+Underhand_Cable_Pulldowns,Jalón al pecho con agarre supino,poleas,,,-
+Ab_Crunch_Machine,Crunch en máquina,maquinas,,principiante,espalda
+Butterfly,Aperturas en máquina (pec deck),maquinas,,,hombro
+Calf_Press_On_The_Leg_Press_Machine,Pantorrilla en prensa,maquinas,,,-
+Dip_Machine,Fondos en máquina,maquinas,,,hombro
+Hack_Squat,Sentadilla hack,maquinas,,,rodilla|espalda
+Leverage_Chest_Press,Press de pecho en máquina de palanca,maquinas,,,hombro
+Leverage_High_Row,Remo alto en máquina,maquinas,,,-
+Leverage_Incline_Chest_Press,Press inclinado en máquina,maquinas,,,hombro
+Leverage_Iso_Row,Remo en máquina de palanca,maquinas,,,-
+Leverage_Shoulder_Press,Press de hombro en máquina,maquinas,,,hombro|espalda
+Lying_T-Bar_Row,Remo en T con pecho apoyado,maquinas,,,-
+Machine_Bench_Press,Press de pecho en máquina sentado,maquinas,,,hombro
+Machine_Bicep_Curl,Curl de bíceps en máquina,maquinas,,,-
+Machine_Preacher_Curls,Curl predicador en máquina,maquinas,,,-
+Machine_Triceps_Extension,Extensión de tríceps en máquina,maquinas,,,-
+Reverse_Machine_Flyes,Aperturas posteriores en máquina,maquinas,,,-
+Seated_Calf_Raise,Pantorrilla sentado en máquina,maquinas,,,-
+Seated_Leg_Curl,Curl femoral sentado,maquinas,,,-
+Single-Leg_Leg_Extension,Extensión de cuádriceps a una pierna,maquinas,,,rodilla
+Smith_Machine_Bench_Press,Press de banca en Smith,maquinas,,,hombro
+Smith_Machine_Incline_Bench_Press,Press inclinado en Smith,maquinas,,,hombro
+Standing_Leg_Curl,Curl femoral de pie,maquinas,,,-
+Thigh_Abductor,Abducción de cadera en máquina,maquinas,,,-
+Thigh_Adductor,Aducción de cadera en máquina,maquinas,,,-
