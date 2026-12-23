@@ -209,15 +209,21 @@ function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExerci
           <label class="sr" for="ej-q">Buscar ejercicio</label>
           <input id="ej-q" value={q} enterKeyHint="search" placeholder="Buscar ejercicio" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
           <ChipGroup label="Músculo" options={[['', 'Todos'], ...MUSCLE_GROUPS] as [MuscleGroup | '', string][]} value={muscle} onPick={setMuscle} />
-          <label for="ej-equipo">Equipo</label>
-          <select id="ej-equipo" value={place} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
-            {PLACE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-          <label for="ej-nivel">Nivel</label>
-          <select id="ej-nivel" value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value as Level | '')}>
-            <option value="">Todos</option>
-            {LEVEL_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          <div class="filter-pair">
+            <div>
+              <label for="ej-equipo">Equipo</label>
+              <select id="ej-equipo" value={place} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
+                {PLACE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label for="ej-nivel">Nivel</label>
+              <select id="ej-nivel" value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value as Level | '')}>
+                <option value="">Todos</option>
+                {LEVEL_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+          </div>
         </div>
       )}
       {list.length === 0 && <p class="muted">Conéctate a internet una vez para descargar los ejercicios.</p>}

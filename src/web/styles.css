@@ -3023,6 +3023,8 @@ section.card[id][tabindex="-1"] { scroll-margin-top: 9rem; }
 .sport-row.off { background: none; border-style: dashed; color: var(--muted); }
 .sport-row:focus-visible, a.ex-pick:focus-visible { outline: 3px solid var(--float); outline-offset: 2px; }
 .sport-filters { display: grid; gap: 0.6rem; }
+.filter-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.filter-pair select { width: 100%; min-width: 0; }
 a.ex-pick { text-decoration: none; }
 .ex-warn { color: var(--alert); font-weight: 700; }
 .sport-chips .chip { min-height: 2.75rem; }
