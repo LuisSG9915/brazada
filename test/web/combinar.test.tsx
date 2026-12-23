@@ -271,10 +271,10 @@ it('sin conexión y sin catálogo guardado no falla', async () => {
 });
 
 it('con conexión guarda el catálogo de ejercicios una vez por semana para poder armar rutinas sin red', async () => {
-  apiFetch.mockImplementation(async () => Response.json([{ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] }]));
+  apiFetch.mockImplementation(async () => Response.json(['ex_plancha', 'fx_Childs_Pose'].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa', images: [] }))));
   apiJson.mockResolvedValue(getRes(gymW()));
   const r = render(<SugerenciaEntreno />);
-  await waitFor(async () => expect(await localDb.exercises.count()).toBe(1));
+  await waitFor(async () => expect(await localDb.exercises.count()).toBe(2));
   expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
   await waitFor(async () => expect(await localDb.meta.get('exercise_catalog_at_2')).toBeTruthy());
   r.unmount();

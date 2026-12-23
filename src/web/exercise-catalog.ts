@@ -1,3 +1,4 @@
+import { isMobility } from '../shared/exercise-meta';
 import { apiFetch } from './api';
 import { localDb } from './db/local';
 
@@ -18,6 +19,7 @@ export async function refreshExerciseCatalog(missing = false): Promise<void> {
     const list = (await res.json()) as { id: string }[];
     if (!Array.isArray(list) || !list.length) return;
     await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
-    await localDb.meta.put({ key: KEY, value: Date.now() });
+    // Un servidor sin la migración 0054 aún no trae estiramientos: no se da por descargado.
+    if (list.some((x) => isMobility(x.id))) await localDb.meta.put({ key: KEY, value: Date.now() });
   } catch { /* sin red: se intenta en la próxima visita */ }
 }

@@ -1,3 +1,4 @@
+import { isMobility } from './exercise-meta';
 import { e1rmWithRir, isTimedExercise } from './progression';
 
 /** Con más repeticiones efectivas la fórmula del 1RM deja de ser fiable. */
@@ -27,7 +28,7 @@ export type StrengthHistory = {
   isNew: boolean;
 };
 
-const usable = (s: StrengthSet) => !s.deleted_at && !s.duration_s && (!s.block || s.block === 'principal') && (s.reps ?? 0) > 0;
+const usable = (s: StrengthSet) => !isMobility(s.exercise_id) && !s.deleted_at && !s.duration_s && (!s.block || s.block === 'principal') && (s.reps ?? 0) > 0;
 
 /** Historial por ejercicio desde los registros; sin series útiles, el ejercicio no aparece. */
 export function strengthHistories(

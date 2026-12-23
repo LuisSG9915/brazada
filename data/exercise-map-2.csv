@@ -62,7 +62,7 @@ Barbell_Incline_Bench_Press_-_Medium_Grip,Press inclinado con barra,barra,,,homb
 Barbell_Lunge,Zancadas con barra,barra,,,rodilla|espalda
 Barbell_Shrug,Encogimiento de hombros con barra,barra,,,espalda
 Close-Grip_Barbell_Bench_Press,Press de banca cerrado,barra,,,hombro
-Front_Barbell_Squat,Sentadilla frontal con barra,barra,,,rodilla|espalda
+Front_Barbell_Squat,Sentadilla frontal con barra,barra,,,hombro|rodilla|espalda
 Barbell_Shoulder_Press,Press de hombro sentado con barra,barra,,,hombro|espalda
 Reverse_Grip_Bent-Over_Rows,Remo con barra y agarre supino,barra,,,espalda
 Stiff-Legged_Barbell_Deadlift,Peso muerto con piernas rígidas,barra,,,espalda
@@ -78,7 +78,7 @@ Cross_Body_Hammer_Curl,Curl martillo cruzado,mancuernas,,,-
 Decline_Dumbbell_Bench_Press,Press declinado con mancuernas,mancuernas,,,hombro
 Dumbbell_Alternate_Bicep_Curl,Curl de bíceps alterno,mancuernas,,,-
 Dumbbell_Bench_Press_with_Neutral_Grip,Press de pecho con agarre neutro,mancuernas,,,hombro
-Dumbbell_One-Arm_Shoulder_Press,Press de hombro a un brazo,mancuernas,,,hombro
+Dumbbell_One-Arm_Shoulder_Press,Press de hombro a un brazo,mancuernas,,,hombro|espalda
 Dumbbell_One-Arm_Triceps_Extension,Extensión de tríceps a un brazo,mancuernas,,,hombro
 Dumbbell_Seated_One-Leg_Calf_Raise,Pantorrilla sentado a una pierna,mancuernas,,,-
 Dumbbell_Squat_To_A_Bench,Sentadilla al banco con mancuernas,mancuernas,,principiante,rodilla
@@ -90,22 +90,22 @@ Lying_Rear_Delt_Raise,Pájaros acostado boca abajo,mancuernas,,,-
 One-Arm_Side_Laterals,Elevación lateral a un brazo,mancuernas,,,hombro
 One_Arm_Dumbbell_Bench_Press,Press de pecho a un brazo,mancuernas,,,hombro
 One_Arm_Dumbbell_Preacher_Curl,Curl predicador con mancuerna,mancuernas,,,-
-Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas abajo,mancuernas,,,-
-Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas arriba,mancuernas,,,-
+Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas abajo,mancuernas,,,rodilla
+Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench,Curl de muñeca con palmas arriba,mancuernas,,,rodilla
 Seated_Dumbbell_Curl,Curl de bíceps sentado,mancuernas,,,-
 Seated_Dumbbell_Press,Press de hombro sentado con mancuernas,mancuernas,,,hombro|espalda
 Seated_Side_Lateral_Raise,Elevaciones laterales sentado,mancuernas,,,hombro
 Standing_Palms-In_Dumbbell_Press,Press de hombro con palmas enfrentadas,mancuernas,,,hombro|espalda
 Zottman_Curl,Curl Zottman,mancuernas,,,-
 Cable_Chest_Press,Press de pecho en polea,poleas,,,hombro
-Cable_Crunch,Crunch en polea,poleas,,,espalda
+Cable_Crunch,Crunch en polea,poleas,,,espalda|rodilla
 Cable_Hammer_Curls_-_Rope_Attachment,Curl martillo en polea con cuerda,poleas,,,-
 Cable_Hip_Adduction,Aducción de cadera en polea,poleas,,,-
 Cable_One_Arm_Tricep_Extension,Extensión de tríceps en polea a un brazo,poleas,,,-
 Cable_Preacher_Curl,Curl predicador en polea,poleas,,,-
 Cable_Rear_Delt_Fly,Aperturas posteriores en polea,poleas,,,-
 Cable_Rope_Overhead_Triceps_Extension,Tríceps sobre la cabeza en polea,poleas,,,hombro
-Standing_Cable_Lift,Leñador ascendente en polea,poleas,,,hombro|espalda
+Standing_Cable_Lift,Leñador ascendente en polea,poleas,,,hombro|espalda|rodilla
 Cable_Seated_Lateral_Raise,Elevación lateral en polea sentado,poleas,,,hombro
 Cable_Shoulder_Press,Press de hombro en polea,poleas,,,hombro|espalda
 Close-Grip_Front_Lat_Pulldown,Jalón al pecho con agarre cerrado,poleas,,,-

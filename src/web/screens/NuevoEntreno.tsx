@@ -1,4 +1,6 @@
 import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
+import { isMobility } from '../../shared/exercise-meta';
+import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
 import { weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
@@ -635,8 +637,10 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages name={g.name} images={g.images} />}
                 {g.block ? (
                   <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.seconds ?? ''} onInput={(e) => updGym(i, { seconds: (e.target as HTMLInputElement).value })} />
+                ) : isMobility(g.exercise_id) ? (
+                  <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
                 ) : <div class={detail ? 'grid3' : 'grid2'}>
-                  <input aria-label={`Reps ${g.name} ${i + 1}`} placeholder="reps" type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
+                  <input aria-label={`${isTimedExercise({ id: g.exercise_id, name: g.name }) ? 'Segundos' : 'Reps'} ${g.name} ${i + 1}`} placeholder={isTimedExercise({ id: g.exercise_id, name: g.name }) ? 'segundos' : 'reps'} type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
                   <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>}

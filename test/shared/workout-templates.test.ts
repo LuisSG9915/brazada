@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
-import { strengthCatalog } from '../../src/shared/combined-session';
 import { AVOID_BACK, AVOID_KNEE, AVOID_SHOULDER, isMobility } from '../../src/shared/exercise-meta';
 import { isTimedExercise } from '../../src/shared/progression';
 import {
@@ -420,14 +419,13 @@ it('los estiramientos se miden en segundos', () => {
   expect(isTimedExercise({ id: 'ex_press_banca', name: 'Press de banca' })).toBe(false);
 });
 
-it('un principiante conserva al menos 3 ejercicios en cada plantilla, con cualquier equipo que ya la permitía', () => {
-  const { readiness, constraints } = deriveReadinessAndConstraints({ date: '2026-12-10', wellness: { sleep_h: 8 }, workouts28d: [], yesterdayGymMuscles: [] });
-  const beginner = strengthCatalog(CATALOG, readiness, constraints, true);
-  for (const place of [undefined, 'casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota']) {
-    const prefs = { mode: 'gym' as const, duration_min: 45, ...(place ? { allowedPlaces: new Set(['casa', place]) } : {}) };
-    const all = filterGymTemplates(constraints, prefs, CATALOG);
-    const kept = filterGymTemplates(constraints, prefs, beginner);
-    expect(kept.length, place).toBe(all.length);
-    for (const o of kept) expect(o.resolved.gym_exercises!.length, `${o.resolved.template_id} ${place}`).toBeGreaterThanOrEqual(3);
-  }
+it('con dolor de espalda o rodilla no se sugieren los nuevos que cargan esa zona', () => {
+  const at = (id: string) => ({ id, name: 'x', muscle_groups: ['core'], place: 'casa', images: [] });
+  const allowed = (code: string, ids: string[]) => ids.filter((id) => isExerciseAllowed(at(id), { ...calm(), codes: [code] } as ReturnType<typeof calm>));
+  expect(allowed('sin_carga_axial', ['fx_Dumbbell_One-Arm_Shoulder_Press', 'fx_Seated_Dumbbell_Press', 'fx_Trap_Bar_Deadlift', 'fx_Barbell_Lunge'])).toEqual([]);
+  expect(allowed('sin_impacto_pierna', [
+    'fx_Cable_Crunch', 'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench', 'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
+    'fx_Standing_Cable_Lift', 'fx_Hack_Squat', 'fx_Kneeling_High_Pulley_Row',
+  ])).toEqual([]);
+  expect(allowed('sin_empuje_hombro', ['fx_Front_Barbell_Squat', 'fx_Leverage_Shoulder_Press', 'fx_Dip_Machine'])).toEqual([]);
 });

@@ -41,6 +41,7 @@ describe('ejercicios', () => {
     const byLevel = ['ex_plancha', 'fx_Front_Barbell_Squat', 'propio'].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa' }));
     expect(filterExercises(byLevel, { level: 'experto' }).map((x) => x.id)).toEqual(['fx_Front_Barbell_Squat']);
     expect(filterExercises(byLevel, { level: null })).toHaveLength(3);
+    expect(muscleOf({ muscle_groups: ['cuello'] })).toBe('espalda');
   });
 });
 

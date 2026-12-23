@@ -31,3 +31,7 @@ it('ignora calentamiento, cardio, series borradas y entrenos borrados', () => {
   expect(one(bad)).toBeUndefined();
   expect(one([set('a', 5, 99)], 'x', [{ ...W[0]!, deleted_at: 'x' }])).toBeUndefined();
 });
+it('estirar no tiene récords ni aparece en Tu fuerza', () => {
+  const sets = [set('a', 10, null, { exercise_id: 'fx_Arm_Circles' }), set('b', 12, null, { exercise_id: 'fx_Arm_Circles' })];
+  expect(strengthHistories(W, sets, () => 'Círculos de brazos').size).toBe(0);
+});

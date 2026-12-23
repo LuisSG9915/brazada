@@ -102,6 +102,23 @@ it('un teléfono con el catálogo anterior recién descargado vuelve a pedirlo',
   vi.mocked(apiFetch).mockClear();
   await refreshExerciseCatalog();
   expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
+  // Si el servidor todavía no tiene los nuevos, se vuelve a pedir en la próxima visita en lugar de esperar la semana.
+  vi.mocked(apiFetch).mockResolvedValueOnce(Response.json([{ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'] }]));
+  await refreshExerciseCatalog();
+  await refreshExerciseCatalog();
+  expect(apiFetch).toHaveBeenCalledTimes(3);
+});
+
+it('un estiramiento se registra en segundos, sin kg; una plancha, en segundos con kg', async () => {
+  await localDb.exercises.put({ id: 'fx_Childs_Pose', name: 'Postura del niño', muscle_groups: ['espalda baja'], place: 'casa', images: [] } as any);
+  const v = mount('/entreno/nuevo?tab=casa&ejercicio=fx_Childs_Pose', <NuevoEntreno />);
+  expect((await screen.findByLabelText('Segundos Postura del niño 1')).getAttribute('placeholder')).toBe('segundos');
+  expect(screen.queryByLabelText('Kg Postura del niño 1')).toBeNull();
+  v.unmount();
+  await localDb.exercises.put({ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] } as any);
+  mount('/entreno/nuevo?tab=casa&ejercicio=ex_plancha', <NuevoEntreno />);
+  expect(await screen.findByLabelText('Segundos Plancha 1')).toBeTruthy();
+  expect(screen.getByLabelText('Kg Plancha 1')).toBeTruthy();
 });
 
 it('sin catálogo explica qué hacer', async () => {
@@ -140,7 +157,7 @@ it('la ficha lleva al registro con el ejercicio ya puesto', async () => {
   expect(href).toBe('/entreno/nuevo?tab=gym&ejercicio=ex_plancha');
   v.unmount();
   mount(href, <NuevoEntreno />);
-  expect(await screen.findByLabelText('Reps ex_plancha 1')).toBeTruthy();
+  expect(await screen.findByLabelText('Segundos ex_plancha 1')).toBeTruthy();
 });
 
 it('Historial agrupa por mes, filtra y omite borrados', async () => {

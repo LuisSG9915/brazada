@@ -58,7 +58,7 @@ export const MUSCLE_GROUPS: [MuscleGroup, string][] = [
   ['pecho', 'Pecho'], ['espalda', 'Espalda'], ['hombro', 'Hombro'], ['brazo', 'Brazo'], ['pierna', 'Pierna'], ['gluteo', 'Glúteo'], ['core', 'Core'],
 ];
 const GROUP_OF: Record<string, MuscleGroup> = {
-  pecho: 'pecho', espalda: 'espalda', trapecio: 'espalda', 'espalda baja': 'espalda', hombro: 'hombro',
+  pecho: 'pecho', espalda: 'espalda', trapecio: 'espalda', 'espalda baja': 'espalda', cuello: 'espalda', hombro: 'hombro',
   biceps: 'brazo', triceps: 'brazo', antebrazo: 'brazo',
   cuadriceps: 'pierna', femoral: 'pierna', pantorrilla: 'pierna', aductores: 'pierna', abductores: 'gluteo', gluteo: 'gluteo', core: 'core',
 };

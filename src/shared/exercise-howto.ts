@@ -740,7 +740,7 @@ const HOW_TO: Record<string, string[]> = {
   ],
   fx_Kettlebell_Windmill: [
     'Sube la kettlebell sobre la cabeza con un brazo estirado y abre los pies.',
-    'Lleva la cadera hacia el lado de la pesa y baja la otra mano hacia el pie contrario.',
+    'Lleva la cadera hacia el lado de la pesa y baja la mano libre hacia el pie de su mismo lado.',
     'Mira la pesa y sube apretando el abdomen. Al terminar, cambia de lado.',
   ],
   'fx_Two-Arm_Kettlebell_Row': [
@@ -1053,7 +1053,7 @@ const HOW_TO: Record<string, string[]> = {
   fx_Flat_Bench_Lying_Leg_Raise: [
     'Acuéstate en un banco con las piernas estiradas fuera de él y sujétate de los lados.',
     'Sube las piernas casi rectas hasta apuntar al techo.',
-    'Baja lento hasta que la espalda empiece a arquearse y vuelve a subir.',
+    'Baja lento y detente antes de que la espalda se arquee.',
   ],
   'fx_Incline_Push-Up_Close-Grip': [
     'Apoya las manos juntas en una barra o mueble firme, con el cuerpo recto.',
@@ -1221,7 +1221,7 @@ const HOW_TO: Record<string, string[]> = {
     'Baja lento. Al terminar, cambia de pierna.',
   ],
   fx_Dumbbell_Squat_To_A_Bench: [
-    'De pie frente a un banco que quede detrás de ti, con una mancuerna en cada mano.',
+    'De pie, de espaldas a un banco, con una mancuerna en cada mano.',
     'Baja la cadera hasta tocar el banco, sin dejarte caer.',
     'Sube empujando el piso con los talones.',
   ],

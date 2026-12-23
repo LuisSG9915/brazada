@@ -1,6 +1,11 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
+import { strengthCatalog } from '../../src/shared/combined-session';
+import { isMobility, levelOf } from '../../src/shared/exercise-meta';
+import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
+import { filterGymTemplates } from '../../src/shared/workout-templates';
+import { searchExercises } from '../../src/worker/exercises/routes';
 
 const NOW = '2026-12-09T12:00:00Z';
 async function login(u: string) {
@@ -105,4 +110,24 @@ it('pasos por rango: solo los propios y con un tope de días', async () => {
   expect(await (await get('from=2026-12-03&to=2026-12-09')).json()).toEqual({ '2026-12-08': 5000 });
   expect((await get('from=2026-01-01&to=2026-12-09')).status).toBe(400);
   expect((await get('from=x')).status).toBe(400);
+});
+
+it('con el catálogo real, un principiante conserva al menos 3 ejercicios por plantilla con cualquier equipo', async () => {
+  const catalog = await searchExercises(env.DB, 'u1', '');
+  expect(catalog).toHaveLength(308);
+  for (const region of [null, 'hombro_izq', 'rodilla_izq', 'espalda_baja']) {
+    const { readiness, constraints } = deriveReadinessAndConstraints({
+      date: '2026-12-10', workouts28d: [], yesterdayGymMuscles: [],
+      wellness: region ? { pain_regions: JSON.stringify([{ region, level: 5 }]) } as any : null,
+    });
+    const beginner = strengthCatalog(catalog, readiness, constraints, true);
+    expect(beginner.some((e) => levelOf(e.id) === 'experto' || isMobility(e.id))).toBe(false);
+    for (const place of ['casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota', 'barra', 'maquinas', 'poleas']) {
+      const prefs = { mode: 'gym' as const, duration_min: 45, allowedPlaces: new Set(['casa', place]) };
+      const kept = filterGymTemplates(constraints, prefs, beginner);
+      expect(kept.length, `${region} ${place}`).toBe(filterGymTemplates(constraints, prefs, strengthCatalog(catalog, readiness, constraints)).length);
+      expect(kept.length, `${region} ${place}`).toBeGreaterThan(0);
+      for (const o of kept) expect(o.resolved.gym_exercises!.length, `${o.resolved.template_id} ${place}`).toBeGreaterThanOrEqual(3);
+    }
+  }
 });
