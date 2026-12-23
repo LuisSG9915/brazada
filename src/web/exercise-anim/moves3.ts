@@ -52,7 +52,7 @@ const rotate = (from: number, to: number) => (s: number): Pose3 => standing((sh,
   ? armDir(sh, [0.06, -1, 0.05], level(mix(from, to, s)))
   : onHip(STAND)(sh, k)));
 const rotation = (from: number, to: number, anchorZ: number, timeline: BaseMove['timeline']): TurnMove => ({
-  box: [-92, -174, 184, 190], view: ROTATION, pose: rotate(from, to), muscles: ['hombro-der'], timeline,
+  box: [-96, -176, 192, 206], view: ROTATION, pose: rotate(from, to), muscles: ['hombro-der'], timeline,
   anchors: (p) => [p.R.elb, ...feet(p)],
   ground: shadow(4, 0, 26, 32, ROTATION),
   props: (p) => {
@@ -286,7 +286,7 @@ export const TURN_MOVES: Record<string, TurnMove> = {
       dumbbell3(p[x].hand, unit([0.35 * s, 0.94 * s, (1 - s) * K[x]]), views.incline))],
   },
   'fx_Back_Flyes_-_With_Bands': {
-    box: TALL, view: views.back, pose: openArms(0, 80), muscles: ['hombros', 'espalda'], anchors: feet, ground: shadow(4, 0, 26, 32, views.back),
+    box: [-92, -188, 184, 204], view: views.back, pose: openArms(0, 80), muscles: ['hombros', 'espalda'], anchors: feet, ground: shadow(4, 0, 26, 32, views.back),
     timeline: [
       [0.6, 0, 0, 'Brazos al frente, con la liga tensa.'],
       [1.4, 0, 1, 'Abre los brazos hacia los lados.'],
@@ -303,7 +303,15 @@ export const TURN_MOVES: Record<string, TurnMove> = {
       [0.6, 1, 1, 'Aprieta el pecho.'],
       [1.7, 1, 0, 'Abre lento, sin soltar la tensión.'],
     ],
-    props: bandTo([-84, 140, 0], views.cross),
+    // La liga rodea el brazo por fuera en lugar de atravesar el torso.
+    props: (p) => {
+      const anchor: Vec = [-84, 140, 0];
+      return [post(anchor[0], anchor[2], 160, views.cross), ...(['R', 'L'] as const).map((x) => {
+        const h = p[x].hand, u = h[0] / (h[0] - anchor[0]);
+        const out = Math.max(26, Math.abs(mix(h[2], anchor[2], u)));
+        return cord(h[0] > 1 ? [h, [0, mix(h[1], anchor[1], u), out * K[x]], anchor] : [h, anchor], views.cross, 'band', 3);
+      })];
+    },
   },
   ex_face_pull: {
     box: [-84, -182, 184, 198], view: views.face, muscles: ['hombros'], anchors: feet, ground: shadow(4, 0, 26, 32, views.face),
@@ -323,7 +331,7 @@ export const TURN_MOVES: Record<string, TurnMove> = {
     },
   },
   ex_pallof: {
-    box: TALL, view: views.pallof, muscles: ['abdomen'], anchors: feet, ground: shadow(4, 0, 26, 32, views.pallof),
+    box: [-96, -176, 192, 206], view: views.pallof, muscles: ['abdomen'], anchors: feet, ground: shadow(4, 0, 26, 32, views.pallof),
     pose: (s) => standing((sh, k) => armIk(sh, [mix(17, 51, s), 128, 1.6 * k], [0, -0.7, k])),
     timeline: [
       [0.6, 0, 0, 'De lado a la polea, manos frente al pecho.'],
@@ -348,7 +356,7 @@ export const TURN_MOVES: Record<string, TurnMove> = {
     },
   },
   fx_Dumbbell_Shoulder_Press: {
-    box: [-86, -188, 184, 204], view: views.seat, pose: press([2, 107, 32], [2, 157, 15], SEAT, seatLeg), muscles: ['hombros'], anchors: feet,
+    box: [-86, -188, 184, 204], view: views.seat, pose: press([2, 107, 34], [2, 157, 24], SEAT, seatLeg), muscles: ['hombros'], anchors: feet,
     ground: shadow(16, 0, 44, 34, views.seat), timeline: PRESS,
     props: (p) => [
       solid([[[-14, 42, 9], 3], [[-14, 42, -9], 3], [[24, 42, 9], 3], [[24, 42, -9], 3]], views.seat, 'pad', -12),
