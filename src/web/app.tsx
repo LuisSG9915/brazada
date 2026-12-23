@@ -171,7 +171,8 @@ function LoginRoute() {
 }
 
 function PerfilRoute() {
-  return <Perfil onLogout={() => { resetSession(); location.replace('/login'); }} />;
+  const { params } = useRoute();
+  return <Perfil seccion={params.seccion} onLogout={() => { resetSession(); location.replace('/login'); }} />;
 }
 
 function NuevaComidaRoute() {
@@ -277,6 +278,7 @@ export function App() {
           <Route path="/salud" component={AvisoSalud} />
           <Route path="/consentimiento" component={Consentimiento} />
           <Route path="/perfil" component={PerfilRoute} />
+          <Route path="/perfil/:seccion" component={PerfilRoute} />
           <Route path="/comida" component={NuevaComidaRoute} />
           <Route path="/comida/nueva" component={NuevaComidaRoute} />
           <Route path="/comida/editar/:id" component={EditarComidaRoute} />

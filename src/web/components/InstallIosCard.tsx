@@ -20,7 +20,7 @@ export function InstallIosCard({ dismissible = false }: { dismissible?: boolean 
         <li>En Safari toca <strong>Compartir</strong>, el cuadro con la flecha hacia arriba.</li>
         <li>Elige <strong>Agregar a inicio</strong> y luego <strong>Agregar</strong>.</li>
         <li>Abre Tali Fitness desde el ícono nuevo e inicia sesión.</li>
-        <li>En Perfil, abre <strong>Recordatorios</strong> y actívalos.</li>
+        <li>En Perfil, entra a <strong>Recordatorios</strong> y actívalos.</li>
       </ol>
       {pending > 0 && <p role="status">Antes de cambiar, conéctate a internet: hay registros que aún no suben a tu cuenta y la app instalada no los vería.</p>}
       {dismissible && <button type="button" class="btn full" onClick={() => { try { localStorage.setItem(HIDDEN, '1'); } catch { /* sin almacenamiento */ } setShow(false); }}>Ahora no</button>}

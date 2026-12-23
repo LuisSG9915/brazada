@@ -138,7 +138,11 @@ export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial') return '/progreso';
   if (clean === '/habitos') return '/descubre';
-  if (clean === '/prueba-css' || clean === '/revisar' || clean === '/privacidad') return '/perfil';
+  if (clean.startsWith('/perfil/') || clean === '/revisar') return '/perfil';
+  if (clean === '/prueba-css') return '/perfil/entrenamiento';
+  if (clean === '/privacidad') return '/perfil/datos';
+  if (clean === '/medidas') return '/perfil/cuerpo';
+  if (clean === '/medicamentos' || clean === '/salud') return '/perfil/salud';
   if (clean === '/entreno/guiado' || clean === '/entreno/historial') return '/entreno/sugerido';
   if (clean.startsWith('/entreno/sesion/') || clean.startsWith('/entreno/ejercicio/')) return exerciseHomeFor(search);
   if (clean === '/entreno/sugerido' && new URLSearchParams(search).get('desde') === 'plan') return '/plan';

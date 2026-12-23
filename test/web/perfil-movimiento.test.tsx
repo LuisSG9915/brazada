@@ -43,7 +43,7 @@ beforeEach(async () => {
 });
 
 it('selector de perfil guarda con patchProfile y cachea', async () => {
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   fireEvent.click(await screen.findByLabelText('Gimnasio'));
   await waitFor(() => expect(patchProfile).toHaveBeenCalledWith({ movement_profile: 'gym' }));
   await waitFor(() => expect(getMovementProfile()).toBe('gym'));
@@ -52,7 +52,7 @@ it('selector de perfil guarda con patchProfile y cachea', async () => {
 it('sedentario con 2 entrenos de fuerza en 14 días ve el aviso a Gimnasio', async () => {
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 5);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   expect(await screen.findByText(/Últimamente entrenas más/)).toBeTruthy();
   expect(screen.getByText(/«Gimnasio»/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Sí, cambiar' }));
@@ -64,7 +64,7 @@ it('sedentario con 2 entrenos de fuerza en 14 días ve el aviso a Gimnasio', asy
 it('entrenos borrados o fuera de la ventana no cuentan', async () => {
   await workout('w1', 'fuerza', 1, true);
   await workout('w2', 'fuerza', 14);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await screen.findByLabelText('Gimnasio');
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -73,12 +73,12 @@ it('entrenos borrados o fuera de la ventana no cuentan', async () => {
 it('"Ahora no" oculta el aviso y no reaparece al recargar', async () => {
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
-  const a = render(<Perfil />);
+  const a = render(<Perfil seccion="entrenamiento" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Ahora no' }));
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
   expect(localStorage.getItem(DISMISS)).toBe('gym');
   a.unmount();
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await screen.findByLabelText('Gimnasio');
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -88,7 +88,7 @@ it('descarte de gym no oculta una sugerencia distinta (deporte)', async () => {
   localStorage.setItem(DISMISS, 'gym');
   await workout('w1', 'futbol', 1);
   await workout('w2', 'futbol', 2);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   expect(await screen.findByText(/«Deporte»/)).toBeTruthy();
 });
 
@@ -97,7 +97,7 @@ it('perfil deporte nunca muestra aviso', async () => {
   cacheMovementProfile('deporte');
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await screen.findByLabelText('Deporte');
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -110,7 +110,7 @@ it('sin perfil guardado y sin entrenamiento cargado: sin aviso ni radio marcado'
   cacheMovementProfile(null);
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await screen.findByLabelText('Gimnasio');
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -124,7 +124,7 @@ it('sin perfil guardado, con entrenamiento cargado se infiere: Gimnasio marcado,
     ? { ...defaultTrainingProfile(), activities: ['gimnasio'], onboarding_state: 'done', updated_at: 'x' } : undefined);
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await waitFor(() => expect((screen.getByRole('radio', { name: 'Gimnasio' }) as HTMLInputElement).checked).toBe(true));
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -136,7 +136,7 @@ it('entrenos sin actividad no cuentan como deporte', async () => {
     { id: 'w2', local_date: todayLocal() },
     { id: 'w3', activity: '', local_date: todayLocal() },
   ]);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   await screen.findByLabelText('Gimnasio');
   await settle();
   expect(screen.queryByText(/Últimamente entrenas más/)).toBeNull();
@@ -145,7 +145,7 @@ it('entrenos sin actividad no cuentan como deporte', async () => {
 it('sin perfil descargado no finge guardar: avisa y no cachea', async () => {
   await localDb.table('profile').clear();
   cacheMovementProfile(null);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   fireEvent.click(await screen.findByLabelText('Gimnasio'));
   expect(await screen.findByText('Conéctate a internet para guardar cómo te mueves.')).toBeTruthy();
   expect(getMovementProfile()).toBeNull();

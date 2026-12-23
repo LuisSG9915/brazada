@@ -9,7 +9,7 @@ export function Privacidad() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
+        <a class="back-btn" href="/perfil/datos" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil/datos'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Política de privacidad</h1></div>
       </header>
       <p class="muted">Última actualización: 21 de diciembre de 2026.</p>
@@ -25,7 +25,7 @@ export function Privacidad() {
         <h2>Datos de Health Connect (Android)</h2>
         <p>Si conectas Health Connect, Tali Fitness <strong>lee</strong>: sueño y sus etapas, frecuencia cardíaca, frecuencia cardíaca en reposo, variabilidad de la frecuencia cardíaca, oxígeno en sangre (SpO₂), ejercicio (entrenos), distancia, calorías activas, pasos, peso y el historial anterior a la conexión de esos mismos datos (para completar tus tendencias). Solo escribe en Health Connect si tú activas, de forma separada y opcional, «Compartir agua y comidas con Health Connect»: entonces copia ahí el agua que registres (volumen) y, si no tienes activado el modo suave, la energía (calorías) y la proteína de tus comidas, únicamente de lo registrado desde que lo activas. Puedes desactivarlo cuando quieras; lo ya copiado se administra o borra desde Health Connect, porque Tali Fitness no puede corregirlo ni borrarlo allá. Nunca escribimos peso, entrenos ni datos de salud distintos de esos.</p>
         <p>Usamos esos datos únicamente para mostrarte tu sueño, recuperación y entrenos en la app y para ajustar tus sugerencias de entrenamiento; las calorías activas también ajustan tu meta de calorías del día. Si usas el Coach IA, un resumen de tu sueño, frecuencia cardíaca en reposo y variabilidad de los últimos 28 días se procesa con inteligencia artificial en Cloudflare para responderte. Se envían a nuestro servidor por conexión cifrada (HTTPS) y se guardan en tu cuenta.</p>
-        <p>No vendemos tus datos, no los compartimos con terceros (salvo los proveedores que nos prestan el servicio, descritos más abajo), no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Si activas la sincronización en segundo plano (opcional, desde Perfil → Health Connect), Tali Fitness lee sueño, frecuencia cardíaca en reposo, variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos días cada unas 6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect; puedes apagarla en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier momento desde Health Connect; dejamos de leer de inmediato.</p>
+        <p>No vendemos tus datos, no los compartimos con terceros (salvo los proveedores que nos prestan el servicio, descritos más abajo), no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Si activas la sincronización en segundo plano (opcional, desde Perfil → Salud → Health Connect), Tali Fitness lee sueño, frecuencia cardíaca en reposo, variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos días cada unas 6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect; puedes apagarla en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier momento desde Health Connect; dejamos de leer de inmediato.</p>
       </section>
 
       <section class="card" aria-label="Servicios">
@@ -41,14 +41,14 @@ export function Privacidad() {
     <p><strong>Proveedores (encargados).</strong> Usamos Cloudflare para alojar la app, guardar los datos y procesar la inteligencia artificial, y Resend para enviarte el correo con tu código de acceso (solo recibe tu correo). Actúan por nuestra cuenta y solo para prestar el servicio; no usan tus datos para otros fines.</p>
     <p><strong>Cuánto tiempo.</strong> Conservamos tus datos mientras tengas cuenta. Tu sesión caduca tras 30 días sin usar la app. Al eliminar tu cuenta borramos tus datos y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse.</p>
     <p><strong>Errores técnicos.</strong> Si la app falla, enviamos el mensaje del error y la pantalla donde ocurrió, sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números largos). Los conservamos 30 días y solo sirven para corregir fallas.</p>
-    <p><strong>Consentimiento.</strong> Tratamos tus datos de salud solo con tu consentimiento expreso, que das al empezar. Puedes retirarlo cuando quieras en Perfil → Permiso sobre tus datos de salud: dejamos de recibir esos datos y el Coach queda en pausa hasta que lo aceptes de nuevo.</p>
+    <p><strong>Consentimiento.</strong> Tratamos tus datos de salud solo con tu consentimiento expreso, que das al empezar. Puedes retirarlo cuando quieras en Perfil → Datos y seguridad → Permiso sobre tus datos de salud: dejamos de recibir esos datos y el Coach queda en pausa hasta que lo aceptes de nuevo.</p>
     <p><strong>Fotos de progreso.</strong> Son opcionales y piden un permiso aparte. Se guardan en tu cuenta y solo se muestran con tu sesión; quien administra el servidor podría tener acceso técnico a ellas. No se analizan con inteligencia artificial, no se envían al Coach y no se comparten. Antes de subirlas quitamos los metadatos, incluida la ubicación. Puedes descargar o borrar cada una, o borrarlas todas y retirar el permiso, en Medidas.</p>
     <p><strong>Menores de edad.</strong> Tali Fitness es solo para personas de 18 años o más y no está dirigida a menores. Si crees que una persona menor de edad creó una cuenta, escríbenos y la eliminaremos.</p>
   </section>
 
       <section class="card" aria-label="Control">
         <h2>Tu control</h2>
-        <p>Puedes exportar una copia de tus datos (JSON y CSV; las fotos de progreso se descargan una por una en Medidas) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
+        <p>Puedes exportar una copia de tus datos (JSON y CSV; las fotos de progreso se descargan una por una en Medidas) y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Datos y seguridad → Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad pueden tardar hasta 30 días en purgarse. También puedes escribirnos{CONTACTO ? <> a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a></> : ''}.</p>
       </section>
 
       <p><a href="/">Volver a Tali Fitness</a></p>

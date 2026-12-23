@@ -109,9 +109,9 @@ it('Perfil muestra Entrenamiento y avisa si no hay día de descanso', async () =
   apiJson.mockImplementation(reply());
   apiJson.mockImplementation(async (path: string) =>
     path === '/api/training-profile' ? { ...pending, activities: ['caminata'], week, onboarding_state: 'done' } : undefined);
-  render(<Perfil />);
+  render(<Perfil seccion="entrenamiento" />);
   expect(await screen.findByText(/Tu semana no tiene ningún día de descanso/)).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Entrenamiento' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Entrenamiento', level: 1 })).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'Entrenamiento' })).getByRole('button', { name: 'Guardar entrenamiento' })).toBeTruthy();
 });
 
@@ -180,7 +180,7 @@ it('el perfil que llega tarde no pisa lo que la persona ya marcó', async () => 
 
 it('Perfil: el interruptor de modo detalle se guarda y se lee', async () => {
   apiJson.mockImplementation(async (path: string) => (path === '/api/training-profile' ? pending : undefined));
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   const sw = (await screen.findByRole('switch', { name: /Modo detalle/ })) as HTMLInputElement;
   expect(sw.checked).toBe(false);
   fireEvent.click(sw);

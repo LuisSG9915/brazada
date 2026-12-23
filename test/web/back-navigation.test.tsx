@@ -99,9 +99,12 @@ describe('back navigation coordinator', () => {
     const cases: [string, string][] = [
       ['/hallazgos', '/progreso'],
       ['/revision', '/progreso'],
-      ['/prueba-css', '/perfil'],
+      ['/prueba-css', '/perfil/entrenamiento'],
+      ['/perfil/salud', '/perfil'],
+      ['/medidas', '/perfil/cuerpo'],
+      ['/medicamentos', '/perfil/salud'],
       ['/revisar', '/perfil'],
-      ['/privacidad', '/perfil'],
+      ['/privacidad', '/perfil/datos'],
       ['/entreno/guiado', '/entreno/sugerido'],
       ['/entreno/historial', '/entreno/sugerido'],
       ['/entreno/sesion/swim_tec_01?ver=alberca', '/entreno/sugerido?ver=alberca'],
@@ -214,12 +217,10 @@ describe('back navigation coordinator', () => {
     render(<Bienvenida onDone={() => {}} onWeek={() => {}} />);
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' }));
-    fireEvent.click(screen.getByRole('radio', { name: /Me muevo poco/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.getByText('Cuéntanos de ti')).toBeTruthy();
 
     act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
-    expect(screen.getByText('¿Cómo te mueves hoy?')).toBeTruthy();
+    expect(screen.getByText('Antes de empezar')).toBeTruthy();
   });
 
   it('Camara: atrás cierra la cámara invocando onClose', () => {

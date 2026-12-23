@@ -12,7 +12,7 @@ import { CONSENT_VERSION } from '../../shared/consent';
 import { ageOn } from '../../shared/dates';
 import { defaultTrainingProfile } from '../../shared/training-profile';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
-import { DEFAULT_MASCOT_NAME, getMascotName, setMascotName } from '../mascot-name';
+import { getMascotName } from '../mascot-name';
 import { todayLocal } from '../today';
 import { cacheMovementProfile } from '../db/preferences';
 import { isMovementProfile, type MovementProfile } from '../../shared/movement-profile';
@@ -22,7 +22,7 @@ import {
   goalBlockedReason, bmiOf, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, type SafetyContext,
 } from '../../shared/safety';
 import {
-  ALLERGY_OPTIONS, CONDITION_OPTIONS, MEDICATION_MAX, hasPregnancyOrLactation, serializeAllergies, serializeConditions,
+  ALLERGY_OPTIONS, CONDITION_OPTIONS, MEDICATION_MAX, hasPregnancyOrLactation, parseAllergies, parseConditions, serializeAllergies, serializeConditions,
 } from '../../shared/clinical';
 
 type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
@@ -38,10 +38,13 @@ const MOVEMENT_OPTIONS: [MovementProfile, string, string][] = [
 ];
 
 type Form = {
-  movement: MovementProfile | ''; goal: Goal | ''; sex: 'M' | 'F' | ''; birth_date: string; height_cm: string; weight_kg: string; mascot: string;
+  movement: MovementProfile | ''; goal: Goal | ''; sex: 'M' | 'F' | ''; birth_date: string; height_cm: string; weight_kg: string;
   allergies: string[]; conditions: string[]; medications: string;
 };
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 4;
+type Step = 1 | 2 | 3 | 4;
+/** Se preguntan a la vista porque cambian las metas; las demás condiciones van en el desplegable. */
+const KEY_CONDITIONS = ['embarazo', 'lactancia'];
 
 /** Valida la pantalla de datos del cuerpo: lo necesario para calcular las metas. */
 export function bodyDataError(f: Pick<Form, 'sex' | 'birth_date' | 'height_cm' | 'weight_kg'>, today = todayLocal(), units: UnitSystem = 'metric'): string {
@@ -61,35 +64,46 @@ export function screeningComplete(answers: readonly (boolean | null)[]): boolean
 }
 
 export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () => void }) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
+  const [step, setStep] = useState<Step>(1);
   const [f, setF] = useState<Form>({
-    movement: '', goal: '', sex: '', birth_date: '', height_cm: '', weight_kg: '', mascot: getMascotName(),
+    movement: '', goal: '', sex: '', birth_date: '', height_cm: '', weight_kg: '',
     allergies: [], conditions: [], medications: '',
   });
   const [screening, setScreening] = useState<(boolean | null)[]>(() => ED_SCREEN_QUESTIONS.map(() => null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const answerScreening = (fn: (cur: (boolean | null)[]) => (boolean | null)[]) => { localSaved.current = false; setScreening(fn); };
   const touched = useRef(false);
   const localSaved = useRef(false);
-  const upd = (patch: Partial<Form>) => { touched.current = true; setF((cur) => ({ ...cur, ...patch })); };
+  /** Fijo: si se corrige algo y se reintenta, el peso se reescribe en vez de duplicarse. */
+  const weightId = useRef(newId());
+  const upd = (patch: Partial<Form>) => { touched.current = true; localSaved.current = false; setF((cur) => ({ ...cur, ...patch })); };
+
+  // Cada paso empieza arriba: el de seguridad es largo y el siguiente aparecería a la mitad.
+  useEffect(() => { document.documentElement.scrollTop = 0; }, [step]);
 
   useBackHandler(step > 1 && !busy, () => {
     setError('');
-    setStep((cur) => (cur > 1 ? ((cur - 1) as 1 | 2 | 3 | 4 | 5 | 6) : cur));
+    setStep((cur) => (cur > 1 ? ((cur - 1) as Step) : cur));
   });
 
   useEffect(() => {
     void localDb.table('profile').get('profile').then((row: any) => {
       if (!row || touched.current) return;
+      if (parseAllergies(row.allergies).length || parseConditions(row.conditions).some((c) => !KEY_CONDITIONS.includes(c)) || row.medications) setExtrasOpen(true);
       setF((cur) => ({
         ...cur,
         movement: isMovementProfile(row.movement_profile) ? row.movement_profile : cur.movement,
         goal: row.goal ?? cur.goal, sex: row.sex ?? cur.sex, birth_date: row.birth_date ?? cur.birth_date,
         height_cm: row.height_cm != null ? String(row.height_cm) : cur.height_cm,
+        allergies: parseAllergies(row.allergies), conditions: parseConditions(row.conditions),
+        medications: typeof row.medications === 'string' ? row.medications : '',
       }));
     });
   }, []);
 
+  /** Abierto si ya había algo que revisar. */
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const age = ageFromBirthDate(f.birth_date, todayLocal());
   const positive = edScreenPositive(screening);
@@ -103,28 +117,23 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       if (!consent) { setError('Para continuar, acepta el tratamiento de tus datos de salud.'); return; }
       setError(''); setStep(2); return;
     }
-    if (step === 2) { if (!f.movement) { setError('Elige una opción.'); return; } setError(''); setStep(3); return; }
-    if (step === 3) {
+    if (step === 2) {
       const msg = bodyDataError(f, undefined, getUnits());
       if (msg) { setError(msg); return; }
-      setError(''); setStep(4); return;
+      setError(''); setStep(3); return;
     }
-    if (step === 4) { setError(''); setStep(5); return; }
-    if (step === 5) {
+    if (step === 3) {
       if (!screeningComplete(screening)) { setError('Responde las 5 preguntas para continuar.'); return; }
-      const ctx: SafetyContext = { age, edScreenPositive: edScreenPositive(screening), pregnantOrLactating, bmi };
-      if (f.goal && goalBlockedReason(f.goal, ctx)) upd({ goal: '' });
-      setError(''); setStep(6); return;
-    }
-    if (step === 6) {
-      if (!f.goal) { setError('Elige tu objetivo.'); return; }
-      if (goalBlockedReason(f.goal, safetyCtx)) { setError('Por tu seguridad, ese objetivo no está disponible.'); return; }
-      setError(''); setStep(7);
+      if (f.goal && goalBlockedReason(f.goal, safetyCtx)) upd({ goal: '' });
+      setError(''); setStep(4);
     }
   }
 
-  /** Guarda perfil, peso y nombre una sola vez; el perfil de entrenamiento queda en "saltado" con valores por defecto. */
+  /** Guarda perfil y peso una sola vez; el perfil de entrenamiento queda en "saltado" con valores por defecto. */
   async function finish(destination: 'home' | 'week') {
+    if (!f.goal) { setError('Elige tu objetivo.'); return; }
+    if (goalBlockedReason(f.goal, safetyCtx)) { setError('Por tu seguridad, ese objetivo no está disponible.'); return; }
+    if (!f.movement) { setError('Elige cómo te mueves.'); return; }
     setBusy(true); setError('');
     try {
       if (!localSaved.current) {
@@ -133,22 +142,21 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         cacheGentleMode(edScreenPositive(screening));
         await save('profile', {
           ...prev,
-          mascot_name: f.mascot.trim().slice(0, 20) || DEFAULT_MASCOT_NAME,
           sex: f.sex || null, birth_date: f.birth_date || null, height_cm: f.height_cm ? Number(f.height_cm) : null,
-          movement_profile: f.movement || prev.movement_profile || null,
-          goal: f.goal || 'mantener', protein_g_per_kg: prev.protein_g_per_kg ?? 1.8,
+          movement_profile: f.movement,
+          goal: f.goal, protein_g_per_kg: prev.protein_g_per_kg ?? 1.8,
           pool_length_m: prev.pool_length_m ?? 25, plate_diameter_cm: prev.plate_diameter_cm ?? null,
           ed_screen_positive: positive ? 1 : 0,
           ed_screen_at: now,
           health_disclaimer_at: now,
           health_consent_at: now, health_consent_version: CONSENT_VERSION,
-          allergies: serializeAllergies(f.allergies),
-          conditions: serializeConditions(f.conditions),
-          medications: f.medications.trim().slice(0, MEDICATION_MAX) || null,
+          // Vacío explícito y no null: con null el servidor conservaría lo que hubiera antes.
+          allergies: serializeAllergies(f.allergies) ?? '[]',
+          conditions: serializeConditions(f.conditions) ?? '[]',
+          medications: f.medications.trim().slice(0, MEDICATION_MAX),
         });
-        if (f.weight_kg) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(f.weight_kg), source: 'manual' });
-        if (f.movement) cacheMovementProfile(f.movement);
-        setMascotName(f.mascot);
+        if (f.weight_kg) await save('body_metric', { id: weightId.current, local_date: todayLocal(), weight_kg: Number(f.weight_kg), source: 'manual' });
+        cacheMovementProfile(f.movement);
         localSaved.current = true;
         void syncNow().catch(() => undefined);
       }
@@ -164,7 +172,12 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     }
   }
 
-  const name = f.mascot.trim() || DEFAULT_MASCOT_NAME;
+  const name = getMascotName();
+  const toggleCondition = (id: string) => upd({ conditions: f.conditions.includes(id) ? f.conditions.filter((x) => x !== id) : [...f.conditions, id] });
+  const conditionButton = (o: (typeof CONDITION_OPTIONS)[number]) => {
+    const on = f.conditions.includes(o.id);
+    return <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'} onClick={() => toggleCondition(o.id)}>{o.label}</button>;
+  };
   const blockReason = goalBlockedReason('perder', safetyCtx);
   const nextLabel = step === 1 ? 'Entendido, continuar' : 'Siguiente';
   return (
@@ -194,21 +207,6 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
 
       {step === 2 && (
         <section class="onb-step">
-          <Mascot mood="swim" size={96} name={name} />
-          <h1>¿Cómo te mueves hoy?</h1>
-          <div class="goal-grid" role="radiogroup" aria-label="Cómo te mueves">
-            {MOVEMENT_OPTIONS.map(([v, emoji, label]) => (
-              <button key={v} type="button" role="radio" aria-checked={f.movement === v} class={f.movement === v ? 'goal-card on' : 'goal-card'}
-                onClick={() => upd({ movement: v })}>
-                <span class="quick-emoji" aria-hidden="true">{emoji}</span><span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {step === 3 && (
-        <section class="onb-step">
           <h1>Cuéntanos de ti</h1>
           <p class="muted">Solo para calcular tus metas. Puedes cambiarlo en tu perfil.</p>
           <div class="quick-opts n2" role="radiogroup" aria-label="Sexo">
@@ -225,57 +223,57 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         </section>
       )}
 
-      {step === 4 && (
+      {step === 3 && (
         <section class="onb-step">
-          <h1>¿Algo que debamos cuidar?</h1>
-          <p class="muted">Opcional. Solo lo usamos para avisos de seguridad; no sustituye la atención médica. Puedes cambiarlo en tu perfil.</p>
+          <h1>Para cuidarte</h1>
+          <p class="muted">Con esto evitamos metas que no te convienen. No sustituye la atención médica.</p>
           <div class="card" style="text-align:left;width:100%">
-            <h2>Alergias alimentarias</h2>
-            <div class="quick-opts n3" role="group" aria-label="Alergias alimentarias">
-              {ALLERGY_OPTIONS.map((o) => {
-                const on = f.allergies.includes(o.id);
-                return (
-                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
-                    onClick={() => upd({ allergies: on ? f.allergies.filter((x) => x !== o.id) : [...f.allergies, o.id] })}>{o.label}</button>
-                );
-              })}
+            <h2>¿Embarazo o lactancia?</h2>
+            <div class="quick-opts n2" role="group" aria-label="Embarazo o lactancia">
+              {CONDITION_OPTIONS.filter((o) => KEY_CONDITIONS.includes(o.id)).map(conditionButton)}
             </div>
-            <p class="muted">Si no tienes, déjalo vacío.</p>
-          </div>
-          <div class="card" style="text-align:left;width:100%">
-            <h2>Condiciones</h2>
-            <div class="quick-opts n3" role="group" aria-label="Condiciones de salud">
-              {CONDITION_OPTIONS.map((o) => {
-                const on = f.conditions.includes(o.id);
-                return (
-                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
-                    onClick={() => upd({ conditions: on ? f.conditions.filter((x) => x !== o.id) : [...f.conditions, o.id] })}>{o.label}</button>
-                );
-              })}
-            </div>
-            <p class="muted">Embarazo y lactancia desactivan las metas para bajar de peso.</p>
+            <p class="muted">Si no aplica, déjalo así. Desactivan las metas para bajar de peso.</p>
           </div>
           <div style="text-align:left;width:100%">
-            <label for="ob-meds">Medicamentos que tomes (opcional)</label>
-            <input id="ob-meds" type="text" maxLength={MEDICATION_MAX} value={f.medications}
-              placeholder="Ninguno" onInput={(e) => upd({ medications: (e.target as HTMLInputElement).value })} />
-            <p class="muted">Solo para tu contexto. La app no revisa interacciones.</p>
+            <details class="more" open={extrasOpen} onToggle={(e) => setExtrasOpen((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary>Alergias, otras condiciones o medicamentos (opcional)</summary>
+              <div>
+                <h3>Alergias alimentarias</h3>
+                <div class="quick-opts n3" role="group" aria-label="Alergias alimentarias">
+                  {ALLERGY_OPTIONS.map((o) => {
+                    const on = f.allergies.includes(o.id);
+                    return (
+                      <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
+                        onClick={() => upd({ allergies: on ? f.allergies.filter((x) => x !== o.id) : [...f.allergies, o.id] })}>{o.label}</button>
+                    );
+                  })}
+                </div>
+                <p class="muted">Si no tienes, déjalo vacío.</p>
+              </div>
+              <div>
+                <h3>Otras condiciones</h3>
+                <div class="quick-opts n2" role="group" aria-label="Otras condiciones de salud">
+                  {CONDITION_OPTIONS.filter((o) => !KEY_CONDITIONS.includes(o.id)).map(conditionButton)}
+                </div>
+              </div>
+              <div>
+                <label for="ob-meds">Medicamentos que tomes (opcional)</label>
+                <input id="ob-meds" type="text" maxLength={MEDICATION_MAX} value={f.medications}
+                  placeholder="Ninguno" onInput={(e) => upd({ medications: (e.target as HTMLInputElement).value })} />
+                <p class="muted">Solo para tu contexto. La app no revisa interacciones.</p>
+              </div>
+            </details>
           </div>
-        </section>
-      )}
-
-      {step === 5 && (
-        <section class="onb-step">
-          <h1>Cómo te sientes con la comida</h1>
+          <h2>Cómo te sientes con la comida</h2>
           <p class="muted">Estas preguntas nos ayudan a cuidarte. No se guardan tus respuestas, solo si el resultado fue positivo.</p>
           {ED_SCREEN_QUESTIONS.map((q, i) => (
             <div key={i} class="card" style="text-align:left;width:100%">
               <p id={`ed-q-${i}`}>{q}</p>
               <div class="quick-opts n2" role="radiogroup" aria-labelledby={`ed-q-${i}`}>
                 <button type="button" role="radio" aria-checked={screening[i] === true} class={screening[i] === true ? 'quick-opt on' : 'quick-opt'}
-                  onClick={() => { setError(''); setScreening((cur) => cur.map((v, j) => (j === i ? true : v))); }}>Sí</button>
+                  onClick={() => { setError(''); answerScreening((cur) => cur.map((v, j) => (j === i ? true : v))); }}>Sí</button>
                 <button type="button" role="radio" aria-checked={screening[i] === false} class={screening[i] === false ? 'quick-opt on' : 'quick-opt'}
-                  onClick={() => { setError(''); setScreening((cur) => cur.map((v, j) => (j === i ? false : v))); }}>No</button>
+                  onClick={() => { setError(''); answerScreening((cur) => cur.map((v, j) => (j === i ? false : v))); }}>No</button>
               </div>
             </div>
           ))}
@@ -285,7 +283,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         </section>
       )}
 
-      {step === 6 && (
+      {step === 4 && (
         <section class="onb-step">
           <h1>¿Cuál es tu objetivo?</h1>
           {blockReason === 'menor' && (
@@ -311,24 +309,21 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
               </button>
             ))}
           </div>
-        </section>
-      )}
-
-      {step === 7 && (
-        <section class="onb-step">
-          <Mascot mood="happy" size={110} name={name} />
-          <h1>Ponle nombre a tu Tali</h1>
-          <p class="muted">Te acompañará en tu día a día.</p>
-          <p class="muted">Tu primer paso al empezar: registra una comida con una foto. Toma menos de 10 segundos y ya verás tus metas de proteína y agua en Hoy.</p>
-          <label for="ob-name" class="sr">Nombre de tu Tali</label>
-          <input id="ob-name" type="text" maxLength={20} value={f.mascot} placeholder={DEFAULT_MASCOT_NAME}
-            onInput={(e) => upd({ mascot: (e.target as HTMLInputElement).value })} />
+          <h2>¿Cómo te mueves hoy?</h2>
+          <div class="goal-grid" role="radiogroup" aria-label="Cómo te mueves">
+            {MOVEMENT_OPTIONS.map(([v, emoji, label]) => (
+              <button key={v} type="button" role="radio" aria-checked={f.movement === v} class={f.movement === v ? 'goal-card on' : 'goal-card'}
+                onClick={() => upd({ movement: v })}>
+                <span class="quick-emoji" aria-hidden="true">{emoji}</span><span>{label}</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
       {error && <p class="error" role="alert">{error}</p>}
       <div class="item-row onb-actions">
-        {step > 1 && <button type="button" class="btn" disabled={busy} onClick={() => { setError(''); setStep((step - 1) as 1 | 2 | 3 | 4 | 5 | 6); }}>Atrás</button>}
+        {step > 1 && <button type="button" class="btn" disabled={busy} onClick={() => { setError(''); setStep((step - 1) as Step); }}>Atrás</button>}
         {step < TOTAL_STEPS
           ? <button type="button" class="btn primary" onClick={next}>{nextLabel}</button>
           : <button type="button" class="btn primary" disabled={busy} onClick={() => void finish('home')}>Empezar</button>}

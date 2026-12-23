@@ -7,7 +7,7 @@ export function AvisoSalud() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil'); }}><IconBack size={20} /></a>
+        <a class="back-btn" href="/perfil/salud" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/perfil/salud'); }}><IconBack size={20} /></a>
         <div class="subbar-title"><h1>Aviso de salud</h1></div>
       </header>
 

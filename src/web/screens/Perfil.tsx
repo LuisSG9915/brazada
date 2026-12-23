@@ -3,11 +3,12 @@ import { HeightField, WeightField } from '../components/UnitFields';
 import { swimUnit } from '../units';
 import { ThemeCard } from '../components/ThemeCard';
 import { useEffect, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { apiFetch, apiJson } from '../api';
 import { navigateBack } from '../back';
 import { clearLocalData, localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
-import { IconBack, IconCheck } from '../components/Icons';
+import { IconBack, IconCheck, IconChevronRight } from '../components/Icons';
 import { newId } from '../../shared/ids';
 import { todayLocal } from '../today';
 import { PasskeyCard } from '../components/PasskeyCard';
@@ -24,6 +25,7 @@ import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { addDays } from '../../shared/dates';
 import { MOVEMENT_PROFILES, inferMovementProfile, suggestProfileChange, type MovementProfile } from '../../shared/movement-profile';
 import { cacheMovementProfile, getMovementProfile, patchProfile } from '../db/preferences';
+import { DEFAULT_MASCOT_NAME, getMascotName, setMascotName } from '../mascot-name';
 import { trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { ReCribado } from '../components/ReCribado';
@@ -94,7 +96,48 @@ const accLine = (g: AccuracyGroup) => `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g
 const MP_HINT_KEY = 'brazada.movement_profile_hint_dismissed';
 const readDismissed = () => { try { return localStorage.getItem(MP_HINT_KEY); } catch { return null; } };
 
-export function Perfil({ onLogout = () => location.assign('/login') }: { onLogout?: () => void } = {}) {
+type Seccion = 'cuerpo' | 'salud' | 'entrenamiento' | 'avisos' | 'apariencia' | 'datos';
+const SECCIONES: Record<Seccion, { title: string; desc: string }> = {
+  cuerpo: { title: 'Cuerpo y metas', desc: 'Datos físicos, objetivo, proteína y alberca' },
+  salud: { title: 'Salud', desc: 'Alergias, condiciones, medicamentos y reloj' },
+  entrenamiento: { title: 'Entrenamiento', desc: 'Cómo te mueves, equipo y tu semana' },
+  avisos: { title: 'Recordatorios', desc: 'Comidas, entreno y avisos en este teléfono' },
+  apariencia: { title: 'Apariencia y unidades', desc: 'Tema, unidades, zona horaria y nombre de tu Tali' },
+  datos: { title: 'Datos y seguridad', desc: 'Acceso, exportar, permisos y opciones avanzadas' },
+};
+const isSeccion = (v: string | undefined): v is Seccion => v != null && Object.hasOwn(SECCIONES, v);
+/** Anclas de cuando Perfil era una sola página. */
+const OLD_HASH: Record<string, Seccion> = { recordatorios: 'avisos', seguridad: 'datos', 'health-connect': 'salud', apariencia: 'apariencia' };
+
+/** Nombre de la mascota; vacío vuelve a «Tali». */
+function NombreTali() {
+  const [name, setName] = useState(getMascotName);
+  const [saved, setSaved] = useState(false);
+  return (
+    <form class="card" noValidate onSubmit={(e) => { e.preventDefault(); setMascotName(name); setName(getMascotName()); setSaved(true); }}>
+      <h2>Tu Tali</h2>
+      <label for="mascot-name">Nombre de tu Tali</label>
+      <input id="mascot-name" type="text" maxLength={20} value={name} placeholder={DEFAULT_MASCOT_NAME}
+        onInput={(e) => { setName((e.target as HTMLInputElement).value); setSaved(false); }} />
+      {saved && <p class="status-ok" role="status"><IconCheck size={16} /><span>Nombre guardado.</span></p>}
+      <button class="btn full">Guardar nombre</button>
+    </form>
+  );
+}
+
+export function Perfil({ onLogout = () => location.assign('/login'), seccion }: { onLogout?: () => void; seccion?: string } = {}) {
+  const { route } = useLocation();
+  const sec: Seccion | null = isSeccion(seccion) ? seccion : null;
+  /** Lo guardado ya se leyó: antes de eso, guardar escribiría los valores de fábrica. */
+  const [ready, setReady] = useState(false);
+  /** Secciones con cambios sin guardar; el borrador vive mientras no se salga de Perfil. */
+  const [dirty, setDirty] = useState<ReadonlySet<Seccion>>(new Set());
+  const mark = (k: Seccion, on = true) => setDirty((cur) => {
+    if (cur.has(k) === on) return cur;
+    const next = new Set(cur);
+    if (on) next.add(k); else next.delete(k);
+    return next;
+  });
   const [p, setP] = useState({
     sex: '', birth_date: '', height_cm: '', goal: 'mantener' as Goal,
     protein_g_per_kg: '1.8', pool_length_m: '25', plate_diameter_cm: '',
@@ -174,7 +217,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
           return next;
         });
       }
-    });
+    }).catch(() => undefined).finally(() => setReady(true));
     void fetchTrainingProfile().then((t) => {
       if (t) { const { updated_at: _u, ...rest } = t; setTp(rest); }
     });
@@ -216,11 +259,17 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     })();
   }, []);
 
-  // Accesos directos desde Descubre (/perfil#recordatorios…): abre la sección, la muestra y le pasa el foco
-  // después de que el anunciador de rutas lo ponga en el h1.
+  useEffect(() => { setMsg(''); setError(''); document.documentElement.scrollTop = 0; }, [sec]);
+
+  // Accesos directos (/perfil/salud#health-connect): muestra la tarjeta y le pasa el foco después de que el anunciador
+  // de rutas lo ponga en el h1. Un ancla antigua sobre el índice lleva a su sección.
   useEffect(() => {
     const id = typeof location !== 'undefined' ? decodeURIComponent(location.hash.slice(1)) : '';
     if (!id) return;
+    if (!sec) {
+      if (Object.hasOwn(OLD_HASH, id)) route?.(`/perfil/${OLD_HASH[id]}${id === 'health-connect' ? '#health-connect' : ''}`, true);
+      return;
+    }
     const timer = setTimeout(() => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -231,10 +280,10 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
       el.focus({ preventScroll: true });
     }, 250);
     return () => clearTimeout(timer);
-  }, []);
+  }, [sec]);
 
   useEffect(() => {
-    if (!detailMode) return;
+    if (!detailMode || sec !== 'datos') return;
     let off = false;
     setCalError('');
     apiJson<{ items: CalibrationItem[]; min_samples?: number }>('/api/meals/calibration')
@@ -256,7 +305,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
         if (!off) setAccuracyError('No se pudo cargar la precisión. Verifica tu conexión.');
       });
     return () => { off = true; };
-  }, [detailMode]);
+  }, [detailMode, sec]);
 
   async function resetCalibration(foodId: string) {
     setCalBusy(foodId);
@@ -271,39 +320,75 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     }
   }
 
-  const set = (k: keyof typeof p) => (e: Event) => setP({ ...p, [k]: (e.target as HTMLInputElement).value });
+  const set = (k: keyof typeof p) => (e: Event) => { mark('cuerpo'); setP({ ...p, [k]: (e.target as HTMLInputElement).value }); };
 
-  async function submit(e: Event) {
+  const savedProfile = async () => (await localDb.table('profile').get('profile')) as Record<string, any> | undefined;
+
+  async function saveCuerpo(e: Event) {
     e.preventDefault(); setError(''); setMsg('');
+    const prev = (await savedProfile()) ?? {};
+    // Cuenta lo guardado y también lo marcado en Salud sin guardar: ante la duda, lo más cuidadoso.
+    const conds = [...new Set([...parseConditions(prev.conditions), ...conditions])];
     const protein = Number(p.protein_g_per_kg);
-    const protMin = conditions.includes('renal') ? 0.5 : 1.6;
+    const protMin = conds.includes('renal') ? 0.5 : 1.6;
     if (!(protein >= protMin && protein <= 2.2)) { setError(`La proteína va de ${protMin} a 2.2 g por kg.`); return; }
     if (p.plate_diameter_cm) {
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) { setError('El diámetro del plato va de 10 a 45 cm.'); return; }
     }
-    const safetyCtx: SafetyContext = {
-      age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive,
-      pregnantOrLactating: hasPregnancyOrLactation(conditions),
+    const ctx: SafetyContext = {
+      age: ageFromBirthDate(p.birth_date, todayLocal()), edScreenPositive: screeningPositive || prev.ed_screen_positive === 1,
+      pregnantOrLactating: hasPregnancyOrLactation(conds),
       bmi: bmiOf(Number(weight) || null, Number(p.height_cm) || null),
     };
-    if (goalBlockedReason(p.goal, safetyCtx)) {
+    if (goalBlockedReason(p.goal, ctx)) {
       setError('Por tu seguridad, ese objetivo no está disponible. Elige mantener o rendir.');
       return;
     }
-    const prev = (await localDb.table('profile').get('profile')) ?? {};
-    await save('profile', {
-      ...prev,
-      sex: p.sex || null, birth_date: p.birth_date || null, height_cm: p.height_cm ? Number(p.height_cm) : null,
-      goal: p.goal, protein_g_per_kg: protein, pool_length_m: Number(p.pool_length_m),
-      plate_diameter_cm: p.plate_diameter_cm ? Number(p.plate_diameter_cm) : null,
-      allergies: serializeAllergies(allergies),
-      conditions: serializeConditions(conditions),
-      medications: medications.trim().slice(0, MEDICATION_MAX) || null,
-    });
-    if (weight) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(weight), source: 'manual' });
+    try {
+      await save('profile', {
+        ...prev,
+        sex: p.sex || null, birth_date: p.birth_date || null, height_cm: p.height_cm ? Number(p.height_cm) : null,
+        goal: p.goal, protein_g_per_kg: protein, pool_length_m: Number(p.pool_length_m),
+        plate_diameter_cm: p.plate_diameter_cm ? Number(p.plate_diameter_cm) : null,
+      });
+      if (weight) await save('body_metric', { id: newId(), local_date: todayLocal(), weight_kg: Number(weight), source: 'manual' });
+    } catch { setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.'); return; }
     void syncNow().catch(() => undefined);
-    setMsg('Perfil guardado.');
+    setWeight('');
+    mark('cuerpo', false);
+    setMsg('Datos guardados.');
+  }
+
+  /** Solo toca lo clínico. Si deja bloqueado el objetivo guardado, lo cambia a mantener en el mismo guardado y lo dice. */
+  async function saveSalud(e: Event) {
+    e.preventDefault(); setError(''); setMsg('');
+    const prev = await savedProfile().catch(() => undefined);
+    if (!prev) { setError('Aún no tenemos tus datos en este teléfono. Conéctate, o llena primero «Cuerpo y metas».'); return; }
+    const ctx: SafetyContext = {
+      age: ageFromBirthDate(prev.birth_date, todayLocal()), edScreenPositive: screeningPositive || prev.ed_screen_positive === 1,
+      pregnantOrLactating: hasPregnancyOrLactation(conditions),
+    };
+    const goalOff = Boolean(prev.goal && goalBlockedReason(prev.goal, ctx));
+    // El mínimo de proteína baja solo con enfermedad renal; al quitarla vuelve el mínimo normal.
+    const protUp = !conditions.includes('renal') && typeof prev.protein_g_per_kg === 'number' && prev.protein_g_per_kg < 1.6;
+    const ok = await patchProfile({
+      // Vacío explícito y no null: con null el servidor conserva lo anterior y no se podría quitar una condición.
+      allergies: serializeAllergies(allergies) ?? '[]',
+      conditions: serializeConditions(conditions) ?? '[]',
+      medications: medications.trim().slice(0, MEDICATION_MAX),
+      ...(goalOff ? { goal: 'mantener' } : {}),
+      ...(protUp ? { protein_g_per_kg: 1.6 } : {}),
+    });
+    if (!ok) { setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.'); return; }
+    setP((cur) => ({
+      ...cur,
+      goal: goalBlockedReason(cur.goal, ctx) ? 'mantener' : cur.goal,
+      protein_g_per_kg: protUp && Number(cur.protein_g_per_kg) < 1.6 ? '1.6' : cur.protein_g_per_kg,
+    }));
+    void syncNow().catch(() => undefined);
+    mark('salud', false);
+    setMsg(['Salud guardada.', goalOff && 'Por tu seguridad, tu objetivo cambió a mantener.', protUp && 'Tu proteína subió a 1.6 g por kg.'].filter(Boolean).join(' '));
   }
 
   const localConfig = (on: boolean) => ({
@@ -438,6 +523,7 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
     try {
       await saveTrainingProfile(body);
       setTp(body);
+      mark('entrenamiento', false);
       setTpMsg('Entrenamiento guardado.');
     } catch {
       setTpError('No se pudo guardar. Revisa tu conexión.');
@@ -498,371 +584,399 @@ export function Perfil({ onLogout = () => location.assign('/login') }: { onLogou
   };
   const blockReason = goalBlockedReason('perder', safetyCtx);
 
+  const back = sec ? '/perfil' : '/';
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}><IconBack size={20} /></a>
+        <a class="back-btn" href={back} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(back); }}><IconBack size={20} /></a>
         <div class="subbar-title">
-          <h1>Tu perfil</h1>
-          <p class="subbar-sub">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>
+          <h1>{sec ? SECCIONES[sec].title : 'Tu perfil'}</h1>
+          {sec === 'cuerpo' && <p class="subbar-sub">Con estos datos calculamos tus calorías y tu proteína de cada día.</p>}
         </div>
       </header>
 
-      <form noValidate onSubmit={submit}>
-        <section class="card">
-          <h2>Datos físicos</h2>
-          <fieldset>
-            <legend>Sexo</legend>
-            <div class="choices">
-              <label><input type="radio" name="sex" value="M" checked={p.sex === 'M'} onChange={set('sex')} />Hombre</label>
-              <label><input type="radio" name="sex" value="F" checked={p.sex === 'F'} onChange={set('sex')} />Mujer</label>
-            </div>
-          </fieldset>
-          <label for="birth">Fecha de nacimiento</label>
-          <input id="birth" type="date" value={p.birth_date} onInput={set('birth_date')} />
-          <div class="grid2">
-            <div>
-              <HeightField id="height" value={p.height_cm} onValue={(v) => setP((cur) => ({ ...cur, height_cm: v }))} />
-            </div>
-            <div>
-              <WeightField id="weight" label="Peso de hoy" value={weight} onValue={setWeight} />
-            </div>
-          </div>
-          {!isGentleMode() && <p><a href="/medidas">Medidas del cuerpo y fotos de progreso</a></p>}
-        </section>
-
-        <section class="card">
-          <h2>Metas y alberca</h2>
-          <label for="goal">Objetivo</label>
-          <select id="goal" value={p.goal} onChange={set('goal')}>
-            {GOALS.filter(([v]) => !goalBlockedReason(v, safetyCtx)).map(([v, l]) => <option value={v}>{l}</option>)}
-          </select>
-          {blockReason === 'menor' && (
-            <p class="muted field-hint" role="note">Menor de 18 años: no calculamos metas para bajar de peso.</p>
-          )}
-          {blockReason === 'embarazo' && (
-            <p class="muted field-hint" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
-          )}
-          {blockReason === 'sin_edad' && (
-            <p class="muted field-hint" role="note">{NO_AGE_MESSAGE}</p>
-          )}
-          {blockReason === 'bajo_peso' && (
-            <p class="muted field-hint" role="note">{LOW_WEIGHT_MESSAGE}</p>
-          )}
-          {screeningPositive && (
-            <p class="muted field-hint" role="note">Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con un profesional. {CRISIS_RESOURCES_LINE}</p>
-          )}
-          <div class="grid2">
-            <div>
-              <label for="protein">Proteína (g por kg)</label>
-              <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
-            </div>
-            <div>
-              <label for="pool">Largo de tu alberca ({swimUnit()})</label>
-              <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
-                <option value="25">25 {swimUnit()}</option><option value="50">50 {swimUnit()}</option>
-              </select>
-            </div>
-          </div>
-          <label for="plate">Diámetro de tu plato habitual (cm, opcional)</label>
-          <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
-            onInput={set('plate_diameter_cm')} />
-          <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
-        </section>
-
-        <section class="card" aria-label="Contexto clínico">
-          <h2>Contexto clínico</h2>
-          <p class="muted">Opcional. Lo usamos para avisos de seguridad; no sustituye la atención médica.</p>
-          <fieldset>
-            <legend>Alergias alimentarias</legend>
-            <div class="quick-opts n3" role="group" aria-label="Alergias alimentarias">
-              {ALLERGY_OPTIONS.map((o) => {
-                const on = allergies.includes(o.id);
-                return (
-                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
-                    onClick={() => setAllergies(on ? allergies.filter((x) => x !== o.id) : [...allergies, o.id])}>{o.label}</button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Condiciones</legend>
-            <div class="quick-opts n3" role="group" aria-label="Condiciones de salud">
-              {CONDITION_OPTIONS.map((o) => {
-                const on = conditions.includes(o.id);
-                return (
-                  <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
-                    onClick={() => setConditions(on ? conditions.filter((x) => x !== o.id) : [...conditions, o.id])}>{o.label}</button>
-                );
-              })}
-            </div>
-          </fieldset>
-          {conditions.length > 0 && (
-            <ul>
-              {conditions.map((id) => <li key={id} class="muted">{conditionLabel(id)}: {CONDITION_NOTES[id as ConditionId]}</li>)}
-            </ul>
-          )}
-          <label for="meds">Medicamentos que tomas (opcional)</label>
-          <input id="meds" type="text" maxLength={MEDICATION_MAX} value={medications}
-            placeholder="Ninguno" onInput={(e) => setMedications((e.target as HTMLInputElement).value)} />
-          <p class="muted">La app no revisa interacciones.</p>
-          <p><a href="/medicamentos">Gestionar medicamentos y suplementos</a></p>
-        </section>
-
-        {error && <p class="error" role="alert">{error}</p>}
-        {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
-        <button class="btn primary full">Guardar perfil</button>
-      </form>
-
-      {isHealthConnectHost() && <HealthConnectCard />}
-
-      <section class="card" aria-label="Entrenamiento">
-        <h2>Entrenamiento</h2>
-        <div role="radiogroup" aria-label="¿Cómo te mueves hoy?">
-          {MOVEMENT_PROFILES.map((v) => (
-            <label key={v} class="chip">
-              <input type="radio" name="movement_profile" checked={currentMp === v} onChange={() => void chooseMp(v)} />
-              {MP_LABEL[v]}
-            </label>
-          ))}
-        </div>
-        {mpUnsaved && <p class="muted field-hint" role="status">Conéctate a internet para guardar cómo te mueves.</p>}
-        {suggested && dismissed !== suggested && (
-          <div role="note" class="field-hint">
-            <p>Últimamente entrenas más. ¿Cambiamos tu perfil a «{MP_LABEL[suggested]}»?</p>
-            <button type="button" class="btn primary" onClick={() => void chooseMp(suggested)}>Sí, cambiar</button>
-            <button type="button" class="btn" onClick={dismissHint}>Ahora no</button>
-          </div>
+      {!sec && (
+        <>
+          <ul class="settings-list card" role="list">
+            {(Object.keys(SECCIONES) as Seccion[]).map((k) => (
+              <li key={k}>
+                <a href={`/perfil/${k}`}>
+                  <span>
+                    <strong>{SECCIONES[k].title}</strong>
+                    <span class={dirty.has(k) ? 'alert' : 'muted'}>{dirty.has(k) ? 'Tienes cambios sin guardar' : SECCIONES[k].desc}</span>
+                  </span>
+                  <IconChevronRight size={18} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        {isReviewer && (
+          <section class="card">
+            <a href="/revisar">Revisar alimentos</a>
+          </section>
         )}
-        {!tp && <p class="muted field-hint">Conéctate a internet para ver y editar tu entrenamiento.</p>}
-        {tp && (
-          <>
-            <TrainingProfileForm value={tp} onChange={setTp} />
-            {!tp.week.some((d) => d.activity === 'descanso') && (
-              <p class="muted field-hint" role="note">Tu semana no tiene ningún día de descanso. Descansar también es parte de entrenar.</p>
+
+        <section class="card">
+          <button type="button" class="link alert" disabled={loggingOut} onClick={() => void logout()}>
+            {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+          </button>
+          {unsent > 0 && (
+            <div role="alert">
+              <p>{unsent === 1 ? 'Hay 1 cambio que no ha subido' : `Hay ${unsent} cambios que no han subido`} a tu cuenta. Si cierras sesión ahora, se pierde{unsent === 1 ? '' : 'n'}. Conéctate y vuelve a tocar «Cerrar sesión» para conservarlo{unsent === 1 ? '' : 's'}.</p>
+              <button type="button" class="btn alert" disabled={loggingOut} onClick={() => void logout(true)}>Cerrar sesión y perder {unsent === 1 ? 'el cambio' : 'los cambios'}</button>
+            </div>
+          )}
+        </section>
+        </>
+      )}
+
+      {sec === 'cuerpo' && (
+        <form noValidate onSubmit={saveCuerpo}>
+          <section class="card">
+            <h2>Datos físicos</h2>
+            <fieldset>
+              <legend>Sexo</legend>
+              <div class="choices">
+                <label><input type="radio" name="sex" value="M" checked={p.sex === 'M'} onChange={set('sex')} />Hombre</label>
+                <label><input type="radio" name="sex" value="F" checked={p.sex === 'F'} onChange={set('sex')} />Mujer</label>
+              </div>
+            </fieldset>
+            <label for="birth">Fecha de nacimiento</label>
+            <input id="birth" type="date" value={p.birth_date} onInput={set('birth_date')} />
+            <div class="grid2">
+              <div>
+                <HeightField id="height" value={p.height_cm} onValue={(v) => { mark('cuerpo'); setP((cur) => ({ ...cur, height_cm: v })); }} />
+              </div>
+              <div>
+                <WeightField id="weight" label="Peso de hoy" value={weight} onValue={(v) => { mark('cuerpo'); setWeight(v); }} />
+              </div>
+            </div>
+            {!isGentleMode() && <p><a href="/medidas">Medidas del cuerpo y fotos de progreso</a></p>}
+          </section>
+
+          <section class="card">
+            <h2>Metas y alberca</h2>
+            <label for="goal">Objetivo</label>
+            <select id="goal" value={p.goal} onChange={set('goal')}>
+              {GOALS.filter(([v]) => !goalBlockedReason(v, safetyCtx)).map(([v, l]) => <option value={v}>{l}</option>)}
+            </select>
+            {blockReason === 'menor' && (
+              <p class="muted field-hint" role="note">Menor de 18 años: no calculamos metas para bajar de peso.</p>
             )}
-            {tpError && <p class="error" role="alert">{tpError}</p>}
-            {tpMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{tpMsg}</span></p>}
-            <button type="button" class="btn primary full" disabled={tpBusy} onClick={() => void saveTraining()}>Guardar entrenamiento</button>
-          </>
-        )}
-        <p><a href="/plan">Plan de entrenamiento multi-semana</a></p>
-        <p><a href="/ciclo">Ciclo menstrual</a></p>
-        <p><a href="/prueba-css">Prueba de ritmo en alberca (CSS)</a></p>
-      </section>
+            {blockReason === 'embarazo' && (
+              <p class="muted field-hint" role="note">{PREGNANCY_SUPPORT_MESSAGE}</p>
+            )}
+            {blockReason === 'sin_edad' && (
+              <p class="muted field-hint" role="note">{NO_AGE_MESSAGE}</p>
+            )}
+            {blockReason === 'bajo_peso' && (
+              <p class="muted field-hint" role="note">{LOW_WEIGHT_MESSAGE}</p>
+            )}
+            {screeningPositive && (
+              <p class="muted field-hint" role="note">Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con un profesional. {CRISIS_RESOURCES_LINE}</p>
+            )}
+            <div class="grid2">
+              <div>
+                <label for="protein">Proteína (g por kg)</label>
+                <input id="protein" type="number" inputMode="decimal" step="any" value={p.protein_g_per_kg} onInput={set('protein_g_per_kg')} />
+              </div>
+              <div>
+                <label for="pool">Largo de tu alberca ({swimUnit()})</label>
+                <select id="pool" value={p.pool_length_m} onChange={set('pool_length_m')}>
+                  <option value="25">25 {swimUnit()}</option><option value="50">50 {swimUnit()}</option>
+                </select>
+              </div>
+            </div>
+            <label for="plate">Diámetro de tu plato habitual (cm, opcional)</label>
+            <input id="plate" type="number" inputMode="decimal" step="any" min="10" max="45" placeholder="26" value={p.plate_diameter_cm}
+              onInput={set('plate_diameter_cm')} />
+            <p class="muted">Ayuda a estimar mejor las porciones en las fotos.</p>
+          </section>
 
-      <section id="recordatorios" tabIndex={-1} class="card" aria-label="Recordatorios">
-        <details class="more">
-          <summary>Recordatorios</summary>
-          <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida o si hoy te toca entrenar.</p>
-          {!native && !pushSupported && isIos() && !isInstalled() && <InstallIosCard />}
-          {!native && !pushSupported && !(isIos() && !isInstalled()) && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app; en iPhone hace falta iOS 16.4 o posterior).</p>}
-          {native && !localOn && (
-            <button type="button" class="btn primary full" disabled={pushBusy} onClick={enableLocal}>
-              {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
-            </button>
+          {error && <p class="error" role="alert">{error}</p>}
+          {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
+          <button class="btn primary full" disabled={!ready}>Guardar cuerpo y metas</button>
+        </form>
+      )}
+
+      {sec === 'salud' && (
+        <>
+          <form noValidate onSubmit={saveSalud}>
+            <section class="card" aria-label="Contexto clínico">
+              <h2>Contexto clínico</h2>
+              <p class="muted">Opcional. Lo usamos para avisos de seguridad; no sustituye la atención médica.</p>
+              <fieldset>
+                <legend>Alergias alimentarias</legend>
+                <div class="quick-opts n3" role="group" aria-label="Alergias alimentarias">
+                  {ALLERGY_OPTIONS.map((o) => {
+                    const on = allergies.includes(o.id);
+                    return (
+                      <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
+                        onClick={() => { mark('salud'); setAllergies(on ? allergies.filter((x) => x !== o.id) : [...allergies, o.id]); }}>{o.label}</button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Condiciones</legend>
+                <div class="quick-opts n2" role="group" aria-label="Condiciones de salud">
+                  {CONDITION_OPTIONS.map((o) => {
+                    const on = conditions.includes(o.id);
+                    return (
+                      <button key={o.id} type="button" aria-pressed={on} class={on ? 'quick-opt on' : 'quick-opt'}
+                        onClick={() => { mark('salud'); setConditions(on ? conditions.filter((x) => x !== o.id) : [...conditions, o.id]); }}>{o.label}</button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {conditions.length > 0 && (
+                <ul>
+                  {conditions.map((id) => <li key={id} class="muted">{conditionLabel(id)}: {CONDITION_NOTES[id as ConditionId]}</li>)}
+                </ul>
+              )}
+              <label for="meds">Medicamentos que tomas (opcional)</label>
+              <input id="meds" type="text" maxLength={MEDICATION_MAX} value={medications}
+                placeholder="Ninguno" onInput={(e) => { mark('salud'); setMedications((e.target as HTMLInputElement).value); }} />
+              <p class="muted">La app no revisa interacciones.</p>
+              <p><a href="/medicamentos">Gestionar medicamentos y suplementos</a></p>
+            </section>
+
+            {error && <p class="error" role="alert">{error}</p>}
+            {msg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{msg} <a href="/">Ver mi día</a></span></p>}
+            <button class="btn primary full" disabled={!ready}>Guardar salud</button>
+          </form>
+          {isHealthConnectHost() && <HealthConnectCard />}
+          <ReCribado onResult={(positive) => {
+            setScreeningPositive(positive);
+            if (positive) setP((cur) => (goalBlockedReason(cur.goal, { ...safetyCtx, edScreenPositive: true }) ? { ...cur, goal: 'mantener' } : cur));
+          }} />
+          <section class="card" aria-label="Aviso de salud">
+            <h2>Aviso de salud</h2>
+            <p class="muted">Tali Fitness no es un dispositivo médico ni sustituye la atención de un profesional de la salud.</p>
+            <p><a href="/salud">Leer el aviso de salud</a></p>
+          </section>
+        </>
+      )}
+
+      {sec === 'entrenamiento' && (
+        <section class="card" aria-label="Entrenamiento">
+          <h2>Cómo te mueves</h2>
+          <div role="radiogroup" aria-label="¿Cómo te mueves hoy?">
+            {MOVEMENT_PROFILES.map((v) => (
+              <label key={v} class="chip">
+                <input type="radio" name="movement_profile" checked={currentMp === v} onChange={() => void chooseMp(v)} />
+                {MP_LABEL[v]}
+              </label>
+            ))}
+          </div>
+          {mpUnsaved && <p class="muted field-hint" role="status">Conéctate a internet para guardar cómo te mueves.</p>}
+          {suggested && dismissed !== suggested && (
+            <div role="note" class="field-hint">
+              <p>Últimamente entrenas más. ¿Cambiamos tu perfil a «{MP_LABEL[suggested]}»?</p>
+              <button type="button" class="btn primary" onClick={() => void chooseMp(suggested)}>Sí, cambiar</button>
+              <button type="button" class="btn" onClick={dismissHint}>Ahora no</button>
+            </div>
           )}
-          {pushSupported && pushSettings && !pushSettings.configured && (
-            <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
-          )}
-          {pushSupported && pushSettings?.configured && !pushSettings.subscribed && (
-            <button type="button" class="btn primary full" disabled={pushBusy} onClick={enablePush}>
-              {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
-            </button>
-          )}
-          {(native ? localOn : pushSettings?.subscribed) && (
+          {!tp && <p class="muted field-hint">Conéctate a internet para ver y editar tu entrenamiento.</p>}
+          {tp && (
             <>
-              <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
-              <div class="reminder-list">
-                <div class="reminder-row">
-                  <label class="reminder-check">
-                    <input type="checkbox" checked={rem.desayunoOn} onChange={(e) => setRem({ ...rem, desayunoOn: (e.target as HTMLInputElement).checked })} />
-                    <span>Desayuno</span>
-                  </label>
-                  <input aria-label="Hora recordatorio desayuno" type="time" disabled={!rem.desayunoOn} value={rem.desayuno}
-                    onInput={(e) => setRem({ ...rem, desayuno: (e.target as HTMLInputElement).value })} />
-                </div>
-                <div class="reminder-row">
-                  <label class="reminder-check">
-                    <input type="checkbox" checked={rem.comidaOn} onChange={(e) => setRem({ ...rem, comidaOn: (e.target as HTMLInputElement).checked })} />
-                    <span>Comida</span>
-                  </label>
-                  <input aria-label="Hora recordatorio comida" type="time" disabled={!rem.comidaOn} value={rem.comida}
-                    onInput={(e) => setRem({ ...rem, comida: (e.target as HTMLInputElement).value })} />
-                </div>
-                <div class="reminder-row">
-                  <label class="reminder-check">
-                    <input type="checkbox" checked={rem.cenaOn} onChange={(e) => setRem({ ...rem, cenaOn: (e.target as HTMLInputElement).checked })} />
-                    <span>Cena</span>
-                  </label>
-                  <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
-                    onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
-                </div>
-                <div class="reminder-row">
-                  <label class="reminder-check">
-                    <input type="checkbox" checked={extra.entrenoOn} onChange={(e) => setExtra({ ...extra, entrenoOn: (e.target as HTMLInputElement).checked })} />
-                    <span>Entreno (solo los días que te toca)</span>
-                  </label>
-                  <input aria-label="Hora recordatorio entreno" type="time" disabled={!extra.entrenoOn} value={extra.entreno}
-                    onInput={(e) => setExtra({ ...extra, entreno: (e.target as HTMLInputElement).value })} />
-                </div>
-                {native && (
-                  <>
-                    <div class="reminder-row">
-                      <label class="reminder-check">
-                        <input type="checkbox" checked={extra.checkinOn} onChange={(e) => setExtra({ ...extra, checkinOn: (e.target as HTMLInputElement).checked })} />
-                        <span>Check-in de la mañana</span>
-                      </label>
-                      <input aria-label="Hora recordatorio check-in" type="time" disabled={!extra.checkinOn} value={extra.checkin}
-                        onInput={(e) => setExtra({ ...extra, checkin: (e.target as HTMLInputElement).value })} />
-                    </div>
-                    <div class="reminder-row">
-                      <label class="reminder-check">
-                        <input type="checkbox" checked={extra.cierreOn} onChange={(e) => setExtra({ ...extra, cierreOn: (e.target as HTMLInputElement).checked })} />
-                        <span>Cerrar el día</span>
-                      </label>
-                      <input aria-label="Hora recordatorio cerrar el día" type="time" disabled={!extra.cierreOn} value={extra.cierre}
-                        onInput={(e) => setExtra({ ...extra, cierre: (e.target as HTMLInputElement).value })} />
-                    </div>
-                  </>
-                )}
-              </div>
-              <div class="item-row">
-                <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
-                <button type="button" class="btn" disabled={pushBusy} onClick={testPush}>Probar aviso</button>
-                <button type="button" class="link alert" disabled={pushBusy} onClick={disablePush}>Desactivar</button>
-              </div>
+              <TrainingProfileForm value={tp} onChange={(v) => { mark('entrenamiento'); setTp(v); }} />
+              {!tp.week.some((d) => d.activity === 'descanso') && (
+                <p class="muted field-hint" role="note">Tu semana no tiene ningún día de descanso. Descansar también es parte de entrenar.</p>
+              )}
+              {tpError && <p class="error" role="alert">{tpError}</p>}
+              {tpMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{tpMsg}</span></p>}
+              <button type="button" class="btn primary full" disabled={tpBusy} onClick={() => void saveTraining()}>Guardar entrenamiento</button>
             </>
           )}
-          {pushError && <p class="error" role="alert">{pushError}</p>}
-          {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
-        </details>
-      </section>
+          <p><a href="/plan">Plan de entrenamiento multi-semana</a></p>
+          <p><a href="/ciclo">Ciclo menstrual</a></p>
+          <p><a href="/prueba-css">Prueba de ritmo en alberca (CSS)</a></p>
+        </section>
+      )}
 
-      <ThemeCard />
+      {sec === 'avisos' && (
+        <section id="recordatorios" tabIndex={-1} class="card" aria-label="Recordatorios">
+            <p class="muted">Te avisamos por notificación si se te pasó apuntar una comida o si hoy te toca entrenar.</p>
+            {!native && !pushSupported && isIos() && !isInstalled() && <InstallIosCard />}
+            {!native && !pushSupported && !(isIos() && !isInstalled()) && <p class="muted field-hint">Este navegador no soporta notificaciones push (en Android instala Tali Fitness como app; en iPhone hace falta iOS 16.4 o posterior).</p>}
+            {native && !localOn && (
+              <button type="button" class="btn primary full" disabled={pushBusy} onClick={enableLocal}>
+                {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
+              </button>
+            )}
+            {pushSupported && pushSettings && !pushSettings.configured && (
+              <p class="muted field-hint">Las notificaciones push aún no están configuradas en el servidor.</p>
+            )}
+            {pushSupported && pushSettings?.configured && !pushSettings.subscribed && (
+              <button type="button" class="btn primary full" disabled={pushBusy} onClick={enablePush}>
+                {pushBusy ? 'Activando…' : 'Activar recordatorios en este teléfono'}
+              </button>
+            )}
+            {(native ? localOn : pushSettings?.subscribed) && (
+              <>
+                <p class="status-ok" role="status"><IconCheck size={16} /><span>Activos en este teléfono</span></p>
+                <div class="reminder-list">
+                  <div class="reminder-row">
+                    <label class="reminder-check">
+                      <input type="checkbox" checked={rem.desayunoOn} onChange={(e) => setRem({ ...rem, desayunoOn: (e.target as HTMLInputElement).checked })} />
+                      <span>Desayuno</span>
+                    </label>
+                    <input aria-label="Hora recordatorio desayuno" type="time" disabled={!rem.desayunoOn} value={rem.desayuno}
+                      onInput={(e) => setRem({ ...rem, desayuno: (e.target as HTMLInputElement).value })} />
+                  </div>
+                  <div class="reminder-row">
+                    <label class="reminder-check">
+                      <input type="checkbox" checked={rem.comidaOn} onChange={(e) => setRem({ ...rem, comidaOn: (e.target as HTMLInputElement).checked })} />
+                      <span>Comida</span>
+                    </label>
+                    <input aria-label="Hora recordatorio comida" type="time" disabled={!rem.comidaOn} value={rem.comida}
+                      onInput={(e) => setRem({ ...rem, comida: (e.target as HTMLInputElement).value })} />
+                  </div>
+                  <div class="reminder-row">
+                    <label class="reminder-check">
+                      <input type="checkbox" checked={rem.cenaOn} onChange={(e) => setRem({ ...rem, cenaOn: (e.target as HTMLInputElement).checked })} />
+                      <span>Cena</span>
+                    </label>
+                    <input aria-label="Hora recordatorio cena" type="time" disabled={!rem.cenaOn} value={rem.cena}
+                      onInput={(e) => setRem({ ...rem, cena: (e.target as HTMLInputElement).value })} />
+                  </div>
+                  <div class="reminder-row">
+                    <label class="reminder-check">
+                      <input type="checkbox" checked={extra.entrenoOn} onChange={(e) => setExtra({ ...extra, entrenoOn: (e.target as HTMLInputElement).checked })} />
+                      <span>Entreno (solo los días que te toca)</span>
+                    </label>
+                    <input aria-label="Hora recordatorio entreno" type="time" disabled={!extra.entrenoOn} value={extra.entreno}
+                      onInput={(e) => setExtra({ ...extra, entreno: (e.target as HTMLInputElement).value })} />
+                  </div>
+                  {native && (
+                    <>
+                      <div class="reminder-row">
+                        <label class="reminder-check">
+                          <input type="checkbox" checked={extra.checkinOn} onChange={(e) => setExtra({ ...extra, checkinOn: (e.target as HTMLInputElement).checked })} />
+                          <span>Check-in de la mañana</span>
+                        </label>
+                        <input aria-label="Hora recordatorio check-in" type="time" disabled={!extra.checkinOn} value={extra.checkin}
+                          onInput={(e) => setExtra({ ...extra, checkin: (e.target as HTMLInputElement).value })} />
+                      </div>
+                      <div class="reminder-row">
+                        <label class="reminder-check">
+                          <input type="checkbox" checked={extra.cierreOn} onChange={(e) => setExtra({ ...extra, cierreOn: (e.target as HTMLInputElement).checked })} />
+                          <span>Cerrar el día</span>
+                        </label>
+                        <input aria-label="Hora recordatorio cerrar el día" type="time" disabled={!extra.cierreOn} value={extra.cierre}
+                          onInput={(e) => setExtra({ ...extra, cierre: (e.target as HTMLInputElement).value })} />
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div class="item-row">
+                  <button type="button" class="btn primary" disabled={pushBusy} onClick={saveReminders}>Guardar horarios</button>
+                  <button type="button" class="btn" disabled={pushBusy} onClick={testPush}>Probar aviso</button>
+                  <button type="button" class="link alert" disabled={pushBusy} onClick={disablePush}>Desactivar</button>
+                </div>
+              </>
+            )}
+            {pushError && <p class="error" role="alert">{pushError}</p>}
+            {pushMsg && <p class="status-ok" role="status"><IconCheck size={16} /><span>{pushMsg}</span></p>}
+        </section>
+      )}
 
-      <ReCribado onResult={setScreeningPositive} />
+      {sec === 'apariencia' && <><ThemeCard /><NombreTali /></>}
 
-      <section class="card" aria-label="Aviso de salud">
-        <h2>Salud</h2>
-        <p class="muted">Tali Fitness no es un dispositivo médico ni sustituye la atención de un profesional de la salud.</p>
-        <p><a href="/salud">Leer el aviso de salud</a></p>
-      </section>
-
-      <ConsentCard />
-      <DeleteAccountCard onDeleted={onLogout} />
-
-      <section id="seguridad" tabIndex={-1} class="card" aria-label="Seguridad y datos">
-        <details class="more">
-          <summary>Seguridad y datos</summary>
+      {sec === 'datos' && (
+        <>
           <PasskeyCard />
-          <SessionsCard />
+          <section class="card"><SessionsCard /></section>
           <ExportCard />
-          <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
-          <p class="muted"><a href="/voz/LICENSE.md" target="_blank" rel="noopener">Powered by KittenML</a></p>
-        </details>
-      </section>
-
-      <section class="card" aria-label="Opciones avanzadas">
-        <details class="more">
-          <summary>Opciones avanzadas</summary>
-          <label class="switch-row" for="detail-mode">
-            <input id="detail-mode" type="checkbox" role="switch" checked={detailMode}
-              onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setDetailMode(on); setDetailModeState(on); }} />
-            <span><strong>Modo detalle</strong><br />
-              <span class="muted">Muestra métricas avanzadas y datos del reloj.</span></span>
-          </label>
-          {(detailMode || isIos()) && <IngestTokenCard />}
-          {detailMode && (
-            <section class="card" aria-label="Calibración de porciones">
-              <details class="more">
-                <summary>Calibración de porciones</summary>
-                <p class="muted">Ajustes que la app aprende cuando corriges porciones estimadas por IA.</p>
-                {calError && <p class="error" role="alert">{calError}</p>}
-                {!calError && calItems === null && <p class="muted">Cargando…</p>}
-                {!calError && calItems && calItems.length === 0 && (
-                  <p class="muted">Aún no hay porciones calibradas.</p>
-                )}
-                {calItems && calItems.length > 0 && (
-                  <ul>
-                    {calItems.map((item) => (
-                      <li key={item.food_id} class="item-row">
-                        <span>
-                          <strong>{item.name_es}</strong>{' '}
-                          <span class="num">×{item.factor.toFixed(2)}</span>{' '}
-                          <span class="muted">
-                            ({item.samples} {item.samples === 1 ? 'muestra' : 'muestras'}
-                            {!item.active ? ` · requiere ${calMinSamples}` : ''})
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          class="link alert"
-                          aria-label={`Restablecer ${item.name_es}`}
-                          disabled={calBusy === item.food_id}
-                          onClick={() => void resetCalibration(item.food_id)}
-                        >
-                          {calBusy === item.food_id ? '…' : 'Restablecer'}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </details>
-            </section>
-          )}
-          {detailMode && (
-            <section class="card" aria-label="Precisión de la IA">
-              <details class="more">
-                <summary>Precisión de la IA</summary>
-                <p class="muted">Compara lo que estimó la IA con los gramos que dejaste al corregir. Los márgenes de kcal son supuestos hasta juntar muestras suficientes (mínimo 5 por grupo).</p>
-                {accuracyError && <p class="error" role="alert">{accuracyError}</p>}
-                {!accuracyError && accuracy === null && <p class="muted">Cargando…</p>}
-                {accuracy && (
-                  <>
-                    <p class="muted">
-                      {accuracy.correctedSamples} {accuracy.correctedSamples === 1 ? 'corrección analizada' : 'correcciones analizadas'} de {accuracy.totalItems} {accuracy.totalItems === 1 ? 'ítem' : 'ítems'} estimados por IA.
-                    </p>
-                    {accuracy.groups.length === 0 && <p class="muted">Aún no hay correcciones de gramos para medir el error.</p>}
-                    {accuracy.groups.length > 0 && (
+          <ConsentCard />
+          <section class="card" aria-label="Opciones avanzadas">
+            <details class="more">
+              <summary>Opciones avanzadas</summary>
+              <label class="switch-row" for="detail-mode">
+                <input id="detail-mode" type="checkbox" role="switch" checked={detailMode}
+                  onChange={(e) => { const on = (e.target as HTMLInputElement).checked; setDetailMode(on); setDetailModeState(on); }} />
+                <span><strong>Modo detalle</strong><br />
+                  <span class="muted">Muestra métricas avanzadas y datos del reloj.</span></span>
+              </label>
+              {(detailMode || isIos()) && <IngestTokenCard />}
+              {detailMode && (
+                <section class="card" aria-label="Calibración de porciones">
+                  <details class="more">
+                    <summary>Calibración de porciones</summary>
+                    <p class="muted">Ajustes que la app aprende cuando corriges porciones estimadas por IA.</p>
+                    {calError && <p class="error" role="alert">{calError}</p>}
+                    {!calError && calItems === null && <p class="muted">Cargando…</p>}
+                    {!calError && calItems && calItems.length === 0 && (
+                      <p class="muted">Aún no hay porciones calibradas.</p>
+                    )}
+                    {calItems && calItems.length > 0 && (
                       <ul>
-                        {accuracy.groups.map((g) => (
-                          <li key={`${g.source}-${g.bucket}`} class="muted">
-                            {accLine(g)}{!g.enough ? ' · muestras insuficientes' : ''}
+                        {calItems.map((item) => (
+                          <li key={item.food_id} class="item-row">
+                            <span>
+                              <strong>{item.name_es}</strong>{' '}
+                              <span class="num">×{item.factor.toFixed(2)}</span>{' '}
+                              <span class="muted">
+                                ({item.samples} {item.samples === 1 ? 'muestra' : 'muestras'}
+                                {!item.active ? ` · requiere ${calMinSamples}` : ''})
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              class="link alert"
+                              aria-label={`Restablecer ${item.name_es}`}
+                              disabled={calBusy === item.food_id}
+                              onClick={() => void resetCalibration(item.food_id)}
+                            >
+                              {calBusy === item.food_id ? '…' : 'Restablecer'}
+                            </button>
                           </li>
                         ))}
                       </ul>
                     )}
-                    {accuracy.misidentified.total > 0 && (
-                      <p class="muted">
-                        Platillos mal identificados: {accuracy.misidentified.changed} de {accuracy.misidentified.total} ({pct(accuracy.misidentified.rate)}).
-                      </p>
+                  </details>
+                </section>
+              )}
+              {detailMode && (
+                <section class="card" aria-label="Precisión de la IA">
+                  <details class="more">
+                    <summary>Precisión de la IA</summary>
+                    <p class="muted">Compara lo que estimó la IA con los gramos que dejaste al corregir. Los márgenes de kcal son supuestos hasta juntar muestras suficientes (mínimo 5 por grupo).</p>
+                    {accuracyError && <p class="error" role="alert">{accuracyError}</p>}
+                    {!accuracyError && accuracy === null && <p class="muted">Cargando…</p>}
+                    {accuracy && (
+                      <>
+                        <p class="muted">
+                          {accuracy.correctedSamples} {accuracy.correctedSamples === 1 ? 'corrección analizada' : 'correcciones analizadas'} de {accuracy.totalItems} {accuracy.totalItems === 1 ? 'ítem' : 'ítems'} estimados por IA.
+                        </p>
+                        {accuracy.groups.length === 0 && <p class="muted">Aún no hay correcciones de gramos para medir el error.</p>}
+                        {accuracy.groups.length > 0 && (
+                          <ul>
+                            {accuracy.groups.map((g) => (
+                              <li key={`${g.source}-${g.bucket}`} class="muted">
+                                {accLine(g)}{!g.enough ? ' · muestras insuficientes' : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {accuracy.misidentified.total > 0 && (
+                          <p class="muted">
+                            Platillos mal identificados: {accuracy.misidentified.changed} de {accuracy.misidentified.total} ({pct(accuracy.misidentified.rate)}).
+                          </p>
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              </details>
-            </section>
-          )}
-        </details>
-      </section>
-
-      {isReviewer && (
-        <section class="card">
-          <a href="/revisar">Revisar alimentos</a>
-        </section>
+                  </details>
+                </section>
+              )}
+            </details>
+          </section>
+          <DeleteAccountCard onDeleted={onLogout} />
+          <p class="muted"><a href="/privacidad">Política de privacidad</a></p>
+          <p class="muted"><a href="/voz/LICENSE.md" target="_blank" rel="noopener">Powered by KittenML</a></p>
+        </>
       )}
-
-      <section class="card">
-        <button type="button" class="link alert" disabled={loggingOut} onClick={() => void logout()}>
-          {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-        </button>
-        {unsent > 0 && (
-          <div role="alert">
-            <p>{unsent === 1 ? 'Hay 1 cambio que no ha subido' : `Hay ${unsent} cambios que no han subido`} a tu cuenta. Si cierras sesión ahora, se pierde{unsent === 1 ? '' : 'n'}. Conéctate y vuelve a tocar «Cerrar sesión» para conservarlo{unsent === 1 ? '' : 's'}.</p>
-            <button type="button" class="btn alert" disabled={loggingOut} onClick={() => void logout(true)}>Cerrar sesión y perder {unsent === 1 ? 'el cambio' : 'los cambios'}</button>
-          </div>
-        )}
-      </section>
     </main>
   );
 }

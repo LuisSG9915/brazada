@@ -62,7 +62,7 @@ it('sin metas pide completar el perfil', async () => {
   apiJson.mockResolvedValue({ ...day, targets: null, remaining: null, reason: 'perfil_incompleto' });
   render(<Hoy />);
   const link = await screen.findByRole('link', { name: /Completa tu perfil/ });
-  expect(link.getAttribute('href')).toBe('/perfil');
+  expect(link.getAttribute('href')).toBe('/perfil/cuerpo');
 });
 
 it('un vaso de agua registrado desde la barra se suma sin recargar y se puede deshacer', async () => {

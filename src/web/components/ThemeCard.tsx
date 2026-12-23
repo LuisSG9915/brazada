@@ -21,7 +21,7 @@ export function ThemeCard() {
   const [tzError, setTzError] = useState(false);
   return (
     <section id="apariencia" tabIndex={-1} class="card" aria-label="Apariencia y unidades">
-      <h2>Apariencia y unidades</h2>
+      <h2>Tema</h2>
       <div class="theme-opts" role="group" aria-label="Tema">
         {OPTS.map((o) => (
           <button key={o.v} type="button" class="btn" aria-pressed={pref === o.v}

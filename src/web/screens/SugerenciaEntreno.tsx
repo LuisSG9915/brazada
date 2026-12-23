@@ -674,7 +674,7 @@ export function SugerenciaEntreno({
         {fromPlan && <a class="back-btn" href="/plan" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/plan'); }}><IconBack size={20} /></a>}
         <div class="subbar-title">
           <h1>{tabs ? 'Ejercicio' : 'Rutina'}</h1>
-          {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
+          {showPoolSub && <p class="subbar-sub">Alberca de {data?.pool_length_m ?? 25} {swimUnit()} · <a href="/perfil/cuerpo">Cambiar</a></p>}
         </div>
         {tabs && <a class="link" href="/entreno/historial">Historial</a>}
       </header>

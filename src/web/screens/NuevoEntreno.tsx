@@ -416,7 +416,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         <button type="button" class="back-btn" onClick={() => navigateBack(backHref)} aria-label="Volver"><IconBack size={20} /></button>
         <div class="subbar-title">
           <h1>Nuevo entreno</h1>
-          {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} {swimUnit()} · <a href="/perfil">Cambiar</a></p>}
+          {(kind === 'rapida' || kind === 'series') && <p class="subbar-sub">Alberca de {pool} {swimUnit()} · <a href="/perfil/cuerpo">Cambiar</a></p>}
         </div>
       </header>
 

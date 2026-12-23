@@ -51,7 +51,7 @@ export function Medidas() {
 
   const header = (
     <header class="subbar">
-      <a class="back-btn" href="/perfil" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/perfil'); }}>
+      <a class="back-btn" href="/perfil/cuerpo" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/perfil/cuerpo'); }}>
         <IconBack size={20} />
       </a>
       <div class="subbar-title"><h1>Medidas</h1></div>

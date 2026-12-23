@@ -21,7 +21,7 @@ const when = (d: string) => `${formatShortDateEs(d)} ${d.slice(0, 4)}`;
 /** Un error del servidor en palabras de la persona. */
 function why(e: unknown, fallback: string): string {
   const code = (e as { body?: { error?: string } | null }).body?.error;
-  if (code === 'consentimiento_requerido') return 'Falta tu permiso sobre tus datos de salud. Actívalo en Perfil.';
+  if (code === 'consentimiento_requerido') return 'Falta tu permiso sobre tus datos de salud. Actívalo en Perfil → Datos y seguridad.';
   if (code === 'demasiadas_fotos') return 'Llegaste al máximo de 200 fotos. Borra alguna para agregar otra.';
   if (code === 'fecha_invalida') return 'La fecha no puede ser futura.';
   return fallback;

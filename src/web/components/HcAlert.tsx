@@ -26,7 +26,7 @@ export function HcAlert() {
         <span class="banner-icon"><IconAlert size={18} /></span>
         <p>Health Connect dejó de sincronizar en segundo plano: falta el permiso.</p>
       </div>
-      <a class="btn" href="/perfil#health-connect">Revisar</a>
+      <a class="btn" href="/perfil/salud#health-connect">Revisar</a>
     </div>
   );
 }

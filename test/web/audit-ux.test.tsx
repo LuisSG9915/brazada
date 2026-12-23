@@ -14,7 +14,7 @@ describe('aviso de Health Connect en Hoy', () => {
   it('avisa si el sync está activado pero perdió el permiso', async () => {
     status.mockResolvedValue({ available: true, featureAvailable: true, enabled: true, granted: false });
     render(<HcAlert />);
-    expect((await screen.findByRole('link', { name: 'Revisar' })).getAttribute('href')).toBe('/perfil#health-connect');
+    expect((await screen.findByRole('link', { name: 'Revisar' })).getAttribute('href')).toBe('/perfil/salud#health-connect');
   });
   it.each([
     null,

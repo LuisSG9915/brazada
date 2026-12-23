@@ -58,7 +58,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** Dónde se corrige; sin enlace si no hay una pantalla para editarlo. */
 function fixHref(r: RejectedEntry, mealId: unknown): string | undefined {
   if (r.entity === 'goal' || r.entity === 'week_goal') return '/metas';
-  if (r.entity === 'profile') return '/perfil';
+  if (r.entity === 'profile') return '/perfil/cuerpo';
   return mealId ? `/comida/editar/${mealId}` : undefined;
 }
 

@@ -13,58 +13,105 @@ import { Perfil } from '../../src/web/screens/Perfil';
 import { localDb } from '../../src/web/db/local';
 import { setDetailMode } from '../../src/web/detail-mode';
 
-beforeEach(() => {
+beforeEach(async () => {
   setDetailMode(false);
+  await localDb.table('profile').clear();
   save.mockClear();
   apiFetch.mockClear();
   apiJson.mockReset();
 });
 
+async function saveBtn(name: string) {
+  const btn = screen.getByRole('button', { name }) as HTMLButtonElement;
+  await waitFor(() => expect(btn.disabled).toBe(false));
+  fireEvent.click(btn);
+}
+
 it('guarda perfil con diámetro de plato y, si se captura, el peso', async () => {
-  render(<Perfil />);
+  render(<Perfil seccion="cuerpo" />);
   fireEvent.click(screen.getByLabelText('Hombre'));
   fireEvent.input(screen.getByLabelText('Fecha de nacimiento'), { target: { value: '1991-03-02' } });
   fireEvent.input(screen.getByLabelText('Estatura (cm)'), { target: { value: '178' } });
   fireEvent.input(screen.getByLabelText('Peso de hoy (kg)'), { target: { value: '80.5' } });
   fireEvent.input(screen.getByLabelText(/Diámetro de tu plato/), { target: { value: '26' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  await saveBtn('Guardar cuerpo y metas');
   await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
     sex: 'M', birth_date: '1991-03-02', height_cm: 178, goal: 'mantener', protein_g_per_kg: 1.8, pool_length_m: 25, plate_diameter_cm: 26,
   })));
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }));
 });
 
-it('guarda contexto clínico y embarazo bloquea objetivos de déficit', async () => {
-  render(<Perfil />);
+it('Salud guarda lo clínico, cambia el objetivo que ya no es seguro y Cuerpo deja de ofrecerlo', async () => {
+  await localDb.table('profile').put({ id: 'profile', goal: 'perder', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
+  const { rerender } = render(<Perfil seccion="salud" />);
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Guardar salud' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
   fireEvent.click(screen.getByRole('button', { name: 'Embarazo' }));
   fireEvent.input(screen.getByLabelText('Medicamentos que tomas (opcional)'), { target: { value: 'Ácido fólico' } });
+  await saveBtn('Guardar salud');
+  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
+    allergies: '["leche"]', conditions: '["embarazo"]', medications: 'Ácido fólico', goal: 'mantener',
+  })));
+  expect(await screen.findByText(/tu objetivo cambió a mantener/)).toBeTruthy();
+  rerender(<Perfil seccion="cuerpo" />);
   const goal = screen.getByLabelText('Objetivo') as unknown as HTMLSelectElement;
   expect([...goal.options].map((o) => o.value)).not.toContain('perder');
   expect(screen.getByText(/En embarazo o lactancia no calculamos metas para bajar de peso/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+});
+
+it('quitar la última condición o alergia manda vacío explícito, no null', async () => {
+  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02', allergies: '["leche"]', conditions: '["renal"]', medications: 'X', protein_g_per_kg: 0.8 });
+  render(<Perfil seccion="salud" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Leche' }).getAttribute('aria-pressed')).toBe('true'));
+  fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enfermedad renal' }));
+  fireEvent.input(screen.getByLabelText('Medicamentos que tomas (opcional)'), { target: { value: '' } });
+  await saveBtn('Guardar salud');
   await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
-    allergies: '["leche"]', conditions: '["embarazo"]', medications: 'Ácido fólico',
+    allergies: '[]', conditions: '[]', medications: '', protein_g_per_kg: 1.6,
   })));
 });
 
+it('un dato inválido en Cuerpo no bloquea Salud, y el borrador sigue al volver', async () => {
+  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
+  const { rerender } = render(<Perfil seccion="cuerpo" />);
+  await waitFor(() => expect((screen.getByLabelText('Fecha de nacimiento') as HTMLInputElement).value).toBe('1991-03-02'));
+  fireEvent.input(screen.getByLabelText('Proteína (g por kg)'), { target: { value: '9' } });
+  rerender(<Perfil />);
+  expect(screen.getByRole('link', { name: /Cuerpo y metas/ }).textContent).toMatch(/cambios sin guardar/);
+  rerender(<Perfil seccion="salud" />);
+  await saveBtn('Guardar salud');
+  expect(await screen.findByText(/Salud guardada/)).toBeTruthy();
+  expect((save.mock.calls as any[]).at(-1)[1].protein_g_per_kg).toBe(1.8);
+  rerender(<Perfil seccion="cuerpo" />);
+  expect((screen.getByLabelText('Proteína (g por kg)') as HTMLInputElement).value).toBe('9');
+});
+
+it('el nombre de Tali se cambia en Apariencia', () => {
+  render(<Perfil seccion="apariencia" />);
+  fireEvent.input(screen.getByLabelText('Nombre de tu Tali'), { target: { value: 'Nutri' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+  expect(localStorage.getItem('brazada.mascot_name')).toBe('Nutri');
+  expect(screen.getByText('Nombre guardado.')).toBeTruthy();
+});
+
 it('ofrece exportar tus datos', async () => {
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   expect(await screen.findByText('Tus datos')).toBeTruthy();
 });
 
 it('proteína fuera de 1.6–2.2 no se guarda', async () => {
-  render(<Perfil />);
+  render(<Perfil seccion="cuerpo" />);
   fireEvent.input(screen.getByLabelText('Proteína (g por kg)'), { target: { value: '3' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  await saveBtn('Guardar cuerpo y metas');
   expect(await screen.findByText('La proteína va de 1.6 a 2.2 g por kg.')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
 });
 
 it('diámetro de plato fuera de 10–45 cm no se guarda', async () => {
-  render(<Perfil />);
+  render(<Perfil seccion="cuerpo" />);
   fireEvent.input(screen.getByLabelText(/Diámetro de tu plato/), { target: { value: '5' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  await saveBtn('Guardar cuerpo y metas');
   expect(await screen.findByText('El diámetro del plato va de 10 a 45 cm.')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
 });
@@ -124,7 +171,7 @@ it('permite activar recordatorios de comidas y guardar horarios personalizados',
     value: { ready: Promise.resolve({ pushManager }) },
   });
 
-  render(<Perfil />);
+  render(<Perfil seccion="avisos" />);
   const enableBtn = await screen.findByRole('button', { name: 'Activar recordatorios en este teléfono' });
   fireEvent.click(enableBtn);
 
@@ -187,7 +234,7 @@ it('en Modo Detalle muestra Calibración de porciones y permite restablecer un a
     return undefined;
   });
 
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   const section = await screen.findByLabelText('Calibración de porciones');
   expect(section).toBeTruthy();
   expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
@@ -220,7 +267,7 @@ it('en Modo Detalle muestra la Precisión de la IA', async () => {
     if (path === '/api/integrations/ingest-token') return { configured: false };
     return undefined;
   });
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   const section = await screen.findByLabelText('Precisión de la IA');
   expect(await screen.findByText(/7 correcciones analizadas de 12/)).toBeTruthy();
   expect(section.textContent).toMatch(/error mediano 20 %/);
@@ -231,11 +278,11 @@ it('en Modo Detalle muestra la Precisión de la IA', async () => {
 
 it('sin Modo Detalle oculta la sección de Calibración de porciones', () => {
   setDetailMode(false);
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   expect(screen.queryByLabelText('Calibración de porciones')).toBeNull();
 });
 
 it('muestra la atribución de la voz', () => {
-  render(<Perfil />);
+  render(<Perfil seccion="datos" />);
   expect(screen.getByText('Powered by KittenML').getAttribute('href')).toBe('/voz/LICENSE.md');
 });
