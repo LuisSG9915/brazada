@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
+import { strengthCatalog } from '../../src/shared/combined-session';
+import { AVOID_BACK, AVOID_KNEE, AVOID_SHOULDER, isMobility } from '../../src/shared/exercise-meta';
+import { isTimedExercise } from '../../src/shared/progression';
 import {
   GYM_TEMPLATES,
   SWIM_TEMPLATES,
@@ -395,4 +398,36 @@ it('scaleSwimTemplate y buildDeterministicSuggestion calculan send_off_s múltip
   });
   expect(det.kind).toBe('swim');
   expect(det.swim_blocks!.every((b) => b.send_off_s != null && b.send_off_s % 5 === 0)).toBe(true);
+});
+
+it('los ejercicios nuevos respetan el dolor de hombro, rodilla y espalda', () => {
+  const at = (id: string) => ({ id, name: 'x', muscle_groups: ['core'], place: 'casa', images: [] });
+  const base = calm();
+  for (const [codes, ids] of [
+    [['sin_empuje_hombro', 'evitar_pecho_hombro'], AVOID_SHOULDER], [['sin_impacto_pierna'], AVOID_KNEE], [['sin_carga_axial'], AVOID_BACK],
+  ] as const) {
+    expect(ids.size).toBeGreaterThan(0);
+    for (const code of codes) {
+      const c = { ...base, codes: [code] } as typeof base;
+      expect([...ids].filter((id) => isExerciseAllowed(at(id), c)), code).toEqual([]);
+    }
+  }
+});
+
+it('los estiramientos se miden en segundos', () => {
+  expect(isMobility('fx_Childs_Pose')).toBe(true);
+  expect(isTimedExercise({ id: 'fx_Childs_Pose', name: 'Postura del niño' })).toBe(true);
+  expect(isTimedExercise({ id: 'ex_press_banca', name: 'Press de banca' })).toBe(false);
+});
+
+it('un principiante conserva al menos 3 ejercicios en cada plantilla, con cualquier equipo que ya la permitía', () => {
+  const { readiness, constraints } = deriveReadinessAndConstraints({ date: '2026-12-10', wellness: { sleep_h: 8 }, workouts28d: [], yesterdayGymMuscles: [] });
+  const beginner = strengthCatalog(CATALOG, readiness, constraints, true);
+  for (const place of [undefined, 'casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota']) {
+    const prefs = { mode: 'gym' as const, duration_min: 45, ...(place ? { allowedPlaces: new Set(['casa', place]) } : {}) };
+    const all = filterGymTemplates(constraints, prefs, CATALOG);
+    const kept = filterGymTemplates(constraints, prefs, beginner);
+    expect(kept.length, place).toBe(all.length);
+    for (const o of kept) expect(o.resolved.gym_exercises!.length, `${o.resolved.template_id} ${place}`).toBeGreaterThanOrEqual(3);
+  }
 });

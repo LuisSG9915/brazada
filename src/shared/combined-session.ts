@@ -1,4 +1,5 @@
 import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
+import { isMobility, levelOf } from './exercise-meta';
 import { isTimedExercise } from './progression';
 import type { Combine, DayPlanEntry } from './training-profile';
 import {
@@ -73,10 +74,15 @@ export const combineSuffix = (w: SuggestedWorkout): string => (w.cardio_block ? 
 const hasPain = (r: ReadinessSummary, prefix: string, min = 1) => r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
 const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
 
-/** Ejercicios que pueden ir entre las pesas: sin cardio y, si hoy no convienen, sin saltos. */
-export function strengthCatalog(catalog: CatalogExercise[], r: ReadinessSummary, c: DerivedConstraints): CatalogExercise[] {
+/** Entrenos de pesas en 28 días a partir de los que se sugieren ejercicios de experto. */
+const BEGINNER_BELOW = 8;
+/** Quien vuelve después de una pausa larga también cuenta como principiante. */
+export const isBeginner = (workouts28d: { kind: string }[]): boolean => workouts28d.filter((w) => w.kind === 'gym').length < BEGINNER_BELOW;
+
+/** Ejercicios que pueden ir entre las pesas: sin cardio ni estiramientos; sin saltos si hoy no convienen; sin los de experto si es principiante. */
+export function strengthCatalog(catalog: CatalogExercise[], r: ReadinessSummary, c: DerivedConstraints, beginner = false): CatalogExercise[] {
   const noJumps = needsLowImpact(r, c) != null;
-  return catalog.filter((e) => !isCardioExercise(e) && !(noJumps && isJumpExercise(e)));
+  return catalog.filter((e) => !isCardioExercise(e) && !isMobility(e.id) && !(noJumps && isJumpExercise(e)) && !(beginner && levelOf(e.id) === 'experto'));
 }
 
 /** Motivo para cambiar los saltos por algo sin impacto. Cualquier dolor de pierna basta, aunque sea leve. */
@@ -112,6 +118,7 @@ export function nextCardioLevel(a: { sessions: CardioSession[]; holdProgress: bo
 type Args = {
   combine?: Combine; durationMin: number; readiness: ReadinessSummary; constraints: DerivedConstraints;
   catalog: CatalogExercise[]; allowedPlaces?: Set<string>; sessions: CardioSession[]; holdProgress: boolean;
+  beginner?: boolean;
 };
 
 function timed(ex: CatalogExercise, work_s: number, rest_s: number, notes?: string): TimedExercise {
@@ -216,7 +223,7 @@ export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args & { protectShoul
   if (!jumps && !impact) return w;
 
   const find = finder(a);
-  const safe = strengthCatalog(a.catalog, a.readiness, a.constraints).filter((e) =>
+  const safe = strengthCatalog(a.catalog, a.readiness, a.constraints, a.beginner).filter((e) =>
     find(e.id) && !isTimedExercise(e) && isExerciseAllowed(e, a.constraints, 'cualquiera', false, a.allowedPlaces, a.protectShoulders));
   const used = new Set((w.gym_exercises ?? []).map((e) => e.exercise_id));
   // Cada salto se cambia por otro del mismo músculo o, si no hay, por uno de glúteo, core o cualquiera permitido.

@@ -1,3 +1,4 @@
+import { isMobility } from './exercise-meta';
 export type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 export type RepRange = { min: number; max: number; sets: number; rir: number; rest_s: number };
 
@@ -34,10 +35,10 @@ const MAX_BODYWEIGHT_REPS = 25;
 export const foldMuscle = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Isométricos por tiempo (planchas): sus "reps" son segundos y no siguen la doble progresión. */
+/** Isométricos por tiempo (planchas) y estiramientos: sus "reps" son segundos y no siguen la doble progresión. */
 export function isTimedExercise(ex: { id: string; name: string }): boolean {
   const name = fold(ex.name);
-  return name.includes('plancha') || name.includes('colgarse');
+  return name.includes('plancha') || name.includes('colgarse') || isMobility(ex.id);
 }
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);

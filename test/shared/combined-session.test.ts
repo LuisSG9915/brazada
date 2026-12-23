@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyCombination, combineBudget, needsLowImpact, nextCardioLevel, placesFor, resolveCombine, strengthCatalog, type CardioSession,
+  applyCombination, combineBudget, isBeginner, needsLowImpact, nextCardioLevel, placesFor, resolveCombine, strengthCatalog, type CardioSession,
 } from '../../src/shared/combined-session';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
 import type { CatalogExercise, SuggestedWorkout } from '../../src/shared/workout-templates';
@@ -184,4 +184,18 @@ it('strengthCatalog quita saltos con dolor de pierna, espalda adolorida o fatiga
   expect(ids(state([{ region: 'tobillo_izq', level: 1 }]))).toEqual(['ex_plancha']);
   expect(ids(state([{ region: 'espalda_baja', level: 5 }]))).toEqual(['ex_plancha']);
   expect(ids(state(), ['descarga'])).toEqual(['ex_plancha']);
+});
+
+it('principiante: menos de 8 entrenos de pesas en 28 días, sin contar alberca', () => {
+  const gym = (n: number) => Array.from({ length: n }, () => ({ kind: 'gym' }));
+  expect(isBeginner([])).toBe(true);
+  expect(isBeginner([...gym(7), { kind: 'swim' }, { kind: 'swim' }])).toBe(true);
+  expect(isBeginner(gym(8))).toBe(false);
+});
+
+it('las pesas nunca llevan estiramientos, ni ejercicios de experto si es principiante', () => {
+  const { readiness, constraints } = state();
+  const catalog = [ex('fx_Childs_Pose', 'casa'), ex('fx_Front_Barbell_Squat', 'barra', ['cuádriceps']), ex('fx_Dead_Bug', 'casa')];
+  expect(strengthCatalog(catalog, readiness, constraints).map((e) => e.id)).toEqual(['fx_Front_Barbell_Squat', 'fx_Dead_Bug']);
+  expect(strengthCatalog(catalog, readiness, constraints, true).map((e) => e.id)).toEqual(['fx_Dead_Bug']);
 });

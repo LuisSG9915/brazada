@@ -1,3 +1,4 @@
+import { AVOID_BACK, AVOID_JUMP, AVOID_KNEE, AVOID_SHOULDER } from './exercise-meta';
 import type { DerivedConstraints, ReadinessSummary } from './readiness';
 import { chooseAutoKind } from './readiness';
 import { BASE_PACE_100_S, estimateSeriesDuration } from './swim';
@@ -450,7 +451,7 @@ const BLOCKED_SHOULDER_IDS = new Set([
   'fx_Shoulder_Press_-_With_Bands', 'fx_Cross_Over_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press',
   'fx_Kettlebell_Thruster', 'fx_Medicine_Ball_Chest_Pass', 'fx_Dips_-_Triceps_Version',
   'fx_Push-Up_Wide', 'fx_Push-Ups_-_Close_Triceps_Position', 'fx_Incline_Push-Up',
-  'fx_Push-Ups_With_Feet_Elevated', 'fx_Push_Up_to_Side_Plank', 'fx_Plyo_Push-up', 'fx_Handstand_Push-Ups',
+  'fx_Push-Ups_With_Feet_Elevated', 'fx_Push_Up_to_Side_Plank', 'fx_Plyo_Push-up', 'fx_Handstand_Push-Ups', ...AVOID_SHOULDER,
 ]);
 
 const ALLOWED_SHOULDER_REHAB_IDS = new Set([
@@ -461,17 +462,17 @@ const ALLOWED_SHOULDER_REHAB_IDS = new Set([
 
 const BLOCKED_KNEE_IDS = new Set([
   'ex_sentadilla', 'ex_sentadilla_goblet', 'ex_sentadilla_bulgara', 'ex_zancadas', 'ex_prensa',
-  'ex_ext_cuadriceps', 'ex_salto_cajon', 'ex_burpees', 'fx_Bodyweight_Squat', 'fx_Freehand_Jump_Squats',
+  'ex_ext_cuadriceps', 'ex_salto_cajon', 'ex_burpees', 'fx_Bodyweight_Squat', 'fx_Freehand_Jump_Squat',
   'fx_Dumbbell_Squat', 'fx_Plie_Dumbbell_Squat', 'fx_Dumbbell_Lunges', 'fx_Dumbbell_Rear_Lunge',
   'fx_Dumbbell_Step_Ups', 'fx_Squats_-_With_Bands', 'fx_Smith_Machine_Squat',
   'fx_Star_Jump', 'fx_Split_Jump', 'fx_Knee_Tuck_Jump', 'fx_Standing_Long_Jump', 'fx_Lateral_Bound',
   'fx_Fast_Skipping', 'fx_Double_Leg_Butt_Kick', 'fx_Wind_Sprints', 'fx_Step-up_with_Knee_Raise',
-  'fx_Running_Treadmill', 'fx_Trail_Running_Walking', 'fx_Stairmaster',
+  'fx_Running_Treadmill', 'fx_Trail_Running_Walking', 'fx_Stairmaster', ...AVOID_KNEE,
 ]);
 
 const BLOCKED_AXIAL_BACK_IDS = new Set([
   'ex_peso_muerto', 'ex_sentadilla', 'fx_Smith_Machine_Squat', 'fx_Band_Good_Morning',
-  'ex_peso_muerto_rumano', 'fx_Stiff-Legged_Dumbbell_Deadlift', 'fx_Kettlebell_One-Legged_Deadlift',
+  'ex_peso_muerto_rumano', 'fx_Stiff-Legged_Dumbbell_Deadlift', 'fx_Kettlebell_One-Legged_Deadlift', ...AVOID_BACK,
 ]);
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -479,7 +480,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 /** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
 export const isCardioExercise = (ex: Pick<CatalogExercise, 'muscle_groups'>): boolean => ex.muscle_groups.map(fold).includes('cardio');
 
-const JUMP_IDS = new Set(['ex_burpees', 'fx_Fast_Skipping', 'fx_Lateral_Bound', 'fx_Mountain_Climbers']);
+const JUMP_IDS = new Set(['ex_burpees', 'fx_Fast_Skipping', 'fx_Lateral_Bound', 'fx_Mountain_Climbers', ...AVOID_JUMP]);
 export const isJumpExercise = (ex: Pick<CatalogExercise, 'id' | 'name'>): boolean =>
   JUMP_IDS.has(ex.id) || /salto|sprint/.test(fold(ex.name));
 
