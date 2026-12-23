@@ -429,3 +429,13 @@ it('con dolor de espalda o rodilla no se sugieren los nuevos que cargan esa zona
   ])).toEqual([]);
   expect(allowed('sin_empuje_hombro', ['fx_Front_Barbell_Squat', 'fx_Leverage_Shoulder_Press', 'fx_Dip_Machine'])).toEqual([]);
 });
+
+it('la explicación con jerga de la IA se cambia por la nuestra', async () => {
+  const { plainRationale } = await import('../../src/shared/workout-templates');
+  const nuestra = 'Esta semana entrenaste bastante más de lo habitual.';
+  for (const t of ['Se elige técnica con RPE 4 porque la carga aguda (300) es elevada respecto a la crónica (195) y el strain es alto.', 'ACWR de 1.6.', 'Tu Hooper subió.']) {
+    expect(plainRationale(t, nuestra)).toBe(nuestra);
+  }
+  const clara = 'Dormiste bien y ayer descansaste: hoy toca trabajar con ritmo.';
+  expect(plainRationale(clara, nuestra)).toBe(clara);
+});

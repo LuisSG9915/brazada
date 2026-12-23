@@ -236,8 +236,11 @@ a {
   left: 0.5rem;
 }
 
-#contenido:focus {
+/* El título recibe el foco al cambiar de pantalla para el lector; no es un control y no lleva recuadro. */
+#contenido:focus,
+h1[tabindex='-1']:focus {
   outline: none;
+  box-shadow: none;
 }
 
 /* Controles táctiles sin flash ni selección accidental */

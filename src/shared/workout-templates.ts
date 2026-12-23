@@ -1000,8 +1000,8 @@ export function filterGymTemplates(
 export function buildRationaleEs(readiness: ReadinessSummary, constraints: DerivedConstraints, kind: 'swim' | 'gym' | 'rest'): string {
   const reasons: string[] = [];
   if (readiness.sleep_h != null && readiness.sleep_h < 6) reasons.push(`dormiste ${readiness.sleep_h} h`);
-  if (readiness.hooper != null && readiness.hooper >= 20) reasons.push(`Hooper elevado (${readiness.hooper}/28)`);
-  if (readiness.acwr != null && readiness.acwr > 1.5) reasons.push(`carga semanal alta (ACWR ${readiness.acwr})`);
+  if (readiness.hooper != null && readiness.hooper >= 20) reasons.push('tu check-in muestra cansancio');
+  if (readiness.acwr != null && readiness.acwr > 1.5) reasons.push('esta semana entrenaste bastante más de lo habitual');
   const shoulder = readiness.pain.find((p) => p.region === 'hombro_der' || p.region === 'hombro_izq');
   if (shoulder && shoulder.level >= 2) {
     const side = shoulder.region === 'hombro_der' ? 'hombro derecho' : 'hombro izquierdo';
@@ -1017,23 +1017,31 @@ export function buildRationaleEs(readiness: ReadinessSummary, constraints: Deriv
   if (back && back.level >= 4) reasons.push(`espalda baja en ${back.level}/10`);
   if (readiness.gym_upper_push_yesterday) reasons.push('ayer trabajaste pecho/hombro');
   if (readiness.high_rpe_streak >= 3) reasons.push(`llevas ${readiness.high_rpe_streak} días seguidos intensos`);
-  if (constraints.codes.includes('deuda_sueno')) reasons.push('deuda de sueño acumulada');
-  if (constraints.codes.includes('recarga_carbs')) reasons.push('déficit energético reciente');
-  if (constraints.codes.includes('monotonia_alta')) reasons.push('monotonía de carga alta');
-  if (constraints.codes.includes('prehab_hombro')) reasons.push('carga alta de hombro en 7 días');
+  if (constraints.codes.includes('deuda_sueno')) reasons.push('has dormido poco varios días');
+  if (constraints.codes.includes('recarga_carbs')) reasons.push('estos días comiste poco para lo que entrenas');
+  if (constraints.codes.includes('monotonia_alta')) reasons.push('tus entrenos han sido muy parecidos entre sí');
+  if (constraints.codes.includes('prehab_hombro')) reasons.push('esta semana trabajaste mucho el hombro');
 
   if (kind === 'rest') {
     const why = reasons.length ? reasons.join(', ') : 'acumulación de fatiga reciente';
     return `Hoy conviene priorizar descanso o movilidad suave (${why}).`;
   }
   if (reasons.length > 0) {
-    const adjustments = constraints.labels_es.slice(0, 2).join('; ');
-    return `${reasons.join(', ')}: ${adjustments || 'intensidad ajustada'}.`;
+    const adjustments = constraints.labels_es.slice(0, 2).join('. ');
+    const why = reasons.join(', ');
+    return `${why[0].toUpperCase()}${why.slice(1)}. ${adjustments || 'Ajustamos la intensidad'}.`;
   }
   if (readiness.sleep_h != null && readiness.hooper != null) {
-    return `Buena recuperación (${readiness.sleep_h} h de sueño, Hooper ${readiness.hooper}/28) para trabajar con buen ritmo.`;
+    return `Dormiste ${readiness.sleep_h} h y tu check-in no muestra mucho cansancio: puedes trabajar con buen ritmo.`;
   }
   return 'Sesión equilibrada ajustada a tu duración e historial reciente.';
+}
+
+const JARGON = /\b(ACWR|EWMA|strain|RPE|RIR|TSS|Hooper|CSS|VFC|HRV|monoton[ií]a|sRPE)\b|carga\s+(aguda|cr[óo]nica)|\b(aguda|cr[óo]nica)\s*\(\d/i;
+
+/** La IA puede ignorar la regla de hablar claro: si su explicación trae jerga, se usa la nuestra. */
+export function plainRationale(text: string, fallback: string): string {
+  return JARGON.test(text) ? fallback : text;
 }
 
 export function buildDeterministicSuggestion(opts: {

@@ -75,6 +75,8 @@ import {
   type SuggestedGymExercise,
   type SuggestedSwimBlock,
   type SuggestedWorkout,
+  buildRationaleEs,
+  plainRationale,
 } from '../../shared/workout-templates';
 
 const DEFAULT_TZ = 'America/Mexico_City';
@@ -204,7 +206,7 @@ Reglas:
 - Nunca uses "pecho" si "sin_pecho_patada_fuerte" está en "constraints".
 - "target_rpe" debe ser <= "rpe_max".
 - La suma de reps * distance_m no debe exceder "volumen_max_m".
-- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.`;
+- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."`;
 
 const gymSystem = (swims: boolean) => `Eres un preparador físico${swims ? ' para nadadores' : ''}. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
 Responde SOLO con JSON válido según el esquema.
@@ -213,7 +215,7 @@ Reglas:
 - Cada "exercise_id" debe existir exactamente en "allowed_exercises". Nunca inventes IDs.
 - "target_rpe" debe ser <= "rpe_max".
 - Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
-- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, fatiga, dolor o carga.
+- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
 - La app agrega el calentamiento y el cardio; no los incluyas.`;
 
@@ -1261,7 +1263,7 @@ export async function generateWorkoutSuggestion(
         estimated_duration_min: est?.durationMin ?? prefs.duration_min,
         target_rpe: aiRes.data.target_rpe,
         total_distance_m: totalDist,
-        rationale_es: aiRes.data.rationale_es,
+        rationale_es: plainRationale(aiRes.data.rationale_es, buildRationaleEs(ctx.readiness, dose, 'swim')),
         swim_blocks: blocks,
       };
       const check = validateSuggestedWorkout(candidate, {
@@ -1368,7 +1370,7 @@ export async function generateWorkoutSuggestion(
           focus: tplMatch?.template.focus ?? 'completo',
           estimated_duration_min: Math.max(15, Math.min(75, Math.round(totalSets * 2.2))),
           target_rpe: aiRes.data.target_rpe,
-          rationale_es: aiRes.data.rationale_es,
+          rationale_es: plainRationale(aiRes.data.rationale_es, buildRationaleEs(ctx.readiness, dose, 'gym')),
           gym_exercises: hydrated,
         };
         const check = validateSuggestedWorkout(candidate, {

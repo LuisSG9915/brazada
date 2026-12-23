@@ -409,7 +409,7 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     codes.add('solo_recuperacion');
     rpeMax = Math.min(rpeMax, 4);
     volumeFactor = Math.min(volumeFactor, 0.7);
-    addLabel('Solo técnica o recuperación (RPE ≤ 4)');
+    addLabel('Solo técnica o recuperación, a ritmo suave');
   }
 
   const effectiveAcwr = ewma.acwr ?? acwr;
@@ -417,14 +417,14 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     codes.add('acwr_alto');
     rpeMax = Math.min(rpeMax, 7);
     volumeFactor = Math.min(volumeFactor, 0.75);
-    addLabel('Carga alta (ACWR > 1.5): volumen −25 %');
+    addLabel('Bajamos 25 % el volumen');
   }
 
   if (mono.load_7d >= 600 && ((mono.monotony >= 2.0 && mono.strain >= 3000) || mono.monotony >= 2.5)) {
     codes.add('monotonia_alta');
     rpeMax = Math.min(rpeMax, 7);
     volumeFactor = Math.min(volumeFactor, 0.9);
-    addLabel('Monotonía de carga alta: varía estímulo y baja 10 % el volumen');
+    addLabel('Variamos el entreno y bajamos 10 % el volumen');
   }
 
   const maxPain = (regions: string[]) =>
@@ -447,7 +447,7 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   // Sub-carga regional de hombro: dispara prehab proactivo ANTES de que aparezca dolor severo.
   if (shoulderLoad7d != null && shoulderLoad7d >= SHOULDER_LOAD_HIGH_THRESHOLD && shoulderPain < 4) {
     codes.add('prehab_hombro');
-    addLabel('Carga alta de hombro en 7 días: incluye 5 min de prehab escapular y manguito');
+    addLabel('Mucho trabajo de hombro esta semana: dedica 5 min a activar hombros y escápulas');
   }
 
   const kneePain = maxPain(['rodilla_izq', 'rodilla_der']);
@@ -467,7 +467,7 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   if (backPain >= 4) {
     codes.add('sin_mariposa');
     codes.add('sin_carga_axial');
-    addLabel('Cuidar espalda baja: sin mariposa ni carga axial');
+    addLabel('Cuidar espalda baja: sin mariposa ni peso sobre la espalda');
   }
 
   if (gymUpperPushYesterday) {
