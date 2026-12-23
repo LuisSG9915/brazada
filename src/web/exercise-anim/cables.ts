@@ -1,7 +1,7 @@
 import { BONES, angle, armAt, armTo, legTo, mix, mixPoint, move, type Point, type Pose } from './body';
 import { add, armDir, armIk, cord, cos, disc, kettlebell3, shadow, sin, solid, unit, type Piece, type Pose3, type Vec } from './body3';
 import { DUMBBELL_SIDE, frontRaise, raised, shrug, standCurl, trapMark } from './dumbbells';
-import { WIDEBOX, armOnPad, asCable, chair, column, floorPull, g, inclinePad, pushFrom, reaching, seat3, stride3, twin } from './gym';
+import { WIDEBOX, armOnPad, asCable, chair, column, floorPull, g, inclinePad, pushFrom, reaching, seat3, stride3, sweep, twin } from './gym';
 import { keyed, legBack } from './home';
 import { FIRST_MOVES, STANDING, TOES, backBar, both, deadlift, feet, floor, hinge, line, lunge, mat, plate, pulldown, pushdown, squat, squatWith, type Move } from './moves';
 import { MORE_MOVES, inclinePress, kettle, overheadTriceps, reps, round, seatedRow } from './moves-more';
@@ -84,7 +84,7 @@ const rope = (p: Pose, from: Point) => { const d = angle(from, p.near.hand); ret
 
 export const CABLE_SIDE: Record<string, Move> = {
   fx_Cable_Chest_Press: {
-    box: [-92, -152, 184, 162], pose: pushFrom(95, [17, 88], [51, 95]), muscles: ['pecho', 'triceps'], anchors: (p) => [p.hip, p.near.ank], behind: () => chair() + tower(-82, 98), top: (p) => cable(wheelAt(-82, 98), p.near.hand) + grab(p),
+    box: [-92, -152, 184, 162], pose: pushFrom(95, [31, 84], [51, 95]), muscles: ['pecho', 'triceps'], anchors: (p) => [p.hip, p.near.ank], behind: () => chair() + tower(-82, 98), top: (p) => cable(wheelAt(-82, 98), p.near.hand) + grab(p),
     timeline: reps('De espaldas a las poleas, agarres al pecho.', 'Empuja al frente hasta estirar.', 'La espalda no se despega.', 'Regresa hasta el ángulo recto.'),
   },
   fx_Cable_Crunch: {
@@ -155,7 +155,7 @@ export const CABLE_SIDE: Record<string, Move> = {
   }),
   'fx_Reverse_Grip_Bent-Over_Rows': { ...bent, timeline: reps('Torso inclinado, palmas hacia delante.', 'Jala la barra hacia el abdomen.', 'Codos pegados al cuerpo.', 'Baja lento sin mover el torso.') },
   'fx_Stiff-Legged_Barbell_Deadlift': {
-    ...deadlift(hinge(72, 26), 'Barra al frente, rodillas un poco dobladas.', (p) => plate(p)),
+    ...deadlift(hinge(72, 22, -12), 'Barra al frente, rodillas un poco dobladas.', (p) => plate(p)),
     timeline: reps('Barra al frente, rodillas un poco dobladas.', 'Dobla la cadera, barra pegada a las piernas.', 'Las rodillas no cambian. Espalda recta.', 'Sube apretando los glúteos.', [0.6, 2.2, 0.5, 1.5]),
   },
   fx_Trap_Bar_Deadlift: {
@@ -192,11 +192,6 @@ const adduct = (s: number): Pose3 => build(STAND, (hip, k) => {
 const adduction = (color: 'steel' | 'band', timeline: Move['timeline']): TurnMove => ({
   box: [-104, -176, 196, 196], view: w.front, pose: adduct, muscles: ['aductor-der'], anchors: (p) => [p.L.ank, p.pelvis], ground: shadow(4, 0, 28, 40, w.front), timeline,
   props: (p) => [cord([[14, 1, 70], [14, 126, 70]], w.front, 'gear', 5, -8), cord([[14, 112, 70], [14, 112, 58]], w.front, 'gear', 4, -6), cord([[14, 12, 70], p.R.ank], w.front, color, color === 'band' ? 3 : 1.6, 6), solid([[p.R.ank, 5.4]], w.front, 'band', 8)],
-});
-/** Brazos rectos que van de una dirección a otra, iguales en los dos lados. */
-const sweep = (from: Vec, to: Vec, frame: Frame, leg: Parameters<typeof build>[1]) => (s: number): Pose3 => build(frame, leg, (sh, k) => {
-  const d: Vec = [mix(from[0], to[0], s), mix(from[1], to[1], s), mix(from[2], to[2], s) * k], u = unit(d);
-  return armDir(sh, unit(add(u, [-0.08, -0.04, 0.05 * k])), unit(add(u, [0.1, 0.02, -0.04 * k])));
 });
 const LEANING: Frame = { pelvis: [-4, 53, 0], chest: add([-4, 53, 0], [sin(32), cos(32), 0], BONES.torso), right: RIGHT, top: unit([0.35, 1, 0]) };
 /** Gira de un lado al otro con las dos manos juntas; `low` y `high` son las alturas de las manos al inicio y al final. */
@@ -236,7 +231,7 @@ export const CABLE_TURN: Record<string, TurnMove> = {
   },
   fx_External_Rotation_with_Cable: asCable(rotation(-58, 48, -74, [[0.6, 0, 0, 'Codo pegado al cuerpo, en ángulo recto.'], [1.2, 0, 1, 'Gira el antebrazo hacia afuera.'], [0.5, 1, 1, 'Usa poco peso.'], [1.6, 1, 0, 'Regresa lento. Luego cambia de brazo.']])),
   fx_Low_Cable_Crossover: {
-    box: WIDEBOX, view: w.cross, pose: reaching([0, 92, 50], [42, 132, 4], [-0.4, -0.5, 1], { ...STAND, pelvis: [2, 88, 0], chest: add([2, 88, 0], [sin(4), cos(4), 0], BONES.torso) }, stride3), muscles: ['pecho'], anchors: feet3, ground: shadow(4, 0, 40, 40, w.cross),
+    box: WIDEBOX, view: w.cross, pose: sweep([-0.1, -0.81, 0.58], [0.93, -0.15, -0.28], { ...STAND, pelvis: [2, 88, 0], chest: add([2, 88, 0], [sin(4), cos(4), 0], BONES.torso) }, stride3), muscles: ['pecho'], anchors: feet3, ground: shadow(4, 0, 40, 40, w.cross),
     timeline: reps('Entre poleas bajas, palmas hacia delante.', 'Sube las manos en arco.', 'Júntalas a la altura del pecho.', 'Baja lento, codos un poco doblados.'), props: twin(-14, 14, 104, w.cross),
   },
   fx_Standing_Cable_Lift: {
@@ -254,7 +249,7 @@ export const CABLE_TURN: Record<string, TurnMove> = {
   },
   fx_Kettlebell_Windmill: {
     box: [-104, -222, 208, 240], view: w.mill, pose: windmill, muscles: ['costado', 'hombro-der'], anchors: feet3, ground: shadow(4, 0, 30, 44, w.mill), props: (p) => [kettlebell3(p.R.hand, [-9, -6, 6], w.mill)],
-    timeline: reps('Pesa arriba, brazo estirado y pies abiertos.', 'Cadera al lado de la pesa, mano al otro pie.', 'Mira la pesa.', 'Sube con el abdomen. Luego cambia de lado.', [0.7, 2, 0.6, 1.8]),
+    timeline: reps('Pesa arriba, brazo estirado y pies abiertos.', 'Cadera hacia la pesa, mano libre a su pie.', 'Mira la pesa.', 'Sube con el abdomen. Luego cambia de lado.', [0.7, 2, 0.6, 1.8]),
   },
   'fx_Lateral_Raise_-_With_Bands': {
     box: TALL, view: w.front, pose: (s) => standing((sh, k) => raised(sh, k, mix(12, 88, s), 6)), muscles: ['hombros'], anchors: feet3, ground: shadow(4, 0, 26, 32, w.front), props: bandUnderFeet(w.front),

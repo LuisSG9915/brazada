@@ -23,7 +23,7 @@ const curlUp = (up: number, near: LegOf, far: LegOf = near, arm?: (sh: Point, d:
 /** Despega la cadera `tail` grados con los hombros fijos; brazos a los lados. */
 const tailUp = (tail: number, thigh: number, shin: number): Pose => {
   const hip = move(LIE_SH, tail, BONES.torso);
-  return { hip, sh: LIE_SH, head: 0, arch: tail * 0.15, ...both({ ...legAt(hip, thigh, shin), ...armAt(LIE_SH, -5) }) };
+  return { hip, sh: LIE_SH, head: -tail, arch: tail * 0.15, ...both({ ...legAt(hip, thigh, shin), ...armAt(LIE_SH, -5) }) };
 };
 const lieFixed = (p: Pose): Point[] => [p.hip, p.near.ank];
 const hipOnly = (p: Pose): Point[] => [p.hip];
@@ -53,7 +53,7 @@ const tuckSit = (s: number): Pose => {
   return { hip, sh, head: mix(-6, -12, s), ...both({ ...legAt(hip, mix(-16, 58, s), mix(-18, -52, s)), ...armNear(sh, [-15, 48]) }) };
 };
 const dips = (s: number): Pose => {
-  const sh: Point = [mix(5, 2, s), mix(100, 72, s)], hip = move(sh, mix(-76, -74, s), BONES.torso);
+  const sh: Point = [mix(5, 2, s), mix(100, 85, s)], hip = move(sh, mix(-76, -74, s), BONES.torso);
   return { hip, sh, head: 4, ...both({ ...legTo(hip, [68, 7]), ...armTo(sh, [-3, 46]) }) };
 };
 
@@ -283,6 +283,30 @@ const kneeUp = keyed([
   { hip: [18, STEP + 91], lean: 89, a: [[20, 7 + STEP], -90], b: [[34, STEP + 53], -96], arm: [-62, 24], arm2: [-120, -44] },
 ]);
 
+/** Las manos van al piso en la misma marca y los pies saltan atrás y de regreso. */
+const BURPEE = 100, FLOOR_HAND: Point = [134, 3.4];
+const burpeeKeys = keyed([
+  moved(REST, BURPEE),
+  { hip: [82, 40], lean: 24, a: [[BURPEE, 7], -90], arm: [-86, -70], head: 14 },
+  { hip: [85, 55], lean: 6, a: [[54, 21], -150], arm: [-92, -90], head: 10 },
+  { hip: move(TOES, flatFrame.up, 85), lean: flatFrame.up, a: [TOES, -180], arm: [-92, -90], head: 6 },
+  { hip: [85, 55], lean: 6, a: [[54, 21], -150], arm: [-92, -90], head: 10 },
+  { hip: [82, 40], lean: 24, a: [[BURPEE, 7], -90], arm: [-86, -70], head: 14 },
+  moved({ ...PUSH, arm: [30, 50] }, BURPEE),
+  moved({ hip: [2, 118], lean: 89, a: up(34), arm: [78, 84] }, BURPEE),
+  moved({ ...PUSH, arm: [30, 50] }, BURPEE),
+  moved(SOFT, BURPEE),
+  moved(REST, BURPEE),
+]);
+const burpee = (s: number): Pose => {
+  const p = burpeeKeys(s);
+  if (s <= 0 || s >= 6) return p;
+  // Entra al apoyo al agacharse y lo suelta al subir.
+  const on = s < 1 ? s : s > 5 ? 6 - s : 1, w = on * on * (3 - 2 * on);
+  const arm = armNear(p.sh, mixPoint(p.near.hand, FLOOR_HAND, w));
+  return { ...p, near: { ...p.near, ...arm }, far: { ...p.far, ...arm } };
+};
+
 /* ── Correr y caminar ── */
 
 export type Gait = { stride: number; stance: number; hip: number; lean: number; lift: number; bounce: number; swing: number; elbow: number };
@@ -420,7 +444,7 @@ export const HOME_SIDE: Record<string, Move> = {
     timeline: reps('En la orilla del banco, torso atrás.', 'Acerca las rodillas y el pecho.', 'Sujétate de los lados.', 'Estira las piernas sin tocar el piso.'),
   },
   fx_Hyperextensions_With_No_Hyperextension_Bench: {
-    box: [-100, -86, 188, 96], pose: (s) => prone(mix(-58, 1, s), 180), muscles: ['lumbar', 'gluteo'], anchors: lieFixed,
+    box: [-100, -86, 188, 96], pose: (s) => prone(mix(-38, 1, s), 180), muscles: ['lumbar', 'gluteo'], anchors: lieFixed,
     behind: () => floor(-92, 78) + bench(-92, 44, 94), top: () => line([[-66, 67], [-66, 45]], 'band', 6),
     timeline: [[0.5, 1, 1, 'Cadera en la orilla y piernas sujetas.'], [1.8, 1, 0, 'Baja el torso con la espalda recta.'], [0.4, 0, 0, 'Usa solo el rango que controles.'], [1.5, 0, 1, 'Sube hasta quedar en línea.']],
   },
@@ -485,6 +509,7 @@ export const HOME_SIDE: Record<string, Move> = {
   fx_Split_Jump: jump(splitJump, [[0.5, 0, 'Un pie adelante y otro atrás.'], [0.7, 1, 'Baja un poco.'], [0.5, 2, 'Salta impulsándote con los brazos.'], [0.55, 3, 'Salta impulsándote con los brazos.'], [0.55, 4, 'Cae en la misma posición.'], [0.55, 5, 'Cae con las rodillas dobladas.'], [0.6, 6, 'A la mitad, cambia de pierna.']], ['cuadriceps', 'gluteo']),
   fx_Standing_Long_Jump: jump(longJump, [[0.5, 0, 'Pies al ancho de la cadera.'], [0.8, 1, 'Dobla las rodillas, brazos atrás.'], [0.55, 2, 'Salta hacia delante con los brazos.'], [0.55, 3, 'Salta hacia delante con los brazos.'], [0.5, 4, 'Lleva los pies al frente.'], [0.55, 5, 'Cae con las rodillas dobladas.'], [0.8, 6, 'Levántate con control.'], [0.8, 7, 'Regresa caminando.'], [0.8, 8, 'Regresa caminando.']], ['cuadriceps', 'gluteo'], { box: [-74, -196, 226, 204], behind: () => floor(-62, 140) }),
   ex_salto_cajon: jump(boxJump, [[0.5, 0, 'Párate frente a un cajón firme.'], [0.8, 1, 'Dobla las rodillas, brazos atrás.'], [0.5, 2, 'Salta hacia el cajón.'], [0.55, 3, 'Salta hacia el cajón.'], [0.55, 4, 'Cae suave con todo el pie.'], [0.8, 5, 'Ponte de pie arriba.'], [1, 6, 'Baja caminando, no saltando.'], [0.8, 7, 'Baja caminando, no saltando.'], [0.8, 8, 'Baja caminando, no saltando.']], ['cuadriceps', 'gluteo'], { box: [-70, -212, 186, 220], behind: () => floor(-60, 108) + block(40, CAJON, 56, CAJON) }),
+  ex_burpees: jump(burpee, [[0.4, 0, 'De pie, pies al ancho de los hombros.'], [0.9, 1, 'Agáchate y apoya las manos.'], [0.45, 2, 'Lleva los pies atrás.'], [0.45, 3, 'Lleva los pies atrás.'], [0.5, 3, 'Cuerpo recto, como en plancha.'], [0.45, 4, 'Regresa los pies a las manos.'], [0.45, 5, 'Regresa los pies a las manos.'], [0.8, 6, 'Levántate y salta.'], [0.55, 7, 'Salta con los brazos arriba.'], [0.5, 8, 'Cae suave.'], [0.4, 9, 'Cae con las rodillas dobladas.'], [0.7, 10, 'Respira y repite.']], ['cuadriceps', 'pecho', 'abdomen'], { box: [-16, -234, 196, 242], behind: () => floor(-8, 170) }),
   fx_Fast_Skipping: {
     box: JUMPBOX, pose: skipping, muscles: ['pantorrilla', 'cuadriceps'], anchors: still, behind: () => floor(-66, 66),
     ...loop(0.9, ['Avanza con pasos saltados.', 'Alterna las piernas, rápido.', 'Cae en la punta de los pies.', 'Mueve los brazos al ritmo.']),

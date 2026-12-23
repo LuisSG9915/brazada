@@ -1,5 +1,5 @@
 import { BONES, angle, armAt, armTo, legAt, legTo, mix, mixPoint, move, type Point, type Pose, type Side } from './body';
-import { add, armDir, cord, cos, disc, mixVec, shadow, sin, solid, type Piece, type Pose3, type Vec } from './body3';
+import { add, armDir, cord, cos, disc, mixVec, shadow, sin, solid, unit, type Piece, type Pose3, type Vec } from './body3';
 import { chestRow, seatedCalf, standCurl } from './dumbbells';
 import { RUN, WALK, gait, passing, still, type Gait } from './home';
 import { GRIP, STANDING, backBar, bench, benchPress, block, both, bridge, feet, floor, legs, line, mat, plate, pullup, squat, toeOf, type Move } from './moves';
@@ -31,9 +31,9 @@ const sat = (p: Pose): Point[] => [p.hip, p.near.ank];
 
 export const pushFrom = (lean: number, from: Point, to: Point) => (s: number): Pose => sit(lean, (sh) => armNear(sh, mixPoint(from, to, s)));
 const chestMachine = pushFrom(95, [17, 85], [50, 92]);
-const inclineMachine = pushFrom(102, [12, 90], [30, 130]);
+const inclineMachine = pushFrom(102, [12, 90], [36, 134]);
 const shoulderMachine = pushFrom(94, [13, 106], [4, 157]);
-const dipMachine = pushFrom(92, [15, 74], [13, 49]);
+const dipMachine = pushFrom(92, [15, 66], [13, 49]);
 const highRow = pushFrom(94, [33, 143], [18, 90]);
 const isoRow = pushFrom(90, [55, 96], [14, 82]);
 const abMachine = (s: number): Pose => {
@@ -61,7 +61,7 @@ const pressBody = (leg: { knee: Point; ank: Point; foot: number }): Pose => {
   const sh = move(PRESS_HIP, 132, BONES.torso);
   return { hip: PRESS_HIP, sh, head: -10, ...both({ ...leg, ...armNear(sh, [2, 22]) }) };
 };
-const legPress = (s: number): Pose => pressBody(legTo(PRESS_HIP, move(PRESS_HIP, SLED, mix(81, 48, s)), SLED));
+const legPress = (s: number): Pose => pressBody(legTo(PRESS_HIP, move(PRESS_HIP, SLED, mix(81, 60, s)), SLED));
 const calfPress = (s: number): Pose => pressBody(legTo(PRESS_HIP, move(PRESS_HIP, SLED, 83.5), mix(SLED + 18, SLED - 26, s)));
 const pressRig = (platform: Point) => floor(-66, 118) + line([[14, 6], [104, 82]], 'gear', 5) + line([[96, 76], [96, 0]], 'gear', 5) + line([[-34, 2], [40, 2]], 'gear', 5) + line([[-14, 18], [-14, 2]], 'gear', 6)
   + line([[-12, 16], [22, 13]], 'pad', 7) + line([[-14, 20], [-53, 63]], 'pad', 7)
@@ -246,7 +246,7 @@ export const GYM_SIDE: Record<string, Move> = {
       const d = angle(p.hip, p.sh), c = move(move(p.sh, d, 2), d + 90, 15);
       return floor(-62, 84) + line([[-8, 34], [-8, 2]], 'gear', 6) + line([[-26, 2], [60, 2]], 'gear', 5) + line([[-10, 38], [26, 38]], 'pad', 7) + line([[-18, 54], move(c, d, -14)], 'steel', 3.4) + line([move(c, d, -14), move(c, d, 12)], 'pad', 7) + line([[58, 2], [56, 22]], 'gear', 4);
     },
-    top: (p) => round([56, 23], 6, 'pad') + handle(p.near.hand, angle(p.hip, p.sh)), timeline: reps('Pies bajo los rodillos y agarres arriba.', 'Acerca el pecho a las rodillas.', 'Jala el abdomen, no los brazos.', 'Regresa lento.', [0.6, 1.3, 0.5, 1.7]),
+    top: (p) => round([56, 23], 6, 'pad') + handle(p.near.hand, angle(p.hip, p.sh)), timeline: reps('Pies bajo los rodillos y agarres arriba.', 'Acerca el pecho a las rodillas.', 'Jala con el abdomen, no con los brazos.', 'Regresa lento.', [0.6, 1.3, 0.5, 1.7]),
   },
   'fx_V-Bar_Pullup': {
     box: [-84, -240, 168, 248], pose: pullup, muscles: ['espalda', 'biceps'], anchors: (p) => [p.near.hand], behind: () => rig, top: () => line([[GRIP[0] - 13, GRIP[1]], [GRIP[0] + 13, GRIP[1]]], 'steel', 5),
@@ -259,11 +259,11 @@ export const GYM_SIDE: Record<string, Move> = {
     timeline: reps('Una rodilla en la liga, brazos estirados.', 'Jala hasta pasar la barbilla.', 'Liga más gruesa, más ayuda.', 'Baja lento.', [0.7, 1.4, 0.5, 1.9]),
   },
   ex_fondos: {
-    box: [-72, -202, 144, 210], pose: bars(68, [19, 130]), muscles: ['pecho', 'triceps'], anchors: (p) => [p.near.hand], behind: dipBars,
+    box: [-72, -202, 144, 210], pose: bars(68, [22, 138]), muscles: ['pecho', 'triceps'], anchors: (p) => [p.near.hand], behind: dipBars,
     timeline: reps('Brazos estirados sobre las barras.', 'Inclina el torso y baja.', 'Codos en ángulo recto.', 'Empuja sin encoger los hombros.', [0.6, 1.7, 0.4, 1.3]),
   },
   'fx_Dips_-_Triceps_Version': {
-    box: [-72, -202, 144, 210], pose: bars(86, [11, 128]), muscles: ['triceps'], anchors: (p) => [p.near.hand], behind: dipBars,
+    box: [-72, -202, 144, 210], pose: bars(86, [14, 142]), muscles: ['triceps'], anchors: (p) => [p.near.hand], behind: dipBars,
     timeline: reps('Brazos estirados y torso recto.', 'Baja con los codos pegados.', 'Hasta el ángulo recto, torso recto.', 'Sube sin encoger los hombros.', [0.6, 1.7, 0.4, 1.3]),
   },
   ex_elev_piernas: {
@@ -350,6 +350,11 @@ export const reaching = (start: Vec, end: Vec, pole: Vec, frame: Frame = STAND, 
   const h = mixVec(start, end, s);
   return arm3(sh, [h[0], h[1], h[2] * k], [pole[0], pole[1], pole[2] * k]);
 });
+/** Brazos rectos que van de una dirección a otra, iguales en los dos lados. */
+export const sweep = (from: Vec, to: Vec, frame: Frame, leg: Parameters<typeof build>[1]) => (s: number): Pose3 => build(frame, leg, (sh, k) => {
+  const d: Vec = [mix(from[0], to[0], s), mix(from[1], to[1], s), mix(from[2], to[2], s) * k], u = unit(d);
+  return armDir(sh, unit(add(u, [-0.08, -0.04, 0.05 * k])), unit(add(u, [0.1, 0.02, -0.04 * k])));
+});
 export const stride3 = (hip: Vec, k: 1 | -1) => legBy2(hip, k);
 const legBy2 = (hip: Vec, k: 1 | -1) => {
   const ank: Vec = k === 1 ? [22, 7, 10] : [-22, 7, -10], knee = legTo([hip[0], hip[1]], [ank[0], ank[1]]).knee;
@@ -377,7 +382,7 @@ export const GYM_TURN: Record<string, TurnMove> = {
   },
   fx_Cable_Internal_Rotation: asCable(rotation(46, -58, 74, [[0.6, 0, 0, 'Codo pegado al cuerpo, en ángulo recto.'], [1.2, 0, 1, 'Gira el antebrazo hacia el abdomen.'], [0.5, 1, 1, 'El codo no se mueve.'], [1.6, 1, 0, 'Regresa lento. Luego cambia de brazo.']])),
   fx_Cable_Crossover: {
-    box: WIDEBOX, view: g.cross, pose: reaching([4, 146, 68], [38, 104, 4], [-0.3, 0.3, 1], { ...STAND, pelvis: [2, 88, 0], chest: add([2, 88, 0], [sin(12), cos(12), 0], BONES.torso) }, stride3), muscles: ['pecho'], anchors: feet3, ground: shadow(4, 0, 40, 40, g.cross),
-    timeline: reps('Entre las poleas altas, un paso al frente.', 'Junta las manos frente al cuerpo.', 'Aprieta el pecho.', 'Abre lento, codos un poco doblados.'), props: twin(-14, 172, 104, g.cross),
+    box: WIDEBOX, view: g.cross, pose: sweep([-0.16, 0.17, 1], [0.6, -0.77, -0.3], { ...STAND, pelvis: [2, 88, 0], chest: add([2, 88, 0], [sin(12), cos(12), 0], BONES.torso) }, stride3), muscles: ['pecho'], anchors: feet3, ground: shadow(4, 0, 40, 40, g.cross),
+    timeline: reps('Entre las poleas altas, un paso al frente.', 'Junta las manos frente al cuerpo.', 'Aprieta el pecho.', 'Abre lento, codos un poco doblados.', [0.6, 1.7, 0.6, 1.9]), props: twin(-14, 172, 104, g.cross),
   },
 };

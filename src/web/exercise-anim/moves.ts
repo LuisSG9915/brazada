@@ -90,8 +90,8 @@ function shinFront(hip: Point, knee: Point, ank: Point, y: number): number {
   const [a, b] = y < knee[1] ? [ank, knee] : [knee, hip];
   return mix(a[0], b[0], (y - a[1]) / (b[1] - a[1])) + mix(9.2, 11.5, Math.max(0, Math.min(1, (y - 40) / 45)));
 }
-export const hinge = (lean: number, thigh: number) => (s: number): Pose => {
-  const { hip, ...leg } = legs(mix(4, 3, s), mix(6, thigh, s));
+export const hinge = (lean: number, thigh: number, shin = 3) => (s: number): Pose => {
+  const { hip, ...leg } = legs(mix(4, shin, s), mix(6, thigh, s));
   const sh = move(hip, 90 - mix(1, lean, s), BONES.torso);
   // Con los brazos rectos, la altura de las manos sale del largo del brazo.
   let y = 70;
