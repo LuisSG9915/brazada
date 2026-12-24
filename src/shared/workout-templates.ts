@@ -64,6 +64,8 @@ export type SuggestedGymExercise = {
   est_from_log?: boolean;
   progression_note?: string | null;
   place?: string | null;
+  /** Ejercicio de la rutina al que sustituye, si se cambió a media sesión. */
+  swapped_from?: string;
 };
 
 export type PrehabEquipment = 'ligas' | 'poleas' | 'casa';

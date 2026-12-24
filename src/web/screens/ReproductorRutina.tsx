@@ -16,8 +16,11 @@ import { requestReminderPermission } from '../local-reminders';
 import { TEMPO_LABEL, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
+import { SwapExercise } from '../components/SwapExercise';
+import { swapExercise } from '../../shared/exercise-swap';
+import type { SuggestedGymExercise } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
-import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
+import { IconBack, IconCheck, IconPause, IconPlay, IconRefresh, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { scheduleWatchMerge } from '../health-connect';
 import { ReproductorPiscina } from './ReproductorPiscina';
@@ -124,8 +127,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [waiting, setWaiting] = useState(false);
   /** Corrigiendo la serie anterior: el descanso espera a que termine. */
   const [editing, setEditing] = useState(false);
+  /** Eligiendo otro ejercicio: paso que se cambia, series suyas ya hechas y si la rutina se pausó por esto. */
+  const [swapAt, setSwapAt] = useState<{ exIdx: number; done: number; paused: boolean } | null>(null);
   const editingRef = useRef(false);
-  editingRef.current = editing;
+  editingRef.current = editing || swapAt != null;
   const doneBtn = useRef<HTMLButtonElement>(null);
   const [tempo, setTempo] = useState<Tempo>(loadTempo);
   const [recap, setRecap] = useState<Recap | null>(null);
@@ -631,6 +636,41 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setTimedLeft(Math.max(1, Number(last.reps) || step.reps));
   }
 
+  /** En el descanso se cambia lo que sigue; en la serie, lo que se está haciendo (y se pausa mientras se elige). */
+  function openSwap() {
+    const at = phase === 'rest' ? nextStepFor(exIdx, setIdx) : { exIdx, setIdx };
+    if (!at) return;
+    const pause = phase === 'work' && !paused;
+    if (pause) togglePause();
+    setSwapAt({ exIdx: at.exIdx, done: at.setIdx, paused: pause });
+  }
+
+  function closeSwap() {
+    if (swapAt?.paused && paused) togglePause();
+    setSwapAt(null);
+  }
+
+  function pickSwap(next: SuggestedGymExercise) {
+    if (!draft || !swapAt) return;
+    const warmups = draft.workout.warmup_block?.exercises.length ?? 0;
+    const changed: Draft = { ...draft, workout: swapExercise(draft.workout, swapAt.exIdx - warmups, swapAt.done, next) };
+    setDraft(changed);
+    void localDb.meta.put({ key: 'workout_draft', value: changed }).catch(() => undefined);
+    setNextWeight(null);
+    if (phase === 'work') {
+      stopSpeech();
+      const at = swapAt.exIdx + (swapAt.done > 0 ? 1 : 0);
+      setExIdx(at);
+      setSetIdx(0);
+      setEntry('idle');
+      loadInputsFor(playerSteps(changed.workout)[at]!, logged);
+    }
+    // Sin togglePause: reanudaría el cronómetro del ejercicio anterior.
+    if (swapAt.paused) unpause();
+    setSwapAt(null);
+    setAnnouncement(`Cambiado por ${next.name}.`);
+  }
+
   function goBackStep() {
     stopSpeech();
     unpause();
@@ -1007,6 +1047,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
       <div class="sr" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
 
+      {swapAt && exercises[swapAt.exIdx] && (
+        <SwapExercise date={draft.date ?? queryDate() ?? todayLocal()} workout={draft.workout} current={exercises[swapAt.exIdx]!}
+          left={exercises[swapAt.exIdx]!.sets - swapAt.done} onPick={pickSwap} onClose={closeSwap} />
+      )}
+
       {confirmExit && (
         <section class="card player-exit-card" role="alert">
           <p><strong>¿Salir de la rutina?</strong> {hasBlocks ? `Llevas ${loggedSummary(logged)}.` : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}</p>
@@ -1032,7 +1077,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           </p>
 
           {timed ? (
-            <TimedStage key={`${exIdx}-${setIdx}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning}
+            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning}
               part={timedRunning || paused ? 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps) : 0}>
               <div class="player-clock num">{formatClock(timedLeft)}</div>
               {!timedRunning ? (
@@ -1048,7 +1093,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               )}
             </TimedStage>
           ) : (
-            <RepStage key={`${exIdx}-${setIdx}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
+            <RepStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
               start={entry} kick={kick} tempo={tempo} paused={paused} sound={sound} profile={audioProfile} onWaiting={setWaiting}
               onBegin={() => { if (paused) togglePause(); doneBtn.current?.focus({ preventScroll: true }); }} onPause={togglePause} onMilestone={setAnnouncement} />
           )}
@@ -1060,7 +1105,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           {!ex.block && (
             <details class="player-fix">
-              <summary>Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span> <span class="link">Cambiar</span></summary>
+              <summary>Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span> <span class="link">Corregir</span></summary>
               <div class="player-inputs grid2">
                 <div>
                   <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
@@ -1091,9 +1136,15 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               </button>
             )}
             {ex.block !== 'intervalo' && (
-              <button type="button" class="btn" onClick={skipExercise}>
+              <button type="button" class="btn" aria-label="Saltar ejercicio" onClick={skipExercise}>
                 <IconSkipForward size={16} />
-                <span>Saltar ejercicio</span>
+                <span>Saltar</span>
+              </button>
+            )}
+            {!ex.block && (
+              <button type="button" class="btn" aria-label="Cambiar ejercicio" onClick={openSwap}>
+                <IconRefresh size={16} />
+                <span>Cambiar</span>
               </button>
             )}
           </div>
@@ -1147,6 +1198,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     : `${nextEx.reps} reps${sameNext ? '' : `${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
               </div>
+              {!nextEx.block && <button type="button" class="link" aria-label={`Cambiar ${nextEx.name}`} onClick={openSwap}>Cambiar</button>}
             </div>
           )}
 

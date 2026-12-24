@@ -2246,7 +2246,7 @@ details.more[open] summary::after {
   font-size: 0.82rem;
 }
 .player-nav-row {
-  justify-content: space-between;
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;
 }
 .player-next {
   display: flex;
@@ -2262,6 +2262,10 @@ details.more[open] summary::after {
   object-fit: cover;
   flex: none;
 }
+.player-next > .link { margin-left: auto; flex: none; min-height: 2.75rem; }
+.swap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.swap-list button { width: 100%; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.swap-list button > span { display: flex; flex-direction: column; min-width: 0; }
 .player-exit-card {
   border-color: var(--float);
   background: var(--float-soft);
