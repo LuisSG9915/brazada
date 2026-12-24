@@ -14,6 +14,7 @@ import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
 import { installReminderTapHandler } from './local-reminders';
 import { installWidgetRefresh } from './widget-refresh';
+import { forgetExerciseListOutside } from './exercise-list-memory';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
 import { useDialogFocus, useRouteAnnouncer } from './a11y';
 
@@ -101,6 +102,12 @@ const backUrl = () => {
 function RouteAnnouncer() {
   const { path } = useLocation();
   useRouteAnnouncer(path);
+  return null;
+}
+
+function ExerciseListMemory() {
+  const { path } = useLocation();
+  useEffect(() => forgetExerciseListOutside(path), [path]);
   return null;
 }
 
@@ -264,6 +271,7 @@ export function App() {
     <LocationProvider>
       <BackCoordinator />
       <RouteAnnouncer />
+      <ExerciseListMemory />
       <NativeShare />
       <QuickActionCoordinator />
       {activateSw && (

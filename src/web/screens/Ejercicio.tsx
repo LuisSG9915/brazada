@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { isMobility, levelOf, type Level } from '../../shared/exercise-meta';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import {
   LEVEL_OPTIONS, MUSCLE_GROUPS, PLACE_OPTIONS, SWIM_FOCUS_LABEL, filterExercises, monthSummary, sessionOfDay,
@@ -10,6 +10,7 @@ import { WARMUP_IDS, needsLowImpact } from '../../shared/combined-session';
 import { isCardioExercise, isExerciseAllowed, isJumpExercise, type CatalogExercise } from '../../shared/workout-templates';
 import { IconAlert, IconChevronRight, IconPlay, IconPlus } from '../components/Icons';
 import { refreshExerciseCatalog } from '../exercise-catalog';
+import { rememberExerciseList, takeExerciseList } from '../exercise-list-memory';
 import { OwnExercises } from '../components/OwnExercises';
 import { loadLibrary, loadWorkouts, type Library } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
@@ -193,12 +194,22 @@ function Sessions({ list, suffix, byFocus }: { list: SessionOption[]; suffix: st
 }
 
 function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExercise[]; lib: Library; suffix: string; filters?: boolean }) {
-  const [q, setQ] = useState('');
-  const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
-  const [place, setPlace] = useState('');
-  const [level, setLevel] = useState<Level | ''>('');
-  const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [q, muscle, place, level]);
+  // Al volver de una ficha, la lista sigue como estaba.
+  const [back] = useState(() => takeExerciseList(suffix));
+  const [q, setQ] = useState(back?.q ?? '');
+  const [muscle, setMuscle] = useState<MuscleGroup | ''>(back?.muscle ?? '');
+  const [place, setPlace] = useState(back?.place ?? '');
+  const [level, setLevel] = useState<Level | ''>(back?.level ?? '');
+  const [limit, setLimit] = useState(back?.limit ?? PAGE);
+  const opened = useRef<HTMLAnchorElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    setLimit(PAGE);
+  }, [q, muscle, place, level]);
+  useLayoutEffect(() => {
+    if (back && opened.current) window.scrollBy(0, opened.current.getBoundingClientRect().top - back.top);
+  }, []);
   const found = filterExercises(list, { q, place, muscle: muscle || null, level: level || null });
 
   return (
@@ -231,7 +242,8 @@ function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExerci
       <ul class="ex-list" role="list">
         {found.slice(0, limit).map((x) => (
           <li key={x.id}>
-            <a class="ex-pick" href={`/entreno/ejercicio/${encodeURIComponent(x.id)}${suffix}`}>
+            <a class="ex-pick" ref={x.id === back?.id ? opened : undefined} href={`/entreno/ejercicio/${encodeURIComponent(x.id)}${suffix}`}
+              onClick={(e) => rememberExerciseList(suffix, { q, muscle, place, level, limit, id: x.id, top: e.currentTarget.getBoundingClientRect().top })}>
               {x.images[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
               <span>{x.name}<br /><small class="muted">{[x.muscle_groups.slice(0, 3).join(', '), levelOf(x.id)].filter(Boolean).join(' · ')}</small>
                 {isDiscouraged(x, lib) && <><br /><small class="ex-warn">Hoy no conviene</small></>}</span>

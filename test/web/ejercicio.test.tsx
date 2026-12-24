@@ -10,6 +10,7 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 
 import { apiFetch } from '../../src/web/api';
 import { refreshExerciseCatalog } from '../../src/web/exercise-catalog';
+import { forgetExerciseListOutside } from '../../src/web/exercise-list-memory';
 import { Ejercicio } from '../../src/web/screens/Ejercicio';
 import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
 import { HistorialEntrenos } from '../../src/web/screens/HistorialEntrenos';
@@ -85,6 +86,58 @@ it('Movilidad lista los estiramientos y Pesas no; Nivel filtra y los propios sol
   fireEvent.change(level, { target: { value: 'experto' } });
   await waitFor(() => expect(list()).toHaveLength(1));
   expect(list()[0]).toMatch(/Sentadilla frontal.*experto/);
+});
+
+it('al volver de una ficha la lista conserva búsqueda, filtros y posición, una sola vez', async () => {
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+  let top = 420;
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
+  const search = () => screen.findByLabelText<HTMLInputElement>('Buscar ejercicio');
+  const openCard = async () => {
+    const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+    fireEvent.input(await search(), { target: { value: 'lagartijas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pecho' }));
+    await waitFor(() => expect(document.querySelectorAll('.ex-pick')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('link', { name: /ex_lagartijas/ }));
+    v.unmount();
+  };
+  try {
+    await openCard();
+    top = 1500;
+    let v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+    expect((await search()).value).toBe('lagartijas');
+    expect(screen.getByRole('button', { name: 'Pecho' }).getAttribute('aria-pressed')).toBe('true');
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 1080);
+    v.unmount();
+
+    v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+    expect((await search()).value).toBe('');
+    v.unmount();
+
+    await openCard();
+    forgetExerciseListOutside('/entreno/ejercicio/ex_lagartijas');
+    forgetExerciseListOutside('/');
+    v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+    expect((await search()).value).toBe('');
+    v.unmount();
+
+    await openCard();
+    mount('/entreno/sugerido?ver=movilidad', <Ejercicio />);
+    expect((await search()).value).toBe('');
+  } finally { scrollBy.mockRestore(); rect.mockRestore(); }
+});
+
+it('al volver de una ficha sigue abierta la parte de la lista de «Ver más»', async () => {
+  await localDb.exercises.bulkPut(Array.from({ length: 60 }, (_, i) => ({ id: `mio${i}`, name: `Propio ${i}`, muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' })) as any);
+  const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  fireEvent.click(await screen.findByRole('button', { name: /Ver más/ }));
+  await waitFor(() => expect(document.querySelectorAll('.ex-pick')).toHaveLength(48));
+  fireEvent.click(document.querySelectorAll('.ex-pick')[40]!);
+  v.unmount();
+  mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  await screen.findByLabelText('Buscar ejercicio');
+  await new Promise((r) => setTimeout(r, 50));
+  expect(document.querySelectorAll('.ex-pick')).toHaveLength(48);
 });
 
 it('la ficha dice el nivel; la de un ejercicio propio abre sin nivel ni pasos', async () => {
