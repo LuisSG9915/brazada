@@ -11,6 +11,8 @@ import { newId } from '../../shared/ids';
 import { CountIn, RepStage, StageRing, TimedStage, reducedMotion } from '../components/RhythmStage';
 import { Mascot } from '../components/Mascot';
 import { isGentleMode } from '../gentle-mode';
+import { canAskRestAlerts, stopRestTimer, syncRestTimer } from '../rest-timer';
+import { requestReminderPermission } from '../local-reminders';
 import { TEMPO_LABEL, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
@@ -173,6 +175,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const timedCompletedRef = useRef(false);
   const restSpokenRef = useRef<number | null>(null);
   const restCompletedRef = useRef(false);
+  /** Android avisará el fin del descanso con la app oculta: la web calla y espera a que la persona vuelva. */
+  const nativeRestRef = useRef(false);
+  const [askRestAlert, setAskRestAlert] = useState(false);
   const clearedSessionRef = useRef(false);
 
   function getCurrentElapsedMs(now = Date.now()): number {
@@ -381,6 +386,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       if (restCompletedRef.current) return;
       const left = Math.max(0, Math.ceil((restEndAtMs - Date.now()) / 1000));
       setRestLeft(left);
+      if (nativeRestRef.current && document.visibilityState === 'hidden') {
+        restSpokenRef.current = null;
+        return;
+      }
       if (left > 0 && left <= 3 && restSpokenRef.current !== left) {
         restSpokenRef.current = left;
         playTick(sound, audioProfile);
@@ -388,8 +397,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       } else if (left <= 0 && !editingRef.current) {
         restCompletedRef.current = true;
         setRestEndAtMs(null);
-        playGo(sound, audioProfile);
-        speakEs('¡Vamos!', sound, audioProfile);
+        // Al volver con el descanso ya vencido, el aviso lo dio la notificación.
+        if (!nativeRestRef.current || Date.now() - restEndAtMs < 1000) {
+          playGo(sound, audioProfile);
+          speakEs('¡Vamos!', sound, audioProfile);
+        }
         advanceRestRef.current();
       }
     };
@@ -800,6 +812,42 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const mediaTitle = (step: PlayerStep) =>
     `${step.name} · ${step.block ? stepLabel(exercises, exIdx, setIdx) : `Serie ${setIdx + 1}/${step.sets}`}`;
 
+  // Notificación de la rutina (Android): cuenta atrás del descanso y aviso al terminar con el teléfono bloqueado.
+  const restNext = phase === 'rest' ? nextStepFor(exIdx, setIdx) : null;
+  const restNextEx = restNext ? exercises[restNext.exIdx] : null;
+  const restNextWeight = restNext && restNextEx && !isTimedStep(restNextEx)
+    ? restNext.exIdx === exIdx
+      ? ((w) => (Number(w) > 0 ? ` · ${w} ${weightUnit(getUnits())}` : ''))(nextWeight ?? kgTextToInput(logged[logged.length - 1]?.weight_kg ?? ''))
+      : weightLabel(restNextEx)
+    : '';
+  const restNextText = restNext && restNextEx ? `${restNextEx.name} · ${stepLabel(exercises, restNext.exIdx, restNext.setIdx)}${restNextWeight}` : '';
+  const notifyText = phase === 'rest' ? restNextText : ex ? `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}` : '';
+  const notifyTitle = phase !== 'rest' ? (paused ? 'Rutina en pausa' : 'Rutina en curso')
+    : paused ? `Descanso en pausa · ${formatClock(restLeft)}` : 'Descanso';
+  useEffect(() => {
+    if (!loaded || !isActiveWorkout) return;
+    if (phase === 'rest' && !paused && restEndAtMs == null) return;
+    let active = true;
+    void syncRestTimer({
+      state: phase !== 'rest' ? 'work' : paused ? 'paused' : 'rest',
+      remainingMs: phase === 'rest' && !paused && restEndAtMs != null ? Math.max(0, restEndAtMs - Date.now()) : 0,
+      title: notifyTitle,
+      text: notifyText,
+      endTitle: '¡Vamos! Terminó el descanso',
+      endText: restNextText,
+      // Los tramos arrancan solos aunque la app esté oculta: ahí sigue guiando la voz.
+      alert: !restNextEx?.block,
+      mute: sound === 'mute',
+    }).then((owns) => { if (active) nativeRestRef.current = owns; });
+    return () => { active = false; };
+  }, [loaded, isActiveWorkout, phase, paused, restEndAtMs, notifyTitle, notifyText, sound, askRestAlert]);
+
+  useEffect(() => {
+    if (!isActiveWorkout) return;
+    void canAskRestAlerts().then(setAskRestAlert);
+    return () => { nativeRestRef.current = false; void stopRestTimer(); };
+  }, [isActiveWorkout]);
+
   mediaHandlersRef.current = {
     onPlay: () => {
       if (paused) {
@@ -1130,6 +1178,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <IconSkipForward size={17} />
             <span>Saltar descanso</span>
           </button>
+          {askRestAlert && (
+            <button type="button" class="btn full" onClick={() => { void requestReminderPermission().catch(() => false).then(() => setAskRestAlert(false)); }}>
+              Avisarme con el teléfono bloqueado
+            </button>
+          )}
         </section>
       )}
 
