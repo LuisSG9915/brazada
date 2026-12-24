@@ -17,7 +17,8 @@ export type GymPrescription = {
   upgrade_ready?: boolean;
 };
 
-const WEIGHT_STEP: Record<string, number> = {
+/** Salto entre un peso y el siguiente, por equipo (kg). */
+export const WEIGHT_STEP: Record<string, number> = {
   barra: 2.5,
   maquinas: 5,
   poleas: 2.5,

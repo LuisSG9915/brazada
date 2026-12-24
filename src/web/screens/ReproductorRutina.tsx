@@ -1,3 +1,5 @@
+import { StartingWeight } from '../components/StartingWeight';
+import { startingWeight } from '../starting-weight-text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
 import { fmtWeight, weightUnit } from '../../shared/units';
@@ -41,6 +43,13 @@ import {
   isSameStep, isTimedStep, loggedSummary, playerSteps, stepLabel,
   type Draft, type LoggedEntry, type PersistedPlayerState, type Phase, type PlayerStep,
 } from '../rutina-player';
+
+/** « · 10 kg» si es dato de la persona, « · ~10 kg» si lo estimó la app. */
+function weightLabel(ex: PlayerStep): string {
+  if (ex.weight_kg != null) return ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}`;
+  const est = startingWeight(ex);
+  return est ? ` · ${est.short}` : '';
+}
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
   const [swimDraft, setSwimDraft] = useState<Draft | null>(null);
@@ -118,7 +127,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const prev = targetEx.block ? undefined : [...history].reverse().find((l) => isSameStep(l, targetEx));
     const nextReps = prev ? prev.reps : String(targetEx.reps);
     setRepsInput(nextReps);
-    setWeightInput(kgTextToInput(prev ? prev.weight_kg : (targetEx.weight_kg != null ? String(targetEx.weight_kg) : '')));
+    setWeightInput(prev ? kgTextToInput(prev.weight_kg)
+      : targetEx.weight_kg != null ? kgTextToInput(String(targetEx.weight_kg)) : startingWeight(targetEx)?.input ?? '');
     setRirInput(prev ? prev.rir : '');
     setTimedRunning(false);
     setTimedEndAtMs(null);
@@ -860,10 +870,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <p class="player-target num">
             {ex.block ? spanEs(ex.reps) : timed
               ? `${ex.reps} s · RIR ${ex.rir}`
-              : `${ex.reps} reps${ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR ${ex.rir}`}
+              : `${ex.reps} reps${weightLabel(ex)} · RIR ${ex.rir}`}
           </p>
 
           {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+          {!ex.block && <StartingWeight ex={ex} />}
           {ex.notes && <p class="sugg-note">{ex.notes}</p>}
 
           <ExerciseImages key={ex.exercise_id} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timed && timedRunning} />
@@ -980,7 +991,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <p class="num muted">
                   {isTimedStep(nextEx)
                     ? `${nextEx.reps} s`
-                    : `${nextEx.reps} reps${nextEx.weight_kg != null ? ` · ${fmtWeight(Number(nextEx.weight_kg), getUnits())}` : ''}`}
+                    : `${nextEx.reps} reps${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}
                 </p>
               </div>
             </div>

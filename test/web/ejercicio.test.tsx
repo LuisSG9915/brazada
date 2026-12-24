@@ -225,3 +225,12 @@ it('Historial agrupa por mes, filtra y omite borrados', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Pesas' }));
   await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(1));
 });
+
+it('la sesión elegida lleva el peso estimado', async () => {
+  const { loadLibrary } = await import('../../src/web/picked-session');
+  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['pecho'], place: 'mancuernas', images: [] })) as any);
+  await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
+  const lib = await loadLibrary(today);
+  await localDb.table('body_metric').clear();
+  expect(lib.sessions.flatMap((s) => s.workout?.gym_exercises ?? []).some((e) => (e.est_weight_kg ?? 0) > 0)).toBe(true);
+});

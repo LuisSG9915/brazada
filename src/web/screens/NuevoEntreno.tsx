@@ -1,5 +1,6 @@
 import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { isMobility } from '../../shared/exercise-meta';
+import { startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
 import { weightUnit } from '../../shared/units';
@@ -43,7 +44,7 @@ const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbo
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
 /** Con `block`, la fila es cronometrada: usa `seconds` y no lleva reps, peso ni RIR. */
-type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; rounds?: number };
+type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; rounds?: number; weight_hint?: string };
 
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
@@ -204,6 +205,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
               reps: String(ex.reps),
               weight_kg: ex.weight_kg != null ? kgTextToInput(String(ex.weight_kg)) : '',
               rir: '',
+              // Solo como ayuda: aquí se guardan todas las series juntas y una estimación no debe entrar sin escribirla.
+              weight_hint: ex.weight_kg == null ? startingWeight(ex)?.short : undefined,
               ...(ex.block ? { reps: '', block: ex.block, seconds: String(ex.reps), ...(ex.block === 'cardio' ? { rounds: ex.sets } : {}) } : {}),
             });
           }
@@ -652,7 +655,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                   <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
                 ) : <div class={detail ? 'grid3' : 'grid2'}>
                   <input aria-label={`${isTimedExercise({ id: g.exercise_id, name: g.name }) ? 'Segundos' : 'Reps'} ${g.name} ${i + 1}`} placeholder={isTimedExercise({ id: g.exercise_id, name: g.name }) ? 'segundos' : 'reps'} type="number" inputMode="numeric" value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
-                  <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
+                  <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={g.weight_hint ?? weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>}
                 <div class="item-row">

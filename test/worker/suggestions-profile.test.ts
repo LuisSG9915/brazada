@@ -671,3 +671,93 @@ it('un plan nuevo rehace la sugerencia guardada, salvo que ya se haya aceptado; 
   await env.DB.batch([env.DB.prepare('UPDATE suggestions SET accepted=1'), env.DB.prepare("UPDATE plans SET status='archivado'")]);
   expect((await today()).suggestion!.id).toBe(second);
 });
+
+// ─── Peso inicial estimado ───
+const bodyWeight = (kg: number) => env.DB.batch([
+  env.DB.prepare("INSERT INTO profiles (user_id, sex, goal, updated_at) VALUES ('u1','M','mantener',?)").bind(NOW),
+  env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-01',?,?)").bind(kg, NOW),
+]);
+const sessionOf = (id: string, date: string, exercise: string, kg: number, reps = 10, deleted: string | null = null) => env.DB.batch([
+  env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at,deleted_at) VALUES (?,'u1',?,'gym',45,?,?)").bind(id, date, NOW, deleted),
+  ...[1, 2, 3].map((ord) => env.DB.prepare(
+    "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,?,?,?,2,?)",
+  ).bind(`${id}_${ord}`, id, ord, exercise, reps, kg, NOW)),
+]);
+const pressAi = (notes: string | null = null): AiProvider => ({
+  name: 'fake',
+  model: 'm',
+  async complete() {
+    return {
+      text: JSON.stringify({
+        template_id: 'gym_empuje_tren_sup', title: 'Empuje', target_rpe: 6, rationale_es: 'Buen estado.',
+        exercises: [
+          { exercise_id: 'ex_press_banca', sets: 4, reps: 10, rir: 2, rest_s: 75, notes },
+          { exercise_id: 'ex_press_inclinado', sets: 3, reps: 12, rir: 2, rest_s: 60, notes: null },
+          { exercise_id: 'ex_plancha', sets: 3, reps: 35, rir: 2, rest_s: 45, notes: null },
+        ],
+      }),
+      inputTokens: 1, outputTokens: 1,
+    };
+  },
+});
+const exOf = (w: { gym_exercises?: { exercise_id: string }[] }, id: string) => w.gym_exercises!.find((e) => e.exercise_id === id) as any;
+const latest = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+
+it('ejercicio sin registro: peso estimado aparte, con perfil de entrenamiento', async () => {
+  await gymTraining();
+  await bodyWeight(80);
+  const w = (await gen({}, pressAi())).workout;
+  expect(exOf(w, 'ex_press_banca')).toMatchObject({ weight_kg: null, progression_note: null });
+  expect(exOf(w, 'ex_press_banca').est_weight_kg).toBeGreaterThanOrEqual(20);
+  expect(exOf(w, 'ex_plancha')).not.toHaveProperty('est_weight_kg');
+});
+
+it('sin perfil de entrenamiento también estima, y sin peso corporal no inventa', async () => {
+  const none = (await gen({ mode: 'gym', duration_min: 45, place: 'mancuernas' })).workout;
+  expect(none.gym_exercises!.some((e) => e.est_weight_kg != null)).toBe(false);
+  await bodyWeight(80);
+  const w = (await gen({ mode: 'gym', duration_min: 45, place: 'mancuernas' })).workout;
+  expect(w.gym_exercises!.some((e) => (e.est_weight_kg ?? 0) > 0)).toBe(true);
+});
+
+it('usa el registro más reciente del mismo ejercicio aunque pasen 56 días, e ignora los borrados', async () => {
+  await gymTraining();
+  await sessionOf('old', '2026-06-01', 'ex_press_banca', 80);
+  await sessionOf('newer', '2026-08-01', 'ex_press_banca', 40);
+  await sessionOf('gone', '2026-09-01', 'ex_press_banca', 100, 10, NOW);
+  const ex = exOf((await gen({}, pressAi())).workout, 'ex_press_banca');
+  expect(ex.weight_kg).toBeNull();
+  expect(ex.est_weight_kg).toBeGreaterThanOrEqual(30);
+  expect(ex.est_weight_kg).toBeLessThan(40);
+});
+
+it('una sugerencia ya guardada recibe la estimación al abrirla, sin reescribirse, y baja con dolor', async () => {
+  await gymTraining();
+  const made = await gen({}, pressAi());
+  await bodyWeight(80);
+  const output = async () => (await env.DB.prepare('SELECT output FROM suggestions WHERE id=?').bind(made.id).first<{ output: string }>())!.output;
+  const before = await output();
+  const calm = exOf((await latest()).suggestion!.workout, 'ex_press_inclinado').est_weight_kg;
+  expect(calm).toBeGreaterThan(0);
+  expect(await output()).toBe(before);
+  await env.DB.prepare(
+    "INSERT INTO wellness (user_id, local_date, sleep_h, pain_regions, source, updated_at) VALUES ('u1', ?, 4, ?, 'manual', ?)",
+  ).bind(MON, JSON.stringify([{ region: 'muneca_izq', level: 2 }]), NOW).run();
+  expect(exOf((await latest()).suggestion!.workout, 'ex_press_inclinado').est_weight_kg).toBeLessThan(calm);
+});
+
+it('una nota de la IA con kilos se descarta; las demás se quedan', async () => {
+  await gymTraining();
+  for (const note of ['Usa 20 kg', 'Usa 20 kgs', 'Usa 20 kilogramos', 'Empieza con 45 lb'])
+    expect(exOf((await gen({}, pressAi(note))).workout, 'ex_press_banca').notes).toBeUndefined();
+  expect(exOf((await gen({}, pressAi('Baja en 3 segundos'))).workout, 'ex_press_banca').notes).toBe('Baja en 3 segundos');
+});
+
+it('la variante por estancamiento también lleva peso estimado', async () => {
+  await gymTraining();
+  await bodyWeight(80);
+  for (const [i, d] of ['2026-11-20', '2026-11-24', '2026-11-28', '2026-12-02'].entries()) await sessionOf(`st${i}`, d, 'ex_press_inclinado', 14);
+  const ex = (await gen({}, pressAi())).workout.gym_exercises!.find((e) => e.progression_note?.includes('sin avanzar'))!;
+  expect(ex.weight_kg).toBeNull();
+  expect(ex.est_weight_kg).toBeGreaterThan(0);
+});

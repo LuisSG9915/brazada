@@ -58,6 +58,10 @@ export type SuggestedGymExercise = {
   rest_s: number;
   notes?: string;
   weight_kg?: number | null;
+  /** Peso inicial estimado (kg). Va aparte de weight_kg para que nunca se lea como un dato de la persona. */
+  est_weight_kg?: number;
+  /** La estimación sale de su propio registro: no se sabe si anotó una mancuerna o la suma. */
+  est_from_log?: boolean;
   progression_note?: string | null;
   place?: string | null;
 };

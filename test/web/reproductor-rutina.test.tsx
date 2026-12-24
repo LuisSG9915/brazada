@@ -465,3 +465,32 @@ it('pausa en una serie de fuerza congela el reloj de la sesión', async () => {
   expect(screen.getByText(/· 0:00/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy();
 });
+
+const estimated = (exercise_id = 'fx_Dumbbell_Squat', est_weight_kg = 12) => {
+  const [squat] = sampleDraft.workout.gym_exercises;
+  const { weight_kg: _w, progression_note: _n, ...bare } = squat;
+  return { ...sampleDraft, workout: { ...sampleDraft.workout, gym_exercises: [{ ...bare, exercise_id, weight_kg: null, est_weight_kg }] } };
+};
+const kgField = (label = 'Kg') => screen.getByLabelText(label) as HTMLInputElement;
+
+it('peso estimado: viene escrito, se puede cambiar y la serie 2 conserva lo que se escribió', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: estimated() });
+  render(<ReproductorRutina />);
+  expect(await screen.findByText('10 reps · ~12 kg · RIR 2')).toBeTruthy();
+  expect(screen.getByText(/^Empieza con ~12 kg cada una · estimado\./)).toBeTruthy();
+  expect(kgField().value).toBe('12');
+  fireEvent.input(kgField(), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Serie lista' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
+  await waitFor(() => expect(kgField().value).toBe(''));
+});
+
+it('en libras, el texto y el campo dicen lo mismo y la barra vacía es de 45', async () => {
+  const { setUnits } = await import('../../src/web/units');
+  setUnits('imperial');
+  await localDb.meta.put({ key: 'workout_draft', value: estimated('ex_press_banca', 20) });
+  render(<ReproductorRutina />);
+  expect(await screen.findByText(/^Empieza con ~45 lb total con barra · estimado/)).toBeTruthy();
+  expect(kgField('Lb').value).toBe('45');
+  setUnits('metric');
+});

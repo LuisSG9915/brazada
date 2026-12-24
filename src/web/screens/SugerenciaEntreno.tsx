@@ -14,7 +14,9 @@ import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { refreshExerciseCatalog } from '../exercise-catalog';
-import { loadLocalContext } from '../local-context';
+import { StartingWeight } from '../components/StartingWeight';
+import { loadLocalContext, loadStartingContext } from '../local-context';
+import { withStartingWeights } from '../../shared/starting-weight';
 import { addDays } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
 import {
@@ -217,7 +219,15 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
     beginner,
   });
-  return workout === cached.workout ? cached : { ...cached, workout, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
+  const starting = await loadStartingContext(date, { constraints: withPlanDose(constraints, plan_dose), readiness, beginner });
+  // El servidor ve más (descarga, deuda de sueño, reloj): se conserva lo que ya había frenado.
+  starting.reduce.hold ||= shouldHoldProgress(cached.constraints);
+  starting.reduce.deload ||= cached.constraints.codes.includes('descarga');
+  // Teléfono aún sin peso ni registros: se queda la estimación que mandó el servidor.
+  const known = starting.bodyKg != null || starting.lifts.length > 0;
+  const weighted = known ? withStartingWeights(workout, starting) : workout;
+  return workout === cached.workout ? { ...cached, workout: weighted }
+    : { ...cached, workout: weighted, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
 
 export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
@@ -228,6 +238,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
   const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date);
   /** Límites para dosificar: los de salud más la semana del plan. */
   const dose = withPlanDose(constraints, plan_dose);
+  const starting = await loadStartingContext(date, { constraints: dose, readiness, beginner });
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   const gymCatalog = strengthCatalog(catalog, readiness, constraints, beginner);
@@ -236,7 +247,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
     const out = applyCombination(w, {
       combine, durationMin, readiness, constraints, catalog, allowedPlaces: allowed, sessions: cardioSessions, holdProgress: shouldHoldProgress(dose),
     });
-    return { ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) };
+    return withStartingWeights({ ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) }, starting);
   };
 
   const lastWalks = rawWorkouts
@@ -850,6 +861,7 @@ export function SugerenciaEntreno({
                       </span>
                     </div>
                     {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+                    <StartingWeight ex={ex} />
                     {configured && ex.place && ex.place !== 'casa' && data.workout.activity &&
                       (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
                       noHaveButton(data.workout.activity, ex.place)}

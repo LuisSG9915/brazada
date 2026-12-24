@@ -483,3 +483,43 @@ it('como pestaña no lleva Volver; abierta desde el plan vuelve al plan', async 
   expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/plan');
   history.replaceState(null, '', '/');
 });
+
+it('peso estimado: se ve como estimación, no como dato', async () => {
+  apiJson.mockResolvedValueOnce(cfgGet({
+    ...gymResponse.workout, activity: 'gimnasio',
+    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_press_inclinado', weight_kg: null, est_weight_kg: 12, place: 'mancuernas' }],
+  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Empieza con ~12 kg cada una · estimado. Si te sobran más de 4 repeticiones, sube.')).toBeTruthy();
+});
+
+it('sin conexión estima desde lo guardado en el teléfono e ignora lo borrado', async () => {
+  const { buildLocalFallback } = await import('../../src/web/screens/SugerenciaEntreno');
+  const { LOAD } = await import('../../src/shared/starting-weight');
+  const d = '2026-12-10';
+  const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
+  const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))].filter((id) => LOAD[id]); // solo con carga
+  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any);
+  const estimates = async () => (await buildLocalFallback(d, { mode: 'gym', duration_min: 45, place: 'mancuernas' }))
+    .workout.gym_exercises!.filter((e) => e.est_weight_kg != null);
+  await localDb.table('body_metric').put({ id: 'b0', local_date: '2026-01-01', weight_kg: 80, deleted_at: '2026-01-02' });
+  expect(await estimates()).toEqual([]);
+  await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
+  expect((await estimates()).length).toBeGreaterThan(0);
+});
+
+it('sin conexión, la estimación no sube si el servidor ya había frenado la carga por sueño', async () => {
+  const d = todayLocal();
+  await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
+  await localDb.table('profile').put({ id: 'profile', sex: 'M', goal: 'mantener' });
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 8, hooper: 8 });
+  const full = cfgGet({
+    ...gymResponse.workout, activity: 'gimnasio',
+    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_prensa', name: 'Prensa', reps: 10, rir: 2, weight_kg: null, est_weight_kg: 65, place: 'maquinas' }],
+  }, null) as any;
+  const cached = { ...full, ...full.suggestion, constraints: { ...full.constraints, codes: ['deuda_sueno'], volume_factor: 1 } };
+  await localDb.meta.put({ key: `suggestion:workout:${d}`, value: { ...cached, for_date: d } });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Empieza con ~65 kg/)).toBeTruthy();
+});

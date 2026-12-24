@@ -52,6 +52,7 @@ import {
   type Goal,
   type LoggedSet,
 } from '../../shared/progression';
+import { startingReductions, withStartingWeights, type LiftLog, type StartingContext } from '../../shared/starting-weight';
 import { swimZones } from '../../shared/css';
 import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
 import { carbReloadKcal } from '../../shared/targets';
@@ -208,6 +209,9 @@ Reglas:
 - La suma de reps * distance_m no debe exceder "volumen_max_m".
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."`;
 
+/** Una nota de la IA que propone un peso («usa 20 kg»): el peso lo calcula la app. */
+const NAMES_WEIGHT = /\d\s*(kgs?|kilos?|kilogramos?|lbs?|libras?)\b/i;
+
 const gymSystem = (swims: boolean) => `Eres un preparador físico${swims ? ' para nadadores' : ''}. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
 Responde SOLO con JSON válido según el esquema.
 Reglas:
@@ -217,7 +221,8 @@ Reglas:
 - Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
-- La app agrega el calentamiento y el cardio; no los incluyas.`;
+- La app agrega el calentamiento y el cardio; no los incluyas.
+- La app calcula el peso de cada ejercicio; no menciones kilos ni libras en "notes".`;
 
 export type SuggestionContext = {
   date: string;
@@ -248,6 +253,11 @@ export type SuggestionContext = {
   weekly_sets_by_muscle?: Record<string, number>;
   /** Con pocos entrenos de pesas recientes no se sugieren ejercicios de experto. */
   beginner?: boolean;
+  /** Para estimar el peso inicial de un ejercicio sin progresión. */
+  sex: 'M' | 'F' | null;
+  body_kg: number | null;
+  /** Última sesión de cada ejercicio, sin límite de antigüedad. */
+  lifts: LiftLog[];
 };
 
 export type StoredSuggestionPayload = {
@@ -276,9 +286,9 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const weekAgo = addDays(date, -7);
   const threeDaysAgo = addDays(date, -3);
 
-  const [batchRes, catalogHits, loaded, cssHistory] = await Promise.all([
+  const [batchRes, catalogHits, loaded, cssHistory, starting] = await Promise.all([
     db.batch([
-      q.stmt('SELECT pool_length_m, goal FROM profiles WHERE user_id = :uid'),
+      q.stmt('SELECT pool_length_m, goal, sex FROM profiles WHERE user_id = :uid'),
       q.stmt(
         `SELECT local_date, sleep_h, sleep_quality, fatigue, stress, soreness, hooper, pain_regions,
                 resting_hr, hrv_ms, bed_time, sleep_stages
@@ -353,9 +363,10 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     searchExercises(db, userId, '').then((list) => list.filter((e) => e.owner === 'global')),
     loadTrainingProfile(db, userId),
     loadCssHistory(db, userId, 1),
+    loadStartingData(db, userId, date),
   ]);
 
-  const profile = (batchRes[0].results[0] as { pool_length_m: number | null; goal: string | null } | undefined) ?? null;
+  const profile = (batchRes[0].results[0] as { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null } | undefined) ?? null;
   type WellnessRow = {
     local_date: string;
     sleep_h: number | null;
@@ -581,6 +592,9 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     css_pace_100_s: effectiveCss,
     weekly_sets_by_muscle: weeklyEffectiveSetsByMuscle(effectiveSetEntries),
     beginner: isBeginner(workouts28d),
+    sex: profile?.sex ?? null,
+    body_kg: starting.bodyKg,
+    lifts: starting.lifts,
     goal: profile?.goal ?? 'mantener',
     has_checkin: Boolean(wellness),
     readiness,
@@ -597,6 +611,44 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     plan_dose: planDose(activePlan(plans, date), date),
   };
 }
+
+/** Último peso corporal y última sesión de cada ejercicio de pesas, con o sin perfil de entrenamiento. */
+async function loadStartingData(db: D1Database, userId: string, date: string): Promise<{ bodyKg: number | null; lifts: LiftLog[] }> {
+  const q = scoped(db, userId);
+  const [bodyRes, setsRes] = await db.batch([
+    q.stmt(
+      `SELECT weight_kg FROM body_metrics
+        WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL AND local_date <= ?
+        ORDER BY local_date DESC, updated_at DESC LIMIT 1`,
+      date,
+    ),
+    q.stmt(
+      `SELECT exercise_id, local_date, reps, weight_kg, rir FROM (
+         SELECT gs.exercise_id, w.local_date, gs.reps, gs.weight_kg, gs.rir, gs.ord,
+                DENSE_RANK() OVER (PARTITION BY gs.exercise_id ORDER BY w.local_date DESC, w.started_at DESC, w.id DESC) AS n
+           FROM gym_sets gs
+           JOIN workouts w ON w.id = gs.workout_id
+          WHERE gs.user_id = :uid AND w.user_id = :uid
+            AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND (gs.block IS NULL OR gs.block = 'principal')
+            AND gs.reps > 0 AND w.local_date < ?)
+        WHERE n = 1 ORDER BY exercise_id, ord`,
+      date,
+    ),
+  ]);
+  const rows = setsRes.results as { exercise_id: string; local_date: string; reps: number; weight_kg: number | null; rir: number | null }[];
+  const lifts = new Map<string, LiftLog>();
+  for (const { exercise_id, local_date, ...set } of rows) {
+    const lift = lifts.get(exercise_id) ?? { exercise_id, date: local_date, sets: [] };
+    lift.sets.push(set);
+    lifts.set(exercise_id, lift);
+  }
+  return { bodyKg: (bodyRes.results[0] as { weight_kg: number } | undefined)?.weight_kg ?? null, lifts: [...lifts.values()] };
+}
+
+const startingContext = (ctx: SuggestionContext, constraints: DerivedConstraints): StartingContext => ({
+  date: ctx.date, lifts: ctx.lifts, bodyKg: ctx.body_kg, sex: ctx.sex, beginner: ctx.beginner ?? true,
+  reduce: startingReductions(constraints, ctx.readiness),
+});
 
 async function loadTrainingHistory(db: D1Database, userId: string, date: string, training: TrainingProfile) {
   const q = scoped(db, userId);
@@ -1047,6 +1099,8 @@ export async function getTodayWorkoutSuggestion(
         suggestion.id,
       );
     }
+    // Sin guardar: así también lo ven las sugerencias anteriores y baja si después se anotó dolor o mal sueño.
+    suggestion = { ...suggestion, workout: withStartingWeights(suggestion.workout, startingContext(ctx, withPlanDose(ctx.constraints, ctx.plan_dose ?? null))) };
   }
 
   return {
@@ -1358,7 +1412,7 @@ export async function generateWorkoutSuggestion(
             rir: item.rir,
             rest_s: item.rest_s,
             place: cat.place,
-            ...(item.notes ? { notes: item.notes } : {}),
+            ...(item.notes && !NAMES_WEIGHT.test(item.notes) ? { notes: item.notes } : {}),
           });
         }
         const tplMatch = gymOptions.find((o) => o.template.id === aiRes.data.template_id);
@@ -1428,6 +1482,7 @@ export async function generateWorkoutSuggestion(
     });
     // El bloque de cardio puede subir el esfuerzo objetivo por encima de lo que pide el plan.
     workout = { ...workout, target_rpe: Math.min(workout.target_rpe, dose.rpe_max) };
+    workout = withStartingWeights(workout, startingContext(ctx, dose));
     if (targetKind === 'casa') workout = { ...workout, activity: 'casa' };
     else if (training) workout = { ...workout, activity: 'gimnasio' };
   } else if (workout.kind === 'swim' && training) {

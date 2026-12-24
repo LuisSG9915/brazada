@@ -1,17 +1,19 @@
 import { listSessions, type SessionOption, type WorkoutRow } from '../shared/exercise-library';
+import { withPlanDose } from '../shared/plan';
 import type { DerivedConstraints, ReadinessSummary } from '../shared/readiness';
 import { strengthCatalog } from '../shared/combined-session';
 import { allowedPlaces } from '../shared/training-profile';
 import type { CatalogExercise, SuggestedWorkout } from '../shared/workout-templates';
 import { localDb } from './db/local';
-import { loadLocalContext, localYesterdayMuscles } from './local-context';
+import { withStartingWeights } from '../shared/starting-weight';
+import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
 import { cachedTrainingProfile } from './training-profile';
 
 export type Library = { sessions: SessionOption[]; catalog: CatalogExercise[]; readiness: ReadinessSummary; constraints: DerivedConstraints };
 
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
 export async function loadLibrary(date: string, durationMin = 45): Promise<Library> {
-  const [{ catalog, ownExercises, readiness, constraints, beginner }, profile] = await Promise.all([
+  const [{ catalog, ownExercises, readiness, constraints, beginner, plan_dose }, profile] = await Promise.all([
     localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)), localDb.table('profile').get('profile'),
   ]);
   const pool = profile?.pool_length_m === 50 ? 50 : 25;
@@ -26,7 +28,8 @@ export async function loadLibrary(date: string, durationMin = 45): Promise<Libra
     ...(tp && acts.includes(gymActivity) ? { allowedPlaces: allowedPlaces(tp, gymActivity) } : {}),
     gymActivity,
   });
-  return { sessions, catalog: [...catalog, ...ownExercises], readiness, constraints };
+  const starting = await loadStartingContext(date, { constraints: withPlanDose(constraints, plan_dose), readiness, beginner });
+  return { sessions: sessions.map((s) => ({ ...s, workout: s.workout && withStartingWeights(s.workout, starting) })), catalog: [...catalog, ...ownExercises], readiness, constraints };
 }
 
 export async function loadWorkouts(): Promise<WorkoutRow[]> {

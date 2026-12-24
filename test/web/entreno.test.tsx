@@ -455,3 +455,25 @@ it('abre en lo que entrena la persona y respeta lo que pida la URL', async () =>
   render(<NuevoEntreno />);
   expect(selected()).toBe('En casa');
 });
+
+it('peso estimado en el registro: solo es ayuda y no se guarda si no se escribe', async () => {
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      date: '2026-12-10', suggestionId: null,
+      workout: {
+        kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza', focus: 'casa', estimated_duration_min: 30, target_rpe: 5, rationale_es: 'ok',
+        gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: null, est_weight_kg: 12 }],
+      },
+    },
+  });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  save.mockClear();
+  render(<NuevoEntreno />);
+  const kg = (await screen.findByLabelText('Kg Sentadilla con mancuernas 1')) as HTMLInputElement;
+  expect(kg.value).toBe('');
+  expect(kg.placeholder).toBe('~12 kg');
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', weight_kg: null })));
+  window.history.replaceState(null, '', '/entreno/nuevo');
+});

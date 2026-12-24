@@ -2,8 +2,9 @@ import { activePlan, planDose, type PlanRow } from '../shared/plan';
 import { addDays } from '../shared/dates';
 import { groupCardioSessions, isBeginner } from '../shared/combined-session';
 import { isMobility } from '../shared/exercise-meta';
-import { deriveReadinessAndConstraints, type WorkoutHistoryRow } from '../shared/readiness';
+import { deriveReadinessAndConstraints, type DerivedConstraints, type ReadinessSummary, type WorkoutHistoryRow } from '../shared/readiness';
 import type { CatalogExercise } from '../shared/workout-templates';
+import { startingReductions, type LiftLog, type StartingContext } from '../shared/starting-weight';
 import { localDb } from './db/local';
 
 /** Intervalos de cardio guardados en el teléfono, como los lee el servidor (56 días, del más reciente al más antiguo). */
@@ -37,6 +38,34 @@ export async function localYesterdayMuscles(date: string): Promise<string[]> {
   const sets = (await localDb.table('gym_set').where('workout_id').anyOf([...ids]).toArray()).filter((s) => !s.deleted_at);
   const found = await localDb.exercises.bulkGet([...new Set(sets.map((s) => String(s.exercise_id)))].filter((id) => !isMobility(id)));
   return found.flatMap((e) => (Array.isArray(e?.muscle_groups) ? (e.muscle_groups as string[]) : []));
+}
+
+/** Datos del teléfono para estimar pesos iniciales, con los mismos filtros que el servidor. */
+export async function loadStartingContext(
+  date: string, s: { constraints: DerivedConstraints; readiness: ReadinessSummary; beginner: boolean },
+): Promise<StartingContext> {
+  const [profile, bodies, workouts, sets] = await Promise.all([
+    localDb.table('profile').get('profile'), localDb.table('body_metric').toArray(), localDb.table('workout').toArray(), localDb.table('gym_set').toArray(),
+  ]);
+  const body = bodies.filter((b) => !b.deleted_at && b.weight_kg != null && String(b.local_date) <= date)
+    .sort((a, b) => String(b.local_date).localeCompare(String(a.local_date)) || String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))[0];
+  // La clave ordena como el servidor: fecha, hora de inicio e id.
+  const past = new Map(workouts.filter((w) => !w.deleted_at && String(w.local_date) < date)
+    .map((w) => [String(w.id), { date: String(w.local_date), key: `${w.local_date}|${w.started_at ?? ''}|${w.id}` }]));
+  const lifts = new Map<string, LiftLog & { key: string }>();
+  for (const g of sets) {
+    const w = past.get(String(g.workout_id));
+    if (!w || g.deleted_at || (g.block && g.block !== 'principal') || !(Number(g.reps) > 0)) continue;
+    const id = String(g.exercise_id);
+    let lift = lifts.get(id);
+    if (!lift || w.key > lift.key) lifts.set(id, (lift = { exercise_id: id, date: w.date, key: w.key, sets: [] }));
+    if (w.key === lift.key) lift.sets.push({ reps: Number(g.reps), weight_kg: g.weight_kg == null ? null : Number(g.weight_kg), rir: g.rir == null ? null : Number(g.rir) });
+  }
+  return {
+    date, lifts: [...lifts.values()], bodyKg: body ? Number(body.weight_kg) : null,
+    sex: profile?.sex === 'M' || profile?.sex === 'F' ? profile.sex : null,
+    beginner: s.beginner, reduce: startingReductions(s.constraints, s.readiness),
+  };
 }
 
 /** Estado de hoy, catálogo e historial guardados en el teléfono. */

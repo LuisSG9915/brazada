@@ -5,6 +5,7 @@ import { exerciseHomeFor, navigateBack } from '../back';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { HowToSteps } from '../components/HowToSteps';
 import { IconAlert, IconBack, IconCheck, IconPlay } from '../components/Icons';
+import { StartingWeight } from '../components/StartingWeight';
 import { SWIM_BLOCK } from '../components/WorkoutSets';
 import { loadLibrary, saveDraft } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
@@ -105,6 +106,7 @@ export function SesionEntreno({ id }: { id: string }) {
               {w.gym_exercises.map((ex) => (
                 <li key={ex.exercise_id} class="sugg-ex-card">
                   <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.sets}×{ex.reps} · {ex.rest_s} s desc.</span></div>
+                  <StartingWeight ex={ex} />
                   <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                   <HowToSteps id={ex.exercise_id} name={ex.name} collapsible />
                   {ex.notes && <p class="sugg-note">{ex.notes}</p>}
