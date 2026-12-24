@@ -327,9 +327,9 @@ describe('ReproductorRutina — Media Session y perfil acústico', () => {
       expect(await screen.findByRole('heading', { level: 2, name: 'Lagartijas' })).toBeTruthy();
 
       // Toggle de perfil acústico estándar <-> silbato de alberca.
-      const profileBtn = screen.getByRole('button', { name: /Perfil acústico: Estándar/i });
-      fireEvent.click(profileBtn);
-      expect(screen.getByRole('button', { name: /Perfil acústico: Alberca \(silbato\)/i })).toBeTruthy();
+      const whistle = screen.getByRole('checkbox', { name: /Silbato fuerte/ }) as HTMLInputElement;
+      fireEvent.click(whistle);
+      expect(whistle.checked).toBe(true);
       expect(localStorage.getItem(PLAYER_AUDIO_PROFILE_KEY)).toBe('pool');
 
       // Media Session inicializada con el ejercicio actual.

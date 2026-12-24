@@ -1,6 +1,5 @@
 // @ts-ignore el tsconfig no carga tipos de Node
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { parseCsv } from '../../scripts/seed-lib';
 import { expect, it } from 'vitest';
 
 const manifest = (): Record<string, string> => JSON.parse(readFileSync('src/web/voz-manifest.json', 'utf8'));
@@ -18,6 +17,11 @@ it('cubre las frases fijas', () => {
   for (const key of ['1', '2', '3', '¡Vamos!', 'Rutina terminada. Buen trabajo.', 'Voz activada']) expect(m).toHaveProperty([key]);
 });
 
+it('cubre el conteo de repeticiones', () => {
+  const m = manifest();
+  for (const key of [...Array.from({ length: 30 }, (_, i) => String(i + 1)), 'Dos más.', 'Cambia de lado.']) expect(m).toHaveProperty([key]);
+});
+
 it('cubre N de 5 a 300', () => {
   const m = manifest();
   for (let n = 5; n <= 300; n += 5) {
@@ -26,18 +30,12 @@ it('cubre N de 5 a 300', () => {
   }
 });
 
-/** Sin clip todavía: el reproductor usa la voz del teléfono. Quitar de aquí al correr scripts/voz/generar.py. */
-const SIN_CLIP = [
-  'Colgarse de la barra', 'Dominada escapular', 'Remo invertido', 'Dominada negativa',
-  'Rodillas alternas colgado de la barra', 'Patada de pierna atrás de pie', 'Patada de nado en banco', 'Extensión de espalda en banco',
-  ...parseCsv(readFileSync('data/exercise-map-2.csv', 'utf8')).map((r) => r.name_es),
-];
-
 it('cubre el catálogo', () => {
   const m = manifest();
   const names = catalogNames();
   expect(names.length).toBeGreaterThanOrEqual(157);
-  expect(names.filter((n) => !m[`Sigue ${n}.`]).sort()).toEqual([...SIN_CLIP].sort());
+  // Si falla: correr scripts/voz/generar.py.
+  expect(names.filter((n) => !m[`Sigue ${n}.`])).toEqual([]);
 });
 
 it('cada archivo existe y no está vacío', () => {

@@ -144,7 +144,7 @@ function playWhistlePulse(freqA: number, freqB: number, durationMs: number, dela
   playTone(freqB, durationMs, delayMs, { type: 'sine', gain: peakGain * 0.85, attackSec: 0.008 });
 }
 
-function vibrate(pattern: number | number[]): void {
+export function vibrate(pattern: number | number[]): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(pattern);

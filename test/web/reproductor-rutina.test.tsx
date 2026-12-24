@@ -75,28 +75,27 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
   expect(screen.getByText('Serie 1 de 2')).toBeTruthy();
   expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
-  expect((screen.getByLabelText('RIR') as HTMLInputElement).value).toBe('');
+  expect(screen.queryByLabelText('RIR')).toBeNull();
 
   fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '12' } });
-  fireEvent.input(screen.getByLabelText('RIR'), { target: { value: '2' } });
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
 
   // Descanso entre series con vista previa y +15 s
   expect(await screen.findByText('Descanso')).toBeTruthy();
   expect(screen.getByText('0:45')).toBeTruthy();
   expect(screen.getByText('Sigue · Serie 2 de 2')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Bien' })); // sustituye al RIR
   fireEvent.click(screen.getByRole('button', { name: '+15 s' }));
   expect(screen.getByText('1:00')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
 
-  // Serie 2 hereda reps=12, kg=10 y el RIR anterior
+  // Serie 2 hereda el peso; las repeticiones vuelven a la meta, como el conteo
   expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
-  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('12');
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
   expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
-  expect((screen.getByLabelText('RIR') as HTMLInputElement).value).toBe('2');
 
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   expect(await screen.findByText('Sigue · Serie 1 de 1')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
 
@@ -123,7 +122,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   const setCalls = save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);
   expect(setCalls).toEqual([
     expect.objectContaining({ ord: 1, exercise_id: 'fx_Dumbbell_Squat', reps: 12, weight_kg: 10, rir: 2 }),
-    expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 12, weight_kg: 10, rir: 2 }),
+    expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10, rir: null }),
     expect.objectContaining({ ord: 3, exercise_id: 'ex_plancha', reps: 40, weight_kg: null, rir: null }),
   ]);
 
@@ -132,17 +131,15 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   expect(onDone).toHaveBeenCalled();
 });
 
-it('cicla el modo de sonido (Voz → Pitidos → Silencio) y lo guarda en localStorage', async () => {
+it('un solo menú de sonido: avisos y ritmo se guardan', async () => {
   await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
   render(<ReproductorRutina />);
-  const btn = await screen.findByRole('button', { name: /Sonido: Voz/ });
-  fireEvent.click(btn);
-  expect(screen.getByRole('button', { name: /Sonido: Pitidos/ })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Pitidos' }));
+  expect(screen.getByRole('button', { name: 'Pitidos' }).getAttribute('aria-pressed')).toBe('true');
   expect(localStorage.getItem('brazada.player_sound')).toBe('beeps');
-
-  fireEvent.click(screen.getByRole('button', { name: /Sonido: Pitidos/ }));
-  expect(screen.getByRole('button', { name: /Sonido: Silencio/ })).toBeTruthy();
-  expect(localStorage.getItem('brazada.player_sound')).toBe('mute');
+  fireEvent.click(screen.getByRole('button', { name: 'Sin conteo' }));
+  expect(localStorage.getItem('brazada.player_tempo')).toBe('off');
+  expect(screen.queryByRole('button', { name: 'Empezar con ritmo' })).toBeNull();
 });
 
 it('persiste el progreso en sessionStorage al recargar y lo limpia al salir sin guardar', async () => {
@@ -151,10 +148,11 @@ it('persiste el progreso en sessionStorage al recargar y lo limpia al salir sin 
 
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
   fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '14' } });
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   expect(await screen.findByText('Descanso')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
   expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '14' } });
 
   first.unmount();
 
@@ -177,7 +175,7 @@ it('recalcula temporizadores con timestamps reales al volver con visibilitychang
   render(<ReproductorRutina />);
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   expect(await screen.findByText('Descanso')).toBeTruthy();
 
   // Simular app en segundo plano durante 46 s (sin disparar ticks intermedios) y regreso visible.
@@ -198,7 +196,7 @@ it('goBackStep vuelve al último set registrado cuando se saltó un ejercicio in
 
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
   fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '11' } });
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
   expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
 
@@ -218,7 +216,7 @@ it('no pone aria-live en el cronómetro y anuncia hitos en una región status se
   const { container } = render(<ReproductorRutina />);
 
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   expect(await screen.findByText('Descanso')).toBeTruthy();
 
   const clock = container.querySelector('.player-clock');
@@ -359,7 +357,7 @@ it('recorre las tres partes: el primer paso espera, los intervalos arrancan solo
   // Las pesas no heredan los 50 s del calentamiento aunque sea el mismo ejercicio.
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
   expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
-  tapBtn(/Serie lista/);
+  tapBtn(/Terminé la serie/);
   await advance(45_250);
   expect(screen.getByText('Intervalo 1 de 3')).toBeTruthy();
   await advance(30_250);
@@ -440,9 +438,9 @@ it('guardado atómico: si falla una serie no queda entreno a medias', async () =
   await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
   render(<ReproductorRutina onDone={vi.fn()} />);
   await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
-  fireEvent.click(screen.getByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
-  fireEvent.click(await screen.findByRole('button', { name: /Serie lista/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Terminé la serie/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar ejercicio/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Guardar entreno/ }));
@@ -476,11 +474,11 @@ const kgField = (label = 'Kg') => screen.getByLabelText(label) as HTMLInputEleme
 it('peso estimado: viene escrito, se puede cambiar y la serie 2 conserva lo que se escribió', async () => {
   await localDb.meta.put({ key: 'workout_draft', value: estimated() });
   render(<ReproductorRutina />);
-  expect(await screen.findByText('10 reps · ~12 kg · RIR 2')).toBeTruthy();
+  expect(await screen.findByText('10 reps · ~12 kg')).toBeTruthy();
   expect(screen.getByText(/^Empieza con ~12 kg cada una · estimado\./)).toBeTruthy();
   expect(kgField().value).toBe('12');
   fireEvent.input(kgField(), { target: { value: '' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Serie lista' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Terminé la serie' }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
   await waitFor(() => expect(kgField().value).toBe(''));
 });
@@ -493,4 +491,215 @@ it('en libras, el texto y el campo dicen lo mismo y la barra vacía es de 45', a
   expect(await screen.findByText(/^Empieza con ~45 lb total con barra · estimado/)).toBeTruthy();
   expect(kgField('Lb').value).toBe('45');
   setUnits('metric');
+});
+
+// ---- Ritmo, esfuerzo y resumen ----
+const FRAMES = { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] as any };
+const openSample = async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  const r = render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
+  return r;
+};
+const edit = (label: string, value: string) => {
+  const el = screen.getByLabelText(label);
+  act(() => el.focus());
+  fireEvent.input(el, { target: { value } });
+  act(() => el.blur());
+};
+const count = (c: Element) => c.querySelector('.stage-count strong')?.textContent;
+
+it('el ritmo espera un toque, cuenta 3-2-1 y las repeticiones, y no registra ni cierra la serie', async () => {
+  vi.useFakeTimers(FRAMES);
+  const { container } = await openSample();
+  await advance(8000);
+  expect(count(container)).toBe('0');
+  tapBtn('Empezar con ritmo');
+  expect(document.querySelector('.count-in strong')?.textContent).toBe('3');
+  await advance(3200);
+  expect(document.querySelector('.count-in')).toBeNull();
+  await advance(12_000);
+  const mid = Number(count(container));
+  expect(mid).toBeGreaterThan(1);
+  tapBtn('Pausar');
+  await advance(20_000);
+  expect(Number(count(container))).toBe(mid);
+  tapBtn('Seguir');
+  await advance(60_000);
+  expect(count(container)).toBe('10');
+  expect(screen.getByText('Serie 1 de 2')).toBeTruthy();
+  expect(screen.queryByText('Descanso')).toBeNull();
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
+});
+
+it('tras el descanso natural la serie arranca sola; al volver atrás espera', async () => {
+  vi.useFakeTimers(FRAMES);
+  const { container } = await openSample();
+  tapBtn('Terminé la serie');
+  await advance(43_000);
+  expect(document.querySelector('.count-in')).toBeTruthy();
+  await advance(2500);
+  await advance(6000);
+  expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
+  expect(Number(count(container))).toBeGreaterThan(0);
+  tapBtn('Anterior');
+  await advance(8000);
+  expect(count(container)).toBe('0');
+});
+
+it('con movimiento reducido nada arranca solo', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+  vi.useFakeTimers(FRAMES);
+  const { container } = await openSample();
+  tapBtn('Terminé la serie');
+  tapBtn(/Saltar descanso/);
+  await advance(8000);
+  expect(count(container)).toBe('0');
+  expect(screen.getByRole('button', { name: 'Empezar con ritmo' })).toBeTruthy();
+  vi.unstubAllGlobals();
+});
+
+it('el esfuerzo propone el peso siguiente, se ve y se puede ajustar', async () => {
+  await openSample();
+  tapBtn('Terminé la serie');
+  tapBtn('Fácil');
+  expect(screen.getByText('12 kg (+2)')).toBeTruthy();
+  tapBtn('Pesada');
+  expect(screen.getByText('8 kg (−2)')).toBeTruthy();
+  tapBtn('Más peso');
+  tapBtn('Más peso');
+  expect(screen.getByText('12 kg (+2)')).toBeTruthy();
+  tapBtn(/Saltar descanso/);
+  await waitFor(() => expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('12'));
+});
+
+it('corregir en el descanso cambia lo registrado', async () => {
+  await openSample();
+  tapBtn('Terminé la serie');
+  edit('Repeticiones hechas', '8');
+  edit('Peso usado (kg)', '9');
+  expect(screen.getByText('8 reps · 9 kg')).toBeTruthy();
+  tapBtn(/Salir de la rutina/);
+  tapBtn(/Guardar lo hecho/);
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toEqual([expect.objectContaining({ reps: 8, weight_kg: 9 })]));
+});
+
+it('el final muestra kilos, marca nueva y músculos', async () => {
+  await localDb.exercises.put({ id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', muscle_groups: ['cuádriceps'], place: 'mancuernas', images: [] } as any);
+  await localDb.table('workout').put({ id: 'w0', local_date: '2026-12-01' });
+  await localDb.table('gym_set').put({ id: 'g0', workout_id: 'w0', exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 8 });
+  await openSample();
+  tapBtn('Terminé la serie');
+  tapBtn(/Salir de la rutina/);
+  tapBtn(/Guardar lo hecho/);
+  expect(await screen.findByText('100 kg')).toBeTruthy();
+  expect(screen.getByRole('list', { name: 'Marcas nuevas' }).textContent).toContain('10 kg × 10');
+  expect(screen.getByRole('list', { name: 'Músculos trabajados' }).textContent).toContain('Cuádriceps');
+});
+
+it('una sesión guardada por la versión anterior se retoma', async () => {
+  sessionStorage.setItem(sessionKeyFor(sampleDraft as any), JSON.stringify({
+    phase: 'work', exIdx: 0, setIdx: 1, paused: false, startedAtMs: null, elapsedBaseMs: 0, repsInput: '9', weightInput: '10', rirInput: '2',
+    logged: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', reps: '9', weight_kg: '10', rir: '2' }],
+  }));
+  await openSample();
+  expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('9');
+});
+
+it('la serie siguiente anota la meta y el título dice el peso que se va a guardar', async () => {
+  await openSample();
+  tapBtn('Terminé la serie');
+  edit('Repeticiones hechas', '6');
+  tapBtn('Fácil');
+  tapBtn(/Saltar descanso/);
+  await screen.findByText('Serie 2 de 2');
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
+  expect(document.querySelector('.player-target')?.textContent).toBe('10 reps · 12 kg');
+});
+
+it('corregir solo las repeticiones respeta el peso ajustado a mano', async () => {
+  await openSample();
+  tapBtn('Terminé la serie');
+  tapBtn('Más peso');
+  edit('Repeticiones hechas', '8');
+  expect(screen.getByText('12 kg (+2)')).toBeTruthy();
+});
+
+it('el descanso espera mientras se corrige y no guarda números a medias', async () => {
+  vi.useFakeTimers(FRAMES);
+  await openSample();
+  tapBtn('Terminé la serie');
+  const kg = screen.getByLabelText('Peso usado (kg)');
+  act(() => kg.focus());
+  fireEvent.input(kg, { target: { value: '1' } });
+  await advance(60_000);
+  expect(screen.getByText('Descanso')).toBeTruthy();
+  expect(screen.getByText('10 reps · 10 kg')).toBeTruthy();
+  fireEvent.input(kg, { target: { value: '12' } });
+  act(() => kg.blur());
+  await advance(1000);
+  expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
+  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('12');
+});
+
+it('una plancha cortada guarda los segundos aguantados y se puede corregir al final', async () => {
+  await openSample();
+  vi.useFakeTimers(FRAMES);
+  tapBtn(/Saltar ejercicio/);
+  await advance(100);
+  tapBtn(/Empezar 40 s/);
+  await advance(5000);
+  tapBtn('Terminé la serie');
+  await advance(100);
+  expect(screen.getByText('5 s')).toBeTruthy();
+  vi.useRealTimers();
+  edit('Segundos hechos', '7');
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toEqual([expect.objectContaining({ exercise_id: 'ex_plancha', reps: 7 })]));
+});
+
+it('tocar el 3-2-1 pausa; empezar estando en pausa reanuda', async () => {
+  vi.useFakeTimers(FRAMES);
+  const { container } = await openSample();
+  tapBtn('Pausar');
+  await advance(100);
+  tapBtn('Empezar con ritmo');
+  await advance(100);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+  fireEvent.click(document.querySelector('.count-in')!);
+  await advance(9000);
+  expect(document.querySelector('.count-in')).toBeNull();
+  expect(count(container)).toBe('0');
+  tapBtn('Seguir');
+  await advance(3500);
+  await advance(6000);
+  expect(Number(count(container))).toBeGreaterThan(0);
+});
+
+it('apagar el conteo a media serie y volver no salta repeticiones', async () => {
+  vi.useFakeTimers(FRAMES);
+  const { container } = await openSample();
+  tapBtn('Empezar con ritmo');
+  await advance(3200);
+  await advance(6000);
+  tapBtn('Sin conteo');
+  await advance(25_000);
+  tapBtn('Normal');
+  await advance(1000);
+  expect(count(container)).toBe('0');
+  expect(screen.getByRole('button', { name: 'Empezar con ritmo' })).toBeTruthy();
+});
+
+it('si el descanso termina en segundo plano, la serie da el 3-2-1 al volver', async () => {
+  vi.useFakeTimers(FRAMES);
+  await openSample();
+  tapBtn('Terminé la serie');
+  await advance(1000);
+  vi.setSystemTime(Date.now() + 120_000);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await advance(100);
+  expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
+  expect(document.querySelector('.count-in')).toBeTruthy();
 });

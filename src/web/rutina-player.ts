@@ -45,7 +45,8 @@ export type PersistedPlayerState = {
   logged: LoggedEntry[];
   repsInput: string;
   weightInput: string;
-  rirInput: string;
+  /** Peso elegido en el descanso para la serie que sigue. */
+  nextWeight?: string | null;
   timedRunning: boolean;
   timedLeft: number;
   timedEndAtMs: number | null;

@@ -1,0 +1,54 @@
+import { strengthHistories, type StrengthMode, type StrengthSet, type StrengthWorkout } from '../shared/strength';
+import { localDb } from './db/local';
+import type { LoggedEntry } from './rutina-player';
+import { isTimedExercise } from '../shared/progression';
+
+export type Mark = { name: string; mode: StrengthMode; weight_kg: number | null; reps: number };
+export type Recap = { kg: number; marks: Mark[]; muscles: { name: string; sets: number }[] };
+
+const NOW_ID = 'esta-sesion';
+const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** Kilos movidos según lo anotado. Los segundos de una plancha no son repeticiones. */
+export function movedKg(logged: LoggedEntry[]): number {
+  return Math.round(logged.reduce((sum, l) => (
+    l.block || isTimedExercise({ id: l.exercise_id, name: l.name }) ? sum : sum + (num(l.reps) ?? 0) * (num(l.weight_kg) ?? 0)), 0));
+}
+
+/** Marcas de esta sesión contra todo lo anterior, también lo de hoy. La primera vez de un ejercicio, o la primera con peso, no es marca: no hay con qué comparar. */
+export function newMarks(logged: LoggedEntry[], date: string, workouts: StrengthWorkout[], sets: StrengthSet[]): Mark[] {
+  const names = new Map(logged.map((l) => [l.exercise_id, l.name]));
+  const nameOf = (id: string) => names.get(id);
+  const before = strengthHistories(workouts, sets, nameOf);
+  const now = strengthHistories([{ id: NOW_ID, local_date: date }], logged.filter((l) => !l.block).map((l): StrengthSet => ({
+    workout_id: NOW_ID, exercise_id: l.exercise_id, reps: num(l.reps), weight_kg: num(l.weight_kg), rir: num(l.rir),
+  })), nameOf);
+  return [...now].flatMap(([id, h]) => {
+    const old = before.get(id);
+    if (!old || old.mode !== h.mode) return [];
+    const { value, reps } = h.record;
+    const beats = value > old.record.value || (value === old.record.value && reps > old.record.reps);
+    return beats ? [{ name: names.get(id)!, mode: h.mode, ...h.sessions[0]!.best }] : [];
+  });
+}
+
+/** Resumen de lo hecho con lo guardado en el teléfono. */
+export async function loadRecap(logged: LoggedEntry[], date: string): Promise<Recap> {
+  const main = logged.filter((l) => !l.block);
+  const ids = [...new Set(main.map((l) => l.exercise_id))];
+  const sets = ids.length ? ((await localDb.table('gym_set').where('exercise_id').anyOf(ids).toArray()) as unknown as StrengthSet[]) : [];
+  const workouts = ((await localDb.table('workout').bulkGet([...new Set(sets.map((s) => s.workout_id))])) as unknown as (StrengthWorkout | undefined)[])
+    .filter((w): w is StrengthWorkout => !!w);
+  const catalog = new Map((await localDb.exercises.bulkGet(ids)).flatMap((e) => (e ? [[String(e.id), e] as const] : [])));
+  const muscles = new Map<string, number>();
+  for (const l of main) {
+    const groups = catalog.get(l.exercise_id)?.muscle_groups;
+    const first = Array.isArray(groups) ? String(groups[0] ?? '') : '';
+    if (first) muscles.set(first, (muscles.get(first) ?? 0) + 1);
+  }
+  return {
+    kg: movedKg(logged),
+    marks: newMarks(logged, date, workouts, sets),
+    muscles: [...muscles].map(([name, n]) => ({ name, sets: n })).sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name, 'es')).slice(0, 4),
+  };
+}

@@ -42,6 +42,9 @@ def phrases() -> dict[str, str]:
     out = {"1": "Uno.", "2": "Dos.", "3": "Tres.", "¡Vamos!": "¡Vamos!",
            "Rutina terminada. Buen trabajo.": "Rutina terminada. Buen trabajo.",
            "Voz activada": "Voz activada."}
+    # Conteo de repeticiones: el reproductor lo dice con voz solo si están todos los números.
+    out |= {str(n): f"{words(n).capitalize()}." for n in range(4, 31)}
+    out |= {"Dos más.": "¡Dos más!", "Cambia de lado.": "Cambia de lado."}
     for n in range(5, 301, 5):
         out[f"Empieza, {n} segundos"] = f"Empieza, {words(n)} segundos."
         out[f"Descansa {n} segundos."] = f"Descansa {words(n)} segundos."

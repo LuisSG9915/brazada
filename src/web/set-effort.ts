@@ -1,0 +1,36 @@
+import { WEIGHT_STEP } from '../shared/progression';
+import { LOAD } from '../shared/starting-weight';
+import type { UnitSystem } from '../shared/units';
+import type { PlayerStep } from './rutina-player';
+
+/** Cómo estuvo la serie, en palabras. Se guarda como repeticiones en reserva (RIR). */
+export type SetEffort = 'facil' | 'bien' | 'pesada';
+export const SET_EFFORTS: [SetEffort, string][] = [['facil', 'Fácil'], ['bien', 'Bien'], ['pesada', 'Pesada']];
+
+export const rirOf = (e: SetEffort, target: number): number => (e === 'facil' ? target + 2 : e === 'bien' ? target : Math.max(0, target - 1));
+export const effortOf = (rir: string, target: number): SetEffort | null =>
+  rir.trim() === '' ? null : (SET_EFFORTS.find(([e]) => rirOf(e, target) === Number(rir))?.[0] ?? null);
+
+const LB_STEP = 5;
+/** Equipo sin salto definido (casa, ligas). */
+const PLAIN_STEP = 2;
+const EMPTY_BAR: Record<UnitSystem, number> = { metric: 20, imperial: 45 };
+const equipOf = (s: PlayerStep) => LOAD[s.exercise_id]?.equip ?? s.place ?? '';
+
+/** Sube o baja un escalón, en la unidad de la pantalla. Nunca a cero ni por debajo de la barra vacía. */
+export function stepWeight(weight: string, dir: 1 | -1, step: PlayerStep, units: UnitSystem): string {
+  const now = Number(weight);
+  if (!weight.trim() || !Number.isFinite(now) || now <= 0) return weight;
+  const jump = units === 'imperial' ? LB_STEP : WEIGHT_STEP[equipOf(step)] ?? PLAIN_STEP;
+  const next = Math.round((now + dir * jump) * 100) / 100;
+  // Con una barra ligera (menos que la olímpica) no hay ese piso: ya venía por debajo.
+  const floor = equipOf(step) === 'barra' && now >= EMPTY_BAR[units] ? EMPTY_BAR[units] : 0;
+  return next <= 0 || next < floor ? weight : String(next);
+}
+
+/** Peso para la serie que sigue del mismo ejercicio. En semana de descarga no sube aunque se sienta fácil. */
+export function nextSetWeight(weight: string, effort: SetEffort, step: PlayerStep, units: UnitSystem): string {
+  if (effort === 'bien') return weight;
+  if (effort === 'facil' && step.progression_note?.startsWith('Semana de descarga')) return weight;
+  return stepWeight(weight, effort === 'facil' ? 1 : -1, step, units);
+}

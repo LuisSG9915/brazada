@@ -1537,13 +1537,15 @@ details.more[open] summary::after {
   display: block;
 }
 
-.ex-anim {
+.ex-anim, .stage-ring {
   --anim-skin: #dcbfa0; --anim-skin-far: #b99c7e; --anim-hair: #4a3a2c;
   --anim-shirt: #4f6f52; --anim-shirt-far: #3c5540;
   --anim-short: #3d405b; --anim-short-far: #2d2f45;
   --anim-shoe: #2d2a26; --anim-shoe-far: #1d1b18;
   --anim-steel: #7d7a74; --anim-gear: #b8b0a0; --anim-floor: #cfc6b0; --anim-pad: #8fa38d; --anim-band: #a8527f; --anim-ball: #7b8fb0;
   --anim-muscle: var(--terra);
+}
+.ex-anim {
   margin: 0.45rem 0;
   border-radius: var(--r-md);
   overflow: hidden;
@@ -1551,7 +1553,7 @@ details.more[open] summary::after {
   border: 1px solid var(--border);
 }
 
-:root[data-theme='dark'] .ex-anim {
+:root[data-theme='dark'] .ex-anim, :root[data-theme='dark'] .stage-ring {
   --anim-shirt: #6f9673; --anim-shirt-far: #4d6c51;
   --anim-short: #6a6f9c; --anim-short-far: #4a4e73;
   --anim-shoe: #e8e2d6; --anim-shoe-far: #aaa393; --anim-hair: #5b4a3a;
@@ -2102,9 +2104,80 @@ details.more[open] summary::after {
 .week-coach { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; font-weight: 600; }
 
 /* Reproductor guiado de ejercicios */
-/* Los tres botones pasan a su propia fila: a 375 px se encimaban con el título. */
+/* El menú abierto ocupa toda la fila de abajo, sin tapar el título. */
 .player-shell .subbar { flex-wrap: wrap; }
-.player-shell .subbar-title { flex: 1 1 calc(100% - 4rem); }
+.player-shell .subbar-title { flex: 1 1 0; min-width: 0; }
+.player-menu summary { list-style: none; }
+.player-menu summary::-webkit-details-marker { display: none; }
+.player-menu[open] { flex: 1 1 100%; order: 3; }
+.player-menu-body { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.8rem 0 0.2rem; }
+.player-menu-body .sublabel { margin: 0.2rem 0 0; }
+
+/* Escena: el anillo marca la serie y el muñeco el ritmo. */
+.stage { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; }
+.stage-ring { position: relative; width: min(100%, 17.5rem); aspect-ratio: 1; display: grid; place-items: center; }
+.stage-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.stage-arc circle { fill: none; stroke: var(--tile-deep); stroke-width: 8; }
+.stage-arc .on { stroke: var(--lane); stroke-linecap: round; }
+.stage-arc circle:first-child { fill: var(--foam-soft); }
+.stage-ring.last .stage-arc .on { stroke: var(--terra); }
+.stage-figure { position: relative; width: 82%; max-height: 72%; display: block; }
+.stage-photo { width: 66%; height: auto; border-radius: var(--r-md); object-fit: cover; }
+.stage-count { margin: 0; font-size: 1.15rem; color: var(--muted); line-height: 1; }
+.stage-count strong { display: inline-block; font-size: 3.4rem; color: var(--ink); animation: repPop 220ms var(--ease-out); }
+.stage-count em { display: block; margin-top: 0.3rem; font-style: normal; font-weight: 700; }
+.stage.last .stage-count strong { color: var(--terra-ink); }
+.stage-line { margin: 0; min-height: 2.6em; display: flex; align-items: center; font-size: 1.05rem; line-height: 1.3; font-weight: 600; }
+@keyframes repPop { from { transform: scale(1.25); } }
+
+.count-in {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
+  padding: 1.5rem; background: var(--lane); color: var(--foam); text-align: center;
+}
+.count-in span { font-weight: 700; }
+.count-in p { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.count-in strong { font-size: clamp(9rem, 50vw, 14rem); line-height: 1; animation: countPop 900ms var(--ease-out); }
+:root[data-theme='dark'] .count-in { background: #24382a; color: var(--ink); }
+@keyframes countPop { from { transform: scale(1.5); opacity: 0; } 30% { opacity: 1; } }
+
+.player-fix summary { min-height: 2.75rem; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.4rem; cursor: pointer; }
+
+/* Descanso: otro color y un círculo que respira. */
+.player-rest { align-items: stretch; background: color-mix(in srgb, var(--stage-light) 14%, var(--foam)); }
+.player-rest > .block-badge { align-self: flex-start; }
+.player-rest .stage-ring { width: min(56%, 11rem); align-self: center; }
+.player-rest > .item-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.player-rest > .item-row .btn { padding: 0.4rem; min-width: 0; }
+.stage-ring.rest .stage-arc .on { stroke: var(--stage-light); }
+.stage-ring.rest .stage-arc circle:first-child { fill: transparent; }
+.breath-dot { position: absolute; width: 76%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--stage-light) 32%, transparent); }
+.breath-dot.on { animation: breathe 8s ease-in-out infinite; }
+.stage-ring .player-clock { position: relative; margin: 0; font-size: 2.6rem; }
+@keyframes breathe { 0%, 100% { transform: scale(0.78); } 45%, 55% { transform: scale(1); } }
+.rest-last { display: flex; flex-direction: column; gap: 0.5rem; }
+.rest-last > p { margin: 0; text-align: center; font-weight: 700; }
+.rest-effort { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.rest-effort .chip { min-height: 2.9rem; padding: 0.35rem; }
+.rest-weight { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem 0.6rem; }
+.rest-weight span { flex: 1 1 100%; text-align: center; }
+.rest-weight .btn { min-width: 2.75rem; padding: 0; }
+.rest-weight strong { min-width: 5.6rem; text-align: center; }
+.rest-weight strong, .recap-kg strong, .count-in strong, .stage-count strong { font-weight: 700; }
+
+/* Final */
+.recap { text-align: center; }
+.recap .mascot { display: block; margin: 0 auto; }
+.recap label { text-align: left; }
+.recap-kg { display: flex; flex-direction: column; margin: 0.5rem 0; }
+.recap-kg strong { font-size: 2.8rem; line-height: 1.1; color: var(--terra-ink); }
+.recap-marks, .recap-muscles { list-style: none; margin: 0.8rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; text-align: left; }
+.recap-marks li { padding: 0.6rem 0.8rem; border-radius: var(--r-md); background: var(--float-soft); }
+.recap-marks strong { color: var(--float-deep); }
+.recap-muscles li { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.5rem; }
+.recap-muscles i { grid-column: 1 / -1; height: 0.5rem; border-radius: var(--r-pill); background: var(--lane); }
+@media (prefers-reduced-motion: reduce) {
+  .stage-count strong, .count-in strong, .breath-dot.on { animation: none; }
+}
 
 .player-sound-btn {
   display: inline-flex;

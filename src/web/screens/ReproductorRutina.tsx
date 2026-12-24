@@ -2,13 +2,18 @@ import { StartingWeight } from '../components/StartingWeight';
 import { startingWeight } from '../starting-weight-text';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
-import { fmtWeight, weightUnit } from '../../shared/units';
+import { fmtWeight, weightOut, weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput } from '../units';
 import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
-import { ExerciseImages } from '../components/ExerciseImages';
+import { CountIn, RepStage, StageRing, TimedStage, reducedMotion } from '../components/RhythmStage';
+import { Mascot } from '../components/Mascot';
+import { isGentleMode } from '../gentle-mode';
+import { TEMPO_LABEL, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
+import { loadRecap, type Mark, type Recap } from '../session-recap';
+import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
 import { getUserTz, queryDate, todayLocal } from '../today';
@@ -34,6 +39,7 @@ import {
   type AudioProfile,
   type SoundMode,
 } from '../workout-audio';
+import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
@@ -49,6 +55,44 @@ function weightLabel(ex: PlayerStep): string {
   if (ex.weight_kg != null) return ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}`;
   const est = startingWeight(ex);
   return est ? ` · ${est.short}` : '';
+}
+
+/** «10 reps · 12 kg», en la unidad de la pantalla. */
+const setText = (reps: string, weight: string, timed: boolean) =>
+  `${reps} ${timed ? 's' : 'reps'}${Number(weight) > 0 ? ` · ${weight} ${weightUnit(getUnits())}` : ''}`;
+
+/** « (+2)» si la serie que sigue cambia de peso. */
+function diffText(next: string, last: string): string {
+  const d = Math.round((Number(next) - Number(last)) * 100) / 100;
+  return d ? ` (${d > 0 ? '+' : '−'}${Math.abs(d)})` : '';
+}
+
+const markText = (m: Mark) => (m.mode === 'weight' && m.weight_kg != null ? `${fmtWeight(m.weight_kg, getUnits())} × ${m.reps}`
+  : m.mode === 'time' ? `${m.reps} s` : `${m.reps} reps`);
+
+/** Corrige la serie recién hecha. Se aplica al salir del campo: un «1» a medio escribir no debe quedar guardado. */
+function FixLast({ last, timed, onChange, onEditing }: {
+  last: LoggedEntry; timed: boolean; onChange: (change: { reps?: string; weight?: string }) => void; onEditing?: (editing: boolean) => void;
+}) {
+  const [reps, setReps] = useState(last.reps);
+  const [weight, setWeight] = useState(kgTextToInput(last.weight_kg));
+  return (
+    <details class="player-fix">
+      <summary>Hiciste <span class="num">{setText(last.reps, kgTextToInput(last.weight_kg), timed)}</span> <span class="link">Corregir</span></summary>
+      <div class="player-inputs grid2">
+        <div>
+          <label for="fx-reps">{timed ? 'Segundos hechos' : 'Repeticiones hechas'}</label>
+          <input id="fx-reps" type="number" inputMode="numeric" value={reps} onInput={(e) => setReps((e.target as HTMLInputElement).value)} onFocus={() => onEditing?.(true)}
+            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (Number(v) > 0) onChange({ reps: v }); else setReps(last.reps); onEditing?.(false); }} />
+        </div>
+        <div>
+          <label for="fx-kg">Peso usado ({weightUnit(getUnits())})</label>
+          <input id="fx-kg" type="number" inputMode="decimal" step="any" value={weight} onInput={(e) => setWeight((e.target as HTMLInputElement).value)} onFocus={() => onEditing?.(true)}
+            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (v !== kgTextToInput(last.weight_kg)) onChange({ weight: v }); onEditing?.(false); }} />
+        </div>
+      </div>
+    </details>
+  );
 }
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
@@ -70,7 +114,19 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [logged, setLogged] = useState<LoggedEntry[]>([]);
   const [repsInput, setRepsInput] = useState('');
   const [weightInput, setWeightInput] = useState('');
-  const [rirInput, setRirInput] = useState('');
+  /** Peso elegido en el descanso para la serie que sigue; null = el mismo. */
+  const [nextWeight, setNextWeight] = useState<string | null>(null);
+  /** Cómo entra la serie: espera un toque, cuenta 3-2-1 o ya viene contada del descanso. */
+  const [entry, setEntry] = useState<'idle' | 'count' | 'run'>('idle');
+  const [kick, setKick] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  /** Corrigiendo la serie anterior: el descanso espera a que termine. */
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  editingRef.current = editing;
+  const doneBtn = useRef<HTMLButtonElement>(null);
+  const [tempo, setTempo] = useState<Tempo>(loadTempo);
+  const [recap, setRecap] = useState<Recap | null>(null);
 
   const [timedRunning, setTimedRunning] = useState(false);
   const [timedLeft, setTimedLeft] = useState(0);
@@ -99,10 +155,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       '3', '2', '1', '¡Vamos!', 'Rutina terminada. Buen trabajo.',
       ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
         ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
+        ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
         `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, `Sigue ${s.name}.`,
       ]),
     ]);
-  }, [exercises, sound]);
+  }, [exercises, sound, tempo]);
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});
@@ -125,11 +182,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function loadInputsFor(targetEx: PlayerStep, history: LoggedEntry[]) {
     const prev = targetEx.block ? undefined : [...history].reverse().find((l) => isSameStep(l, targetEx));
-    const nextReps = prev ? prev.reps : String(targetEx.reps);
+    // Las repeticiones no se heredan: el conteo va a la meta y lo que se anota debe coincidir con él.
+    const nextReps = String(targetEx.reps);
     setRepsInput(nextReps);
+    setEditing(false);
     setWeightInput(prev ? kgTextToInput(prev.weight_kg)
       : targetEx.weight_kg != null ? kgTextToInput(String(targetEx.weight_kg)) : startingWeight(targetEx)?.input ?? '');
-    setRirInput(prev ? prev.rir : '');
+    setNextWeight(null);
     setTimedRunning(false);
     setTimedEndAtMs(null);
     timedSpokenRef.current = null;
@@ -166,7 +225,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setLogged(saved.logged);
           setRepsInput(saved.repsInput ?? '');
           setWeightInput(saved.weightInput ?? '');
-          setRirInput(saved.rirInput ?? '');
+          setNextWeight(saved.nextWeight ?? null);
           setTimedRunning(Boolean(saved.timedRunning));
           setTimedEndAtMs(saved.timedEndAtMs ?? null);
           setTimedLeft(
@@ -215,7 +274,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       logged,
       repsInput,
       weightInput,
-      rirInput,
+      nextWeight,
       timedRunning,
       timedLeft,
       timedEndAtMs,
@@ -228,7 +287,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     });
   }, [
     loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
-    logged, repsInput, weightInput, rirInput, timedRunning, timedLeft, timedEndAtMs,
+    logged, repsInput, weightInput, nextWeight, timedRunning, timedLeft, timedEndAtMs,
     restLeft, restTotal, restEndAtMs, durationMin, rpe, notes,
   ]);
 
@@ -326,7 +385,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         restSpokenRef.current = left;
         playTick(sound, audioProfile);
         speakEs(String(left), sound, audioProfile);
-      } else if (left <= 0) {
+      } else if (left <= 0 && !editingRef.current) {
         restCompletedRef.current = true;
         setRestEndAtMs(null);
         playGo(sound, audioProfile);
@@ -439,6 +498,19 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return Math.max(0, step.reps - left);
   }
 
+  /** Segundos aguantados en una plancha. Sin haber usado el cronómetro, lo que diga el campo. */
+  function heldSec(): number {
+    const goal = Math.max(1, Number(repsInput) || ex!.reps);
+    const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
+    return left < goal ? goal - left : goal;
+  }
+
+  /** Saltar o volver atrás quita la pausa: si no, la serie nueva se queda quieta. */
+  function unpause() {
+    if (paused || startedAtMs == null) setStartedAtMs(Date.now());
+    setPaused(false);
+  }
+
   function completeCurrentSet() {
     if (!ex) return;
     const now = Date.now();
@@ -454,9 +526,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     } : {
       exercise_id: ex.exercise_id,
       name: ex.name,
-      reps: repsInput.trim() || String(ex.reps),
+      reps: timed ? String(heldSec()) : repsInput.trim() || String(ex.reps),
       weight_kg: inputToKgText(weightInput.trim()),
-      rir: rirInput.trim(),
+      // El esfuerzo se pregunta en el descanso.
+      rir: '',
     };
     const nextLogged = [...logged, entry];
     setLogged(nextLogged);
@@ -490,7 +563,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
   completeRef.current = completeCurrentSet;
 
-  function goToNextAfterRest(autoStart = true) {
+  function goToNextAfterRest(autoStart = true, counted = false) {
     const next = nextStepFor(exIdx, setIdx);
     if (!next) {
       enterSummary();
@@ -502,6 +575,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setExIdx(next.exIdx);
     setSetIdx(next.setIdx);
     loadInputsFor(nextEx, logged);
+    if (nextWeight != null && next.exIdx === exIdx) setWeightInput(nextWeight);
+    // Ejercicio nuevo: hay que cambiar de lugar o de peso, así que espera a la persona.
+    setEntry(next.exIdx !== exIdx ? 'idle' : counted ? 'run' : 'count');
     if (nextEx.block && autoStart) {
       setTimedEndAtMs(Date.now() + nextEx.reps * 1000);
       setTimedRunning(true);
@@ -511,9 +587,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setPhase('work');
     setAnnouncement(`${stepLabel(exercises, next.exIdx, next.setIdx)}: ${nextEx.name}.`);
   }
-  advanceRestRef.current = () => goToNextAfterRest();
+  // Si el descanso terminó en segundo plano nadie vio el 3-2-1: la serie lo da al volver.
+  advanceRestRef.current = () => goToNextAfterRest(true, restSpokenRef.current === 1);
 
   function skipExercise() {
+    stopSpeech();
+    if (exIdx + 1 < exercises.length) unpause();
+    setEntry('idle');
     setTimedRunning(false);
     setTimedEndAtMs(null);
     setRestEndAtMs(null);
@@ -535,12 +615,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
     setRepsInput(last.reps);
     setWeightInput(kgTextToInput(last.weight_kg));
-    setRirInput(last.rir);
+    setNextWeight(null);
     setTimedLeft(Math.max(1, Number(last.reps) || step.reps));
   }
 
   function goBackStep() {
     stopSpeech();
+    unpause();
+    setEntry('idle');
     setTimedRunning(false);
     setTimedEndAtMs(null);
     setRestEndAtMs(null);
@@ -551,8 +633,6 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       const nextLogged = logged.slice(0, -1);
       setLogged(nextLogged);
       setPhase('work');
-      if (paused || startedAtMs == null) setStartedAtMs(Date.now());
-      setPaused(false);
       if (last && ex && isSameStep(last, ex)) restoreInputs(last, ex);
       return;
     }
@@ -590,9 +670,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
   }
 
-  function cycleSound() {
-    const idx = SOUND_ORDER.indexOf(sound);
-    const next = SOUND_ORDER[(idx + 1) % SOUND_ORDER.length];
+  function chooseTempo(next: Tempo) {
+    setTempo(next);
+    saveTempo(next);
+  }
+
+  /** Cambia el registro de la serie que se acaba de hacer. */
+  function patchLast(change: Partial<LoggedEntry>) {
+    setLogged((list) => (list.length ? [...list.slice(0, -1), { ...list[list.length - 1]!, ...change }] : list));
+  }
+
+  function chooseSound(next: SoundMode) {
     setSound(next);
     saveSoundMode(next);
     if (next === 'mute') stopSpeech();
@@ -697,6 +785,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setConfirmExit(true);
   }
 
+  // El resumen solo adorna: si algo falla al leer el historial, la rutina se guarda igual.
+  useEffect(() => {
+    if (phase !== 'summary' || !draft) return;
+    let active = true;
+    loadRecap(logged, draft.date ?? queryDate() ?? todayLocal()).then((r) => { if (active) setRecap(r); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [phase, draft, logged]);
+
   const isActiveWorkout = Boolean(draft && ex && !swimDraft && phase !== 'summary');
   useBackHandler(isActiveWorkout && !confirmExit, () => requestExit());
   useBackHandler(isActiveWorkout && confirmExit, () => setConfirmExit(false));
@@ -710,6 +806,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         togglePause();
       } else if (phase === 'work' && timed && !timedRunning) {
         startTimedExercise();
+      } else if (phase === 'work' && !timed) {
+        setKick((k) => k + 1);
       }
     },
     onPause: () => {
@@ -794,6 +892,27 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const progressPct = totalSets > 0 ? Math.round((currentSetNumber / totalSets) * 100) : 0;
   const nextStep = nextStepFor(exIdx, setIdx);
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
+  const gentle = isGentleMode();
+  const sameNext = nextStep != null && nextStep.exIdx === exIdx;
+  const tail = logged[logged.length - 1];
+  const lastSet = phase === 'rest' && !ex.block && tail && isSameStep(tail, ex) ? tail : null;
+  /** La última serie no tiene descanso: se corrige en el resumen. */
+  const finalSet = phase === 'summary' && tail && !tail.block ? tail : null;
+  const effort = lastSet ? effortOf(lastSet.rir, ex.rir) : null;
+  const lastWeight = lastSet ? kgTextToInput(lastSet.weight_kg) : '';
+  const upcomingWeight = nextWeight ?? lastWeight;
+  const chooseEffort = (e: SetEffort) => {
+    patchLast({ rir: String(rirOf(e, ex.rir)) });
+    setNextWeight(nextSetWeight(lastWeight, e, ex, getUnits()));
+  };
+  const fixLast = ({ reps, weight }: { reps?: string; weight?: string }) => {
+    patchLast({ ...(reps ? { reps } : {}), ...(weight != null ? { weight_kg: inputToKgText(weight) } : {}) });
+    // Solo el peso cambia la propuesta; corregir las repeticiones respeta lo que ya se ajustó.
+    if (weight != null) setNextWeight(effort ? nextSetWeight(weight, effort, ex, getUnits()) : null);
+  };
+  /** El peso que de verdad se va a anotar; con «~» mientras sea la estimación de la app. */
+  const nowWeight = Number(weightInput) > 0
+    ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}` : '';
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
   const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
@@ -811,34 +930,27 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             {phase === 'summary' ? 'Resumen' : `${hasBlocks ? 'Paso' : 'Serie'} ${Math.max(1, currentSetNumber)} de ${totalSets}`} · {formatClock(elapsedSec)}
           </p>
         </div>
-        <button
-          type="button"
-          class="player-sound-btn"
-          aria-pressed={audioProfile === 'pool'}
-          aria-label={`Perfil acústico: ${audioProfile === 'pool' ? 'Alberca (silbato)' : 'Estándar'}`}
-          onClick={toggleAudioProfile}
-        >
-          <span>{audioProfile === 'pool' ? 'Silbato' : 'Estándar'}</span>
-        </button>
-        <button
-          type="button"
-          class="player-sound-btn"
-          aria-pressed={mediaKeys}
-          aria-label="Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)"
-          title="Pausa la música de otras apps"
-          onClick={toggleMediaKeys}
-        >
-          <span>{mediaKeys ? 'Audífonos ✓' : 'Audífonos'}</span>
-        </button>
-        <button
-          type="button"
-          class="player-sound-btn"
-          aria-label={`Sonido: ${SOUND_LABEL[sound]}`}
-          onClick={cycleSound}
-        >
-          {sound === 'mute' ? <IconVolumeOff size={17} /> : <IconVolume size={17} />}
-          <span>{SOUND_LABEL[sound]}</span>
-        </button>
+        <details class="player-menu">
+          <summary class="player-sound-btn">
+            {sound === 'mute' ? <IconVolumeOff size={17} /> : <IconVolume size={17} />}
+            <span>Sonido</span>
+          </summary>
+          <div class="player-menu-body">
+            <div class="chips" role="group" aria-label="Avisos">
+              {SOUND_ORDER.map((m) => (
+                <button key={m} type="button" class={sound === m ? 'chip on' : 'chip'} aria-pressed={sound === m} onClick={() => chooseSound(m)}>{SOUND_LABEL[m]}</button>
+              ))}
+            </div>
+            <p class="sublabel" id="pl-tempo">Ritmo del conteo</p>
+            <div class="chips" role="group" aria-labelledby="pl-tempo">
+              {(Object.keys(TEMPO_LABEL) as Tempo[]).map((t) => (
+                <button key={t} type="button" class={tempo === t ? 'chip on' : 'chip'} aria-pressed={tempo === t} onClick={() => chooseTempo(t)}>{TEMPO_LABEL[t]}</button>
+              ))}
+            </div>
+            <label class="switch-row"><input type="checkbox" checked={audioProfile === 'pool'} onChange={toggleAudioProfile} /> Silbato fuerte, para alberca o lugares ruidosos</label>
+            <label class="switch-row"><input type="checkbox" checked={mediaKeys} onChange={toggleMediaKeys} /> Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)</label>
+          </div>
+        </details>
       </header>
 
       <div class="player-progress" aria-hidden="true">
@@ -868,91 +980,57 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <h2>{ex.name}</h2>
 
           <p class="player-target num">
-            {ex.block ? spanEs(ex.reps) : timed
-              ? `${ex.reps} s · RIR ${ex.rir}`
-              : `${ex.reps} reps${weightLabel(ex)} · RIR ${ex.rir}`}
+            {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s` : `${ex.reps} reps${nowWeight}`}
           </p>
 
-          {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
-          {!ex.block && <StartingWeight ex={ex} />}
-          {ex.notes && <p class="sugg-note">{ex.notes}</p>}
-
-          <ExerciseImages key={ex.exercise_id} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timed && timedRunning} />
-          <HowToSteps id={ex.exercise_id} name={ex.name} collapsible={ex.block !== 'calentamiento'} />
-
-          {timed && (
-            <div class="player-timed-box">
+          {timed ? (
+            <TimedStage key={`${exIdx}-${setIdx}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning}
+              part={timedRunning || paused ? 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps) : 0}>
               <div class="player-clock num">{formatClock(timedLeft)}</div>
-              <div class="item-row">
-                {!timedRunning ? (
-                  <button
-                    type="button"
-                    class="btn primary"
-                    onClick={startTimedExercise}
-                  >
-                    <IconPlay size={17} />
-                    <span>{paused ? 'Seguir' : `Empezar ${ex.block === 'intervalo' ? spanEs(ex.reps) : `${Number(repsInput) || ex.reps} s`}`}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    class="btn"
-                    onClick={togglePause}
-                  >
-                    {paused ? <IconPlay size={17} /> : <IconPause size={17} />}
-                    <span>{paused ? 'Seguir' : 'Pausar'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+              {!timedRunning ? (
+                <button type="button" class="btn primary" onClick={startTimedExercise}>
+                  <IconPlay size={17} />
+                  <span>{paused ? 'Seguir' : `Empezar ${ex.block === 'intervalo' ? spanEs(ex.reps) : `${Number(repsInput) || ex.reps} s`}`}</span>
+                </button>
+              ) : (
+                <button type="button" class="btn" onClick={togglePause}>
+                  {paused ? <IconPlay size={17} /> : <IconPause size={17} />}
+                  <span>{paused ? 'Seguir' : 'Pausar'}</span>
+                </button>
+              )}
+            </TimedStage>
+          ) : (
+            <RepStage key={`${exIdx}-${setIdx}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
+              start={entry} kick={kick} tempo={tempo} paused={paused} sound={sound} profile={audioProfile} onWaiting={setWaiting}
+              onBegin={() => { if (paused) togglePause(); doneBtn.current?.focus({ preventScroll: true }); }} onPause={togglePause} onMilestone={setAnnouncement} />
           )}
 
-          {!ex.block && <div class="player-inputs">
-            <div class="grid3">
-              <div>
-                <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
-                <input
-                  id="pl-reps"
-                  type="number"
-                  inputMode="numeric"
-                  value={repsInput}
-                  onInput={(e) => {
-                    const v = (e.target as HTMLInputElement).value;
-                    setRepsInput(v);
-                    if (timed && !timedRunning) setTimedLeft(Math.max(1, Number(v) || ex.reps));
-                  }}
-                />
-              </div>
-              <div>
-                <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
-                <input
-                  id="pl-kg"
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  placeholder="0"
-                  value={weightInput}
-                  onInput={(e) => setWeightInput((e.target as HTMLInputElement).value)}
-                />
-              </div>
-              <div>
-                <label for="pl-rir">RIR</label>
-                <input
-                  id="pl-rir"
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="RIR"
-                  value={rirInput}
-                  onInput={(e) => setRirInput((e.target as HTMLInputElement).value)}
-                />
-              </div>
-            </div>
-          </div>}
-
-          <button type="button" class="btn primary full" onClick={completeCurrentSet}>
+          <button ref={doneBtn} type="button" class={(timed ? timedRunning : !waiting) ? 'btn primary full' : 'btn full'} onClick={completeCurrentSet}>
             <IconCheck size={18} />
-            <span>{!ex.block ? 'Serie lista' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
+            <span>{!ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
           </button>
+
+          {!ex.block && (
+            <details class="player-fix">
+              <summary>Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span> <span class="link">Cambiar</span></summary>
+              <div class="player-inputs grid2">
+                <div>
+                  <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
+                  <input id="pl-reps" type="number" inputMode="numeric" value={repsInput}
+                    onInput={(e) => {
+                      const v = (e.target as HTMLInputElement).value;
+                      setRepsInput(v);
+                      if (timed && !timedRunning) setTimedLeft(Math.max(1, Number(v) || ex.reps));
+                    }} />
+                </div>
+                <div>
+                  <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
+                  <input id="pl-kg" type="number" inputMode="decimal" step="any" placeholder="0" value={weightInput}
+                    onInput={(e) => setWeightInput((e.target as HTMLInputElement).value)} />
+                </div>
+              </div>
+            </details>
+          )}
 
           <div class="item-row player-nav-row">
             <button type="button" class="btn" disabled={exIdx === 0 && setIdx === 0} onClick={goBackStep}>
@@ -971,16 +1049,43 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               </button>
             )}
           </div>
+
+          {!ex.block && !timed && ex.rir > 0 && <p class="muted">Termina cuando sientas que podrías hacer {ex.rir === 1 ? 'una más' : `unas ${ex.rir} más`}.</p>}
+          {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+          {!ex.block && <StartingWeight ex={ex} />}
+          {ex.notes && <p class="sugg-note">{ex.notes}</p>}
+          <HowToSteps id={ex.exercise_id} name={ex.name} collapsible={ex.block !== 'calentamiento'} />
         </section>
       )}
 
       {phase === 'rest' && (
         <section class="card player-rest" aria-label="Descanso">
           <span class="block-badge">Descanso</span>
-          <div class="player-clock num">{formatClock(restLeft)}</div>
-          <div class="player-progress" aria-hidden="true">
-            <div class="player-progress-bar" style={{ width: `${restTotal > 0 ? Math.round(((restTotal - restLeft) / restTotal) * 100) : 0}%` }} />
-          </div>
+          <StageRing tone="rest" part={restTotal > 0 ? restLeft / restTotal : 0}>
+            <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
+            <div class="player-clock num">{formatClock(restLeft)}</div>
+          </StageRing>
+          {sameNext && !timed && tempo !== 'off' && !paused && !editing && !reducedMotion() && restLeft > 0 && restLeft <= 3 && <CountIn left={restLeft} label={ex.name} onPause={togglePause} />}
+
+          {lastSet && (
+            <div class="rest-last">
+              <p id="pl-effort">¿Cómo estuvo la serie?</p>
+              <div class="rest-effort" role="group" aria-labelledby="pl-effort">
+                {SET_EFFORTS.map(([e, label]) => (
+                  <button key={e} type="button" class={effort === e ? 'chip on' : 'chip'} aria-pressed={effort === e} onClick={() => chooseEffort(e)}>{label}</button>
+                ))}
+              </div>
+              <FixLast key={logged.length} last={lastSet} timed={timed} onChange={fixLast} onEditing={setEditing} />
+              {sameNext && Number(lastWeight) > 0 && (
+                <div class="rest-weight">
+                  <span>Siguiente serie</span>
+                  <button type="button" class="btn" aria-label="Menos peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits()))}>−</button>
+                  <strong class="num" aria-live="polite">{upcomingWeight} {weightUnit(getUnits())}{diffText(upcomingWeight, lastWeight)}</strong>
+                  <button type="button" class="btn" aria-label="Más peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits()))}>+</button>
+                </div>
+              )}
+            </div>
+          )}
 
           {nextEx && nextStep && (
             <div class="player-next">
@@ -991,7 +1096,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <p class="num muted">
                   {isTimedStep(nextEx)
                     ? `${nextEx.reps} s`
-                    : `${nextEx.reps} reps${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}
+                    : `${nextEx.reps} reps${sameNext ? '' : `${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
               </div>
             </div>
@@ -1030,12 +1135,33 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
       {phase === 'summary' && (
         <form onSubmit={saveWorkout}>
-          <section class="card">
+          <section class="card recap">
+            <Mascot mood="celebrating" size={112} />
             <h2>¡Rutina terminada!</h2>
+            {recap && recap.kg > 0 && !gentle && (
+              <p class="recap-kg"><strong class="num">{Math.round(weightOut(recap.kg, getUnits())).toLocaleString('es-MX')} {weightUnit(getUnits())}</strong><span class="muted">movidos, según lo que anotaste</span></p>
+            )}
             <p class="muted">
               Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
               <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
+            {recap && !gentle && recap.marks.length > 0 && (
+              <ul class="recap-marks" aria-label="Marcas nuevas">
+                {recap.marks.map((m) => <li key={m.name}><strong>Marca nueva</strong> {m.name}: <span class="num">{markText(m)}</span></li>)}
+              </ul>
+            )}
+            {recap && recap.muscles.length > 0 && (
+              <ul class="recap-muscles" aria-label="Músculos trabajados">
+                {recap.muscles.map((m) => (
+                  <li key={m.name}><span>{m.name[0]!.toUpperCase() + m.name.slice(1)}</span>{!gentle && <span class="muted num">{m.sets} {m.sets === 1 ? 'serie' : 'series'}</span>}
+                    <i style={{ width: `${Math.round((m.sets / recap.muscles[0]!.sets) * 100)}%` }} aria-hidden="true" /></li>
+                ))}
+              </ul>
+            )}
+            {finalSet && <>
+              <p class="muted">Última serie: {finalSet.name}</p>
+              <FixLast key={logged.length} last={finalSet} timed={isTimedExercise({ id: finalSet.exercise_id, name: finalSet.name })} onChange={fixLast} />
+            </>}
             {draft.program && !programDone && <p role="status">Hiciste menos del 70 % de la sesión. Se guarda el entreno, pero la sesión sigue pendiente en tu programa.</p>}
             <label for="pl-dur">Duración (min)</label>
             <input
