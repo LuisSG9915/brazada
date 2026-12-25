@@ -14,14 +14,15 @@ export const effortOf = (rir: string, target: number): SetEffort | null =>
 const LB_STEP = 5;
 /** Equipo sin salto definido (casa, ligas). */
 const PLAIN_STEP = 2;
-const EMPTY_BAR: Record<UnitSystem, number> = { metric: 20, imperial: 45 };
-const equipOf = (s: PlayerStep) => LOAD[s.exercise_id]?.equip ?? s.place ?? '';
+export const EMPTY_BAR: Record<UnitSystem, number> = { metric: 20, imperial: 45 };
+export const equipOf = (s: PlayerStep) => LOAD[s.exercise_id]?.equip ?? s.place ?? '';
+export const jumpOf = (s: PlayerStep, units: UnitSystem): number => (units === 'imperial' ? LB_STEP : WEIGHT_STEP[equipOf(s)] ?? PLAIN_STEP);
 
 /** Sube o baja un escalón, en la unidad de la pantalla. Nunca a cero ni por debajo de la barra vacía. */
 export function stepWeight(weight: string, dir: 1 | -1, step: PlayerStep, units: UnitSystem): string {
   const now = Number(weight);
   if (!weight.trim() || !Number.isFinite(now) || now <= 0) return weight;
-  const jump = units === 'imperial' ? LB_STEP : WEIGHT_STEP[equipOf(step)] ?? PLAIN_STEP;
+  const jump = jumpOf(step, units);
   const next = Math.round((now + dir * jump) * 100) / 100;
   // Con una barra ligera (menos que la olímpica) no hay ese piso: ya venía por debajo.
   const floor = equipOf(step) === 'barra' && now >= EMPTY_BAR[units] ? EMPTY_BAR[units] : 0;

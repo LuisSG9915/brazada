@@ -48,6 +48,7 @@ import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
+import { rampSets, type RampSet } from '../ramp-sets';
 import {
   SOUND_LABEL, SOUND_ORDER, clearPersistedState, formatClock, nearestEffort, n,
   readPersistedState, sessionKeyFor, writePersistedState,
@@ -130,6 +131,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   /** Eligiendo otro ejercicio: paso que se cambia, series suyas ya hechas y si la rutina se pausó por esto. */
   const [swapAt, setSwapAt] = useState<{ exIdx: number; done: number; paused: boolean } | null>(null);
   const editingRef = useRef(false);
+  /** Series de aproximación marcadas del ejercicio actual. Solo guía: no se registran. */
+  const [rampDone, setRampDone] = useState<number[]>([]);
+  /** Mientras se escribe el peso no se recalculan: con «4» de «40» la tarjeta saltaría. */
+  const [typingWeight, setTypingWeight] = useState(false);
+  const rampWeight = useRef('');
   editingRef.current = editing || swapAt != null;
   const doneBtn = useRef<HTMLButtonElement>(null);
   const [tempo, setTempo] = useState<Tempo>(loadTempo);
@@ -199,6 +205,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setWeightInput(prev ? kgTextToInput(prev.weight_kg)
       : targetEx.weight_kg != null ? kgTextToInput(String(targetEx.weight_kg)) : startingWeight(targetEx)?.input ?? '');
     setNextWeight(null);
+    setRampDone([]);
+    setTypingWeight(false);
     setTimedRunning(false);
     setTimedEndAtMs(null);
     timedSpokenRef.current = null;
@@ -236,6 +244,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setRepsInput(saved.repsInput ?? '');
           setWeightInput(saved.weightInput ?? '');
           setNextWeight(saved.nextWeight ?? null);
+          setRampDone(saved.rampDone ?? []);
           setTimedRunning(Boolean(saved.timedRunning));
           setTimedEndAtMs(saved.timedEndAtMs ?? null);
           setTimedLeft(
@@ -285,6 +294,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       repsInput,
       weightInput,
       nextWeight,
+      rampDone,
       timedRunning,
       timedLeft,
       timedEndAtMs,
@@ -297,7 +307,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     });
   }, [
     loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
-    logged, repsInput, weightInput, nextWeight, timedRunning, timedLeft, timedEndAtMs,
+    logged, repsInput, weightInput, nextWeight, rampDone, timedRunning, timedLeft, timedEndAtMs,
     restLeft, restTotal, restEndAtMs, durationMin, rpe, notes,
   ]);
 
@@ -1001,6 +1011,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   /** El peso que de verdad se va a anotar; con «~» mientras sea la estimación de la app. */
   const nowWeight = Number(weightInput) > 0
     ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}` : '';
+  if (!typingWeight) rampWeight.current = weightInput;
+  const ramp = phase === 'work' && setIdx === 0 ? rampSets(ex, rampWeight.current, logged, getUnits()) : [];
+  const nextRamp = phase === 'rest' && nextEx && nextStep?.setIdx === 0
+    ? rampSets(nextEx, nextEx.weight_kg != null ? kgTextToInput(String(nextEx.weight_kg)) : startingWeight(nextEx)?.input ?? '', logged, getUnits()) : [];
+  const rampText = (r: RampSet) => `${r.weight} ${weightUnit(getUnits())} × ${r.reps}`;
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
   const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
@@ -1076,6 +1091,24 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s` : `${ex.reps} reps${nowWeight}`}
           </p>
 
+          {ramp.length > 0 && (
+            <div class="player-ramp" role="group" aria-labelledby="pl-ramp">
+              <p id="pl-ramp"><strong>Antes, aproximación</strong> <span class="muted">opcional, no se registra</span></p>
+              <div>
+                {ramp.map((r, i) => {
+                  const on = rampDone.includes(i);
+                  return (
+                    <button key={i} type="button" class={on ? 'chip on num' : 'chip num'} aria-pressed={on}
+                      onClick={() => setRampDone(on ? rampDone.filter((x) => x !== i) : [...rampDone, i])}>
+                      {on && <IconCheck size={16} />}<span>{rampText(r)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {ramp.every((_, i) => rampDone.includes(i)) && <p class="muted" role="status">Descansa cerca de 1 minuto y empieza la serie 1.</p>}
+            </div>
+          )}
+
           {timed ? (
             <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning}
               part={timedRunning || paused ? 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps) : 0}>
@@ -1119,6 +1152,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <div>
                   <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
                   <input id="pl-kg" type="number" inputMode="decimal" step="any" placeholder="0" value={weightInput}
+                    onFocus={() => setTypingWeight(true)} onBlur={() => setTypingWeight(false)}
                     onInput={(e) => setWeightInput((e.target as HTMLInputElement).value)} />
                 </div>
               </div>
@@ -1197,6 +1231,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     ? `${nextEx.reps} s`
                     : `${nextEx.reps} reps${sameNext ? '' : `${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
+                {nextRamp.length > 0 && <p class="num muted">Antes, aproximación: {nextRamp.map((r) => rampText(r).replace(/ /g, '\u00a0')).join(' · ')}</p>}
               </div>
               {!nextEx.block && <button type="button" class="link" aria-label={`Cambiar ${nextEx.name}`} onClick={openSwap}>Cambiar</button>}
             </div>

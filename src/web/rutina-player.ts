@@ -47,6 +47,8 @@ export type PersistedPlayerState = {
   weightInput: string;
   /** Peso elegido en el descanso para la serie que sigue. */
   nextWeight?: string | null;
+  /** Series de aproximación marcadas del ejercicio actual. */
+  rampDone?: number[];
   timedRunning: boolean;
   timedLeft: number;
   timedEndAtMs: number | null;
