@@ -2140,9 +2140,13 @@ details.more[open] summary::after {
 :root[data-theme='dark'] .count-in { background: #24382a; color: var(--ink); }
 @keyframes countPop { from { transform: scale(1.5); opacity: 0; } 30% { opacity: 1; } }
 
+.player-pair { text-align: center; }
+.player-pair p { margin: 0; }
+.player-pair .link { min-height: 2.75rem; }
 .player-ramp { display: flex; flex-direction: column; gap: 0.4rem; text-align: center; }
 .player-ramp p { margin: 0; }
 .player-ramp > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.player-ramp > div > .muted { flex: 1 1 100%; }
 .player-ramp .chip { min-height: 2.75rem; display: inline-flex; align-items: center; gap: 0.35rem; }
 
 .player-fix summary { min-height: 2.75rem; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.4rem; cursor: pointer; }

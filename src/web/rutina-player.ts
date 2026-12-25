@@ -23,6 +23,10 @@ export type LoggedEntry = {
   rounds?: number;
   /** Ronda del bloque (base 0): al volver atrás solo se quita el registro de esa ronda. */
   round?: number;
+  /** Superserie: 0 si es el primero de la pareja, 1 si es el segundo; `round` dice la vuelta. */
+  slot?: number;
+  /** Peso elegido para la siguiente serie de este ejercicio, en la unidad de la pantalla. No se guarda. */
+  next_weight?: string;
 };
 
 export type Draft = {
@@ -31,6 +35,8 @@ export type Draft = {
   /** Sesión de un programa: el id del entreno marca cuál se hizo. */
   program?: { planId: string; session: number };
   workout: SuggestedWorkout;
+  /** Series quitadas al saltar un ejercicio de una superserie: siguen contando para dar por hecha la sesión. */
+  skipped_sets?: number;
 };
 
 export type PersistedPlayerState = {

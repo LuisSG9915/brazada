@@ -36,7 +36,7 @@ it('resume calentamiento, pesas por ejercicio e intervalos hechos de los recetad
 
 it('sin bloques las pesas van sin título; las series viejas de cuerda muestran repeticiones', () => {
   const parts = summarizeSets([gs(1, 'ex_x', { reps: 12 }), gs(2, 'fx_Rope_Jumping', { reps: 100 }), gs(3, 'ex_x', { reps: 12 })], [], new Map(), 'metric');
-  expect(parts).toEqual([{ title: null, items: ['Ejercicio · 12', 'Ejercicio · 100', 'Ejercicio · 12'] }]);
+  expect(parts).toEqual([{ title: null, items: ['Ejercicio · 12, 12', 'Ejercicio · 100'] }]);
 });
 
 it('natación: bloques con repeticiones, distancia, estilo y descanso', () => {
@@ -59,4 +59,10 @@ it('el desplegable lee las series del teléfono, ignora las borradas y no aparec
   const box = container.querySelector('details')!;
   expect(within(box as HTMLElement).getByText('Sentadilla · 10 × 20 kg')).toBeTruthy();
   expect(container.querySelectorAll('details')).toHaveLength(1);
+});
+
+it('en una superserie junta las series de cada ejercicio', () => {
+  const row = (ord: number, exercise_id: string, reps: number) => ({ ord, exercise_id, reps, weight_kg: null });
+  expect(summarizeSets([row(1, 'a', 10), row(2, 'b', 8), row(3, 'a', 9), row(4, 'b', 7)], [], new Map([['a', 'Press'], ['b', 'Remo']]), 'metric'))
+    .toEqual([{ title: null, items: ['Press · 10, 9', 'Remo · 8, 7'] }]);
 });

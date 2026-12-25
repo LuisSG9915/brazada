@@ -1,5 +1,6 @@
 import { StartingWeight } from '../components/StartingWeight';
 import { startingWeight } from '../starting-weight-text';
+import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
 import { fmtWeight, weightOut, weightUnit } from '../../shared/units';
@@ -17,7 +18,7 @@ import { TEMPO_LABEL, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '..
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { SwapExercise } from '../components/SwapExercise';
-import { swapExercise } from '../../shared/exercise-swap';
+import { replaceExercise, swapExercise } from '../../shared/exercise-swap';
 import type { SuggestedGymExercise } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconRefresh, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
@@ -49,6 +50,7 @@ import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
 import { rampSets, type RampSet } from '../ramp-sets';
+import { canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
 import {
   SOUND_LABEL, SOUND_ORDER, clearPersistedState, formatClock, nearestEffort, n,
   readPersistedState, sessionKeyFor, writePersistedState,
@@ -169,10 +171,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
         ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
         ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
-        `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, `Sigue ${s.name}.`,
+        `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, ...(s.superset_next ? ['Descansa 15 segundos.'] : []), `Sigue ${s.name}.`,
       ]),
     ]);
   }, [exercises, sound, tempo]);
+
+  /** Músculos de cada ejercicio, para saber cuáles se pueden alternar. */
+  const [muscles, setMuscles] = useState<Map<string, string[]>>(new Map());
+  useEffect(() => {
+    let active = true;
+    const ids = [...new Set(exercises.filter((s) => !s.block).map((s) => s.exercise_id))];
+    if (ids.length > 1) {
+      void localDb.exercises.bulkGet(ids).then((rows) => {
+        if (active) setMuscles(new Map(rows.flatMap((e) => (e && Array.isArray(e.muscle_groups) ? [[String(e.id), e.muscle_groups.map(String)] as const] : []))));
+      }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [exercises]);
 
   const completeRef = useRef<() => void>(() => {});
   const advanceRestRef = useRef<() => void>(() => {});
@@ -202,7 +217,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const nextReps = String(targetEx.reps);
     setRepsInput(nextReps);
     setEditing(false);
-    setWeightInput(prev ? kgTextToInput(prev.weight_kg)
+    setWeightInput(prev ? prev.next_weight ?? kgTextToInput(prev.weight_kg)
       : targetEx.weight_kg != null ? kgTextToInput(String(targetEx.weight_kg)) : startingWeight(targetEx)?.input ?? '');
     setNextWeight(null);
     setRampDone([]);
@@ -465,12 +480,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
   }
 
-  function nextStepFor(curEx: number, curSet: number): { exIdx: number; setIdx: number } | null {
-    const cur = exercises[curEx];
-    if (!cur) return null;
-    if (curSet + 1 < cur.sets) return { exIdx: curEx, setIdx: curSet + 1 };
-    if (curEx + 1 < exercises.length) return { exIdx: curEx + 1, setIdx: 0 };
-    return null;
+  const nextStepFor = (curEx: number, curSet: number): Pos | null => nextPos(exercises, { exIdx: curEx, setIdx: curSet });
+  const warmups = () => draft?.workout.warmup_block?.exercises.length ?? 0;
+
+  function putDraft(changed: Draft) {
+    setDraft(changed);
+    void localDb.meta.put({ key: 'workout_draft', value: changed }).catch(() => undefined);
   }
 
   function enterSummary() {
@@ -557,6 +572,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       weight_kg: inputToKgText(weightInput.trim()),
       // El esfuerzo se pregunta en el descanso.
       rir: '',
+      ...((a) => (a == null ? {} : { slot: exIdx - a, round: setIdx }))(pairAt(exercises, exIdx)),
     };
     const nextLogged = [...logged, entry];
     setLogged(nextLogged);
@@ -576,7 +592,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       announceLeg(nextEx, nextEx.reps);
       return;
     }
-    const restSec = ex.rest_s > 0 ? ex.rest_s : 60;
+    const restSec = restAfter(exercises, { exIdx, setIdx });
     setRestTotal(restSec);
     setRestLeft(restSec);
     setRestEndAtMs(now + restSec * 1000);
@@ -601,10 +617,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     restSpokenRef.current = null;
     setExIdx(next.exIdx);
     setSetIdx(next.setIdx);
-    loadInputsFor(nextEx, logged);
-    if (nextWeight != null && next.exIdx === exIdx) setWeightInput(nextWeight);
+    // El peso elegido va con su serie: en una superserie la siguiente del mismo ejercicio no es la que toca ahora.
+    const keep = nextWeight != null && !ex?.block && setIdx + 1 < (ex?.sets ?? 0);
+    const history = keep ? logged.map((l, i) => (i === logged.length - 1 ? { ...l, next_weight: nextWeight } : l)) : logged;
+    if (keep) setLogged(history);
+    loadInputsFor(nextEx, history);
     // Ejercicio nuevo: hay que cambiar de lugar o de peso, así que espera a la persona.
-    setEntry(next.exIdx !== exIdx ? 'idle' : counted ? 'run' : 'count');
+    setEntry(next.setIdx === 0 ? 'idle' : counted ? 'run' : 'count');
     if (nextEx.block && autoStart) {
       setTimedEndAtMs(Date.now() + nextEx.reps * 1000);
       setTimedRunning(true);
@@ -624,6 +643,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setTimedRunning(false);
     setTimedEndAtMs(null);
     setRestEndAtMs(null);
+    if (draft && ex && pairAt(exercises, exIdx) != null) {
+      const { workout, to } = skipInPair(draft.workout, exIdx, warmups(), setIdx);
+      putDraft({ ...draft, workout, skipped_sets: (draft.skipped_sets ?? 0) + ex.sets - setIdx });
+      if (!to) { enterSummary(); return; }
+      unpause();
+      setExIdx(to.exIdx);
+      setSetIdx(to.setIdx);
+      loadInputsFor(playerSteps(workout)[to.exIdx]!, logged);
+      setPhase('work');
+      return;
+    }
     if (exIdx + 1 < exercises.length) {
       const nextExIdx = exIdx + 1;
       setExIdx(nextExIdx);
@@ -662,16 +692,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function pickSwap(next: SuggestedGymExercise) {
     if (!draft || !swapAt) return;
-    const warmups = draft.workout.warmup_block?.exercises.length ?? 0;
-    const changed: Draft = { ...draft, workout: swapExercise(draft.workout, swapAt.exIdx - warmups, swapAt.done, next) };
-    setDraft(changed);
-    void localDb.meta.put({ key: 'workout_draft', value: changed }).catch(() => undefined);
+    const paired = pairAt(exercises, swapAt.exIdx) != null;
+    const idx = swapAt.exIdx - warmups();
+    // En una superserie ocupa el mismo lugar: partirlo en dos rompería la alternancia.
+    const changed: Draft = { ...draft, workout: paired ? replaceExercise(draft.workout, idx, next) : swapExercise(draft.workout, idx, swapAt.done, next) };
+    putDraft(changed);
     setNextWeight(null);
     if (phase === 'work') {
       stopSpeech();
-      const at = swapAt.exIdx + (swapAt.done > 0 ? 1 : 0);
+      const at = swapAt.exIdx + (swapAt.done > 0 && !paired ? 1 : 0);
       setExIdx(at);
-      setSetIdx(0);
+      setSetIdx(paired ? swapAt.done : 0);
       setEntry('idle');
       loadInputsFor(playerSteps(changed.workout)[at]!, logged);
     }
@@ -696,6 +727,21 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       setLogged(nextLogged);
       setPhase('work');
       if (last && ex && isSameStep(last, ex)) restoreInputs(last, ex);
+      return;
+    }
+    // En una superserie lo anterior es la última serie hecha, sea de uno o del otro.
+    const here = pairAt(exercises, exIdx);
+    const opens = here === exIdx && setIdx === 0;
+    const pair = here != null && !opens ? here : setIdx === 0 && exIdx > 0 ? pairAt(exercises, exIdx - 1) : null;
+    const prevDone = logged[logged.length - 1];
+    if (pair != null && prevDone?.slot != null) {
+      const step = exercises[pair + prevDone.slot]!;
+      const nextLogged = logged.slice(0, -1);
+      setLogged(nextLogged);
+      setExIdx(pair + prevDone.slot);
+      setSetIdx(prevDone.round ?? 0);
+      loadInputsFor(step, nextLogged);
+      if (isSameStep(prevDone, step)) restoreInputs(prevDone, step);
       return;
     }
     if (setIdx > 0) {
@@ -770,7 +816,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const programDone = draft?.workout.interval_steps
     // Por tiempo: un tramo cortado a los pocos segundos no cuenta como entero.
     ? logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
-    : logged.length >= 0.7 * exercises.reduce((a, s) => a + s.sets, 0);
+    : logged.length >= 0.7 * exercises.reduce((a, s) => a + s.sets, draft?.skipped_sets ?? 0);
 
   async function saveWorkout(e: Event) {
     e.preventDefault();
@@ -865,15 +911,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   // Notificación de la rutina (Android): cuenta atrás del descanso y aviso al terminar con el teléfono bloqueado.
   const restNext = phase === 'rest' ? nextStepFor(exIdx, setIdx) : null;
   const restNextEx = restNext ? exercises[restNext.exIdx] : null;
+  const restNextLast = restNext && restNextEx && restNext.setIdx > 0 ? [...logged].reverse().find((l) => isSameStep(l, restNextEx)) : undefined;
   const restNextWeight = restNext && restNextEx && !isTimedStep(restNextEx)
-    ? restNext.exIdx === exIdx
-      ? ((w) => (Number(w) > 0 ? ` · ${w} ${weightUnit(getUnits())}` : ''))(nextWeight ?? kgTextToInput(logged[logged.length - 1]?.weight_kg ?? ''))
+    ? restNextLast
+      ? ((w) => (Number(w) > 0 ? ` · ${w} ${weightUnit(getUnits())}` : ''))((restNext.exIdx === exIdx ? nextWeight : restNextLast.next_weight) ?? kgTextToInput(restNextLast.weight_kg))
       : weightLabel(restNextEx)
     : '';
+  const changing = phase === 'rest' && isChange(exercises, { exIdx, setIdx });
   const restNextText = restNext && restNextEx ? `${restNextEx.name} · ${stepLabel(exercises, restNext.exIdx, restNext.setIdx)}${restNextWeight}` : '';
   const notifyText = phase === 'rest' ? restNextText : ex ? `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}` : '';
   const notifyTitle = phase !== 'rest' ? (paused ? 'Rutina en pausa' : 'Rutina en curso')
-    : paused ? `Descanso en pausa · ${formatClock(restLeft)}` : 'Descanso';
+    : `${changing ? 'Cambio' : 'Descanso'}${paused ? ` en pausa · ${formatClock(restLeft)}` : ''}`;
   useEffect(() => {
     if (!loaded || !isActiveWorkout) return;
     if (phase === 'rest' && !paused && restEndAtMs == null) return;
@@ -946,7 +994,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const next = nextStepFor(exIdx, setIdx);
     const upcoming = next ? exercises[next.exIdx] : null;
     const title = phase === 'rest'
-      ? `Descanso · Sigue ${upcoming?.name ?? ex.name}`
+      ? `${changing ? 'Cambio' : 'Descanso'} · Sigue ${upcoming?.name ?? ex.name}`
       : mediaTitle(ex);
     updateWorkoutMediaSession({
       title,
@@ -985,8 +1033,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
 
   const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
-  const doneBeforeEx = exercises.slice(0, exIdx).reduce((s, e) => s + e.sets, 0);
-  const currentSetNumber = Math.min(totalSets, doneBeforeEx + setIdx + (phase === 'rest' ? 1 : 0));
+  const currentSetNumber = Math.min(totalSets, doneBefore(exercises, { exIdx, setIdx }) + (phase === 'rest' ? 1 : 0));
   const progressPct = totalSets > 0 ? Math.round((currentSetNumber / totalSets) * 100) : 0;
   const nextStep = nextStepFor(exIdx, setIdx);
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
@@ -1012,14 +1059,21 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const nowWeight = Number(weightInput) > 0
     ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}` : '';
   if (!typingWeight) rampWeight.current = weightInput;
-  const ramp = phase === 'work' && setIdx === 0 ? rampSets(ex, rampWeight.current, logged, getUnits()) : [];
-  const nextRamp = phase === 'rest' && nextEx && nextStep?.setIdx === 0
-    ? rampSets(nextEx, nextEx.weight_kg != null ? kgTextToInput(String(nextEx.weight_kg)) : startingWeight(nextEx)?.input ?? '', logged, getUnits()) : [];
+  const pairStart = pairAt(exercises, exIdx);
+  const planned = (s: PlayerStep) => (s.weight_kg != null ? kgTextToInput(String(s.weight_kg)) : startingWeight(s)?.input ?? '');
+  // En una superserie las de los dos van antes de empezar: entre uno y otro no hay tiempo.
+  const ramp: (RampSet & { of?: string })[] = phase !== 'work' || setIdx > 0 || (pairStart != null && pairStart !== exIdx) ? [] : [
+    ...rampSets(ex, rampWeight.current, logged, getUnits()),
+    ...(pairStart === exIdx ? rampSets(exercises[exIdx + 1]!, planned(exercises[exIdx + 1]!), logged, getUnits()).map((x) => ({ ...x, of: exercises[exIdx + 1]!.name })) : []),
+  ];
+  const partner = phase === 'work' && setIdx === 0 && (pairStart === exIdx || canPair(exercises, exIdx, muscles)) ? exercises[exIdx + 1]! : null;
+  const nextRamp = phase === 'rest' && nextEx && nextStep?.setIdx === 0 && !changing
+    ? rampSets(nextEx, planned(nextEx), logged, getUnits()) : [];
   const rampText = (r: RampSet) => `${r.weight} ${weightUnit(getUnits())} × ${r.reps}`;
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
   const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
-    : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
+    : pairStart != null ? `Superserie · ${exIdx - pairStart + 1} de 2` : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
 
   return (
     <main class="screen-enter player-shell">
@@ -1091,18 +1145,33 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s` : `${ex.reps} reps${nowWeight}`}
           </p>
 
+          {partner && (
+            <div class="player-pair">
+              {pairStart === exIdx
+                ? <p><strong>Superserie con {partner.name}.</strong> Haces una serie de cada uno y descansas al final de la vuelta.</p>
+                : null}
+              <button type="button" class="link" onClick={() => {
+                const on = pairStart !== exIdx;
+                putDraft({ ...draft, workout: linkPair(draft.workout, exIdx - warmups(), on) });
+                setRampDone([]);
+                setAnnouncement(on ? `Superserie con ${partner.name}.` : 'Superserie separada.');
+              }}>{pairStart === exIdx ? 'Separar' : `Alternar con ${partner.name} (superserie)`}</button>
+            </div>
+          )}
+
           {ramp.length > 0 && (
             <div class="player-ramp" role="group" aria-labelledby="pl-ramp">
               <p id="pl-ramp"><strong>Antes, aproximación</strong> <span class="muted">opcional, no se registra</span></p>
               <div>
                 {ramp.map((r, i) => {
                   const on = rampDone.includes(i);
-                  return (
-                    <button key={i} type="button" class={on ? 'chip on num' : 'chip num'} aria-pressed={on}
+                  return (<Fragment key={i}>
+                    {r.of && !ramp[i - 1]?.of && <span class="muted">{r.of}</span>}
+                    <button type="button" class={on ? 'chip on num' : 'chip num'} aria-pressed={on} aria-label={r.of ? `${r.of}: ${rampText(r)}` : undefined}
                       onClick={() => setRampDone(on ? rampDone.filter((x) => x !== i) : [...rampDone, i])}>
                       {on && <IconCheck size={16} />}<span>{rampText(r)}</span>
                     </button>
-                  );
+                  </Fragment>);
                 })}
               </div>
               {ramp.every((_, i) => rampDone.includes(i)) && <p class="muted" role="status">Descansa cerca de 1 minuto y empieza la serie 1.</p>}
@@ -1193,12 +1262,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
       {phase === 'rest' && (
         <section class="card player-rest" aria-label="Descanso">
-          <span class="block-badge">Descanso</span>
+          <span class="block-badge">{changing ? 'Cambio' : 'Descanso'}</span>
           <StageRing tone="rest" part={restTotal > 0 ? restLeft / restTotal : 0}>
             <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
             <div class="player-clock num">{formatClock(restLeft)}</div>
           </StageRing>
-          {sameNext && !timed && tempo !== 'off' && !paused && !editing && !reducedMotion() && restLeft > 0 && restLeft <= 3 && <CountIn left={restLeft} label={ex.name} onPause={togglePause} />}
+          {nextStep && nextEx && nextStep.setIdx > 0 && !isTimedStep(nextEx) && tempo !== 'off' && !paused && !editing && !reducedMotion() && restLeft > 0 && restLeft <= 3 && <CountIn left={restLeft} label={nextEx.name} onPause={togglePause} />}
 
           {lastSet && (
             <div class="rest-last">
@@ -1209,9 +1278,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 ))}
               </div>
               <FixLast key={logged.length} last={lastSet} timed={timed} onChange={fixLast} onEditing={setEditing} />
-              {sameNext && Number(lastWeight) > 0 && (
+              {setIdx + 1 < ex.sets && Number(lastWeight) > 0 && (
                 <div class="rest-weight">
-                  <span>Siguiente serie</span>
+                  <span>Siguiente serie{sameNext ? '' : ` de ${ex.name}`}</span>
                   <button type="button" class="btn" aria-label="Menos peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits()))}>−</button>
                   <strong class="num" aria-live="polite">{upcomingWeight} {weightUnit(getUnits())}{diffText(upcomingWeight, lastWeight)}</strong>
                   <button type="button" class="btn" aria-label="Más peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits()))}>+</button>
@@ -1229,7 +1298,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <p class="num muted">
                   {isTimedStep(nextEx)
                     ? `${nextEx.reps} s`
-                    : `${nextEx.reps} reps${sameNext ? '' : `${weightLabel(nextEx)}${startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
+                    : `${nextEx.reps} reps${sameNext ? '' : `${restNextWeight}${!restNextLast && startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
                 {nextRamp.length > 0 && <p class="num muted">Antes, aproximación: {nextRamp.map((r) => rampText(r).replace(/ /g, '\u00a0')).join(' · ')}</p>}
               </div>

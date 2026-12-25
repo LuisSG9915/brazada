@@ -82,3 +82,9 @@ export function swapExercise(w: SuggestedWorkout, idx: number, done: number, nex
   const changed = done > 0 ? [{ ...cur, sets: done }, { ...next, sets: cur.sets - done }] : [{ ...next, sets: cur.sets }];
   return { ...w, gym_exercises: [...list.slice(0, idx), ...changed, ...list.slice(idx + 1)] };
 }
+
+/** Cambia el ejercicio `idx` sin mover su lugar ni sus series: para uno que se alterna con otro. */
+export function replaceExercise(w: SuggestedWorkout, idx: number, next: SuggestedGymExercise): SuggestedWorkout {
+  return { ...w, gym_exercises: (w.gym_exercises ?? []).map((e, i) => (
+    i === idx ? { ...next, sets: e.sets, ...(e.superset_next ? { superset_next: true } : {}) } : e)) };
+}

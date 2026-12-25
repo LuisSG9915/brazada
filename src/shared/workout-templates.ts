@@ -66,6 +66,8 @@ export type SuggestedGymExercise = {
   place?: string | null;
   /** Ejercicio de la rutina al que sustituye, si se cambió a media sesión. */
   swapped_from?: string;
+  /** Superserie: se alterna con el ejercicio que sigue. La elige la persona en el reproductor. */
+  superset_next?: boolean;
 };
 
 export type PrehabEquipment = 'ligas' | 'poleas' | 'casa';

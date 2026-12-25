@@ -18,15 +18,26 @@ export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string
   const parts: SetPart[] = [];
   const rows = [...gym].sort(byOrd);
   const hasBlocks = rows.some((r) => r.block === 'calentamiento' || r.block === 'cardio');
+  const seen = new Set<string>();
   let i = 0;
   while (i < rows.length) {
     const r = rows[i];
     const block = (r.block as string | null) ?? 'principal';
     const id = String(r.exercise_id);
-    let j = i;
-    while (j < rows.length && rows[j].exercise_id === id && ((rows[j].block as string | null) ?? 'principal') === block) j++;
-    const run = rows.slice(i, j);
-    i = j;
+    const inBlock = (x: Row) => ((x.block as string | null) ?? 'principal') === block;
+    let run: Row[];
+    if (block === 'principal') {
+      // En una superserie las series se alternan: se juntan por ejercicio.
+      run = rows.filter((x) => inBlock(x) && x.exercise_id === id);
+      i++;
+      if (seen.has(id)) continue;
+      seen.add(id);
+    } else {
+      let j = i;
+      while (j < rows.length && rows[j].exercise_id === id && inBlock(rows[j])) j++;
+      run = rows.slice(i, j);
+      i = j;
+    }
     const name = names.get(id) ?? 'Ejercicio';
     let text: string;
     if (block === 'cardio') {
