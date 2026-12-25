@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useState } from 'preact/hooks';
 import { apiFetch } from '../api';
 import { todayLocal } from '../today';
+import { ReauthInline } from './ReauthInline';
 
 interface NativeExportPlugin {
   shareFile(opts: { path: string; filename: string; mimeType: string }): Promise<{ shared: boolean }>;
@@ -36,11 +37,18 @@ const CSVS = [['meal_items', 'Comidas'], ['workouts', 'Entrenos'], ['wellness', 
 export function ExportCard() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingReauth, setPendingReauth] = useState<{ url: string; name: string; mimeType: string } | null>(null);
   const get = async (url: string, name: string, mimeType: string) => {
     if (busy) return;
     setError(''); setBusy(true);
     try { await fetchAndSave(url, name, mimeType); }
-    catch (e) { if ((e as Error).name !== 'AbortError') setError('No se pudo exportar. Necesitas señal.'); }
+    catch (e) {
+      if (e instanceof Error && (e.message === '403' || e.message.includes('(403)'))) {
+        setPendingReauth({ url, name, mimeType });
+      } else if ((e as Error).name !== 'AbortError') {
+        setError('No se pudo exportar. Necesitas señal.');
+      }
+    }
     setBusy(false);
   };
   return (
@@ -55,6 +63,16 @@ export function ExportCard() {
       {CSVS.map(([t, label]) => (
         <button key={t} type="button" class="link" disabled={busy} onClick={() => void get(`/api/export/csv/${t}`, `tali-fitness-${t}.csv`, 'text/csv')}>{label} (CSV)</button>
       ))}
+      {pendingReauth && (
+        <ReauthInline
+          reason="Por seguridad, confirma que eres tú antes de descargar todos tus datos."
+          onDone={() => {
+            const p = pendingReauth;
+            setPendingReauth(null);
+            void get(p.url, p.name, p.mimeType);
+          }}
+        />
+      )}
       {error && <p class="error" role="alert">{error}</p>}
     </section>
   );

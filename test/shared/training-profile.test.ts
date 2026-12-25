@@ -1,8 +1,9 @@
 import { it, expect } from 'vitest';
 import {
   POOL_EQUIPMENT, GYM_EQUIPMENT, defaultTrainingProfile, weekdayIndex, planForDate,
-  allowedPlaces, removeEquipment, trainingProfileInput, type TrainingProfile,
+  allowedPlaces, removeEquipment, type TrainingProfile,
 } from '../../src/shared/training-profile';
+import { trainingProfileInput } from '../../src/shared/training-profile-schema';
 
 it('defaultTrainingProfile asume todo en alberca y gimnasio y nada en casa', () => {
   const d = defaultTrainingProfile();

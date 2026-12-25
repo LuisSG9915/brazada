@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import type { Mutation } from '../../shared/entities';
+import { isIsoDateTime, type Mutation } from '../../shared/entities';
 import { applyMutations, changesSince, staleRows } from './apply';
 
 export const MAX_MUTATIONS = 200;
 
 const body = z.object({
-  cursor: z.string().nullable(),
+  cursor: z.string().refine(isIsoDateTime).nullable(),
   /** Entidades que conoce el cliente; ausente en versiones anteriores a los hábitos. */
   entities: z.array(z.string().max(40)).max(100).optional(),
   mutations: z.array(z.object({

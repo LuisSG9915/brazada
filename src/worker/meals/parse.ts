@@ -4,6 +4,8 @@ import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
 import { runAi } from '../ai/run';
 import { scoped } from '../db/scoped';
+import { DATA_URL_IMAGE_RE, decodeDataUrl, isValidImageDataUrl } from '../image';
+export { decodeDataUrl };
 import { addDays, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { gramsFromCount, isServingVessel } from '../../shared/portion-count';
@@ -20,7 +22,7 @@ export const COOKING_METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado
 
 export const parseMealInput = z.object({
   text: z.string().trim().max(500).optional(),
-  image: z.string().regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).max(2_000_000).optional(),
+  image: z.string().regex(DATA_URL_IMAGE_RE).max(2_000_000).refine(isValidImageDataUrl, { message: 'imagen_invalida' }).optional(),
   slot: z.enum(SLOTS),
   cooking_method: z.enum(COOKING_METHODS).optional(),
   /** Corrección sobre un análisis previo (respuesta a la pregunta del modelo o ajuste del usuario). */
@@ -128,15 +130,7 @@ export type ParseMealResult = {
   error?: 'no_entendido';
 };
 
-export function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; contentType: string; ext: 'webp' | 'jpg' | 'png' } {
-  const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-  if (!m) throw new Error('imagen_invalida');
-  const raw = atob(m[2]);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  const sub = m[1] as 'webp' | 'jpeg' | 'png';
-  return { bytes, contentType: `image/${sub}`, ext: sub === 'jpeg' ? 'jpg' : sub };
-}
+
 
 const SYSTEM = `Eres un asistente de nutrición para usuarios en México. Interpretas lo que la persona comió a partir de texto, de una foto del plato o de ambos.
 Responde SOLO con JSON válido con esta forma, sin texto adicional ni markdown:

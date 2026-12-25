@@ -198,17 +198,17 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         <section class="onb-step">
           <Mascot mood="swim" size={96} name={name} />
           <h1>Antes de empezar</h1>
-          <div class="card" style="text-align:left">
+          <div class="card">
             <p>Tali Fitness te ayuda a llevar tu comida, entrenamiento, sueño y bienestar. <strong>No es un dispositivo médico ni sustituye la atención de un profesional de la salud.</strong></p>
             <p>Las metas son estimaciones con fórmulas generales y no consideran embarazo, lactancia, medicamentos, enfermedades ni alergias.</p>
             <p>Si tienes dolor en el pecho, te falta el aire o te desmayas, busca atención médica de inmediato (en México, <strong>911</strong>).</p>
             <p><a href="/salud" target="_blank" rel="noopener">Leer el aviso de salud completo</a></p>
           </div>
-          <label class="check-row" for="ob-consent" style="text-align:left;display:flex;gap:10px;align-items:flex-start">
+          <label class="check-row" for="ob-consent">
             <input id="ob-consent" type="checkbox" checked={consent} onChange={(e) => { setConsent((e.target as HTMLInputElement).checked); setError(''); }} />
             <span>Acepto que Tali Fitness trate mis datos de salud (comidas, peso, sueño, ánimo, ciclo y los que conecte desde Health Connect) para darme metas y sugerencias, según la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Puedo borrar mi cuenta y mis datos cuando quiera.</span>
           </label>
-          <label class="check-row" for="ob-ux" style="text-align:left;display:flex;gap:10px;align-items:flex-start">
+          <label class="check-row" for="ob-ux">
             <input id="ob-ux" type="checkbox" checked={ux} onChange={(e) => setUx((e.target as HTMLInputElement).checked)} />
             <span>Opcional: ayudo a mejorar la app con conteos de uso, sin mi cuenta ni mis datos de salud. Puedo quitarlo en Perfil.</span>
           </label>
@@ -238,14 +238,14 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
         <section class="onb-step">
           <h1>Para cuidarte</h1>
           <p class="muted">Con esto evitamos metas que no te convienen. No sustituye la atención médica.</p>
-          <div class="card" style="text-align:left;width:100%">
+          <div class="card">
             <h2>¿Embarazo o lactancia?</h2>
             <div class="quick-opts n2" role="group" aria-label="Embarazo o lactancia">
               {CONDITION_OPTIONS.filter((o) => KEY_CONDITIONS.includes(o.id)).map(conditionButton)}
             </div>
             <p class="muted">Si no aplica, déjalo así. Desactivan las metas para bajar de peso.</p>
           </div>
-          <div style="text-align:left;width:100%">
+          <div class="onb-box">
             <details class="more" open={extrasOpen} onToggle={(e) => setExtrasOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary>Alergias, otras condiciones o medicamentos (opcional)</summary>
               <div>
@@ -278,7 +278,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
           <h2>Cómo te sientes con la comida</h2>
           <p class="muted">Estas preguntas nos ayudan a cuidarte. No se guardan tus respuestas, solo si el resultado fue positivo.</p>
           {ED_SCREEN_QUESTIONS.map((q, i) => (
-            <div key={i} class="card" style="text-align:left;width:100%">
+            <div key={i} class="card">
               <p id={`ed-q-${i}`}>{q}</p>
               <div class="quick-opts n2" role="radiogroup" aria-labelledby={`ed-q-${i}`}>
                 <button type="button" role="radio" aria-checked={screening[i] === true} class={screening[i] === true ? 'quick-opt on' : 'quick-opt'}
@@ -289,7 +289,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
             </div>
           ))}
           {positive && screeningComplete(screening) && (
-            <p class="card" role="status" style="text-align:left">{ED_SUPPORT_MESSAGE}</p>
+            <p class="card" role="status">{ED_SUPPORT_MESSAGE}</p>
           )}
         </section>
       )}

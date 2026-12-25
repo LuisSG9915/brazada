@@ -1,5 +1,5 @@
 import { SELF, env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb, grantConsent } from './helpers';
 import { applyMutations, changesSince } from '../../src/worker/sync/apply';
 import type { Mutation } from '../../src/shared/entities';
@@ -268,6 +268,9 @@ it('POST /api/sync aplica y devuelve cambios; 201 mutaciones → 413', async () 
 
   const many = Array.from({ length: 201 }, (_, i) => meal(`m${i}`));
   expect((await post(h, { cursor: null, mutations: many })).status).toBe(413);
+  const badCursor = await post(h, { cursor: 'no-es-fecha', mutations: [] });
+  expect(badCursor.status).toBe(400);
+  expect(await badCursor.json()).toEqual({ error: 'peticion_invalida' });
   expect((await SELF.fetch('https://x/api/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
 });
 
@@ -959,4 +962,25 @@ it('restaurar una comida borrada la revive con sus alimentos', async () => {
   await applyMutations(env.DB, 'u1', [meal('m1', '2026-12-09T11:00:01.000Z', { deleted_at: null })]);
   expect((await row('SELECT deleted_at FROM meals WHERE id=?', 'm1')).deleted_at).toBeNull();
   expect((await row('SELECT deleted_at FROM meal_items WHERE id=?', 'i1')).deleted_at).toBeNull();
+});
+
+it('changesSince consulta todas las tablas en un solo db.batch()', async () => {
+  await mkUser('u1');
+  await applyMutations(env.DB, 'u1', [meal('m1')]);
+  const batchSpy = vi.spyOn(env.DB, 'batch');
+  const r = await changesSince(env.DB, 'u1', null);
+  expect(batchSpy).toHaveBeenCalledTimes(1);
+  expect(r.changes.some((c) => c.entity === 'meal' && (c.data as any).id === 'm1')).toBe(true);
+  batchSpy.mockRestore();
+});
+
+it('un lote con profile otorgando consentimiento y wellness aplica ambas mutaciones', async () => {
+  await mkUser('u1');
+  await env.DB.prepare("UPDATE profiles SET health_consent_at = NULL WHERE user_id = 'u1'").run();
+  const r = await applyMutations(env.DB, 'u1', [
+    { id: 'profile', entity: 'profile', op: 'upsert', updated_at: T1, data: { health_consent_at: T1, health_consent_version: 'v1' } },
+    { id: '2026-12-09', entity: 'wellness', op: 'upsert', updated_at: T1, data: { local_date: '2026-12-09', sleep_quality: 4 } },
+  ]);
+  expect(r.rejected).toEqual([]);
+  expect(r.applied).toEqual(['profile', '2026-12-09']);
 });

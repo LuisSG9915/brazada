@@ -17,6 +17,11 @@ function report(message: string, stack?: string): void {
   } catch { /* nada que hacer */ }
 }
 
+/** Reporta un error técnico capturado (p. ej. por el ErrorBoundary). */
+export function reportClientError(message: string, stack?: string): void {
+  report(message, stack);
+}
+
 export function installClientErrorReporting(): void {
   window.addEventListener('error', (e) => report(e.message || 'error', e.error instanceof Error ? e.error.stack : undefined));
   window.addEventListener('unhandledrejection', (e) => {

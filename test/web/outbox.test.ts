@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { localDb, save, remove, restore, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
+import { ENTITIES, localDb, save, remove, restore, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
 import { syncNow, processPendingAi, stopAutoSync, SyncAuthError, AUTH_EXPIRED_EVENT, SYNC_LOCK_NAME } from '../../src/web/db/sync';
 
 type Sent = { cursor: string | null; mutations: any[] };
@@ -360,9 +360,45 @@ it('429 con Retry-After lanza SyncHttpError con la espera', async () => {
 it('clearLocalData borra rutinas guiadas y sesiones de piscina a medias', async () => {
   sessionStorage.setItem('brazada.player_state.2026-12-10.x', '{}');
   sessionStorage.setItem('brazada.pool:x', '{}');
+  sessionStorage.setItem('brazada.checkin_result', 'ok');
   sessionStorage.setItem('ajena', '1');
   await clearLocalData();
   expect(Object.keys(sessionStorage)).toEqual(['ajena']);
+});
+
+it('clearLocalData borra todas las claves de la app y conserva solo preferencias del dispositivo', async () => {
+  const leaked = [
+    'brazada.hc_write',
+    'hc_written',
+    'hc_backfilled_types',
+    'brazada.med_reminders',
+    'progress:last',
+    'mascot:peak_xp',
+    'breath-prefs',
+    'breath-presets',
+    'brazada.ai_feedback',
+    'brazada.player_tempo',
+    'brazada.units',
+    'brazada.tz.u1',
+  ];
+  for (const k of leaked) localStorage.setItem(k, '1');
+  localStorage.setItem('brazada.theme', 'dark');
+  localStorage.setItem('brazada.ios_install_hidden', '1');
+  sessionStorage.setItem('brazada.checkin_result', 'listo');
+
+  await clearLocalData();
+
+  for (const k of leaked) expect(localStorage.getItem(k), k).toBeNull();
+  expect(sessionStorage.getItem('brazada.checkin_result')).toBeNull();
+  expect(localStorage.getItem('brazada.theme')).toBe('dark');
+  expect(localStorage.getItem('brazada.ios_install_hidden')).toBe('1');
+});
+
+it('localDb contiene todas las entidades de ENTITIES y las 5 tablas auxiliares', () => {
+  const names = new Set(localDb.tables.map((t) => t.name));
+  for (const e of [...ENTITIES, 'outbox', 'meta', 'foods', 'exercises', 'pending_ai']) {
+    expect(names.has(e), e).toBe(true);
+  }
 });
 
 it('una petición que no contesta se aborta, conserva la cola y suelta el candado', async () => {

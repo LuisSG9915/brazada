@@ -196,6 +196,7 @@ it('PUT: u1 edita su compartido pendiente; aprobado 404; u2 no edita el de u1', 
   expect(upd.status).toBe(200);
   expect((await upd.json<any>()).name_es).toBe('Galleta editada');
   expect((await send(c2, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: CODE })).status).toBe(404);
+  expect((await send(c2, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: '4006381333931' })).status).toBe(404);
   await env.DB.prepare("UPDATE foods SET review_status = 'aprobado' WHERE id = ?").bind(f.id).run();
   expect((await send(c1, 'PUT', `/api/foods/${f.id}`, { ...base, barcode: CODE })).status).toBe(404);
 });

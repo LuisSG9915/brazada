@@ -18,6 +18,7 @@ export function scrubError(text: string, max: number): string {
   return text
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi, '[id]')
+    .replace(/\b[0-9A-HJKMNP-TV-Z]{26}\b/g, '[id]')
     .replace(/\d{4,}/g, '[n]')
     .replace(/\?[^\s)"']*/g, '')
     .slice(0, max);

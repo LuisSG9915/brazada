@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { ReauthInline } from './ReauthInline';
 
 /** Token personal para que un puente del teléfono mande sueño, FC y entrenos a `/api/ingest/health`. */
 export function IngestTokenCard() {
@@ -7,6 +8,7 @@ export function IngestTokenCard() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [needReauth, setNeedReauth] = useState(false);
 
   useEffect(() => {
     apiJson<{ configured: boolean }>('/api/integrations/ingest-token')
@@ -14,13 +16,16 @@ export function IngestTokenCard() {
       .catch(() => setError('Necesita conexión.'));
   }, []);
 
-  async function generate() {
-    if (configured && !window.confirm('Generar un token nuevo deja de funcionar el anterior. ¿Continuar?')) return;
+  async function generate(skipConfirm = false) {
+    if (!skipConfirm && configured && !window.confirm('Generar un token nuevo deja de funcionar el anterior. ¿Continuar?')) return;
     setBusy(true); setError('');
     try {
       const r = await apiJson<{ token: string }>('/api/integrations/ingest-token', { method: 'POST', body: '{}' });
       setToken(r.token); setConfigured(true);
-    } catch { setError('No se pudo generar el token. Intenta de nuevo con conexión.'); }
+    } catch (e) {
+      if ((e as { status?: number } | null)?.status === 403) setNeedReauth(true);
+      else setError('No se pudo generar el token. Intenta de nuevo con conexión.');
+    }
     setBusy(false);
   }
 
@@ -63,6 +68,12 @@ export function IngestTokenCard() {
           <li>En Automatización, prográmalo cada noche con «Ejecutar inmediatamente».</li>
         </ol>
       </details>
+      {needReauth && (
+        <ReauthInline
+          reason="Por seguridad, confirma que eres tú antes de generar un token."
+          onDone={() => { setNeedReauth(false); void generate(true); }}
+        />
+      )}
       {error && <p class="error" role="alert">{error}</p>}
     </section>
   );

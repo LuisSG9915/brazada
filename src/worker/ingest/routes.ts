@@ -7,6 +7,7 @@ import { newId } from '../../shared/ids';
 import { SQL_NOW } from '../sync/apply';
 import { createIngestToken, hasIngestToken, requireIngestToken, revokeIngestToken } from './token';
 import { mergeWatchWorkouts } from '../workouts/merge';
+import { requireRecentAuth } from '../auth/session';
 
 const DEFAULT_TZ = 'America/Mexico_City';
 const MAX_BODY_BYTES = 200_000;
@@ -159,5 +160,9 @@ healthSyncRoutes.post('/', handleIngest);
 /** Gestión del token personal (con sesión, no con el token). */
 export const ingestTokenRoutes = new Hono<AppEnv>();
 ingestTokenRoutes.get('/', async (c) => c.json({ configured: await hasIngestToken(c.env.DB, c.var.userId) }));
-ingestTokenRoutes.post('/', async (c) => c.json({ token: await createIngestToken(c.env.DB, c.var.userId) }, 201));
+ingestTokenRoutes.post('/', async (c) => {
+  const denied = await requireRecentAuth(c);
+  if (denied) return denied;
+  return c.json({ token: await createIngestToken(c.env.DB, c.var.userId) }, 201);
+});
 ingestTokenRoutes.delete('/', async (c) => { await revokeIngestToken(c.env.DB, c.var.userId); return c.json({ ok: true }); });

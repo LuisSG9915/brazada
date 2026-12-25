@@ -3,6 +3,7 @@ import type { AppEnv } from '../env';
 import { addDays, formatShortDateEs, isLocalDate, localDate } from '../../shared/dates';
 import { scoped, type Scoped } from '../db/scoped';
 import { allergyLabel, conditionLabel, parseAllergies, parseConditions } from '../../shared/clinical';
+import { requireRecentAuth } from '../auth/session';
 
 export const exportRoutes = new Hono<AppEnv>();
 
@@ -51,11 +52,6 @@ const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key']);
 type Row = Record<string, unknown>;
 const clean = (rows: Row[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !INTERNAL.has(k))));
 
-async function today(q: Scoped): Promise<string> {
-  const u = await q.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
-  return localDate(new Date().toISOString(), u?.tz ?? 'America/Mexico_City');
-}
-
 const SECURITY = { 'x-content-type-options': 'nosniff' };
 
 /** Tope de filas por tabla: un worker tiene 128 MB y el JSON se arma entero en memoria. */
@@ -88,15 +84,23 @@ export function toCsv(rows: Row[]): string {
 }
 
 exportRoutes.get('/data.json', async (c) => {
+  const denied = await requireRecentAuth(c);
+  if (denied) return denied;
   const q = scoped(c.env.DB, c.var.userId);
+  const entries = Object.entries(TABLES);
+  const results = await c.env.DB.batch<Row>([
+    ...entries.map(([, sql]) => q.stmt(`${sql} LIMIT ${MAX_EXPORT_ROWS + 1}`)),
+    q.stmt('SELECT tz FROM users WHERE id = :uid'),
+  ]);
   const out: Record<string, Row[]> = {};
   const truncated: string[] = [];
-  for (const [name, sql] of Object.entries(TABLES)) {
-    const t = await readTable(q, sql);
-    out[name] = t.rows;
-    if (t.truncated) truncated.push(name);
-  }
-  const date = await today(q);
+  entries.forEach(([name], i) => {
+    const rows = results[i]!.results;
+    out[name] = clean(rows.slice(0, MAX_EXPORT_ROWS));
+    if (rows.length > MAX_EXPORT_ROWS) truncated.push(name);
+  });
+  const tz = (results[entries.length]!.results[0] as { tz?: string } | undefined)?.tz ?? 'America/Mexico_City';
+  const date = localDate(new Date().toISOString(), tz);
   const meta = { exported_at: new Date().toISOString(), ...(truncated.length ? { truncated_tables: truncated } : {}) };
   return c.body(JSON.stringify({ ...meta, ...out }, null, 2), 200,
     download(`tali-fitness-${date}.json`, 'application/json'));

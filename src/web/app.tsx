@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ErrorBoundary, LocationProvider, Router, Route, lazy, useLocation, useRoute } from 'preact-iso';
 import { Hoy } from './screens/Hoy';
-import { Login } from './screens/Login';
 import { TabBar } from './components/TabBar';
 import { QuickLog } from './components/QuickLog';
 import { useActionToast } from './components/ActionToast';
@@ -17,7 +16,9 @@ import { installWidgetRefresh } from './widget-refresh';
 import { forgetExerciseListOutside } from './exercise-list-memory';
 import { installBackCoordinator, navigateBack, useBackHandler } from './back';
 import { useDialogFocus, useRouteAnnouncer } from './a11y';
+import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 
+const Login = lazy(() => import('./screens/Login').then((m) => m.Login));
 const Perfil = lazy(() => import('./screens/Perfil').then((m) => m.Perfil));
 const NuevaComida = lazy(() => import('./screens/NuevaComida').then((m) => m.NuevaComida));
 const NuevoEntreno = lazy(() => import('./screens/NuevoEntreno').then((m) => m.NuevoEntreno));
@@ -281,9 +282,10 @@ export function App() {
         </div>
       )}
       <a class="skip-link" href="#contenido">Saltar al contenido</a>
-      <ErrorBoundary>
-        <div id="contenido" tabIndex={-1}>
-        <Router>
+      <ScreenErrorBoundary>
+        <ErrorBoundary>
+          <div id="contenido" tabIndex={-1}>
+          <Router>
           <Route path="/" component={Hoy} />
           <Route path="/login" component={LoginRoute} />
           <Route path="/privacidad" component={Privacidad} />
@@ -324,9 +326,10 @@ export function App() {
           <Route path="/historial" component={MiHistorial} />
           <Route path="/respiracion" component={Respiracion} />
           <Route default component={NotFound} />
-        </Router>
-        </div>
-      </ErrorBoundary>
+          </Router>
+          </div>
+        </ErrorBoundary>
+      </ScreenErrorBoundary>
       <TabBar />
     </LocationProvider>
   );

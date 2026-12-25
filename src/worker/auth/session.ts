@@ -10,8 +10,17 @@ export function newSessionId(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Reautenticación reciente: sesión de menos de 15 min (acciones sensibles: passkeys, borrar cuenta). */
+/** Reautenticación reciente: sesión de menos de 15 min (acciones sensibles: passkeys, borrar cuenta, exportar, token de ingesta). */
 export const REAUTH_MAX_AGE_MS = 15 * 60_000;
+
+/** Exige sesión iniciada hace menos de `REAUTH_MAX_AGE_MS`; si no, devuelve 403 `reautenticacion_requerida`. */
+export async function requireRecentAuth(c: Context<AppEnv>): Promise<Response | null> {
+  const sid = getCookie(c, SESSION_COOKIE);
+  if (!sid || (await sessionAgeMs(c.env.DB, sid)) > REAUTH_MAX_AGE_MS) {
+    return c.json({ error: 'reautenticacion_requerida' }, 403);
+  }
+  return null;
+}
 /** Cada cuánto se refresca `last_seen_at` (no se escribe en cada petición). */
 const LAST_SEEN_EVERY_MS = 60 * 60_000;
 /** La sesión se renueva con el uso, como máximo una vez al día. */

@@ -5,9 +5,9 @@ import { scoped } from '../db/scoped';
 import {
   defaultTrainingProfile,
   removeEquipment,
-  trainingProfileInput,
   type TrainingProfile,
 } from '../../shared/training-profile';
+import { trainingProfileInput } from '../../shared/training-profile-schema';
 
 export const trainingRoutes = new Hono<AppEnv>();
 

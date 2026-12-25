@@ -156,8 +156,8 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
             ))}
           </div>
           {q.key === 'pain' && hasPain && (
-            <div style="margin-top:0.85rem">
-              <p class="muted" style="margin:0 0 0.45rem">¿Dónde? (puedes elegir varias)</p>
+            <div class="pain-detail">
+              <p class="muted pain-detail-label">¿Dónde? (puedes elegir varias)</p>
               <div class="chips" role="group" aria-label="Zonas de dolor">
                 {PAIN_ZONES.map((z) => {
                   const on = selectedZones.includes(z.id);
@@ -172,7 +172,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
                   General
                 </button>
               </div>
-              <p class="muted" style="margin:0.75rem 0 0.45rem">Intensidad</p>
+              <p class="muted pain-detail-label-next">Intensidad</p>
               <div class="chips" role="group" aria-label="Intensidad del dolor">
                 {(['leve', 'fuerte'] as const).map((levelKey) => (
                   <button key={levelKey} type="button" class={intensity === levelKey ? 'chip on' : 'chip'}
@@ -181,7 +181,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
                   </button>
                 ))}
               </div>
-              <div style="margin-top:0.9rem">
+              <div class="pain-detail-actions">
                 <button type="button" class="btn primary full" disabled={saving || !canSavePain} onClick={() => void savePain()}>
                   Guardar
                 </button>

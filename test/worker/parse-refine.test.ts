@@ -19,7 +19,7 @@ it('refine rechaza corrección larga, gramos fuera de rango y demasiados ítems'
   expect(parseMealInput.safeParse({ ...base, refine: { previous_items: many, correction: 'b' } }).success).toBe(false);
 });
 
-const IMG = 'data:image/webp;base64,AAAA';
+const IMG = `data:image/webp;base64,${btoa('RIFF\x04\x00\x00\x00WEBPVP8 ')}`;
 const food = (o: any) => ({ name_es: 'x', match_id: null, grams: 100, confidence: 0.9, visible: true, ...o });
 
 beforeEach(resetDb);

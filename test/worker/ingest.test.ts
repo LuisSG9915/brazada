@@ -63,6 +63,13 @@ it('exige un token válido y la gestión del token exige sesión', async () => {
   await user('u1');
   expect((await ingest(null, payload())).status).toBe(401);
   expect((await ingest('bz_inventado_inventado_inventado', payload())).status).toBe(401);
+  const old = new Date(Date.now() - 20 * 60_000).toISOString();
+  await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at,created_at) VALUES ('s_old','u1','2999-01-01T00:00:00Z',?)").bind(old).run();
+  const denied = await SELF.fetch('https://x/api/integrations/ingest-token', {
+    method: 'POST', headers: { cookie: 'sid=s_old', 'content-type': 'application/json' }, body: '{}',
+  });
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).toEqual({ error: 'reautenticacion_requerida' });
   expect((await SELF.fetch('https://x/api/ingest/health', { method: 'POST', headers: { authorization: 'Bearer xyz', 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
   expect((await SELF.fetch('https://x/api/integrations/ingest-token', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
 });

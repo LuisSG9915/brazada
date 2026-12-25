@@ -21,6 +21,9 @@ it('scrubError quita correos, ids y números largos', () => {
   expect(t).not.toContain('123456789');
   expect(t).not.toContain('token=abc');
   expect(t).not.toContain('123e4567');
+  const u = scrubError('/entreno/sesion/01JFQ8X7K2M3N4P5Q6R7S8T9VW', 300);
+  expect(u).toBe('/entreno/sesion/[id]');
+  expect(u).not.toContain('01JFQ8X7K2M3N4P5Q6R7S8T9VW');
 });
 
 it('guarda el error sin quién fue y exige sesión', async () => {

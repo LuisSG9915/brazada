@@ -76,9 +76,10 @@ it('porción: grams 10 y 5000', async () => {
   const input = { name_es: 'Pan tostado', brand: 'Bimbo', portion_label: '1 rebanada' };
   const p = fake('{"grams":10}');
   expect(await estimatePortion({ ...c, provider: p }, input)).toEqual({ ok: true, grams: 10 });
-  expect(p.reqs[0].system).toContain('Pan tostado');
-  expect(p.reqs[0].system).toContain('Bimbo');
-  expect(p.reqs[0].system).toContain('1 rebanada');
+  expect(p.reqs[0].system).not.toContain('Pan tostado');
+  expect(p.reqs[0].system).not.toContain('Bimbo');
+  expect(p.reqs[0].system).not.toContain('1 rebanada');
+  expect(JSON.parse(p.reqs[0].user)).toEqual({ alimento: 'Pan tostado', marca: 'Bimbo', porcion: '1 rebanada' });
   expect(await estimatePortion({ ...c, provider: fake('{"grams":5000}') }, input)).toEqual({ ok: false, error: 'no_entendido' });
 });
 
@@ -87,6 +88,9 @@ it('rutas: imagen inválida → 400', async () => {
   const h = { cookie, 'content-type': 'application/json' };
   const a = await SELF.fetch('http://x/api/foods/label', { method: 'POST', headers: h, body: JSON.stringify({ image: 'x' }) });
   expect(a.status).toBe(400);
+  const fakeImg = `data:image/webp;base64,${btoa('<html></html>')}`;
+  const spoof = await SELF.fetch('http://x/api/foods/label', { method: 'POST', headers: h, body: JSON.stringify({ image: fakeImg }) });
+  expect(spoof.status).toBe(400);
   const b = await SELF.fetch('http://x/api/foods/portion-estimate', { method: 'POST', headers: h, body: JSON.stringify({}) });
   expect(b.status).toBe(400);
 });

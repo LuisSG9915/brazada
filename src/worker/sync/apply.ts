@@ -38,6 +38,8 @@ function keyOf(entity: EntityName, id: string) {
   return { where: 'id = ?', params: [id] };
 }
 
+type MutationCtx = { healthConsent?: boolean; userTz?: string };
+
 export async function applyMutations(
   db: D1Database, userId: string, muts: Mutation[],
 ): Promise<{ applied: string[]; rejected: Rejection[]; stale: { entity: EntityName; id: string }[] }> {
@@ -45,9 +47,10 @@ export async function applyMutations(
   const rejected: Rejection[] = [];
   /** Mutaciones que perdieron el last-write-wins: el cliente debe recibir la fila ganadora para no quedar desalineado. */
   const stale: { entity: EntityName; id: string }[] = [];
+  const ctx: MutationCtx = {};
   for (const m of muts) {
     try {
-      if ((await applyOne(db, userId, m)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
+      if ((await applyOne(db, userId, m, ctx)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
       applied.push(m.id);
     } catch (e) {
       if (e instanceof Reject) {
@@ -76,7 +79,7 @@ const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metr
 /** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
-async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'stale' | undefined> {
+async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: MutationCtx): Promise<'stale' | undefined> {
   const entity = m.entity as string;
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
   const name = entity as EntityName;
@@ -89,7 +92,10 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
   const isHealth = HEALTH_ENTITIES.has(name) || (name === 'goal' && ['weight', 'measure'].includes(String(m.data?.kind)));
-  if (isHealth && m.op === 'upsert' && !(await hasHealthConsent(db, userId))) throw new Reject(CONSENT_REQUIRED);
+  if (isHealth && m.op === 'upsert') {
+    if (ctx.healthConsent === undefined) ctx.healthConsent = await hasHealthConsent(db, userId);
+    if (!ctx.healthConsent) throw new Reject(CONSENT_REQUIRED);
+  }
   const db_ = scoped(db, userId);
 
   // Existencia, propiedad y last-write-wins
@@ -148,9 +154,11 @@ async function applyOne(db: D1Database, userId: string, m: Mutation): Promise<'s
 
   if (name === 'goal') await checkGoal(db, userId, data as unknown as Goal);
 
-  await derive(db, userId, name, data);
+  await derive(db, userId, name, data, ctx);
 
   await upsertRow(db, userId, name, data);
+  // Si el lote actualiza el perfil (p. ej. otorga consentimiento), invalidar la caché para las siguientes mutaciones.
+  if (name === 'profile') ctx.healthConsent = undefined;
 
   // Sesión guiada con hora real: fusionarla con el entreno del reloj si ya llegó.
   if (name === 'workout' && data.started_at && data.source === 'manual') {
@@ -253,7 +261,7 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
 
 const FOOD_COLS = NUTRIENT_KEYS.join(', ');
 
-async function derive(db: D1Database, userId: string, name: EntityName, data: Row) {
+async function derive(db: D1Database, userId: string, name: EntityName, data: Row, ctx: MutationCtx) {
   const s = scoped(db, userId);
   if (name === 'profile' && data.ed_screen_positive != null && data.ed_screen_positive !== 1) {
     // Un positivo reciente no se borra repitiendo el cuestionario: se conserva el resultado y su fecha.
@@ -267,10 +275,13 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
   if (name === 'meal') {
     const eatenAt = String(data.eaten_at ?? '');
     if (!isIsoDateTime(eatenAt)) throw new Reject('datos_invalidos');
-    const u = await s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+    if (ctx.userTz === undefined) {
+      const u = await s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+      ctx.userTz = u?.tz ?? 'America/Mexico_City';
+    }
     const sent = data.local_date == null ? null : String(data.local_date);
     try {
-      const derived = localDate(eatenAt, u?.tz ?? 'America/Mexico_City');
+      const derived = localDate(eatenAt, ctx.userTz);
       // La zona de la cuenta puede cambiar (viaje): una comida ya registrada no debe saltar de día al editarla.
       const prev = sent ? null : await s.first<{ local_date: string }>(
         'SELECT local_date FROM meals WHERE id = ? AND user_id = :uid AND eaten_at = ?', data.id, eatenAt);
@@ -356,10 +367,12 @@ export async function changesSince(
   for (let limit = pageSize; ; limit *= 2) {
     let bound: string | null = null; // exclusivo: lo más lejos que todas las tablas están completas
     const fetched: { entity: EntityName; data: Row; at: string }[] = [];
-    for (const table of tables) {
-      const rows = from === null
-        ? await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`, limit + 1)
-        : await s.all<Row>(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`, from, limit + 1);
+    const stmts = tables.map((table) => (from === null
+      ? s.stmt(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`, limit + 1)
+      : s.stmt(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`, from, limit + 1)));
+    const batches = await db.batch<Row>(stmts);
+    tables.forEach((table, idx) => {
+      const rows = batches[idx]!.results;
       if (rows.length > limit) {
         const last = String(rows[limit]!.synced_at);
         if (bound === null || last < bound) bound = last;
@@ -369,7 +382,7 @@ export async function changesSince(
         const { user_id: _u, synced_at: _s, ...data } = r;
         fetched.push({ entity: NAME_BY_TABLE[table], data, at });
       }
-    }
+    });
     const page = bound === null ? fetched : fetched.filter((f) => f.at < bound!);
     let max = cursor;
     for (const f of page) if (max === null || f.at > max) max = f.at;

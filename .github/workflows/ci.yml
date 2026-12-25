@@ -33,8 +33,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
-      # Capacitor copia el build web a android/app/src/main/assets antes de compilar.
-      - run: npm run build
+      # Capacitor copia el respaldo mínimo (android-web/) a android/app/src/main/assets antes de compilar.
       # El config de Capacitor exige BRAZADA_URL; aquí no se publica nada, vale un dominio de relleno.
       - run: npx cap sync android
         env:

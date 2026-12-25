@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
-import { defaultTrainingProfile, trainingProfileInput, type TrainingProfile } from '../../shared/training-profile';
+import { defaultTrainingProfile, type TrainingProfile } from '../../shared/training-profile';
+import { trainingProfileInput } from '../../shared/training-profile-schema';
 import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { useBackHandler } from '../back';
 import { localDb } from '../db/local';

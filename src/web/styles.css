@@ -3222,3 +3222,10 @@ details.more code { overflow-wrap: anywhere; }
 .body-photo img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--tile-deep); border-radius: var(--r-md); }
 .body-photo figcaption { font-size: 0.85rem; margin-top: 0.3rem; }
 .progress-photos .check-row { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.6rem; }
+.onb-step .card, .onb-step .onb-box { text-align: left; width: 100%; }
+.onb-step .check-row { display: flex; gap: 0.625rem; align-items: flex-start; text-align: left; }
+.review-label-photo { max-width: 100%; }
+.pain-detail { margin-top: 0.85rem; }
+.pain-detail-label { margin: 0 0 0.45rem; }
+.pain-detail-label-next { margin: 0.75rem 0 0.45rem; }
+.pain-detail-actions { margin-top: 0.9rem; }

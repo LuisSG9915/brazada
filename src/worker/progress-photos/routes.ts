@@ -7,7 +7,7 @@ import { MAX_PROGRESS_PHOTOS, PHOTO_MAX_CHARS, POSES, type ProgressPhoto } from 
 import { enqueueDeletionStmts, processUserDeletions } from '../account/pending';
 import { CONSENT_REQUIRED, hasHealthConsent } from '../consent';
 import { scoped } from '../db/scoped';
-import { decodeDataUrl } from '../meals/parse';
+import { decodeDataUrl, matchesImageBytes } from '../image';
 
 /** Fotos del cuerpo: nunca se mandan a la IA ni al Coach, y solo las sirve esta ruta a su dueño. */
 export const progressPhotoRoutes = new Hono<AppEnv>();
@@ -18,13 +18,7 @@ const Upload = z.object({
   image: z.string().max(PHOTO_MAX_CHARS).regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/),
 });
 
-/** Los bytes son de verdad la imagen que dicen ser. */
-function matchesType(b: Uint8Array, type: string): boolean {
-  if (type === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-  if (type === 'image/png') return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
-  const txt = (from: number) => String.fromCharCode(...b.slice(from, from + 4));
-  return txt(0) === 'RIFF' && txt(8) === 'WEBP';
-}
+
 
 const work = (keys: string[]) => ({ prefixes: [], keys, vectorIds: [] });
 
@@ -59,7 +53,7 @@ progressPhotoRoutes.post('/', async (c) => {
   // Un día de margen: el teléfono puede ir en otra zona horaria que la guardada.
   if (local_date > addDays(localDate(new Date().toISOString(), user.tz), 1)) return c.json({ error: 'fecha_invalida' }, 400);
   const { bytes, contentType, ext } = decodeDataUrl(image);
-  if (!matchesType(bytes, contentType)) return c.json({ error: 'imagen_invalida' }, 400);
+  if (!matchesImageBytes(bytes, contentType)) return c.json({ error: 'imagen_invalida' }, 400);
 
   const [prev, count] = await Promise.all([
     q.first<{ id: string; photo_key: string }>('SELECT id, photo_key FROM progress_photos WHERE user_id = :uid AND local_date = ? AND pose = ?', local_date, pose),

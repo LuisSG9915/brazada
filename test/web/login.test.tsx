@@ -107,7 +107,7 @@ it('autenticar vía SPA en /login invoca initSession (auto-sync, /api/me -> tz y
   history.replaceState({}, '', '/login');
 
   render(<App />);
-  fireEvent.input(screen.getByLabelText('Correo'), { target: { value: 'swim@brazada.app' } });
+  fireEvent.input(await screen.findByLabelText('Correo'), { target: { value: 'swim@brazada.app' } });
   fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
   fireEvent.input(await screen.findByLabelText('Código'), { target: { value: '654321' } });
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));

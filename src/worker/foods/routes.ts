@@ -11,6 +11,7 @@ import { isValidBarcode } from '../../shared/barcode';
 import { foodTokens } from '../../shared/food-query';
 import { estimatePortion, imageSchema, portionInput, readLabel } from './ai';
 import { searchFoodsSemantic, upsertFoodEmbedding } from './semantic';
+import { withIdempotency } from '../idempotency';
 
 export type { FoodHit };
 
@@ -101,17 +102,21 @@ foodRoutes.get('/barcode/:code', async (c) => {
 foodRoutes.post('/label', async (c) => {
   const body = z.object({ image: imageSchema }).safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
-  const r = await readLabel({ env: c.env, userId: c.var.userId, kind: 'food_label' }, body.data.image);
-  if (!r.ok) return c.json({ error: r.error }, r.error === 'cuota_ia' ? 429 : 422);
-  return c.json(r.read);
+  return withIdempotency(c, 'foods/label', async () => {
+    const r = await readLabel({ env: c.env, userId: c.var.userId, kind: 'food_label' }, body.data.image);
+    if (!r.ok) return { status: r.error === 'cuota_ia' ? 429 : 422, body: { error: r.error } };
+    return { status: 200, body: r.read };
+  });
 });
 
 foodRoutes.post('/portion-estimate', async (c) => {
   const body = portionInput.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
-  const r = await estimatePortion({ env: c.env, userId: c.var.userId, kind: 'portion_estimate' }, body.data);
-  if (!r.ok) return c.json({ error: r.error }, r.error === 'cuota_ia' ? 429 : 422);
-  return c.json({ grams: r.grams });
+  return withIdempotency(c, 'foods/portion-estimate', async () => {
+    const r = await estimatePortion({ env: c.env, userId: c.var.userId, kind: 'portion_estimate' }, body.data);
+    if (!r.ok) return { status: r.error === 'cuota_ia' ? 429 : 422, body: { error: r.error } };
+    return { status: 200, body: { grams: r.grams } };
+  });
 });
 
 /** Tope de alimentos propios por persona: evita que una cuenta llene el catálogo. */
@@ -151,9 +156,12 @@ foodRoutes.put('/:id', async (c) => {
   const id = c.req.param('id');
   const { data } = body;
   const cur = await scoped(c.env.DB, c.var.userId).first<{ owner_user_id: string | null; barcode: string | null }>(
-    'SELECT owner_user_id, barcode FROM foods WHERE id = ? AND :uid IS NOT NULL', id);
+    `SELECT owner_user_id, barcode FROM foods
+     WHERE id = ? AND (owner_user_id = :uid
+       OR (owner_user_id IS NULL AND created_by = :uid AND review_status = 'pendiente'))`, id);
+  if (!cur) return c.json({ error: 'no_encontrado' }, 404);
   // En un compartido el código es la clave única: no se edita.
-  if (cur && cur.owner_user_id === null && (data.barcode ?? null) !== cur.barcode) {
+  if (cur.owner_user_id === null && (data.barcode ?? null) !== cur.barcode) {
     return c.json({ error: 'codigo_no_editable' }, 400);
   }
   const r = await scoped(c.env.DB, c.var.userId).run(

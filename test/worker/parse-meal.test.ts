@@ -205,7 +205,7 @@ it('foto + plate_diameter_cm envía images al proveedor, incluye referencia y de
       };
     },
   };
-  const dataUrl = 'data:image/webp;base64,AAAA';
+  const dataUrl = `data:image/webp;base64,${btoa('RIFF\x04\x00\x00\x00WEBPVP8 ')}`;
   const r: any = await parseMeal(
     { env, userId: 'u1', provider: p },
     { image: dataUrl, text: 'sin aceite', slot: 'comida', cooking_method: 'asado' },
@@ -230,12 +230,12 @@ it('ruta: GET /api/meals/photo/:uid/:file sirve solo al dueño y 404 a otro usua
   const h1 = await login('u1');
   const h2 = await login('u2');
   const p = fake(out([item({ name_es: 'Huevo entero', match_id: 'usda_171287', grams: 100 })]));
-  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, { image: 'data:image/webp;base64,AAAA', slot: 'comida' });
+  const r: any = await parseMeal({ env, userId: 'u1', provider: p }, { image: IMG, slot: 'comida' });
 
   const own = await SELF.fetch(`https://x/api/meals/photo/${r.photo_key}`, { headers: h1 });
   expect(own.status).toBe(200);
   expect(own.headers.get('content-type')).toBe('image/webp');
-  expect((await own.arrayBuffer()).byteLength).toBe(3);
+  expect((await own.arrayBuffer()).byteLength).toBe(16);
 
   const other = await SELF.fetch(`https://x/api/meals/photo/${r.photo_key}`, { headers: h2 });
   expect(other.status).toBe(404);
@@ -250,12 +250,19 @@ it('ruta: imagen inválida → 400 y foto válida sin texto pasa validación', a
   expect(bad.status).toBe(400);
   expect(await bad.json()).toEqual({ error: 'datos_invalidos' });
 
+  const spoof = await SELF.fetch('https://x/api/meals/parse', {
+    method: 'POST', headers: { ...h, 'content-type': 'application/json' },
+    body: JSON.stringify({ image: `data:image/webp;base64,${btoa('<html></html>')}`, slot: 'comida' }),
+  });
+  expect(spoof.status).toBe(400);
+  expect(await spoof.json()).toEqual({ error: 'datos_invalidos' });
+
   const today = localDate(new Date().toISOString(), 'America/Mexico_City');
   await env.DB.batch(Array.from({ length: 60 }, () =>
     env.DB.prepare("INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-09T00:00:00Z')").bind(newId(), today)));
   const okShape = await SELF.fetch('https://x/api/meals/parse', {
     method: 'POST', headers: { ...h, 'content-type': 'application/json' },
-    body: JSON.stringify({ image: 'data:image/webp;base64,AAAA', slot: 'comida' }),
+    body: JSON.stringify({ image: IMG, slot: 'comida' }),
   });
   // Llega hasta parseMeal (429 por cuota) en lugar de fallar validación (400)
   expect(okShape.status).toBe(429);
@@ -309,13 +316,13 @@ it('grams_source: cuenta si contó piezas, texto si no, foto con imagen (tambié
   expect(txt.hidden_additions.map((i: any) => i.grams_source)).toEqual(['texto']);
   const img: any = await parseMeal(
     { env, userId: 'u1', provider: fake(out([counted, plain], { hidden_additions: [hidden] })) },
-    { ...input, image: 'data:image/webp;base64,AAAA' },
+    { ...input, image: IMG },
   );
   expect(img.items.map((i: any) => i.grams_source)).toEqual(['cuenta', 'foto']);
   expect(img.hidden_additions.map((i: any) => i.grams_source)).toEqual(['foto']);
 });
 
-const IMG = 'data:image/webp;base64,AAAA';
+const IMG = `data:image/webp;base64,${btoa('RIFF\x04\x00\x00\x00WEBPVP8 ')}`;
 async function food(id: string, name: string, label: string, grams: number) {
   await env.DB.prepare(
     `INSERT INTO foods (id, owner_user_id, source, name_es, kcal, protein_g, carbs_g, fat_g, default_portion_g, portion_label, updated_at)

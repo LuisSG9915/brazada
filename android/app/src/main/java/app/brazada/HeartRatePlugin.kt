@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
@@ -48,6 +49,7 @@ class HeartRatePlugin : Plugin() {
     private var wanted: String? = null
     private val stopScan = Runnable { endScan() }
     private val giveUp = Runnable { if (wanted != null && gatt == null) { endScan(); wanted = null; state("missing") } }
+    private var pendingRetry: Runnable? = null
 
     private val adapter: BluetoothAdapter?
         get() = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -159,6 +161,7 @@ class HeartRatePlugin : Plugin() {
     private fun close() {
         wanted = null
         main.removeCallbacks(giveUp)
+        pendingRetry?.let { main.removeCallbacks(it); pendingRetry = null }
         endScan()
         val g = gatt
         gatt = null
@@ -172,11 +175,15 @@ class HeartRatePlugin : Plugin() {
         try { g.close() } catch (_: Exception) { /* permiso retirado */ }
         val id = wanted ?: return
         state("connecting")
-        main.postDelayed({
+        pendingRetry?.let { main.removeCallbacks(it) }
+        val retry = Runnable {
+            pendingRetry = null
             if (wanted == id && gatt == null) {
                 try { open(device, true) } catch (_: Exception) { close(); state("missing") }
             }
-        }, RETRY_MS)
+        }
+        pendingRetry = retry
+        main.postDelayed(retry, RETRY_MS)
     }
 
     // Llega en hilos de Bluetooth: todo pasa al principal, y lo de una conexión ya cerrada se ignora.
@@ -193,6 +200,10 @@ class HeartRatePlugin : Plugin() {
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             main.post {
                 if (gatt !== g) return@post
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    lost(g)
+                    return@post
+                }
                 val c = g.getService(SERVICE)?.getCharacteristic(MEASUREMENT)
                 val d = c?.getDescriptor(CONFIG)
                 if (c == null || d == null) {
@@ -203,8 +214,15 @@ class HeartRatePlugin : Plugin() {
                 }
                 g.setCharacteristicNotification(c, true)
                 val on = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, on) else legacyWrite(g, d, on)
-                state("connected")
+                val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, on) == BluetoothStatusCodes.SUCCESS else legacyWrite(g, d, on)
+                if (!ok) lost(g)
+            }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+            main.post {
+                if (gatt !== g) return@post
+                if (status == BluetoothGatt.GATT_SUCCESS) state("connected") else lost(g)
             }
         }
 
@@ -218,9 +236,9 @@ class HeartRatePlugin : Plugin() {
     }
 
     @Suppress("DEPRECATION")
-    private fun legacyWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray) {
+    private fun legacyWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray): Boolean {
         d.value = value
-        g.writeDescriptor(d)
+        return g.writeDescriptor(d)
     }
 
     private fun measure(g: BluetoothGatt, value: ByteArray) {

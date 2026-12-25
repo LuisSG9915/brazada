@@ -54,16 +54,27 @@ class LocalDb extends Dexie {
   pending_ai!: Table<PendingAiEntry, string>;
   constructor() {
     super('brazada');
+    // Esquemas congelados por versión: añadir una entidad nueva nunca altera versiones históricas.
     const v1Stores: Record<string, string> = {
       outbox: '++seq, id',
       meta: 'key',
       foods: 'id, name_es',
+      meal: 'id, local_date, updated_at',
+      meal_item: 'id, local_date, updated_at',
+      recipe: 'id, local_date, updated_at',
+      recipe_item: 'id, local_date, updated_at',
+      water_log: 'id, local_date, updated_at',
+      workout: 'id, local_date, updated_at',
+      swim_set: 'id, local_date, updated_at',
+      gym_set: 'id, local_date, updated_at',
+      wellness: 'id, local_date, updated_at',
+      body_metric: 'id, local_date, updated_at',
+      profile: 'id, local_date, updated_at',
     };
-    // `plan` y `week_goal` no tienen local_date: se indexan por su fecha de inicio.
-    for (const e of ENTITIES) v1Stores[e] = e === 'plan' ? 'id, start_date, updated_at' : e === 'week_goal' ? 'id, week_start, updated_at' : 'id, local_date, updated_at';
     this.version(1).stores(v1Stores);
-    this.version(2).stores({ ...v1Stores, exercises: 'id, name, place' });
-    const v3Stores = { ...v1Stores, exercises: 'id, name, place', foods: 'id, name_es, barcode' };
+    const v2Stores = { ...v1Stores, exercises: 'id, name, place' };
+    this.version(2).stores(v2Stores);
+    const v3Stores = { ...v2Stores, foods: 'id, name_es, barcode' };
     this.version(3).stores(v3Stores);
     const v4Stores = {
       ...v3Stores,
@@ -81,20 +92,25 @@ class LocalDb extends Dexie {
         if (e.attempts == null) e.attempts = 0;
       }));
     // v7: tabla `plan` (planes multi-semana).
-    this.version(7).stores(v5Stores);
+    const v7Stores = { ...v5Stores, plan: 'id, start_date, updated_at' };
+    this.version(7).stores(v7Stores);
     // v8: tabla `cycle_log` (registro del ciclo menstrual).
-    this.version(8).stores(v5Stores);
+    const v8Stores = { ...v7Stores, cycle_log: 'id, local_date, updated_at' };
+    this.version(8).stores(v8Stores);
     // v9: tabla `practice_log` (sesiones de respiración y descanso).
-    this.version(9).stores(v5Stores);
+    const v9Stores = { ...v8Stores, practice_log: 'id, local_date, updated_at' };
+    this.version(9).stores(v9Stores);
     // v10: tablas `medication` y `medication_log` (medicamentos y suplementos; el log se busca por medicamento).
-    const v10Stores = { ...v5Stores, medication: 'id, updated_at', medication_log: 'id, local_date, medication_id, updated_at' };
+    const v10Stores = { ...v9Stores, medication: 'id, updated_at', medication_log: 'id, local_date, medication_id, updated_at' };
     this.version(10).stores(v10Stores);
     // v11: tabla `day_status` (marca de «día completo»).
-    this.version(11).stores(v10Stores);
+    const v11Stores = { ...v10Stores, day_status: 'id, local_date, updated_at' };
+    this.version(11).stores(v11Stores);
     // v12: tabla `goal` (metas medibles).
-    this.version(12).stores(v10Stores);
+    const v12Stores = { ...v11Stores, goal: 'id, local_date, updated_at' };
+    this.version(12).stores(v12Stores);
     // v13: tabla `week_goal` (metas de la semana) e índice para el historial de un ejercicio.
-    const v13Stores = { ...v10Stores, gym_set: 'id, workout_id, exercise_id, updated_at' };
+    const v13Stores = { ...v12Stores, week_goal: 'id, week_start, updated_at', gym_set: 'id, workout_id, exercise_id, updated_at' };
     this.version(13).stores(v13Stores);
     // v14: tablas `habit` y `habit_log`. El servidor no las mandaba a versiones anteriores: sin cursor, la siguiente
     // sincronización trae todo y no se pierden los hábitos creados en otro teléfono.
@@ -235,16 +251,20 @@ export async function deletePendingAi(id: string): Promise<void> {
   await localDb.pending_ai.delete(id);
 }
 
+/** Preferencias del dispositivo que sobreviven al cerrar sesión o borrar la cuenta. */
+const KEEP_DEVICE_KEYS = new Set(['brazada.theme', 'brazada.ios_install_hidden']);
+const APP_LOCAL_KEY = /^(brazada[._]|hc_|breath-|progress:|mascot:)/;
+
 export async function clearLocalData(): Promise<void> {
   await Promise.all([...localDb.tables.map((t) => t.clear()), localDb.pending_ai.clear()]);
   try {
-    for (const k of ['brazada.training_profile', 'brazada.week_review_seen', 'brazada.meal_draft', 'brazada.ux', 'brazada.ux_on', 'brazada.mascot_name', 'brazada.tali_gear', 'brazada.detail_mode', 'brazada.gentle_mode', 'brazada.local_reminders', 'brazada.movement_profile', 'brazada.movement_profile_hint_dismissed', 'brazada.player_sound', 'brazada.player_audio_profile', 'brazada.player_media_keys', 'brazada.hr_sensor', 'hc_last_sync', 'hc_backfilled', 'hc_backfilled_rhr', 'hc_diag']) {
-      localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) {
+      if (APP_LOCAL_KEY.test(k) && !KEEP_DEVICE_KEYS.has(k)) localStorage.removeItem(k);
     }
-    // Metas y reflexiones de la semana que escribió la cuenta anterior.
-    for (const k of Object.keys(localStorage)) if (k.startsWith('brazada.week_goals.') || k.startsWith('brazada.reflection.')) localStorage.removeItem(k);
-    // Sesiones de piscina y rutinas guiadas a medias (ReproductorPiscina, ReproductorRutina) de la cuenta anterior.
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith('brazada.pool:') || k.startsWith('brazada.player_state.')) sessionStorage.removeItem(k);
+    // Sesiones de piscina, rutinas guiadas y avisos transitorios de la cuenta anterior.
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith('brazada.')) sessionStorage.removeItem(k);
+    }
   } catch { /* almacenamiento no disponible */ }
   setUserTz(null);
   // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.

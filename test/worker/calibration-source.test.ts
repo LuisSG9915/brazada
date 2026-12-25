@@ -10,7 +10,7 @@ import type { AiProvider } from '../../src/worker/ai/provider';
 
 const NOW = '2026-12-09T12:00:00Z';
 const TORTILLA = 'usda_2707823';
-const IMG = 'data:image/webp;base64,UklGRg==';
+const IMG = `data:image/webp;base64,${btoa('RIFF\x04\x00\x00\x00WEBPVP8 ')}`;
 let n = 0;
 
 beforeEach(resetDb);

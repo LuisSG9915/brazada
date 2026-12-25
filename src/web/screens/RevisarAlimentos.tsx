@@ -77,7 +77,7 @@ export function RevisarAlimentos() {
               {i.default_portion_g != null && <p class="muted">Porción: {i.portion_label ?? ''} {i.default_portion_g} g</p>}
               <p class="muted">Origen: {SOURCES[i.source] ?? i.source}</p>
               <p class="muted">Subido por {i.created_by_email}</p>
-              {i.label_photo_url && <img src={i.label_photo_url} alt={`Etiqueta de ${i.name_es}`} style="max-width:100%" />}
+              {i.label_photo_url && <img src={i.label_photo_url} alt={`Etiqueta de ${i.name_es}`} class="review-label-photo" />}
               <div class="grid2">
                 <button type="button" class="btn primary" disabled={busyId === i.id} onClick={() => act(i.id, 'aprobar')}>Aprobar</button>
                 <button type="button" class="btn" disabled={busyId === i.id} onClick={() => setEditing(i.id)}>Corregir</button>

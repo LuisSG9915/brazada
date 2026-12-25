@@ -47,8 +47,8 @@ public class MainActivity extends BridgeActivity {
         }
         EdgeToEdge.enable(
             this,
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         );
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

@@ -32,3 +32,11 @@ it('rotar pide confirmación y si se cancela no llama a la API', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Generar token nuevo' }));
   expect(apiJson.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
 });
+
+it('403 al generar token pide confirmación de identidad', async () => {
+  apiJson.mockImplementationOnce(async () => ({ configured: false }));
+  apiJson.mockRejectedValueOnce(Object.assign(new Error('api 403'), { status: 403 }));
+  render(<IngestTokenCard />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Generar token' }));
+  expect(await screen.findByRole('group', { name: 'Confirma que eres tú' })).toBeTruthy();
+});
