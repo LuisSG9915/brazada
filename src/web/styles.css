@@ -2140,6 +2140,9 @@ details.more[open] summary::after {
 :root[data-theme='dark'] .count-in { background: #24382a; color: var(--ink); }
 @keyframes countPop { from { transform: scale(1.5); opacity: 0; } 30% { opacity: 1; } }
 
+.hr-pill { min-height: 2.75rem; align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; }
+.hr-pill.on-air .ico { color: var(--terra); }
+.rest-hr { margin: 0; text-align: center; font-weight: 700; }
 .player-pair { text-align: center; }
 .player-pair p { margin: 0; }
 .player-pair .link { min-height: 2.75rem; }

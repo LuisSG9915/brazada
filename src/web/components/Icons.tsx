@@ -152,6 +152,14 @@ export function IconPlay({ size = 18, class: cls }: IconProps = {}) {
   );
 }
 
+export function IconHeart({ size = 18, class: cls }: IconProps = {}) {
+  return (
+    <svg {...svgProps(size, cls)}>
+      <path d="M12 20.5 4.2 12.8a4.9 4.9 0 0 1 7-6.9l.8.8.8-.8a4.9 4.9 0 0 1 7 6.9z" />
+    </svg>
+  );
+}
+
 export function IconPause({ size = 18, class: cls }: IconProps = {}) {
   return (
     <svg {...svgProps(size, cls)}>

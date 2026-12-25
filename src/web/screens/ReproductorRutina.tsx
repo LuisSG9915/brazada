@@ -49,6 +49,8 @@ import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
 import { navigateBack, useBackHandler } from '../back';
+import { HeartRatePill } from '../components/HeartRate';
+import { NO_STATS, sessionHr, useHeartRate } from '../heart-rate';
 import { rampSets, type RampSet } from '../ramp-sets';
 import { canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
 import {
@@ -162,6 +164,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const exercises = useMemo(() => (draft ? playerSteps(draft.workout) : []), [draft]);
   const ex: PlayerStep | undefined = exercises[exIdx];
   const timed = ex ? isTimedStep(ex) : false;
+  const hr = useHeartRate(Boolean(draft && ex && !swimDraft && phase !== 'summary'), !paused && startedAtMs != null);
+  /** Pulso más alto del descanso en curso, para mostrar cuánto ha bajado. */
+  const restPeak = useRef({ rest: -1, bpm: 0 });
 
   // La voz se descarga aquí, solo con las frases de esta rutina y si está activada.
   useEffect(() => {
@@ -260,6 +265,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setWeightInput(saved.weightInput ?? '');
           setNextWeight(saved.nextWeight ?? null);
           setRampDone(saved.rampDone ?? []);
+          hr.setStats(saved.hr ?? NO_STATS);
           setTimedRunning(Boolean(saved.timedRunning));
           setTimedEndAtMs(saved.timedEndAtMs ?? null);
           setTimedLeft(
@@ -310,6 +316,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       weightInput,
       nextWeight,
       rampDone,
+      hr: hr.stats,
       timedRunning,
       timedLeft,
       timedEndAtMs,
@@ -322,7 +329,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     });
   }, [
     loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
-    logged, repsInput, weightInput, nextWeight, rampDone, timedRunning, timedLeft, timedEndAtMs,
+    logged, repsInput, weightInput, nextWeight, rampDone, hr.stats, timedRunning, timedLeft, timedEndAtMs,
     restLeft, restTotal, restEndAtMs, durationMin, rpe, notes,
   ]);
 
@@ -850,6 +857,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           moving_min: null,
           distance_m: null,
           avg_hr: null,
+          ...sessionHr(hr.stats, elapsedSec),
           swolf: null,
           kcal_device: null,
           rpe,
@@ -1070,6 +1078,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const nextRamp = phase === 'rest' && nextEx && nextStep?.setIdx === 0 && !changing
     ? rampSets(nextEx, planned(nextEx), logged, getUnits()) : [];
   const rampText = (r: RampSet) => `${r.weight} ${weightUnit(getUnits())} × ${r.reps}`;
+  if (phase === 'rest' && hr.bpm != null) {
+    if (restPeak.current.rest !== logged.length) restPeak.current = { rest: logged.length, bpm: 0 };
+    restPeak.current.bpm = Math.max(restPeak.current.bpm, hr.bpm);
+  }
+  const hrDrop = hr.bpm != null ? restPeak.current.bpm - hr.bpm : 0;
+  const hrTotal = phase === 'summary' ? sessionHr(hr.stats, elapsedSec) : null;
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
   const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
@@ -1115,6 +1129,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       </div>
 
       <div class="sr" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+
+      {phase !== 'summary' && <HeartRatePill hr={hr} />}
 
       {swapAt && exercises[swapAt.exIdx] && (
         <SwapExercise date={draft.date ?? queryDate() ?? todayLocal()} workout={draft.workout} current={exercises[swapAt.exIdx]!}
@@ -1267,6 +1283,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
             <div class="player-clock num">{formatClock(restLeft)}</div>
           </StageRing>
+          {hr.bpm != null && <p class="rest-hr num">Pulso {hr.bpm}{hrDrop > 0 ? ` · bajó ${hrDrop}` : ''}</p>}
           {nextStep && nextEx && nextStep.setIdx > 0 && !isTimedStep(nextEx) && tempo !== 'off' && !paused && !editing && !reducedMotion() && restLeft > 0 && restLeft <= 3 && <CountIn left={restLeft} label={nextEx.name} onPause={togglePause} />}
 
           {lastSet && (
@@ -1354,6 +1371,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
               <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
+            {hrTotal && <p class="muted">Pulso medio <strong class="num">{hrTotal.avg_hr}</strong>, máximo <strong class="num">{hrTotal.max_hr}</strong> lpm.</p>}
             {recap && !gentle && recap.marks.length > 0 && (
               <ul class="recap-marks" aria-label="Marcas nuevas">
                 {recap.marks.map((m) => <li key={m.name}><strong>Marca nueva</strong> {m.name}: <span class="num">{markText(m)}</span></li>)}

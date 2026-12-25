@@ -2,6 +2,7 @@ import { isTimedExercise } from '../shared/progression';
 import type { SuggestedGymExercise, SuggestedWorkout, TimedExercise } from '../shared/workout-templates';
 import { EFFORTS } from './components/EffortPicker';
 import { queryDate, todayLocal } from './today';
+import type { HrStats } from './heart-rate';
 import type { SoundMode } from './workout-audio';
 
 /** Modelo del reproductor de rutina guiada: tipos, persistencia de sesión y utilidades. */
@@ -55,6 +56,8 @@ export type PersistedPlayerState = {
   nextWeight?: string | null;
   /** Series de aproximación marcadas del ejercicio actual. */
   rampDone?: number[];
+  /** Pulso acumulado de la sesión. */
+  hr?: HrStats;
   timedRunning: boolean;
   timedLeft: number;
   timedEndAtMs: number | null;
