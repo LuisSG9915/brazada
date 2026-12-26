@@ -189,6 +189,28 @@ describe('handleVideoFetch', () => {
     expect(res.status).toBe(404);
   });
 
+  it('con navigator.onLine false: cache miss devuelve 404 sin llamar a fetcher y cache hit sigue sirviendo 206', async () => {
+    const mem = createMemoryCache();
+    const onLineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const fetcher = vi.fn(async () => videoResponse(new Uint8Array([1, 2, 3])));
+    try {
+      const missReq = new Request(`${window.location.origin}/ex-video/miss-12345678.mp4`);
+      const missRes = await handleVideoFetch(missReq, mem.cache, fetcher as unknown as typeof fetch);
+      expect(missRes.status).toBe(404);
+      expect(fetcher).not.toHaveBeenCalled();
+
+      const hitUrl = `${window.location.origin}/ex-video/hit-12345678.mp4`;
+      await mem.cache.put(hitUrl, videoResponse(new Uint8Array([10, 20, 30, 40])));
+      const hitReq = new Request(hitUrl, { headers: { range: 'bytes=1-2' } });
+      const hitRes = await handleVideoFetch(hitReq, mem.cache, fetcher as unknown as typeof fetch);
+      expect(hitRes.status).toBe(206);
+      expect(await readBytes(hitRes)).toEqual([20, 30]);
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      onLineSpy.mockRestore();
+    }
+  });
+
   it('FIFO: al superar maxEntries elimina las llaves más antiguas', async () => {
     const mem = createMemoryCache();
     const fetcher = vi.fn(async () => videoResponse());

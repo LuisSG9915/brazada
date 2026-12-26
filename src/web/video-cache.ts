@@ -75,6 +75,10 @@ export async function handleVideoFetch(
     return synthesizeRangeResponse(hit, rangeHeader);
   }
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return new Response('', { status: 404, statusText: 'Offline' });
+  }
+
   const upstreamHeaders = new Headers(request.headers);
   upstreamHeaders.delete('range');
   upstreamHeaders.delete('if-none-match');
