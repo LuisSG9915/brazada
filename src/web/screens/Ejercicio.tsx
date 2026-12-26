@@ -12,6 +12,7 @@ import { IconAlert, IconChevronRight, IconPlay, IconPlus } from '../components/I
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { rememberExerciseList, takeExerciseList } from '../exercise-list-memory';
 import { OwnExercises } from '../components/OwnExercises';
+import { ContinuarRutina } from '../components/RutinaPendiente';
 import { loadLibrary, loadWorkouts, type Library } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { mToSwim, swimUnit } from '../units';
@@ -77,6 +78,7 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
         <a class="link" href="/entreno/historial">Historial</a>
       </header>
       {tabs}
+      <ContinuarRutina />
       <SportPanel key={tab} sport={tab} />
     </main>
   );

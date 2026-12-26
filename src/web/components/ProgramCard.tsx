@@ -13,6 +13,7 @@ import { todayLocal } from '../today';
 import { ExerciseImages } from './ExerciseImages';
 import { HowToSteps } from './HowToSteps';
 import { IconPlay } from './Icons';
+import { useGuidedStart } from './RutinaPendiente';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const sync = () => void syncNow().catch(() => undefined);
@@ -50,6 +51,7 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
     if (session) void loadProgramSession(program, session, today).then((d) => { if (!off) setData(d); }).catch(() => undefined);
     return () => { off = true; };
   }, [program, session, today]);
+  const guidedStart = useGuidedStart();
   if (!progress) return null;
 
   const doneToday = workouts.some((w) => !w.deleted_at && w.local_date === today && w.id.startsWith(`${plan.id}_s`));
@@ -68,6 +70,7 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
 
   return (
     <section class="card plan-active" aria-label={`Programa activo: ${plan.name}`}>
+      {guidedStart.dialog}
       <div class="section-head">
         <h2>{plan.name}</h2>
         {session && <span class="count-pill">Semana {programWeek(session)} de {info.weeks}</span>}
@@ -100,7 +103,7 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
           )}
           {data.blocked
             ? <p class="error" role="status">{data.blocked}</p>
-            : <button type="button" class={doneToday ? 'btn full' : 'btn primary full'} disabled={busy} onClick={() => void start()}><IconPlay size={17} /><span>Empezar sesión {session}</span></button>}
+            : <button type="button" class={doneToday ? 'btn full' : 'btn primary full'} disabled={busy} onClick={() => void guidedStart.start(data.workout, () => void start())}><IconPlay size={17} /><span>Empezar sesión {session}</span></button>}
           <p class="muted">Para si sientes dolor en el pecho, mareo o falta de aire fuera de lo normal, y busca atención médica.</p>
         </>
       )}

@@ -20,6 +20,24 @@ export function inferMovementProfile(activities: readonly string[]): MovementPro
   return 'sedentario';
 }
 
+export type AutoKind = 'swim' | 'gym' | 'walk';
+
+/**
+ * Qué sugerir a quien no ha configurado su semana. La natación reciente o «Rendir en el agua» mandan;
+ * luego, lo que dijo en la bienvenida; sin respuesta, lo que registra.
+ */
+export function defaultAutoKind(a: {
+  movement: MovementProfile | null; goal: string | null;
+  /** Qué registró en los últimos 28 días: natación, pesas u otra cosa (correr, bici…). */
+  swims: boolean; lifts: boolean; others: boolean;
+}): AutoKind {
+  if (a.swims || a.goal === 'rendimiento') return 'swim';
+  if (a.movement === 'gym') return 'gym';
+  if (a.movement === 'sedentario') return 'walk';
+  // «Hago un deporte» no dice cuál: decide lo que registra. Con otro deporte, una caminata antes que la alberca.
+  return a.lifts ? 'gym' : a.others ? 'walk' : 'swim';
+}
+
 export function movementDefaults(mp: MovementProfile | null, activities: readonly string[]): MovementDefaults {
   const profile = mp ?? inferMovementProfile(activities);
   if (profile === 'sedentario') return { goal: { kind: 'steps', steps: 6000, active_min: 20 }, home: 'habito' };

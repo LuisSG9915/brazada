@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { fmtVolume } from '../../shared/units';
 import { getUnits } from '../units';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { IconChevronRight, IconMoon, IconSparkles, IconUser, IconUtensils, IconCheck } from './Icons';
+import { IconChevronRight, IconMoon, IconPlay, IconSparkles, IconUser, IconUtensils, IconCheck } from './Icons';
 import { addWater } from '../water';
 import { syncNow } from '../db/sync';
 import { queryDate, todayLocal } from '../today';
@@ -13,6 +13,8 @@ export type NextStep =
   | { kind: 'comida'; href: string }
   | { kind: 'cerrar'; href: string; proteinG: number }
   | { kind: 'entreno'; href: string; suggestion: { title: string; summary: string } | null }
+  /** El entreno planeado para hoy, aún sin hacer. */
+  | { kind: 'toca'; href: string; text: string }
   | { kind: 'listo' };
 
 /** Elige el único paso que se muestra, por prioridad. `plan` evita duplicar la línea del plan del día. */
@@ -21,11 +23,14 @@ export function pickNextStep(a: {
   hasPlan: boolean; suggestion: { title: string; summary: string } | null; suffix: string;
   /** Gramos de proteína que faltan si ya es hora de cerrar el día (tarde y con hueco); si no, null. */
   closeProteinG?: number | null;
+  /** Entreno planeado para hoy y sin hacer; null si no hay, ya se hizo o es otro día. */
+  planned?: { text: string; href: string } | null;
 }): NextStep {
   if (!a.hasTargets) return { kind: 'perfil' };
   if (!a.hasWellness) return { kind: 'checkin', href: `/checkin${a.suffix}` };
   if (a.mealCount === 0) return { kind: 'comida', href: `/comida/nueva${a.suffix}` };
   if (a.closeProteinG != null) return { kind: 'cerrar', href: `/cerrar-dia${a.suffix}`, proteinG: a.closeProteinG };
+  if (a.planned) return { kind: 'toca', ...a.planned };
   if (a.workoutCount === 0 && !a.hasPlan) return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
   return { kind: 'listo' };
 }
@@ -93,6 +98,9 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
             : <><strong>¿Qué entreno hoy?</strong> Sugerencia según tu sueño y carga</>}
         </Shell>
       );
+      break;
+    case 'toca':
+      card = <Shell href={step.href} icon={<IconPlay size={22} />}><strong>Hoy toca:</strong> {step.text}</Shell>;
       break;
     default:
       card = <Shell icon={<IconCheck size={22} />}><strong>Todo al día.</strong> Buen trabajo.</Shell>;

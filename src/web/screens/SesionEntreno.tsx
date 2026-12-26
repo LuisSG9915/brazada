@@ -5,6 +5,7 @@ import { exerciseHomeFor, navigateBack } from '../back';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { HowToSteps } from '../components/HowToSteps';
 import { IconAlert, IconBack, IconCheck, IconPlay } from '../components/Icons';
+import { useGuidedStart } from '../components/RutinaPendiente';
 import { StartingWeight } from '../components/StartingWeight';
 import { SWIM_BLOCK } from '../components/WorkoutSets';
 import { loadLibrary, saveDraft } from '../picked-session';
@@ -50,6 +51,7 @@ export function SesionEntreno({ id }: { id: string }) {
 
   const back = exerciseHomeFor(location.search);
   const w = session?.workout;
+  const guidedStart = useGuidedStart();
   return (
     <main class="screen-enter">
       <header class="subbar">
@@ -57,6 +59,7 @@ export function SesionEntreno({ id }: { id: string }) {
         {/* El título de la página se toma del h1: aparece hasta saber el nombre. */}
         <div class="subbar-title">{(session !== undefined || error) && <h1>{session?.title ?? 'Sesión'}</h1>}</div>
       </header>
+      {guidedStart.dialog}
       {error && <p class="error" role="alert">{error}</p>}
       {session === undefined && !error && <div class="skeleton-stack" aria-busy="true"><span class="sr">Preparando sesión…</span><div class="sk-card" /></div>}
       {session === null && <p>No encontramos esa sesión. <a class="link" href={back}>Ver sesiones</a></p>}
@@ -80,7 +83,7 @@ export function SesionEntreno({ id }: { id: string }) {
             <span><strong>~{w.estimated_duration_min}</strong> min</span>
           </p>
           <div class="sugg-actions">
-            <button type="button" class="btn primary full" onClick={() => void start(true)}>
+            <button type="button" class="btn primary full" onClick={() => void guidedStart.start(w, () => void start(true))}>
               <IconPlay size={17} /><span>{w.kind === 'swim' ? 'Empezar en la alberca' : 'Empezar rutina'}</span>
             </button>
             <button type="button" class="btn full" onClick={() => void start(false)}><IconCheck size={17} /><span>Ya la hice, registrar</span></button>

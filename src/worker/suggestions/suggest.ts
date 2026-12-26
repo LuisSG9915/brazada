@@ -26,6 +26,7 @@ import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
 import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
+import { defaultAutoKind, isMovementProfile, type AutoKind } from '../../shared/movement-profile';
 import {
   COMBINE_OPTIONS,
   SPORT_ACTIVITIES,
@@ -251,6 +252,8 @@ export type SuggestionContext = {
   css_pace_100_s?: number | null;
   /** Series efectivas (RIR ≤ 4) por grupo muscular normalizado en los últimos 7 días. */
   weekly_sets_by_muscle?: Record<string, number>;
+  /** Qué sugerir en automático sin semana configurada. */
+  auto_base: AutoKind;
   /** Con pocos entrenos de pesas recientes no se sugieren ejercicios de experto. */
   beginner?: boolean;
   /** Para estimar el peso inicial de un ejercicio sin progresión. */
@@ -288,7 +291,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
 
   const [batchRes, catalogHits, loaded, cssHistory, starting] = await Promise.all([
     db.batch([
-      q.stmt('SELECT pool_length_m, goal, sex FROM profiles WHERE user_id = :uid'),
+      q.stmt('SELECT pool_length_m, goal, sex, movement_profile FROM profiles WHERE user_id = :uid'),
       q.stmt(
         `SELECT local_date, sleep_h, sleep_quality, fatigue, stress, soreness, hooper, pain_regions,
                 resting_hr, hrv_ms, bed_time, sleep_stages
@@ -299,7 +302,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         date,
       ),
       q.stmt(
-        `SELECT id, local_date, kind, duration_min, distance_m, rpe, load_srpe, recovery_h, aerobic_te, hr_zones, stroke
+        `SELECT id, local_date, kind, activity, duration_min, distance_m, rpe, load_srpe, recovery_h, aerobic_te, hr_zones, stroke
            FROM workouts
           WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL
           ORDER BY local_date, started_at, id`,
@@ -366,7 +369,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     loadStartingData(db, userId, date),
   ]);
 
-  const profile = (batchRes[0].results[0] as { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null } | undefined) ?? null;
+  const profile = (batchRes[0].results[0] as { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null; movement_profile: string | null } | undefined) ?? null;
   type WellnessRow = {
     local_date: string;
     sleep_h: number | null;
@@ -383,7 +386,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   };
   const wellnessRows = batchRes[1].results as WellnessRow[];
   const wellness = wellnessRows.find((r) => r.local_date === date) ?? null;
-  const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string })[];
+  const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string; activity?: string | null })[];
   const gymSets7dRows = batchRes[3].results as { local_date: string; exercise_id: string; muscle_groups: string; rir: number | null }[];
   const swimSets7dRows = batchRes[4].results as {
     workout_id: string;
@@ -596,6 +599,13 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     body_kg: starting.bodyKg,
     lifts: starting.lifts,
     goal: profile?.goal ?? 'mantener',
+    auto_base: defaultAutoKind({
+      movement: isMovementProfile(profile?.movement_profile) ? profile.movement_profile : null,
+      goal: profile?.goal ?? null,
+      swims: workouts28d.some((w) => w.kind === 'swim'),
+      lifts: workouts28d.some((w) => w.kind === 'gym'),
+      others: workouts28d.some((w) => w.kind === 'other'),
+    }),
     has_checkin: Boolean(wellness),
     readiness,
     constraints,
@@ -606,7 +616,9 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     gym_history: history?.gym ?? new Map(),
     gym_sessions: history?.sessions,
     cardio_history: groupCardioSessions(batchRes[batchRes.length - 1].results as Parameters<typeof groupCardioSessions>[0]),
-    walk_history: history?.walks ?? [],
+    // Sin semana configurada también se camina: ahí sale de los mismos entrenos de 28 días.
+    walk_history: history?.walks ?? workouts28d.filter((w) => w.activity === 'caminata' && w.local_date < date)
+      .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe ?? null })),
     last_swim: history?.lastSwim ?? null,
     plan_dose: planDose(activePlan(plans, date), date),
   };
@@ -1009,6 +1021,14 @@ function planKeyOf(input: string): string {
   }
 }
 
+function storedMode(input: string): string | null {
+  try {
+    return (JSON.parse(input) as { prefs?: { mode?: string } }).prefs?.mode ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getTodayWorkoutSuggestion(
   deps: { env: Env; userId: string; provider?: AiProvider },
   date: string,
@@ -1036,7 +1056,10 @@ export async function getTodayWorkoutSuggestion(
 
   // El perfil o la semana del plan cambiaron después de la sugerencia y no se aceptó: se rehace.
   const profileChanged = Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at);
-  if (latest && latest.accepted !== 1 && (profileChanged || planKeyOf(latest.input) !== (ctx.plan_dose?.key ?? ''))) {
+  // Natación propuesta antes de saber que la persona no nada (cuentas anteriores o perfil sin subir).
+  const wrongSwim = Boolean(latest && !ctx.training && ctx.auto_base !== 'swim'
+    && suggestion?.workout.kind === 'swim' && storedMode(latest.input) === 'auto');
+  if (latest && latest.accepted !== 1 && (profileChanged || wrongSwim || planKeyOf(latest.input) !== (ctx.plan_dose?.key ?? ''))) {
     let prev: Record<string, unknown> = {};
     try {
       const parsed = JSON.parse(latest.input) as { prefs?: Record<string, unknown> };
@@ -1152,7 +1175,7 @@ export async function generateWorkoutSuggestion(
   let targetKind: TargetKind;
   let restFromPlan = false;
   if (effectiveMode === 'auto') {
-    const auto = chooseAutoKind(ctx.readiness, ctx.constraints, date);
+    const auto = chooseAutoKind(ctx.readiness, ctx.constraints, date, training ? 'swim' : ctx.auto_base);
     if (!todayPlan || auto === 'rest') {
       targetKind = auto;
     } else {
@@ -1196,7 +1219,7 @@ export async function generateWorkoutSuggestion(
     place: rawInput.place,
     note: rawInput.note,
     exclude_template_id: rawInput.exclude_template_id,
-    ...(training ? { goal, noSwimFallback: true } : {}),
+    ...(training || ctx.auto_base !== 'swim' ? { goal, noSwimFallback: true } : {}),
     ...(protectShoulders ? { protectShoulders: true } : {}),
     ...(gymAllowed ? { allowedPlaces: gymAllowed } : {}),
     ...(rawInput.combine ? { combine: rawInput.combine } : {}),

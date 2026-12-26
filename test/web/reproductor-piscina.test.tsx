@@ -219,3 +219,91 @@ describe('Test CSS guiado en pared (PruebaCSS + CronoPruebaCSS)', () => {
     expect(await localDb.meta.get(CSS_TEST_META_KEY)).toBeUndefined();
   });
 });
+
+describe('ReproductorPiscina — salir no suma metros', () => {
+  const key = poolMetaKey(draft);
+  const T0 = new Date('2026-12-14T10:00:00Z').getTime();
+  const at = { block: 1, done: [2, 1], startedAtMs: T0 - 300_000 };
+  const open = (onDone = vi.fn()) => { const v = render(<ReproductorPiscina draft={draft} onDone={onDone} />); return { ...v, onDone }; };
+  const stored = async () => (await localDb.meta.get(key))?.value as any;
+  const useClock = () => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T0); };
+
+  it('salir con reloj de salida lo detiene: al volver sigue la misma repetición y la ausencia no cuenta', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null } });
+    const v = open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Salir a nadar'));
+    fireEvent.click(screen.getByText('Salir'));
+    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+    fireEvent.click(Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!);
+    expect(v.onDone).toHaveBeenCalledTimes(1);
+    await waitFor(async () => expect(await stored()).toMatchObject({ phase: 'ready', clockAtMs: null, done: [2, 1] }));
+    v.unmount();
+    vi.setSystemTime(T0 + 20 * 60_000);
+    open();
+    expect(await screen.findByText('En la pared · Rep 2/4')).toBeTruthy();
+    fireEvent.click(screen.getByText('Terminar'));
+    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('5');
+  });
+
+  it('si la app se cerró nadando, pregunta cuántas hizo en vez de sumarlas', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'swim', clockAtMs: T0 - 15_000 } });
+    open();
+    expect(await screen.findByText('¿Cuántas repeticiones hiciste?')).toBeTruthy();
+    expect((await stored()).done).toEqual([2, 1]);
+    expect(screen.queryByText('Bloque listo ✓')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(await screen.findByText('En la pared · Rep 3/4')).toBeTruthy();
+    expect(screen.queryByText('¿Cuántas repeticiones hiciste?')).toBeNull();
+  });
+
+  it('un descanso vencido con la app cerrada no arranca solo', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { block: 0, done: [1, 0], startedAtMs: T0 - 60_000, phase: 'rest', clockAtMs: T0 - 5_000 } });
+    open();
+    expect(await screen.findByText('En la pared · Rep 2/2')).toBeTruthy();
+  });
+
+  it('dos toques guardan un entreno y un fallo a la mitad no deja restos', async () => {
+    const { save: realSave } = await vi.importActual<any>('../../src/web/db/local');
+    await Promise.all(['workout', 'swim_set'].map((t) => localDb.table(t).clear()));
+    await localDb.outbox.clear();
+    await localDb.meta.put({ key, value: { block: 1, done: [2, 4], startedAtMs: T0, phase: 'summary', clockAtMs: null } });
+    const { onDone } = open();
+    fireEvent.input(await screen.findByRole('spinbutton'), { target: { value: '30' } });
+    fireEvent.click(screen.getAllByRole('radio')[1]!);
+    let calls = 0;
+    saveMock.mockImplementation((async (...a: unknown[]) => { if (++calls === 2) throw new Error('sin espacio'); return realSave(...a); }) as any);
+    try {
+      const b = screen.getByRole('button', { name: 'Guardar entreno' });
+      fireEvent.click(b);
+      expect(await screen.findByText(/No se pudo guardar/)).toBeTruthy();
+      expect(await localDb.table('workout').count()).toBe(0);
+      b.click(); b.click();
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(await localDb.table('workout').count()).toBe(1);
+      expect(await localDb.table('swim_set').count()).toBe(2);
+      expect(await stored()).toBeUndefined();
+    } finally { saveMock.mockImplementation(async () => {}); }
+  });
+
+  it('mirar la sesión sin nadar y volver después no resta minutos', async () => {
+    useClock();
+    const v = open();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    fireEvent.click(screen.getByText('Salir'));
+    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+    fireEvent.click(Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!);
+    v.unmount();
+    vi.setSystemTime(T0 + 60 * 60_000);
+    const again = open();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    fireEvent.click(screen.getByText('Salir a nadar'));
+    vi.setSystemTime(T0 + 100 * 60_000);
+    fireEvent.click(screen.getByText('Terminar'));
+    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('40');
+    again.unmount();
+  });
+});

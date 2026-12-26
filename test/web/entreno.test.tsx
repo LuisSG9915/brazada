@@ -477,3 +477,192 @@ it('peso estimado en el registro: solo es ayuda y no se guarda si no se escribe'
   await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', weight_kg: null })));
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
+
+// ---- Guardar una sola vez y no perder lo escrito ----
+const openGym = async (url = '/entreno/nuevo?tab=gym') => {
+  window.history.replaceState(null, '', url);
+  const v = render(<NuevoEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: /Salto con cuerda/ }));
+  setVal('Duración (min)', '20');
+  setVal('Reps Salto con cuerda 1', '100');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  return v;
+};
+const DRAFT = 'brazada.workout_form_draft';
+const saveBtn = () => screen.getByRole('button', { name: 'Guardar entreno' });
+
+it('dos toques en Guardar dejan un solo entreno', async () => {
+  const onDone = vi.fn();
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=gym');
+  render(<NuevoEntreno onDone={onDone} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Salto con cuerda/ }));
+  setVal('Duración (min)', '20');
+  setVal('Reps Salto con cuerda 1', '100');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  const b = saveBtn();
+  b.click(); b.click();
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(save.mock.calls.filter((c: any[]) => c[0] === 'workout')).toHaveLength(1);
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+it('si falla una serie no queda un entreno a medias, avisa y se puede reintentar', async () => {
+  // Se carga antes: esperar otra cosa dentro de la transacción la cerraría.
+  const { save: realSave } = await vi.importActual<any>('../../src/web/db/local');
+  let calls = 0;
+  save.mockImplementation((async (...a: any[]) => { if (++calls === 2) throw new Error('sin espacio'); return realSave(...a); }) as any);
+  try {
+    await openGym();
+    fireEvent.click(saveBtn());
+    expect(await screen.findByText(/No se pudo guardar el entreno/)).toBeTruthy();
+    expect(await localDb.table('workout').count()).toBe(0);
+    expect(await localDb.outbox.count()).toBe(0);
+    fireEvent.click(saveBtn());
+    await waitFor(async () => expect(await localDb.table('workout').count()).toBe(1));
+    expect(await localDb.table('gym_set').count()).toBe(1);
+  } finally { save.mockImplementation(async () => {}); }
+});
+
+it('una serie sin repeticiones se avisa y no se guarda', async () => {
+  await openGym();
+  fireEvent.click(screen.getByRole('button', { name: 'Otra serie' }));
+  expect(screen.getByText('1 serie sin repeticiones no se guardará.')).toBeTruthy();
+  fireEvent.click(saveBtn());
+  await waitFor(() => expect(save.mock.calls.filter((c: any[]) => c[0] === 'gym_set')).toHaveLength(1));
+});
+
+it('salir y volver recupera lo escrito; guardar lo olvida', async () => {
+  const v = await openGym();
+  v.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo');
+  const second = render(<NuevoEntreno />);
+  expect(await screen.findByText(/Recuperamos lo que habías escrito/)).toBeTruthy();
+  expect((screen.getByLabelText('Reps Salto con cuerda 1') as HTMLInputElement).value).toBe('100');
+  expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('20');
+  fireEvent.click(saveBtn());
+  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ reps: 100 })));
+  await waitFor(() => expect(localStorage.getItem(DRAFT)).toBeNull());
+  second.unmount();
+});
+
+it('«Empezar de cero» borra lo recuperado', async () => {
+  (await openGym()).unmount();
+  render(<NuevoEntreno />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Empezar de cero' }));
+  await waitFor(() => expect(screen.queryByLabelText('Reps Salto con cuerda 1')).toBeNull());
+  expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('');
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+});
+
+it('registrar otro ejercicio desde su ficha lo suma a lo que se estaba escribiendo', async () => {
+  (await openGym()).unmount();
+  await localDb.exercises.put({ id: 'e1', name: 'Remo con liga', muscle_groups: ['espalda'], place: 'ligas', images: [] } as any);
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=gym&ejercicio=e1');
+  render(<NuevoEntreno />);
+  expect(await screen.findByLabelText('Reps Remo con liga 2')).toBeTruthy();
+  expect((screen.getByLabelText('Reps Salto con cuerda 1') as HTMLInputElement).value).toBe('100');
+});
+
+it('lo escrito no aparece en otra fecha ni sobre una sugerencia distinta', async () => {
+  (await openGym()).unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo?date=2026-12-01');
+  const other = render(<NuevoEntreno />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  expect(screen.queryByText(/Recuperamos/)).toBeNull();
+  other.unmount();
+  await localDb.meta.put({ key: 'workout_draft', value: { workout: {
+    kind: 'gym', title: 'Sugerida', estimated_duration_min: 33, target_rpe: 5, gym_exercises: [{ exercise_id: 'e9', name: 'Press', images: [], sets: 1, reps: 8, rir: 2, rest_s: 60 }],
+  } } });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  render(<NuevoEntreno />);
+  expect(await screen.findByLabelText('Reps Press 1')).toBeTruthy();
+  expect(screen.queryByText(/Recuperamos/)).toBeNull();
+});
+
+it('abrir sin tocar nada no deja borrador', async () => {
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=caminata&dur=40');
+  render(<NuevoEntreno />);
+  await waitFor(() => expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('40'));
+  expect(localStorage.getItem(DRAFT)).toBeNull();
+});
+
+it('si cambió la alberca, los metros recuperados se recalculan desde los largos', async () => {
+  const v = render(<NuevoEntreno />);
+  setVal('Largos', '20');
+  v.unmount();
+  await localDb.table('profile').put({ id: 'profile', pool_length_m: 50 });
+  render(<NuevoEntreno />);
+  await screen.findByText(/Recuperamos/);
+  expect((screen.getByLabelText('Metros') as HTMLInputElement).value).toBe('1000');
+});
+
+it('sin semana configurada, el registro abre en lo que la persona dijo que hace', async () => {
+  const opens = async (row: object, tab: string) => {
+    await localDb.table('profile').put({ id: 'profile', ...row });
+    const v = render(<NuevoEntreno />);
+    await waitFor(() => expect(screen.getByRole('tab', { selected: true }).textContent).toBe(tab));
+    v.unmount();
+  };
+  await opens({ movement_profile: 'gym' }, 'Ejercicios');
+  await opens({ movement_profile: 'sedentario' }, 'Otro');
+  await opens({ movement_profile: 'gym', goal: 'rendimiento' }, 'Natación');
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=caminata');
+  await opens({ movement_profile: 'gym' }, 'Otro');
+});
+
+it('al cambiar de alberca, las series de una sugerencia conservan sus metros y las escritas sus largos', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: { workout: {
+    kind: 'swim', title: 'Series', estimated_duration_min: 30, target_rpe: 5, swim_blocks: [{ block: 'principal', reps: 8, distance_m: 100, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] }],
+  } } });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  const v = render(<NuevoEntreno />);
+  await screen.findByDisplayValue('4');
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar serie' }));
+  setVal('Largos por repetición, serie 2', '3');
+  v.unmount();
+  await localDb.table('profile').put({ id: 'profile', pool_length_m: 50 });
+  render(<NuevoEntreno />);
+  await screen.findByText(/Recuperamos/);
+  expect((screen.getByLabelText('Largos por repetición, serie 1') as HTMLInputElement).value).toBe('2');
+  expect((screen.getByLabelText('Largos por repetición, serie 2') as HTMLInputElement).value).toBe('3');
+});
+
+it('escribir en otro registro no pisa el que estaba pendiente', async () => {
+  (await openGym()).unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=otro&act=carrera');
+  const run = render(<NuevoEntreno />);
+  await waitFor(() => expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true));
+  setVal('Duración (min)', '25');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(saveBtn());
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ activity: 'carrera' })));
+  run.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=gym');
+  render(<NuevoEntreno />);
+  expect(((await screen.findByLabelText('Reps Salto con cuerda 1')) as HTMLInputElement).value).toBe('100');
+});
+
+it('pedir carrera no abre la caminata que quedó pendiente', async () => {
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=otro&act=caminata');
+  const v = render(<NuevoEntreno />);
+  setVal('Duración (min)', '20');
+  v.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo?tab=otro&act=carrera');
+  render(<NuevoEntreno />);
+  await waitFor(() => expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true));
+  await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  expect(screen.queryByText(/Recuperamos/)).toBeNull();
+  expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('');
+});
+
+it('lo que se cambia tras recuperar también queda guardado', async () => {
+  (await openGym()).unmount();
+  const v = render(<NuevoEntreno />);
+  await screen.findByText(/Recuperamos/);
+  fireEvent.click(screen.getByRole('tab', { name: 'En casa' }));
+  v.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo');
+  render(<NuevoEntreno />);
+  await screen.findByText(/Recuperamos/);
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('En casa');
+});

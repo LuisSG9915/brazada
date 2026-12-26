@@ -66,3 +66,10 @@ it('en una superserie junta las series de cada ejercicio', () => {
   expect(summarizeSets([row(1, 'a', 10), row(2, 'b', 8), row(3, 'a', 9), row(4, 'b', 7)], [], new Map([['a', 'Press'], ['b', 'Remo']]), 'metric'))
     .toEqual([{ title: null, items: ['Press · 10, 9', 'Remo · 8, 7'] }]);
 });
+
+it('una serie vieja sin repeticiones no se muestra como «null»', () => {
+  const names = new Map([['ex_curl', 'Curl con barra']]);
+  expect(summarizeSets([gs(1, 'ex_curl', {})], [], names, 'metric')).toEqual([]);
+  expect(JSON.stringify(summarizeSets([gs(1, 'ex_curl', { reps: 8, weight_kg: 20 }), gs(2, 'ex_curl', { weight_kg: 20 })], [], names, 'metric'))).not.toContain('null ');
+  expect(summarizeSets([gs(1, 'ex_curl', { reps: 8, weight_kg: 20 }), gs(2, 'ex_curl', {})], [], names, 'metric')[0]!.items).toEqual(['Curl con barra · 8 × 20 kg']);
+});

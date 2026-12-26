@@ -5,7 +5,9 @@ import { isMobility } from '../shared/exercise-meta';
 import { deriveReadinessAndConstraints, type DerivedConstraints, type ReadinessSummary, type WorkoutHistoryRow } from '../shared/readiness';
 import type { CatalogExercise } from '../shared/workout-templates';
 import { startingReductions, type LiftLog, type StartingContext } from '../shared/starting-weight';
+import { defaultAutoKind, isMovementProfile, type AutoKind } from '../shared/movement-profile';
 import { localDb } from './db/local';
+import { getMovementProfile } from './db/preferences';
 
 /** Intervalos de cardio guardados en el teléfono, como los lee el servidor (56 días, del más reciente al más antiguo). */
 export async function localCardioSessions(date: string) {
@@ -66,6 +68,17 @@ export async function loadStartingContext(
     sex: profile?.sex === 'M' || profile?.sex === 'F' ? profile.sex : null,
     beginner: s.beginner, reduce: startingReductions(s.constraints, s.readiness),
   };
+}
+
+/** Como en el servidor: qué sugerir en automático sin semana configurada. `rows` son los entrenos de los últimos 28 días. */
+export function localAutoBase(profile: Record<string, unknown> | undefined, rows: readonly Record<string, unknown>[]): AutoKind {
+  const mp = profile?.movement_profile;
+  const kinds = rows.map((w) => w.kind ?? 'swim');
+  return defaultAutoKind({
+    movement: isMovementProfile(mp) ? mp : getMovementProfile(),
+    goal: profile?.goal == null ? null : String(profile.goal),
+    swims: kinds.includes('swim'), lifts: kinds.includes('gym'), others: kinds.includes('other'),
+  });
 }
 
 /** Estado de hoy, catálogo e historial guardados en el teléfono. */

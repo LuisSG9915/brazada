@@ -20,6 +20,12 @@ usar ni repetir su propia rutina.
 
 Tamaño (columna «Esf.»): S, cambio acotado; M, varios archivos o reglas; L, pantalla o entidad nueva.
 
+## Estado
+
+Bloque 1 implementado el 2026-12-25, sin publicar: 1.1 a 1.6, 1.8, 2.1 y 2.8; también 3.5, porque el resumen ya permite volver.
+Además se corrigió el doble guardado al tocar dos veces «Guardar» en la rutina guiada, el encabezado que iba una serie atrás
+y las series viejas que se mostraban como «null».
+
 ## 1. Se pierde o se ensucia lo entrenado
 
 | # | Qué pasa | Dónde | Arreglo | Esf. | Marca |

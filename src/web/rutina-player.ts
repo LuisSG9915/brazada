@@ -1,6 +1,7 @@
 import { isTimedExercise } from '../shared/progression';
 import type { SuggestedGymExercise, SuggestedWorkout, TimedExercise } from '../shared/workout-templates';
 import { EFFORTS } from './components/EffortPicker';
+import { localDb } from './db/local';
 import { queryDate, todayLocal } from './today';
 import type { HrStats } from './heart-rate';
 import type { SoundMode } from './workout-audio';
@@ -67,9 +68,16 @@ export type PersistedPlayerState = {
   durationMin: string;
   rpe: number | null;
   notes: string;
+  /** Pantalla desde la que se llegó al resumen, para poder regresar. */
+  summaryFrom?: 'work' | 'rest';
 };
 
+/** Formato anterior: el avance vivía en sessionStorage y no sobrevivía al cierre de la app. Solo se lee. */
 export const PLAYER_STATE_PREFIX = 'brazada.player_state.';
+
+/** Rutina guiada a medias. Va con su propia copia de la sesión: `workout_draft` lo reescriben otras pantallas. */
+export const ACTIVE_KEY = 'player:active';
+export type ActiveRoutine = { draft: Draft; state: PersistedPlayerState; savedAtMs: number };
 
 export const SOUND_LABEL: Record<SoundMode, string> = {
   voice: 'Voz',
@@ -133,35 +141,93 @@ export function sessionKeyFor(d: Draft): string {
   return `${PLAYER_STATE_PREFIX}${date}.${id}${blocks}`;
 }
 
+function validState(v: unknown): v is PersistedPlayerState {
+  const p = v as Partial<PersistedPlayerState> | null;
+  return !!p && typeof p === 'object' && Array.isArray(p.logged)
+    && typeof p.exIdx === 'number' && typeof p.setIdx === 'number'
+    && (p.phase === 'work' || p.phase === 'rest' || p.phase === 'summary');
+}
+
+/** Avance guardado por versiones anteriores. */
 export function readPersistedState(key: string): PersistedPlayerState | null {
   try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedPlayerState>;
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.logged)) return null;
-    if (typeof parsed.exIdx !== 'number' || typeof parsed.setIdx !== 'number') return null;
-    if (parsed.phase !== 'work' && parsed.phase !== 'rest' && parsed.phase !== 'summary') return null;
-    return parsed as PersistedPlayerState;
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    return validState(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-export function writePersistedState(key: string, state: PersistedPlayerState): void {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(state));
-  } catch {
-    // sessionStorage no disponible o lleno
-  }
+/** ¿La sesión se hace en el reproductor de rutina? La alberca tiene el suyo. */
+export const isGuided = (w?: SuggestedWorkout | null): boolean =>
+  Boolean(w?.interval_steps?.length || (w?.kind === 'gym' && w.gym_exercises?.length));
+
+export async function readActive(): Promise<ActiveRoutine | null> {
+  const row = (await localDb.meta.get(ACTIVE_KEY))?.value as Partial<ActiveRoutine> | undefined;
+  if (!row?.draft || !isGuided(row.draft.workout) || !validState(row.state) || typeof row.savedAtMs !== 'number') return null;
+  const { exIdx, setIdx } = row.state;
+  return exIdx >= 0 && setIdx >= 0 && exIdx < playerSteps(row.draft.workout).length ? (row as ActiveRoutine) : null;
 }
 
-export function clearPersistedState(key: string): void {
-  try {
-    sessionStorage.removeItem(key);
-  } catch {
-    // ignorar
-  }
+export async function writeActive(row: ActiveRoutine): Promise<void> {
+  await localDb.meta.put({ key: ACTIVE_KEY, value: row });
 }
+
+export async function clearActive(): Promise<void> {
+  try {
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(PLAYER_STATE_PREFIX)) sessionStorage.removeItem(k);
+  } catch {
+    // sin almacenamiento de sesión
+  }
+  await localDb.meta.delete(ACTIVE_KEY);
+}
+
+/**
+ * Deja la rutina en pausa tal como estaba en `savedAtMs`: el tiempo con la app cerrada no es entreno
+ * y una plancha en marcha no se da por hecha. El descanso sí siguió corriendo.
+ */
+export function freezeState(s: PersistedPlayerState, savedAtMs: number, now: number): PersistedPlayerState {
+  if (s.paused || s.phase === 'summary') return s;
+  const left = (end: number | null, at: number, fallback: number) => (end != null ? Math.max(0, Math.ceil((end - at) / 1000)) : fallback);
+  return {
+    ...s,
+    paused: true,
+    elapsedBaseMs: (s.elapsedBaseMs || 0) + (s.startedAtMs != null ? Math.max(0, savedAtMs - s.startedAtMs) : 0),
+    timedLeft: s.timedRunning ? left(s.timedEndAtMs, savedAtMs, s.timedLeft) : s.timedLeft,
+    restLeft: s.phase === 'rest' ? left(s.restEndAtMs, now, s.restLeft) : s.restLeft,
+    startedAtMs: null,
+    timedEndAtMs: null,
+    restEndAtMs: null,
+  };
+}
+
+/** Registro de un paso cronometrado con los segundos hechos, aunque se haya cortado. */
+export const blockEntry = (step: PlayerStep, setIdx: number, doneSec: number): LoggedEntry => ({
+  exercise_id: step.exercise_id, name: step.name, reps: '', weight_kg: '', rir: '', block: step.block, duration_s: doneSec, round: setIdx,
+  ...(step.block === 'cardio' ? { rounds: step.sets } : {}),
+});
+
+/** La misma rutina, abierta en su resumen para guardar lo hecho. */
+export function asSummary(row: ActiveRoutine, now = Date.now()): ActiveRoutine {
+  if (row.state.phase === 'summary') return row;
+  const s = freezeState(row.state, row.savedAtMs, now);
+  const step = playerSteps(row.draft.workout)[s.exIdx];
+  // Un tramo o intervalo cortado cuenta por lo que se hizo.
+  const doneSec = s.phase === 'work' && step?.block ? Math.max(0, step.reps - s.timedLeft) : 0;
+  return {
+    ...row,
+    savedAtMs: now,
+    state: {
+      ...s, phase: 'summary', paused: false, timedRunning: false,
+      ...(doneSec > 0 ? { logged: [...s.logged, blockEntry(step!, s.setIdx, doneSec)], restLeft: 0 } : {}),
+      summaryFrom: s.phase === 'rest' || doneSec > 0 ? 'rest' : 'work',
+      durationMin: String(Math.max(1, Math.round(s.elapsedBaseMs / 60_000))),
+    },
+  };
+}
+
+export const continueHref = (d: Draft): string =>
+  `/entreno/guiado?continuar=1${d.date && d.date !== todayLocal() ? `&date=${d.date}` : ''}`;
 
 export function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));

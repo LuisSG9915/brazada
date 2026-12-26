@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 import { mondayOf } from '../../src/shared/tdee';
@@ -785,4 +785,56 @@ it('en iPhone, instalar se propone después del primer registro', async () => {
   render(<Hoy />);
   expect(await screen.findByText(/en tu iPhone/)).toBeTruthy();
   ua.mockRestore();
+});
+
+describe('«Hoy toca»: el entreno planeado sin hacer', () => {
+  const ready = { ...day, wellness: { sleep_h: 7.5 }, meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-10T19:00:00Z', items: [] }], remaining: null };
+  const gym = planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 60, coach: false });
+  const step = () => document.querySelector('.next-card')?.textContent ?? '';
+  const open = async (p: unknown, d: unknown) => {
+    localStorage.clear();
+    withProfile(p, d);
+    render(<Hoy />);
+    await waitFor(() => expect(step()).not.toBe(''));
+  };
+
+  it('lo ofrece con su enlace en vez de «Todo al día»', async () => {
+    await open(gym, ready);
+    await waitFor(() => expect(step()).toContain('Hoy toca: gimnasio · 60 min'));
+    expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/entreno/sugerido');
+  });
+
+  it.each([
+    ['hecho', { kind: 'gym', activity: 'fuerza' }],
+    ['hecho en casa', { kind: 'gym', activity: 'casa' }],
+    ['registrado sin actividad', { kind: 'gym', activity: null }],
+  ])('%s: «Todo al día»', async (_n, w) => {
+    await open(gym, { ...ready, workouts: [{ id: 'w1', duration_min: 40, rpe: 6, kcal_net: null, ...w }] });
+    await waitFor(() => expect(step()).toContain('Todo al día'));
+  });
+
+  it('una caminata no da por hecho el gimnasio', async () => {
+    await open(gym, { ...ready, workouts: [{ id: 'w1', kind: 'other', activity: 'caminata', duration_min: 30, rpe: 3, kcal_net: null }] });
+    await waitFor(() => expect(step()).toContain('Hoy toca: gimnasio'));
+  });
+
+  it('si el check-in pide descanso, no empuja a entrenar', async () => {
+    await localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), sleep_h: 4, hooper: 25 });
+    await open(gym, { ...ready, wellness: { sleep_h: 4, hooper: 25 } });
+    await waitFor(() => expect(step()).toContain('Hoy conviene descansar'));
+  });
+
+  it('en descanso planeado, una sugerencia de descanso no queda como pendiente', async () => {
+    const rest = { id: 's', kind: 'rest', title: 'Descanso o recuperación activa', summary: 'suave', accepted: null };
+    await open(planProfile(['gimnasio'], { activity: 'descanso', minutes: 60, coach: false }), { ...ready, workout_suggestion: rest });
+    await waitFor(() => expect(step()).toContain('Todo al día'));
+  });
+
+  it.each([[18, 'Hoy toca: gimnasio'], [20, 'Cierra tu día']])('con el entreno pendiente, a las %i h: %s', async (hour, text) => {
+    const spy = vi.spyOn(Date.prototype, 'getHours').mockReturnValue(hour);
+    try {
+      await open(gym, { ...ready, remaining: { kcal: 600, protein_g: 40 } });
+      await waitFor(() => expect(step()).toContain(text));
+    } finally { spy.mockRestore(); }
+  });
 });

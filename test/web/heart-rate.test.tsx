@@ -128,7 +128,7 @@ it('en pausa se ve pero no suma, y un dato viejo desaparece', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
   await beats(110, 5);
   expect(screen.getByText('110 lpm')).toBeTruthy();
-  const state = JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith('brazada.player_state.'))!)!);
+  const state = ((await localDb.meta.get('player:active'))!.value as any).state;
   expect(state.hr.sec).toBe(0);
   await act(async () => { vi.advanceTimersByTime(5100); });
   expect(screen.queryByText('110 lpm')).toBeNull();

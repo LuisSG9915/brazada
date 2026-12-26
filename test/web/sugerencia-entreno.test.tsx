@@ -523,3 +523,28 @@ it('sin conexión, la estimación no sube si el servidor ya había frenado la ca
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/Empieza con ~65 kg/)).toBeTruthy();
 });
+
+it('sin conexión y sin semana, la respuesta de la bienvenida decide', async () => {
+  const { buildLocalFallback } = await import('../../src/web/screens/SugerenciaEntreno');
+  const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
+  const d = '2026-12-10';
+  const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))];
+  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any);
+  const kind = async (movement_profile: string) => {
+    await localDb.table('profile').put({ id: 'profile', goal: 'ganar', movement_profile });
+    return (await buildLocalFallback(d, { mode: 'auto', duration_min: 45 })).workout;
+  };
+  const gym = await kind('gym');
+  expect(gym.kind).toBe('gym');
+  expect(gym.template_id).not.toBe('gym_hombro_core');
+  expect((await kind('sedentario')).kind).toBe('walk');
+  expect((await kind('deporte')).kind).toBe('swim');
+  await localDb.table('workout').put({ id: 's1', local_date: '2026-12-02', kind: 'swim', duration_min: 40 });
+  expect((await kind('gym')).kind).toBe('swim');
+});
+
+it('sin conexión, si ninguna rutina es apta no manda a la alberca a quien no nada', async () => {
+  const { buildLocalFallback } = await import('../../src/web/screens/SugerenciaEntreno');
+  await localDb.table('profile').put({ id: 'profile', goal: 'ganar', movement_profile: 'gym' });
+  expect((await buildLocalFallback('2026-12-10', { mode: 'auto', duration_min: 45 })).workout.kind).toBe('rest');
+});

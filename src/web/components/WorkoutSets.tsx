@@ -16,7 +16,8 @@ const byOrd = (a: Row, b: Row) => Number(a.ord) - Number(b.ord);
 /** Texto del detalle de un entreno: partes en orden, cada ejercicio con sus series seguidas en una línea. */
 export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string>, units: UnitSystem): SetPart[] {
   const parts: SetPart[] = [];
-  const rows = [...gym].sort(byOrd);
+  // Versiones anteriores guardaban series sin repeticiones: no dicen nada.
+  const rows = gym.filter((r) => r.block === 'calentamiento' || r.block === 'cardio' || Number(r.reps) > 0).sort(byOrd);
   const hasBlocks = rows.some((r) => r.block === 'calentamiento' || r.block === 'cardio');
   const seen = new Set<string>();
   let i = 0;

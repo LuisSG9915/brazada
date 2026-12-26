@@ -7,7 +7,7 @@ import { weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { apiJson } from '../api';
@@ -20,7 +20,8 @@ import { ExerciseImages } from '../components/ExerciseImages';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
 import { compressScreenshot } from '../image';
 import { ACTIVITY_LABEL, deviceMetricItems, rpeFromTe, type DeviceMetrics } from '../../shared/workout-metrics';
-import { formatShortDateEs } from '../../shared/dates';
+import { addDays, formatShortDateEs } from '../../shared/dates';
+import { localAutoBase } from '../local-context';
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile } from '../training-profile';
 import { allowedPlaces } from '../../shared/training-profile';
@@ -41,10 +42,48 @@ type ParsedWorkout = {
 /** Datos del reloj que no tienen campo propio en el formulario. */
 type Watch = Pick<DeviceMetrics, 'max_hr' | 'steps' | 'avg_cadence_spm' | 'ascent_m' | 'descent_m' | 'aerobic_te' | 'anaerobic_te' | 'vo2max' | 'recovery_h'> & { hr_zones?: number[] | null };
 const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
-type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[] };
+type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[];
+  /** Metros por repetición si la serie vino en metros (sugerencia, entrenador, botones): si cambia la alberca, cambian los largos. */
+  m?: number };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
 /** Con `block`, la fila es cronometrada: usa `seconds` y no lleva reps, peso ni RIR. */
 type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; rounds?: number; weight_hint?: string };
+
+const KINDS: Kind[] = ['rapida', 'series', 'gym', 'casa', 'otro'];
+const EMPTY_FORM = { duration: '', moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '' };
+
+/** Una fila cuenta si tiene repeticiones (o segundos): «Otra serie» copia el peso y las deja en blanco. */
+const counts = (g: GymSet) => Number(g.block ? g.seconds : g.reps) > 0;
+
+/** Lo escrito y aún no guardado: volver atrás o que Android cierre la app no lo borra. Cada registro abierto tiene el suyo. */
+const DRAFT_KEY = 'brazada.workout_form_draft';
+const MAX_DRAFTS = 5;
+type FormDraft = {
+  id: string; day: string; src: string; units: string; pool: number; kind: Kind; activity: OtherActivity; f: typeof EMPTY_FORM; km: string;
+  /** Se escribieron metros y no largos: al cambiar de alberca, mandan los metros. */
+  byMeters: boolean;
+  rpe: number | null; sets: SwimSet[]; gym: GymSet[]; date: string; watch: Watch | null; parsed: ParsedWorkout | null;
+};
+const validDraft = (d: FormDraft | null): d is FormDraft => !!d && typeof d.id === 'string' && KINDS.includes(d.kind)
+  && Array.isArray(d.sets) && Array.isArray(d.gym) && !!d.f && typeof d.f === 'object';
+/** Del más reciente al más antiguo. */
+function readFormDrafts(): FormDraft[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter(validDraft) : [];
+  } catch { return []; }
+}
+function putFormDraft(id: string, d: FormDraft | null): void {
+  const list = [...(d ? [d] : []), ...readFormDrafts().filter((x) => x.id !== id)].slice(0, MAX_DRAFTS);
+  try {
+    if (list.length) localStorage.setItem(DRAFT_KEY, JSON.stringify(list));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch { /* sin almacenamiento */ }
+}
+const isEmptyDraft = (d: FormDraft): boolean => {
+  const { stroke: _s, ...typed } = d.f;
+  return !d.sets.length && !d.gym.length && !d.km && !d.watch && Object.values(typed).every((v) => !v.trim());
+};
 
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const BLOCKS = ['calentamiento', 'tecnica', 'principal', 'afloje'];
@@ -107,7 +146,12 @@ function usualKind(date: string): { kind: Kind; activity?: OtherActivity } {
   return { kind: 'rapida' };
 }
 
-export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
+export function NuevoEntreno({ onDone }: { onDone?: () => void }) {
+  const [round, setRound] = useState(0);
+  return <EntrenoForm key={round} onDone={onDone} onRestart={(id) => { putFormDraft(id, null); setRound(round + 1); }} />;
+}
+
+function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; onRestart: (draftId: string) => void }) {
   const initParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const isDraftInit = initParams?.get('draft') === '1';
   const initTab = !isDraftInit ? initParams?.get('tab') : null;
@@ -118,9 +162,9 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   );
   const [pool, setPool] = useState(25);
   const [f, setF] = useState({
-    duration: initDur && Number(initDur) > 0 ? initDur : '',
-    moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '',
+    ...EMPTY_FORM, duration: initDur && Number(initDur) > 0 ? initDur : '',
   });
+  const [byMeters, setByMeters] = useState(false);
   const [rpe, setRpe] = useState<number | null>(null);
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
@@ -131,6 +175,17 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [exOffline, setExOffline] = useState(false);
   const [fromDraft, setFromDraft] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** Dos toques seguidos llegan antes de que el botón se vea apagado. */
+  const saving = useRef(false);
+  const saved = useRef(false);
+  const [recovered, setRecovered] = useState(false);
+  /** Solo se guarda borrador de lo que la persona tocó, no de lo que venía prellenado. */
+  const touched = useRef(false);
+  const touch = () => { touched.current = true; };
+  const [day] = useState(() => queryDate() ?? todayLocal());
+  const src = useRef('');
+  const draftId = useRef(newId());
   const initAct = initTab === 'otro' && (OTHER_ACTIVITIES as string[]).includes(initParams?.get('act') ?? '') ? (initParams!.get('act') as OtherActivity) : (!initTab && usual.activity) || 'caminata';
   const [activity, setActivity] = useState<OtherActivity>(initAct);
   const [km, setKm] = useState('');
@@ -139,6 +194,27 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const [shot, setShot] = useState<{ url: string | null; busy: '' | 'preparando' | 'leyendo'; error: string; parsed: ParsedWorkout | null }>(
     { url: null, busy: '', error: '', parsed: null });
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+
+  // De inmediato tras pintar: con useEffect, volver atrás enseguida perdería lo último escrito.
+  useLayoutEffect(() => {
+    if (!touched.current || saved.current) return;
+    const d: FormDraft = { id: draftId.current, day, src: src.current, units: getUnits(), pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, parsed: shot.parsed };
+    putFormDraft(d.id, isEmptyDraft(d) ? null : d);
+  }, [pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, shot.parsed]);
+
+  function restore(d: FormDraft, poolLen: number) {
+    const m = Number(d.f.meters), laps = Number(d.f.laps);
+    const swimF = d.pool === poolLen ? {}
+      : d.byMeters && m > 0 ? { laps: String(Math.round(m / poolLen)), rounds: String(round1(m / (poolLen * 2))) }
+      : laps > 0 ? { meters: String(Math.round(laps * poolLen)) } : {};
+    setKind(d.kind); setActivity(d.activity); setF({ ...EMPTY_FORM, ...d.f, ...swimF }); setKm(d.km ?? ''); setByMeters(Boolean(d.byMeters));
+    setRpe(d.rpe ?? null); setGym(d.gym); setDate(d.date ?? day); setWatch(d.watch ?? null);
+    setSets(d.pool === poolLen ? d.sets : d.sets.map((x) => (x.m ? { ...x, laps: String(Math.max(1, Math.round(x.m / poolLen))) } : x)));
+    if (d.parsed) setShot({ url: null, busy: '', error: '', parsed: d.parsed });
+    draftId.current = d.id;
+    touch();
+    setRecovered(true);
+  }
 
   useEffect(() => {
     const on = () => setIsOnline(true);
@@ -155,6 +231,28 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
       if (p?.pool_length_m) setPool(poolLen);
 
       const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      const pickedId = params?.get('ejercicio');
+      const suggested = params?.get('draft') === '1'
+        ? ((await localDb.meta.get('workout_draft'))?.value as { workout?: SuggestedWorkout } | undefined)?.workout : undefined;
+      src.current = suggested ? `draft:${JSON.stringify(suggested)}` : ['tab', 'act', 'dur'].map((k) => params?.get(k) ?? '').join('|');
+      const tabParam = params?.get('tab');
+      const actParam = params?.get('act');
+      const matches = (d: FormDraft) => (suggested ? d.src === src.current
+        : pickedId ? d.kind === 'gym' || d.kind === 'casa'
+        : d.src === src.current || src.current === '||'
+          || (!params?.get('dur') && tabParam === d.kind && (!actParam || actParam === d.activity)));
+      const pending = touched.current ? undefined : readFormDrafts().find((d) => d.day === day && d.units === getUnits() && matches(d));
+      if (pending) {
+        restore(pending, poolLen);
+        // El origen se conserva: volver desde la misma sugerencia debe reconocerlo.
+        src.current = pending.src;
+        setFromDraft(Boolean(suggested));
+        const extra = pickedId ? ((await localDb.exercises.get(pickedId)) as unknown as Exercise | undefined) : undefined;
+        if (extra && !pending.gym.some((g) => g.exercise_id === extra.id)) {
+          setGym([...pending.gym, { exercise_id: extra.id, name: extra.name, images: extra.images ?? [], reps: '', weight_kg: '', rir: '' }]);
+        }
+        return;
+      }
       if (params?.get('draft') !== '1') {
         const tab = params?.get('tab');
         if (tab === 'gym') setKind('gym');
@@ -166,16 +264,19 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
           if (act && (OTHER_ACTIVITIES as string[]).includes(act)) setActivity(act as OtherActivity);
         }
         // Desde la ficha de un ejercicio: entra ya con su primera serie.
-        const picked = params?.get('ejercicio');
-        const ex = picked ? ((await localDb.exercises.get(picked)) as unknown as Exercise | undefined) : undefined;
+        const ex = pickedId ? ((await localDb.exercises.get(pickedId)) as unknown as Exercise | undefined) : undefined;
         if (ex) setGym([{ exercise_id: ex.id, name: ex.name, images: ex.images ?? [], reps: '', weight_kg: '', rir: '' }]);
+        if (!tab && !pickedId && !cachedTrainingProfile()?.activities.length) {
+          const since = addDays(day, -28);
+          const recent = (await localDb.table('workout').toArray()).filter((w) => !w.deleted_at && String(w.local_date) >= since && String(w.local_date) <= day);
+          const usually = localAutoBase(p, recent);
+          if (usually !== 'swim' && !touched.current) setKind((cur) => (cur !== 'rapida' ? cur : usually === 'gym' ? 'gym' : 'otro'));
+        }
         const dur = params?.get('dur');
         if (dur && Number(dur) > 0) setF((cur) => ({ ...cur, duration: dur }));
         return;
       }
-      const entry = await localDb.meta.get('workout_draft');
-      const draft = entry?.value as { workout?: SuggestedWorkout } | undefined;
-      const w = draft?.workout;
+      const w = suggested;
       if (!w) return;
 
       setRpe(nearestEffort(w.target_rpe));
@@ -185,6 +286,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         setSets(w.swim_blocks.map((b) => ({
           reps: String(b.reps),
           laps: String(Math.max(1, Math.round(b.distance_m / poolLen))),
+          m: b.distance_m,
           stroke: b.stroke,
           rest_s: b.rest_s,
           block: b.block,
@@ -258,16 +360,19 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
 
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
   const setRounds = (v: string) => {
+    setByMeters(false);
     if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
     const r = Number(v);
     setF({ ...f, rounds: v, laps: String(round1(r * 2)), meters: String(Math.round(r * 2 * pool)) });
   };
   const setLaps = (v: string) => {
+    setByMeters(false);
     if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
     const l = Number(v);
     setF({ ...f, laps: v, rounds: String(round1(l / 2)), meters: String(Math.round(l * pool)) });
   };
   const setMeters = (v: string) => {
+    setByMeters(true);
     if (v.trim() === '') { setF({ ...f, rounds: '', laps: '', meters: '' }); return; }
     const m = Number(v);
     setF({ ...f, meters: v, laps: String(Math.round(m / pool)), rounds: String(round1(m / (pool * 2))) });
@@ -290,10 +395,13 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   const updSet = (i: number, patch: Partial<SwimSet>) => setSets(sets.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const updGym = (i: number, patch: Partial<GymSet>) => setGym(gym.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const isGym = kind === 'gym' || kind === 'casa';
+  const emptyRows = gym.filter((g) => !counts(g)).length;
   const presets = PRESETS.filter(([, m]) => m % pool === 0);
 
   async function submit(e: Event) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (saving.current) return;
+    setError('');
     const hasTypedDur = f.duration.trim() !== '';
     const typedDur = n(f.duration);
     if (hasTypedDur && (!typedDur || typedDur <= 0)) { setError('Escribe cuántos minutos duró el entreno.'); return; }
@@ -315,39 +423,53 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
     const kmNum = n(km);
     const metersN = n(f.meters);
     const distance = kind === 'series' ? (setsDistance ? swimToM(setsDistance) : null) : kind === 'otro' ? (kmNum ? Math.round(kmNum * 1000) : null) : (metersN == null ? null : swimToM(metersN));
-    await save('workout', {
-      id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym ? 'gym' : 'other',
-      activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
-      stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
-      distance_m: isGym ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
-      kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: watch ? 'screenshot' : 'manual',
-      ...(watch ? { ...watch, hr_zones: watch.hr_zones ? JSON.stringify(watch.hr_zones) : null } : {}),
-    });
-    if (kind === 'series') {
-      let ord = 0;
-      for (const s of sets) {
-        if (!Number(s.reps) || !Number(s.laps)) continue;
-        await save('swim_set', {
-          id: newId(), workout_id: id, ord: ++ord, block: s.block, reps: Number(s.reps), distance_m: swimToM(Number(s.laps) * pool),
-          stroke: s.stroke, rest_s: s.rest_s, send_off_s: seconds(s.send_off),
-          equipment: s.equipment.length ? JSON.stringify(s.equipment) : null,
+    saving.current = true;
+    setBusy(true);
+    try {
+      // Una sola transacción: si algo falla no queda un entreno a medias ni se duplica al reintentar.
+      await localDb.transaction('rw', [localDb.table('workout'), localDb.table('swim_set'), localDb.table('gym_set'), localDb.outbox, localDb.meta], async () => {
+        await save('workout', {
+          id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym ? 'gym' : 'other',
+          activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
+          stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
+          distance_m: isGym ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
+          kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: watch ? 'screenshot' : 'manual',
+          ...(watch ? { ...watch, hr_zones: watch.hr_zones ? JSON.stringify(watch.hr_zones) : null } : {}),
         });
-      }
-    }
-    if (isGym) {
-      let ord = 0;
-      for (const g of gym) {
-        if (g.block) {
-          const s = Math.min(3600, Math.round(Number(g.seconds) || 0));
-          if (s > 0) {
-            await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s, ...(g.rounds ? { rounds: g.rounds } : {}) });
+        if (kind === 'series') {
+          let ord = 0;
+          for (const s of sets) {
+            if (!(Number(s.reps) > 0) || !(Number(s.laps) > 0)) continue;
+            await save('swim_set', {
+              id: newId(), workout_id: id, ord: ++ord, block: s.block, reps: Number(s.reps), distance_m: swimToM(Number(s.laps) * pool),
+              stroke: s.stroke, rest_s: s.rest_s, send_off_s: seconds(s.send_off),
+              equipment: s.equipment.length ? JSON.stringify(s.equipment) : null,
+            });
           }
-          continue;
         }
-        await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(inputToKgText(g.weight_kg)), rir: n(g.rir) });
-      }
+        if (isGym) {
+          let ord = 0;
+          for (const g of gym.filter(counts)) {
+            if (g.block) {
+              const s = Math.min(3600, Math.round(Number(g.seconds) || 0));
+              if (s > 0) {
+                await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s, ...(g.rounds ? { rounds: g.rounds } : {}) });
+              }
+              continue;
+            }
+            await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: n(g.reps), weight_kg: n(inputToKgText(g.weight_kg)), rir: n(g.rir) });
+          }
+        }
+        if (fromDraft) await localDb.meta.delete('workout_draft');
+      });
+    } catch {
+      setError('No se pudo guardar el entreno. Intenta de nuevo.');
+      saving.current = false;
+      setBusy(false);
+      return;
     }
-    if (fromDraft) await localDb.meta.delete('workout_draft');
+    saved.current = true;
+    putFormDraft(draftId.current, null);
     void syncNow().catch(() => undefined);
     setCelebration('workout');
     onDone();
@@ -375,6 +497,8 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
   }
 
   function applyParsed(r: ParsedWorkout) {
+    touch();
+    if (r.distance_m) setByMeters(true);
     const str = (v: number | null | undefined) => (v == null ? '' : String(v));
     const dur = r.duration_min != null ? String(Math.round(r.duration_min)) : '';
     if (r.activity === 'natacion') {
@@ -458,6 +582,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             </div>
           </div>
         )}
+        {!shot.url && shot.parsed && <button type="button" class="link alert" onClick={clearShot}>Quitar captura</button>}
         {shot.busy && <p class="muted field-hint" role="status">{shot.busy === 'preparando' ? 'Preparando captura…' : 'Leyendo el entreno…'}</p>}
         {shot.error && <p class="error" role="alert">{shot.error}</p>}
         {shot.parsed && (
@@ -488,20 +613,25 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
         ))}
       </div>
 
-      {fromDraft && (
+      {recovered && (
+        <p class="estimate-pill" role="status">
+          Recuperamos lo que habías escrito. <button type="button" class="link" onClick={() => onRestart(draftId.current)}>Empezar de cero</button>
+        </p>
+      )}
+      {fromDraft && !recovered && (
         <p class="estimate-pill" role="status">
           Cargado desde tu sugerencia. Ajusta lo que hiciste antes de guardar.
         </p>
       )}
 
       {kind === 'series' && isCoachDay(date) && (
-        <CoachReader onSets={(read) => setSets(read.map((b) => ({
-          reps: String(b.reps), laps: String(Math.max(1, Math.round(b.distance_m / pool))), stroke: b.stroke,
+        <CoachReader onSets={(read) => { touch(); setSets(read.map((b) => ({
+          reps: String(b.reps), laps: String(Math.max(1, Math.round(b.distance_m / pool))), m: b.distance_m, stroke: b.stroke,
           rest_s: b.rest_s, block: b.block, send_off: b.send_off_s ? formatMMSS(b.send_off_s) : '', equipment: [],
-        })))} />
+        }))); }} />
       )}
 
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onInput={touch} onChange={touch} onClick={touch}>
         <section class="card">
           {kind === 'otro' && (
             <>
@@ -575,7 +705,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
             <div class="chips">
               {presets.map(([r, m]) => (
                 <button key={`${r}x${m}`} type="button" class="chip" aria-label={`Agregar ${r}×${m}`}
-                  onClick={() => setSets([...sets, emptySet(String(r), String(m / pool))])}>{r}×{m}</button>
+                  onClick={() => setSets([...sets, { ...emptySet(String(r), String(m / pool)), m }])}>{r}×{m}</button>
               ))}
             </div>
             {sets.map((s, i) => {
@@ -587,7 +717,7 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
                     <div><label for={`r${i}`}>Repeticiones</label>
                       <input id={`r${i}`} aria-label={`Repeticiones, serie ${k}`} type="number" inputMode="numeric" value={s.reps} onInput={(e) => updSet(i, { reps: (e.target as HTMLInputElement).value })} /></div>
                     <div><label for={`l${i}`}>Largos cada una</label>
-                      <input id={`l${i}`} aria-label={`Largos por repetición, serie ${k}`} type="number" inputMode="numeric" value={s.laps} onInput={(e) => updSet(i, { laps: (e.target as HTMLInputElement).value })} /></div>
+                      <input id={`l${i}`} aria-label={`Largos por repetición, serie ${k}`} type="number" inputMode="numeric" value={s.laps} onInput={(e) => updSet(i, { laps: (e.target as HTMLInputElement).value, m: undefined })} /></div>
                   </div>
                   <select aria-label={`Estilo, serie ${k}`} value={s.stroke} onChange={(e) => updSet(i, { stroke: (e.target as HTMLSelectElement).value })}>{STROKES.map((x) => <option value={x}>{x}</option>)}</select>
                   <p class="sublabel">Descanso entre repeticiones</p>
@@ -676,8 +806,9 @@ export function NuevoEntreno({ onDone = () => {} }: { onDone?: () => void }) {
           <textarea id="notes" rows={2} value={f.notes} onInput={set('notes')} placeholder="hombro derecho tenso, buena técnica…" />
         </section>
 
+        {isGym && emptyRows > 0 && <p class="muted" role="status">{emptyRows === 1 ? '1 serie sin repeticiones no se guardará.' : `${emptyRows} series sin repeticiones no se guardarán.`}</p>}
         {error && <p class="error" role="alert">{error}</p>}
-        <button class="btn primary full">Guardar entreno</button>
+        <button class="btn primary full" disabled={busy}>Guardar entreno</button>
       </form>
     </main>
   );

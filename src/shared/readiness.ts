@@ -582,7 +582,9 @@ export function chooseAutoKind(
   readiness: ReadinessSummary,
   constraints: DerivedConstraints,
   date?: string,
-): 'swim' | 'gym' | 'rest' {
+  /** Lo habitual de la persona si no hay semana configurada. */
+  base: 'swim' | 'gym' | 'walk' = 'swim',
+): 'swim' | 'gym' | 'walk' | 'rest' {
   if (
     constraints.codes.includes('sugerir_descanso') ||
     (readiness.sleep_h != null && readiness.sleep_h < 5 && readiness.hooper != null && readiness.hooper >= 22)
@@ -598,5 +600,5 @@ export function chooseAutoKind(
   ) {
     return 'gym';
   }
-  return 'swim';
+  return base;
 }

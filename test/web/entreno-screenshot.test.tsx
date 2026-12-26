@@ -23,6 +23,7 @@ const WALK = {
 
 beforeEach(async () => {
   save.mockClear();
+  localStorage.clear();
   apiJson.mockReset();
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   await Promise.all(localDb.tables.map((t) => t.clear()));

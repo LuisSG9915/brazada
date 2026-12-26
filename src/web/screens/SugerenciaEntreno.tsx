@@ -14,8 +14,9 @@ import { localDb } from '../db/local';
 import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { refreshExerciseCatalog } from '../exercise-catalog';
+import { ContinuarRutina, useGuidedStart } from '../components/RutinaPendiente';
 import { StartingWeight } from '../components/StartingWeight';
-import { loadLocalContext, loadStartingContext } from '../local-context';
+import { loadLocalContext, loadStartingContext, localAutoBase } from '../local-context';
 import { withStartingWeights } from '../../shared/starting-weight';
 import { addDays } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
@@ -341,15 +342,21 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
 
   // Como en el servidor: sin perfil, «casa» es solo lo que hay en casa.
   const homeOnly = prefs.mode === 'casa' ? new Set(['casa']) : undefined;
-  const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date) : prefs.mode;
+  const autoBase = localAutoBase(profile, rawWorkouts);
+  const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date, autoBase) : prefs.mode;
   const combine = resolveCombine({ requested: prefs.combine, plan: null, targetKind: autoKind, coach: false });
   const base = prefs.mode === 'sport' && prefs.activity
     ? buildSportWorkout(prefs.activity, prefs.duration_min, dose, { goal, lastWalks })
+    : autoKind === 'walk'
+    ? buildWalkSuggestion({ goal, dayMinutes: prefs.duration_min, lastWalks, constraints: dose })
     : buildDeterministicSuggestion({
       date,
       readiness,
       constraints: dose,
-      prefs: { ...prefs, duration_min: strengthMinutes(prefs.duration_min, combine), ...(homeOnly ? { allowedPlaces: homeOnly } : {}) },
+      prefs: {
+        ...prefs, mode: autoKind, duration_min: strengthMinutes(prefs.duration_min, combine),
+        ...(autoBase !== 'swim' ? { goal, noSwimFallback: true } : {}), ...(homeOnly ? { allowedPlaces: homeOnly } : {}),
+      },
       poolLengthM: poolLen,
       catalog: gymCatalog,
     });
@@ -587,8 +594,9 @@ export function SugerenciaEntreno({
     onUseDraft(nextHref);
   }
 
+  const guidedStart = useGuidedStart();
   function startGuided() {
-    return acceptAndUse('guiado');
+    if (data) void guidedStart.start(data.workout, () => void acceptAndUse('guiado'));
   }
 
   function markAccepted() {
@@ -690,6 +698,8 @@ export function SugerenciaEntreno({
         {tabs && <a class="link" href="/entreno/historial">Historial</a>}
       </header>
       {tabs}
+      {guidedStart.dialog}
+      <ContinuarRutina />
       {program && <a class="card week-link" href="/plan"><strong>{program.done ? '✓ ' : ''}{PROGRAMS[program.program].name}</strong><span class="muted">{program.done ? 'Sesión de hoy hecha →' : `Hoy toca la sesión ${program.progress.next} →`}</span></a>}
 
       {offline && (
@@ -928,7 +938,7 @@ export function SugerenciaEntreno({
             {data.workout.kind !== 'rest' && (
               <div class="sugg-actions">
                 {hasGuided(data.workout) && (
-                  <button type="button" class="btn primary full" disabled={busy} onClick={() => void startGuided()}>
+                  <button type="button" class="btn primary full" disabled={busy} onClick={startGuided}>
                     <IconPlay size={17} />
                     <span>{data.workout.kind === 'swim' ? 'Modo piscina' : 'Empezar rutina'}</span>
                   </button>

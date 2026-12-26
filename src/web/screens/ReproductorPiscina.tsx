@@ -42,7 +42,26 @@ type State = {
   /** Instante en que termina la cuenta atrás (salida o descanso), o empezó la repetición. */
   clockAtMs: number | null;
   startedAtMs: number | null;
+  /** Salió de la pantalla con la sesión a medias: ese rato no cuenta como nado. */
+  pausedAtMs?: number | null;
+  awayMs?: number;
+  /** La app se cerró con el reloj de salida en marcha: hasta cuántas repeticiones pudo hacer. Se pregunta, no se suman. */
+  askMax?: number | null;
 };
+
+/** Estado al reabrir: nada arranca ni se da por hecho solo porque pasó el tiempo. */
+function resumed(s: State, blocks: SuggestedSwimBlock[], now: number): State {
+  const awayMs = (s.awayMs ?? 0) + (s.pausedAtMs != null && s.startedAtMs != null ? Math.max(0, now - s.pausedAtMs) : 0);
+  const base: State = { ...s, awayMs, pausedAtMs: null };
+  const b = blocks[s.block]!;
+  if (s.clockAtMs == null || s.clockAtMs > now) return base;
+  if (s.phase === 'rest') return { ...base, phase: 'ready', clockAtMs: null };
+  if (s.phase === 'swim' && b.send_off_s) {
+    const missed = Math.floor((now - s.clockAtMs) / (b.send_off_s * 1000));
+    return { ...base, phase: 'ready', clockAtMs: null, askMax: Math.min(b.reps, (s.done[s.block] ?? 0) + 1 + missed) };
+  }
+  return base;
+}
 
 type PoolPersisted = State & {
   splashLock?: boolean;
@@ -82,6 +101,8 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   const [busy, setBusy] = useState(false);
   const dirtyRef = useRef(false);
   const finished = useRef(false);
+  /** Dos toques seguidos llegan antes de que el botón se vea apagado. */
+  const saving = useRef(false);
   const lastTickRef = useRef<string | null>(null);
   const mediaHandlersRef = useRef({
     onPlay: () => {},
@@ -105,13 +126,16 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
         if (cancelled || dirtyRef.current) return;
         const saved = row?.value as PoolPersisted | undefined;
         if (saved && Array.isArray(saved.done) && saved.done.length === blocks.length) {
-          setS({
+          setS(resumed({
             block: Math.min(Math.max(0, saved.block ?? 0), blocks.length - 1),
             done: saved.done,
             phase: saved.phase ?? 'ready',
             clockAtMs: saved.clockAtMs ?? null,
             startedAtMs: saved.startedAtMs ?? null,
-          });
+            pausedAtMs: saved.pausedAtMs ?? null,
+            awayMs: saved.awayMs ?? 0,
+            askMax: saved.askMax ?? null,
+          }, blocks, Date.now()));
           if (typeof saved.splashLock === 'boolean') setSplashLock(saved.splashLock);
           if (typeof saved.paceClock === 'boolean') setPaceClock(saved.paceClock);
         }
@@ -146,17 +170,35 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   useWakeLock(s.phase !== 'summary');
 
   function toSummary(state: State) {
-    if (state.startedAtMs != null) setDurationMin(String(Math.max(1, Math.round((Date.now() - state.startedAtMs) / 60_000))));
+    if (state.startedAtMs != null) setDurationMin(String(Math.max(1, Math.round((Date.now() - state.startedAtMs - (state.awayMs ?? 0)) / 60_000))));
     setConfirmExit(false);
-    updateState({ ...state, phase: 'summary', clockAtMs: null });
+    updateState({ ...state, phase: 'summary', clockAtMs: null, askMax: null });
     playDone(soundMode, audioProfile);
+  }
+
+  /** Sale y deja la sesión detenida: el reloj de salida no sigue sumando repeticiones. */
+  function exitPool() {
+    setConfirmExit(false);
+    // Sin haber leído lo guardado ni tocado nada, escribir aquí borraría el avance.
+    if (hydrated || dirtyRef.current) {
+      const value: PoolPersisted = { ...s, phase: 'ready', clockAtMs: null, pausedAtMs: Date.now(), splashLock, paceClock };
+      finished.current = true;
+      void localDb.meta.put({ key: metaKey, value }).catch(() => undefined);
+    }
+    onDone();
+  }
+
+  /** Respuesta a «¿Cuántas repeticiones hiciste?». */
+  function confirmReps(reps: number) {
+    if (reps >= b.reps) return closeBlock(reps);
+    updateState({ ...s, done: s.done.map((v, i) => (i === s.block ? reps : v)), askMax: null });
   }
 
   /** Cierra el bloque con `reps` hechas y pasa al siguiente (o al resumen). */
   function closeBlock(reps: number, state: State = s) {
     const counts = state.done.map((v, i) => (i === state.block ? reps : v));
     if (state.block >= blocks.length - 1) return toSummary({ ...state, done: counts });
-    updateState({ ...state, done: counts, block: state.block + 1, phase: 'ready', clockAtMs: null });
+    updateState({ ...state, done: counts, block: state.block + 1, phase: 'ready', clockAtMs: null, askMax: null });
   }
 
   /** Sale de la pared: con reloj de salida cuenta atrás hasta la siguiente; sin él, cronometra la repetición. */
@@ -201,6 +243,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
 
   mediaHandlersRef.current = {
     onPlay: () => {
+      if (s.askMax != null) return;
       if (s.phase === 'ready' || s.phase === 'rest') go();
     },
     onPause: () => {
@@ -210,6 +253,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       }
     },
     onNext: () => {
+      if (s.askMax != null) return;
       if (s.phase === 'ready' || s.phase === 'rest') go();
       else if (s.phase === 'swim') {
         if (!b.send_off_s) arrive();
@@ -280,6 +324,8 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     const dur = Number(durationMin);
     if (!Number.isFinite(dur) || dur <= 0) return setError('Escribe cuántos minutos nadaste.');
     if (rpe == null) return setError('Elige qué tan duro fue.');
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const id = newId();
@@ -289,29 +335,32 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       const swimDate = draft.date ?? queryDate() ?? todayLocal();
       // Hora real solo si la sesión es de hoy: permite fusionarla con el entreno del reloj.
       const swimStartedAt = swimDate === todayLocal() && s.startedAtMs != null ? new Date(s.startedAtMs).toISOString() : null;
-      await save('workout', {
-        id, local_date: swimDate, started_at: swimStartedAt, kind: 'swim', activity: 'natacion',
-        stroke: main?.block.stroke ?? null, duration_min: dur, moving_min: null, distance_m: total || null,
-        avg_hr: null, swolf: null, kcal_device: null, rpe, notes: null, source: 'manual',
-      });
-      if (swimStartedAt && s.startedAtMs != null) scheduleWatchMerge(getUserTz(), s.startedAtMs);
-      let ord = 0;
-      for (const { block, reps } of swum) {
-        await save('swim_set', {
-          id: newId(), workout_id: id, ord: ++ord, block: block.block, reps, distance_m: swimToM(block.distance_m),
-          stroke: block.stroke, rest_s: block.rest_s, send_off_s: block.send_off_s,
-          equipment: block.equipment.length ? JSON.stringify(block.equipment) : null,
+      // Una sola transacción, como en pesas: ni entreno a medias ni duplicado al reintentar.
+      await localDb.transaction('rw', [localDb.table('workout'), localDb.table('swim_set'), localDb.outbox, localDb.meta], async () => {
+        await save('workout', {
+          id, local_date: swimDate, started_at: swimStartedAt, kind: 'swim', activity: 'natacion',
+          stroke: main?.block.stroke ?? null, duration_min: dur, moving_min: null, distance_m: total || null,
+          avg_hr: null, swolf: null, kcal_device: null, rpe, notes: null, source: 'manual',
         });
-      }
+        let ord = 0;
+        for (const { block, reps } of swum) {
+          await save('swim_set', {
+            id: newId(), workout_id: id, ord: ++ord, block: block.block, reps, distance_m: swimToM(block.distance_m),
+            stroke: block.stroke, rest_s: block.rest_s, send_off_s: block.send_off_s,
+            equipment: block.equipment.length ? JSON.stringify(block.equipment) : null,
+          });
+        }
+        await localDb.meta.delete(metaKey);
+        await localDb.meta.delete('workout_draft');
+      });
       finished.current = true;
-      await localDb.meta.delete(metaKey).catch(() => undefined);
-      await localDb.meta.delete('workout_draft');
+      if (swimStartedAt && s.startedAtMs != null) scheduleWatchMerge(getUserTz(), s.startedAtMs);
       void syncNow().catch(() => undefined);
       setCelebration('workout');
       onDone();
     } catch {
       setError('No se pudo guardar el entreno. Intenta de nuevo.');
-    } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -344,7 +393,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       <header class="pool-head">
         <HoldButton locked={splashLock} class="pool-link" onAction={() => setConfirmExit(true)}>Salir</HoldButton>
         <span>Bloque {s.block + 1}/{blocks.length} · {BLOCK_LABEL[b.block] ?? b.block}</span>
-        <HoldButton locked={splashLock} class="pool-link" onAction={() => toSummary(s)}>Terminar</HoldButton>
+        <HoldButton locked={splashLock} class="pool-link" onAction={() => { if (s.askMax == null) toSummary(s); }}>Terminar</HoldButton>
       </header>
 
       <div class="pool-toggles">
@@ -410,10 +459,23 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
       )}
 
       <p class="pool-note">{caption} · Rep {Math.min(done + 1, b.reps)}/{b.reps}</p>
-      {s.phase === 'ready' && <HoldButton locked={splashLock} class="pool-btn" onAction={() => go()}>Salir a nadar</HoldButton>}
-      {s.phase === 'swim' && !b.send_off_s && <HoldButton locked={splashLock} class="pool-btn" onAction={arrive}>Llegué</HoldButton>}
-      {s.phase === 'rest' && <HoldButton locked={splashLock} class="pool-btn" onAction={() => go()}>Saltar descanso</HoldButton>}
-      <HoldButton locked={splashLock} class="pool-btn ghost" onAction={() => closeBlock(b.reps)}>Bloque listo ✓</HoldButton>
+      {s.askMax != null ? (
+        <>
+          <p class="pool-note" id="pool-ask">¿Cuántas repeticiones hiciste?</p>
+          <div class="pool-toggles" role="group" aria-labelledby="pool-ask">
+            {Array.from({ length: s.askMax - done + 1 }, (_, i) => done + i).map((k) => (
+              <HoldButton key={k} locked={splashLock} class="pool-toggle" onAction={() => confirmReps(k)}>{k}</HoldButton>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          {s.phase === 'ready' && <HoldButton locked={splashLock} class="pool-btn" onAction={() => go()}>Salir a nadar</HoldButton>}
+          {s.phase === 'swim' && !b.send_off_s && <HoldButton locked={splashLock} class="pool-btn" onAction={arrive}>Llegué</HoldButton>}
+          {s.phase === 'rest' && <HoldButton locked={splashLock} class="pool-btn" onAction={() => go()}>Saltar descanso</HoldButton>}
+          <HoldButton locked={splashLock} class="pool-btn ghost" onAction={() => closeBlock(b.reps)}>Bloque listo ✓</HoldButton>
+        </>
+      )}
 
       {countdownNum != null && (
         <div class="pool-countdown" role="status" aria-live="assertive" data-count={countdownNum}>
@@ -429,7 +491,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
             <p>Tu progreso queda guardado para continuar después.</p>
             <div class="pool-modal-actions">
               <button type="button" class="pool-btn" onClick={() => setConfirmExit(false)}>Seguir nadando</button>
-              <button type="button" class="pool-btn ghost" onClick={() => { setConfirmExit(false); onDone(); }}>Salir</button>
+              <button type="button" class="pool-btn ghost" onClick={exitPool}>Salir</button>
             </div>
           </div>
         </div>

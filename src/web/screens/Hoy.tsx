@@ -31,7 +31,10 @@ import { DayBand } from '../components/DayBand';
 import { NutritionCard } from '../components/NutritionCard';
 import { MedsTodayCard } from '../components/MedsTodayCard';
 import { VitalsStrip } from '../components/VitalsStrip';
+import { ContinuarRutina } from '../components/RutinaPendiente';
 import { TrainingCard } from '../components/TrainingCard';
+import { loadLocalContext } from '../local-context';
+import { chooseAutoKind } from '../../shared/readiness';
 import { WorkoutSets } from '../components/WorkoutSets';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
@@ -73,6 +76,7 @@ const PLAN_LABEL: Record<string, string> = { natacion: 'natación', gimnasio: 'g
 const PLAN_WORKOUT: Record<string, string> = { natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata', carrera: 'carrera', bici: 'bici', futbol: 'futbol' };
 /** A partir de esta hora y con al menos esta proteína por cubrir, Hoy ofrece cerrar el día. */
 const CLOSE_DAY_FROM_HOUR = 17;
+const CLOSE_DAY_IF_TRAINING_HOUR = 20;
 const SLOW_LOAD_MS = 2500;
 const DAY_TIMEOUT_MS = 12_000;
 const CLOSE_DAY_MIN_PROTEIN_G = 20;
@@ -245,6 +249,15 @@ export function Hoy() {
     void localDayTraining(date).then((t) => { if (!off) setTraining({ date, value: t }); }).catch(() => undefined);
     return () => { off = true; };
   }, [date, day, tp]);
+  /** El estado de hoy pide descanso. Se mira el check-in y no la sugerencia guardada, que pudo hacerse antes. */
+  const [restDate, setRestDate] = useState<string | null>(null);
+  useEffect(() => {
+    let off = false;
+    if (date === todayLocal()) {
+      void loadLocalContext(date).then((c) => { if (!off) setRestDate(chooseAutoKind(c.readiness, c.constraints, date) === 'rest' ? date : null); }).catch(() => undefined);
+    }
+    return () => { off = true; };
+  }, [date, day]);
   // Mientras se lee el plan guardado se muestra la semana del perfil.
   const todayTraining = training?.date === date ? training.value : trainingForDate(null, tp, date, []);
   const plan = dayEntryOf(todayTraining);
@@ -297,13 +310,20 @@ export function Hoy() {
   const t = day.targets;
   const planDone = program ? program.done : !!plan && plan.activity !== 'descanso'
     && !!day.workouts?.some((w) => w.activity === PLAN_WORKOUT[plan.activity]);
-  const planText = program
-    ? `${heading}: ${PROGRAMS[program.program].name}${program.done ? '' : ` · sesión ${program.progress.next}`}`
+  const planWhat = program
+    ? `${PROGRAMS[program.program].name}${program.done ? '' : ` · sesión ${program.progress.next}`}`
     : plan
     ? plan.activity === 'descanso'
-      ? `${heading}: descanso`
-      : `${heading}: ${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
+      ? 'descanso'
+      : `${PLAN_LABEL[plan.activity]}${plan.coach ? ' · con entrenador' : ''} · ${plan.minutes} min`
     : '';
+  const planText = planWhat && `${heading}: ${planWhat}`;
+  // Para no insistir con lo ya hecho vale también pesas en casa por gimnasio, o un entreno viejo sin actividad.
+  const planCovered = planDone || (!program && !!day.workouts?.some((w) => plan?.activity === 'gimnasio' || plan?.activity === 'casa'
+    ? w.kind === 'gym' : plan?.activity === 'natacion' && w.kind === 'swim'));
+  const pending = date === today && !!plan && plan.activity !== 'descanso' && !planCovered;
+  const restAdvised = pending && !program && restDate === date;
+  const planned = pending && !restAdvised ? { text: planWhat, href: program ? '/plan' : '/entreno/sugerido' } : null;
   const detail = isDetailMode();
   // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
   const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
@@ -313,8 +333,10 @@ export function Hoy() {
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
   const nextStep = pickNextStep({
     hasTargets: !!t || day.reason !== 'perfil_incompleto', hasWellness: !!day.wellness, mealCount: day.meals?.length ?? 0,
-    workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan, suggestion: day.workout_suggestion ?? null, suffix,
-    closeProteinG: !isGentleMode() && date === today && new Date().getHours() >= CLOSE_DAY_FROM_HOUR && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
+    workoutCount: day.workouts?.length ?? 0, hasPlan: !!plan && !restAdvised, planned,
+    suggestion: restAdvised ? { title: 'Hoy conviene descansar', summary: 'por cómo amaneciste' } : day.workout_suggestion ?? null, suffix,
+    // Mucha gente entrena por la tarde: con el entreno pendiente, cerrar el día espera un poco más.
+    closeProteinG: !isGentleMode() && date === today && new Date().getHours() >= (planned ? CLOSE_DAY_IF_TRAINING_HOUR : CLOSE_DAY_FROM_HOUR) && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
       ? Math.round(day.remaining.protein_g) : null,
   });
   // Tali invita a lo mismo que pide la tarjeta de siguiente paso.
@@ -397,6 +419,7 @@ export function Hoy() {
             <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>Entendido</button>
           </p>
         )}
+        {date === today && <ContinuarRutina />}
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
         <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
         {/* El check-in ya pregunta el ánimo: mientras sea el siguiente paso, no se pregunta dos veces. */}

@@ -196,7 +196,7 @@ it('gimnasio con historial 3×12 @ 8 kg RIR 3 en ex_press_inclinado → weight_k
   expect(fresh.progression_note).toBeNull();
 });
 
-it('sin perfil de entrenamiento se comporta como antes (mode auto → swim/gym/rest por chooseAutoKind)', async () => {
+it('sin perfil de entrenamiento ni respuesta de bienvenida se comporta como antes (mode auto → swim/gym/rest por chooseAutoKind)', async () => {
   const res = await gen({ duration_min: 45 });
   expect(res.workout.kind).toBe('swim');
   expect(res.workout.activity).toBeUndefined();
@@ -760,4 +760,62 @@ it('la variante por estancamiento también lleva peso estimado', async () => {
   const ex = (await gen({}, pressAi())).workout.gym_exercises!.find((e) => e.progression_note?.includes('sin avanzar'))!;
   expect(ex.weight_kg).toBeNull();
   expect(ex.est_weight_kg).toBeGreaterThan(0);
+});
+
+// ---- Sin semana configurada, manda lo que la persona dijo en la bienvenida ----
+const answer = (movement: string | null, goal = 'ganar') => env.DB.prepare(
+  "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,movement_profile,updated_at) VALUES ('u1','M','1991-03-15',178,?,1.8,?,?)",
+).bind(goal, movement, NOW).run();
+const past = (id: string, date: string, kind: string) => env.DB.prepare(
+  "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,source,updated_at,synced_at) VALUES (?,'u1',?,?,45,5,'manual',?,?)",
+).bind(id, date, kind, NOW, NOW).run();
+const today = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing }, MON);
+
+it('«Voy al gimnasio» y «Ganar músculo» dan pesas de verdad, no alberca ni un preventivo', async () => {
+  await answer('gym');
+  const res = await gen({ duration_min: 45 });
+  expect(res.workout.kind).toBe('gym');
+  expect(res.workout.template_id).not.toBe('gym_hombro_core');
+  expect(res.workout.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+});
+
+it('«Me muevo poco» da caminata y «deporte» sigue igual', async () => {
+  await answer('sedentario', 'perder');
+  expect((await gen({ duration_min: 45 })).workout.kind).toBe('walk');
+  await env.DB.prepare("UPDATE profiles SET movement_profile = 'deporte'").run();
+  expect((await gen({ duration_min: 45 })).workout.kind).toBe('swim');
+});
+
+it('quien va al gimnasio pero nada conserva su natación, y puede pedirla siempre', async () => {
+  await answer('gym');
+  expect((await gen({ mode: 'swim', duration_min: 45 })).workout.kind).toBe('swim');
+  await past('w1', '2026-12-01', 'swim');
+  expect((await gen({ duration_min: 45 })).workout.kind).toBe('swim');
+});
+
+it('una natación automática ya guardada se rehace una vez; aceptada o pedida a mano, no', async () => {
+  const old = await gen({ duration_min: 45 });
+  expect(old.workout.kind).toBe('swim');
+  await answer('gym');
+  const fixed = await today();
+  expect(fixed.suggestion!.workout.kind).toBe('gym');
+  expect((await today()).suggestion!.id).toBe(fixed.suggestion!.id);
+
+  const asked = await gen({ mode: 'swim', duration_min: 45 });
+  expect((await today()).suggestion!.id).toBe(asked.id);
+  await env.DB.prepare('DELETE FROM suggestions').run();
+  await env.DB.prepare('DELETE FROM profiles').run();
+  const accepted = await gen({ duration_min: 45 });
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  await answer('gym');
+  expect((await today()).suggestion!.id).toBe(accepted.id);
+});
+
+it('sin semana, la caminata avanza con lo caminado', async () => {
+  await answer('sedentario', 'ganar');
+  const first = (await gen({ duration_min: 60 })).workout.walk!.minutes;
+  await env.DB.batch(['2026-12-02', '2026-12-04', '2026-12-05'].map((d, i) => env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,activity,duration_min,rpe,source,updated_at,synced_at) VALUES (?,'u1',?,'other','caminata',40,3,'manual',?,?)",
+  ).bind(`c${i}`, d, NOW, NOW)));
+  expect((await gen({ duration_min: 60 })).workout.walk!.minutes).toBeGreaterThan(Math.max(first, 39));
 });
