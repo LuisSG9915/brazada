@@ -82,6 +82,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     const { unmount } = render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
 
     fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hice las 2' }));
     await waitFor(() => expect(screen.getByText('4 × 100 crol')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Reloj 60s/i }));
 
@@ -120,10 +121,16 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     fireEvent.pointerUp(advanceBtn);
     expect(screen.getByText('2 × 100 libre')).toBeTruthy();
 
-    // Pulsación mantenida (>=600 ms): dispara el avance de bloque.
+    // Pulsación mantenida (>=600 ms): abre la pregunta de cuántas hizo.
     fireEvent.pointerDown(advanceBtn);
     act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS); });
     fireEvent.pointerUp(advanceBtn);
+    // La pregunta tampoco se contesta con una gota.
+    const all = screen.getByRole('button', { name: 'Hice las 2' });
+    fireEvent.click(all);
+    expect(screen.getByText('2 × 100 libre')).toBeTruthy();
+    fireEvent.pointerDown(all);
+    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS); });
     expect(screen.getByText('4 × 100 crol')).toBeTruthy();
   });
 
@@ -134,6 +141,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
     // Pasamos al bloque 2 (send_off_s: 10, 4 reps).
     fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hice las 2' }));
     expect(screen.getByText('4 × 100 crol')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Salir a nadar'));
@@ -305,5 +313,156 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     fireEvent.click(screen.getByText('Terminar'));
     expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('40');
     again.unmount();
+  });
+
+  it('«Bloque listo» pregunta cuántas y se puede deshacer', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null, block: 0, done: [0, 0] } });
+    open();
+    await screen.findByText('En la pared · Rep 1/2');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    expect(screen.getByText('2 × 100 libre')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hice 1' }));
+    expect(await screen.findByText('4 × 100 crol')).toBeTruthy();
+    await waitFor(async () => expect((await stored()).done).toEqual([1, 0]));
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer bloque anterior' }));
+    expect(await screen.findByText('En la pared · Rep 1/2')).toBeTruthy();
+    // Al salir a nadar ya no hay qué deshacer.
+    fireEvent.click(screen.getByText('Salir a nadar'));
+    fireEvent.click(screen.getByText('Llegué'));
+    expect(screen.queryByRole('button', { name: 'Deshacer bloque anterior' })).toBeNull();
+  });
+
+  it('mientras pregunta el reloj no suma; al seguir en el bloque se pone al día', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'swim', clockAtMs: T0 + 4_000 } });
+    open();
+    await screen.findByText('Próxima salida · Rep 2/4');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    await act(async () => { vi.advanceTimersByTime(5_000); });
+    expect((await stored()).done).toEqual([2, 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir en el bloque' }));
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect(screen.getByText('Próxima salida · Rep 3/4')).toBeTruthy();
+  });
+
+  it('en el resumen se corrige cada bloque y los metros van con eso', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null } });
+    const { onDone } = open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hice las 4' }));
+    expect(await screen.findByText(/600/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Menos repeticiones, Principal, 4 × 100 crol' }));
+    expect(screen.getByText('Hiciste 3 de 4')).toBeTruthy();
+    expect(screen.getByText(/500/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Más repeticiones, Calentamiento, 2 × 100 libre' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole('radio')[1]!);
+    vi.useRealTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(saveMock.mock.calls[0]).toMatchObject(['workout', { distance_m: 500 }]);
+    expect(saveMock.mock.calls.filter((c) => c[0] === 'swim_set').map((c) => (c[1] as any).reps)).toEqual([2, 3]);
+  });
+
+  it('volver a la alberca regresa al bloque en que ibas, con lo corregido y sin sumar minutos', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null, block: 0, done: [1, 0] } });
+    open();
+    await screen.findByText('En la pared · Rep 2/2');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    await screen.findByText('4 × 100 crol');
+    fireEvent.click(screen.getByText('Terminar'));
+    const min = (await screen.findByRole('spinbutton') as HTMLInputElement).value;
+    fireEvent.click(screen.getByRole('button', { name: 'Menos repeticiones, Calentamiento, 2 × 100 libre' }));
+    vi.setSystemTime(T0 + 30 * 60_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
+    // Al bloque 2, no al 1 que ya estaba cerrado.
+    expect(await screen.findByText('En la pared · Rep 1/4')).toBeTruthy();
+    await waitFor(async () => expect((await stored()).done).toEqual([1, 0]));
+    fireEvent.click(screen.getByText('Terminar'));
+    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe(min);
+  });
+
+  it('cerrar por error el último bloque se deshace desde el resumen', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null } });
+    open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hice las 4' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a la alberca' }));
+    expect(await screen.findByText('En la pared · Rep 2/4')).toBeTruthy();
+  });
+
+  it('reabrir en el resumen conserva los minutos', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, startedAtMs: T0 - 30 * 60_000, phase: 'summary', clockAtMs: null, pausedAtMs: T0 - 5 * 60_000 } });
+    open();
+    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('25');
+  });
+
+  it('volver del resumen conserva lo hecho o corregido; solo «Hice las N» sin corregir se toma como error', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null } });
+    open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hice 2' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Más repeticiones, Principal, 4 × 100 crol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
+    expect(await screen.findByText('En la pared · Rep 4/4')).toBeTruthy();
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a la alberca' }));
+    fireEvent.click(screen.getByText('Terminar'));
+    expect(await screen.findByText('Hiciste 3 de 4')).toBeTruthy();
+  });
+
+  it('un bloque completo no acepta repeticiones de más, y al volver sigue el que falta', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null, block: 0, done: [1, 0] } });
+    open();
+    await screen.findByText('En la pared · Rep 2/2');
+    fireEvent.click(screen.getByText('Terminar'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Más repeticiones, Calentamiento, 2 × 100 libre' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
+    expect(await screen.findByText('En la pared · Rep 1/4')).toBeTruthy();
+    // Con todo completo se queda en el último, sin pasarse.
+    fireEvent.click(screen.getByText('Terminar'));
+    for (let i = 0; i < 4; i++) fireEvent.click(await screen.findByRole('button', { name: 'Más repeticiones, Principal, 4 × 100 crol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
+    fireEvent.click(await screen.findByText('Bloque listo ✓'));
+    expect(await screen.findByText('Hiciste 4 de 4')).toBeTruthy();
+  });
+
+  it('los minutos y el esfuerzo escritos sobreviven a reabrir y a volver a la alberca', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null } });
+    const v = open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Terminar'));
+    fireEvent.input(await screen.findByRole('spinbutton'), { target: { value: '45' } });
+    fireEvent.click(screen.getAllByRole('radio')[2]!);
+    await waitFor(async () => expect(await stored()).toMatchObject({ minutes: '45', rpe: 7 }));
+    v.unmount();
+    open();
+    await waitFor(() => expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('45'));
+    expect((screen.getAllByRole('radio')[2] as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
+    await screen.findByText('En la pared · Rep 2/4');
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    fireEvent.click(screen.getByText('Terminar'));
+    // Lo escrito más lo nadado después.
+    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('55');
+  });
+
+  it('al cerrar un bloque salta los que ya están completos', async () => {
+    useClock();
+    await localDb.meta.put({ key, value: { ...at, phase: 'ready', clockAtMs: null, block: 0, done: [1, 4] } });
+    open();
+    await screen.findByText('En la pared · Rep 2/2');
+    fireEvent.click(screen.getByText('Bloque listo ✓'));
+    expect(await screen.findByText('Entreno terminado')).toBeTruthy();
   });
 });

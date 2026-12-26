@@ -93,6 +93,8 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
     .map((w) => ({
       id: String(w.id),
       kind: String(w.kind),
+      title: w.title == null ? null : String(w.title),
+      notes: w.notes == null ? null : String(w.notes),
       stroke: w.stroke == null ? null : String(w.stroke),
       duration_min: Number(w.duration_min),
       rpe: w.rpe == null ? null : Number(w.rpe),

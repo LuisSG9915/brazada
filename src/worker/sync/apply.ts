@@ -6,9 +6,9 @@ import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityN
 import { dayStatusId } from '../../shared/entity-constants';
 import { addDays, localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
-import { srpe, hooper } from '../../shared/load';
-import { exerciseKcalNet } from '../../shared/targets';
-import { mergeWatchWorkouts } from '../workouts/merge';
+import { hooper } from '../../shared/load';
+import { workoutDerived } from '../workouts/derive';
+import { absorbLinked, mergeWatchWorkouts, resendWatch, reviveWatch, separateWatch, validWatchId } from '../workouts/merge';
 import { goalSafetyError, isBodyGoal, type Goal } from '../../shared/goals';
 import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
 import { hasHealthConsent, CONSENT_REQUIRED } from '../consent';
@@ -38,7 +38,11 @@ function keyOf(entity: EntityName, id: string) {
   return { where: 'id = ?', params: [id] };
 }
 
-type MutationCtx = { healthConsent?: boolean; userTz?: string };
+type MutationCtx = {
+  healthConsent?: boolean; userTz?: string;
+  /** Entrenos que la persona quita en este mismo envío: no se reviven al separar o quitar el que tenían unido. */
+  removed?: Set<string>;
+};
 
 export async function applyMutations(
   db: D1Database, userId: string, muts: Mutation[],
@@ -47,7 +51,7 @@ export async function applyMutations(
   const rejected: Rejection[] = [];
   /** Mutaciones que perdieron el last-write-wins: el cliente debe recibir la fila ganadora para no quedar desalineado. */
   const stale: { entity: EntityName; id: string }[] = [];
-  const ctx: MutationCtx = {};
+  const ctx: MutationCtx = { removed: new Set(muts.flatMap((m) => (m.entity === 'workout' && m.op === 'delete' ? [m.id] : []))) };
   for (const m of muts) {
     try {
       if ((await applyOne(db, userId, m, ctx)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
@@ -109,6 +113,10 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
   if (m.op === 'delete') {
     if (!existing) return;
     if (m.updated_at <= existing.updated_at) return 'stale';
+    // Ese teléfono aún veía los dos y quitó el suyo por repetido: el del reloj, ya unido, no debe perderse con él.
+    const known = name === 'workout' && m.data && 'watch_id' in m.data ? { id: m.data.watch_id } : null;
+    const link = known && (await watchIdOf(db, userId, m.id));
+    if (known && link && link !== known.id && !ctx.removed?.has(link)) await reviveWatch(db, userId, link);
     await db_.run(
       `UPDATE ${table} SET deleted_at = ${SQL_NOW}, updated_at = ?, synced_at = ${SQL_NOW}
        WHERE ${key.where} AND user_id = :uid AND updated_at < ?`,
@@ -128,10 +136,16 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
 
   if (name === 'habit_log' && data.id !== habitLogId(String(data.habit_id), String(data.local_date))) throw new Reject('datos_invalidos');
 
+  /** Unión que la persona deshizo. Se nombra: un `watch_id` vacío de un teléfono atrasado no separa otra. */
+  const unlink = name === 'workout' && data.watch_id === '' && typeof m.data?.unlink === 'string' ? m.data.unlink : null;
+
   if (existing && m.updated_at <= existing.updated_at) {
     // Perdió el last-write-wins. En bienestar, el reloj (ingesta) pudo adelantar la fila sin saber de lo que la persona
     // capturó sin conexión: se rescatan sus campos manuales donde el servidor aún no tiene valor.
     if (name === 'wellness') await fillWellnessManualGaps(db, userId, data);
+    // Lo mismo con «es el mismo que marcó tu reloj»: ese teléfono ya ocultó el del reloj.
+    if (name === 'workout' && data.watch_id) await rescueWatchLink(db, userId, String(data.id), data.watch_id);
+    else if (unlink && unlink === await watchIdOf(db, userId, String(data.id))) await separateWatch(db, userId, String(data.id), unlink);
     return 'stale';
   }
 
@@ -154,16 +168,40 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
 
   if (name === 'goal') await checkGoal(db, userId, data as unknown as Goal);
 
+  let linkedNow = false;
+  let unlinked: string | null = null;
+  if (name === 'workout' && data.watch_id != null) {
+    const cur = await watchIdOf(db, userId, String(data.id));
+    if (data.watch_id === '') {
+      if (cur && cur === unlink) unlinked = cur;
+      else if (cur) data.watch_id = cur;
+    }
+    else if (!cur) {
+      linkedNow = true;
+      data.watch_id = await validWatchId(db, userId, String(data.id), data.watch_id);
+    } else if (cur !== data.watch_id) {
+      await resendWatch(db, userId, data.watch_id);
+      data.watch_id = cur;
+    }
+  }
+
   await derive(db, userId, name, data, ctx);
 
+  // Antes de guardar: si la petición se corta aquí, el reintento lo repite.
+  if (unlinked && !ctx.removed?.has(unlinked)) await reviveWatch(db, userId, unlinked);
   // Corregir un entreno puede dejar una meta sin cumplir: solo entonces se borra `completed_at`, y hay que pedirlo.
-  await upsertRow(db, userId, name, data, name === 'goal' && m.data?.reopen === true ? [] : undefined);
+  await upsertRow(db, userId, name, data, name === 'goal' && m.data?.reopen === true ? [] : unlinked ? ['title'] : undefined);
   // Si el lote actualiza el perfil (p. ej. otorga consentimiento), invalidar la caché para las siguientes mutaciones.
   if (name === 'profile') ctx.healthConsent = undefined;
 
   // Sesión guiada con hora real: fusionarla con el entreno del reloj si ya llegó.
   if (name === 'workout' && data.started_at && data.source === 'manual') {
     await mergeWatchWorkouts(db, userId, [String(data.local_date)]);
+  }
+  if (name === 'workout') {
+    await absorbLinked(db, userId, 'own', [String(data.id)], { first: linkedNow });
+    // Un teléfono atrasado puede reescribir, y así revivir, el del reloj que ya se unió a otro.
+    if (data.external_id != null) await absorbLinked(db, userId, 'watch', [String(data.id)]);
   }
 }
 
@@ -210,6 +248,21 @@ async function fillWellnessManualGaps(db: D1Database, userId: string, data: Row)
     const h = w ? hooper(w as Parameters<typeof hooper>[0]) : null;
     await db.prepare('UPDATE wellness SET hooper = ? WHERE user_id = ? AND local_date = ?').bind(h ?? null, userId, data.local_date).run();
   } catch { /* escalas incompletas: queda como estaba */ }
+}
+
+const watchIdOf = async (db: D1Database, userId: string, id: string): Promise<string | null> =>
+  (await scoped(db, userId).first<{ watch_id: string | null }>('SELECT watch_id FROM workouts WHERE id = ? AND user_id = :uid', id))?.watch_id || null;
+
+/** Guarda solo el enlace con el reloj de una edición que perdió ante otra más nueva. */
+async function rescueWatchLink(db: D1Database, userId: string, id: string, watchId: unknown): Promise<void> {
+  const link = await validWatchId(db, userId, id, watchId);
+  if (!link) return;
+  const r = await scoped(db, userId).run(
+    `UPDATE workouts SET watch_id = ?, synced_at = ${SQL_NOW} WHERE id = ? AND user_id = :uid AND watch_id IS NULL AND deleted_at IS NULL`, link, id);
+  // Aunque ya estuviera guardado: un intento anterior pudo cortarse antes de absorber el del reloj.
+  await absorbLinked(db, userId, 'own', [id], { first: r.meta.changes > 0 || 'pendiente' });
+  // Unido a otro, o quitado: el que este teléfono ocultó sigue contando. Si sí se unió, ya está borrado y esto no hace nada.
+  await resendWatch(db, userId, watchId);
 }
 
 /** Filas ganadoras del servidor para las mutaciones que perdieron el LWW (mismo formato que `changesSince`). */
@@ -309,23 +362,7 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
     }
     Object.assign(data, n);
   } else if (name === 'workout') {
-    const rpe = data.rpe as number | null | undefined;
-    if (rpe == null) {
-      data.load_srpe = null;
-      data.kcal_net = null;
-      return;
-    }
-    data.load_srpe = srpe(rpe, Number(data.duration_min));
-    const w = await s.first<{ weight_kg: number }>(
-      `SELECT weight_kg FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL
-       AND local_date <= ? ORDER BY local_date DESC, updated_at DESC LIMIT 1`, data.local_date);
-    data.kcal_net = w
-      ? exerciseKcalNet({
-        kind: data.kind as 'swim' | 'gym' | 'other', rpe, durationMin: Number(data.duration_min),
-        movingMin: data.moving_min as number | null | undefined, stroke: data.stroke as string | null | undefined,
-        activity: data.activity as string | null | undefined,
-      }, w.weight_kg)
-      : null;
+    Object.assign(data, await workoutDerived(db, userId, data));
   } else if (name === 'wellness') {
     try {
       data.hooper = hooper(data as Parameters<typeof hooper>[0]);

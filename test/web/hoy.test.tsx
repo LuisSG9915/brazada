@@ -876,3 +876,18 @@ it('sin semana configurada, Hoy cuenta días igual que Progreso', async () => {
   render(<Hoy />);
   expect(await screen.findByText(/1 de 3 días con entreno esta semana/)).toBeTruthy();
 });
+
+it('pregunta si el entreno registrado es el mismo que marcó el reloj, también sin señal, y recuerda el «no»', async () => {
+  const d = todayLocal();
+  await localDb.table('workout').bulkPut([
+    { id: 'm1', local_date: d, kind: 'other', activity: 'caminata', duration_min: 30, rpe: 4, source: 'manual' },
+    { id: 'd1', local_date: d, kind: 'other', activity: 'caminata', duration_min: 32, distance_m: 2600, started_at: `${d}T14:02:00Z`, source: 'health_connect', external_id: 'hc' },
+  ]);
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<Hoy />);
+  const q = await screen.findByRole('group', { name: /¿es el mismo que marcó tu reloj\?/ });
+  expect(q.textContent).toContain('32 min · 2.6 km');
+  fireEvent.click(screen.getByRole('button', { name: 'No, son dos' }));
+  await waitFor(() => expect(screen.queryByRole('group', { name: /¿es el mismo/ })).toBeNull());
+  expect((await localDb.meta.get('watch_not_same'))?.value).toEqual(['m1:d1']);
+});

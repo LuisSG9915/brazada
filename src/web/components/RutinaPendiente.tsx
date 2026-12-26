@@ -4,7 +4,7 @@ import { formatShortDateEs } from '../../shared/dates';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { useDialogFocus } from '../a11y';
 import { useBackHandler } from '../back';
-import { asSummary, clearActive, continueHref, isGuided, playerSteps, readActive, writeActive, type ActiveRoutine } from '../rutina-player';
+import { asSummary, clearActive, continueHref, freezeState, isGuided, playerSteps, readActive, writeActive, type ActiveRoutine } from '../rutina-player';
 import { unsafeItems } from '../../shared/suggestion-state';
 import { loadLocalContext, localYesterdayMuscles } from '../local-context';
 import { todayLocal } from '../today';
@@ -18,10 +18,13 @@ function progressText({ draft, state }: ActiveRoutine): string {
   return `${state.logged.length} de ${total} ${steps.some((s) => s.block) ? 'pasos' : 'series'}`;
 }
 
-/** Lee la rutina a medias; null si no hay o si todavía no se hizo ninguna serie. */
+/** Lee la rutina a medias; null si no hay o si todavía no se hizo ninguna serie, ni segundos de un tramo de carrera. */
 async function pendingRoutine(): Promise<ActiveRoutine | null> {
   const row = await readActive().catch(() => null);
-  return row && row.state.logged.length > 0 ? row : null;
+  if (!row) return null;
+  const leg = playerSteps(row.draft.workout)[row.state.exIdx];
+  const legStarted = row.state.phase === 'work' && leg?.block === 'intervalo' && freezeState(row.state, row.savedAtMs, Date.now()).timedLeft < leg.reps;
+  return row.state.logged.length > 0 || legStarted ? row : null;
 }
 
 const listEs = (names: string[]) => new Intl.ListFormat('es', { type: 'conjunction' }).format(names);
@@ -111,7 +114,7 @@ function PendingDialog({ row, onClose, onContinue, onReview, onRestart }: {
         {failed && <p class="error" role="alert">No se pudo leer el teléfono. Intenta de nuevo.</p>}
         <button type="button" class="btn primary full" onClick={onContinue}>Continuar esa rutina</button>
         <button type="button" class="btn full" onClick={run(onReview)}>Terminarla y guardar</button>
-        <button type="button" class="link alert" onClick={run(onRestart)}>Empezar de nuevo y borrar {setsText(row.state.logged.length)}</button>
+        <button type="button" class="link alert" onClick={run(onRestart)}>Empezar de nuevo y borrar {row.state.logged.length ? setsText(row.state.logged.length) : 'esa'}</button>
       </div>
     </div>
   );

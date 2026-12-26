@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterExercises, groupByMonth, listSessions, monthSummary, muscleOf, sessionOfDay, type SessionContext, type WorkoutRow } from '../../src/shared/exercise-library';
+import { filterExercises, groupByMonth, listSessions, monthSummary, muscleOf, sessionOfDay, sportOf, workoutName, type SessionContext, type WorkoutRow } from '../../src/shared/exercise-library';
 import { GYM_TEMPLATES } from '../../src/shared/workout-templates';
 
 const row = (id: string, local_date: string, kind: string, x: Partial<WorkoutRow> = {}): WorkoutRow => ({ id, local_date, kind, duration_min: 30, ...x });
@@ -77,4 +77,10 @@ describe('sesiones', () => {
     expect(sessionOfDay(list, '2026-12-21')?.id).toBe(s?.id);
     expect(sessionOfDay([], '2026-12-21')).toBeNull();
   });
+});
+
+it('el cardio de máquina cuenta en Cardio y se llama como la máquina', () => {
+  expect(sportOf({ kind: 'other', activity: 'cardio' })).toBe('cardio');
+  expect(workoutName({ kind: 'other', activity: 'cardio', title: 'Elíptica' })).toBe('Elíptica');
+  expect(workoutName({ kind: 'other', activity: 'carrera', title: 'Semana 1' })).toBeNull();
 });

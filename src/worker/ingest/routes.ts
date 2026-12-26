@@ -6,7 +6,8 @@ import { isLocalDate, localDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { SQL_NOW } from '../sync/apply';
 import { createIngestToken, hasIngestToken, requireIngestToken, revokeIngestToken } from './token';
-import { mergeWatchWorkouts } from '../workouts/merge';
+import type { LinkRow } from '../../shared/watch-link';
+import { absorbLinked, mergeWatchWorkouts, unitedWatches } from '../workouts/merge';
 import { requireRecentAuth } from '../auth/session';
 
 const DEFAULT_TZ = 'America/Mexico_City';
@@ -107,7 +108,7 @@ export const handleIngest = async (c: Context<AppEnv>) => {
 
   for (const w of d.workouts) {
     const { kind, activity } = mapWorkoutType(w.type);
-    // Un entreno que la persona borró no se resucita; uno vigente se actualiza con los datos del reloj. `updated_at` no se toca:
+    // Un entreno que la persona borró no se resucita; uno vigente, o unido a uno de la app, se actualiza con los datos del reloj. `updated_at` no se toca:
     // si la persona lo corrigió sin conexión antes de esta ingesta, su corrección debe ganar.
     stmts.push(db.prepare(
       `INSERT INTO workouts (id, user_id, local_date, started_at, kind, activity, duration_min, moving_min, distance_m, avg_hr, max_hr, swolf,
@@ -116,7 +117,7 @@ export const handleIngest = async (c: Context<AppEnv>) => {
        ON CONFLICT (user_id, source, external_id) DO UPDATE SET started_at = excluded.started_at, duration_min = excluded.duration_min,
          moving_min = excluded.moving_min, distance_m = excluded.distance_m, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr,
          swolf = excluded.swolf, kcal_device = excluded.kcal_device, synced_at = ${SQL_NOW}
-       WHERE workouts.deleted_at IS NULL
+       WHERE (workouts.deleted_at IS NULL OR EXISTS (SELECT 1 FROM workouts o WHERE o.user_id = workouts.user_id AND o.watch_id = workouts.id AND o.deleted_at IS NULL))
          AND (${WATCH_COLS.map((c) => `workouts.${c} IS NOT excluded.${c}`).join(' OR ')})`,
     ).bind(newId(), userId, localDate(w.start, tz), w.start, kind, activity, round(w.duration_s / 60, 1),
       w.moving_s ? round(w.moving_s / 60, 1) : null, w.distance_m ?? null, w.avg_hr ?? null, w.max_hr ?? null, w.swolf ?? null,
@@ -149,7 +150,10 @@ export const handleIngest = async (c: Context<AppEnv>) => {
     ).bind(`hw_${userId}_${d.date}`, userId, d.date, round(d.weight_kg, 2), d.source, now));
   }
 
+  // Cómo estaban los ya unidos: así se sabe qué copió la app del reloj y qué corrigió la persona.
+  const united: Map<string, LinkRow> = await unitedWatches(db, userId, d.source, d.workouts.map((w) => w.external_id));
   if (stmts.length) await db.batch(stmts);
+  if (united.size) await absorbLinked(db, userId, 'watch', [...united.keys()], { prev: united });
   // Entrenos del reloj: fusionarlos con la sesión guiada de la misma hora (síncrono, idempotente).
   const withStart = d.workouts.filter((w) => w.start).map((w) => localDate(w.start, tz));
   if (withStart.length) await mergeWatchWorkouts(db, userId, withStart);

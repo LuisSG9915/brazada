@@ -38,6 +38,7 @@ import { chooseAutoKind } from '../../shared/readiness';
 import { workoutName } from '../../shared/exercise-library';
 import { WorkoutSets } from '../components/WorkoutSets';
 import { useWorkoutActions } from '../use-workout-actions';
+import { MismoEntreno, useWatchQuestions } from '../components/MismoEntreno';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
 import { Vestidor } from '../components/Vestidor';
@@ -107,6 +108,7 @@ export function Hoy() {
   const [celebration, setCelebration] = useState(() => takeCelebration());
   const toast = useActionToast();
   const own = useWorkoutActions(toast.show);
+  const sameAs = useWatchQuestions(day, date);
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
   const [settled, setSettled] = useState(false);
@@ -507,6 +509,10 @@ export function Hoy() {
                       <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`}
                         onClick={() => void own.drop(w.id, label, () => load(date), () => window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }))).catch(() => toast.show('No se pudo quitar. Intenta de nuevo.'))}>Quitar</button>
                     </div>
+                    {sameAs.has(w.id) && (
+                      <MismoEntreno id={w.id} label={label} watches={sameAs.get(w.id)!} show={toast.show}
+                        onChange={() => { window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date })); }} />
+                    )}
                     <WorkoutSets workoutId={w.id} actions={own.actions} />
                     {detail && (metrics.length > 0 || zones) && (
                       <details class="more workout-device">

@@ -48,7 +48,7 @@ const TABLES: Record<string, string> = {
   own_exercises: 'SELECT * FROM exercises WHERE owner_user_id = :uid ORDER BY id',
   passkeys: 'SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = :uid ORDER BY created_at',
 };
-const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key']);
+const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key', 'watch_id']);
 
 type Row = Record<string, unknown>;
 const clean = (rows: Row[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !INTERNAL.has(k))));

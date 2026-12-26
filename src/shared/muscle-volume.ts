@@ -177,6 +177,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   carrera: 'Carrera',
   bici: 'Bici',
   futbol: 'Fútbol',
+  cardio: 'Cardio',
   natacion: 'Alberca',
   fuerza: 'Pesas',
   casa: 'Casa',
@@ -361,7 +362,7 @@ export function computeMuscleSnapshot(input: {
     const label = ACTIVITY_LABELS[act] ?? 'Movimiento';
     const chip = mins > 0 ? `${label} · ${mins} min` : label;
     const eq = Math.max(1, Math.min(5, Math.round((mins || 20) / 12)));
-    if (['caminata', 'carrera', 'bici', 'futbol'].includes(act)) {
+    if (['caminata', 'carrera', 'bici', 'futbol', 'cardio'].includes(act)) {
       addContribution('pierna', eq, w, chip);
       addContribution('gluteo', eq * 0.5, w, chip);
       addContribution('core', eq * 0.35, w, chip);

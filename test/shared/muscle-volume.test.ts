@@ -84,4 +84,13 @@ describe('muscle-volume', () => {
     expect(snap.taliBubble).toMatch(/Descansar también es parte del ritmo/);
     expect(snap.taliBubble).not.toMatch(/XP|medalla|insignia|racha|fallaste/i);
   });
+
+  it('el cardio de máquina cuenta sobre todo en piernas y dice que es cardio', () => {
+    const snap = computeMuscleSnapshot({
+      today: '2026-12-26', period: 'day', offset: 0, gymSets: [], swimSets: [], exercises: [],
+      workouts: [{ id: 'e', local_date: '2026-12-26', kind: 'other', activity: 'cardio', duration_min: 36 }],
+    });
+    expect(snap.muscles.pierna.series).toBe(3);
+    expect(snap.muscles.pierna.exercises).toEqual(['Cardio · 36 min']);
+  });
 });

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { GYM_TEMPLATES } from '../../src/shared/workout-templates';
@@ -256,3 +256,54 @@ it('Historial: nombre de la rutina, corregir, quitar con deshacer y repetir', as
   expect(((await localDb.meta.get('workout_draft'))!.value as any).workout).toMatchObject({ title: 'Mi pecho', gym_exercises: [{ exercise_id: 'ex_lagartijas', sets: 1, reps: 12 }] });
 });
 
+
+it('Historial pregunta cuál del reloj es y al unir deja uno solo', async () => {
+  const w = (o: object) => ({ local_date: today, kind: 'other', activity: 'carrera', source: 'health_connect', updated_at: '2026-12-01T00:00:00.000Z', ...o });
+  await localDb.table('workout').bulkPut([
+    w({ id: 'm1', duration_min: 30, rpe: 6, source: 'manual' }),
+    w({ id: 'd1', duration_min: 31, distance_m: 5000, started_at: `${today}T13:00:00Z`, external_id: 'a' }),
+    w({ id: 'd2', duration_min: 45, distance_m: 7000, started_at: `${today}T20:00:00Z`, external_id: 'b' }),
+  ]);
+  mount('/entreno/historial', <HistorialEntrenos />);
+  expect(await screen.findByText('¿Es uno de los que marcó tu reloj?')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /31 min · 5 km/ }));
+  await waitFor(() => expect(screen.getAllByRole('link', { name: /^Corregir/ })).toHaveLength(2));
+  expect(await localDb.table('workout').get('m1')).toMatchObject({ watch_id: 'd1', distance_m: 5000, rpe: 6 });
+  await waitFor(() => expect(screen.queryByText(/marcó tu reloj/)).toBeNull());
+});
+
+describe('cardio de máquina', () => {
+  const machine = (id: string, name: string) => localDb.exercises.put({ id, name, muscle_groups: ['cuádriceps', 'cardio'], place: 'gimnasio', images: [] } as never);
+
+  it('de la ficha se registra en minutos, cuenta en Cardio y lleva su nombre', async () => {
+    await machine('fx_Elliptical_Trainer', 'Elíptica');
+    const v = mount('/entreno/ejercicio/fx_Elliptical_Trainer?ver=cardio', <FichaEjercicio id="fx_Elliptical_Trainer" />);
+    const href = (await screen.findByRole('link', { name: 'Registrar este ejercicio' })).getAttribute('href')!;
+    expect(href).toBe('/entreno/nuevo?tab=otro&act=cardio&ejercicio=fx_Elliptical_Trainer');
+    v.unmount();
+    const form = mount(href, <NuevoEntreno />);
+    expect(await screen.findByText('Elíptica')).toBeTruthy();
+    expect(screen.queryByLabelText(/Repeticiones|Peso/)).toBeNull();
+    fireEvent.input(screen.getByLabelText('Duración (min)'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('radio', { name: /^Moderado/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    await waitFor(async () => expect(await localDb.table('workout').count()).toBe(1));
+    expect((await localDb.table('workout').toArray())[0]).toMatchObject({ kind: 'other', activity: 'cardio', title: 'Elíptica', duration_min: 25 });
+    expect(await localDb.table('gym_set').count()).toBe(0);
+    form.unmount();
+    mount('/entreno/historial', <HistorialEntrenos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cardio' }));
+    expect(await screen.findByText('Elíptica')).toBeTruthy();
+  });
+
+  it('la caminadora va a Carrera, también con un enlace anterior, y un borrador de pesas no se mezcla', async () => {
+    await machine('fx_Running_Treadmill', 'Correr en caminadora');
+    const v = mount('/entreno/nuevo?tab=gym&ejercicio=ex_plancha', <NuevoEntreno />);
+    fireEvent.input(await screen.findByLabelText('Segundos ex_plancha 1'), { target: { value: '40' } });
+    v.unmount();
+    mount('/entreno/nuevo?tab=gym&ejercicio=fx_Running_Treadmill', <NuevoEntreno />);
+    await waitFor(() => expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true));
+    expect(screen.queryByText(/Recuperamos/)).toBeNull();
+    expect(screen.queryByLabelText('Segundos ex_plancha 1')).toBeNull();
+  });
+});

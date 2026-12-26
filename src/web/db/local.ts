@@ -163,8 +163,10 @@ function requestBackgroundSync() {
 export async function remove(entity: EntityName, id: string): Promise<void> {
   const at = nowIso();
   await localDb.transaction('rw', localDb.table(entity), localDb.outbox, async () => {
+    // De un entreno se dice qué unión con el reloj se conocía: el servidor no quita también el del reloj a quien aún veía los dos.
+    const data = entity === 'workout' ? { watch_id: (await localDb.table(entity).get(id))?.watch_id || null } : {};
     await localDb.table(entity).update(id, { deleted_at: at, updated_at: at });
-    await localDb.outbox.add({ id, entity, op: 'delete', data: {}, updated_at: at });
+    await localDb.outbox.add({ id, entity, op: 'delete', data, updated_at: at });
   });
   requestBackgroundSync();
 }

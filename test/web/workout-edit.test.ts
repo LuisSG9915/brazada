@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 import { localDb } from '../../src/web/db/local';
 import { loadGoals } from '../../src/web/db/goals';
-import { loadWorkoutEdit, removeWorkout, saveWorkoutEdit } from '../../src/web/db/workout-edit';
+import { linkWatch, loadWorkoutEdit, refuseWatch, removeWorkout, saveWorkoutEdit, watchQuestions } from '../../src/web/db/workout-edit';
 import { addDays } from '../../src/shared/dates';
 import { todayLocal } from '../../src/web/today';
 
@@ -116,4 +116,65 @@ it('si otro teléfono marcó la meta con el peso falso, se reabre al llegar esa 
   expect((await loadGoals(todayLocal())).justReached).toHaveLength(1);
   await localDb.table('gym_set').delete('s4');
   expect((await loadGoals(todayLocal())).done.map((v) => v.goal.id)).toEqual(['g1']);
+});
+
+describe('unir con el del reloj', () => {
+  const own = { id: 'm1', local_date: D, started_at: null, kind: 'swim', activity: 'natacion', duration_min: 40, moving_min: null, distance_m: null, rpe: 6, load_srpe: 240, kcal_net: 300, source: 'manual', external_id: null, updated_at: T };
+  const watch = { id: 'd1', local_date: D, started_at: `${D}T13:30:00.000Z`, kind: 'swim', activity: 'natacion', duration_min: 42, moving_min: 31, distance_m: 1500, avg_hr: 132, source: 'health_connect', external_id: 'hc', updated_at: T };
+  beforeEach(async () => { await localDb.table('workout').bulkPut([own, watch]); });
+
+  it('queda uno con los datos del reloj; solo viaja el de la persona', async () => {
+    expect((await watchQuestions(D)).get('m1')?.map((w) => w.id)).toEqual(['d1']);
+    await linkWatch('m1', 'd1');
+    expect(await localDb.table('workout').get('m1')).toMatchObject({ watch_id: 'd1', avg_hr: 132, distance_m: 1500, moving_min: 31, duration_min: 40, started_at: watch.started_at, kcal_net: null });
+    // Sin cambiar `updated_at`: si el servidor no acepta el enlace, su copia vuelve a aparecer.
+    expect(await localDb.table('workout').get('d1')).toMatchObject({ deleted_at: expect.any(String), updated_at: T });
+    expect(await queue()).toEqual(['upsert:workout:m1']);
+    // Lo copiado se ve aquí, pero no viaja como si lo hubiera escrito la persona.
+    expect((await localDb.outbox.toArray())[0]!.data).toMatchObject({ watch_id: 'd1', distance_m: null, moving_min: null, started_at: null });
+    expect((await watchQuestions(D)).size).toBe(0);
+  });
+
+  it('se puede deshacer: vuelven los dos como estaban y se vuelve a preguntar', async () => {
+    const undo = await linkWatch('m1', 'd1');
+    expect(await undo()).toBe(true);
+    expect(await localDb.table('workout').get('m1')).toMatchObject({ ...own, watch_id: '', updated_at: expect.any(String) });
+    expect((await localDb.outbox.toArray()).at(-1)!.data).toMatchObject({ watch_id: '', unlink: 'd1' });
+    // Al volver a unir no debe viajar la orden de separar.
+    await linkWatch('m1', 'd1');
+    expect((await localDb.outbox.toArray()).at(-1)!.data).not.toHaveProperty('unlink');
+    await localDb.table('workout').update('m1', { watch_id: '' });
+    await localDb.table('workout').update('d1', { deleted_at: null });
+    expect((await localDb.table('workout').get('d1')).deleted_at).toBeNull();
+    expect((await watchQuestions(D)).size).toBe(1);
+    expect(await undo()).toBe(false);
+  });
+
+  it('al quitar un entreno dice qué unión conocía', async () => {
+    await removeWorkout('m1');
+    expect((await localDb.outbox.toArray())[0]).toMatchObject({ op: 'delete', data: { watch_id: null } });
+  });
+
+  it('dos toques, o uno ya quitado, no hacen nada más', async () => {
+    await Promise.all([linkWatch('m1', 'd1'), linkWatch('m1', 'd1')]);
+    expect(await queue()).toEqual(['upsert:workout:m1']);
+    await localDb.table('workout').bulkPut([own, { ...watch, deleted_at: T }]);
+    await expect(linkWatch('m1', 'd1')).rejects.toThrow('entreno_quitado');
+  });
+
+  it('«no» se recuerda para esa pareja y otra sí se pregunta', async () => {
+    await refuseWatch('m1', ['d1']);
+    expect((await watchQuestions(D)).size).toBe(0);
+    await localDb.table('workout').put({ ...watch, id: 'd2', external_id: 'hc2' });
+    expect((await watchQuestions(D)).get('m1')?.map((w) => w.id)).toEqual(['d2']);
+  });
+
+  it('una meta reabierta al unir se completa otra vez al deshacer, con su fecha', async () => {
+    await localDb.table('workout').delete('w1');
+    await localDb.table('goal').put(goal({ id: 'gs', kind: 'weekly', exercise_id: null, target_value: 2, target_reps: null, target_weeks: 1, completed_at: T }));
+    const undo = await linkWatch('m1', 'd1');
+    const during = (await localDb.table('goal').get('gs')).completed_at;
+    await undo();
+    expect([during, (await localDb.table('goal').get('gs')).completed_at]).toEqual([null, T]);
+  });
 });

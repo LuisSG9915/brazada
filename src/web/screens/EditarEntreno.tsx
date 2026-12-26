@@ -18,7 +18,7 @@ import { isDetailMode } from '../detail-mode';
 import { todayLocal } from '../today';
 import { distanceLabel, getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
 
-const ACTIVITIES = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
+const ACTIVITIES = ['caminata', 'carrera', 'bici', 'futbol', 'cardio', 'otro'];
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];
 const NOTES_MAX = 2000;
 
@@ -124,6 +124,9 @@ function Form({ data, onDone, onDirty }: { data: WorkoutEdit; onDone: () => void
       if (min == null || !(min > 0) || min > 1440) return 'Escribe una duración de hasta 1440 minutos.';
       const mov = num(moving);
       if (mov != null && !(mov >= 0 && mov <= 1440)) return 'El tiempo nadando va de 0 a 1440 minutos.';
+      // Unido con el reloj, un vacío se vuelve a llenar con su dato: se dice en vez de aceptarlo y que reaparezca.
+      const back = (k: 'distance_m' | 'moving_min', typed: string) => Boolean(w.watch_id) && w[k] != null && typed.trim() === '' && (!data.watch || data.watch[k] != null);
+      if (back('distance_m', distance) || back('moving_min', moving)) return 'Ese dato viene de tu reloj y volvería si lo dejas vacío. Escribe el correcto.';
       const dist = num(distance);
       if (dist != null && !(dist >= 0 && dist <= 500_000)) return 'Revisa la distancia.';
     }

@@ -1,6 +1,7 @@
 import { addDays } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { srpe } from '../../shared/load';
+import { watchCandidates, watchFill, type LinkRow } from '../../shared/watch-link';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { todayLocal } from '../today';
 import { mToSwim, swimToM } from '../units';
@@ -13,7 +14,8 @@ export type SetTable = 'gym_set' | 'swim_set';
 export type EditedRow = { id: string | null; changes: Record<string, unknown> };
 /** `loaded`: las series que vio la pantalla; las que falten en `rows` se quitan. */
 export type EditedSets = { loaded: string[]; rows: EditedRow[] };
-export type WorkoutEdit = { workout: Row; gym: Row[]; swim: Row[]; names: Map<string, string> };
+/** `watch`: el del reloj que se le unió, si está en el teléfono. */
+export type WorkoutEdit = { workout: Row; gym: Row[]; swim: Row[]; names: Map<string, string>; watch?: Row };
 
 const live = (r: { deleted_at?: unknown }) => !r.deleted_at;
 const byOrd = (a: Row, b: Row) => Number(a.ord) - Number(b.ord);
@@ -32,7 +34,8 @@ export async function loadWorkoutEdit(id: string): Promise<WorkoutEdit | null> {
   const read = async () => new Map((await localDb.exercises.bulkGet(ids)).flatMap((e) => (e ? [[String(e.id), String(e.name)] as const] : [])));
   let names = await read();
   if (names.size < ids.length) names = await refreshExerciseCatalog(true).then(read).catch(() => names);
-  return { workout, gym, swim, names };
+  const watch = workout.watch_id ? ((await localDb.table('workout').get(String(workout.watch_id))) as Row | undefined) : undefined;
+  return { workout, gym, swim, names, watch };
 }
 
 const shiftDays = (iso: string, from: string, to: string): string => {
@@ -128,5 +131,71 @@ export async function removeWorkout(id: string): Promise<() => Promise<boolean>>
     const ok = await restore('workout', id);
     if (ok) await recompleteGoals(reopened);
     return ok;
+  });
+}
+
+/** Parejas en las que la persona dijo que no era el mismo entreno. Solo en este teléfono. */
+const NOT_SAME_KEY = 'watch_not_same';
+const NOT_SAME_MAX = 200;
+const notSame = async (): Promise<string[]> => ((await localDb.meta.get(NOT_SAME_KEY))?.value as string[] | undefined) ?? [];
+
+/** Entrenos de la app que quizá sean uno del reloj: id del entreno y sus posibles parejas. Sin `date`, todo el historial. */
+export async function watchQuestions(date?: string): Promise<Map<string, Row[]>> {
+  const t = localDb.table('workout');
+  const rows = (await (date ? t.where('local_date').equals(date).toArray() : t.toArray())) as (Row & LinkRow)[];
+  const no = new Set(await notSame());
+  return new Map(watchCandidates(rows).flatMap(({ own, watch }) => {
+    const left = watch.filter((w) => !no.has(`${own.id}:${w.id}`));
+    return left.length ? [[own.id, left as Row[]] as const] : [];
+  }));
+}
+
+export async function refuseWatch(ownId: string, watchIds: string[]): Promise<void> {
+  await localDb.transaction('rw', localDb.meta, async () => {
+    const list = [...new Set([...(await notSame()), ...watchIds.map((w) => `${ownId}:${w}`)])].slice(-NOT_SAME_MAX);
+    await localDb.meta.put({ key: NOT_SAME_KEY, value: list });
+  });
+}
+
+/**
+ * «Es el mismo que marcó tu reloj»: el entreno de la persona toma lo del reloj y el del reloj deja de verse. La unión la hace
+ * el servidor con `watch_id`; aquí se adelanta para que se vea sin señal. Lanza `entreno_quitado` si alguno ya no existe.
+ * Devuelve cómo deshacerlo.
+ */
+export async function linkWatch(ownId: string, watchId: string): Promise<() => Promise<boolean>> {
+  let before: Row | undefined;
+  let reopened: { id: string; completed_at: string }[] = [];
+  await localDb.transaction('rw', scope(), async () => {
+    const t = localDb.table('workout');
+    const [own, watch] = (await t.bulkGet([ownId, watchId])) as ((Row & LinkRow) | undefined)[];
+    if (own && !own.deleted_at && own.watch_id === watchId) return;
+    before = own;
+    if (!own || !watch || own.deleted_at || watch.deleted_at) throw new Error('entreno_quitado');
+    const reached = await stillReached(todayLocal());
+    const fill = watchFill(own, watch, { first: true });
+    const merged: Record<string, unknown> = { ...own, ...fill };
+    if ('rpe' in fill || 'moving_min' in fill || 'activity' in fill) {
+      merged.load_srpe = merged.rpe == null ? null : Math.round(srpe(Number(merged.rpe), Number(merged.duration_min)) * 10) / 10;
+      merged.kcal_net = null;
+    }
+    // Viaja solo lo que escribió la persona: el servidor copia del reloj su versión más nueva, o nada si no acepta la unión.
+    const { unlink: _u, ...mine } = own;
+    await save('workout', { ...mine, watch_id: watchId });
+    await t.update(ownId, Object.fromEntries([...Object.keys(fill), 'load_srpe', 'kcal_net'].map((k) => [k, merged[k] ?? null])));
+    // Solo se oculta: sin cambiar `updated_at`, vuelve a aparecer si el servidor no acepta la unión.
+    await t.update(watchId, { deleted_at: new Date().toISOString() });
+    reopened = await reopenLost(reached);
+    await forgetSuggestion();
+  });
+  return async () => before != null && localDb.transaction('rw', scope(), async () => {
+    const t = localDb.table('workout');
+    const cur = (await t.get(ownId)) as Row | undefined;
+    if (!cur || cur.deleted_at || cur.watch_id !== watchId) return false;
+    // `unlink` nombra la unión que se deshace: el servidor no separa otra.
+    await save('workout', { ...before, watch_id: '', unlink: watchId });
+    await t.update(watchId, { deleted_at: null });
+    await recompleteGoals(reopened);
+    await forgetSuggestion();
+    return true;
   });
 }

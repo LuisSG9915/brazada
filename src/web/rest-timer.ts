@@ -3,7 +3,10 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 
 /** Lo que muestra la notificación de la rutina. Los textos van desde la web para poder cambiarlos sin publicar un APK. */
 export type RestTimerState = {
-  /** `rest` cuenta hacia atrás; `paused` y `work` dejan un texto fijo. Solo `rest` arranca el servicio. */
+  /**
+   * `rest` cuenta hacia atrás; `paused` y `work` dejan un texto fijo. Solo `rest` arranca el servicio y retiene la CPU,
+   * así que la carrera por tramos también lo usa, con lo que falta para terminarla.
+   */
   state: 'rest' | 'paused' | 'work';
   remainingMs: number;
   title: string;

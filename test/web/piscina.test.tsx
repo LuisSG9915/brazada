@@ -28,6 +28,7 @@ it('marca bloques y guarda el entreno con sus series', async () => {
   fireEvent.click(screen.getByText('Bloque listo ✓'));
   await waitFor(() => expect(screen.getByRole('timer').textContent).toBe('2:00'));
   fireEvent.click(screen.getByText('Bloque listo ✓'));
+  fireEvent.click(screen.getByRole('button', { name: 'Hice las 4' }));
   await waitFor(() => screen.getByText('Entreno terminado'));
   fireEvent.input(screen.getByRole('spinbutton'), { target: { value: '30' } });
   fireEvent.click(screen.getAllByRole('radio')[2] ?? screen.getByText(/Moderado/i));

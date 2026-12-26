@@ -488,6 +488,13 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 /** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
 export const isCardioExercise = (ex: Pick<CatalogExercise, 'muscle_groups'>): boolean => ex.muscle_groups.map(fold).includes('cardio');
 
+const CARDIO_ACTIVITY: Record<string, 'carrera' | 'caminata' | 'bici'> = {
+  fx_Running_Treadmill: 'carrera', fx_Walking_Treadmill: 'caminata', fx_Trail_Running_Walking: 'caminata',
+  fx_Bicycling: 'bici', fx_Bicycling_Stationary: 'bici',
+};
+/** Actividad con que se registra un ejercicio de cardio; las máquinas sin deporte propio (elíptica, remo…) son «cardio». */
+export const cardioActivity = (id: string): 'carrera' | 'caminata' | 'bici' | 'cardio' => CARDIO_ACTIVITY[id] ?? 'cardio';
+
 const JUMP_IDS = new Set(['ex_burpees', 'fx_Fast_Skipping', 'fx_Lateral_Bound', 'fx_Mountain_Climbers', ...AVOID_JUMP]);
 export const isJumpExercise = (ex: Pick<CatalogExercise, 'id' | 'name'>): boolean =>
   JUMP_IDS.has(ex.id) || /salto|sprint/.test(fold(ex.name));

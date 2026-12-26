@@ -410,11 +410,37 @@ describe('ReproductorPiscina — Media Session y controles de audio/silbato', ()
 
       // Al terminar el entreno (summary) limpia Media Session.
       fireEvent.click(screen.getByText('Bloque listo ✓'));
+      fireEvent.click(screen.getByRole('button', { name: 'Hice las 2' }));
       expect(await screen.findByText('Entreno terminado')).toBeTruthy();
       expect(ms.mediaSession.playbackState).toBe('none');
       expect(ms.mediaSession.metadata).toBeNull();
 
       unmount();
+    } finally {
+      ms.restore();
+    }
+  });
+
+  it('con reloj de salida, «siguiente» no da por hecho el bloque; en la última repetición sí lo cierra', async () => {
+    const ms = installMockMediaSession();
+    try {
+      const b = { block: 'principal', reps: 3, distance_m: 50, stroke: 'crol', rest_s: null, send_off_s: 60, equipment: [] };
+      const d = { ...swimDraft, date: '2026-12-01', workout: { ...swimDraft.workout, swim_blocks: [b, { ...b, reps: 1, distance_m: 100 }] } } as typeof swimDraft;
+      render(<ReproductorPiscina draft={d} onDone={vi.fn()} />);
+      act(() => ms.trigger('play'));
+      expect(await screen.findByText(/Rep 1\/3/)).toBeTruthy();
+      act(() => ms.trigger('nexttrack'));
+      expect(screen.getByText(/Próxima salida · Rep 1\/3/)).toBeTruthy();
+      // Con la pregunta abierta, los audífonos no mueven nada.
+      fireEvent.click(screen.getByText('Bloque listo ✓'));
+      act(() => ms.trigger('pause'));
+      act(() => ms.trigger('nexttrack'));
+      fireEvent.click(screen.getByRole('button', { name: 'Hice 2' }));
+      expect(await screen.findByText('1 × 100 crol')).toBeTruthy();
+      act(() => ms.trigger('play'));
+      await screen.findByText(/Próxima salida/);
+      act(() => ms.trigger('nexttrack'));
+      expect(await screen.findByText('Entreno terminado')).toBeTruthy();
     } finally {
       ms.restore();
     }

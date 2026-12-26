@@ -25,6 +25,8 @@ export function otherMet(rpe: number, activity?: string | null): number {
   if (activity === 'carrera') return rpe <= 4 ? 7.0 : rpe <= 6 ? 9.0 : 11.0;
   if (activity === 'bici') return rpe <= 4 ? 5.5 : rpe <= 6 ? 7.5 : 10.0;
   if (activity === 'futbol') return rpe <= 4 ? 5.0 : rpe <= 6 ? 7.0 : 10.0;
+  // Elíptica, remo, escaladora o cuerda: valores prudentes, porque la máquina exacta no llega aquí.
+  if (activity === 'cardio') return rpe <= 4 ? 5.0 : rpe <= 6 ? 7.0 : 8.5;
   return 4;
 }
 

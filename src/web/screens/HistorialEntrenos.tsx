@@ -5,6 +5,7 @@ import { ACTIVITY_LABEL } from '../../shared/workout-metrics';
 import { navigateBack } from '../back';
 import { useActionToast } from '../components/ActionToast';
 import { IconBack } from '../components/Icons';
+import { MismoEntreno, useWatchQuestions } from '../components/MismoEntreno';
 import { WorkoutSets } from '../components/WorkoutSets';
 import { syncNow } from '../db/sync';
 import { loadWorkouts } from '../picked-session';
@@ -31,6 +32,7 @@ export function HistorialEntrenos() {
   const load = () => loadWorkouts().then(setRows).catch(() => setFailed(true));
   const changed = () => { void syncNow().catch(() => undefined); return load(); };
   useEffect(() => { void load(); }, []);
+  const sameAs = useWatchQuestions(rows);
   const months = groupByMonth(rows ?? [], sport || null);
 
   return (
@@ -70,6 +72,7 @@ export function HistorialEntrenos() {
                 <div class="muted num">
                   {[formatShortDateEs(w.local_date), w.distance_m ? distanceLabel(w.distance_m, sportOf(w) === 'alberca') : null, `${Math.round(w.duration_min)} min`].filter(Boolean).join(' · ')}
                 </div>
+                {sameAs.has(w.id) && <MismoEntreno id={w.id} label={label} watches={sameAs.get(w.id)!} onChange={changed} show={toast.show} />}
                 <WorkoutSets workoutId={w.id} actions={actions} />
                 <div class="item-row">
                   <a class="link" href={`/entreno/editar/${w.id}?desde=historial`} aria-label={`Corregir ${label}, ${formatShortDateEs(w.local_date)}`}>Corregir</a>

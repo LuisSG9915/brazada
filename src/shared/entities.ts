@@ -123,7 +123,7 @@ export const workoutSchema = z.object({
   load_srpe: opt(num), // derivado
   kcal_net: opt(num), // derivado
   kcal_device: opt(num.min(0).max(15_000)),
-  activity: opt(z.enum(['natacion', 'fuerza', 'casa', 'caminata', 'carrera', 'bici', 'futbol', 'otro'])),
+  activity: opt(z.enum(['natacion', 'fuerza', 'casa', 'caminata', 'carrera', 'bici', 'futbol', 'cardio', 'otro'])),
   max_hr: opt(z.number().int().min(30).max(250)),
   steps: opt(z.number().int().min(0).max(200_000)),
   avg_cadence_spm: opt(z.number().int().min(0).max(300)),
@@ -136,6 +136,8 @@ export const workoutSchema = z.object({
   hr_zones: opt(z.string().max(200)), // JSON [z1..z5] en minutos
   source: sourceStr,
   external_id: opt(z.string().max(128)),
+  /** Entreno del reloj que se unió a este (su fila queda borrada); '' = la persona deshizo la unión. */
+  watch_id: opt(z.string().max(64)),
   /** Nombre de la rutina con que se hizo. */
   title: opt(z.string().trim().max(120)),
   notes: opt(z.string().max(2000)),

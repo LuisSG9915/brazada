@@ -61,6 +61,28 @@ preparación de plancha. Sin migración. Lo demás de la sección 4 sigue pendie
 
 Todos los umbrales son criterio propio y prudente, no una tabla validada.
 
+**Bloque 5, terminado el 2026-12-26, sin publicar:** 5.1 a 5.5 y 1.7, con la migración `0059_workout_watch_link.sql`, que va antes del
+despliegue. No necesita otro APK. Reglas que quedaron:
+
+- `workouts.watch_id` guarda, en el entreno de la persona, el del reloj que se le unió; `''` significa que deshizo la unión.
+- Hoy e Historial preguntan «¿Es el mismo que marcó tu reloj?» si coinciden el día, el deporte y, más o menos, la duración. Nada nuevo se
+  une sin un toque, y se puede deshacer en el aviso. El «no» se recuerda solo en ese teléfono.
+- Al unir mandan el pulso, las calorías y demás métricas del reloj. Distancia, tiempo en movimiento y hora solo llenan huecos. Esfuerzo,
+  notas y la actividad, si era «Otro», se toman solo en ese momento. Lo que el reloj manda después actualiza lo copiado, nunca lo que la
+  persona corrigió. Las pesas no toman distancia.
+- Pasado el aviso ya no se puede separar, y cambiar la fecha de un entreno unido se lleva también la sesión del reloj.
+- Las uniones anteriores a este cambio no tienen `watch_id`: siguen sin recibir datos tardíos.
+- Carrera por tramos: los vencidos se encadenan por hora. Si la app estuvo dormida se cuentan y se avisa, con «No los hice»; si se cerró,
+  se pregunta «¿Seguiste corriendo?». La duración termina con la carrera.
+- Mientras corre la carrera se pide a Android el mismo servicio del descanso, con lo que falta para terminarla. El cambio de cada tramo lo
+  da la voz de la app; el aviso de Android suena solo al final. Falta comprobar en un teléfono bloqueado que la voz llegue a tiempo.
+- El cardio de máquina abierto desde su ficha se registra en minutos. Elíptica, remo, escaladora y cuerda usan la actividad nueva `cardio`,
+  con el nombre de la máquina. Sus calorías usan valores prudentes propios (MET 5, 7 y 8.5).
+- Alberca: «Bloque listo» pregunta cuántas repeticiones si faltan dos o más; se puede deshacer, corregir cada bloque en el resumen y
+  volver a la alberca. Con reloj de salida, «siguiente» en los audífonos solo cierra el bloque en la última repetición.
+
+Pendiente de la sección 5: agregar cardio de máquina a mitad de un registro de pesas todavía lo anota como serie.
+
 ## 1. Se pierde o se ensucia lo entrenado
 
 | # | Qué pasa | Dónde | Arreglo | Esf. | Marca |

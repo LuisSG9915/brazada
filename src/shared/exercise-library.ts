@@ -20,10 +20,11 @@ export type WorkoutRow = {
 
 const TEMPLATE_TITLES = new Set(GYM_TEMPLATES.map((t) => t.title));
 /**
- * Nombre de la rutina con que se hizo; null si no tiene. Las versiones anteriores lo guardaban en las notas:
+ * Nombre de la rutina, o de la máquina de cardio, con que se hizo; null si no tiene. Las versiones anteriores lo guardaban en las notas:
  * solo cuenta si es el título de una rutina de la app, porque una nota de la persona no es un nombre.
  */
 export function workoutName(w: Pick<WorkoutRow, 'kind' | 'title' | 'notes'> & { activity?: string | null }): string | null {
+  if (w.kind === 'other' && w.activity === 'cardio') return w.title?.trim() || null;
   if (w.kind !== 'gym') return null;
   return w.title?.trim() || (w.notes && TEMPLATE_TITLES.has(w.notes) ? w.notes : null);
 }
@@ -32,7 +33,7 @@ export function workoutName(w: Pick<WorkoutRow, 'kind' | 'title' | 'notes'> & { 
 export function sportOf(w: Pick<WorkoutRow, 'kind' | 'activity'>): HistorySport | null {
   if (w.kind === 'swim') return 'alberca';
   if (w.kind === 'gym') return 'pesas';
-  return w.activity && ['caminata', 'carrera', 'bici', 'futbol'].includes(w.activity) ? 'cardio' : null;
+  return w.activity && ['caminata', 'carrera', 'bici', 'futbol', 'cardio'].includes(w.activity) ? 'cardio' : null;
 }
 
 const live = (rows: WorkoutRow[]) => rows.filter((w) => !w.deleted_at);

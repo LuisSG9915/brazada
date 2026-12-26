@@ -43,6 +43,13 @@ export type Draft = {
   added?: Record<string, number>;
 };
 
+export type AwayLeg = { endAtMs: number; savedAtMs: number };
+/**
+ * Tramos contados por hora mientras la app estuvo dormida, y cómo quedar si no se hicieron: tramo, segundos que le faltaban y
+ * tiempo de sesión al dormirse. Se muestra hasta el siguiente registro (`at`). `unseen`: se contaron con la pantalla oculta.
+ */
+export type CaughtLegs = { legs: number; at: number; logged: LoggedEntry[]; exIdx: number; left: number; elapsedMs: number; unseen: boolean };
+
 export type PersistedPlayerState = {
   phase: Phase;
   exIdx: number;
@@ -72,6 +79,9 @@ export type PersistedPlayerState = {
   notes: string;
   /** Pantalla desde la que se llegó al resumen, para poder regresar. */
   summaryFrom?: 'work' | 'rest';
+  /** La app se cerró con un tramo de carrera en marcha: falta preguntar si la persona siguió. */
+  awayLeg?: AwayLeg | null;
+  caught?: CaughtLegs | null;
 };
 
 /** Formato anterior: el avance vivía en sessionStorage y no sobrevivía al cierre de la app. Solo se lee. */
@@ -209,6 +219,30 @@ export const blockEntry = (step: PlayerStep, setIdx: number, doneSec: number): L
   ...(step.block === 'cardio' ? { rounds: step.sets } : {}),
 });
 
+/**
+ * Tramos de carrera vencidos en `now`, cada uno contado desde el fin del anterior y no desde que la app despertó.
+ * `endAtMs` es el fin del tramo que toca; null si ya terminaron todos, y entonces `finishedAtMs` dice cuándo.
+ */
+export function catchUpLegs(steps: PlayerStep[], exIdx: number, endAtMs: number, now: number) {
+  const entries: LoggedEntry[] = [];
+  let at = exIdx, end = endAtMs;
+  while (end <= now) {
+    entries.push(blockEntry(steps[at]!, 0, steps[at]!.reps));
+    const next = steps[at + 1];
+    if (!next) return { entries, exIdx: at, endAtMs: null, finishedAtMs: end };
+    at += 1;
+    end += next.reps * 1000;
+  }
+  return { entries, exIdx: at, endAtMs: end, finishedAtMs: null };
+}
+
+/** Tramo de carrera que estaba en marcha en `state`, guardado en `savedAtMs`: al reabrir hay que preguntar si la persona siguió. */
+export function awayLegOf(draft: Draft, state: PersistedPlayerState, savedAtMs: number): AwayLeg | null {
+  const running = !state.paused && state.phase === 'work' && state.timedRunning && state.timedEndAtMs != null
+    && playerSteps(draft.workout)[state.exIdx]?.block === 'intervalo';
+  return running ? { endAtMs: state.timedEndAtMs!, savedAtMs } : state.awayLeg ?? null;
+}
+
 /** La misma rutina, abierta en su resumen para guardar lo hecho. */
 export function asSummary(row: ActiveRoutine, now = Date.now()): ActiveRoutine {
   if (row.state.phase === 'summary') return row;
@@ -223,6 +257,7 @@ export function asSummary(row: ActiveRoutine, now = Date.now()): ActiveRoutine {
       ...s, phase: 'summary', paused: false, timedRunning: false,
       ...(doneSec > 0 ? { logged: [...s.logged, blockEntry(step!, s.setIdx, doneSec)], restLeft: 0 } : {}),
       summaryFrom: s.phase === 'rest' || doneSec > 0 ? 'rest' : 'work',
+      awayLeg: awayLegOf(row.draft, row.state, row.savedAtMs),
       durationMin: String(Math.max(1, Math.round(s.elapsedBaseMs / 60_000))),
     },
   };

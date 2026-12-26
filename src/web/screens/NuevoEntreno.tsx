@@ -13,7 +13,7 @@ import { syncNow } from '../db/sync';
 import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
 import { estimateSeriesDuration, estimateSwimDuration } from '../../shared/swim';
-import type { SuggestedWorkout } from '../../shared/workout-templates';
+import { cardioActivity, isCardioExercise, type SuggestedWorkout } from '../../shared/workout-templates';
 import { AvisoPeso, useUsualWeights } from '../components/AvisoPeso';
 import { EffortPicker } from '../components/EffortPicker';
 import { OwnExerciseForm } from '../components/OwnExercises';
@@ -31,7 +31,7 @@ import { navigateBack } from '../back';
 import { nearestEffort, playerSteps, type TimedBlock } from '../rutina-player';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
-type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'futbol' | 'otro';
+type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'futbol' | 'cardio' | 'otro';
 /** Respuesta de /api/workouts/parse-screenshot. */
 type ParsedWorkout = {
   activity: string | null; date: string | null; start_time: string | null; duration_min: number | null; distance_m: number | null;
@@ -42,7 +42,7 @@ type ParsedWorkout = {
 };
 /** Datos del reloj que no tienen campo propio en el formulario. */
 type Watch = Pick<DeviceMetrics, 'max_hr' | 'steps' | 'avg_cadence_spm' | 'ascent_m' | 'descent_m' | 'aerobic_te' | 'anaerobic_te' | 'vo2max' | 'recovery_h'> & { hr_zones?: number[] | null };
-const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
+const OTHER_ACTIVITIES: OtherActivity[] = ['caminata', 'carrera', 'bici', 'futbol', 'cardio', 'otro'];
 type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | null; block: string; send_off: string; equipment: string[];
   /** Metros por repetición si la serie vino en metros (sugerencia, entrenador, botones): si cambia la alberca, cambian los largos. */
   m?: number };
@@ -64,6 +64,8 @@ type FormDraft = {
   /** Se escribieron metros y no largos: al cambiar de alberca, mandan los metros. */
   byMeters: boolean;
   rpe: number | null; sets: SwimSet[]; gym: GymSet[]; date: string; watch: Watch | null; parsed: ParsedWorkout | null;
+  /** Máquina de cardio de la que se abrió el registro. */
+  machine?: string | null;
 };
 const validDraft = (d: FormDraft | null): d is FormDraft => !!d && typeof d.id === 'string' && KINDS.includes(d.kind)
   && Array.isArray(d.sets) && Array.isArray(d.gym) && !!d.f && typeof d.f === 'object';
@@ -189,6 +191,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
   const initAct = initTab === 'otro' && (OTHER_ACTIVITIES as string[]).includes(initParams?.get('act') ?? '') ? (initParams!.get('act') as OtherActivity) : (!initTab && usual.activity) || 'caminata';
   const [activity, setActivity] = useState<OtherActivity>(initAct);
   const [km, setKm] = useState('');
+  const [machine, setMachine] = useState<string | null>(null);
   const [date, setDate] = useState(() => queryDate() ?? todayLocal());
   const [watch, setWatch] = useState<Watch | null>(null);
   const [shot, setShot] = useState<{ url: string | null; busy: '' | 'preparando' | 'leyendo'; error: string; parsed: ParsedWorkout | null }>(
@@ -198,9 +201,9 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
   // De inmediato tras pintar: con useEffect, volver atrás enseguida perdería lo último escrito.
   useLayoutEffect(() => {
     if (!touched.current || saved.current) return;
-    const d: FormDraft = { id: draftId.current, day, src: src.current, units: getUnits(), pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, parsed: shot.parsed };
+    const d: FormDraft = { id: draftId.current, day, src: src.current, units: getUnits(), pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, parsed: shot.parsed, machine };
     putFormDraft(d.id, isEmptyDraft(d) ? null : d);
-  }, [pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, shot.parsed]);
+  }, [pool, kind, activity, f, km, byMeters, rpe, sets, gym, date, watch, shot.parsed, machine]);
 
   function restore(d: FormDraft, poolLen: number) {
     const m = Number(d.f.meters), laps = Number(d.f.laps);
@@ -208,7 +211,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       : d.byMeters && m > 0 ? { laps: String(Math.round(m / poolLen)), rounds: String(round1(m / (poolLen * 2))) }
       : laps > 0 ? { meters: String(Math.round(laps * poolLen)) } : {};
     setKind(d.kind); setActivity(d.activity); setF({ ...EMPTY_FORM, ...d.f, ...swimF }); setKm(d.km ?? ''); setByMeters(Boolean(d.byMeters));
-    setRpe(d.rpe ?? null); setGym(d.gym); setDate(d.date ?? day); setWatch(d.watch ?? null);
+    setRpe(d.rpe ?? null); setGym(d.gym); setDate(d.date ?? day); setWatch(d.watch ?? null); setMachine(d.machine ?? null);
     setSets(d.pool === poolLen ? d.sets : d.sets.map((x) => (x.m ? { ...x, laps: String(Math.max(1, Math.round(x.m / poolLen))) } : x)));
     if (d.parsed) setShot({ url: null, busy: '', error: '', parsed: d.parsed });
     draftId.current = d.id;
@@ -234,10 +237,14 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       const pickedId = params?.get('ejercicio');
       const suggested = params?.get('draft') === '1'
         ? ((await localDb.meta.get('workout_draft'))?.value as { workout?: SuggestedWorkout } | undefined)?.workout : undefined;
-      src.current = suggested ? `draft:${JSON.stringify(suggested)}` : ['tab', 'act', 'dur'].map((k) => params?.get(k) ?? '').join('|');
+      const picked = pickedId ? ((await localDb.exercises.get(pickedId)) as unknown as Exercise | undefined) : undefined;
+      // El cardio se registra en minutos, no en series: también si el enlace viene de una versión anterior.
+      const cardio = picked && isCardioExercise(picked) ? picked : undefined;
+      src.current = cardio ? `cardio:${cardio.id}` : suggested ? `draft:${JSON.stringify(suggested)}` : ['tab', 'act', 'dur'].map((k) => params?.get(k) ?? '').join('|');
       const tabParam = params?.get('tab');
       const actParam = params?.get('act');
-      const matches = (d: FormDraft) => (suggested ? d.src === src.current
+      const matches = (d: FormDraft) => (cardio ? d.src === src.current && d.kind === 'otro'
+        : suggested ? d.src === src.current
         : pickedId ? d.kind === 'gym' || d.kind === 'casa'
         : d.src === src.current || src.current === '||'
           || (!params?.get('dur') && tabParam === d.kind && (!actParam || actParam === d.activity)));
@@ -247,7 +254,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
         // El origen se conserva: volver desde la misma sugerencia debe reconocerlo.
         src.current = pending.src;
         setFromDraft(Boolean(suggested));
-        const extra = pickedId ? ((await localDb.exercises.get(pickedId)) as unknown as Exercise | undefined) : undefined;
+        const extra = cardio ? undefined : picked;
         if (extra && !pending.gym.some((g) => g.exercise_id === extra.id)) {
           setGym([...pending.gym, { exercise_id: extra.id, name: extra.name, images: extra.images ?? [], reps: '', weight_kg: '', rir: '' }]);
         }
@@ -264,8 +271,12 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           if (act && (OTHER_ACTIVITIES as string[]).includes(act)) setActivity(act as OtherActivity);
         }
         // Desde la ficha de un ejercicio: entra ya con su primera serie.
-        const ex = pickedId ? ((await localDb.exercises.get(pickedId)) as unknown as Exercise | undefined) : undefined;
-        if (ex) setGym([{ exercise_id: ex.id, name: ex.name, images: ex.images ?? [], reps: '', weight_kg: '', rir: '' }]);
+        const ex = picked;
+        if (cardio) {
+          setKind('otro');
+          setActivity(cardioActivity(cardio.id));
+          setMachine(cardio.name);
+        } else if (ex) setGym([{ exercise_id: ex.id, name: ex.name, images: ex.images ?? [], reps: '', weight_kg: '', rir: '' }]);
         if (!tab && !pickedId && !cachedTrainingProfile()?.activities.length) {
           const since = addDays(day, -28);
           const recent = (await localDb.table('workout').toArray()).filter((w) => !w.deleted_at && String(w.local_date) >= since && String(w.local_date) <= day);
@@ -424,7 +435,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
     if (isGym && gym.some((g) => !g.block && counts(g) && !(Number.isInteger(Number(g.reps)) && Number(g.reps) <= 1000))) { setError('Las repeticiones van de 1 a 1000, sin decimales.'); return; }
     if (isGym && gym.some((g) => !g.block && counts(g) && (n(inputToKgText(g.weight_kg)) ?? 0) > 1000)) { setError(`El peso máximo es ${fmtWeight(1000, getUnits())}.`); return; }
     const id = newId();
-    const title = draftTitle(src.current);
+    const title = kind === 'otro' && activity === 'cardio' && machine ? machine.slice(0, 120) : draftTitle(src.current);
     const swim = kind === 'rapida' || kind === 'series';
     const kmNum = n(km);
     const metersN = n(f.meters);
@@ -517,7 +528,9 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       }));
     } else {
       setKind(r.activity === 'fuerza' ? 'gym' : 'otro');
-      if (r.activity && r.activity !== 'fuerza') setActivity(r.activity as OtherActivity);
+      // El lector no conoce las máquinas y responde «otro»: se queda la que la persona abrió.
+      const vague = !r.activity || r.activity === 'otro';
+      if (r.activity && r.activity !== 'fuerza' && !(vague && machine)) setActivity(r.activity as OtherActivity);
       if (r.distance_m) setKm(String(Math.round(r.distance_m) / 1000));
       setF((cur) => ({ ...cur, duration: dur || cur.duration, hr: str(r.avg_hr) || cur.hr, kcal: str(r.kcal_device) || cur.kcal }));
     }
@@ -648,6 +661,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
                   </label>
                 ))}
               </div>
+              {machine && activity === 'cardio' && <p><strong>{machine}</strong></p>}
               <label for="km">Distancia (km)</label>
               <input id="km" type="number" inputMode="decimal" step="any" value={km} onInput={(e) => setKm((e.target as HTMLInputElement).value)} />
             </>

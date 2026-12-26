@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LEVEL_OPTIONS } from '../../shared/exercise-library';
 import { isMobility, levelOf } from '../../shared/exercise-meta';
-import { isCardioExercise, type CatalogExercise } from '../../shared/workout-templates';
+import { cardioActivity, isCardioExercise, type CatalogExercise } from '../../shared/workout-templates';
 import { exerciseHomeFor, navigateBack } from '../back';
 import { AgregarARutina } from '../components/AgregarARutina';
 import { ExerciseImages } from '../components/ExerciseImages';
@@ -56,7 +56,7 @@ export function FichaEjercicio({ id }: { id: string }) {
           </dl>
           <StrengthSection id={ex.id} />
           <HowToSteps id={ex.id} name={ex.name} />
-          <a class="btn primary full" href={`/entreno/nuevo?tab=${tab}&ejercicio=${encodeURIComponent(ex.id)}${date !== today ? `&date=${date}` : ''}`}>Registrar este ejercicio</a>
+          <a class="btn primary full" href={`/entreno/nuevo?tab=${isCardioExercise(ex) ? `otro&act=${cardioActivity(ex.id)}` : tab}&ejercicio=${encodeURIComponent(ex.id)}${date !== today ? `&date=${date}` : ''}`}>Registrar este ejercicio</a>
           {!isCardioExercise(ex) && !isMobility(ex.id) && <AgregarARutina id={ex.id} />}
         </>
       )}

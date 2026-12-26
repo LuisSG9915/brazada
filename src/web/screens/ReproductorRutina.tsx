@@ -57,10 +57,10 @@ import { saveRoutine } from '../db/routines';
 import { buildExercise, routineFromLogged } from '../own-routine';
 import { addSet, appendExercise, canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
 import {
-  ACTIVE_KEY, blockEntry, SOUND_LABEL, SOUND_ORDER, clearActive, formatClock, freezeState, isGuided, nearestEffort, n,
+  ACTIVE_KEY, awayLegOf, blockEntry, catchUpLegs, SOUND_LABEL, SOUND_ORDER, clearActive, formatClock, freezeState, isGuided, nearestEffort, n,
   readActive, readPersistedState, sessionDone, sessionKeyFor, writeActive,
   isSameStep, isTimedStep, loggedSummary, playerSteps, stepLabel,
-  type Draft, type LoggedEntry, type Phase, type PlayerStep,
+  type AwayLeg, type CaughtLegs, type Draft, type LoggedEntry, type Phase, type PlayerStep,
 } from '../rutina-player';
 
 /** « · 10 kg» si es dato de la persona, « · ~10 kg» si lo estimó la app. */
@@ -82,6 +82,9 @@ function diffText(next: string, last: string): string {
 
 const markText = (m: Mark) => (m.mode === 'weight' && m.weight_kg != null ? `${fmtWeight(m.weight_kg, getUnits())} × ${m.reps}`
   : m.mode === 'time' ? `${m.reps} s` : `${m.reps} reps`);
+
+/** Retraso con que un cambio de tramo ya no es solo el pulso del reloj: la app estuvo dormida. */
+const LATE_LEG_MS = 5_000;
 
 /** Corrige la serie recién hecha. Se aplica al salir del campo: un «1» a medio escribir no debe quedar guardado. */
 function FixLast({ last, timed, onChange, onEditing }: {
@@ -176,6 +179,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [awayLeg, setAwayLeg] = useState<AwayLeg | null>(null);
+  /** Tramos contados por hora mientras la app estuvo dormida; se pueden deshacer. */
+  const [caught, setCaught] = useState<CaughtLegs | null>(null);
   /** De dónde se llegó al resumen: `rest` si la última serie ya quedó registrada. */
   const [summaryFrom, setSummaryFrom] = useState<'work' | 'rest'>('work');
   const [announcement, setAnnouncement] = useState('');
@@ -238,6 +244,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const restCompletedRef = useRef(false);
   /** Android avisará el fin del descanso con la app oculta: la web calla y espera a que la persona vuelva. */
   const nativeRestRef = useRef(false);
+  /** Android avisará el final de la carrera: al terminar oculta, el aviso no se quita hasta volver. */
+  const nativeRunRef = useRef<number | null>(null);
   const [askRestAlert, setAskRestAlert] = useState(false);
   const clearedSessionRef = useRef(false);
   /** Dos toques seguidos llegan antes de que el botón se vea apagado. */
@@ -311,6 +319,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setRestLeft(saved.restLeft ?? 0);
           setSummaryFrom(saved.summaryFrom
             ?? (saved.logged.filter((l) => isSameStep(l, steps[saved.exIdx]!)).length > saved.setIdx ? 'rest' : 'work'));
+          setAwayLeg(awayLegOf(d, found!, resume?.savedAtMs ?? now));
+          setCaught(saved.caught ?? null);
           setDurationMin(saved.durationMin ?? '');
           setRpe(saved.rpe ?? nearestEffort(d.workout.target_rpe));
           // La versión anterior dejaba aquí el nombre de la rutina; ahora tiene su propio campo.
@@ -340,14 +350,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       savedAtMs: Date.now(),
       state: {
         phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs, logged, repsInput, weightInput, nextWeight,
-        rampDone, hr: hr.stats, timedRunning, timedLeft, timedEndAtMs, restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom,
+        rampDone, hr: hr.stats, timedRunning, timedLeft, timedEndAtMs, restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
       },
     }).catch(() => undefined);
   };
   useEffect(() => persistRef.current(), [
     loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
     logged, repsInput, weightInput, nextWeight, rampDone, hr.stats, timedRunning, timedLeft, timedEndAtMs,
-    restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom,
+    restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
     // En una serie larga no cambia nada más: sin esto se perdería su tiempo.
     Math.floor(elapsedSec / 10),
   ]);
@@ -411,8 +421,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   useEffect(() => {
     if (phase !== 'work' || !timed || !timedRunning || paused || timedEndAtMs == null) return;
     timedCompletedRef.current = false;
+    // Propio de este temporizador: al despertar llegan dos pulsos seguidos y el segundo cerraría el tramo que apenas empieza.
+    let done = false;
     const tick = () => {
-      if (timedCompletedRef.current) return;
+      if (done || timedCompletedRef.current) return;
       const left = Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000));
       setTimedLeft(left);
       const goal = timedGoalRef.current;
@@ -434,6 +446,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         playTick(sound, audioProfile);
         speakEs(String(left), sound, audioProfile);
       } else if (left <= 0) {
+        done = true;
         timedCompletedRef.current = true;
         setTimedRunning(false);
         setTimedEndAtMs(null);
@@ -499,6 +512,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function togglePause() {
     const now = Date.now();
+    // El tramo ya venció: primero se pone al día, o quedaría en pausa con cero segundos.
+    if (legDue(now)) { applyLegs(timedEndAtMs!, now, { pause: true }); return; }
+    // «Seguir» también contesta si siguió corriendo con la app cerrada: no.
+    setAwayLeg(null);
     if (!paused) {
       const totalMs = getCurrentElapsedMs(now);
       setElapsedBaseMs(totalMs);
@@ -533,10 +550,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     void localDb.meta.put({ key: 'workout_draft', value: changed }).catch(() => undefined);
   }
 
-  function enterSummary(from: 'work' | 'rest' = phase === 'rest' ? 'rest' : 'work') {
+  function enterSummary(from: 'work' | 'rest' = phase === 'rest' ? 'rest' : 'work', totalMs = getCurrentElapsedMs()) {
     setSummaryFrom(from);
     setConfirmExit(false);
-    const finalMs = getCurrentElapsedMs();
+    const finalMs = totalMs;
     const finalSec = Math.floor(finalMs / 1000);
     setElapsedBaseMs(finalMs);
     setStartedAtMs(null);
@@ -557,6 +574,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   /** Terminar antes: el tramo cortado cuenta por lo que se hizo. */
   function finishEarly() {
+    setAwayLeg(null);
+    setCaught(null);
     const sec = blockSec();
     if (ex && sec > 0) {
       setLogged([...logged, blockEntry(ex, setIdx, sec)]);
@@ -587,6 +606,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function startTimedExercise() {
     if (!ex || !timed) return;
+    setAwayLeg(null);
     const target = Math.max(1, Number(repsInput) || ex.reps);
     const seconds = timedLeft <= 0 || !paused ? target : Math.min(timedLeft, target);
     // Una plancha a medias sigue de inmediato; desde cero hay tiempo para colocarse.
@@ -661,8 +681,83 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setPaused(false);
   }
 
+  /** ¿Hay un tramo de carrera en marcha cuyo tiempo ya pasó? */
+  const legDue = (now: number) => phase === 'work' && !paused && timedRunning && ex?.block === 'intervalo' && timedEndAtMs != null && timedEndAtMs <= now;
+
+  /**
+   * Cierra los tramos vencidos y sigue en el que toca por hora: con la app dormida la carrera no se detuvo.
+   * `base` es el tiempo de sesión en `now`; `before`, lo registrado antes del tramo en curso;
+   * `left`, los segundos que le faltaban la última vez que la app estuvo despierta.
+   */
+  function applyLegs(endAtMs: number, now: number, { base = getCurrentElapsedMs(now), before = logged, left: leftBefore = timedLeft, pause = false } = {}) {
+    const r = catchUpLegs(exercises, exIdx, endAtMs, now);
+    const elapsedAt = (t: number) => Math.max(0, base - (now - t));
+    const all = [...before, ...r.entries];
+    const unseen = document.visibilityState === 'hidden';
+    setAwayLeg(null);
+    setLogged(all);
+    // Un cambio a tiempo no se avisa. Tarde, sí: nadie sabe si la persona lo corrió.
+    const late = r.entries.length > 1 || (r.entries.length === 1 && now - endAtMs > LATE_LEG_MS);
+    // Varias siestas sin que nadie mire son un solo aviso.
+    if (caught?.unseen && caught.at === before.length && (late || unseen)) setCaught({ ...caught, legs: caught.legs + r.entries.length, at: all.length, unseen });
+    else if (late) {
+      const had = Math.min(exercises[exIdx]!.reps, Math.max(1, leftBefore));
+      setCaught({ legs: r.entries.length, at: all.length, logged: before, exIdx, left: had, elapsedMs: elapsedAt(endAtMs - had * 1000), unseen });
+    } else setCaught(null);
+    setExIdx(r.exIdx);
+    setSetIdx(0);
+    const step = exercises[r.exIdx]!;
+    loadInputsFor(step, []);
+    if (r.endAtMs == null) {
+      setRestLeft(0);
+      enterSummary('rest', elapsedAt(r.finishedAtMs));
+      return;
+    }
+    const left = Math.ceil((r.endAtMs - now) / 1000);
+    setTimedLeft(left);
+    setTimedEndAtMs(pause ? null : r.endAtMs);
+    setTimedRunning(true);
+    setElapsedBaseMs(elapsedAt(now));
+    setStartedAtMs(pause ? null : now);
+    setPaused(pause);
+    setPhase('work');
+    if (!pause) announceLeg(step, left);
+  }
+
+  function undoCaught() {
+    if (!caught) return;
+    stopSpeech();
+    setCaught(null);
+    setLogged(caught.logged);
+    setExIdx(caught.exIdx);
+    setSetIdx(0);
+    loadInputsFor(exercises[caught.exIdx]!, []);
+    setTimedLeft(caught.left);
+    setElapsedBaseMs(caught.elapsedMs);
+    setElapsedSec(Math.floor(caught.elapsedMs / 1000));
+    setStartedAtMs(null);
+    setPaused(true);
+    setConfirmExit(false);
+    setPhase('work');
+    setAnnouncement('De vuelta en la carrera, en pausa.');
+  }
+
+  /** «Sí, seguí corriendo»: el rato con la app cerrada también fue carrera. */
+  function resumeAway() {
+    if (!awayLeg) return;
+    const now = Date.now();
+    // Desde el resumen, lo que se alcanzó a hacer de ese tramo ya está registrado: se cambia por el tramo completo.
+    const before = phase !== 'work' && summaryFrom === 'rest' ? logged.slice(0, -1) : logged;
+    applyLegs(awayLeg.endAtMs, now, {
+      base: elapsedBaseMs + Math.max(0, now - awayLeg.savedAtMs), before, left: Math.ceil((awayLeg.endAtMs - awayLeg.savedAtMs) / 1000),
+    });
+  }
+
   function completeCurrentSet() {
     if (!ex) return;
+    if (legDue(Date.now())) { applyLegs(timedEndAtMs!, Date.now()); return; }
+    setAwayLeg(null);
+    setCaught(null);
     if (prepSec() > 0) { skipPrep(); return; }
     // «Empezar ya» se vuelve «Terminé la serie» en el mismo lugar: un toque tardío o doble no cierra la plancha recién empezada.
     if (timed && !ex.block && timedEndAtMs != null && Date.now() < timedEndAtMs - timedGoalRef.current * 1000 + 1000) return;
@@ -903,6 +998,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function goBackStep() {
     stopSpeech();
+    setAwayLeg(null);
+    setCaught(null);
     unpause();
     setEntry('idle');
     setTimedRunning(false);
@@ -1129,11 +1226,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const notifyText = phase === 'rest' ? restNextText : ex ? `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}` : '';
   const notifyTitle = phase !== 'rest' ? (paused ? 'Rutina en pausa' : 'Rutina en curso')
     : `${changing ? 'Cambio' : 'Descanso'}${paused ? ` en pausa · ${formatClock(restLeft)}` : ''}`;
+  /** Fin de toda la carrera. Con el servicio activo hasta entonces, Android no duerme la app entre tramos y la voz sigue. */
+  const runEndAtMs = phase === 'work' && ex?.block === 'intervalo' && timedRunning && !paused && timedEndAtMs != null
+    ? timedEndAtMs + exercises.slice(exIdx + 1).reduce((a, s) => a + s.reps * 1000, 0) : null;
   useEffect(() => {
     if (!loaded || !isActiveWorkout) return;
     if (phase === 'rest' && !paused && restEndAtMs == null) return;
     let active = true;
-    void syncRestTimer({
+    void (runEndAtMs != null ? syncRestTimer({
+      state: 'rest',
+      remainingMs: Math.max(0, runEndAtMs - Date.now()),
+      title: notifyText,
+      text: 'El reloj marca lo que falta para terminar la carrera',
+      endTitle: 'Terminaste la carrera',
+      endText: 'Abre la app para guardarla',
+      alert: true,
+      mute: sound === 'mute',
+    }) : syncRestTimer({
       state: phase !== 'rest' ? 'work' : paused ? 'paused' : 'rest',
       remainingMs: phase === 'rest' && !paused && restEndAtMs != null ? Math.max(0, restEndAtMs - Date.now()) : 0,
       title: notifyTitle,
@@ -1143,14 +1252,31 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       // Los tramos arrancan solos aunque la app esté oculta: ahí sigue guiando la voz.
       alert: !restNextEx?.block,
       mute: sound === 'mute',
-    }).then((owns) => { if (active) nativeRestRef.current = owns; });
+    })).then((owns) => {
+      if (!active) return;
+      nativeRestRef.current = owns && runEndAtMs == null;
+      nativeRunRef.current = owns ? runEndAtMs : null;
+    });
     return () => { active = false; };
-  }, [loaded, isActiveWorkout, phase, paused, restEndAtMs, notifyTitle, notifyText, sound, askRestAlert]);
+  }, [loaded, isActiveWorkout, phase, paused, restEndAtMs, runEndAtMs, notifyTitle, notifyText, sound, askRestAlert]);
 
   useEffect(() => {
     if (!isActiveWorkout) return;
     void canAskRestAlerts().then(setAskRestAlert);
-    return () => { nativeRestRef.current = false; void stopRestTimer(); };
+    return () => {
+      nativeRestRef.current = false;
+      // Solo si llegó a su hora: terminada antes, el servicio seguiría contando y avisaría de más.
+      const alertDue = nativeRunRef.current != null && Date.now() >= nativeRunRef.current - 1000 && document.visibilityState === 'hidden';
+      nativeRunRef.current = null;
+      if (!alertDue) { void stopRestTimer(); return; }
+      // Terminó la carrera con el teléfono bloqueado: parar ya borraría el aviso que la persona aún no ve.
+      const onVis = () => {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', onVis);
+        void stopRestTimer();
+      };
+      document.addEventListener('visibilitychange', onVis);
+    };
   }, [isActiveWorkout]);
 
   mediaHandlersRef.current = {
@@ -1239,6 +1365,21 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     );
   }
 
+  const awayNote = awayLeg && (paused || phase === 'summary') && (
+    <div role="group" aria-labelledby="pl-away">
+      <p id="pl-away"><strong>La app se cerró durante la carrera.</strong> ¿Seguiste corriendo?</p>
+      <div class="item-row">
+        <button type="button" class="btn" onClick={resumeAway}>Sí, ponerme al día</button>
+        <button type="button" class="btn" onClick={() => setAwayLeg(null)}>{phase === 'summary' ? 'No' : 'No, seguir donde iba'}</button>
+      </div>
+    </div>
+  );
+  const caughtNote = caught && caught.at === logged.length && (
+    <p role="status">
+      Contamos {caught.legs === 1 ? '1 tramo que terminó' : `${caught.legs} tramos que pasaron`} con la app dormida.{' '}
+      <button type="button" class="link" onClick={undoCaught}>{caught.legs === 1 ? 'No lo hice' : 'No los hice'}</button>
+    </p>
+  );
   const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
   const setsBefore = doneBefore(exercises, { exIdx, setIdx });
   const currentSetNumber = Math.min(totalSets, setsBefore + 1);
@@ -1399,6 +1540,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             </div>
           )}
 
+          {awayNote}
+          {caughtNote}
+
           {timed ? (
             <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning && prep === 0}
               part={timedRunning || paused ? Math.max(0, 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps)) : 0}>
@@ -1450,6 +1594,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             </details>
           )}
 
+          {askRestAlert && ex.block === 'intervalo' && !timedRunning && (
+            <button type="button" class="btn full" onClick={() => { void requestReminderPermission().catch(() => false).then(() => setAskRestAlert(false)); }}>
+              Avisarme con el teléfono bloqueado
+            </button>
+          )}
+
           <div class="item-row player-nav-row">
             <button type="button" class="btn" disabled={exIdx === 0 && setIdx === 0} onClick={goBackStep}>
               Anterior
@@ -1485,6 +1635,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       {phase === 'rest' && (
         <section class="card player-rest" aria-label="Descanso">
           <span class="block-badge">{!nextStep ? 'Última serie' : changing ? 'Cambio' : 'Descanso'}</span>
+          {awayNote}
           <StageRing tone="rest" part={restTotal > 0 ? restLeft / restTotal : 0}>
             <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
             <div class="player-clock num">{formatClock(restLeft)}</div>
@@ -1585,6 +1736,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
               <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
+            {awayNote}
+            {caughtNote}
             {hrTotal && <p class="muted">Pulso medio <strong class="num">{hrTotal.avg_hr}</strong>, máximo <strong class="num">{hrTotal.max_hr}</strong> lpm.</p>}
             {recap && !gentle && recap.marks.length > 0 && (
               <ul class="recap-marks" aria-label="Marcas nuevas">
