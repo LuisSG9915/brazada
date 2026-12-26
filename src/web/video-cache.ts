@@ -90,8 +90,8 @@ export async function handleVideoFetch(
   }
 
   if (res.status === 200 && isVideoResponse(res)) {
-    await cache.put(key, res.clone());
-    await trimCache(cache, maxEntries);
+    await cache.put(key, res.clone()).catch(() => undefined);
+    await trimCache(cache, maxEntries).catch(() => undefined);
     return synthesizeRangeResponse(res, rangeHeader);
   }
 

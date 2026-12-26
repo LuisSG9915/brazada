@@ -195,6 +195,23 @@ describe('handleVideoFetch', () => {
       `${window.location.origin}/ex-video/three-00000001.mp4`,
     ]);
   });
+
+  it('si cache.put o trimCache fallan con errores de almacenamiento sigue devolviendo 206', async () => {
+    const mem = createMemoryCache();
+    vi.spyOn(mem.cache, 'put').mockRejectedValue(new DOMException('Quota exceeded', 'QuotaExceededError'));
+    vi.spyOn(mem.cache, 'keys').mockRejectedValue(new DOMException('Storage unavailable', 'SecurityError'));
+    const fetcher = vi.fn(async () => videoResponse());
+
+    const req = new Request(`${window.location.origin}/ex-video/clip-12345678.mp4`, {
+      headers: { range: 'bytes=0-1' },
+    });
+    const res = await handleVideoFetch(req, mem.cache, fetcher as unknown as typeof fetch);
+
+    expect(res.status).toBe(206);
+    expect(res.headers.get('content-range')).toBe(`bytes 0-1/${SAMPLE_BYTES.length}`);
+    expect(res.headers.get('content-length')).toBe('2');
+    expect(await readBytes(res)).toEqual([10, 20]);
+  });
 });
 
 describe('prefetchVideos', () => {

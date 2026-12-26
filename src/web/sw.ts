@@ -67,7 +67,12 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex-video/')) return;
-  event.respondWith(caches.open(VIDEO_CACHE).then((cache) => handleVideoFetch(event.request, cache)));
+  event.respondWith(
+    caches.open(VIDEO_CACHE).then(
+      (cache) => handleVideoFetch(event.request, cache),
+      () => fetch(event.request),
+    ),
+  );
 });
 
 // Decodificador WASM del escáner: se guarda la primera vez que se usa para que funcione sin conexión (cache-first).
