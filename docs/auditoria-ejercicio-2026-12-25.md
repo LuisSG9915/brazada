@@ -36,8 +36,7 @@ que iba una serie atrás y las series viejas que se mostraban como «null».
 - Rutina sin aceptar: se rehace si cambia el dolor, el sueño o el cansancio, o si algún límite se endurece. Aceptada: avisa y marca
   lo que no conviene.
 
-**Bloque 3, terminado el 2026-12-25, sin publicar:** 3.1 a 3.4. La migración `0058_routines.sql` va **antes** de desplegar: sin ella
-falla la sincronización de todos los entrenos. Reglas que quedaron:
+**Bloque 3, publicado el 2026-12-25:** 3.1 a 3.4, con la migración `0058_routines.sql`. Reglas que quedaron:
 
 - Repetir usa los ejercicios y las series de ese entreno, con el peso y las repeticiones de la última vez de cada uno. No sube el peso solo.
 - Una rutina propia guarda series, repeticiones, descanso y superseries, no pesos: salen del historial al empezar.
