@@ -2,13 +2,14 @@
 import { precacheAndRoute, createHandlerBoundToURL, cleanupOutdatedCaches } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { syncNow } from './db/sync';
+import { VIDEO_CACHE, handleVideoFetch } from './video-cache';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
 // Shell de la app precargado; /api/* y /privacidad.html nunca pasan por el fallback SPA.
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//, /^\/ex-video\//] }));
 
 // Web Share Target: guarda la imagen compartida en un cache temporal y abre /compartir.
 const SHARE_CACHE = 'brazada-share';
@@ -60,6 +61,13 @@ self.addEventListener('fetch', (event) => {
       return new Response('', { status: 504, statusText: 'Offline' });
     }
   }));
+});
+
+// Videos de ejercicios: se guardan completos (cache-first, FIFO max 80) y sintetizan 206 para Range offline.
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex-video/')) return;
+  event.respondWith(caches.open(VIDEO_CACHE).then((cache) => handleVideoFetch(event.request, cache)));
 });
 
 // Decodificador WASM del escáner: se guarda la primera vez que se usa para que funcione sin conexión (cache-first).

@@ -49,6 +49,7 @@ import {
 import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
 import { prefetchClips } from '../voz-clips';
+import { prefetchVideos } from '../video-cache';
 import { navigateBack, useBackHandler } from '../back';
 import { HeartRatePill } from '../components/HeartRate';
 import { NO_STATS, sessionHr, useHeartRate } from '../heart-rate';
@@ -229,6 +230,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       ]),
     ]);
   }, [exercises, sound, tempo]);
+
+  useEffect(() => {
+    if (exercises.length > 0) void prefetchVideos(exercises.map((s) => s.exercise_id));
+  }, [exercises]);
 
   /** Músculos de cada ejercicio, para saber cuáles se pueden alternar. */
   const [muscles, setMuscles] = useState<Map<string, string[]>>(new Map());
