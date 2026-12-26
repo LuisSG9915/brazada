@@ -56,7 +56,13 @@ export function ExerciseVideo({
       media.pause();
       return;
     }
-    media.play()?.catch(() => undefined);
+    let cancelled = false;
+    media.play()?.catch((err: unknown) => {
+      if (!cancelled && (err as { name?: string } | null)?.name !== 'AbortError') setPlaying(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [video.url, video.hold_at_s, paused, steady, playing, inView]);
 
   return (

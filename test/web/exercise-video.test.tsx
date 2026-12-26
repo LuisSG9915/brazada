@@ -154,18 +154,28 @@ it('photosToggle ofrece Ver fotos y Ver video cuando hay fotos', () => {
   expect(screen.queryByRole('button', { name: 'Ver fotos' })).toBeNull();
 });
 
-it('si play() devuelve una promesa rechazada, no genera unhandledRejection', async () => {
+it('si play() devuelve una promesa rechazada, no genera unhandledRejection y sincroniza el estado salvo AbortError', async () => {
   const rejections: unknown[] = [];
   const onRejection = (reason: unknown) => { rejections.push(reason); };
   process.on('unhandledRejection', onRejection);
-  playSpy.mockImplementation(() => Promise.reject(new Error('NotAllowedError')));
+  playSpy.mockImplementation(() => Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' })));
 
   try {
+    const { unmount } = render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(rejections).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Ver movimiento de Press de banca' })).toBeTruthy();
+    unmount();
+
+    playSpy.mockImplementation(() => Promise.reject(Object.assign(new Error('AbortError'), { name: 'AbortError' })));
     render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(rejections).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Pausar movimiento de Press de banca' })).toBeTruthy();
   } finally {
     process.off('unhandledRejection', onRejection);
   }
