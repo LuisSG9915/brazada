@@ -368,3 +368,29 @@ it('el ánimo elegido se guarda con el check-in y sin elegirlo no se toca', asyn
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect((save.mock.calls as any[])[0][1]).not.toHaveProperty('mood');
 });
+
+it('mapa anatómico Frente/Espalda sincroniza con las zonas y guarda correctamente', async () => {
+  const onDone = vi.fn();
+  render(<CheckIn onDone={onDone} />);
+  tap('¿Cómo dormiste? Bien');
+  tap('¿Y tu energía? Normal');
+  tap('¿Algún dolor o molestia? Sí');
+
+  // En vista Frente, seleccionar Hombro der. desde el mapa SVG
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mapa: Hombro der.' }));
+  expect(screen.getByRole('button', { name: 'Hombro der.' }).getAttribute('aria-pressed')).toBe('true');
+
+  // Cambiar a vista Espalda y seleccionar Espalda baja desde el mapa SVG
+  fireEvent.click(screen.getByRole('tab', { name: /Espalda/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mapa: Espalda baja' }));
+  expect(screen.getByRole('button', { name: 'Espalda baja' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText(/Hombro der\. y Espalda baja/)).toBeTruthy();
+
+  tap('Guardar');
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  const savedPayload = save.mock.calls[0][1] as Record<string, unknown>;
+  expect(JSON.parse(savedPayload.pain_regions as string)).toEqual([
+    { region: 'hombro_der', level: 3 },
+    { region: 'espalda_baja', level: 3 },
+  ]);
+});

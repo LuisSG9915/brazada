@@ -20,6 +20,8 @@ import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { isGentleMode } from '../gentle-mode';
 import { TrainingWeekCard } from '../components/TrainingWeekCard';
+import { TravesiaMap } from '../components/TravesiaMap';
+import { PostalesCard } from '../components/PostalesCard';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
 import { fmtMmSs } from '../../shared/css';
@@ -264,6 +266,7 @@ export function Progreso() {
         <TrainingWeekCard />
         <GoalsCard />
         <StrengthCard />
+        <a class="card week-link" href="/progreso/musculatura"><strong>Tu musculatura</strong><span class="muted">Mapa muscular por día, semana y mes →</span></a>
         <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Lo guardado en este teléfono →</span></a>
       </main>
     );
@@ -299,6 +302,7 @@ export function Progreso() {
       <GoalsCard version={data} />
 
       <nav class="progress-links" aria-label="Explora tu progreso">
+        <a class="card week-link" href="/progreso/musculatura"><strong>Tu musculatura</strong><span class="muted">Mapa muscular por día, semana y mes →</span></a>
         <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
         <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
         <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
@@ -329,12 +333,15 @@ export function Progreso() {
       <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>
         <p class="muted">Metas de distancia que completas con tus metros nadados. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
+        <TravesiaMap swimM={data.totals.swim_m} />
         <p><strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong> <span class="muted">nadados en total</span></p>
         {trav.next
           ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
           : <p class="muted">¡Cruzaste todas las travesías!</p>}
         {trav.done.length > 0 && <ul>{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
       </section>
+
+      <PostalesCard totals={data.totals} />
 
       {swimAnalytics && swimAnalytics.sessions_analyzed > 0 && (
         <RitmoInvisible analytics={swimAnalytics} detail={isDetailMode()} />

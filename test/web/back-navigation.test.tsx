@@ -99,6 +99,7 @@ describe('back navigation coordinator', () => {
     const cases: [string, string][] = [
       ['/hallazgos', '/progreso'],
       ['/revision', '/progreso'],
+      ['/progreso/musculatura', '/progreso'],
       ['/prueba-css', '/perfil/entrenamiento'],
       ['/perfil/salud', '/perfil'],
       ['/medidas', '/perfil/cuerpo'],
@@ -110,6 +111,7 @@ describe('back navigation coordinator', () => {
       ['/entreno/sesion/swim_tec_01?ver=alberca', '/entreno/sugerido?ver=alberca'],
       ['/entreno/ejercicio/ex_plancha?ver=pesas&date=2026-12-10', '/entreno/sugerido?ver=pesas&date=2026-12-10'],
       ['/progreso', '/'],
+      ['/buenas-noches', '/'],
       ['/comida/nueva', '/'],
       ['/sueno?date=2025-03-01', '/?date=2025-03-01'],
     ];

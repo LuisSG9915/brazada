@@ -111,3 +111,18 @@ it('la segunda pregunta manda el hilo previo como historial', async () => {
   const body = JSON.parse(apiJson.mock.calls[1]![1].body);
   expect(body.history).toEqual([{ q: '¿Cómo voy esta semana?', a: 'Primera.' }]);
 });
+
+it('muestra tarjetas accionables según el tema y las omite en crisis', async () => {
+  apiJson.mockResolvedValueOnce({ answer: 'Descansa bien esta noche y cuida tu espalda.' });
+  const first = render(<Coach />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Cómo duermo mejor?' }));
+  expect(await screen.findByText(/Descansa bien/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Ritual de buenas noches/ }).getAttribute('href')).toBe('/buenas-noches');
+  first.unmount();
+
+  apiJson.mockResolvedValueOnce({ answer: 'Estoy aquí.', crisis: 'crisis' });
+  render(<Coach />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Cómo duermo mejor?' }));
+  expect(await screen.findByText('Estoy aquí.')).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Acciones sugeridas' })).toBeNull();
+});

@@ -70,6 +70,22 @@ it('el vestidor equipa, quita y bloquea; Escape cierra', async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
+it('el vestidor cambia momentos interactivos y escenarios del Diorama con limpieza al cerrar sesión', async () => {
+  const { readTaliScene } = await import('../../src/web/tali');
+  await progress(200);
+  render(<Vestidor open onClose={() => undefined} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrazar' }));
+  expect(screen.getByText(/Un abrazo calientito/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Playa tranquila' }));
+  expect(readTaliScene()).toBe('playa');
+  expect(screen.getByText('Escenario guardado ✓')).toBeTruthy();
+
+  await clearLocalData();
+  expect(readTaliScene()).toBe('pradera');
+});
+
 it('actualiza el progreso si falta o es de otro día, y calla sin señal', async () => {
   apiJson.mockResolvedValue({ end: todayLocal(), totals: { logged_days: 75, workouts: 0, swim_m: 0 } });
   await refreshTali();

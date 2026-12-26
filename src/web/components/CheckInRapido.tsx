@@ -7,6 +7,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
 import { MOODS } from './MoodPicker';
 import { IconBack } from './Icons';
+import { PAIN_BACK_ZONES, PAIN_FRONT_ZONES, PainAnatomySvg } from './BodyAnatomySvg';
 import { checkinSummary, setCheckinResult } from '../checkin-result';
 
 type Option = { value: number; emoji: string; label: string };
@@ -53,6 +54,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   /** Opcional: no cuenta como pregunta ni frena el guardado. Sin tocar, se conserva el ánimo que ya hubiera. */
   const [mood, setMood] = useState<number | null>(null);
   const [selectedZones, setSelectedZones] = useState<string[]>([]);
+  const [bodySide, setBodySide] = useState<'front' | 'back'>('front');
   const [intensity, setIntensity] = useState<PainIntensity>('leve');
   const [saving, setSaving] = useState(false);
   const answered = Object.keys(answers).length;
@@ -157,6 +159,41 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
           </div>
           {q.key === 'pain' && hasPain && (
             <div class="pain-detail">
+              <div class="pain-anatomy-box">
+                <div class="pain-body-tabs" role="tablist" aria-label="Vista anatómica">
+                  <button
+                    type="button"
+                    role="tab"
+                    class={`musc-tab${bodySide === 'front' ? ' on' : ''}`}
+                    aria-selected={bodySide === 'front'}
+                    onClick={() => setBodySide('front')}
+                  >
+                    <span>Frente</span>
+                    {selectedZones.filter((z) => (PAIN_FRONT_ZONES as readonly string[]).includes(z)).length > 0 && (
+                      <span class="pain-tab-badge num">
+                        {selectedZones.filter((z) => (PAIN_FRONT_ZONES as readonly string[]).includes(z)).length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class={`musc-tab${bodySide === 'back' ? ' on' : ''}`}
+                    aria-selected={bodySide === 'back'}
+                    onClick={() => setBodySide('back')}
+                  >
+                    <span>Espalda</span>
+                    {selectedZones.filter((z) => (PAIN_BACK_ZONES as readonly string[]).includes(z)).length > 0 && (
+                      <span class="pain-tab-badge num">
+                        {selectedZones.filter((z) => (PAIN_BACK_ZONES as readonly string[]).includes(z)).length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+                <div class="pain-anatomy-stage">
+                  <PainAnatomySvg side={bodySide} selectedZones={selectedZones} onToggle={toggleZone} />
+                </div>
+              </div>
               <p class="muted pain-detail-label">¿Dónde? (puedes elegir varias)</p>
               <div class="chips" role="group" aria-label="Zonas de dolor">
                 {PAIN_ZONES.map((z) => {
@@ -172,6 +209,15 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
                   General
                 </button>
               </div>
+              {selectedZones.length > 0 && (
+                <p class="pain-note" aria-live="polite">
+                  {(() => {
+                    const labels = PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => z.label);
+                    if (labels.length <= 2) return `Hoy cuidamos: ${labels.join(' y ')} en Ejercicio.`;
+                    return `Hoy cuidamos: ${labels[0]}, ${labels[1]} y ${labels.length - 2} más en Ejercicio.`;
+                  })()}
+                </p>
+              )}
               <p class="muted pain-detail-label-next">Intensidad</p>
               <div class="chips" role="group" aria-label="Intensidad del dolor">
                 {(['leve', 'fuerte'] as const).map((levelKey) => (

@@ -34,6 +34,7 @@ const Bienvenida = lazy(() => import('./screens/Bienvenida').then((m) => m.Bienv
 const BienvenidaSemana = lazy(() => import('./screens/BienvenidaSemana').then((m) => m.BienvenidaSemana));
 const RevisarAlimentos = lazy(() => import('./screens/RevisarAlimentos').then((m) => m.RevisarAlimentos));
 const Progreso = lazy(() => import('./screens/Progreso').then((m) => m.Progreso));
+const Musculatura = lazy(() => import('./screens/Musculatura').then((m) => m.Musculatura));
 const CerrarDia = lazy(() => import('./screens/CerrarDia').then((m) => m.CerrarDia));
 const Revision = lazy(() => import('./screens/Revision').then((m) => m.Revision));
 const PruebaCSS = lazy(() => import('./screens/PruebaCSS').then((m) => m.PruebaCSS));
@@ -52,6 +53,7 @@ const MiHistorial = lazy(() => import('./screens/MiHistorial').then((m) => m.MiH
 const Metas = lazy(() => import('./screens/Metas').then((m) => m.Metas));
 const Medicamentos = lazy(() => import('./screens/Medicamentos').then((m) => m.Medicamentos));
 const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Respiracion));
+const BuenasNoches = lazy(() => import('./screens/BuenasNoches').then((m) => m.BuenasNoches));
 const MedicionUx = lazy(() => import('./screens/MedicionUx').then((m) => m.MedicionUx));
 const Descubre = lazy(() => import('./screens/Descubre').then((m) => m.Descubre));
 
@@ -324,6 +326,7 @@ export function App() {
           <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
           <Route path="/descubre" component={Descubre} />
           <Route path="/progreso" component={Progreso} />
+          <Route path="/progreso/musculatura" component={Musculatura} />
           <Route path="/cerrar-dia" component={CerrarDiaRoute} />
           <Route path="/revision" component={Revision} />
           <Route path="/prueba-css" component={PruebaCSS} />
@@ -341,6 +344,7 @@ export function App() {
           <Route path="/habitos" component={Habitos} />
           <Route path="/historial" component={MiHistorial} />
           <Route path="/respiracion" component={Respiracion} />
+          <Route path="/buenas-noches" component={BuenasNoches} />
           <Route default component={NotFound} />
           </Router>
           </div>

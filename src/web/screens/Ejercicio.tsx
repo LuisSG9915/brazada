@@ -65,20 +65,25 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
     </nav>
   );
   if (tab === 'para-ti') return <SugerenciaEntreno onUseDraft={onUseDraft} tabs={tabs} />;
+  const rawGrupo = params.get('grupo');
+  const initialMuscle: MuscleGroup | '' = MUSCLE_GROUPS.some(([k]) => k === rawGrupo) ? (rawGrupo as MuscleGroup) : '';
   return (
     <main class="screen-enter">
       <header class="subbar">
         <div class="subbar-title"><h1>Ejercicio</h1></div>
-        <a class="link" href="/entreno/historial">Historial</a>
+        <div class="subbar-links">
+          <a class="link" href="/progreso/musculatura">Musculatura</a>
+          <a class="link" href="/entreno/historial">Historial</a>
+        </div>
       </header>
       {tabs}
       <ContinuarRutina />
-      <SportPanel key={tab} sport={tab} />
+      <SportPanel key={`${tab}:${initialMuscle}`} sport={tab} initialMuscle={initialMuscle} />
     </main>
   );
 }
 
-function SportPanel({ sport }: { sport: Sport }) {
+function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle?: MuscleGroup | '' }) {
   const date = queryDate() ?? todayLocal();
   const [lib, setLib] = useState<Library | null>(null);
   const [rows, setRows] = useState<WorkoutRow[]>([]);
@@ -133,7 +138,7 @@ function SportPanel({ sport }: { sport: Sport }) {
       )}
       {sessions.length > 0 && <Sessions list={sessions} suffix={suffix} byFocus={sport === 'alberca'} />}
       {sport === 'pesas' && <OwnExercises onChange={() => { void loadLibrary(date).then(setLib).catch(() => undefined); }} />}
-      {sport === 'pesas' && <Exercises list={strength} lib={lib} suffix={suffix} filters />}
+      {sport === 'pesas' && <Exercises list={strength} lib={lib} suffix={suffix} filters initialMuscle={initialMuscle} />}
       {sport === 'cardio' && <Exercises list={lib.catalog.filter(isCardioExercise)} lib={lib} suffix={suffix} />}
       {sport === 'movilidad' && <Exercises list={lib.catalog.filter((x) => WARMUP_IDS.includes(x.id) || isMobility(x.id))} lib={lib} suffix={suffix} filters />}
     </>
@@ -190,11 +195,11 @@ function Sessions({ list, suffix, byFocus }: { list: SessionOption[]; suffix: st
   );
 }
 
-function Exercises({ list, lib, suffix, filters = false }: { list: CatalogExercise[]; lib: Library; suffix: string; filters?: boolean }) {
+function Exercises({ list, lib, suffix, filters = false, initialMuscle = '' }: { list: CatalogExercise[]; lib: Library; suffix: string; filters?: boolean; initialMuscle?: MuscleGroup | '' }) {
   // Al volver de una ficha, la lista sigue como estaba.
   const [back] = useState(() => takeExerciseList(suffix));
   const [q, setQ] = useState(back?.q ?? '');
-  const [muscle, setMuscle] = useState<MuscleGroup | ''>(back?.muscle ?? '');
+  const [muscle, setMuscle] = useState<MuscleGroup | ''>(back?.muscle || initialMuscle);
   const [place, setPlace] = useState(back?.place ?? '');
   const [level, setLevel] = useState<Level | ''>(back?.level ?? '');
   const [limit, setLimit] = useState(back?.limit ?? PAGE);

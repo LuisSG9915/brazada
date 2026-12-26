@@ -43,7 +43,7 @@ it('los accesos de Progreso son solo avances: semana, hallazgos, plan e historia
   render(<Progreso />);
   const nav = await screen.findByRole('navigation', { name: 'Explora tu progreso' });
   const hrefs = Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-  expect(hrefs).toEqual(['/revision', '/hallazgos', '/plan', '/historial']);
+  expect(hrefs).toEqual(['/progreso/musculatura', '/revision', '/hallazgos', '/plan', '/historial']);
 });
 
 it('sin peso suficiente da una pista en vez de gráfica', async () => {

@@ -19,6 +19,40 @@ const SUGERENCIAS = [
   '¿Qué me conviene comer antes de entrenar?',
 ];
 
+export type CoachAction = { href: string; label: string; hint: string };
+
+const foldText = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Propone hasta 2 accesos útiles a partir del tema de la pregunta y la respuesta. */
+export function coachActionsFor(question: string, answer: string): CoachAction[] {
+  const hay = foldText(`${question} ${answer}`);
+  const found: CoachAction[] = [];
+  const push = (action: CoachAction) => {
+    if (!found.some((x) => x.href === action.href) && found.length < 2) found.push(action);
+  };
+
+  if (/sueno|dorm|noche|cansad|fatig/.test(hay)) {
+    push({ href: '/buenas-noches', label: 'Ritual de buenas noches', hint: 'Respiración 4-7-8 en luz ámbar' });
+    push({ href: '/sueno', label: 'Ver tu sueño', hint: 'Fases y horas recientes' });
+  }
+  if (/respir|estres|ansie|calm|descans/.test(hay)) {
+    push({ href: '/respiracion', label: 'Respirar con calma', hint: 'Una pausa guiada de minutos' });
+  }
+  if (/muscul|espalda|pierna|hombro|pecho|brazo|gluteo|core/.test(hay)) {
+    push({ href: '/progreso/musculatura', label: 'Tu musculatura', hint: 'Mapa por día, semana y mes' });
+  }
+  if (/entren|rutina|alberca|nadar|pesas|ejercicio|cardio/.test(hay)) {
+    push({ href: '/entreno/sugerido', label: 'Ir a Ejercicio', hint: 'Opciones listas para hoy' });
+  }
+  if (/com|proteina|cena|desayun|kcal|caloria|cerrar/.test(hay)) {
+    push({ href: '/cerrar-dia', label: 'Cierra tu día', hint: 'Ideas sencillas para tu cena' });
+  }
+  if (/semana|progres|avance|peso|historial/.test(hay)) {
+    push({ href: '/progreso', label: 'Ver tu progreso', hint: 'Resumen y constancia' });
+  }
+  return found;
+}
+
 /**
  * Coach IA ("Preguntar a Tali"): la única pantalla que requiere red. Responde con datos
  * reales del usuario (sueño, entrenos, comida, recuperación); no es atención médica.
@@ -135,6 +169,19 @@ export function Coach() {
                 {t.crisis === 'crisis' && <a class="btn" href="tel:911">Llamar al 911</a>}
               </p>
             )}
+            {!t.crisis && (() => {
+              const actions = coachActionsFor(t.q, t.a);
+              return actions.length > 0 ? (
+                <div class="coach-actions" role="group" aria-label="Acciones sugeridas">
+                  {actions.map((act) => (
+                    <a key={act.href} class="coach-action-card" href={act.href}>
+                      <strong>{act.label}</strong>
+                      <span class="muted">{act.hint}</span>
+                    </a>
+                  ))}
+                </div>
+              ) : null;
+            })()}
             {!t.crisis && (
               <div class="ai-check" role="group" aria-label="¿Te sirvió esta respuesta?">
                 <span>¿Te sirvió?</span>

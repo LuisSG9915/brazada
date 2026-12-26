@@ -411,7 +411,7 @@ export function Hoy() {
         )}
         <HcAlert />
         <div class="scene">
-          <Diorama isToday={date === today} items={items} mood={mood} onMascot={() => setDressing(true)} />
+          <Diorama isToday={date === today} items={items} mood={mood} waterMl={day.water_ml} onMascot={() => setDressing(true)} />
           <DayBand energy={energy} proteinG={day.consumed.protein_g} proteinTargetG={t?.protein_g ?? null}
             kcal={day.consumed.kcal} kcalTarget={t?.kcal ?? null} kcalRange={kcalRange} />
           <p class="sr">{registered ? `Ya registraste: ${registered}.` : 'Aún no hay registros este día.'}</p>
@@ -558,6 +558,7 @@ export function Hoy() {
               sessionsWeek={ownWeek ? ownWeek.done : day.sessions_week ?? 0} by={ownWeek?.by} />
           )}
         </details>
+        <a class="card week-link night-invite" href="/buenas-noches"><strong>Ritual de buenas noches</strong><span class="muted">Respiración 4-7-8 y luz ámbar →</span></a>
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
       </div>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
