@@ -2133,6 +2133,7 @@ details.more[open] summary::after {
 .stage-ring.last .stage-arc .on { stroke: var(--terra); }
 .stage-figure { position: relative; width: 82%; max-height: 72%; display: block; }
 .stage-photo { width: 66%; height: auto; border-radius: var(--r-md); object-fit: cover; }
+.stage-video { width: 78%; aspect-ratio: 16 / 9; height: auto; border-radius: var(--r-md); object-fit: cover; background: var(--foam); }
 .stage-count { margin: 0; font-size: 1.15rem; color: var(--muted); line-height: 1; }
 .stage-count strong { display: inline-block; font-size: 3.4rem; color: var(--ink); animation: repPop 220ms var(--ease-out); }
 .stage-count em { display: block; margin-top: 0.3rem; font-style: normal; font-weight: 700; }

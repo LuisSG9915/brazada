@@ -1,5 +1,6 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { videoOf, type ExerciseVideo } from '../../shared/exercise-videos';
 import { frame } from '../exercise-anim';
 import { repAt, rhythmOf, type Rhythm } from '../exercise-anim/reps';
 import { TEMPO_RATE, countInCue, isTwoMore, repCue, sideCue, type Tempo } from '../rhythm-cues';
@@ -50,6 +51,72 @@ function useFigure(r: Rhythm, images: string[]) {
   return { draw, caption, figure };
 }
 
+/** Video MP4 del ejercicio dentro del anillo; aplica ritmo, pausa y cuadro fijo en isométricos. */
+function StageVideo({
+  video,
+  name,
+  poster,
+  rate,
+  playing,
+  holdAt,
+  onError,
+}: {
+  video: ExerciseVideo;
+  name: string;
+  poster?: string;
+  rate: number;
+  playing: boolean;
+  holdAt?: number;
+  onError: () => void;
+}) {
+  const el = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const media = el.current;
+    if (!media) return;
+    media.playbackRate = rate;
+  }, [rate, video.url]);
+
+  useEffect(() => {
+    const media = el.current;
+    if (!media) return;
+    if (holdAt != null) {
+      media.pause();
+      media.currentTime = holdAt;
+      return;
+    }
+    if (!playing) {
+      media.pause();
+      return;
+    }
+    media.play()?.catch(() => undefined);
+  }, [video.url, playing, holdAt]);
+
+  return (
+    <video
+      ref={el}
+      class="stage-figure stage-video"
+      src={video.url}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      aria-label={`Video de ${name}`}
+      onError={onError}
+      onLoadedMetadata={() => {
+        const media = el.current;
+        if (!media) return;
+        media.playbackRate = rate;
+        if (holdAt != null) {
+          media.pause();
+          media.currentTime = holdAt;
+        }
+      }}
+    />
+  );
+}
+
 export function StageRing({ part, tone, arc, children }: { part?: number; tone?: 'last' | 'rest'; arc?: preact.RefObject<SVGCircleElement | null>; children?: preact.ComponentChildren }) {
   return (
     <div class={`stage-ring${tone ? ` ${tone}` : ''}`}>
@@ -97,6 +164,10 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
   tempo: Tempo; paused: boolean; sound: SoundMode; profile: AudioProfile;
 }) {
   const rhythm = useMemo(() => rhythmOf(id), [id]);
+  const video = useMemo(() => videoOf(id) ?? null, [id]);
+  const [videoFailed, setVideoFailed] = useState(false);
+  useEffect(() => { setVideoFailed(false); }, [id]);
+  const showVideo = Boolean(video && !videoFailed);
   const { draw, caption, figure } = useFigure(rhythm, images);
   const still = useMemo(reducedMotion, []);
   const counting = tempo !== 'off' && target > 0;
@@ -147,6 +218,8 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
   }, [counting]);
 
   const active = counting ? stage : 'idle';
+  const videoPlaying = !paused && active !== 'done' && (active === 'run' || active === 'count' || !still);
+  useEffect(() => { if (!showVideo) draw(time.current); }, [showVideo, id]);
   useEffect(() => { onWaiting(counting && stage === 'idle'); }, [counting, stage]);
   // Sin contar, el movimiento se repite como muestra; con movimiento reducido, solo si la persona lo pidió.
   const moving = active === 'run' || active === 'count' || !still;
@@ -195,7 +268,18 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
     : swap ? 'Cambia de lado' : isTwoMore(rep, target) && active === 'run' ? '¡Dos más!' : caption;
   return (
     <div class={`stage${lastTwo || active === 'done' ? ' last' : ''}`}>
-      <StageRing arc={arc} tone={lastTwo || active === 'done' ? 'last' : undefined}>{figure(name)}</StageRing>
+      <StageRing arc={arc} tone={lastTwo || active === 'done' ? 'last' : undefined}>
+        {showVideo ? (
+          <StageVideo
+            video={video!}
+            name={name}
+            poster={images[0]}
+            rate={TEMPO_RATE[tempo]}
+            playing={videoPlaying}
+            onError={() => setVideoFailed(true)}
+          />
+        ) : figure(name)}
+      </StageRing>
       {counting && (
         <p class="stage-count num" aria-hidden="true">
           <strong key={rep}>{active === 'done' ? target : rep}</strong><span> / {target}</span>
@@ -218,14 +302,32 @@ export function TimedStage({ id, name, images, part, holding, paused, note, chil
   id: string; name: string; images: string[]; part: number; holding: boolean; paused: boolean; /** Lado que toca; manda sobre la descripción del movimiento. */ note?: string | null; children: preact.ComponentChildren;
 }) {
   const rhythm = useMemo(() => rhythmOf(id), [id]);
+  const video = useMemo(() => videoOf(id) ?? null, [id]);
+  const [videoFailed, setVideoFailed] = useState(false);
+  useEffect(() => { setVideoFailed(false); }, [id]);
+  const showVideo = Boolean(video && !videoFailed);
+  const holdAt = holding ? video?.hold_at_s : undefined;
   const { draw, caption, figure } = useFigure(rhythm, images);
   const time = useRef(0);
   const steadyAt = holding ? rhythm.move?.steadyAt : undefined;
   useEffect(() => { time.current = steadyAt ?? 0; draw(time.current); }, [id, steadyAt]);
+  useEffect(() => { if (!showVideo) draw(time.current); }, [showVideo]);
   useFrames(!paused && steadyAt == null && !reducedMotion(), (dt) => { time.current += dt; draw(time.current); });
   return (
     <div class="stage">
-      <StageRing part={part}>{figure(name)}</StageRing>
+      <StageRing part={part}>
+        {showVideo ? (
+          <StageVideo
+            video={video!}
+            name={name}
+            poster={images[0]}
+            rate={1}
+            playing={!paused && holdAt == null && !reducedMotion()}
+            holdAt={holdAt}
+            onError={() => setVideoFailed(true)}
+          />
+        ) : figure(name)}
+      </StageRing>
       {children}
       <p class="stage-line" aria-hidden="true">{note ?? caption}</p>
     </div>
