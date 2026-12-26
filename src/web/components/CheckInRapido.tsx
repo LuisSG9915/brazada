@@ -127,7 +127,12 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
         <div class="subbar-title"><h1>Check-in</h1></div>
       </header>
       <div class="hero-top">
-        <Mascot mood={saving ? 'happy' : 'swim'} name={getMascotName()} />
+        <div class="checkin-halo" data-mood={String(mood ?? 0)}>
+          <Mascot
+            mood={saving ? 'happy' : mood === 1 ? 'sleepy' : mood === 2 ? 'rest' : mood === 3 ? 'swim' : mood === 4 ? 'happy' : mood === 5 ? 'celebrating' : 'swim'}
+            name={getMascotName()}
+          />
+        </div>
         <p class="mascot-bubble">{saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Unos toques y listo.'}</p>
       </div>
       <div class="quick-steps" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0} aria-valuemax={3} aria-valuenow={answered}>

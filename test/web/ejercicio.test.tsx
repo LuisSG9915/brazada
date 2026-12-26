@@ -307,3 +307,24 @@ describe('cardio de máquina', () => {
     expect(screen.queryByLabelText('Segundos ex_plancha 1')).toBeNull();
   });
 });
+
+it('preselecciona el grupo muscular desde ?grupo= y enlaza a Musculatura en Para ti', async () => {
+  const v = mount('/entreno/sugerido', <Ejercicio />);
+  expect(await screen.findByRole('link', { name: 'Musculatura' })).toBeTruthy();
+  v.unmount();
+
+  mount('/entreno/sugerido?ver=pesas&grupo=pecho', <Ejercicio />);
+  await waitFor(() => expect(document.querySelectorAll('.ex-pick')).toHaveLength(1));
+  expect(screen.getByRole('button', { name: 'Pecho' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('FichaEjercicio muestra Alternativas suaves del mismo grupo y enlace a Musculatura', async () => {
+  await localDb.exercises.bulkPut([
+    { id: 'ex_lagartijas_suaves', name: 'Lagartijas inclinadas', muscle_groups: ['pecho'], place: 'casa', images: [] },
+    { id: 'ex_press_manc', name: 'Press con mancuernas', muscle_groups: ['pecho'], place: 'mancuernas', images: [] },
+  ] as any);
+  mount('/entreno/ejercicio/ex_lagartijas?ver=pesas', <FichaEjercicio id="ex_lagartijas" />);
+  expect(await screen.findByRole('heading', { name: 'Alternativas suaves' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Lagartijas inclinadas/ }).getAttribute('href')).toBe('/entreno/ejercicio/ex_lagartijas_suaves?ver=pesas');
+  expect(screen.getByRole('link', { name: /Ver en tu musculatura/ }).getAttribute('href')).toBe('/progreso/musculatura');
+});

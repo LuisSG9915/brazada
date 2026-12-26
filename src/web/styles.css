@@ -3857,3 +3857,24 @@ details.more code { overflow-wrap: anywhere; }
 .coach-action-card strong { font-size: 0.9rem; color: var(--lane); }
 .coach-action-card .muted { font-size: 0.8rem; }
 .coach-action-card:focus-visible { outline: 2px solid var(--lane); outline-offset: 2px; }
+
+/* Fase 4: Alternativas suaves (C17) y halo vivo de Tali en Check-in (C6) */
+.ficha-musc-link { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; }
+.alt-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.alt-card { display: flex; flex-direction: column; gap: 0.1rem; min-height: 2.75rem; padding: 0.65rem 0.85rem; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--foam-soft); color: var(--ink); text-decoration: none; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.alt-card:hover { border-color: var(--lane); background: var(--lane-soft); }
+.alt-card strong { font-size: 0.9375rem; color: var(--ink); }
+.alt-card .muted { font-size: 0.8125rem; }
+.alt-card:focus-visible, .ficha-musc-link:focus-visible { outline: 2px solid var(--lane); outline-offset: 2px; }
+.checkin-halo { flex: none; border-radius: 50%; padding: 0.25rem; display: grid; place-items: center; background: radial-gradient(circle, rgba(143, 168, 139, 0.14) 0%, transparent 72%); transition: background var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
+.checkin-halo[data-mood='1'] { background: radial-gradient(circle, rgba(61, 64, 91, 0.28) 0%, transparent 72%); }
+.checkin-halo[data-mood='2'] { background: radial-gradient(circle, rgba(124, 192, 212, 0.26) 0%, transparent 72%); }
+.checkin-halo[data-mood='3'] { background: radial-gradient(circle, rgba(168, 159, 145, 0.24) 0%, transparent 72%); }
+.checkin-halo[data-mood='4'] { background: radial-gradient(circle, rgba(79, 111, 82, 0.28) 0%, transparent 72%); }
+.checkin-halo[data-mood='5'] { background: radial-gradient(circle, rgba(240, 180, 41, 0.34) 0%, transparent 72%); transform: scale(1.04); }
+:root[data-theme='dark'] .checkin-halo[data-mood='1'] { background: radial-gradient(circle, rgba(185, 188, 220, 0.22) 0%, transparent 72%); }
+:root[data-theme='dark'] .checkin-halo[data-mood='4'] { background: radial-gradient(circle, rgba(143, 179, 146, 0.26) 0%, transparent 72%); }
+@media (prefers-reduced-motion: reduce) {
+  .alt-card, .checkin-halo { transition: none; }
+  .checkin-halo[data-mood='5'] { transform: none; }
+}

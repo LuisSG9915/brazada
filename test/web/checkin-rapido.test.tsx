@@ -394,3 +394,12 @@ it('mapa anatómico Frente/Espalda sincroniza con las zonas y guarda correctamen
     { region: 'espalda_baja', level: 3 },
   ]);
 });
+
+it('el halo de Tali responde al ánimo seleccionado', () => {
+  const { container } = render(<CheckIn onDone={vi.fn()} />);
+  expect(container.querySelector('.checkin-halo')?.getAttribute('data-mood')).toBe('0');
+  fireEvent.click(screen.getByRole('button', { name: '¿Cómo te sientes? Bien' }));
+  expect(container.querySelector('.checkin-halo')?.getAttribute('data-mood')).toBe('4');
+  fireEvent.click(screen.getByRole('button', { name: '¿Cómo te sientes? Muy bien' }));
+  expect(container.querySelector('.checkin-halo')?.getAttribute('data-mood')).toBe('5');
+});
