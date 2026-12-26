@@ -177,7 +177,7 @@ describe('handleVideoFetch', () => {
     expect(await readBytes(res)).toEqual([10, 20]);
   });
 
-  it('error de red sin caché devuelve 504', async () => {
+  it('error de red sin caché devuelve 404 para fallback inmediato del <video>', async () => {
     const mem = createMemoryCache();
     const fetcher = vi.fn(async () => {
       throw new Error('offline');
@@ -186,7 +186,7 @@ describe('handleVideoFetch', () => {
     const req = new Request(`${window.location.origin}/ex-video/clip-12345678.mp4`);
     const res = await handleVideoFetch(req, mem.cache, fetcher as unknown as typeof fetch);
 
-    expect(res.status).toBe(504);
+    expect(res.status).toBe(404);
   });
 
   it('FIFO: al superar maxEntries elimina las llaves más antiguas', async () => {

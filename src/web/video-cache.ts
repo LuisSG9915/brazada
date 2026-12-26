@@ -89,7 +89,8 @@ export async function handleVideoFetch(
   try {
     res = await fetcher(upstreamReq);
   } catch {
-    return new Response('', { status: 504, statusText: 'Offline' });
+    // 404 en vez de 5xx: Chromium reintenta respuestas 5xx de <video> varios segundos antes de disparar error.
+    return new Response('', { status: 404, statusText: 'Offline' });
   }
 
   if (res.status === 200 && isVideoResponse(res)) {
