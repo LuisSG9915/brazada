@@ -984,3 +984,20 @@ it('la rutina que se abrió días antes se rehace una vez al llegar su día, con
   expect((await open(pressAi())).suggestion!.id).toBe(s.id);
 });
 
+it('corregir o quitar un entreno anterior rehace la rutina sin aceptar, una sola vez; la aceptada no', async () => {
+  await gymTraining();
+  await sessionOf('p0', '2026-12-03', 'ex_press_banca', 400, 12);
+  await env.DB.prepare("UPDATE gym_sets SET synced_at = '2026-12-03T12:00:00.000Z'").run();
+  const wrong = await gen({}, pressAi());
+  expect(exOf(wrong.workout, 'ex_press_banca').weight_kg).toBeGreaterThan(400);
+  await env.DB.prepare("UPDATE suggestions SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minute')").run();
+  await env.DB.prepare("UPDATE gym_sets SET weight_kg = 40, synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 seconds')").run();
+  const s = (await open(pressAi())).suggestion!;
+  expect(s.id).not.toBe(wrong.id);
+  expect(exOf(s.workout, 'ex_press_banca').weight_kg).toBe(42.5);
+  expect((await open(pressAi())).suggestion!.id).toBe(s.id);
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  await env.DB.prepare("UPDATE workouts SET deleted_at = 'x', synced_at = '2999-01-01T00:00:00.000Z'").run();
+  expect((await open(pressAi())).suggestion!.id).toBe(s.id);
+});
+

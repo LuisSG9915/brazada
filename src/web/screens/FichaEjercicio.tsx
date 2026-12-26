@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LEVEL_OPTIONS } from '../../shared/exercise-library';
-import { levelOf } from '../../shared/exercise-meta';
-import type { CatalogExercise } from '../../shared/workout-templates';
+import { isMobility, levelOf } from '../../shared/exercise-meta';
+import { isCardioExercise, type CatalogExercise } from '../../shared/workout-templates';
 import { exerciseHomeFor, navigateBack } from '../back';
+import { AgregarARutina } from '../components/AgregarARutina';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { StrengthSection } from '../components/Strength';
 import { HowToSteps } from '../components/HowToSteps';
 import { IconAlert, IconBack } from '../components/Icons';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
-import { loadLibrary } from '../picked-session';
+import { isDiscouraged, loadLibrary } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile } from '../training-profile';
-import { isDiscouraged } from './Ejercicio';
 
 const equipment = (place: string | null) => (!place || place === 'casa' ? 'Sin equipo' : place === 'gimnasio' ? 'Gimnasio' : EQUIP_LABEL[place] ?? place);
 
@@ -57,6 +57,7 @@ export function FichaEjercicio({ id }: { id: string }) {
           <StrengthSection id={ex.id} />
           <HowToSteps id={ex.id} name={ex.name} />
           <a class="btn primary full" href={`/entreno/nuevo?tab=${tab}&ejercicio=${encodeURIComponent(ex.id)}${date !== today ? `&date=${date}` : ''}`}>Registrar este ejercicio</a>
+          {!isCardioExercise(ex) && !isMobility(ex.id) && <AgregarARutina id={ex.id} />}
         </>
       )}
     </main>

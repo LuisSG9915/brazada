@@ -94,3 +94,12 @@ it('sin started_at o sin solape no se fusiona', async () => {
   await healthSync('u1', watch());
   expect((await all('u1')).filter((w) => w.deleted_at == null)).toHaveLength(3);
 });
+
+it('guiado y su corrección en el mismo envío, con el reloj ya recibido: gana la corrección y se conserva el pulso', async () => {
+  await mkUser('u1');
+  await healthSync('u1', watch());
+  const r = await applyMutations(env.DB, 'u1', [guided(), guided('g1', T2, { duration_min: 50, notes: 'corregido' })]);
+  expect(r.stale).toEqual([]);
+  expect((await all('u1')).find((w) => w.id === 'g1')).toMatchObject({ duration_min: 50, notes: 'corregido', avg_hr: 128, kcal_device: 410, updated_at: T2 });
+});
+

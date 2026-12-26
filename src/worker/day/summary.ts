@@ -33,7 +33,7 @@ export type DaySummary = {
   meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[];
     /** Error de kcal hacia cada lado, sin redondear; solo para mostrar el rango. */
     kcal_err?: number }[];
-  workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null } & DeviceMetrics)[];
+  workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null; title?: string | null } & DeviceMetrics)[];
   wellness: {
     hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
     mood: number | null; mood_note: string | null;
@@ -173,7 +173,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      `SELECT id, kind, stroke, distance_m, duration_min, rpe, load_srpe, kcal_net, ${DEVICE_COLS.join(', ')} FROM workouts
+      `SELECT id, kind, title, stroke, distance_m, duration_min, rpe, load_srpe, kcal_net, ${DEVICE_COLS.join(', ')} FROM workouts
         WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY started_at, id`,
       date,
     ),

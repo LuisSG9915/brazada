@@ -14,7 +14,7 @@ import { installNativeShare } from './share-intent';
 import { installReminderTapHandler } from './local-reminders';
 import { installWidgetRefresh } from './widget-refresh';
 import { forgetExerciseListOutside } from './exercise-list-memory';
-import { installBackCoordinator, navigateBack, useBackHandler } from './back';
+import { installBackCoordinator, navigateBack, parentRouteFor, useBackHandler } from './back';
 import { useDialogFocus, useRouteAnnouncer } from './a11y';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 
@@ -25,6 +25,8 @@ const NuevoEntreno = lazy(() => import('./screens/NuevoEntreno').then((m) => m.N
 const Ejercicio = lazy(() => import('./screens/Ejercicio').then((m) => m.Ejercicio));
 const SesionEntreno = lazy(() => import('./screens/SesionEntreno').then((m) => m.SesionEntreno));
 const FichaEjercicio = lazy(() => import('./screens/FichaEjercicio').then((m) => m.FichaEjercicio));
+const EditarEntreno = lazy(() => import('./screens/EditarEntreno').then((m) => m.EditarEntreno));
+const Rutina = lazy(() => import('./screens/Rutina').then((m) => m.Rutina));
 const HistorialEntrenos = lazy(() => import('./screens/HistorialEntrenos').then((m) => m.HistorialEntrenos));
 const ReproductorRutina = lazy(() => import('./screens/ReproductorRutina').then((m) => m.ReproductorRutina));
 const CheckIn = lazy(() => import('./screens/CheckIn').then((m) => m.CheckIn));
@@ -200,6 +202,18 @@ function NuevoEntrenoRoute() {
   return <NuevoEntreno onDone={() => navigateBack(backUrl())} />;
 }
 
+function EditarEntrenoRoute(props: { id?: string }) {
+  const { params } = useRoute();
+  const id = props.id ?? params.id;
+  return <EditarEntreno key={id} id={id} onDone={() => navigateBack(parentRouteFor(location.pathname, location.search))} />;
+}
+
+function RutinaRoute(props: { id?: string }) {
+  const { params } = useRoute();
+  const id = props.id ?? params.id;
+  return <Rutina key={id} id={id} />;
+}
+
 function SesionEntrenoRoute(props: { id?: string }) {
   const { params } = useRoute();
   const id = props.id ?? params.id;
@@ -300,6 +314,8 @@ export function App() {
           <Route path="/entreno/sugerido" component={EjercicioRoute} />
           <Route path="/entreno/sesion/:id" component={SesionEntrenoRoute} />
           <Route path="/entreno/ejercicio/:id" component={FichaEjercicioRoute} />
+          <Route path="/entreno/editar/:id" component={EditarEntrenoRoute} />
+          <Route path="/entreno/rutina/:id" component={RutinaRoute} />
           <Route path="/entreno/historial" component={HistorialEntrenos} />
           <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
           <Route path="/entreno/piscina" component={ReproductorRutinaRoute} />

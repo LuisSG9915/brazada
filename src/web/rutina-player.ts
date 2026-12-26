@@ -39,6 +39,8 @@ export type Draft = {
   workout: SuggestedWorkout;
   /** Series quitadas al saltar un ejercicio de una superserie: siguen contando para dar por hecha la sesión. */
   skipped_sets?: number;
+  /** Series que la persona agregó, por ejercicio: no cuentan para dar por hecha la sesión del programa. */
+  added?: Record<string, number>;
 };
 
 export type PersistedPlayerState = {
@@ -224,6 +226,18 @@ export function asSummary(row: ActiveRoutine, now = Date.now()): ActiveRoutine {
       durationMin: String(Math.max(1, Math.round(s.elapsedBaseMs / 60_000))),
     },
   };
+}
+
+/** ¿Hizo al menos el 70 % de lo que pedía la sesión? Lo agregado no suma, ni a lo hecho ni a lo pedido. */
+export function sessionDone(d: Pick<Draft, 'workout' | 'skipped_sets' | 'added'>, logged: LoggedEntry[]): boolean {
+  const steps = playerSteps(d.workout);
+  const key = (s: Pick<LoggedEntry, 'exercise_id' | 'block'>) => `${s.block ?? ''}|${s.exercise_id}`;
+  const asked = new Map<string, number>();
+  for (const s of steps) asked.set(key(s), (asked.get(key(s)) ?? 0) + s.sets);
+  for (const [id, n] of Object.entries(d.added ?? {})) if (asked.has(`|${id}`)) asked.set(`|${id}`, Math.max(0, asked.get(`|${id}`)! - n));
+  // Lo hecho de un ejercicio que se cambió a media superserie también vale.
+  const done = [...new Set(logged.map(key))].reduce((sum, k) => sum + Math.min(logged.filter((l) => key(l) === k).length, asked.get(k) ?? Infinity), 0);
+  return done >= 0.7 * ([...asked.values()].reduce((a, b) => a + b, 0) + (d.skipped_sets ?? 0));
 }
 
 export const continueHref = (d: Draft): string =>

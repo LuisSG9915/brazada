@@ -1,3 +1,4 @@
+import { ROUTINE_JSON_MAX, ROUTINE_NAME_MAX, parseRoutineExercises } from './routines';
 import { HABIT_KINDS, HABIT_NAME_MAX, HABIT_SOURCES, HABIT_UNIT_MAX, HABIT_VALUE_MAX, habitValid } from './habits';
 import { z } from 'zod';
 import { isLocalDate } from './dates';
@@ -135,6 +136,8 @@ export const workoutSchema = z.object({
   hr_zones: opt(z.string().max(200)), // JSON [z1..z5] en minutos
   source: sourceStr,
   external_id: opt(z.string().max(128)),
+  /** Nombre de la rutina con que se hizo. */
+  title: opt(z.string().trim().max(120)),
   notes: opt(z.string().max(2000)),
   updated_at: iso,
   deleted_at: opt(iso),
@@ -334,6 +337,14 @@ export const habitLogSchema = z.object({
   deleted_at: opt(iso),
 });
 
+export const routineSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(ROUTINE_NAME_MAX),
+  exercises: z.string().max(ROUTINE_JSON_MAX),
+  updated_at: iso,
+  deleted_at: opt(iso),
+}).refine((r) => parseRoutineExercises(r.exercises) != null, { message: 'rutina_invalida' });
+
 export const planSchema = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -392,6 +403,7 @@ export const ENTITY_SCHEMAS = {
   week_goal: weekGoalSchema,
   habit: habitSchema,
   habit_log: habitLogSchema,
+  routine: routineSchema,
 } as const;
 
 export { AI_NAME_MAX, KEEP_IF_NULL } from './entity-constants';
@@ -419,6 +431,7 @@ export const ENTITY_TABLE: Record<EntityName, SyncTable> = {
   week_goal: 'week_goals',
   habit: 'habits',
   habit_log: 'habit_logs',
+  routine: 'routines',
 };
 
 export type Mutation = {

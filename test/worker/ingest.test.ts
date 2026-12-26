@@ -201,3 +201,17 @@ it('solo kcal activas no crea un registro de bienestar', async () => {
   expect((await ingest(tok, { date: '2026-12-09', active_kcal: 300 })).status).toBe(200);
   expect(await wellness('u1')).toHaveLength(0);
 });
+
+it('la reingesta no pisa una nota escrita antes, y si nada cambió no toca la fila', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload());
+  await env.DB.prepare("UPDATE workouts SET updated_at = '2026-12-09T14:00:00.000Z', synced_at = 'antes' WHERE user_id = 'u1'").run();
+  await ingest(tok, payload());
+  expect((await workouts('u1'))[0]).toMatchObject({ updated_at: '2026-12-09T14:00:00.000Z', synced_at: 'antes' });
+  await ingest(tok, payload({ workouts: [{ external_id: 'hw-123', type: 'swim_pool', start: '2026-12-09T07:30:00-06:00', duration_s: 3300, distance_m: 2100 }] }));
+  const w = (await workouts('u1'))[0];
+  expect(w).toMatchObject({ distance_m: 2100, updated_at: '2026-12-09T14:00:00.000Z' });
+  expect(w.synced_at).not.toBe('antes');
+});
+

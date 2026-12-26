@@ -15,7 +15,18 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 export type WorkoutRow = {
   id: string; local_date: string; kind: string; activity?: string | null; stroke?: string | null;
   duration_min: number; distance_m?: number | null; started_at?: string | null; deleted_at?: string | null;
+  title?: string | null; notes?: string | null;
 };
+
+const TEMPLATE_TITLES = new Set(GYM_TEMPLATES.map((t) => t.title));
+/**
+ * Nombre de la rutina con que se hizo; null si no tiene. Las versiones anteriores lo guardaban en las notas:
+ * solo cuenta si es el título de una rutina de la app, porque una nota de la persona no es un nombre.
+ */
+export function workoutName(w: Pick<WorkoutRow, 'kind' | 'title' | 'notes'> & { activity?: string | null }): string | null {
+  if (w.kind !== 'gym') return null;
+  return w.title?.trim() || (w.notes && TEMPLATE_TITLES.has(w.notes) ? w.notes : null);
+}
 
 /** Deporte de un entreno guardado; null = actividad libre, que solo sale en «Todos». */
 export function sportOf(w: Pick<WorkoutRow, 'kind' | 'activity'>): HistorySport | null {

@@ -2498,7 +2498,7 @@ main .pillar h2 { margin: 0; font-size: 1.15rem; }
 .pillars.stacked, .pillars:has(.rest-energy[open]) { grid-template-columns: minmax(0, 1fr); }
 .nutri-list .meal-actions { flex-wrap: wrap; }
 .nutri-list .meal-actions .link { padding-left: 0; text-align: left; }
-.day-stage .link { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.day-stage .link, .workout-row .link, .set .item-row .link { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .day-stage .workout-main, .day-stage .lane-head { flex-wrap: wrap; }
 .pillar .plan-line { color: var(--ink); }
 .pillar .sleep-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }

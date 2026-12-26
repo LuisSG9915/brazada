@@ -27,7 +27,7 @@ export type Day = {
   } | null;
   sleep_night?: NightSummary | null; // fases y puntuación desde la base local
   meals?: MealSummary[];
-  workouts?: ({ id: string; kind: string; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
+  workouts?: ({ id: string; kind: string; title?: string | null; notes?: string | null; stroke?: string | null; duration_min: number; rpe: number | null; kcal_net: number | null; distance_m?: number | null } & DeviceMetrics)[];
   workout_suggestion?: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
   planned_projection?: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip?: string | null;

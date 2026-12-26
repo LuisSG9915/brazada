@@ -838,3 +838,16 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
     } finally { spy.mockRestore(); }
   });
 });
+
+it('cada entreno de Hoy se puede corregir y repetir, y lo rechazado lleva a corregirlo', async () => {
+  await localDb.table('workout').put({ id: 'w1', local_date: '2026-12-09', kind: 'gym', activity: 'fuerza', title: 'Mi pecho', duration_min: 40, updated_at: 'x' });
+  await localDb.table('gym_set').clear();
+  await localDb.table('gym_set').put({ id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'ex_sentadilla', reps: 10, weight_kg: 60, updated_at: 'x' });
+  await localDb.meta.put({ key: 'rejected', value: [{ id: 'g1', entity: 'gym_set', reason: 'datos_invalidos', at: 'now' }] });
+  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', title: 'Mi pecho', duration_min: 40, rpe: 6, kcal_net: null }] });
+  render(<Hoy />);
+  expect((await screen.findByRole('link', { name: 'Corregir entreno Mi pecho' })).getAttribute('href')).toMatch(/^\/entreno\/editar\/w1/);
+  expect(await screen.findByRole('button', { name: 'Repetir' })).toBeTruthy();
+  await waitFor(() => expect(document.querySelector('.rejected-list a')?.getAttribute('href')).toBe('/entreno/editar/w1'));
+});
+

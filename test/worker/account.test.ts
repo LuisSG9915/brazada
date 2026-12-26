@@ -73,6 +73,7 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
     env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, name, created_at) VALUES ('pk1', ?, 'k', 'tel', '2026-12-10T00:00:00Z')").bind(userId),
     env.DB.prepare("INSERT INTO plans (id, user_id, name, start_date, weeks, days_per_week, status, updated_at) VALUES ('pl1', ?, 'Plan', '2026-12-07', 4, 3, 'activo', '2026-12-10T00:00:00Z')").bind(userId),
     env.DB.prepare("INSERT INTO goals (id, user_id, kind, target_value, target_weeks, start_value, start_date, updated_at) VALUES ('go1', ?, 'weekly', 3, 4, 0, '2026-12-10', '2026-12-10T00:00:00Z')").bind(userId),
+    env.DB.prepare("INSERT INTO routines (id, user_id, name, exercises, updated_at) VALUES ('rt1', ?, 'Mi pecho', '[]', '2026-12-10T00:00:00Z')").bind(userId),
     env.DB.prepare("INSERT INTO habits (id, user_id, name, kind, updated_at) VALUES ('hb1', ?, 'Leer', 'check', '2026-12-10T00:00:00Z')").bind(userId),
     env.DB.prepare("INSERT INTO habit_logs (id, user_id, habit_id, local_date, value, updated_at) VALUES ('hb1_2026-12-10', ?, 'hb1', '2026-12-10', 1, '2026-12-10T00:00:00Z')").bind(userId),
     env.DB.prepare("INSERT INTO week_goals (id, user_id, week_start, kind, target, updated_at) VALUES ('wg1', ?, '2026-12-07', 'workouts', 3, '2026-12-10T00:00:00Z')").bind(userId),
@@ -96,7 +97,7 @@ it('borra datos de salud, fotos, alimentos personales y la cuenta; conserva y an
   expect(res.status).toBe(204);
   expect(res.headers.get('set-cookie')).toMatch(/sid=;.*Max-Age=0/i);
 
-  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'wellness', 'habits', 'habit_logs', 'goals', 'week_goals', 'progress_photos']) {
+  for (const t of ['meals', 'meal_items', 'body_metrics', 'integrations', 'passkeys', 'sessions', 'profiles', 'plans', 'cycle_logs', 'practice_logs', 'medications', 'medication_logs', 'wellness', 'habits', 'habit_logs', 'routines', 'goals', 'week_goals', 'progress_photos']) {
     const row = await env.DB.prepare(`SELECT count(*) n FROM ${t} WHERE user_id = ?`).bind(userId).first<{ n: number }>();
     expect(row!.n, t).toBe(0);
   }

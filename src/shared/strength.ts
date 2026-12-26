@@ -70,3 +70,21 @@ function historyOf(id: string, days: Map<string, StrengthSet[]>, name: string | 
     isNew: sessions.length > 1 && beats(sessions.at(-1)!, bestOf(sessions.slice(0, -1))),
   };
 }
+
+/** Sesiones recientes con las que se compara un peso nuevo. */
+const USUAL_SESSIONS = 5;
+
+/** Peso que suele mover: mediana del mayor de cada una de las últimas sesiones. No es el récord, que un error de captura inflaría. */
+export function usualWeight(workouts: StrengthWorkout[], sets: StrengthSet[], exerciseId: string, exceptWorkoutId?: string): number | null {
+  const dateOf = new Map(workouts.filter((w) => !w.deleted_at && w.id !== exceptWorkoutId).map((w) => [w.id, w.local_date]));
+  const top = new Map<string, number>();
+  for (const s of sets) {
+    if (s.exercise_id !== exerciseId || !dateOf.has(s.workout_id) || !usable(s) || !((s.weight_kg ?? 0) > 0)) continue;
+    top.set(s.workout_id, Math.max(top.get(s.workout_id) ?? 0, s.weight_kg!));
+  }
+  const recent = [...top].sort(([a], [b]) => dateOf.get(b)!.localeCompare(dateOf.get(a)!)).slice(0, USUAL_SESSIONS).map(([, kg]) => kg).sort((a, b) => a - b);
+  return recent.length ? recent[Math.floor((recent.length - 1) / 2)]! : null;
+}
+
+/** ¿Parece un error de captura? Umbrales propios: la mitad más de lo habitual y al menos 10 kg de diferencia. */
+export const isUnusualWeight = (kg: number, usual: number | null): boolean => (usual == null ? kg > 300 : kg >= usual * 1.5 && kg - usual >= 10);

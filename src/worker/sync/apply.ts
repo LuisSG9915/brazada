@@ -156,7 +156,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
 
   await derive(db, userId, name, data, ctx);
 
-  await upsertRow(db, userId, name, data);
+  // Corregir un entreno puede dejar una meta sin cumplir: solo entonces se borra `completed_at`, y hay que pedirlo.
+  await upsertRow(db, userId, name, data, name === 'goal' && m.data?.reopen === true ? [] : undefined);
   // Si el lote actualiza el perfil (p. ej. otorga consentimiento), invalidar la caché para las siguientes mutaciones.
   if (name === 'profile') ctx.healthConsent = undefined;
 
@@ -234,7 +235,7 @@ export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
  * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:
  * el DO UPDATE solo actúa si la fila es del mismo usuario y su updated_at es menor.
  */
-export async function upsertRow(db: D1Database, userId: string, name: EntityName, data: Row) {
+export async function upsertRow(db: D1Database, userId: string, name: EntityName, data: Row, keep: string[] = KEEP_IF_NULL[name] ?? []) {
   const table = ENTITY_TABLE[name];
   const schema = ENTITY_SCHEMAS[name] as unknown as import('zod').ZodObject;
   const cols = Object.keys(schema.shape).filter((k) => k !== 'deleted_at');
@@ -244,7 +245,6 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
   const vals = [...cols.map((k) => data[k] ?? null), ...(hasDeleted ? [null] : []), userId];
   const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : name === 'day_status' ? 'user_id, id' : 'id';
   const noUpdate = [...pk.split(', '), 'user_id'];
-  const keep = KEEP_IF_NULL[name] ?? [];
   const updates = allCols.filter((c) => !noUpdate.includes(c))
     .map((c) => (keep.includes(c) ? `${c} = COALESCE(excluded.${c}, ${table}.${c})` : `${c} = excluded.${c}`)).join(', ');
   const res = await db.prepare(
@@ -344,7 +344,7 @@ const NAME_BY_TABLE = Object.fromEntries(
  * Entidades que solo se mandan a quien dice conocerlas. Un cliente que recibe una tabla que no tiene aborta la
  * transacción y deja de sincronizar hasta actualizarse. Toda entidad nueva se agrega aquí.
  */
-const LATE_ENTITIES = new Set<EntityName>(['habit', 'habit_log']);
+const LATE_ENTITIES = new Set<EntityName>(['habit', 'habit_log', 'routine']);
 
 /** Filas por página de cambios (por petición). */
 export const CHANGES_PAGE = 500;

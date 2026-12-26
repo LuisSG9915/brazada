@@ -35,7 +35,9 @@ import { ContinuarRutina } from '../components/RutinaPendiente';
 import { TrainingCard } from '../components/TrainingCard';
 import { loadLocalContext } from '../local-context';
 import { chooseAutoKind } from '../../shared/readiness';
+import { workoutName } from '../../shared/exercise-library';
 import { WorkoutSets } from '../components/WorkoutSets';
+import { useWorkoutActions } from '../use-workout-actions';
 import { RestCard } from '../components/RestCard';
 import { FindingCard } from '../components/FindingCard';
 import { Vestidor } from '../components/Vestidor';
@@ -103,6 +105,7 @@ export function Hoy() {
   const [checkinMsg, setCheckinMsg] = useState<string | null>(() => takeCheckinResult());
   const [celebration, setCelebration] = useState(() => takeCelebration());
   const toast = useActionToast();
+  const own = useWorkoutActions(toast.show);
   const [dressing, setDressing] = useState(false);
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
   const [settled, setSettled] = useState(false);
@@ -230,10 +233,10 @@ export function Hoy() {
   }
 
   /** Quita sin preguntar y ofrece deshacer: el servidor solo marca la fila, sus alimentos o series siguen ahí. */
-  async function removeEntry(entity: 'meal' | 'workout', id: string, label: string) {
-    await remove(entity, id);
+  async function removeMeal(id: string, label: string) {
+    await remove('meal', id);
     toast.show(`Se quitó: ${label}`, () => void (async () => {
-      if (await restore(entity, id).catch(() => false)) window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
+      if (await restore('meal', id).catch(() => false)) window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
       else toast.show('No se pudo deshacer. Vuelve a registrarlo.');
     })());
     // load() ya sincroniza antes de pedir el día.
@@ -461,7 +464,7 @@ export function Hoy() {
                       {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
                       <div class="meal-actions">
                         <a class="link" href={`/comida/editar/${m.id}${suffix}`}>Editar</a>
-                        <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => void removeEntry('meal', m.id, slotLabel)}>Quitar</button>
+                        <button type="button" class="link alert" aria-label={`Eliminar comida ${slotLabel}`} onClick={() => void removeMeal(m.id, slotLabel)}>Quitar</button>
                       </div>
                     </div>
                   </li>
@@ -479,7 +482,7 @@ export function Hoy() {
             </div>
             <ul class="workouts">
               {day.workouts.map((w) => {
-                const label = (w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno';
+                const label = workoutName(w) ?? ((w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno');
                 const metrics = deviceMetricItems(w);
                 const zones = parseZones(w.hr_zones);
                 const zoneTotal = zones ? zones.reduce((s, z) => s + z, 0) : 0;
@@ -494,9 +497,11 @@ export function Hoy() {
                         {' '}<span class="num">{Math.round(w.duration_min)} min</span>
                         {detail && w.rpe ? <> · <Jargon term="RPE" /> <span class="num">{w.rpe}</span></> : null}
                         {w.kcal_net && !isGentleMode() ? <> · <span class="num">{Math.round(w.kcal_net)} kcal</span></> : null}</span>
-                      <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`} onClick={() => void removeEntry('workout', w.id, label)}>Quitar</button>
+                      <a class="link" href={`/entreno/editar/${w.id}${suffix}`} aria-label={`Corregir entreno ${label}`}>Corregir</a>
+                      <button type="button" class="link alert" aria-label={`Eliminar entreno ${label}`}
+                        onClick={() => void own.drop(w.id, label, () => load(date), () => window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }))).catch(() => toast.show('No se pudo quitar. Intenta de nuevo.'))}>Quitar</button>
                     </div>
-                    <WorkoutSets workoutId={w.id} />
+                    <WorkoutSets workoutId={w.id} actions={own.actions} />
                     {detail && (metrics.length > 0 || zones) && (
                       <details class="more workout-device">
                         <summary>Datos del reloj</summary>
@@ -549,6 +554,7 @@ export function Hoy() {
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>
       </div>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
+      {own.dialog}
       {toast.node}
     </main>
   );

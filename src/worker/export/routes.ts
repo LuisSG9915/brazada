@@ -30,6 +30,7 @@ const TABLES: Record<string, string> = {
   week_goals: 'SELECT * FROM week_goals WHERE user_id = :uid AND deleted_at IS NULL ORDER BY week_start, id',
   habits: 'SELECT * FROM habits WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
   habit_logs: 'SELECT l.*, h.name AS habit_name FROM habit_logs l LEFT JOIN habits h ON h.id = l.habit_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
+  routines: 'SELECT * FROM routines WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
   practice_logs: 'SELECT * FROM practice_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, logged_at',
   body_metrics: 'SELECT * FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, id',
   // Solo fecha y pose: las imágenes se descargan una por una en Medidas.

@@ -70,8 +70,12 @@ export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string
   return parts;
 }
 
+/** Repetir un entreno guardado o quedarse con él como rutina propia. */
+export type WorkoutActions = { onRepeat: (id: string) => void; onSaveRoutine: (id: string) => void };
+
 /** Desplegable «Ver series» de un entreno registrado; no aparece si no hay series guardadas en el teléfono. */
-export function WorkoutSets({ workoutId }: { workoutId: string }) {
+export function WorkoutSets({ workoutId, actions }: { workoutId: string; actions?: WorkoutActions }) {
+  const [canRepeat, setCanRepeat] = useState(false);
   const [parts, setParts] = useState<SetPart[]>([]);
   useEffect(() => {
     let active = true;
@@ -87,12 +91,15 @@ export function WorkoutSets({ workoutId }: { workoutId: string }) {
         found = (await localDb.exercises.bulkGet(ids)).filter(Boolean);
       }
       const names = new Map(found.map((e) => [String(e!.id), String(e!.name)]));
-      if (active) setParts(summarizeSets(gym, swim, names, getUnits()));
+      if (!active) return;
+      setParts(summarizeSets(gym, swim, names, getUnits()));
+      setCanRepeat(gym.some((g) => (!g.block || g.block === 'principal') && Number(g.reps) > 0));
     })().catch(() => undefined);
     return () => { active = false; };
   }, [workoutId]);
   if (!parts.length) return null;
   return (
+    <>
     <details class="more workout-sets">
       <summary>Ver series</summary>
       {parts.map((p, i) => (
@@ -102,5 +109,12 @@ export function WorkoutSets({ workoutId }: { workoutId: string }) {
         </div>
       ))}
     </details>
+    {actions && canRepeat && (
+      <div class="goal-actions">
+        <button type="button" class="btn" onClick={() => actions.onRepeat(workoutId)}>Repetir</button>
+        <button type="button" class="btn" onClick={() => actions.onSaveRoutine(workoutId)}>Guardar como rutina</button>
+      </div>
+    )}
+    </>
   );
 }

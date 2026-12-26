@@ -6,14 +6,15 @@ import {
   LEVEL_OPTIONS, MUSCLE_GROUPS, PLACE_OPTIONS, SWIM_FOCUS_LABEL, filterExercises, monthSummary, sessionOfDay,
   type HistorySport, type MuscleGroup, type SessionOption, type Sport, type WorkoutRow,
 } from '../../shared/exercise-library';
-import { WARMUP_IDS, needsLowImpact } from '../../shared/combined-session';
-import { isCardioExercise, isExerciseAllowed, isJumpExercise, type CatalogExercise } from '../../shared/workout-templates';
+import { WARMUP_IDS } from '../../shared/combined-session';
+import { isCardioExercise, type CatalogExercise } from '../../shared/workout-templates';
 import { IconAlert, IconChevronRight, IconPlay, IconPlus } from '../components/Icons';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { rememberExerciseList, takeExerciseList } from '../exercise-list-memory';
+import { MisRutinas } from '../components/MisRutinas';
 import { OwnExercises } from '../components/OwnExercises';
 import { ContinuarRutina } from '../components/RutinaPendiente';
-import { loadLibrary, loadWorkouts, type Library } from '../picked-session';
+import { isDiscouraged, loadLibrary, loadWorkouts, type Library } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { mToSwim, swimUnit } from '../units';
 import { SugerenciaEntreno } from './SugerenciaEntreno';
@@ -25,10 +26,6 @@ const PAGE = 24;
 
 export const distanceLabel = (m: number, swim: boolean): string =>
   swim ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}` : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
-
-/** Lo que hoy no conviene: dolor, fatiga o saltos que habría que cambiar. */
-export const isDiscouraged = (ex: CatalogExercise, lib: Library): boolean =>
-  !isExerciseAllowed(ex, lib.constraints) || (needsLowImpact(lib.readiness, lib.constraints) != null && isJumpExercise(ex));
 
 export function ChipGroup<T extends string>({ label, options, value, onPick }: {
   label: string; options: [T, string][]; value: T; onPick: (v: T) => void;
@@ -115,6 +112,7 @@ function SportPanel({ sport }: { sport: Sport }) {
 
   return (
     <>
+      {sport === 'pesas' && <MisRutinas date={date} />}
       {sport !== 'movilidad' && (
         <MonthCard sport={sport} rows={rows} date={date}>
           {next && <a class="btn primary full" href={`/entreno/sesion/${next.id}${suffix}`}><IconPlay size={17} /><span>Empezar</span></a>}

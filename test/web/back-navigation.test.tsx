@@ -123,6 +123,9 @@ describe('back navigation coordinator', () => {
     expect(parentRouteFor('/perfil')).toBe('/');
     expect(parentRouteFor('/entreno/sugerido', '?date=2026-12-01&desde=plan')).toBe('/plan');
     expect(parentRouteFor('/entreno/sugerido')).toBe('/');
+    expect(parentRouteFor('/entreno/editar/x', '?desde=historial')).toBe('/entreno/historial');
+    expect(parentRouteFor('/entreno/editar/x', '?date=2026-12-01')).toBe('/?date=2026-12-01');
+    expect(parentRouteFor('/entreno/rutina/x', '?ver=pesas')).toBe('/entreno/sugerido?ver=pesas');
   });
 
   it('muestra toast de doble-atrás en / y devuelve exit en el segundo toque dentro de 2s', () => {

@@ -666,3 +666,22 @@ it('lo que se cambia tras recuperar también queda guardado', async () => {
   await screen.findByText(/Recuperamos/);
   expect(screen.getByRole('tab', { selected: true }).textContent).toBe('En casa');
 });
+
+it('el nombre de la rutina se conserva al recuperar el registro desde el botón normal', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: { date: '2026-12-10', suggestionId: null, workout: {
+    kind: 'gym', activity: 'casa', template_id: 't', title: 'Pecho y tríceps', focus: 'x', estimated_duration_min: 30, target_rpe: 5, rationale_es: '',
+    gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 }],
+  } } });
+  window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
+  const v = render(<NuevoEntreno />);
+  fireEvent.input(await screen.findByLabelText('Reps Sentadilla con mancuernas 1'), { target: { value: '9' } });
+  await new Promise((r) => setTimeout(r, 700));
+  v.unmount();
+  window.history.replaceState(null, '', '/entreno/nuevo');
+  render(<NuevoEntreno />);
+  expect((await screen.findByLabelText('Reps Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('9');
+  fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ title: 'Pecho y tríceps', notes: null })));
+});
+

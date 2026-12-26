@@ -78,9 +78,10 @@ export async function mergeWatchWorkouts(db: D1Database, userId: string, dates: 
   for (const { manual, device } of pairs) {
     const sets = DEVICE_METRICS.map((c) => `${c} = COALESCE(?, ${c})`).join(', ');
     stmts.push(q.stmt(
-      `UPDATE workouts SET ${sets}, updated_at = ?, synced_at = ${SQL_NOW}
+      // Sin tocar `updated_at`: una corrección de la persona, hecha antes de esta fusión, debe ganar.
+      `UPDATE workouts SET ${sets}, synced_at = ${SQL_NOW}
         WHERE id = ? AND user_id = :uid AND deleted_at IS NULL`,
-      ...DEVICE_METRICS.map((c) => device[c] ?? null), now, manual.id,
+      ...DEVICE_METRICS.map((c) => device[c] ?? null), manual.id,
     ));
     stmts.push(q.stmt(
       `UPDATE workouts SET deleted_at = ${SQL_NOW}, updated_at = ?, synced_at = ${SQL_NOW}

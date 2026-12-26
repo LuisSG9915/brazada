@@ -153,7 +153,8 @@ it('Usar este entreno guarda el borrador y NuevoEntreno ?draft=1 lo pre-llena aj
   // 100 m en alberca de 50 m = 2 largos por repetición
   expect((screen.getByLabelText('Repeticiones, serie 2') as HTMLInputElement).value).toBe('10');
   expect((screen.getByLabelText('Largos por repetición, serie 2') as HTMLInputElement).value).toBe('2');
-  expect((screen.getByLabelText('Notas') as HTMLTextAreaElement).value).toBe('Aeróbico en series de 100 m');
+  // El nombre se guarda aparte: las notas quedan para la persona.
+  expect((screen.getByLabelText('Notas') as HTMLTextAreaElement).value).toBe('');
 });
 
 it('sin conexión genera sugerencia determinística local con datos de IndexedDB', async () => {

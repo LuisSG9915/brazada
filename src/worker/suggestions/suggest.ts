@@ -941,7 +941,14 @@ export async function getTodayWorkoutSuggestion(
   const today = deps.today ?? localDate(new Date().toISOString(), tz);
   // Se abrió días antes para planear: al llegar su día cuenta lo entrenado entre medio.
   const early = latest != null && latest.accepted !== 1 && date === today && localDate(latest.created_at, tz) < date;
-  const moved = suggestion != null && (early || stateChanged(input, now)) && date >= today && !(await isDone(suggestion.workout));
+  // Se corrigió, quitó o llegó tarde un entreno de pesas anterior: los pesos sugeridos salieron de datos que ya no son.
+  const corrected = async () => latest != null && latest.accepted !== 1 && suggestion?.workout.kind === 'gym' && Boolean(await q.first(
+    `SELECT 1 AS x FROM gym_sets gs JOIN workouts w ON w.id = gs.workout_id
+      WHERE gs.user_id = :uid AND w.user_id = :uid AND w.local_date < ?
+        AND (gs.synced_at > ? OR (w.deleted_at IS NOT NULL AND w.synced_at > ?)) LIMIT 1`,
+    date, latest.created_at, latest.created_at,
+  ));
+  const moved = suggestion != null && (early || stateChanged(input, now) || await corrected()) && date >= today && !(await isDone(suggestion.workout));
 
   // El perfil o la semana del plan cambiaron después de la sugerencia y no se aceptó: se rehace.
   const profileChanged = Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at)

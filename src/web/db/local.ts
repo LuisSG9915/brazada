@@ -6,7 +6,7 @@ import { setUserTz } from '../today';
 export const ENTITIES: EntityName[] = [
   'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
   'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log', 'day_status', 'goal', 'week_goal',
-  'habit', 'habit_log',
+  'habit', 'habit_log', 'routine',
 ];
 
 export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
@@ -114,8 +114,10 @@ class LocalDb extends Dexie {
     this.version(13).stores(v13Stores);
     // v14: tablas `habit` y `habit_log`. El servidor no las mandaba a versiones anteriores: sin cursor, la siguiente
     // sincronización trae todo y no se pierden los hábitos creados en otro teléfono.
-    this.version(14).stores({ ...v13Stores, habit: 'id, updated_at', habit_log: 'id, local_date, habit_id, updated_at' })
-      .upgrade((tx) => tx.table('meta').delete('cursor'));
+    const v14Stores = { ...v13Stores, habit: 'id, updated_at', habit_log: 'id, local_date, habit_id, updated_at' };
+    this.version(14).stores(v14Stores).upgrade((tx) => tx.table('meta').delete('cursor'));
+    // v15: tabla `routine` (rutinas propias), por la misma razón sin cursor.
+    this.version(15).stores({ ...v14Stores, routine: 'id, updated_at' }).upgrade((tx) => tx.table('meta').delete('cursor'));
   }
 }
 

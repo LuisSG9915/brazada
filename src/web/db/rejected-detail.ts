@@ -7,7 +7,7 @@ const LABEL: Record<EntityName, string> = {
   water_log: 'Agua', workout: 'Entreno', swim_set: 'Serie de natación', gym_set: 'Serie de fuerza',
   wellness: 'Check-in o sueño', body_metric: 'Peso o medidas', profile: 'Perfil', plan: 'Plan de entrenamiento',
   cycle_log: 'Ciclo menstrual', practice_log: 'Respiración o descanso', medication: 'Medicamento', medication_log: 'Toma de medicamento', day_status: 'Día completo', goal: 'Meta', week_goal: 'Meta de la semana',
-  habit: 'Hábito', habit_log: 'Registro de un hábito',
+  habit: 'Hábito', habit_log: 'Registro de un hábito', routine: 'Rutina',
 };
 const PARENT: Partial<Record<EntityName, [EntityName, string]>> = {
   meal_item: ['meal', 'meal_id'], swim_set: ['workout', 'workout_id'], gym_set: ['workout', 'workout_id'],
@@ -55,11 +55,15 @@ export async function requeueRejected(): Promise<number> {
 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Dónde se corrige; sin enlace si no hay una pantalla para editarlo. */
-function fixHref(r: RejectedEntry, mealId: unknown): string | undefined {
+const EDIT: Partial<Record<EntityName, string>> = {
+  meal: '/comida/editar/', meal_item: '/comida/editar/', workout: '/entreno/editar/', gym_set: '/entreno/editar/', swim_set: '/entreno/editar/', routine: '/entreno/rutina/',
+};
+
+/** Dónde se corrige; sin enlace si no hay una pantalla para editarlo. `ownerId`: la comida, entreno o rutina que sigue viva. */
+function fixHref(r: RejectedEntry, ownerId: unknown): string | undefined {
   if (r.entity === 'goal' || r.entity === 'week_goal') return '/metas';
   if (r.entity === 'profile') return '/perfil/cuerpo';
-  return mealId ? `/comida/editar/${mealId}` : undefined;
+  return ownerId && EDIT[r.entity] ? `${EDIT[r.entity]}${ownerId}` : undefined;
 }
 
 export type RejectedLine = { text: string; href?: string };
@@ -72,8 +76,7 @@ export async function describeRejected(entries: RejectedEntry[]): Promise<Reject
       let row = await localDb.table(r.entity).get(r.id);
       const parent = PARENT[r.entity];
       if (row && !row.local_date && parent) row = await localDb.table(parent[0]).get(row[parent[1]]);
-      const mealId = row && !row.deleted_at && (r.entity === 'meal' || r.entity === 'meal_item') ? row.id : null;
-      return { text: DATE.test(row?.local_date) ? `${label} · ${formatShortDateEs(row.local_date)}` : label, href: fixHref(r, mealId) };
+      return { text: DATE.test(row?.local_date) ? `${label} · ${formatShortDateEs(row.local_date)}` : label, href: fixHref(r, row && !row.deleted_at ? row.id : null) };
     } catch { return { text: label }; }
   }));
   return [...new Map(lines.map((l) => [`${l.text}|${l.href ?? ''}`, l])).values()];

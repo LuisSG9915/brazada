@@ -19,7 +19,7 @@ import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { SwapExercise } from '../components/SwapExercise';
 import { replaceExercise, swapExercise } from '../../shared/exercise-swap';
-import type { SuggestedGymExercise } from '../../shared/workout-templates';
+import type { SuggestedGymExercise, SuggestedWorkout } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
 import { IconBack, IconCheck, IconPause, IconPlay, IconRefresh, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
 import { getUserTz, queryDate, todayLocal } from '../today';
@@ -52,10 +52,13 @@ import { navigateBack, useBackHandler } from '../back';
 import { HeartRatePill } from '../components/HeartRate';
 import { NO_STATS, sessionHr, useHeartRate } from '../heart-rate';
 import { rampSets, type RampSet } from '../ramp-sets';
-import { canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
+import { BuscarEjercicio } from '../components/BuscarEjercicio';
+import { saveRoutine } from '../db/routines';
+import { buildExercise, routineFromLogged } from '../own-routine';
+import { addSet, appendExercise, canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
 import {
   ACTIVE_KEY, blockEntry, SOUND_LABEL, SOUND_ORDER, clearActive, formatClock, freezeState, isGuided, nearestEffort, n,
-  readActive, readPersistedState, sessionKeyFor, writeActive,
+  readActive, readPersistedState, sessionDone, sessionKeyFor, writeActive,
   isSameStep, isTimedStep, loggedSummary, playerSteps, stepLabel,
   type Draft, type LoggedEntry, type Phase, type PlayerStep,
 } from '../rutina-player';
@@ -162,6 +165,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   /** De dónde se llegó al resumen: `rest` si la última serie ya quedó registrada. */
   const [summaryFrom, setSummaryFrom] = useState<'work' | 'rest'>('work');
   const [announcement, setAnnouncement] = useState('');
+  /** Buscador de «+ Ejercicio» abierto; `paused` si pausó el descanso para elegir con calma. */
+  const [adding, setAdding] = useState<{ paused: boolean } | null>(null);
+  const addingRef = useRef(false);
+  const [addedMsg, setAddedMsg] = useState<{ msg: string; at: number } | null>(null);
+  const routineSaved = useRef(false);
+  const [routineMsg, setRoutineMsg] = useState('');
 
   const exercises = useMemo(() => (draft ? playerSteps(draft.workout) : []), [draft]);
   const ex: PlayerStep | undefined = exercises[exIdx];
@@ -285,13 +294,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             ?? (saved.logged.filter((l) => isSameStep(l, steps[saved.exIdx]!)).length > saved.setIdx ? 'rest' : 'work'));
           setDurationMin(saved.durationMin ?? '');
           setRpe(saved.rpe ?? nearestEffort(d.workout.target_rpe));
-          setNotes(saved.notes ?? d.workout.title);
+          // La versión anterior dejaba aquí el nombre de la rutina; ahora tiene su propio campo.
+          setNotes(saved.notes === d.workout.title ? '' : saved.notes ?? '');
         } else {
           setStartedAtMs(Date.now());
           setElapsedBaseMs(0);
           setElapsedSec(0);
           setRpe(nearestEffort(d.workout.target_rpe));
-          setNotes(d.workout.title);
           loadInputsFor(steps[0], []);
         }
       }
@@ -749,6 +758,75 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setAnnouncement(`Cambiado por ${next.name}.`);
   }
 
+  /** Del resumen a lo que se acaba de agregar. Usa los pasos nuevos: `exercises` todavía es el de antes. */
+  function continueWith(workout: SuggestedWorkout) {
+    const steps = playerSteps(workout);
+    const to = nextPos(steps, { exIdx, setIdx });
+    if (!to) return;
+    stopSpeech();
+    setConfirmExit(false);
+    setError('');
+    setExIdx(to.exIdx);
+    setSetIdx(to.setIdx);
+    loadInputsFor(steps[to.exIdx]!, logged);
+    setEntry('idle');
+    unpause();
+    setPhase('work');
+  }
+
+  /** Se lee en voz del lector y se ve bajo los botones, hasta la siguiente serie. */
+  const tellAdded = (msg: string) => { setAnnouncement(msg); setAddedMsg({ msg, at: logged.length }); };
+
+  const plusAdded = (d: Draft, list: [string, number][]) => list.reduce((m, [id, k]) => ({ ...m, [id]: (m[id] ?? 0) + k }), { ...d.added });
+
+  function addOneSet() {
+    if (!draft || !ex || ex.block) return;
+    const { workout, added } = addSet(draft.workout, exIdx - warmups());
+    putDraft({ ...draft, workout, added: plusAdded(draft, added.map((e) => [e.exercise_id, 1])) });
+    if (phase === 'summary') continueWith(workout);
+    tellAdded(added.length > 1 ? 'Agregaste una vuelta.' : `Agregaste una serie de ${added[0]?.name ?? ex.name}.`);
+  }
+
+  function openAdd() {
+    const pause = phase === 'rest' && !paused;
+    if (pause) togglePause();
+    setAdding({ paused: pause });
+  }
+
+  function closeAdd() {
+    if (adding?.paused && paused) togglePause();
+    setAdding(null);
+  }
+
+  async function addExercise(id: string) {
+    if (!draft || addingRef.current) return;
+    addingRef.current = true;
+    try {
+      const next = await buildExercise(id);
+      const workout = appendExercise(draft.workout, next);
+      putDraft({ ...draft, workout, added: plusAdded(draft, [[next.exercise_id, next.sets]]) });
+      closeAdd();
+      if (phase === 'summary') continueWith(workout);
+      tellAdded(`${next.name} quedó al final de tu rutina.`);
+    } catch {
+      closeAdd();
+      tellAdded('No se pudo agregar el ejercicio. Intenta de nuevo.');
+    } finally { addingRef.current = false; }
+  }
+
+  /** Lo que se hizo hoy, como rutina propia. No termina ni guarda el entreno. */
+  async function keepAsRoutine() {
+    if (!draft || routineSaved.current) return;
+    routineSaved.current = true;
+    try {
+      await saveRoutine({ name: draft.workout.title, exercises: routineFromLogged(draft.workout, logged) }, { rename: true });
+      setRoutineMsg('Guardada en Mis rutinas.');
+    } catch (e) {
+      routineSaved.current = false;
+      setRoutineMsg(e instanceof Error && e.message ? e.message : 'No se pudo guardar la rutina.');
+    }
+  }
+
   function goBackStep() {
     stopSpeech();
     unpause();
@@ -853,7 +931,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const programDone = draft?.workout.interval_steps
     // Por tiempo: un tramo cortado a los pocos segundos no cuenta como entero.
     ? logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
-    : logged.length >= 0.7 * exercises.reduce((a, s) => a + s.sets, draft?.skipped_sets ?? 0);
+    : draft != null && sessionDone(draft, logged);
 
   async function saveWorkout(e: Event) {
     e.preventDefault();
@@ -895,6 +973,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           swolf: null,
           kcal_device: null,
           rpe,
+          title: draft.workout.title.slice(0, 120) || null,
           notes: notes.trim() || null,
           source: 'manual',
         });
@@ -1181,6 +1260,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           left={exercises[swapAt.exIdx]!.sets - swapAt.done} onPick={pickSwap} onClose={closeSwap} />
       )}
 
+      {adding && <BuscarEjercicio exclude={exercises.map((e) => e.exercise_id)} onPick={(e) => void addExercise(e.id)} onClose={closeAdd} />}
+
       {confirmExit && phase !== 'summary' && (
         <section class="card player-exit-card" role="alert">
           <p><strong>¿Salir de la rutina?</strong> {logged.length === 0 ? `Llevas ${spanEs(blockSec())} de este paso.` : hasBlocks ? `Llevas ${loggedSummary(logged)}.` : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}</p>
@@ -1391,6 +1472,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             </button>
           </div>
 
+          {!ex.block && (
+            <div class="grid2">
+              <button type="button" class="btn" onClick={addOneSet}>{pairStart != null ? '+ Vuelta' : '+ Serie'}</button>
+              <button type="button" class="btn" onClick={openAdd}>+ Ejercicio</button>
+            </div>
+          )}
+          {addedMsg?.at === logged.length && <p class="muted" aria-hidden="true">{addedMsg.msg}</p>}
+
           <button type="button" class="btn primary full" onClick={() => { stopSpeech(); goToNextAfterRest(); }}>
             <IconSkipForward size={17} />
             <span>{nextStep ? 'Saltar descanso' : 'Ver resumen'}</span>
@@ -1433,6 +1522,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               <p class="muted">Última serie: {finalSet.name}</p>
               <FixLast key={logged.length} last={finalSet} timed={isTimedExercise({ id: finalSet.exercise_id, name: finalSet.name })} onChange={fixLast} />
             </>}
+            {!nextStep && !ex.block && (
+              <div class="grid2">
+                {summaryFrom === 'rest' && finalSet && isSameStep(finalSet, ex) && (
+                  <button type="button" class="btn" onClick={addOneSet}>{pairStart != null ? '+ Vuelta' : '+ Serie'}</button>
+                )}
+                <button type="button" class="btn" onClick={openAdd}>+ Ejercicio</button>
+              </div>
+            )}
             {draft.program && !programDone && <p role="status">Hiciste menos del 70 % de la sesión. Se guarda el entreno, pero la sesión sigue pendiente en tu programa.</p>}
             <label for="pl-dur">Duración (min)</label>
             <input
@@ -1451,6 +1548,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <section class="card">
             <label for="pl-notes">Notas</label>
             <textarea id="pl-notes" rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} />
+            {logged.some((l) => !l.block) && !draft.workout.interval_steps && (
+              routineMsg ? <p role="status">{routineMsg}</p> : <button type="button" class="link" onClick={() => void keepAsRoutine()}>Guardar como rutina nueva</button>
+            )}
           </section>
 
           {error && <p class="error" role="alert">{error}</p>}

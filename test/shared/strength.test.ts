@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { strengthHistories, type StrengthSet } from '../../src/shared/strength';
+import { describe, expect, it } from 'vitest';
+import { strengthHistories, type StrengthSet, isUnusualWeight, usualWeight } from '../../src/shared/strength';
 
 const W = [['a', '2026-10-01'], ['b', '2026-11-01'], ['c', '2026-12-01']].map(([id, local_date]) => ({ id: id!, local_date: local_date! }));
 const set = (workout_id: string, reps: number, weight_kg: number | null, extra: Partial<StrengthSet> = {}): StrengthSet => ({ workout_id, exercise_id: 'x', reps, weight_kg, ...extra });
@@ -35,3 +35,21 @@ it('estirar no tiene récords ni aparece en Tu fuerza', () => {
   const sets = [set('a', 10, null, { exercise_id: 'fx_Arm_Circles' }), set('b', 12, null, { exercise_id: 'fx_Arm_Circles' })];
   expect(strengthHistories(W, sets, () => 'Círculos de brazos').size).toBe(0);
 });
+
+describe('aviso de peso fuera de lo habitual', () => {
+  const W = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, local_date: `2026-12-0${i + 1}` }));
+  const S = (kgs: number[]) => kgs.map((kg, i) => ({ workout_id: `w${i}`, exercise_id: 'ex_press_banca', reps: 8, weight_kg: kg }));
+  it('compara con la mediana reciente: un error anterior no lo valida', () => {
+    const usual = usualWeight(W(5), S([60, 60, 600, 62.5, 60]), 'ex_press_banca');
+    expect(usual).toBe(60);
+    expect(isUnusualWeight(600, usual)).toBe(true);
+    expect(isUnusualWeight(70, usual)).toBe(false);
+  });
+  it('en pesos chicos exige una diferencia real, y sin historial solo avisa si es enorme', () => {
+    expect(isUnusualWeight(8, 4)).toBe(false);
+    expect(isUnusualWeight(100, null)).toBe(false);
+    expect(isUnusualWeight(301, null)).toBe(true);
+  });
+  it('no se compara consigo mismo', () => expect(usualWeight(W(1), S([600]), 'ex_press_banca', 'w0')).toBeNull());
+});
+

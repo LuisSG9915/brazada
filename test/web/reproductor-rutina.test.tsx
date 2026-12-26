@@ -116,7 +116,8 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
     activity: 'casa',
     local_date: '2026-12-10',
     rpe: 5,
-    notes: 'Fuerza en casa',
+    title: 'Fuerza en casa',
+    notes: null,
   })));
 
   const setCalls = save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);

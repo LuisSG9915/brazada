@@ -56,7 +56,7 @@ it('se marcan, sobreviven a una recarga y no se registran', async () => {
   await screen.findByRole('heading', { level: 2, name: 'Prensa' });
   expect(within(card()!).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
   done();
-  fireEvent.click(await screen.findByRole('button', { name: /Guardar/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Guardar entreno/ }));
   await waitFor(() => expect(save.mock.calls.filter((c) => c[0] === 'gym_set').map((c) => c[1].weight_kg)).toEqual([60, 60, 40, 90]));
 });
 

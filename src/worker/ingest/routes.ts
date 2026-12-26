@@ -11,6 +11,8 @@ import { requireRecentAuth } from '../auth/session';
 
 const DEFAULT_TZ = 'America/Mexico_City';
 const MAX_BODY_BYTES = 200_000;
+/** Lo que el reloj puede cambiar de un entreno ya recibido. */
+const WATCH_COLS = ['started_at', 'duration_min', 'moving_min', 'distance_m', 'avg_hr', 'max_hr', 'swolf', 'kcal_device'];
 
 const iso = z.iso.datetime({ offset: true });
 const workoutIn = z.object({
@@ -105,15 +107,17 @@ export const handleIngest = async (c: Context<AppEnv>) => {
 
   for (const w of d.workouts) {
     const { kind, activity } = mapWorkoutType(w.type);
-    // Un entreno que la persona borró no se resucita; uno vigente se actualiza con los datos del reloj.
+    // Un entreno que la persona borró no se resucita; uno vigente se actualiza con los datos del reloj. `updated_at` no se toca:
+    // si la persona lo corrigió sin conexión antes de esta ingesta, su corrección debe ganar.
     stmts.push(db.prepare(
       `INSERT INTO workouts (id, user_id, local_date, started_at, kind, activity, duration_min, moving_min, distance_m, avg_hr, max_hr, swolf,
                              kcal_device, source, external_id, updated_at, synced_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
        ON CONFLICT (user_id, source, external_id) DO UPDATE SET started_at = excluded.started_at, duration_min = excluded.duration_min,
          moving_min = excluded.moving_min, distance_m = excluded.distance_m, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr,
-         swolf = excluded.swolf, kcal_device = excluded.kcal_device, updated_at = excluded.updated_at, synced_at = ${SQL_NOW}
-       WHERE workouts.deleted_at IS NULL`,
+         swolf = excluded.swolf, kcal_device = excluded.kcal_device, synced_at = ${SQL_NOW}
+       WHERE workouts.deleted_at IS NULL
+         AND (${WATCH_COLS.map((c) => `workouts.${c} IS NOT excluded.${c}`).join(' OR ')})`,
     ).bind(newId(), userId, localDate(w.start, tz), w.start, kind, activity, round(w.duration_s / 60, 1),
       w.moving_s ? round(w.moving_s / 60, 1) : null, w.distance_m ?? null, w.avg_hr ?? null, w.max_hr ?? null, w.swolf ?? null,
       w.kcal ?? null, d.source, w.external_id, now));

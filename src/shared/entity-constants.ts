@@ -22,7 +22,8 @@ export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
     // Ánimo y nota: los fija la persona en una pantalla; otra que no los conoce no debe borrarlos.
     'mood', 'mood_note',
   ],
-  workout: [...DEVICE_METRICS],
+  // El nombre de la rutina lo pone la app nueva: un teléfono atrasado no debe borrarlo.
+  workout: [...DEVICE_METRICS, 'title'],
   // Una app anterior no conoce los bloques cronometrados y no debe convertirlos en series de pesas.
   gym_set: ['block', 'duration_s', 'rounds'],
   // Mover la fecha en un teléfono atrasado no reabre una meta ya cumplida.

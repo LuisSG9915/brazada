@@ -74,13 +74,24 @@ export async function loadGoals(today: string): Promise<GoalsState> {
     goal, progress: goalProgress(goal, rec, today), exerciseName: goal.exercise_id ? names.get(goal.exercise_id) ?? null : null,
   }));
   const justReached: GoalView[] = [];
+  const recheck = await readRecheck();
+  const late = views.filter((v) => recheck[v.goal.id] && v.goal.completed_at && !v.progress.reached && !isBodyGoal(v.goal.kind));
+  if (late.length) {
+    await localDb.transaction('rw', table(), localDb.outbox, localDb.meta, () => reopenGoals(late.map((v) => v.goal.id)));
+    for (const v of late) v.goal = { ...v.goal, completed_at: null };
+  }
+  const settled = views.filter((v) => recheck[v.goal.id] && v.progress.reached).map((v) => v.goal.id);
+  if (settled.length) {
+    await localDb.meta.put({ key: RECHECK_KEY, value: Object.fromEntries(Object.entries(recheck).filter(([id]) => !settled.includes(id))) });
+  }
   for (const v of views) {
     if (v.goal.completed_at || !v.progress.reached) continue;
     // Se relee dentro de la transacción: dos pantallas a la vez no la celebran dos veces.
     const mine = await localDb.transaction('rw', table(), localDb.outbox, async () => {
       const cur = (await table().get(v.goal.id)) as Goal | undefined;
       if (!cur || cur.deleted_at || cur.completed_at) return null;
-      const next = { ...cur, completed_at: new Date().toISOString() };
+      const { reopen: _r, ...open } = cur as Goal & { reopen?: boolean };
+      const next = { ...open, completed_at: new Date().toISOString() };
       await save('goal', next);
       return next;
     });
@@ -91,6 +102,44 @@ export async function loadGoals(today: string): Promise<GoalsState> {
     done: views.filter((v) => v.goal.completed_at).sort((a, b) => b.goal.completed_at!.localeCompare(a.goal.completed_at!)),
     justReached, week: workoutsThisWeek(rec, today),
   };
+}
+
+/** Metas que una corrección dejó sin cumplir. Otro teléfono pudo marcarlas antes de enterarse: se revisan un tiempo. */
+const RECHECK_KEY = 'goals:recheck';
+const RECHECK_DAYS = 7;
+async function readRecheck(): Promise<Record<string, number>> {
+  const all = ((await localDb.meta.get(RECHECK_KEY))?.value ?? {}) as Record<string, number>;
+  return Object.fromEntries(Object.entries(all).filter(([, at]) => at > Date.now() - RECHECK_DAYS * 86_400_000));
+}
+
+/** Metas que los registros de hoy dan por alcanzadas. Las de peso y medidas no: subir después no las deshace. */
+export async function stillReached(today: string): Promise<Set<string>> {
+  const done = alive((await table().toArray()) as Goal[]).filter((g) => !isBodyGoal(g.kind));
+  if (!done.length) return new Set();
+  const rec = await loadRecords(mondayOf(done.map((g) => g.start_date).reduce((a, b) => (a < b ? a : b))));
+  return new Set(done.filter((g) => goalProgress(g, rec, today).reached).map((g) => g.id));
+}
+
+/** Vuelve a abrir metas que se cumplieron con un registro corregido o quitado. `reopen` lo pide de forma explícita al servidor. */
+export async function reopenGoals(ids: string[]): Promise<{ id: string; completed_at: string }[]> {
+  if (!ids.length) return [];
+  await localDb.meta.put({ key: RECHECK_KEY, value: { ...await readRecheck(), ...Object.fromEntries(ids.map((i) => [i, Date.now()])) } });
+  const out: { id: string; completed_at: string }[] = [];
+  for (const id of ids) {
+    const g = (await table().get(id)) as Goal | undefined;
+    if (!g?.completed_at || g.deleted_at) continue;
+    out.push({ id, completed_at: g.completed_at });
+    await save('goal', { ...g, completed_at: null, reopen: true });
+  }
+  return out;
+}
+
+/** Deja la meta cumplida con su fecha original, sin volver a celebrarla. */
+export async function recompleteGoals(list: { id: string; completed_at: string }[]): Promise<void> {
+  for (const { id, completed_at } of list) {
+    const { reopen: _r, ...g } = ((await table().get(id)) ?? {}) as Goal & { reopen?: boolean };
+    if (g.id && !g.deleted_at && !g.completed_at) await save('goal', { ...g, completed_at });
+  }
 }
 
 export type GoalInput = Pick<Goal, 'kind' | 'metric' | 'exercise_id' | 'target_value' | 'target_reps' | 'target_weeks' | 'target_date'>;

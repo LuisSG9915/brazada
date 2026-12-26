@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { formatShortDateEs } from '../../shared/dates';
-import { groupByMonth, sportOf, type HistorySport, type WorkoutRow } from '../../shared/exercise-library';
+import { groupByMonth, sportOf, workoutName, type HistorySport, type WorkoutRow } from '../../shared/exercise-library';
 import { ACTIVITY_LABEL } from '../../shared/workout-metrics';
 import { navigateBack } from '../back';
+import { useActionToast } from '../components/ActionToast';
 import { IconBack } from '../components/Icons';
 import { WorkoutSets } from '../components/WorkoutSets';
+import { syncNow } from '../db/sync';
 import { loadWorkouts } from '../picked-session';
+import { useWorkoutActions } from '../use-workout-actions';
 import { ChipGroup, distanceLabel } from './Ejercicio';
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios' };
@@ -22,7 +25,11 @@ export function HistorialEntrenos() {
   const [failed, setFailed] = useState(false);
   const [sport, setSport] = useState<HistorySport | ''>('');
   const [shown, setShown] = useState(MONTHS);
-  useEffect(() => { loadWorkouts().then(setRows).catch(() => setFailed(true)); }, []);
+  const toast = useActionToast();
+  const { actions, drop, dialog } = useWorkoutActions(toast.show);
+  const load = () => loadWorkouts().then(setRows).catch(() => setFailed(true));
+  const changed = () => { void syncNow().catch(() => undefined); return load(); };
+  useEffect(() => { void load(); }, []);
   const months = groupByMonth(rows ?? [], sport || null);
 
   return (
@@ -55,19 +62,27 @@ export function HistorialEntrenos() {
             <span class="muted num">{m.totals.sessions} {m.totals.sessions === 1 ? 'sesión' : 'sesiones'} · {m.totals.minutes.toLocaleString('es-MX')} min</span>
           </div>
           <ul class="workouts">
-            {m.rows.map((w) => (
-              <li key={w.id} class="workout-row">
-                <strong>{(w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno'}</strong>
+            {m.rows.map((w) => {
+              const label = workoutName(w) ?? ((w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno');
+              return <li key={w.id} class="workout-row">
+                <strong>{label}</strong>
                 <div class="muted num">
                   {[formatShortDateEs(w.local_date), w.distance_m ? distanceLabel(w.distance_m, sportOf(w) === 'alberca') : null, `${Math.round(w.duration_min)} min`].filter(Boolean).join(' · ')}
                 </div>
-                <WorkoutSets workoutId={w.id} />
-              </li>
-            ))}
+                <WorkoutSets workoutId={w.id} actions={actions} />
+                <div class="item-row">
+                  <a class="link" href={`/entreno/editar/${w.id}?desde=historial`} aria-label={`Corregir ${label}, ${formatShortDateEs(w.local_date)}`}>Corregir</a>
+                  <button type="button" class="link alert" aria-label={`Quitar ${label}, ${formatShortDateEs(w.local_date)}`}
+                    onClick={() => void drop(w.id, label, changed).catch(() => toast.show('No se pudo quitar. Intenta de nuevo.'))}>Quitar</button>
+                </div>
+              </li>;
+            })}
           </ul>
         </section>
       ))}
       {months.length > shown && <button type="button" class="btn full" onClick={() => setShown(shown + MONTHS)}>Ver meses anteriores</button>}
+      {dialog}
+      {toast.node}
     </main>
   );
 }

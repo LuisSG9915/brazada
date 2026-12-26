@@ -340,7 +340,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
         await save('workout', {
           id, local_date: swimDate, started_at: swimStartedAt, kind: 'swim', activity: 'natacion',
           stroke: main?.block.stroke ?? null, duration_min: dur, moving_min: null, distance_m: total || null,
-          avg_hr: null, swolf: null, kcal_device: null, rpe, notes: null, source: 'manual',
+          avg_hr: null, swolf: null, kcal_device: null, rpe, title: draft.workout.title.slice(0, 120) || null, notes: null, source: 'manual',
         });
         let ord = 0;
         for (const { block, reps } of swum) {

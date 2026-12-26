@@ -1,15 +1,19 @@
 import { listSessions, type SessionOption, type WorkoutRow } from '../shared/exercise-library';
 import { withPlanDose } from '../shared/plan';
 import type { DerivedConstraints, ReadinessSummary } from '../shared/readiness';
-import { strengthCatalog } from '../shared/combined-session';
+import { needsLowImpact, strengthCatalog } from '../shared/combined-session';
 import { allowedPlaces } from '../shared/training-profile';
-import type { CatalogExercise, SuggestedWorkout } from '../shared/workout-templates';
+import { isExerciseAllowed, isJumpExercise, type CatalogExercise, type SuggestedWorkout } from '../shared/workout-templates';
 import { localDb } from './db/local';
 import { withStartingWeights } from '../shared/starting-weight';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
 import { cachedTrainingProfile } from './training-profile';
 
 export type Library = { sessions: SessionOption[]; catalog: CatalogExercise[]; readiness: ReadinessSummary; constraints: DerivedConstraints };
+
+/** Lo que hoy no conviene: dolor, fatiga o saltos que habría que cambiar. */
+export const isDiscouraged = (ex: CatalogExercise, lib: Library): boolean =>
+  !isExerciseAllowed(ex, lib.constraints) || (needsLowImpact(lib.readiness, lib.constraints) != null && isJumpExercise(ex));
 
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
 export async function loadLibrary(date: string, durationMin = 45): Promise<Library> {

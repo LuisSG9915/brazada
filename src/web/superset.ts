@@ -1,6 +1,6 @@
 import { foldMuscle } from '../shared/progression';
 import { LOAD } from '../shared/starting-weight';
-import type { SuggestedWorkout } from '../shared/workout-templates';
+import type { SuggestedGymExercise, SuggestedWorkout } from '../shared/workout-templates';
 import type { PlayerStep } from './rutina-player';
 
 /** Superserie: dos ejercicios seguidos que se alternan, con un solo descanso por vuelta. */
@@ -100,4 +100,21 @@ export function skipInPair(w: SuggestedWorkout, exIdx: number, warmups: number, 
     if (to && to.exIdx > idx) to = { ...to, exIdx: to.exIdx - 1 };
   }
   return { workout: { ...w, gym_exercises: next }, to: to && { ...to, exIdx: to.exIdx + warmups } };
+}
+
+/**
+ * Una serie más de `idx` (posición dentro de las pesas). En pareja es una vuelta: suma a los dos;
+ * si uno se cortó antes, solo al otro, para no revivir el que se saltó. `added` = a cuáles.
+ */
+export function addSet(w: SuggestedWorkout, idx: number): { workout: SuggestedWorkout; added: { exercise_id: string; name: string }[] } {
+  const list = w.gym_exercises ?? [];
+  const a = pairAt(list, idx);
+  const both = a == null ? [idx] : list[a]!.sets === list[a + 1]!.sets ? [a, a + 1] : [list[a]!.sets > list[a + 1]!.sets ? a : a + 1];
+  return { workout: { ...w, gym_exercises: list.map((e, i) => (both.includes(i) ? { ...e, sets: e.sets + 1 } : e)) }, added: both.flatMap((i) => (list[i] ? [{ exercise_id: list[i]!.exercise_id, name: list[i]!.name }] : [])) };
+}
+
+/** Un ejercicio más al final de las pesas, antes del cardio. */
+export function appendExercise(w: SuggestedWorkout, ex: SuggestedGymExercise): SuggestedWorkout {
+  const list = w.gym_exercises ?? [];
+  return { ...w, gym_exercises: [...(linkPair(w, list.length - 1, false).gym_exercises ?? []), ex] };
 }

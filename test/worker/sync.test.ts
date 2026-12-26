@@ -984,3 +984,47 @@ it('un lote con profile otorgando consentimiento y wellness aplica ambas mutacio
   expect(r.rejected).toEqual([]);
   expect(r.applied).toEqual(['profile', '2026-12-09']);
 });
+
+it('rutinas propias: se guardan sin consentimiento de salud, no son de otro y un cliente viejo no las recibe', async () => {
+  await mkUser('u1'); await mkUser('u2');
+  await env.DB.prepare("UPDATE profiles SET health_consent_at=NULL WHERE user_id='u1'").run();
+  const list = JSON.stringify([{ exercise_id: 'ex_press_banca', name: 'Press de banca', sets: 4, reps: 8, rest_s: 90 }]);
+  const m = (data: Record<string, unknown>, updated_at = T1): Mutation => ({ id: 'r1', entity: 'routine', op: 'upsert', updated_at, data: { id: 'r1', updated_at, name: 'Mi pecho', exercises: list, ...data } as any });
+  expect((await applyMutations(env.DB, 'u1', [m({})])).rejected).toEqual([]);
+  expect(await row('SELECT name, exercises FROM routines WHERE id=?', 'r1')).toEqual({ name: 'Mi pecho', exercises: list });
+  expect((await applyMutations(env.DB, 'u1', [m({ exercises: '[]' }, T2)])).rejected[0]?.reason).toBe('datos_invalidos');
+  expect((await applyMutations(env.DB, 'u2', [m({}, T2)])).rejected[0]?.reason).toBe('id_ajeno');
+  expect((await changesSince(env.DB, 'u1', null)).changes.some((c) => c.entity === 'routine')).toBe(false);
+  expect((await changesSince(env.DB, 'u1', null, ['routine'])).changes.some((c) => c.entity === 'routine')).toBe(true);
+});
+
+it('entreno: un teléfono que no conoce el nombre no lo borra', async () => {
+  await mkUser('u1');
+  const m = (updated_at: string, extra: object): Mutation => ({ id: 'wt', entity: 'workout', op: 'upsert', updated_at, data: { id: 'wt', local_date: '2026-12-09', kind: 'gym', duration_min: 40, source: 'manual', updated_at, ...extra } as any });
+  await applyMutations(env.DB, 'u1', [m(T1, { title: 'Mi pecho' })]);
+  await applyMutations(env.DB, 'u1', [m(T2, { duration_min: 45 })]);
+  expect(await row('SELECT title, duration_min FROM workouts WHERE id=?', 'wt')).toEqual({ title: 'Mi pecho', duration_min: 45 });
+});
+
+it('corregir un registro reabre la meta solo si se pide de forma explícita', async () => {
+  await goalUser();
+  await applyMutations(env.DB, 'u1', [goal('g1', { completed_at: T1 })]);
+  const done = async () => (await row<{ completed_at: string | null }>('SELECT completed_at FROM goals WHERE id=?', 'g1'))!.completed_at;
+  await applyMutations(env.DB, 'u1', [goal('g1', { completed_at: null }, T2)]);
+  expect(await done()).toBe(T1);
+  await applyMutations(env.DB, 'u1', [goal('g1', { completed_at: null, reopen: true }, '2026-12-09T11:30:00.000Z')]);
+  expect(await done()).toBeNull();
+});
+
+it('POST /api/sync: la petición de reabrir una meta llega completa', async () => {
+  await goalUser();
+  await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES ('s_reabrir','u1','2999-01-01T00:00:00Z')").run();
+  const send = (m: Mutation) => SELF.fetch('https://x/api/sync', {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: 'sid=s_reabrir' }, body: JSON.stringify({ cursor: null, mutations: [m] }),
+  });
+  expect((await send(goal('g1', { completed_at: T1 }))).status).toBe(200);
+  const r = await (await send(goal('g1', { completed_at: null, reopen: true }, T2))).json() as any;
+  expect(r.rejected).toEqual([]);
+  expect((await row('SELECT completed_at FROM goals WHERE id=?', 'g1'))).toEqual({ completed_at: null });
+});
+

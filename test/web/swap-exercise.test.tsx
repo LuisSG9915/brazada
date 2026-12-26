@@ -65,7 +65,7 @@ it('en el descanso cambia solo las series que faltan y cada una se guarda con su
   expect(await screen.findByRole('button', { name: 'Cambiar Prensa' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Saltar descanso/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Terminé la serie/ }));
-  fireEvent.click(await screen.findByRole('button', { name: /Guardar/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Guardar entreno/ }));
   await waitFor(() => expect(save.mock.calls.filter((c) => c[0] === 'gym_set').map((c) => c[1].exercise_id))
     .toEqual(['ex_press_banca', 'fx_Dumbbell_Bench_Press', 'ex_prensa']));
 });

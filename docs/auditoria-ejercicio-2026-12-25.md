@@ -36,6 +36,17 @@ que iba una serie atrás y las series viejas que se mostraban como «null».
 - Rutina sin aceptar: se rehace si cambia el dolor, el sueño o el cansancio, o si algún límite se endurece. Aceptada: avisa y marca
   lo que no conviene.
 
+**Bloque 3, terminado el 2026-12-25, sin publicar:** 3.1 a 3.4. La migración `0058_routines.sql` va **antes** de desplegar: sin ella
+falla la sincronización de todos los entrenos. Reglas que quedaron:
+
+- Repetir usa los ejercicios y las series de ese entreno, con el peso y las repeticiones de la última vez de cada uno. No sube el peso solo.
+- Una rutina propia guarda series, repeticiones, descanso y superseries, no pesos: salen del historial al empezar.
+- Lo que hoy no conviene se avisa y la persona decide. Nada se quita en silencio.
+- `workouts.title` guarda el nombre de la rutina; las notas quedan para la persona.
+- Corregir escribe solo lo que se tocó. La fecha, la duración y la distancia que vienen directo del reloj no se editan.
+- Una corrección reabre las metas que dejan de cumplirse, salvo las de peso y medidas, y rehace la rutina sugerida sin aceptar.
+- Las series agregadas no cuentan para dar por hecha la sesión de un programa.
+
 Todos los umbrales son criterio propio y prudente, no una tabla validada.
 
 ## 1. Se pierde o se ensucia lo entrenado

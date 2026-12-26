@@ -234,3 +234,23 @@ it('la sesión elegida lleva el peso estimado', async () => {
   await localDb.table('body_metric').clear();
   expect(lib.sessions.flatMap((s) => s.workout?.gym_exercises ?? []).some((e) => (e.est_weight_kg ?? 0) > 0)).toBe(true);
 });
+
+it('Historial: nombre de la rutina, corregir, quitar con deshacer y repetir', async () => {
+  await localDb.table('workout').bulkPut([
+    { id: 'a', local_date: today, kind: 'gym', activity: 'fuerza', duration_min: 50, title: 'Mi pecho' },
+    { id: 'b', local_date: '2026-01-02', kind: 'gym', activity: 'fuerza', duration_min: 50, notes: GYM_TEMPLATES[0]!.title },
+    { id: 'c', local_date: '2026-01-01', kind: 'gym', activity: 'fuerza', duration_min: 50, notes: 'hombro tenso' },
+  ]);
+  await localDb.table('gym_set').put({ id: 's', workout_id: 'a', ord: 1, exercise_id: 'ex_lagartijas', reps: 12 });
+  mount('/entreno/historial', <HistorialEntrenos />);
+  await waitFor(() => expect([...document.querySelectorAll('.workout-row > strong')].map((e) => e.textContent)).toEqual(['Mi pecho', GYM_TEMPLATES[0]!.title, expect.not.stringContaining('hombro')]));
+  expect(screen.getByRole('link', { name: /^Corregir Mi pecho/ }).getAttribute('href')).toBe('/entreno/editar/a?desde=historial');
+  fireEvent.click(screen.getByRole('button', { name: /^Quitar Mi pecho/ }));
+  await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(2));
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+  await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(3));
+  fireEvent.click(await screen.findByRole('button', { name: 'Repetir' }));
+  await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
+  expect(((await localDb.meta.get('workout_draft'))!.value as any).workout).toMatchObject({ title: 'Mi pecho', gym_exercises: [{ exercise_id: 'ex_lagartijas', sets: 1, reps: 12 }] });
+});
+

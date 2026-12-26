@@ -3,7 +3,7 @@ import { isMobility } from '../../shared/exercise-meta';
 import { startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
-import { weightUnit } from '../../shared/units';
+import { fmtWeight, weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
@@ -14,7 +14,8 @@ import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
 import { estimateSeriesDuration, estimateSwimDuration } from '../../shared/swim';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
-import { EFFORTS, EffortPicker } from '../components/EffortPicker';
+import { AvisoPeso, useUsualWeights } from '../components/AvisoPeso';
+import { EffortPicker } from '../components/EffortPicker';
 import { OwnExerciseForm } from '../components/OwnExercises';
 import { ExerciseImages } from '../components/ExerciseImages';
 import { IconBack, IconCamera, IconWifiOff } from '../components/Icons';
@@ -27,7 +28,7 @@ import { cachedTrainingProfile } from '../training-profile';
 import { allowedPlaces } from '../../shared/training-profile';
 import { isDetailMode } from '../detail-mode';
 import { navigateBack } from '../back';
-import { playerSteps, type TimedBlock } from '../rutina-player';
+import { nearestEffort, playerSteps, type TimedBlock } from '../rutina-player';
 
 type Kind = 'rapida' | 'series' | 'gym' | 'casa' | 'otro';
 type OtherActivity = 'caminata' | 'carrera' | 'bici' | 'futbol' | 'otro';
@@ -80,6 +81,13 @@ function putFormDraft(id: string, d: FormDraft | null): void {
     else localStorage.removeItem(DRAFT_KEY);
   } catch { /* sin almacenamiento */ }
 }
+
+/** Nombre de la rutina de la que viene el registro. */
+function draftTitle(src: string): string | null {
+  if (!src.startsWith('draft:')) return null;
+  try { return String((JSON.parse(src.slice(6)) as SuggestedWorkout).title ?? '').slice(0, 120) || null; } catch { return null; }
+}
+
 const isEmptyDraft = (d: FormDraft): boolean => {
   const { stroke: _s, ...typed } = d.f;
   return !d.sets.length && !d.gym.length && !d.km && !d.watch && Object.values(typed).every((v) => !v.trim());
@@ -112,14 +120,6 @@ function formatMMSS(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function nearestEffort(rpe: number): number {
-  let best = EFFORTS[0].rpe;
-  for (const e of EFFORTS) {
-    if (Math.abs(e.rpe - rpe) < Math.abs(best - rpe)) best = e.rpe;
-  }
-  return best;
 }
 
 async function searchLocalExercises(q: string, place: string): Promise<Exercise[]> {
@@ -293,7 +293,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           send_off: b.send_off_s ? formatMMSS(b.send_off_s) : '',
           equipment: [...b.equipment],
         })));
-        setF((cur) => ({ ...cur, stroke: mainBlock?.stroke ?? 'crol', notes: w.title }));
+        setF((cur) => ({ ...cur, stroke: mainBlock?.stroke ?? 'crol' }));
         setFromDraft(true);
       } else if (w.kind === 'gym' && w.gym_exercises?.length) {
         setKind(w.activity === 'casa' ? 'casa' : 'gym');
@@ -314,11 +314,12 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           }
         }
         setGym(expanded);
-        setF((cur) => ({ ...cur, duration: String(w.estimated_duration_min), notes: w.title }));
+        setF((cur) => ({ ...cur, duration: String(w.estimated_duration_min) }));
         setFromDraft(true);
       }
     })();
   }, []);
+  const usualKg = useUsualWeights(gym.map((g) => g.exercise_id));
   const cachedTp = cachedTrainingProfile();
   const homeAllowed = cachedTp?.activities.includes('casa') ? allowedPlaces(cachedTp, 'casa') : null;
   const placeOptions: [string, string][] = kind === 'casa'
@@ -418,7 +419,12 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       return;
     }
     if (rpe == null) { setError('Elige qué tan duro fue.'); return; }
+    if (duration > 1440) { setError('Escribe una duración de hasta 1440 minutos.'); return; }
+    // El servidor rechazaría estas series: mejor decirlo aquí, con la pantalla abierta.
+    if (isGym && gym.some((g) => !g.block && counts(g) && !(Number.isInteger(Number(g.reps)) && Number(g.reps) <= 1000))) { setError('Las repeticiones van de 1 a 1000, sin decimales.'); return; }
+    if (isGym && gym.some((g) => !g.block && counts(g) && (n(inputToKgText(g.weight_kg)) ?? 0) > 1000)) { setError(`El peso máximo es ${fmtWeight(1000, getUnits())}.`); return; }
     const id = newId();
+    const title = draftTitle(src.current);
     const swim = kind === 'rapida' || kind === 'series';
     const kmNum = n(km);
     const metersN = n(f.meters);
@@ -433,7 +439,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
           stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
           distance_m: isGym ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
-          kcal_device: n(f.kcal), rpe, notes: f.notes || null, source: watch ? 'screenshot' : 'manual',
+          kcal_device: n(f.kcal), rpe, title, notes: f.notes.trim() && f.notes !== title ? f.notes : null, source: watch ? 'screenshot' : 'manual',
           ...(watch ? { ...watch, hr_zones: watch.hr_zones ? JSON.stringify(watch.hr_zones) : null } : {}),
         });
         if (kind === 'series') {
@@ -788,6 +794,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
                   <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={g.weight_hint ?? weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>}
+                {!g.block && !isMobility(g.exercise_id) && <AvisoPeso kg={n(inputToKgText(g.weight_kg))} usual={usualKg.get(g.exercise_id)} />}
                 <div class="item-row">
                   <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
                   <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>
