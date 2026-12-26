@@ -6,7 +6,7 @@ export const GOAL_RANGES: Record<Goal, RepRange> = {
   perder: { min: 12, max: 15, sets: 3, rir: 2, rest_s: 45 },
   mantener: { min: 8, max: 12, sets: 3, rir: 2, rest_s: 75 },
   recomposicion: { min: 6, max: 10, sets: 4, rir: 2, rest_s: 90 },
-  ganar: { min: 6, max: 12, sets: 4, rir: 1, rest_s: 90 },
+  ganar: { min: 6, max: 12, sets: 4, rir: 2, rest_s: 90 },
   rendimiento: { min: 6, max: 10, sets: 3, rir: 2, rest_s: 90 },
 };
 
@@ -44,10 +44,68 @@ export function isTimedExercise(ex: { id: string; name: string }): boolean {
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
+type RealSet = LoggedSet & { reps: number };
+const EMPTY_BAR_KG = 20;
+
+/** Series con el peso más alto de la sesión; sin peso, todas. `best` son las repeticiones de la mejor. */
+export function mainSets(sets: readonly LoggedSet[]): { sets: RealSet[]; weight: number | null; best: number } {
+  const logged = sets.filter((s): s is RealSet => s.reps != null && Number.isFinite(s.reps) && s.reps > 0);
+  const weights = logged.map((s) => s.weight_kg).filter((w): w is number => w != null && Number.isFinite(w) && w > 0);
+  const weight = weights.length ? Math.max(...weights) : null;
+  const work = weight == null ? logged : logged.filter((s) => s.weight_kg === weight);
+  return { sets: work, weight, best: Math.max(0, ...work.map((s) => s.reps)) };
+}
+
+/** Series que hacen falta para dar la sesión por cumplida: con media hora se receta una menos. */
+const neededSets = (range: RepRange) => Math.max(2, range.sets - 1);
+
+const evenReps = (work: readonly RealSet[]) => work.length > 0 && work.every((s) => s.reps === work[0]!.reps);
+
+/** Todas las series iguales y, en promedio, con la reserva pedida: que la última cueste más es fatiga normal. */
+function isCompleted(work: readonly RealSet[], range: RepRange): boolean {
+  if (work.length < neededSets(range) || !evenReps(work)) return false;
+  const known = work.map((s) => s.rir).filter((r): r is number => r != null);
+  return !known.length || known.reduce((a, b) => a + b, 0) / known.length >= range.rir - 0.5;
+}
+
+/** Hizo las repeticiones con menos margen del pedido, sin llegar al fallo. Dos sesiones así seguidas también bastan para avanzar. */
+const isHeavyButDone = (work: readonly RealSet[], range: RepRange) =>
+  work.length >= 2 && evenReps(work) && work.every((s) => s.rir == null || s.rir >= range.rir - 1);
+
+/** Muy por debajo de la meta, contando lo que le quedaba en reserva. Una repetición de margen es entrenar normal. */
+export function isTooHeavy(sets: readonly LoggedSet[], range: RepRange): boolean {
+  const { sets: work, weight } = mainSets(sets);
+  return weight != null && work.reduce((sum, s) => sum + s.reps + (s.rir ?? 0), 0) / work.length < range.min - 1;
+}
+
+/** ¿Logró las repeticiones en todas las series de trabajo, aunque fueran menos series? */
+export const didReps = (sets: readonly LoggedSet[], range: RepRange): boolean => isHeavyButDone(mainSets(sets).sets, range);
+
+/** Repeticiones que hacen falta con `now` kg para no quedarse corto al subir un escalón. */
+function repsBeforeJump(now: number, step: number, range: RepRange): number {
+  const reps = Math.ceil((1 + step / now) * (30 + range.min) - 30 - range.rir - 1e-6);
+  return Math.min(MAX_BODYWEIGHT_REPS, Math.max(range.max, reps));
+}
+
+/** El peso que exista más cercano por debajo de `target`, al menos un escalón menos; el mismo si no se puede bajar. */
+export function lighterWeight(target: number, now: number, place: string): number {
+  const step = WEIGHT_STEP[place];
+  if (step === undefined) return now;
+  const kg = Math.min(Math.floor(target / step + 1e-6) * step, Math.ceil(now / step - 1e-6) * step - step);
+  const floor = place === 'barra' && now >= EMPTY_BAR_KG ? EMPTY_BAR_KG : step;
+  return Math.min(now, Math.max(floor, kg));
+}
+
 export function nextGymPrescription(args: {
   goal: Goal; place: string; last: LoggedSet[] | null; holdProgress: boolean; deload?: boolean;
+  /** La sesión anterior a `last`. */
+  prev?: LoggedSet[] | null;
+  /** Rango del ejercicio; por defecto, el del objetivo. */
+  range?: RepRange;
+  /** No pasar del tope del rango (preventivos y core). */
+  capReps?: boolean;
 }): GymPrescription {
-  const range = GOAL_RANGES[args.goal];
+  const range = args.range ?? GOAL_RANGES[args.goal];
   const base = { sets: range.sets, rir: range.rir, rest_s: range.rest_s };
   const logged = (args.last ?? []).filter(
     (s): s is LoggedSet & { reps: number } => s.reps != null && Number.isFinite(s.reps) && s.reps > 0,
@@ -64,39 +122,58 @@ export function nextGymPrescription(args: {
   const workingSets = weight0 != null ? logged.filter((s) => s.weight_kg === weight0) : logged;
   const reps0 = Math.max(...workingSets.map((s) => s.reps));
 
-  const repeat: GymPrescription = { ...base, reps: reps0, weight_kg: weight0, progression_note: null };
+  // Muy por debajo de la meta: el peso era demasiado. Bajar no es progresar, así que no espera a un buen día.
+  const tooHeavy = weight0 != null && isTooHeavy(logged, range);
+  const mean1rm = workingSets.reduce((sum, s) => sum + e1rmWithRir(s), 0) / workingSets.length;
+  /** Repeticiones para el peso rebajado: cerca de lo que ya logra, dentro del rango. */
+  const fairReps = (kg: number) => Math.min(range.max, Math.max(range.min, Math.floor(30 * (mean1rm / kg - 1) - range.rir - 1)));
+  const fair = tooHeavy ? lighterWeight(mean1rm / (1 + (range.min + range.rir) / 30), weight0, args.place) : null;
+  // Con peso, la meta nunca baja del rango; si ni bajando alcanza, se queda en lo que pudo.
+  const reps1 = weight0 != null && !tooHeavy ? Math.max(reps0, range.min) : reps0;
+  const repeat: GymPrescription = { ...base, reps: reps1, weight_kg: weight0, progression_note: null };
   if (args.deload) {
     // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista y nunca a 0
     // (mancuerna de 2 kg con paso de 2 se queda en 2; ahí la descarga son las series y el RIR).
     const down = step !== undefined && weight0 != null && weight0 > 0 ? Math.floor((weight0 * 0.9) / step) * step : null;
-    const light = down != null && down > 0 ? down : weight0;
+    const eased = down != null && down > 0 ? down : weight0;
+    const light = eased != null && fair != null ? Math.min(eased, fair) : eased;
     const lighter = light != null && weight0 != null && light < weight0;
     return {
       ...repeat,
+      ...(fair != null && fair < weight0! ? { reps: fairReps(fair) } : {}),
       weight_kg: light,
       progression_note: lighter
         ? 'Semana de descarga: menos peso y series para recuperar'
         : 'Semana de descarga: menos series y más reserva para recuperar',
     };
   }
+  if (fair != null && fair < weight0!) {
+    return {
+      ...base, reps: fairReps(fair), weight_kg: fair,
+      progression_note: `La vez pasada ${workingSets.length}×${reps0} con ${fmt(weight0!)} kg → ${fmt(fair)} kg, para llegar a ${fairReps(fair)} reps`,
+    };
+  }
   if (args.holdProgress) return repeat;
-
-  const validSets = workingSets.filter((s) =>
-    s.reps >= reps0 && (s.rir == null || s.rir >= range.rir));
-  const completed = validSets.length === workingSets.length && validSets.length >= range.sets;
-  if (!completed) return repeat;
+  const before = mainSets(args.prev ?? []);
+  const twice = isHeavyButDone(workingSets, range) && isHeavyButDone(before.sets, range) && before.weight === weight0 && before.best === reps0;
+  if (!isCompleted(workingSets, range) && !twice) return repeat;
 
   const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';
   const prefix = `La vez pasada ${workingSets.length}×${reps0}${withW}`;
 
   if (step === undefined) {
     // Peso corporal / sin peso: sube reps hasta el máximo absoluto.
+    if (args.capReps && reps0 >= range.max) return { ...repeat, reps: range.max };
     if (reps0 >= MAX_BODYWEIGHT_REPS) return { ...repeat, weight_kg: null, upgrade_ready: true };
     const reps = reps0 + 1;
     return { ...base, reps, weight_kg: null, progression_note: `${prefix} → ${reps} reps` };
   }
   if (reps0 >= range.max) {
     if (weight0 == null) return { ...base, reps: range.max, weight_kg: null, progression_note: null };
+    if (reps0 < repsBeforeJump(weight0, step, range)) {
+      if (args.capReps) return { ...repeat, reps: range.max };
+      return { ...base, reps: reps0 + 1, weight_kg: weight0, progression_note: `${prefix} → ${reps0 + 1} reps: el siguiente peso aún queda lejos` };
+    }
     const w = weight0 + step;
     const rirs = workingSets.map((s) => s.rir).filter((r): r is number => r != null);
     const spare = rirs.length ? ` y te sobraron ${Math.min(...rirs)}` : '';
@@ -172,16 +249,16 @@ export function e1rmWithRir(set: LoggedSet): number {
   return effReps;
 }
 
-/** Mejor marca de una sesión usando e1RM ajustado por RIR. */
-function sessionScore(sets: LoggedSet[]): number {
-  return Math.max(0, ...sets.map(e1rmWithRir));
-}
-
-/** Más de 3 sesiones sin superar la marca (e1RM ajustado por RIR). `sessions` va de la más reciente a la más antigua. */
-export function isStalled(sessions: LoggedSet[][]): boolean {
+/**
+ * Cuatro sesiones seguidas con el mismo peso, las tres últimas sin lograr las repeticiones y sin mejorar a la cuarta.
+ * Subir de peso, hacer menos series o repetir porque la app lo pidió no cuenta. `sessions` va de la más reciente a la más antigua.
+ */
+export function isStalled(sessions: LoggedSet[][], range: RepRange = GOAL_RANGES.mantener): boolean {
   if (sessions.length < 4) return false;
-  const baseline = sessionScore(sessions[3]);
-  return baseline > 0 && sessions.slice(0, 3).every((s) => sessionScore(s) <= baseline);
+  const last = sessions.slice(0, 4).map(mainSets);
+  if (last.some((s) => !s.sets.length || s.weight !== last[0]!.weight)) return false;
+  const score = (s: { sets: RealSet[] }) => s.sets.reduce((sum, x) => sum + x.reps + (x.rir ?? range.rir), 0) / s.sets.length;
+  return last.slice(0, 3).every((s) => !isHeavyButDone(s.sets, range) && score(s) <= score(last[3]!));
 }
 
 export type EffectiveSetEntry = {

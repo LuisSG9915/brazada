@@ -150,3 +150,21 @@ it('«Continuar esa rutina» navega dentro de la app', async () => {
   await waitFor(() => expect(location.pathname + location.search).toBe('/entreno/guiado?continuar=1'));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('si hoy duele algo, la tarjeta nombra lo pendiente que no conviene y no toca la rutina', async () => {
+  const d = todayLocal();
+  await localDb.exercises.bulkPut([{ id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'], place: 'barra', images: [] }] as any);
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7.5, hooper: 10, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]) });
+  const r = row();
+  await writeActive(r);
+  const v = render(<ContinuarRutina />);
+  expect(await screen.findByText('Hoy no conviene: Press de banca. Puedes saltarlo o cambiarlo.')).toBeTruthy();
+  expect(await readActive()).toEqual(r);
+  v.unmount();
+  // Ya hecho: lo que falta es la plancha.
+  await writeActive({ ...r, state: { ...r.state, exIdx: 1, setIdx: 0 } });
+  render(<ContinuarRutina />);
+  await screen.findByRole('link', { name: /Continuar rutina/ });
+  expect(screen.queryByText(/Hoy no conviene/)).toBeNull();
+});
+

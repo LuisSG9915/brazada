@@ -22,9 +22,21 @@ Tamaño (columna «Esf.»): S, cambio acotado; M, varios archivos o reglas; L, p
 
 ## Estado
 
-Bloque 1 implementado el 2026-12-25, sin publicar: 1.1 a 1.6, 1.8, 2.1 y 2.8; también 3.5, porque el resumen ya permite volver.
-Además se corrigió el doble guardado al tocar dos veces «Guardar» en la rutina guiada, el encabezado que iba una serie atrás
-y las series viejas que se mostraban como «null».
+**Bloque 1, publicado el 2026-12-25:** 1.1 a 1.6, 1.8, 2.1, 2.8 y 3.5. También el doble guardado en la rutina guiada, el encabezado
+que iba una serie atrás y las series viejas que se mostraban como «null».
+
+**Bloque 2, publicado el 2026-12-25:** 2.2 a 2.7. Reglas que quedaron:
+
+- La progresión vive en `src/shared/gym-progression.ts` y es la misma en el servidor y en el teléfono, con o sin semana configurada.
+  Sin semana, solo cambia los ejercicios registrados en las últimas 8 semanas.
+- Preventivos y core: 12 a 15 repeticiones con reserva 3. Aislamiento: 10 a 15. Compuestos: el rango del objetivo.
+- Si el siguiente peso quedaría lejos, primero sube repeticiones, hasta 25.
+- Atascarse de verdad baja 10 %. Solo si vuelve a pasar cambia a una variante parecida, durante 6 semanas.
+- La semana de descarga no se acumula, y al terminar se retoma el peso anterior.
+- Rutina sin aceptar: se rehace si cambia el dolor, el sueño o el cansancio, o si algún límite se endurece. Aceptada: avisa y marca
+  lo que no conviene.
+
+Todos los umbrales son criterio propio y prudente, no una tabla validada.
 
 ## 1. Se pierde o se ensucia lo entrenado
 

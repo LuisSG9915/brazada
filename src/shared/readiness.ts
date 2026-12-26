@@ -172,7 +172,7 @@ function daysBetween(fromDate: string, toDate: string): number {
 }
 
 /**
- * Calcula ACWR = suma 7 días / (suma 28 días / 4) sobre días previos a `date`.
+ * Calcula ACWR = suma 7 días / media semanal de los últimos 28 días (o del historial que haya) sobre días previos a `date`.
  * Devuelve `acwr: null` si el historial en ventana es menor a 14 días o la carga crónica < 150.
  */
 export function computeAcwr(
@@ -195,13 +195,16 @@ export function computeAcwr(
     if (!earliest || w.local_date < earliest) earliest = w.local_date;
   }
 
-  const chronic28 = Math.round(sum28 / 4);
+  // Se reparte entre las semanas que de verdad hay: dividir siempre entre 4 marcaba como exceso a quien empezó hace dos.
+  const span = earliest ? daysBetween(earliest, date) : 0;
+  const chronic = sum28 / (Math.min(28, Math.max(14, span)) / 7);
+  const chronic28 = Math.round(chronic);
   const acuteRounded = Math.round(acute7);
-  if (!earliest || daysBetween(earliest, date) < 14 || chronic28 < 150) {
+  if (span < 14 || chronic28 < 150) {
     return { acwr: null, acute_7d: acuteRounded, chronic_28d: chronic28 };
   }
   return {
-    acwr: Math.round((acute7 / (sum28 / 4)) * 100) / 100,
+    acwr: Math.round((acute7 / chronic) * 100) / 100,
     acute_7d: acuteRounded,
     chronic_28d: chronic28,
   };

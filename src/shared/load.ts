@@ -140,6 +140,7 @@ export type EwmaAcwrResult = {
  * - Aguda: EWMA (λ = 2/8) hasta el día anterior (`date - 1`).
  * - Crónica desacoplada: EWMA (λ = 2/29) sobre los 21 días previos a la ventana aguda (`[date - 28 .. date - 8]`),
  *   eliminando el acoplamiento matemático entre aguda y crónica.
+ * Con menos de 28 días de historial, ambas empiezan en el primer entreno.
  * Devuelve `acwr: null` si el historial en ventana es < 14 días o la crónica semanal equivalente < 150 u.a.
  */
 export function computeEwmaAcwr(
@@ -159,8 +160,10 @@ export function computeEwmaAcwr(
   }
 
   const daily28 = buildDailyLoadSeries(entries, date, 28, opts);
-  const chronicWindow = daily28.slice(0, 21); // días -28..-8 (desacoplada de los últimos 7 días)
-  const acuteRaw = ewmaValue(daily28, LAMBDA_ACUTE);
+  // Los días anteriores al primer entreno no son descanso: contarlos bajaba la crónica de quien empieza.
+  const start = earliest ? 28 - daysBetween(earliest, date) : 0;
+  const chronicWindow = daily28.slice(Math.min(start, 21), 21); // hasta el día -8 (desacoplada de los últimos 7 días)
+  const acuteRaw = ewmaValue(daily28.slice(start), LAMBDA_ACUTE);
   const chronicRaw = ewmaValue(chronicWindow, LAMBDA_CHRONIC);
 
   const acute = round1(acuteRaw);

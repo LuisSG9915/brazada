@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { addDays } from '../../src/shared/dates';
 import {
   chooseAutoKind,
@@ -36,7 +36,7 @@ it('computeAcwr devuelve null con < 14 días de historial o carga crónica baja'
 it('computeAcwr calcula la razón aguda/crónica correctamente con 28 días de datos', () => {
   const history: WorkoutHistoryRow[] = [];
   // Semanas -4, -3, -2: 2 sesiones por semana de 200 u.a. -> 400/semana
-  for (const offset of [-25, -22, -18, -15, -11, -8]) {
+  for (const offset of [-28, -22, -18, -15, -11, -8]) {
     history.push({ local_date: addDays(D, offset), kind: 'swim', duration_min: 40, rpe: 5, load_srpe: 200 });
   }
   // Últimos 7 días: 4 sesiones de 300 u.a. -> 1200 agudo; suma 28d = 2400 -> crónica = 600; ACWR = 2.0
@@ -245,4 +245,21 @@ it('tobillo o pantorrilla >= 4 evita impacto sin limitar la patada de pecho', ()
     expect(codes(4)).not.toContain('sin_pecho_patada_fuerte');
     expect(codes(3)).not.toContain('sin_impacto_pierna');
   }
+});
+
+describe('quien empieza y entrena siempre igual no recibe aviso de carga alta', () => {
+  const acwrHigh = (history: WorkoutHistoryRow[], date: string) => deriveReadinessAndConstraints({
+    date, wellness: null, workouts28d: history.filter((w) => w.local_date < date && w.local_date >= addDays(date, -28)), yesterdayGymMuscles: [],
+  }).constraints.codes.includes('acwr_alto');
+  const start = '2026-09-07'; // lunes
+  const every = (weekdays: number[], load: (week: number) => number): WorkoutHistoryRow[] => Array.from({ length: 42 }, (_, i) => i)
+    .filter((i) => weekdays.includes(i % 7))
+    .map((i) => ({ local_date: addDays(start, i), kind: 'gym' as const, duration_min: 45, rpe: 6, load_srpe: load(Math.floor(i / 7)) }));
+  it.each([['2', [0, 3]], ['3', [0, 2, 4]], ['5', [0, 1, 2, 3, 4]], ['7', [0, 1, 2, 3, 4, 5, 6]]])('%s sesiones por semana, seis semanas', (_n, weekdays) => {
+    const history = every(weekdays, () => 270);
+    expect(Array.from({ length: 42 }, (_, i) => addDays(start, i)).filter((d) => acwrHigh(history, d))).toEqual([]);
+  });
+  it('un salto real sí avisa', () => {
+    expect(acwrHigh(every([0, 2, 4], (w) => (w === 0 ? 270 : 620)), addDays(start, 14))).toBe(true);
+  });
 });

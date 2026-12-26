@@ -17,8 +17,8 @@ export type SwapContext = {
 };
 
 const EXPLOSIVE = /swing|slam|throw|clean|snatch|jerk/i;
-const isExplosive = (e: CatalogExercise) => EXPLOSIVE.test(e.id) || isJumpExercise(e);
-const isOneSided = (e: CatalogExercise) => /\ba una? (brazo|pierna|mano)\b/.test(e.name);
+export const isExplosive = (e: CatalogExercise) => EXPLOSIVE.test(e.id) || isJumpExercise(e);
+export const isOneSided = (e: CatalogExercise) => /\ba una? (brazo|pierna|mano)\b/.test(e.name);
 /** Con un aparato ocupado no sirven seis variantes del mismo. */
 const MAX_PER_PLACE = 2;
 

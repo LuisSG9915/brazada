@@ -151,14 +151,14 @@ it('lunes de natación sin entrenador y sin aletas en el perfil → ningún bloq
   for (const b of explicit.workout.swim_blocks!) expect(b.equipment).not.toContain('aletas');
 });
 
-it('gimnasio con historial 3×12 @ 8 kg RIR 3 en ex_press_inclinado → weight_kg 10 y progression_note', async () => {
+it('gimnasio con historial 3×12 @ 14 kg RIR 3 en ex_press_inclinado → weight_kg 16 y progression_note', async () => {
   await saveTraining({ activities: ['gimnasio'], days: { 0: { activity: 'gimnasio', minutes: 60, coach: false } } });
   await env.DB.prepare(
     "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',45,'fuerza',?)",
   ).bind(NOW).run();
   await env.DB.batch([1, 2, 3].map((ord) =>
     env.DB.prepare(
-      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_press_inclinado',12,8,3,?)",
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',?,'ex_press_inclinado',12,14,3,?)",
     ).bind(`gs${ord}`, ord, NOW)));
 
   // La IA fija la plantilla de empuje para que salga ex_press_inclinado.
@@ -188,9 +188,9 @@ it('gimnasio con historial 3×12 @ 8 kg RIR 3 en ex_press_inclinado → weight_k
   expect(res.workout.activity).toBe('gimnasio');
   const ex = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_press_inclinado')!;
   expect(ex.place).toBe('mancuernas');
-  expect(ex.weight_kg).toBe(10);
+  expect(ex.weight_kg).toBe(16);
   expect(ex.reps).toBe(8); // vuelve al inicio del rango de 'mantener'
-  expect(ex.progression_note).toContain('→ 10 kg');
+  expect(ex.progression_note).toContain('→ 16 kg');
   const fresh = res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_press_banca')!;
   expect(fresh.weight_kg).toBeNull();
   expect(fresh.progression_note).toBeNull();
@@ -494,7 +494,8 @@ it('con dolor leve de pierna no hay saltos entre las pesas, los proponga la IA o
   expect(res.workout.gym_exercises!.length).toBeGreaterThanOrEqual(3);
 });
 
-it.each([[null], [1]])('dolor de pierna anotado después quita la cuerda de la rutina guardada (aceptada: %s)', async (accepted) => {
+it('dolor de pierna anotado después quita la cuerda de la rutina ya aceptada', async () => {
+  const accepted = 1;
   await gymTraining('cuerda');
   const before = await gen({ duration_min: 60 });
   expect(before.workout.cardio_block?.exercise_id).toBe('fx_Rope_Jumping');
@@ -527,6 +528,7 @@ it('al cambiar saltos cuida pierna y hombro, conserva el número de ejercicios y
   const only = [jump('ex_burpees', 'Burpees'), jump('fx_Star_Jump', 'Salto de estrella'), jump('fx_Split_Jump', 'Zancada con salto')];
   await env.DB.prepare('UPDATE suggestions SET output=? WHERE id=?')
     .bind(JSON.stringify({ source: 'ai', ai_run_id: null, workout: { ...before.workout, target_rpe: 10, gym_exercises: only } }), before.id).run();
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
   await env.DB.prepare(
     "INSERT INTO wellness (user_id, local_date, pain_regions, source, updated_at) VALUES ('u1', ?, ?, 'manual', ?)",
   ).bind(MON, JSON.stringify([{ region: 'rodilla_izq', level: 6 }]), NOW).run();
@@ -601,14 +603,7 @@ it('la IA no puede meter cardio entre las pesas ni lo ve en su lista', async () 
 
 it('una variante por estancamiento nunca es cardio', async () => {
   await gymTraining();
-  for (const [i, date] of ['2026-11-20', '2026-11-25', '2026-11-29', '2026-12-03'].entries()) {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES (?,'u1',?,'gym',45,'fuerza',?)").bind(`s${i}`, date, NOW),
-      ...[1, 2, 3].map((o) => env.DB.prepare(
-        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,'ex_prensa',8,80,2,?)",
-      ).bind(`s${i}_${o}`, `s${i}`, o, NOW)),
-    ]);
-  }
+  await stuckAt('s', ['2026-11-20', '2026-11-25', '2026-11-29', '2026-12-03'], 'ex_prensa', 80);
   const ai: AiProvider = {
     name: 'fake', model: 'm',
     async complete() {
@@ -625,6 +620,8 @@ it('una variante por estancamiento nunca es cardio', async () => {
   expect(res.source).toBe('ai');
   const cardio = ['fx_Elliptical_Trainer', 'fx_Bicycling_Stationary', 'fx_Rowing_Stationary', 'fx_Stairmaster', 'fx_Running_Treadmill', 'fx_Walking_Treadmill'];
   expect(res.workout.gym_exercises!.filter((e) => cardio.includes(e.exercise_id))).toEqual([]);
+  // Primero menos peso en el mismo ejercicio, no otro.
+  expect(res.workout.gym_exercises!.find((e) => e.exercise_id === 'ex_prensa')).toMatchObject({ weight_kg: 70 });
 });
 
 it('el resumen nombra el cardio y la ruta rechaza combinaciones desconocidas', async () => {
@@ -683,6 +680,13 @@ const sessionOf = (id: string, date: string, exercise: string, kg: number, reps 
     "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,?,?,?,2,?)",
   ).bind(`${id}_${ord}`, id, ord, exercise, reps, kg, NOW)),
 ]);
+/** Cuatro sesiones incompletas con el mismo peso; `repsOf` va por serie. */
+const stuckAt = async (id: string, dates: string[], exercise: string, kg: number) => {
+  for (const [i, d] of dates.entries()) {
+    await sessionOf(`${id}${i}`, d, exercise, kg);
+    await env.DB.prepare('UPDATE gym_sets SET reps = 11 - 2 * ord, rir = 1 WHERE workout_id = ?').bind(`${id}${i}`).run();
+  }
+};
 const pressAi = (notes: string | null = null): AiProvider => ({
   name: 'fake',
   model: 'm',
@@ -735,6 +739,7 @@ it('una sugerencia ya guardada recibe la estimación al abrirla, sin reescribirs
   await gymTraining();
   const made = await gen({}, pressAi());
   await bodyWeight(80);
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
   const output = async () => (await env.DB.prepare('SELECT output FROM suggestions WHERE id=?').bind(made.id).first<{ output: string }>())!.output;
   const before = await output();
   const calm = exOf((await latest()).suggestion!.workout, 'ex_press_inclinado').est_weight_kg;
@@ -756,7 +761,8 @@ it('una nota de la IA con kilos se descarta; las demás se quedan', async () => 
 it('la variante por estancamiento también lleva peso estimado', async () => {
   await gymTraining();
   await bodyWeight(80);
-  for (const [i, d] of ['2026-11-20', '2026-11-24', '2026-11-28', '2026-12-02'].entries()) await sessionOf(`st${i}`, d, 'ex_press_inclinado', 14);
+  await stuckAt('a', ['2026-11-01', '2026-11-04', '2026-11-07', '2026-11-10'], 'ex_press_inclinado', 16);
+  await stuckAt('b', ['2026-11-20', '2026-11-24', '2026-11-28', '2026-12-02'], 'ex_press_inclinado', 14);
   const ex = (await gen({}, pressAi())).workout.gym_exercises!.find((e) => e.progression_note?.includes('sin avanzar'))!;
   expect(ex.weight_kg).toBeNull();
   expect(ex.est_weight_kg).toBeGreaterThan(0);
@@ -819,3 +825,162 @@ it('sin semana, la caminata avanza con lo caminado', async () => {
   ).bind(`c${i}`, d, NOW, NOW)));
   expect((await gen({ duration_min: 60 })).workout.walk!.minutes).toBeGreaterThan(Math.max(first, 39));
 });
+
+it('sin semana, lo registrado avanza y lo demás queda como venía', async () => {
+  await answer('gym', 'mantener');
+  const before = (await gen({ mode: 'gym', duration_min: 45 }, pressAi())).workout;
+  await sessionOf('p1', '2026-12-04', 'ex_press_banca', 40, 12);
+  const after = (await gen({ mode: 'gym', duration_min: 45 }, pressAi())).workout;
+  expect(exOf(after, 'ex_press_banca')).toMatchObject({ weight_kg: 42.5, reps: 8 });
+  const dosis = ({ sets, reps, rir, rest_s }: any) => ({ sets, reps, rir, rest_s });
+  expect(dosis(exOf(after, 'ex_press_inclinado'))).toEqual(dosis(exOf(before, 'ex_press_inclinado')));
+});
+
+it('sin semana y nadando, las pesas registradas no cambian la alberca', async () => {
+  await past('w1', '2026-12-01', 'swim');
+  const calm = (await gen({ mode: 'swim', duration_min: 45 })).workout.swim_blocks;
+  await sessionOf('p1', '2026-12-03', 'ex_press_banca', 40, 12);
+  expect((await gen({ mode: 'swim', duration_min: 45 })).workout.swim_blocks).toEqual(calm);
+});
+
+// ---- La rutina respeta lo que se anota después de armarla ----
+const checkin = (over: { sleep_h?: number; hooper?: number; pain?: [string, number][] } = {}, date = MON) => env.DB.prepare(
+  `INSERT INTO wellness (user_id, local_date, sleep_h, hooper, pain_regions, source, updated_at) VALUES ('u1', ?, ?, ?, ?, 'manual', ?)
+   ON CONFLICT (user_id, local_date) DO UPDATE SET sleep_h = excluded.sleep_h, hooper = excluded.hooper, pain_regions = excluded.pain_regions`,
+).bind(date, over.sleep_h ?? 7.5, over.hooper ?? 10, JSON.stringify((over.pain ?? []).map(([region, level]) => ({ region, level }))), NOW).run();
+const count = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM suggestions').first<{ n: number }>())!.n;
+const counting = () => {
+  const base = pressAi();
+  const p = { ...base, calls: 0, async complete(...a: Parameters<AiProvider['complete']>) { p.calls++; return base.complete(...a); } };
+  return p;
+};
+const open = (provider: AiProvider = failing, date = MON, now = MON) => getTodayWorkoutSuggestion({ env, userId: 'u1', provider, today: now }, date);
+const HOMBRO: [string, number][] = [['hombro_der', 6]];
+
+it('dolor anotado después: la rutina sin aceptar se rehace una sola vez y ya sin lo que duele', async () => {
+  await gymTraining();
+  const ai = counting();
+  const before = await gen({ duration_min: 60, combine: 'ninguno' }, ai);
+  expect(exOf(before.workout, 'ex_press_banca')).toBeTruthy();
+  await checkin({ pain: HOMBRO });
+  const first = (await open(ai)).suggestion!;
+  expect(first.id).not.toBe(before.id);
+  expect(first).toMatchObject({ duration_min: 60, combine_requested: 'ninguno', accepted: null });
+  expect(first.workout.gym_exercises!.map((e) => e.exercise_id).join()).not.toMatch(/press_banca|press_inclinado/);
+  expect(first).not.toHaveProperty('state_change');
+  const calls = ai.calls;
+  expect((await open(ai)).suggestion!.id).toBe(first.id);
+  expect(ai.calls).toBe(calls);
+  expect(await count()).toBe(2);
+});
+
+it('un check-in normal no rehace la rutina ni llama a la IA', async () => {
+  await gymTraining();
+  const ai = counting();
+  const before = await gen({}, ai);
+  const calls = ai.calls;
+  await checkin();
+  expect((await open(ai)).suggestion!.id).toBe(before.id);
+  expect(ai.calls).toBe(calls);
+});
+
+it('la rutina aceptada no se cambia sola: avisa y señala lo que hoy no conviene', async () => {
+  await gymTraining();
+  const before = await gen({}, pressAi());
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  expect((await open()).suggestion!).not.toHaveProperty('state_change');
+  await checkin({ pain: HOMBRO });
+  const s = (await open()).suggestion!;
+  expect(s.id).toBe(before.id);
+  expect(exOf(s.workout, 'ex_press_banca')).toBeTruthy();
+  expect(s.state_change!.exercise_ids).toEqual(expect.arrayContaining(['ex_press_banca', 'ex_press_inclinado']));
+  await checkin({ sleep_h: 4, hooper: 24 });
+  expect((await open()).suggestion!.state_change).toEqual({ exercise_ids: [], swim_blocks: [] });
+});
+
+it('con el entreno ya hecho, o en un día pasado, no se rehace ni se avisa', async () => {
+  await gymTraining();
+  const before = await gen({}, pressAi());
+  await checkin({ pain: HOMBRO });
+  expect((await open(failing, MON, '2026-12-08')).suggestion!.id).toBe(before.id);
+  await sessionOf('hecho', MON, 'ex_press_banca', 40);
+  const s = (await open()).suggestion!;
+  expect(s.id).toBe(before.id);
+  expect(s).not.toHaveProperty('state_change');
+});
+
+it('lo que se abrió para un día futuro se rehace cuando llega ese check-in', async () => {
+  await gymTraining();
+  const FUT = '2026-12-14'; // lunes siguiente
+  const before = await gen({ date: FUT }, pressAi());
+  await checkin({ pain: HOMBRO }, FUT);
+  expect((await open(failing, FUT, FUT)).suggestion!.id).not.toBe(before.id);
+});
+
+it('al rehacer se conserva el tipo de entreno que la persona pidió', async () => {
+  await natacionYFutbol();
+  await gen({ mode: 'sport', activity: 'futbol', duration_min: 60 });
+  await checkin({ pain: [['hombro_der', 3]] });
+  const s = (await open()).suggestion!;
+  expect(s.workout.sport?.activity).toBe('futbol');
+  expect(s).toMatchObject({ requested: { mode: 'sport', activity: 'futbol' } });
+});
+
+it('los datos del reloj que van y vienen no rehacen la rutina una y otra vez', async () => {
+  await gymTraining();
+  const ai = counting();
+  await gen({}, ai);
+  const hrv = (d: string, ms: number) => env.DB.prepare(
+    `INSERT INTO wellness (user_id, local_date, sleep_h, hrv_ms, source, updated_at) VALUES ('u1', ?, 7.5, ?, 'reloj', ?)
+     ON CONFLICT (user_id, local_date) DO UPDATE SET hrv_ms = excluded.hrv_ms`).bind(d, ms, NOW).run();
+  for (let i = 1; i <= 25; i++) await hrv(`2026-${i <= 6 ? '12' : '11'}-${String(i <= 6 ? 7 - i : 37 - i).padStart(2, '0')}`, 60 + (i % 5));
+  const start = ai.calls;
+  for (const ms of [30, 62, 30, 62, 30, 62]) { await hrv(MON, ms); await open(ai); }
+  expect(ai.calls - start).toBeLessThanOrEqual(1);
+});
+
+it('una caminata suelta no da por hecho el fútbol aceptado', async () => {
+  await natacionYFutbol();
+  await gen({ mode: 'sport', activity: 'futbol', duration_min: 60 });
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  await env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,activity,duration_min,updated_at) VALUES ('c1','u1',?,'other','caminata',20,?)").bind(MON, NOW).run();
+  await checkin({ sleep_h: 4, hooper: 24, pain: [['rodilla_der', 8]] });
+  expect((await open()).suggestion!).toHaveProperty('state_change');
+});
+
+it('al rehacer por el estado no vuelve la rutina que la persona descartó', async () => {
+  await gymTraining();
+  const a = await gen({});
+  const b = await gen({ exclude_template_id: a.workout.template_id });
+  expect(b.workout.template_id).not.toBe(a.workout.template_id);
+  await checkin({ pain: [['tobillo_izq', 2]] });
+  const s = (await open()).suggestion!;
+  expect(s.id).not.toBe(b.id);
+  expect(s.workout.template_id).not.toBe(a.workout.template_id);
+});
+
+it('la aceptada también avisa si los límites se endurecen por la carga de días previos', async () => {
+  await gymTraining();
+  await gen({}, pressAi());
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  for (const d of ['2026-12-04', '2026-12-05', '2026-12-06']) await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,activity,duration_min,rpe,updated_at) VALUES (?,'u1',?,'other','carrera',100,9,?)").bind(`d${d}`, d, NOW).run();
+  const r = await open();
+  expect(r.constraints.rpe_max).toBeLessThan(9);
+  expect(r.suggestion!).toHaveProperty('state_change');
+});
+
+it('la rutina que se abrió días antes se rehace una vez al llegar su día, con lo entrenado entre medio', async () => {
+  await gymTraining();
+  await sessionOf('p0', '2026-12-01', 'ex_press_banca', 40, 11);
+  const early = await gen({}, pressAi());
+  expect(exOf(early.workout, 'ex_press_banca').reps).toBe(12);
+  await env.DB.prepare("UPDATE suggestions SET created_at = '2026-12-02T18:00:00.000Z'").run();
+  await sessionOf('p1', '2026-12-04', 'ex_press_banca', 40, 12);
+  expect((await open(pressAi(), MON, '2026-12-05')).suggestion!.id).toBe(early.id);
+  const s = (await open(pressAi())).suggestion!;
+  expect(s.id).not.toBe(early.id);
+  expect(exOf(s.workout, 'ex_press_banca').weight_kg).toBe(42.5);
+  expect((await open(pressAi())).suggestion!.id).toBe(s.id);
+});
+

@@ -462,7 +462,7 @@ const BLOCKED_SHOULDER_IDS = new Set([
   'fx_Push-Ups_With_Feet_Elevated', 'fx_Push_Up_to_Side_Plank', 'fx_Plyo_Push-up', 'fx_Handstand_Push-Ups', ...AVOID_SHOULDER,
 ]);
 
-const ALLOWED_SHOULDER_REHAB_IDS = new Set([
+export const ALLOWED_SHOULDER_REHAB_IDS = new Set([
   'ex_rot_externa', 'fx_Internal_Rotation_with_Band', 'fx_Band_Pull_Apart', 'ex_face_pull',
   'ex_pajaros', 'fx_Reverse_Flyes', 'fx_Reverse_Flyes_With_External_Rotation', 'fx_External_Rotation',
   'fx_Back_Flyes_-_With_Bands',
@@ -1123,6 +1123,15 @@ export function buildDeterministicSuggestion(opts: {
   };
 }
 
+/** Motivo por el que un bloque de nado no conviene con los avisos del día. */
+export function swimBlockIssue(b: Pick<SuggestedSwimBlock, 'equipment' | 'stroke'>, codes: ReadonlySet<string>): string | null {
+  if (codes.has('sin_paletas') && b.equipment.includes('paletas')) return 'viola_sin_paletas';
+  if (codes.has('sin_mariposa') && b.stroke === 'mariposa') return 'viola_sin_mariposa';
+  if (codes.has('pull_limitado') && b.stroke === 'pull') return 'viola_pull_limitado';
+  if (codes.has('sin_pecho_patada_fuerte') && b.stroke === 'pecho') return 'viola_sin_pecho';
+  return null;
+}
+
 export function validateSuggestedWorkout(
   workout: SuggestedWorkout,
   ctx: {
@@ -1150,10 +1159,8 @@ export function validateSuggestedWorkout(
       if (!Number.isInteger(b.distance_m) || b.distance_m <= 0 || b.distance_m % ctx.poolLengthM !== 0) {
         return { ok: false, reason: 'distancia_no_multiplo_alberca' };
       }
-      if (codes.has('sin_paletas') && b.equipment.includes('paletas')) return { ok: false, reason: 'viola_sin_paletas' };
-      if (codes.has('sin_mariposa') && b.stroke === 'mariposa') return { ok: false, reason: 'viola_sin_mariposa' };
-      if (codes.has('pull_limitado') && b.stroke === 'pull') return { ok: false, reason: 'viola_pull_limitado' };
-      if (codes.has('sin_pecho_patada_fuerte') && b.stroke === 'pecho') return { ok: false, reason: 'viola_sin_pecho' };
+      const issue = swimBlockIssue(b, codes);
+      if (issue) return { ok: false, reason: issue };
       total += b.reps * b.distance_m;
     }
     if (total > ctx.maxSwimVolumeM) return { ok: false, reason: 'excede_volumen_maximo' };

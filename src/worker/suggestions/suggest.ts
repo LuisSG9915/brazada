@@ -26,6 +26,8 @@ import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
 import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
+import { hasUnsafe, isSuggestionDone, stateChanged, stateWorsened, unsafeItems, type DayState, type UnsafeItems } from '../../shared/suggestion-state';
+import { applyGymProgression, groupGymSessions, type GymSession, type GymSetRow } from '../../shared/gym-progression';
 import { defaultAutoKind, isMovementProfile, type AutoKind } from '../../shared/movement-profile';
 import {
   COMBINE_OPTIONS,
@@ -40,12 +42,8 @@ import {
   type TrainingProfile,
 } from '../../shared/training-profile';
 import {
-  BODYWEIGHT_UPGRADE,
-  isStalled,
   needsDeload,
   GOAL_RANGES,
-  isTimedExercise,
-  nextGymPrescription,
   swimVolumeFactor,
   foldMuscle,
   weeklyEffectiveSetsByMuscle,
@@ -62,13 +60,9 @@ import { buildCoachFocus, buildSportWorkout, isSportActivity, buildWalkSuggestio
 import {
   buildDeterministicSuggestion,
   buildShoulderPrehabBlock,
-  isCardioExercise,
-  estimateGymMinutes,
   filterGymTemplates,
   filterSwimTemplates,
   isExerciseAllowed,
-  minRirFor,
-  scaleGymSets,
   scaleSwimTemplate,
   validateSuggestedWorkout,
   type CatalogExercise,
@@ -239,8 +233,8 @@ export type SuggestionContext = {
   tomorrow_plan: DayPlanEntry | null;
   /** Últimas series por ejercicio (del último entreno donde apareció, ventana de 56 días). */
   gym_history: Map<string, LoggedSet[]>;
-  /** Hasta 4 sesiones por ejercicio, de la más reciente a la más antigua (detecta estancamiento). */
-  gym_sessions?: Map<string, LoggedSet[][]>;
+  /** Sesiones por ejercicio, de la más reciente a la más antigua. */
+  gym_sessions?: Map<string, GymSession[]>;
   /** Intervalos de cardio de los últimos 56 días, del entreno más reciente al más antiguo. */
   cardio_history?: CardioSession[];
   /** Caminatas de los últimos 28 días, de la más antigua a la más reciente. */
@@ -276,11 +270,18 @@ export type StoredSuggestionPayload = {
   place?: GymPlace;
   /** Combinación que pidió la persona; sin ella manda el plan del día. */
   combine_requested?: Combine | 'ninguno';
+  requested?: { mode: SuggestPrefs['mode']; activity?: SportActivity; focus?: SuggestPrefs['focus'] };
+  /** El estado cambió después de aceptarla; trae lo que hoy no conviene, si algo. */
+  state_change?: UnsafeItems;
 };
 
-export async function userToday(db: D1Database, userId: string): Promise<string> {
+async function userTz(db: D1Database, userId: string): Promise<string> {
   const u = await db.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
-  return localDate(new Date().toISOString(), u?.tz ?? DEFAULT_TZ);
+  return u?.tz ?? DEFAULT_TZ;
+}
+
+export async function userToday(db: D1Database, userId: string): Promise<string> {
+  return localDate(new Date().toISOString(), await userTz(db, userId));
 }
 
 export async function loadSuggestionContext(db: D1Database, userId: string, date: string): Promise<SuggestionContext> {
@@ -613,8 +614,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     training,
     today_plan: training ? planForDate(training, date) : null,
     tomorrow_plan: training ? planForDate(training, addDays(date, 1)) : null,
-    gym_history: history?.gym ?? new Map(),
-    gym_sessions: history?.sessions,
+    gym_history: new Map([...starting.sessions].filter(([, l]) => l[0]!.date >= addDays(date, -56)).map(([id, l]) => [id, l[0]!.sets])),
+    gym_sessions: starting.sessions,
     cardio_history: groupCardioSessions(batchRes[batchRes.length - 1].results as Parameters<typeof groupCardioSessions>[0]),
     // Sin semana configurada también se camina: ahí sale de los mismos entrenos de 28 días.
     walk_history: history?.walks ?? workouts28d.filter((w) => w.activity === 'caminata' && w.local_date < date)
@@ -624,8 +625,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   };
 }
 
-/** Último peso corporal y última sesión de cada ejercicio de pesas, con o sin perfil de entrenamiento. */
-async function loadStartingData(db: D1Database, userId: string, date: string): Promise<{ bodyKg: number | null; lifts: LiftLog[] }> {
+/** Último peso corporal y sesiones de cada ejercicio de pesas (la última y las de 120 días), con o sin perfil de entrenamiento. */
+async function loadStartingData(db: D1Database, userId: string, date: string): Promise<{ bodyKg: number | null; lifts: LiftLog[]; sessions: Map<string, GymSession[]> }> {
   const q = scoped(db, userId);
   const [bodyRes, setsRes] = await db.batch([
     q.stmt(
@@ -635,26 +636,26 @@ async function loadStartingData(db: D1Database, userId: string, date: string): P
       date,
     ),
     q.stmt(
-      `SELECT exercise_id, local_date, reps, weight_kg, rir FROM (
-         SELECT gs.exercise_id, w.local_date, gs.reps, gs.weight_kg, gs.rir, gs.ord,
+      `SELECT exercise_id, workout_id, local_date AS date, reps, weight_kg, rir FROM (
+         SELECT gs.exercise_id, gs.workout_id, w.started_at, w.local_date, gs.reps, gs.weight_kg, gs.rir, gs.ord,
                 DENSE_RANK() OVER (PARTITION BY gs.exercise_id ORDER BY w.local_date DESC, w.started_at DESC, w.id DESC) AS n
            FROM gym_sets gs
            JOIN workouts w ON w.id = gs.workout_id
           WHERE gs.user_id = :uid AND w.user_id = :uid
             AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND (gs.block IS NULL OR gs.block = 'principal')
             AND gs.reps > 0 AND w.local_date < ?)
-        WHERE n = 1 ORDER BY exercise_id, ord`,
+        WHERE n = 1 OR (n <= 24 AND local_date >= ?)
+        ORDER BY local_date DESC, started_at DESC, workout_id DESC, ord`,
       date,
+      addDays(date, -120),
     ),
   ]);
-  const rows = setsRes.results as { exercise_id: string; local_date: string; reps: number; weight_kg: number | null; rir: number | null }[];
-  const lifts = new Map<string, LiftLog>();
-  for (const { exercise_id, local_date, ...set } of rows) {
-    const lift = lifts.get(exercise_id) ?? { exercise_id, date: local_date, sets: [] };
-    lift.sets.push(set);
-    lifts.set(exercise_id, lift);
-  }
-  return { bodyKg: (bodyRes.results[0] as { weight_kg: number } | undefined)?.weight_kg ?? null, lifts: [...lifts.values()] };
+  const sessions = groupGymSessions(setsRes.results as GymSetRow[]);
+  return {
+    bodyKg: (bodyRes.results[0] as { weight_kg: number } | undefined)?.weight_kg ?? null,
+    lifts: [...sessions].map(([exercise_id, l]) => ({ exercise_id, ...l[0]! })),
+    sessions,
+  };
 }
 
 const startingContext = (ctx: SuggestionContext, constraints: DerivedConstraints): StartingContext => ({
@@ -664,18 +665,7 @@ const startingContext = (ctx: SuggestionContext, constraints: DerivedConstraints
 
 async function loadTrainingHistory(db: D1Database, userId: string, date: string, training: TrainingProfile) {
   const q = scoped(db, userId);
-  const [setRowsRes, walksRes, swimsRes] = await db.batch([
-    q.stmt(
-      `SELECT gs.workout_id, gs.exercise_id, gs.reps, gs.weight_kg, gs.rir
-         FROM gym_sets gs
-         JOIN workouts w ON w.id = gs.workout_id
-        WHERE gs.user_id = :uid AND w.user_id = :uid
-          AND gs.deleted_at IS NULL AND w.deleted_at IS NULL AND (gs.block IS NULL OR gs.block = 'principal')
-          AND w.local_date >= ? AND w.local_date < ?
-        ORDER BY w.local_date DESC, w.started_at DESC, w.id DESC, gs.ord ASC`,
-      addDays(date, -56),
-      date,
-    ),
+  const [walksRes, swimsRes] = await db.batch([
     q.stmt(
       `SELECT duration_min, rpe
          FROM workouts
@@ -693,27 +683,6 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string,
       date,
     ),
   ]);
-
-  const setRows = setRowsRes.results as {
-    workout_id: string;
-    exercise_id: string;
-    reps: number | null;
-    weight_kg: number | null;
-    rir: number | null;
-  }[];
-  const byWorkout = new Map<string, Map<string, LoggedSet[]>>(); // ejercicio → entreno → series
-  for (const r of setRows) {
-    let workouts = byWorkout.get(r.exercise_id);
-    if (!workouts) byWorkout.set(r.exercise_id, (workouts = new Map()));
-    let list = workouts.get(r.workout_id);
-    if (!list) {
-      if (workouts.size >= 4) continue;
-      workouts.set(r.workout_id, (list = []));
-    }
-    list.push({ reps: r.reps, weight_kg: r.weight_kg, rir: r.rir });
-  }
-  const sessions = new Map([...byWorkout].map(([id, w]) => [id, [...w.values()]]));
-  const gym = new Map([...sessions].map(([id, s]) => [id, s[0]]));
 
   const walks = walksRes.results as { duration_min: number; rpe: number | null }[];
   const swims = swimsRes.results as { local_date: string; distance_m: number | null; rpe: number | null }[];
@@ -758,7 +727,7 @@ async function loadTrainingHistory(db: D1Database, userId: string, date: string,
     break;
   }
 
-  return { gym, sessions, walks: walks.map((w) => ({ duration_min: w.duration_min, rpe: w.rpe })), lastSwim };
+  return { walks: walks.map((w) => ({ duration_min: w.duration_min, rpe: w.rpe })), lastSwim };
 }
 
 function parseStoredSuggestion(row: {
@@ -911,126 +880,34 @@ export function selectAllowedExercisesForPrompt(
 }
 
 /** Sobrescribe la prescripción de cada ejercicio con la progresión según objetivo e historial. */
-function applyGymProgression(
-  workout: SuggestedWorkout,
-  opts: {
-    goal: Goal;
-    durationMin: number;
-    constraints: DerivedConstraints;
-    history: Map<string, LoggedSet[]>;
-    catalog: Map<string, CatalogExercise>;
-    holdProgress: boolean;
-    sessions?: Map<string, LoggedSet[][]>;
-    allowedPlaces?: Set<string>;
-    protectShoulders?: boolean;
-  },
-): SuggestedWorkout {
-  const minRir = minRirFor(opts.constraints);
-  const currentIds = new Set((workout.gym_exercises ?? []).map((e) => e.exercise_id));
-  const deload = (opts.constraints.codes as string[]).includes('descarga');
-  const exercises = (workout.gym_exercises ?? []).map((ex): SuggestedGymExercise => {
-    const cat = opts.catalog.get(ex.exercise_id);
-    const place = cat?.place ?? ex.place ?? 'casa';
-    // Planchas: las "reps" son segundos; se conserva la prescripción de la plantilla o de la IA.
-    if (isTimedExercise({ id: ex.exercise_id, name: cat?.name ?? ex.name })) {
-      return { ...ex, place, weight_kg: null, progression_note: null };
-    }
-    const last = opts.history.get(ex.exercise_id) ?? null;
-    const rx = nextGymPrescription({
-      goal: opts.goal,
-      place,
-      last,
-      holdProgress: opts.holdProgress,
-      deload,
-    });
-    const baseSets = scaleGymSets(rx.sets, opts.durationMin, opts.constraints);
-    const baseRir = Math.max(rx.rir, minRir);
-    if (rx.upgrade_ready && last?.length && last[0].reps != null) {
-      const nextId = BODYWEIGHT_UPGRADE[ex.exercise_id];
-      const nextCat = nextId ? opts.catalog.get(nextId) : undefined;
-      if (
-        nextCat &&
-        !currentIds.has(nextCat.id) &&
-        isExerciseAllowed(nextCat, opts.constraints, 'cualquiera', true, opts.allowedPlaces, opts.protectShoulders)
-      ) {
-        currentIds.delete(ex.exercise_id);
-        currentIds.add(nextCat.id);
-        return {
-          exercise_id: nextCat.id,
-          name: nextCat.name,
-          images: nextCat.images,
-          place: nextCat.place ?? 'casa',
-          sets: baseSets,
-          reps: GOAL_RANGES[opts.goal].min,
-          rir: baseRir,
-          rest_s: rx.rest_s,
-          weight_kg: null,
-          progression_note: `La vez pasada ${last.length}×${last[0].reps} en ${ex.name} → pasamos a ${nextCat.name}`,
-        };
-      }
-    }
-    const muscle = cat?.muscle_groups[0];
-    if (!opts.holdProgress && muscle && isStalled(opts.sessions?.get(ex.exercise_id) ?? [])) {
-      const variants = [...opts.catalog.values()].filter((c) =>
-        c.muscle_groups[0] === muscle && (c.place ?? 'casa') === place && !currentIds.has(c.id) &&
-        !isTimedExercise(c) && !isCardioExercise(c) &&
-        isExerciseAllowed(c, opts.constraints, 'cualquiera', true, opts.allowedPlaces, opts.protectShoulders));
-      const variant = variants.find((c) => !opts.history.has(c.id)) ?? variants[0];
-      if (variant) {
-        currentIds.delete(ex.exercise_id);
-        currentIds.add(variant.id);
-        return {
-          exercise_id: variant.id,
-          name: variant.name,
-          images: variant.images,
-          place: variant.place ?? 'casa',
-          sets: baseSets,
-          reps: GOAL_RANGES[opts.goal].min,
-          rir: baseRir,
-          rest_s: rx.rest_s,
-          weight_kg: null,
-          progression_note: `4 sesiones sin avanzar en ${ex.name} → prueba ${variant.name}`,
-        };
-      }
-    }
-    return {
-      ...ex,
-      place,
-      // Misma escala por duración y estado del día que las plantillas.
-      sets: baseSets,
-      reps: rx.reps,
-      rir: baseRir,
-      rest_s: rx.rest_s,
-      weight_kg: rx.weight_kg,
-      progression_note: rx.progression_note,
-    };
-  });
+type StoredInput = Partial<DayState> & {
+  plan_key?: unknown;
+  prefs?: { mode?: string; activity?: SportActivity; focus?: SuggestPrefs['focus']; duration_min?: unknown; place?: GymPlace; combine?: unknown } & Record<string, unknown>;
+};
+/** Con qué se armó una sugerencia guardada; vacío si no se puede leer. */
+function readInput(input: string | undefined): StoredInput {
+  try {
+    const v: unknown = JSON.parse(input ?? '{}');
+    return v && typeof v === 'object' ? (v as StoredInput) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Lo que la persona pidió, para mostrarlo y poder pedir lo mismo otra vez. */
+function requestedOf(prefs: StoredInput['prefs']): Pick<StoredSuggestionPayload, 'duration_min' | 'place' | 'combine_requested' | 'requested'> {
+  const duration = Number(prefs?.duration_min);
+  const combine = prefs?.combine;
   return {
-    ...workout,
-    estimated_duration_min: estimateGymMinutes(exercises, opts.durationMin),
-    gym_exercises: exercises,
+    ...(duration > 0 ? { duration_min: duration } : {}),
+    ...(prefs?.place ? { place: prefs.place } : {}),
+    ...(combine === 'ninguno' || (COMBINE_OPTIONS as readonly unknown[]).includes(combine) ? { combine_requested: combine as Combine | 'ninguno' } : {}),
+    ...(prefs?.mode ? { requested: { mode: prefs.mode as SuggestPrefs['mode'], ...(prefs.activity ? { activity: prefs.activity } : {}), ...(prefs.focus ? { focus: prefs.focus } : {}) } } : {}),
   };
 }
 
-/** Plan y semana con que se armó una sugerencia guardada; '' si no había. */
-function planKeyOf(input: string): string {
-  try {
-    return String((JSON.parse(input) as { plan_key?: unknown }).plan_key ?? '');
-  } catch {
-    return '';
-  }
-}
-
-function storedMode(input: string): string | null {
-  try {
-    return (JSON.parse(input) as { prefs?: { mode?: string } }).prefs?.mode ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export async function getTodayWorkoutSuggestion(
-  deps: { env: Env; userId: string; provider?: AiProvider },
+  deps: { env: Env; userId: string; provider?: AiProvider; today?: string },
   date: string,
 ) {
   const db = deps.env.DB;
@@ -1054,32 +931,37 @@ export async function getTodayWorkoutSuggestion(
   ]);
   let suggestion = latest ? parseStoredSuggestion(latest) : null;
 
+  const input = readInput(latest?.input);
+  const now: DayState = { readiness: ctx.readiness, constraints: ctx.constraints };
+  // Dolor, mal sueño o carga distintos a los de cuando se armó. En un día pasado o con el entreno hecho ya no importa.
+  const isDone = async (w: SuggestedWorkout) => isSuggestionDone(w, await q.all<{ kind: string; activity: string | null }>(
+    'SELECT kind, activity FROM workouts WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
+  ));
+  const tz = await userTz(db, deps.userId);
+  const today = deps.today ?? localDate(new Date().toISOString(), tz);
+  // Se abrió días antes para planear: al llegar su día cuenta lo entrenado entre medio.
+  const early = latest != null && latest.accepted !== 1 && date === today && localDate(latest.created_at, tz) < date;
+  const moved = suggestion != null && (early || stateChanged(input, now)) && date >= today && !(await isDone(suggestion.workout));
+
   // El perfil o la semana del plan cambiaron después de la sugerencia y no se aceptó: se rehace.
-  const profileChanged = Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at);
+  const profileChanged = Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at)
+    || (latest != null && String(input.plan_key ?? '') !== (ctx.plan_dose?.key ?? ''));
   // Natación propuesta antes de saber que la persona no nada (cuentas anteriores o perfil sin subir).
   const wrongSwim = Boolean(latest && !ctx.training && ctx.auto_base !== 'swim'
-    && suggestion?.workout.kind === 'swim' && storedMode(latest.input) === 'auto');
-  if (latest && latest.accepted !== 1 && (profileChanged || wrongSwim || planKeyOf(latest.input) !== (ctx.plan_dose?.key ?? ''))) {
-    let prev: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(latest.input) as { prefs?: Record<string, unknown> };
-      if (parsed?.prefs && typeof parsed.prefs === 'object') prev = parsed.prefs;
-    } catch {
-      // entrada ilegible: se usan valores por defecto
-    }
+    && suggestion?.workout.kind === 'swim' && input.prefs?.mode === 'auto');
+  if (latest && latest.accepted !== 1 && (profileChanged || wrongSwim || moved)) {
+    const prev = input.prefs ?? {};
     // Al regenerar por cambio de perfil, siempre recalculamos en modo 'auto' y con los minutos del plan.
-    // Sin perfil no hay minutos del plan: se conservan los que la persona pidió.
-    const reInput = suggestWorkoutInput.safeParse(ctx.training ? {
+    // Sin perfil no hay minutos del plan: se conservan los que la persona pidió. Si solo cambió el estado, se conserva todo.
+    const reInput = suggestWorkoutInput.safeParse(ctx.training && profileChanged ? {
       date,
       mode: 'auto',
       focus: prev.focus,
       note: prev.note,
     } : { ...prev, date });
-    const regenerated = await generateWorkoutSuggestion(
-      deps,
-      reInput.success ? reInput.data : suggestWorkoutInput.parse({ date }),
-      ctx,
-    );
+    // Lo que la persona acababa de descartar sigue descartado, salvo que haya cambiado el plan.
+    const asked = reInput.success ? reInput.data : suggestWorkoutInput.parse({ date });
+    const regenerated = await generateWorkoutSuggestion(deps, asked, ctx);
     suggestion = {
       id: regenerated.id,
       for_date: regenerated.for_date,
@@ -1088,21 +970,13 @@ export async function getTodayWorkoutSuggestion(
       ai_run_id: regenerated.ai_run_id,
       created_at: regenerated.created_at,
       workout: regenerated.workout,
+      ...requestedOf({ ...asked, duration_min: asked.duration_min ?? ctx.today_plan?.minutes ?? 45 }),
     };
   } else if (suggestion && latest) {
     // El dolor o la fatiga pudieron anotarse después de armarla: se quitan los saltos, también si ya se aceptó.
-    let prev: { duration_min?: unknown; place?: GymPlace; combine?: unknown } = {};
-    try {
-      prev = (JSON.parse(latest.input) as { prefs?: typeof prev }).prefs ?? {};
-    } catch {
-      // entrada ilegible: se usan valores por defecto
-    }
+    const prev = input.prefs ?? {};
     const duration = Number(prev.duration_min);
-    if (duration > 0) suggestion = { ...suggestion, duration_min: duration };
-    if (prev.place) suggestion = { ...suggestion, place: prev.place };
-    if (prev.combine === 'ninguno' || (COMBINE_OPTIONS as readonly unknown[]).includes(prev.combine)) {
-      suggestion = { ...suggestion, combine_requested: prev.combine as Combine | 'ninguno' };
-    }
+    suggestion = { ...suggestion, ...requestedOf(input.prefs) };
     const home = suggestion.workout.activity === 'casa';
     const safe = withoutUnsafeJumps(suggestion.workout, {
       durationMin: duration || 45, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
@@ -1115,12 +989,16 @@ export async function getTodayWorkoutSuggestion(
     if (safe !== suggestion.workout) {
       suggestion = { ...suggestion, workout: safe };
       // Con el entreno ya hecho solo cambia lo que se muestra: el registro guarda lo que se sugirió.
-      const done = await q.first("SELECT 1 AS x FROM workouts WHERE user_id = :uid AND local_date = ? AND kind = 'gym' AND deleted_at IS NULL LIMIT 1", date);
-      if (!done) await q.run(
+      if (!(await isDone(safe))) await q.run(
         'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
         JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
         suggestion.id,
       );
+    }
+    // Ya aceptada no se cambia sola: se avisa y se señala lo que hoy no conviene.
+    if (moved) {
+      const unsafe = unsafeItems(suggestion.workout, ctx.readiness, ctx.constraints, ctx.catalog);
+      if (hasUnsafe(unsafe) || stateWorsened(input, now)) suggestion = { ...suggestion, state_change: unsafe };
     }
     // Sin guardar: así también lo ven las sugerencias anteriores y baja si después se anotó dolor o mal sueño.
     suggestion = { ...suggestion, workout: withStartingWeights(suggestion.workout, startingContext(ctx, withPlanDose(ctx.constraints, ctx.plan_dose ?? null))) };
@@ -1486,19 +1364,18 @@ export async function generateWorkoutSuggestion(
   }
 
   if (workout.kind === 'gym') {
-    if (training) {
-      workout = applyGymProgression(workout, {
-        goal,
-        durationMin: strengthMin,
-        constraints: dose,
-        history: ctx.gym_history,
-        catalog: new Map(gymCatalog.map((e) => [e.id, e])),
-        holdProgress,
-        sessions: ctx.gym_sessions,
-        allowedPlaces: gymAllowed,
-        protectShoulders,
-      });
-    }
+    workout = applyGymProgression(workout, {
+      date,
+      goal,
+      durationMin: strengthMin,
+      constraints: dose,
+      catalog: new Map(gymCatalog.map((e) => [e.id, e])),
+      holdProgress,
+      sessions: ctx.gym_sessions ?? new Map(),
+      allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'),
+      protectShoulders,
+      onlyLogged: !training,
+    });
     workout = applyCombination(workout, {
       combine, durationMin, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
       allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'), sessions: ctx.cardio_history ?? [], holdProgress,

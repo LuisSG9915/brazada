@@ -548,3 +548,143 @@ it('sin conexión, si ninguna rutina es apta no manda a la alberca a quien no na
   await localDb.table('profile').put({ id: 'profile', goal: 'ganar', movement_profile: 'gym' });
   expect((await buildLocalFallback('2026-12-10', { mode: 'auto', duration_min: 45 })).workout.kind).toBe('rest');
 });
+
+it('sin conexión, las pesas avanzan igual que en el servidor e ignoran lo borrado y el cardio', async () => {
+  const { buildLocalFallback } = await import('../../src/web/screens/SugerenciaEntreno');
+  const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
+  const d = '2026-12-10';
+  const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))];
+  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['espalda'], place: 'mancuernas', images: [] })) as any);
+  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', movement_profile: 'gym' });
+  const first = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find((e) => e.exercise_id === 'ex_remo_mancuerna' || e.reps <= 12)!;
+  const log = (id: string, date: string, over: object = {}, set: object = {}) => Promise.all([
+    localDb.table('workout').put({ id, local_date: date, kind: 'gym', duration_min: 45, rpe: 5, ...over }),
+    ...[1, 2, 3].map((ord) => localDb.table('gym_set').put({ id: `${id}_${ord}`, workout_id: id, ord, exercise_id: first.exercise_id, reps: 12, weight_kg: 20, rir: 2, ...set })),
+  ]);
+  await log('w1', '2026-12-04');
+  await log('w2', '2026-12-06', { deleted_at: 'x' }, { weight_kg: 60 });
+  await log('w3', '2026-12-07', {}, { weight_kg: 60, block: 'cardio' });
+  const ex = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find((e) => e.exercise_id === first.exercise_id)!;
+  expect(ex.weight_kg).toBe(22);
+});
+
+// ---- El estado cambió después de armar la rutina ----
+const press = { ...gymResponse.workout, title: 'Empuje', gym_exercises: [
+  { exercise_id: 'ex_press_banca', name: 'Press de banca', images: [], sets: 3, reps: 10, rir: 2, rest_s: 60 }, gymResponse.workout.gym_exercises[0],
+] };
+const calmState = { readiness: { ...swimResponse.readiness, pain: [], sleep_h: 7.5, hooper: 10 }, constraints: { codes: [], labels_es: [], volume_factor: 1, rpe_max: 10, biofeedback_notes: [] } };
+const PRESS_ROWS = [
+  { id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'], place: 'casa', images: [] },
+  ...['ex_plancha', 'ex_bird_dog', 'fx_Dead_Bug', 'ex_plancha_lateral', 'fx_Butt_Lift_Bridge', 'fx_Bodyweight_Squat'].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa', images: [] })),
+];
+const cachedRoutine = async (over: object = {}) => {
+  const d = todayLocal();
+  await localDb.exercises.bulkPut(PRESS_ROWS as any);
+  await localDb.meta.put({ key: `suggestion:workout:${d}`, value: { id: 'sug_p', for_date: d, accepted: null, source: 'ai', pool_length_m: 25, has_checkin: false, ...calmState, workout: press, duration_min: 45, requested: { mode: 'gym' }, ...over } });
+  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7.5, hooper: 10, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]) });
+  return d;
+};
+
+it('rutina aceptada con el estado cambiado: avisa, marca lo que no conviene y permite actualizar pidiendo lo mismo', async () => {
+  apiJson.mockResolvedValueOnce({
+    date: '2026-12-10', pool_length_m: 25, has_checkin: true, ...calmState, today_plan: null, training_configured: false,
+    suggestion: { id: 'sug_p', accepted: 1, source: 'ai', created_at: 'x', workout: press, duration_min: 30, place: 'mancuernas', requested: { mode: 'gym' }, state_change: { exercise_ids: ['ex_press_banca'], swim_blocks: [] } },
+  }).mockResolvedValueOnce({ ...gymResponse, accepted: null });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Tu estado cambió después de elegir esta rutina/)).toBeTruthy();
+  expect(screen.getAllByText('Hoy no conviene')).toHaveLength(1);
+  expect(screen.getByText('Press de banca').closest('li')!.textContent).toContain('Hoy no conviene');
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar rutina' }));
+  await waitFor(() => expect(apiJson).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({ mode: 'gym', duration_min: 30, place: 'mancuernas' });
+  await waitFor(() => expect(screen.queryByText(/Tu estado cambió/)).toBeNull());
+});
+
+it('sin conexión, la rutina sin aceptar se rehace sin lo que duele', async () => {
+  await cachedRoutine();
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Sin conexión/)).toBeTruthy();
+  await waitFor(() => expect(document.querySelector('.sugg-ex-list')).toBeTruthy());
+  expect(screen.queryByText('Press de banca')).toBeNull();
+});
+
+it('sin conexión, la aceptada se conserva con aviso; si ya se entrenó, sin él', async () => {
+  const d = await cachedRoutine({ accepted: 1 });
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  const v = render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Tu estado cambió después de elegir esta rutina/)).toBeTruthy();
+  expect(screen.getByText('Press de banca')).toBeTruthy();
+  v.unmount();
+  await localDb.table('workout').put({ id: 'w1', local_date: d, kind: 'gym', duration_min: 40 });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Press de banca')).toBeTruthy();
+  expect(screen.queryByText(/Tu estado cambió/)).toBeNull();
+});
+
+it('aceptar sin red queda guardado y se avisa al servidor antes de volver a pedir la rutina', async () => {
+  const d = await cachedRoutine();
+  await localDb.table('wellness').clear();
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  const v = render(<SugerenciaEntreno onUseDraft={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Usar este entreno/ }));
+  await waitFor(async () => expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({ accepted: 1, accept_pending: true }));
+  v.unmount();
+  apiJson.mockReset();
+  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: false, ...calmState, suggestion: { id: 'sug_p', accepted: 1, source: 'ai', created_at: 'x', workout: press } });
+  render(<SugerenciaEntreno />);
+  await screen.findByText('Press de banca');
+  const urls = apiJson.mock.calls.map((c: any[]) => c[0] as string);
+  expect(urls[0]).toBe('/api/suggestions/sug_p');
+  expect(urls[1]).toContain('/api/suggestions/workout?date=');
+  await waitFor(async () => expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).not.toHaveProperty('accept_pending'));
+});
+
+it('sin conexión, un entreno del mismo tipo ya hecho quita el aviso también en caminata, deporte y clase', async () => {
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  for (const [workout, row] of [
+    [{ kind: 'walk', walk: { minutes: 30, distance_km: 2.5, pace: 'ligero' } }, { kind: 'other', activity: 'caminata' }],
+    [{ kind: 'sport', sport: { activity: 'futbol', minutes: 60, text: 'Fútbol' } }, { kind: 'other', activity: 'futbol' }],
+    [{ kind: 'coach', coach: { activity: 'gimnasio', focus_es: 'Pierna' } }, { kind: 'gym', activity: 'fuerza' }],
+  ] as [any, any][]) {
+    const d = await cachedRoutine({ accepted: 1, workout: { template_id: 't', title: 'Hecho hoy', focus: 'x', estimated_duration_min: 30, target_rpe: 5, rationale_es: '', ...workout } });
+    await localDb.table('workout').clear();
+    await localDb.table('workout').put({ id: 'w1', local_date: d, duration_min: 40, ...row });
+    const v = render(<SugerenciaEntreno />);
+    expect(await screen.findByText('Hecho hoy')).toBeTruthy();
+    expect(screen.queryByText(/Tu estado cambió/)).toBeNull();
+    v.unmount();
+  }
+});
+
+it('la rutina aceptada sin red y sin id no se cambia por otra al volver la conexión', async () => {
+  const d = await cachedRoutine({ id: undefined, accepted: 1, source: 'deterministic' });
+  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: true, ...calmState, suggestion: { id: 'srv', accepted: null, source: 'ai', created_at: 'x', workout: { ...press, title: 'Otra del servidor' } } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Empuje')).toBeTruthy();
+  expect(screen.queryByText('Otra del servidor')).toBeNull();
+  expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({ accepted: 1 });
+});
+
+it('si el aviso de aceptada falla, se queda pendiente y no se pide otra rutina', async () => {
+  const d = await cachedRoutine({ accepted: 1, accept_pending: true });
+  await localDb.table('wellness').clear();
+  apiJson.mockRejectedValue(Object.assign(new Error('api 503'), { status: 503 }));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Empuje')).toBeTruthy();
+  expect(apiJson.mock.calls.map((c: any[]) => c[0])).toEqual(['/api/suggestions/sug_p']);
+  expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({ accepted: 1, accept_pending: true });
+});
+
+it('la aceptada sin red también avisa si después se anotó dolor, y el aviso no se pierde al reabrir', async () => {
+  const d = await cachedRoutine({ id: undefined, accepted: 1, source: 'deterministic' });
+  const pain = { readiness: { ...calmState.readiness, pain: [{ region: 'hombro_der', level: 6 }] }, constraints: { ...calmState.constraints, codes: ['sin_empuje_hombro'] } };
+  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: true, ...pain, suggestion: { id: 'srv', accepted: null, source: 'ai', created_at: 'x', workout: gymResponse.workout } });
+  for (let i = 0; i < 2; i++) {
+    const v = render(<SugerenciaEntreno />);
+    expect(await screen.findByText(/Tu estado cambió después de elegir esta rutina/)).toBeTruthy();
+    expect(screen.getByText('Press de banca').closest('li')!.textContent).toContain('Hoy no conviene');
+    v.unmount();
+  }
+});
+

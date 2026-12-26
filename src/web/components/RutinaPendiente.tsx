@@ -5,6 +5,8 @@ import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { useDialogFocus } from '../a11y';
 import { useBackHandler } from '../back';
 import { asSummary, clearActive, continueHref, isGuided, playerSteps, readActive, writeActive, type ActiveRoutine } from '../rutina-player';
+import { unsafeItems } from '../../shared/suggestion-state';
+import { loadLocalContext, localYesterdayMuscles } from '../local-context';
 import { todayLocal } from '../today';
 
 const setsText = (n: number) => `${n} ${n === 1 ? 'serie' : 'series'}`;
@@ -22,12 +24,29 @@ async function pendingRoutine(): Promise<ActiveRoutine | null> {
   return row && row.state.logged.length > 0 ? row : null;
 }
 
+const listEs = (names: string[]) => new Intl.ListFormat('es', { type: 'conjunction' }).format(names);
+
+/** Lo que falta por hacer y hoy no conviene: la rutina no se cambia sola, pero la persona debe saberlo. */
+async function unsafePending({ draft, state }: ActiveRoutine): Promise<string[]> {
+  const today = todayLocal();
+  const { readiness, constraints, catalog, ownExercises } = await loadLocalContext(today, await localYesterdayMuscles(today));
+  const bad = new Set(unsafeItems(draft.workout, readiness, constraints, [...catalog, ...ownExercises]).exercise_ids);
+  const left = playerSteps(draft.workout).slice(state.phase === 'summary' ? Infinity : state.exIdx);
+  return [...new Set(left.filter((s) => bad.has(s.exercise_id)).map((s) => s.name))];
+}
+
 /** Tarjeta para retomar la rutina guiada que quedó a medias. */
 export function ContinuarRutina() {
   const [row, setRow] = useState<ActiveRoutine | null>(null);
+  const [unsafe, setUnsafe] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
-    void pendingRoutine().then((r) => { if (active) setRow(r); });
+    void pendingRoutine().then(async (r) => {
+      if (!active) return;
+      setRow(r);
+      const names = r ? await unsafePending(r).catch(() => []) : [];
+      if (active) setUnsafe(names);
+    });
     return () => { active = false; };
   }, []);
   if (!row) return null;
@@ -36,6 +55,7 @@ export function ContinuarRutina() {
     <a class="card week-link" href={continueHref(row.draft)}>
       <strong>Continuar rutina · <span class="num">{progressText(row)}</span></strong>
       <span class="muted">{workout.title}{date && date !== todayLocal() ? ` · ${formatShortDateEs(date)}` : ''} →</span>
+      {unsafe.length > 0 && <span>Hoy no conviene: {listEs(unsafe)}. {unsafe.length === 1 ? 'Puedes saltarlo o cambiarlo.' : 'Puedes saltarlos o cambiarlos.'}</span>}
     </a>
   );
 }

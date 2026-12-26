@@ -1,0 +1,72 @@
+import { needsLowImpact } from './combined-session';
+import type { DerivedConstraints, ReadinessSummary } from './readiness';
+import { isExerciseAllowed, isJumpExercise, swimBlockIssue, type CatalogExercise, type SuggestedWorkout } from './workout-templates';
+
+/** Estado con que se armó una rutina. */
+export type DayState = { readiness: ReadinessSummary; constraints: DerivedConstraints };
+export type UnsafeItems = { exercise_ids: string[]; swim_blocks: number[] };
+
+/** Límites que salen del dolor que anota la persona: cambian la rutina en los dos sentidos. */
+const PAIN_CODES = [
+  'sin_paletas', 'sin_mariposa', 'pull_limitado', 'sin_empuje_hombro', 'prehab_hombro', 'sin_pecho_patada_fuerte', 'sin_impacto_pierna', 'sin_carga_axial',
+] as const;
+function tiredness(r: ReadinessSummary): number {
+  if (r.sleep_h != null && r.sleep_h < 5 && r.hooper != null && r.hooper >= 22) return 2;
+  return (r.sleep_h != null && r.sleep_h < 6) || (r.hooper != null && r.hooper >= 20) ? 1 : 0;
+}
+/** Dolor que de verdad limita algo; una molestia que no cambia ningún límite no aparece. */
+function painLimits({ readiness, constraints }: DayState): string[] {
+  const low = needsLowImpact(readiness, constraints);
+  return [...PAIN_CODES.filter((c) => constraints.codes.includes(c)), ...(low === 'dolor_pierna' || low === 'dolor_espalda' ? ['sin_saltos'] : [])];
+}
+const known = (s: Partial<DayState> | null | undefined): s is DayState =>
+  Boolean(s?.readiness && Array.isArray(s.readiness.pain) && Array.isArray(s.constraints?.codes));
+const adds = (before: readonly string[], now: readonly string[]) => now.some((x) => !before.includes(x));
+
+/** Algún límite quedó más estricto. Que se aflojen no cuenta: los datos del reloj van y vienen durante el día. */
+function tighter(before: DerivedConstraints, now: DerivedConstraints): boolean {
+  return now.rpe_max < before.rpe_max || now.volume_factor < before.volume_factor || adds(before.codes, now.codes.filter((c) => c !== 'recarga_carbs'));
+}
+
+/** ¿Cambió algo que obliga a rehacer la rutina? Sin estado guardado no se supone nada. */
+export function stateChanged(before: Partial<DayState> | null | undefined, now: DayState): boolean {
+  if (!known(before)) return false;
+  return painLimits(before).join() !== painLimits(now).join() || tiredness(before.readiness) !== tiredness(now.readiness)
+    || tighter(before.constraints, now.constraints);
+}
+
+/** ¿La persona anotó un dolor que limita, menos sueño o más cansancio que al armarla? */
+export const checkinWorsened = (before: Partial<DayState> | null | undefined, now: DayState): boolean =>
+  known(before) && (adds(painLimits(before), painLimits(now)) || tiredness(now.readiness) > tiredness(before.readiness));
+
+/** Igual, contando también los límites por carga y reloj. */
+export const stateWorsened = (before: Partial<DayState> | null | undefined, now: DayState): boolean =>
+  known(before) && (checkinWorsened(before, now) || tighter(before.constraints, now.constraints));
+
+/** ¿Alguno de los entrenos registrados ese día es el que se sugirió? */
+export function isSuggestionDone(w: SuggestedWorkout, rows: readonly { kind?: unknown; activity?: unknown }[]): boolean {
+  if (w.kind === 'walk' || w.kind === 'sport') {
+    const activity = w.kind === 'walk' ? 'caminata' : w.sport?.activity;
+    return rows.some((r) => r.activity === activity);
+  }
+  const kind = w.kind === 'coach' ? (w.coach?.activity === 'natacion' ? 'swim' : 'gym') : w.kind;
+  return kind !== 'rest' && rows.some((r) => r.kind === kind);
+}
+
+/** Partes de una rutina ya armada que hoy no convienen. */
+export function unsafeItems(w: SuggestedWorkout, readiness: ReadinessSummary, constraints: DerivedConstraints, catalog: CatalogExercise[]): UnsafeItems {
+  const byId = new Map(catalog.map((e) => [e.id, e]));
+  const noJumps = needsLowImpact(readiness, constraints) != null;
+  const items = [...(w.warmup_block?.exercises ?? []), ...(w.gym_exercises ?? []), ...(w.cardio_block ? [w.cardio_block] : [])];
+  const bad = items.filter(({ exercise_id, name }) => {
+    const ex = byId.get(exercise_id);
+    return (noJumps && isJumpExercise({ id: exercise_id, name })) || (ex != null && !isExerciseAllowed(ex, constraints));
+  });
+  const codes = new Set<string>(constraints.codes);
+  return {
+    exercise_ids: [...new Set(bad.map((e) => e.exercise_id))],
+    swim_blocks: (w.swim_blocks ?? []).flatMap((b, i) => (swimBlockIssue(b, codes) ? [i] : [])),
+  };
+}
+
+export const hasUnsafe = (u: UnsafeItems): boolean => u.exercise_ids.length + u.swim_blocks.length > 0;

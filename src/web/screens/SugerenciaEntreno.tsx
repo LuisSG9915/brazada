@@ -15,8 +15,10 @@ import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { ContinuarRutina, useGuidedStart } from '../components/RutinaPendiente';
+import { applyGymProgression } from '../../shared/gym-progression';
 import { StartingWeight } from '../components/StartingWeight';
-import { loadLocalContext, loadStartingContext, localAutoBase } from '../local-context';
+import { checkinWorsened, hasUnsafe, isSuggestionDone, stateWorsened, unsafeItems, type UnsafeItems } from '../../shared/suggestion-state';
+import { loadLocalContext, loadStartingContext, localAutoBase, localYesterdayMuscles } from '../local-context';
 import { withStartingWeights } from '../../shared/starting-weight';
 import { addDays } from '../../shared/dates';
 import { formatHours } from '../../shared/sleep';
@@ -63,6 +65,13 @@ type SuggestionApiResponse = {
   place?: GymPlace;
   /** Combinación que pidió la persona; sin ella manda el plan del día. */
   combine_requested?: Combine | 'ninguno';
+  requested?: { mode: SuggestPrefs['mode']; activity?: SuggestPrefs['activity']; focus?: SwimFocus };
+  /** El estado cambió después de aceptarla; trae lo que hoy no conviene, si algo. */
+  state_change?: UnsafeItems;
+  /** Estado con que se armó una rutina aceptada sin red; el guardado se actualiza y este no. */
+  based_on?: Pick<SuggestionApiResponse, 'readiness' | 'constraints'>;
+  /** Se aceptó sin red: falta avisar al servidor. */
+  accept_pending?: boolean;
   today_plan?: DayPlanEntry | null;
   training_configured?: boolean;
   training_activities?: Activity[] | null;
@@ -89,6 +98,8 @@ type GetSuggestionResponse = {
     duration_min?: number;
     place?: GymPlace;
     combine_requested?: Combine | 'ninguno';
+    requested?: SuggestionApiResponse['requested'];
+    state_change?: UnsafeItems;
   } | null;
 };
 
@@ -203,18 +214,37 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
   return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
 }
 
-/** Quita los saltos de la rutina guardada si el dolor o la fatiga se anotaron después. */
+/** Junta límites: manda siempre el más prudente. */
+const strictest = (a: DerivedConstraints, b: DerivedConstraints): DerivedConstraints => ({
+  ...a,
+  codes: [...new Set([...a.codes, ...b.codes])], labels_es: [...new Set([...a.labels_es, ...b.labels_es])],
+  volume_factor: Math.min(a.volume_factor, b.volume_factor), rpe_max: Math.min(a.rpe_max, b.rpe_max),
+  biofeedback_notes: [...new Set([...(a.biofeedback_notes ?? []), ...(b.biofeedback_notes ?? [])])],
+});
+
+/** Sin conexión: pone al día la rutina guardada con el dolor o la fatiga que se anotaron después. */
 async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
-  const { wellness, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date);
+  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date, await localYesterdayMuscles(date));
+  const minutes = cached.duration_min ?? cached.today_plan?.minutes ?? 45;
   // Cambió el plan o su semana: la rutina guardada ya no corresponde, salvo que se haya aceptado.
   if (cached.accepted !== 1 && (cached.plan_dose?.key ?? '') !== (plan_dose?.key ?? '')) {
-    return buildLocalFallback(date, { mode: 'auto', duration_min: cached.duration_min ?? cached.today_plan?.minutes ?? 45 });
+    return buildLocalFallback(date, { mode: 'auto', duration_min: minutes });
   }
   if (!wellness || wellness.deleted_at) return cached;
+  const done = isSuggestionDone(cached.workout, rawWorkouts.filter((w) => w.local_date === date));
+  // Solo se compara el check-in: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
+  const worse = !done && checkinWorsened(cached, { readiness, constraints });
+  if (worse && cached.accepted !== 1) {
+    const fresh = await buildLocalFallback(date, {
+      mode: 'auto', ...cached.requested, duration_min: minutes,
+      ...(cached.place ? { place: cached.place } : {}), ...(cached.combine_requested ? { combine: cached.combine_requested } : {}),
+    }, cached.constraints);
+    return { ...fresh, duration_min: cached.duration_min, place: cached.place, combine_requested: cached.combine_requested, requested: cached.requested };
+  }
   const tp = cachedTrainingProfile();
   const home = cached.workout.activity === 'casa';
   const workout = withoutUnsafeJumps(cached.workout, {
-    durationMin: cached.duration_min ?? cached.today_plan?.minutes ?? 45, readiness, constraints, catalog,
+    durationMin: minutes, readiness, constraints, catalog,
     allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions, holdProgress: shouldHoldProgress(constraints),
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
@@ -227,16 +257,21 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   // Teléfono aún sin peso ni registros: se queda la estimación que mandó el servidor.
   const known = starting.bodyKg != null || starting.lifts.length > 0;
   const weighted = known ? withStartingWeights(workout, starting) : workout;
+  if (worse) {
+    const limits = strictest(constraints, cached.constraints);
+    return { ...cached, workout: weighted, readiness, constraints: limits, biofeedback_notes: limits.biofeedback_notes, state_change: unsafeItems(weighted, readiness, limits, catalog) };
+  }
   return workout === cached.workout ? { ...cached, workout: weighted }
     : { ...cached, workout: weighted, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
 
-export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Promise<SuggestionApiResponse> {
+export async function buildLocalFallback(date: string, prefs: SuggestPrefs, floor?: DerivedConstraints): Promise<SuggestionApiResponse> {
   const profile = await localDb.table('profile').get('profile');
   const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
   const rawGoal = String(profile?.goal ?? 'mantener');
   const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
-  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } = await loadLocalContext(date);
+  const { wellness, rawWorkouts, catalog, readiness, cardioSessions, plan_dose, beginner, constraints: seen } = await loadLocalContext(date, await localYesterdayMuscles(date));
+  const constraints = floor ? strictest(seen, floor) : seen;
   /** Límites para dosificar: los de salud más la semana del plan. */
   const dose = withPlanDose(constraints, plan_dose);
   const starting = await loadStartingContext(date, { constraints: dose, readiness, beginner });
@@ -244,8 +279,15 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   const gymCatalog = strengthCatalog(catalog, readiness, constraints, beginner);
   const strengthMinutes = (total: number, combine: Combine | undefined) => (combine ? combineBudget(total, combine).strengthMin : total);
-  const combined = (w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined) => {
-    const out = applyCombination(w, {
+  const combined = (
+    w: SuggestedWorkout, durationMin: number, combine: Combine | undefined, allowed: Set<string> | undefined, protectShoulders = false, onlyLogged = false,
+  ) => {
+    // La misma progresión del servidor, con lo registrado en el teléfono.
+    const gym = w.kind !== 'gym' ? w : applyGymProgression(w, {
+      date, goal, durationMin: strengthMinutes(durationMin, combine), constraints: dose, sessions: starting.sessions,
+      catalog: new Map(gymCatalog.map((e) => [e.id, e])), holdProgress: shouldHoldProgress(dose), allowedPlaces: allowed, protectShoulders, onlyLogged,
+    });
+    const out = applyCombination(gym, {
       combine, durationMin, readiness, constraints, catalog, allowedPlaces: allowed, sessions: cardioSessions, holdProgress: shouldHoldProgress(dose),
     });
     return withStartingWeights({ ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) }, starting);
@@ -312,7 +354,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
         catalog: gymCatalog,
       });
       if (workout.kind === 'gym') {
-        workout = { ...combined(workout, durationMin, combine, allowed), activity: targetKind === 'casa' ? 'casa' : 'gimnasio' };
+        workout = { ...combined(workout, durationMin, combine, allowed, protectShoulders), activity: targetKind === 'casa' ? 'casa' : 'gimnasio' };
       } else if (workout.kind === 'swim') {
         workout = { ...workout, activity: 'natacion' };
       }
@@ -360,7 +402,7 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
       poolLengthM: poolLen,
       catalog: gymCatalog,
     });
-  const workout = combined(base, prefs.duration_min, combine, homeOnly ?? placesFor(prefs.place ?? 'cualquiera'));
+  const workout = combined(base, prefs.duration_min, combine, homeOnly ?? placesFor(prefs.place ?? 'cualquiera'), false, true);
 
   return {
     for_date: date,
@@ -375,6 +417,8 @@ export async function buildLocalFallback(date: string, prefs: SuggestPrefs): Pro
     workout,
   };
 }
+
+const NOT_TODAY = <span class="readiness-pill warn">Hoy no conviene</span>;
 
 const hasGuided = (w: SuggestedWorkout) =>
   (w.kind === 'gym' && Boolean(w.gym_exercises?.length)) || (w.kind === 'swim' && Boolean(w.swim_blocks?.length));
@@ -429,6 +473,40 @@ export function SugerenciaEntreno({
     });
   }
 
+  /** `false`: no llegó y conviene reintentar. Una respuesta 4xx no mejora reintentando. */
+  const tellAccepted = async (id: string): Promise<boolean> => {
+    try {
+      await apiJson(`/api/suggestions/${id}`, { method: 'PATCH', body: JSON.stringify({ accepted: 1 }) });
+      return true;
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 0;
+      return status >= 400 && status < 500 && status !== 401 && status !== 429;
+    }
+  };
+  const cachedRow = async () => (await localDb.meta.get(cacheKey(date)).catch(() => undefined))?.value as SuggestionApiResponse | undefined;
+  async function clearPendingAccept(id: string) {
+    const row = await cachedRow();
+    if (row?.id !== id || !row.accept_pending) return;
+    const { accept_pending: _p, ...rest } = row;
+    await localDb.meta.put({ key: cacheKey(date), value: rest });
+  }
+
+  /** Guarda en el teléfono que se aceptó: sin eso, al abrir sin red se reharía. */
+  async function persistAccepted(d: SuggestionApiResponse) {
+    const { id } = d;
+    const told = id && !offline ? tellAccepted(id) : Promise.resolve(false);
+    await saveCache({ ...d, accepted: 1, ...(id ? { accept_pending: true } : {}) });
+    void told.then((ok) => (ok ? clearPendingAccept(id!) : undefined)).catch(() => undefined);
+  }
+
+  /** Lo aceptado va antes de pedir la rutina: si el servidor no lo sabe, podría rehacerla. */
+  async function sendPendingAccept() {
+    const row = await cachedRow();
+    if (!row?.accept_pending || !row.id) return;
+    if (!(await tellAccepted(row.id))) throw new Error('aceptada_pendiente');
+    await clearPendingAccept(row.id);
+  }
+
   // Se manda solo lo que la persona eligió; si no eligió nada, decide el plan del día.
   const combineValue = combinePick ?? data?.combine_requested ?? data?.workout.combine;
   const lowImpactOnly = data ? needsLowImpact(data.readiness, data.constraints) != null : false;
@@ -455,6 +533,10 @@ export function SugerenciaEntreno({
       ...((overrides.combine ?? combineValue) ? { combine: overrides.combine ?? combineValue } : {}),
       ...(overrides.exclude_template_id ? { exclude_template_id: overrides.exclude_template_id } : {}),
     };
+    const asked = {
+      duration_min: prefs.duration_min, place: prefs.place, ...(prefs.combine ? { combine_requested: prefs.combine } : {}),
+      requested: { mode: prefs.mode, ...(prefs.activity ? { activity: prefs.activity } : {}), focus: prefs.focus },
+    };
     setBusy(true);
     setStatusMsg('');
     try {
@@ -463,9 +545,7 @@ export function SugerenciaEntreno({
           method: 'POST',
           body: JSON.stringify({ date, ...prefs }),
         })),
-        duration_min: prefs.duration_min,
-        place: prefs.place,
-        ...(prefs.combine ? { combine_requested: prefs.combine } : {}),
+        ...asked,
       };
       setData(res);
       setOffline(false);
@@ -473,7 +553,9 @@ export function SugerenciaEntreno({
       if (res.training_activities) setProfileActs(res.training_activities);
       await saveCache(res);
     } catch {
-      const localRes = await buildLocalFallback(date, prefs);
+      // Lo que el servidor ya había frenado se conserva; y se guarda, para no volver a la anterior al reabrir.
+      const localRes = { ...(await buildLocalFallback(date, prefs, data?.constraints)), ...asked };
+      await saveCache(localRes).catch(() => undefined);
       setData(localRes);
       if (localRes.training_configured) setConfigured(true);
       if (localRes.training_activities) setProfileActs(localRes.training_activities);
@@ -489,6 +571,7 @@ export function SugerenciaEntreno({
     void (async () => {
       try {
         await syncWithin();
+        await sendPendingAccept();
         const cur = await apiJson<GetSuggestionResponse>(`/api/suggestions/workout?date=${date}`);
         void refreshExerciseCatalog();
         if (!active) return;
@@ -506,21 +589,34 @@ export function SugerenciaEntreno({
           }
         }
         if (cur.suggestion) {
+          const row = await cachedRow();
+          // Se aceptó una rutina armada sin red: el servidor no la conoce y no debe cambiarla por otra.
+          const mine = row?.accepted === 1 && !row.id && cur.suggestion.accepted !== 1 ? row : null;
+          const based_on = mine ? mine.based_on ?? { readiness: mine.readiness, constraints: mine.constraints } : undefined;
+          let mineChange: UnsafeItems | undefined;
+          if (mine && stateWorsened(based_on, cur)) {
+            const { catalog, rawWorkouts } = await loadLocalContext(date);
+            if (!isSuggestionDone(mine.workout, rawWorkouts.filter((w) => w.local_date === date))) mineChange = unsafeItems(mine.workout, cur.readiness, cur.constraints, catalog);
+          }
           const assembled: SuggestionApiResponse = {
-            id: cur.suggestion.id,
+            id: mine ? undefined : cur.suggestion.id,
             for_date: cur.suggestion.for_date,
-            accepted: cur.suggestion.accepted,
-            source: cur.suggestion.source,
+            accepted: mine ? 1 : cur.suggestion.accepted,
+            source: mine ? mine.source : cur.suggestion.source,
             pool_length_m: cur.pool_length_m,
             has_checkin: cur.has_checkin,
             readiness: cur.readiness,
             constraints: cur.constraints,
             plan_dose: cur.plan_dose ?? null,
             biofeedback_notes: cur.biofeedback_notes ?? cur.constraints.biofeedback_notes ?? [],
-            workout: cur.suggestion.workout,
+            workout: mine ? mine.workout : cur.suggestion.workout,
             duration_min: cur.suggestion.duration_min,
             place: cur.suggestion.place,
             ...(cur.suggestion.combine_requested ? { combine_requested: cur.suggestion.combine_requested } : {}),
+            ...(cur.suggestion.requested ? { requested: cur.suggestion.requested } : {}),
+            ...(based_on ? { based_on } : {}),
+            ...(mineChange ? { state_change: mineChange } : {}),
+            ...(!mine && cur.suggestion.state_change ? { state_change: cur.suggestion.state_change } : {}),
             today_plan: cur.today_plan ?? null,
             training_configured: Boolean(cur.training_configured),
             training_activities: cur.training_activities ?? null,
@@ -574,19 +670,10 @@ export function SugerenciaEntreno({
 
   async function acceptAndUse(target: 'nuevo' | 'guiado' = 'nuevo') {
     if (!data) return;
-    if (data.id && !offline) {
-      void apiJson(`/api/suggestions/${data.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ accepted: 1 }),
-      }).catch(() => undefined);
-    }
+    await persistAccepted(data);
     await localDb.meta.put({
       key: 'workout_draft',
       value: { date, suggestionId: data.id ?? null, workout: data.workout },
-    });
-    await localDb.meta.put({
-      key: `day_suggestion:${date}`,
-      value: summarizeForHoy(data.id, data.workout, 1),
     });
     const nextHref = target === 'guiado'
       ? (date !== today ? `/entreno/guiado?date=${date}` : '/entreno/guiado')
@@ -600,15 +687,7 @@ export function SugerenciaEntreno({
   }
 
   function markAccepted() {
-    if (data?.id && !offline) {
-      void apiJson(`/api/suggestions/${data.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ accepted: 1 }),
-      }).catch(() => undefined);
-    }
-    if (data) {
-      void localDb.meta.put({ key: `day_suggestion:${date}`, value: summarizeForHoy(data.id, data.workout, 1) });
-    }
+    if (data) void persistAccepted(data);
   }
 
   function registerHref(w: SuggestedWorkout): string {
@@ -672,6 +751,7 @@ export function SugerenciaEntreno({
     );
   }
 
+  const change = data?.state_change;
   const coachPlan = Boolean(data?.today_plan?.coach) && activity === data?.today_plan?.activity;
   const activeActs = profileActs ?? (data?.today_plan && data.today_plan.activity !== 'descanso' ? [data.today_plan.activity] : []);
   const showPoolSub = data?.workout.kind === 'swim'
@@ -776,6 +856,16 @@ export function SugerenciaEntreno({
             {data.plan_dose && data.workout.kind !== 'rest' && data.workout.kind !== 'coach' && <p class="plan-focus">{data.plan_dose.label}</p>}
             <p class="sugg-rationale">{data.workout.rationale_es}</p>
 
+            {change && (
+              <div class="banner" role="status">
+                <span>Tu estado cambió después de elegir esta rutina. {hasUnsafe(change) ? 'Lo marcado hoy no conviene.' : 'Hoy conviene algo más suave.'}</span>
+                <button type="button" class="btn" disabled={busy} onClick={() => void requestSuggestion({
+                  ...(data.requested ?? { mode: 'auto' }), duration_min: data.duration_min ?? duration,
+                  ...(data.place ? { place: data.place } : {}), ...(data.combine_requested ? { combine: data.combine_requested } : {}),
+                })}>Actualizar rutina</button>
+              </div>
+            )}
+
             {biofeedbackNotes.length > 0 && (
               <div class="constraint-list" aria-label="Ajustes por biofeedback">
                 {biofeedbackNotes.map((bn) => (
@@ -825,6 +915,7 @@ export function SugerenciaEntreno({
                       <span class="block-badge">{BLOCK_LABEL[b.block] ?? b.block}</span>
                       <strong class="num">{b.reps}×{b.distance_m} {swimUnit()}</strong>
                       <span>{b.stroke}</span>
+                      {change?.swim_blocks.includes(i) && NOT_TODAY}
                     </div>
                     <div class="sugg-block-sub muted">
                       {b.rest_s != null && <span>Descanso <span class="num">{b.rest_s} s</span></span>}
@@ -850,6 +941,7 @@ export function SugerenciaEntreno({
                   {data.workout.warmup_block.exercises.map((ex) => (
                     <li key={ex.exercise_id} class="sugg-ex-card">
                       <div class="sugg-ex-head"><strong>{ex.name}</strong><span class="num">{ex.work_s} s</span></div>
+                      {change?.exercise_ids.includes(ex.exercise_id) && NOT_TODAY}
                       <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                       <HowToSteps id={ex.exercise_id} name={ex.name} />
                       {ex.notes && <p class="sugg-note">{ex.notes}</p>}
@@ -870,6 +962,7 @@ export function SugerenciaEntreno({
                         {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
                       </span>
                     </div>
+                    {change?.exercise_ids.includes(ex.exercise_id) && NOT_TODAY}
                     {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
                     <StartingWeight ex={ex} />
                     {configured && ex.place && ex.place !== 'casa' && data.workout.activity &&
@@ -891,6 +984,7 @@ export function SugerenciaEntreno({
                     <strong>{cardio.name}</strong>
                     <span class="num">{`${cardio.rounds} × ${cardio.work_s} s / ${cardio.rest_s} s de descanso`}</span>
                   </div>
+                  {change?.exercise_ids.includes(cardio.exercise_id) && NOT_TODAY}
                   {cardio.substitution && <p class="sugg-note">{SUBSTITUTION_LABEL[cardio.substitution]}</p>}
                   {cardio.progression_note && <p class="muted sugg-progression">{cardio.progression_note}</p>}
                   {configured && cardio.place && cardio.place !== 'casa' &&
