@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { videoOf } from '../../shared/exercise-videos';
 import { animationOf } from '../exercise-anim';
 import { ExerciseAnim } from './ExerciseAnim';
+import { ExerciseVideo } from './ExerciseVideo';
 
 /** Fotos de inicio y final del ejercicio, alternándose como animación simple (estáticas si se pide menos movimiento o fuera de pantalla).
  *  Cada foto dice si es el inicio o el final, y la persona puede pausar en una pose. */
@@ -53,18 +55,37 @@ function Photos({ name, images, paused = false }: { name: string; images: string
   );
 }
 
-/** Cómo se hace el ejercicio: la animación si existe; si no, sus fotos. `photosToggle` deja cambiar entre las dos. */
+/** Cómo se hace el ejercicio: video MP4 si existe; si no, animación SVG; si no, fotos. `photosToggle` deja cambiar a fotos. */
 export function ExerciseImages({ id, name, images, paused, holding, photosToggle = false }: {
   id?: string; name: string; images: string[]; paused?: boolean; holding?: boolean; photosToggle?: boolean;
 }) {
   const [photos, setPhotos] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  useEffect(() => { setVideoFailed(false); }, [id]);
+  const video = id ? videoOf(id) : undefined;
+  const showVideo = Boolean(video && !videoFailed);
   const move = id ? animationOf(id) : undefined;
-  if (!move) return <Photos name={name} images={images} paused={paused} />;
+  if (!showVideo && !move) return <Photos name={name} images={images} paused={paused} />;
   return (
     <>
-      {photos ? <Photos name={name} images={images} paused={paused} /> : <ExerciseAnim move={move} name={name} paused={paused} holding={holding} />}
+      {photos ? (
+        <Photos name={name} images={images} paused={paused} />
+      ) : showVideo ? (
+        <ExerciseVideo
+          video={video!}
+          name={name}
+          poster={images[0]}
+          paused={paused}
+          holding={holding}
+          onError={() => setVideoFailed(true)}
+        />
+      ) : (
+        <ExerciseAnim move={move!} name={name} paused={paused} holding={holding} />
+      )}
       {photosToggle && images.length > 0 && (
-        <button type="button" class="link" onClick={() => setPhotos(!photos)}>{photos ? 'Ver animación' : 'Ver fotos'}</button>
+        <button type="button" class="link" onClick={() => setPhotos(!photos)}>
+          {photos ? (showVideo ? 'Ver video' : 'Ver animación') : 'Ver fotos'}
+        </button>
       )}
     </>
   );

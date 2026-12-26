@@ -204,7 +204,7 @@ it('muestra calentamiento con fotos, pesas, cardio y el motivo del cambio', asyn
   })));
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('heading', { name: /Calentamiento/ })).toBeTruthy();
-  expect(screen.getByRole('img', { name: 'Animación de Bicho muerto' })).toBeTruthy();
+  expect(screen.getByLabelText('Video de Bicho muerto')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Pesas' })).toBeTruthy();
   expect(screen.getByText(/marcaste dolor en la pierna/)).toBeTruthy();
   expect(screen.getByText(/no es cardio real/)).toBeTruthy();

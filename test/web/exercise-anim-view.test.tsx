@@ -96,7 +96,7 @@ it('mientras corre el tiempo, la plancha se queda en la postura; el bicho muerto
     expect(screen.getByText('Aprieta abdomen y glúteos, y respira.')).toBeTruthy();
   }
   plank.unmount();
-  const bug = render(<ExerciseImages id="fx_Dead_Bug" name="Bicho muerto" images={PHOTOS} holding />);
+  const bug = render(<ExerciseImages id="ex_bird_dog" name="Bird dog" images={PHOTOS} holding />);
   const start = drawing(bug.container);
   run(1500);
   expect(drawing(bug.container)).not.toBe(start);
