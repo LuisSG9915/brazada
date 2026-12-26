@@ -46,7 +46,7 @@ import {
   COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, needsLowImpact,
 } from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
-import { GOAL_RANGES, doseText, isTimedExercise, type Goal } from '../../shared/progression';
+import { GOAL_RANGES, type Goal } from '../../shared/progression';
 
 type SuggestionApiResponse = {
   id?: string;
@@ -964,7 +964,7 @@ export function SugerenciaEntreno({
                     <div class="sugg-ex-head">
                       <strong>{ex.name}</strong>
                       <span class="num">
-                        {doseText(ex)}{ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''}{ex.rir > 0 && !isTimedExercise({ id: ex.exercise_id, name: ex.name }) ? ` · que te sobren ${ex.rir}` : ''} · {ex.rest_s} s desc.
+                        {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
                       </span>
                     </div>
                     {change?.exercise_ids.includes(ex.exercise_id) && NOT_TODAY}
