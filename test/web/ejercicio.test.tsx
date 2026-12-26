@@ -52,8 +52,10 @@ it('desde el plan no hay pestañas', () => {
 it('Alberca filtra por objetivo', async () => {
   mount('/entreno/sugerido?ver=alberca', <Ejercicio />);
   fireEvent.click(await screen.findByRole('button', { name: 'Umbral' }));
-  await waitFor(() => expect(screen.queryByText('Técnica de crol y deslizamiento')).toBeNull());
-  expect(screen.getByText('Umbral en series de 100 m')).toBeTruthy();
+  // La sesión del día rota con la fecha y no pasa por el filtro: aquí solo cuenta la lista.
+  const list = { ignore: '.sport-next' };
+  await waitFor(() => expect(screen.queryByText('Técnica de crol y deslizamiento', list)).toBeNull());
+  expect(screen.getByText('Umbral en series de 100 m', list)).toBeTruthy();
 });
 
 it('Pesas filtra ejercicios por músculo y Cardio lista los suyos', async () => {
