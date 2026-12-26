@@ -1,5 +1,5 @@
 import { StartingWeight } from '../components/StartingWeight';
-import { startingWeight } from '../starting-weight-text';
+import { plannedWeight, progressionText, startingWeight } from '../starting-weight-text';
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
@@ -14,7 +14,8 @@ import { Mascot } from '../components/Mascot';
 import { isGentleMode } from '../gentle-mode';
 import { canAskRestAlerts, stopRestTimer, syncRestTimer } from '../rest-timer';
 import { requestReminderPermission } from '../local-reminders';
-import { TEMPO_LABEL, countInCue, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
+import { CHANGE_SIDE, TEMPO_LABEL, countInCue, loadTempo, rhythmPhrases, saveTempo, sideCue, type Tempo } from '../rhythm-cues';
+import { rhythmOf, type Sides } from '../exercise-anim/reps';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { SwapExercise } from '../components/SwapExercise';
@@ -65,7 +66,7 @@ import {
 
 /** « · 10 kg» si es dato de la persona, « · ~10 kg» si lo estimó la app. */
 function weightLabel(ex: PlayerStep): string {
-  if (ex.weight_kg != null) return ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}`;
+  if (ex.weight_kg != null) return ` · ${plannedWeight({ ...ex, weight_kg: ex.weight_kg })} ${weightUnit(getUnits())}`;
   const est = startingWeight(ex);
   return est ? ` · ${est.short}` : '';
 }
@@ -82,6 +83,18 @@ function diffText(next: string, last: string): string {
 
 const markText = (m: Mark) => (m.mode === 'weight' && m.weight_kg != null ? `${fmtWeight(m.weight_kg, getUnits())} × ${m.reps}`
   : m.mode === 'time' ? `${m.reps} s` : `${m.reps} reps`);
+
+/** Cómo se reparte un ejercicio por tiempo: `after`, la meta es de cada lado; `half`, se cambia a la mitad. Los intervalos no llevan lados. */
+function sidesOf(s: PlayerStep): Sides {
+  if (!isTimedStep(s) || s.block === 'cardio' || s.block === 'intervalo') return null;
+  const own = rhythmOf(s.exercise_id).sides;
+  // El calentamiento dura lo que dura: siempre se reparte.
+  return own && s.block === 'calentamiento' ? 'half' : own;
+}
+/** Segundos que faltan al llegar a la mitad; null si el paso es tan corto que avisar estorba. */
+const halfLeftOf = (total: number): number | null => (Number.isFinite(total) && total >= 10 ? total - Math.floor(total / 2) : null);
+/** Lo que dura en pantalla «Cambia de lado». */
+const SIDE_NOTE_S = 4;
 
 /** Retraso con que un cambio de tramo ya no es solo el pulso del reloj: la app estuvo dormida. */
 const LATE_LEG_MS = 5_000;
@@ -167,6 +180,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   const [timedRunning, setTimedRunning] = useState(false);
   const [timedLeft, setTimedLeft] = useState(0);
+  const [timedSide, setTimedSide] = useState<1 | 2>(1);
+  /** Lo aguantado en el primer lado, para anotar el promedio de los dos. */
+  const [firstSide, setFirstSide] = useState<number | null>(null);
   const [timedEndAtMs, setTimedEndAtMs] = useState<number | null>(null);
 
   const [restLeft, setRestLeft] = useState(0);
@@ -195,6 +211,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const exercises = useMemo(() => (draft ? playerSteps(draft.workout) : []), [draft]);
   const ex: PlayerStep | undefined = exercises[exIdx];
   const timed = ex ? isTimedStep(ex) : false;
+  const sides = ex ? sidesOf(ex) : null;
   const hr = useHeartRate(Boolean(draft && ex && !swimDraft && phase !== 'summary'), !paused && startedAtMs != null);
   /** Pulso más alto del descanso en curso, para mostrar cuánto ha bajado. */
   const restPeak = useRef({ rest: -1, bpm: 0 });
@@ -204,6 +221,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (sound !== 'voice' || exercises.length === 0) return;
     void prefetchClips([
       '3', '2', '1', '¡Vamos!', ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []), 'Rutina terminada. Buen trabajo.',
+      ...(exercises.some((s) => sidesOf(s)) ? [CHANGE_SIDE] : []),
       ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
         ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
         ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
@@ -239,6 +257,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const timedGoalRef = useRef(0);
   timedGoalRef.current = timed && ex && !ex.block ? Math.max(1, Number(repsInput) || ex.reps) : Infinity;
   const preparingRef = useRef(false);
+  /** Lado en curso y lo que hay que saber para avisar el cambio, al día para el temporizador. */
+  const sideRef = useRef<{ side: 1 | 2; sides: Sides; total: number }>({ side: 1, sides: null, total: 0 });
+  sideRef.current = { side: timedSide, sides, total: ex?.block ? ex.reps : timedGoalRef.current };
+  /** Ya se avisó la mitad de este ejercicio. */
+  const halfCuedRef = useRef(false);
+  const secondSideRef = useRef<(endedAtMs: number, held: number) => void>(() => undefined);
   const startCueRef = useRef<(seconds: number) => void>(() => undefined);
   const restSpokenRef = useRef<number | null>(null);
   const restCompletedRef = useRef(false);
@@ -256,6 +280,29 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return elapsedBaseMs + Math.max(0, now - startedAtMs);
   }
 
+  function resetSide() {
+    setTimedSide(1);
+    setFirstSide(null);
+    halfCuedRef.current = false;
+  }
+
+  /** Falta el otro lado: la misma meta otra vez, contada desde que terminó el primero. */
+  function toSecondSide(endedAtMs: number, held: number) {
+    const goal = timedGoalRef.current;
+    timedSpokenRef.current = null;
+    preparingRef.current = false;
+    setFirstSide(held);
+    setTimedSide(2);
+    secondSideAtRef.current = Date.now();
+    setTimedEndAtMs(endedAtMs + (PREP_S + goal) * 1000);
+    setTimedLeft(PREP_S + goal);
+    setTimedRunning(true);
+    if (Date.now() - endedAtMs < 1000) sideCue(sound, audioProfile);
+    setAnnouncement('Cambia de lado.');
+  }
+  secondSideRef.current = toSecondSide;
+  const secondSideAtRef = useRef(0);
+
   function loadInputsFor(targetEx: PlayerStep, history: LoggedEntry[]) {
     const prev = targetEx.block ? undefined : [...history].reverse().find((l) => isSameStep(l, targetEx));
     // Las repeticiones no se heredan: el conteo va a la meta y lo que se anota debe coincidir con él.
@@ -263,7 +310,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setRepsInput(nextReps);
     setEditing(false);
     setWeightInput(prev ? prev.next_weight ?? kgTextToInput(prev.weight_kg)
-      : targetEx.weight_kg != null ? kgTextToInput(String(targetEx.weight_kg)) : startingWeight(targetEx)?.input ?? '');
+      : targetEx.weight_kg != null ? plannedWeight({ ...targetEx, weight_kg: targetEx.weight_kg }) : startingWeight(targetEx)?.input ?? '');
     setNextWeight(null);
     setRampDone([]);
     setTypingWeight(false);
@@ -271,6 +318,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setTimedEndAtMs(null);
     timedSpokenRef.current = null;
     timedCompletedRef.current = false;
+    resetSide();
     setTimedLeft(Math.max(1, Number(nextReps) || targetEx.reps));
   }
 
@@ -312,6 +360,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setRampDone(saved.rampDone ?? []);
           hr.setStats(saved.hr ?? NO_STATS);
           setTimedRunning(Boolean(saved.timedRunning));
+          setTimedSide(saved.timedSide ?? 1);
+          setFirstSide(saved.firstSide ?? null);
           setTimedEndAtMs(saved.timedEndAtMs ?? null);
           setTimedLeft(saved.timedLeft ?? 0);
           setRestTotal(saved.restTotal ?? 60);
@@ -350,13 +400,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       savedAtMs: Date.now(),
       state: {
         phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs, logged, repsInput, weightInput, nextWeight,
-        rampDone, hr: hr.stats, timedRunning, timedLeft, timedEndAtMs, restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
+        rampDone, hr: hr.stats, timedRunning, timedSide, firstSide, timedLeft, timedEndAtMs, restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
       },
     }).catch(() => undefined);
   };
   useEffect(() => persistRef.current(), [
     loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
-    logged, repsInput, weightInput, nextWeight, rampDone, hr.stats, timedRunning, timedLeft, timedEndAtMs,
+    logged, repsInput, weightInput, nextWeight, rampDone, hr.stats, timedRunning, timedSide, firstSide, timedLeft, timedEndAtMs,
     restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
     // En una serie larga no cambia nada más: sin esto se perdería su tiempo.
     Math.floor(elapsedSec / 10),
@@ -432,7 +482,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         preparingRef.current = true;
         if (timedSpokenRef.current !== left) {
           timedSpokenRef.current = left;
-          countInCue(left - goal, sound, audioProfile);
+          // Al cambiar de lado, el 5 y el 4 pisarían «Cambia de lado».
+          if (sideRef.current.side === 1 || left - goal <= 3) countInCue(left - goal, sound, audioProfile);
         }
         return;
       }
@@ -441,10 +492,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         // Al volver de segundo plano la serie ya va en marcha: el aviso de salida llegaría tarde.
         if (left >= goal - 1) startCueRef.current(goal);
       }
+      const { side, sides: how, total } = sideRef.current;
+      const halfLeft = halfLeftOf(total);
+      if (how === 'half' && halfLeft != null && !halfCuedRef.current && left <= halfLeft) {
+        halfCuedRef.current = true;
+        // Si la app despertó más tarde, el aviso ya no sirve.
+        if (Date.now() - (timedEndAtMs - halfLeft * 1000) < 1000) {
+          sideCue(sound, audioProfile);
+          setAnnouncement('Cambia de lado.');
+        }
+      }
       if (left > 0 && left <= 3 && timedSpokenRef.current !== left) {
         timedSpokenRef.current = left;
         playTick(sound, audioProfile);
         speakEs(String(left), sound, audioProfile);
+      } else if (left <= 0 && how === 'after' && side === 1) {
+        done = true;
+        secondSideRef.current(timedEndAtMs, goal);
       } else if (left <= 0) {
         done = true;
         timedCompletedRef.current = true;
@@ -672,7 +736,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const goal = Math.max(1, Number(repsInput) || ex!.reps);
     const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
     // En marcha siempre es lo aguantado: un toque justo al empezar no vale la meta completa.
-    return timedRunning ? Math.max(1, goal - left) : left < goal ? goal - left : goal;
+    // Un segundo lado que no llegó a empezar no se da por completo.
+    const held = timedRunning ? Math.max(1, goal - left) : left < goal ? goal - left : timedSide === 2 ? 0 : goal;
+    return timedSide === 2 && firstSide != null ? Math.max(1, Math.round((firstSide + held) / 2)) : held;
   }
 
   /** Saltar o volver atrás quita la pausa: si no, la serie nueva se queda quieta. */
@@ -761,6 +827,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (prepSec() > 0) { skipPrep(); return; }
     // «Empezar ya» se vuelve «Terminé la serie» en el mismo lugar: un toque tardío o doble no cierra la plancha recién empezada.
     if (timed && !ex.block && timedEndAtMs != null && Date.now() < timedEndAtMs - timedGoalRef.current * 1000 + 1000) return;
+    if (sides === 'after' && timedSide === 1 && timedRunning) {
+      // Terminó este lado antes de tiempo: todavía falta el otro.
+      const held = heldSec();
+      unpause();
+      toSecondSide(Date.now(), held);
+      return;
+    }
     const now = Date.now();
     const doneSec = ex.block ? timedDoneSec(ex) : 0;
     if (ex.block && doneSec === 0) {
@@ -810,7 +883,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
   completeRef.current = completeCurrentSet;
 
-  function goToNextAfterRest(autoStart = true, counted = false) {
+  /** `counted`: el descanso ya dio el 3-2-1. `late`: terminó hace rato y la persona quizá vuelve a marcar la serie. */
+  function goToNextAfterRest(autoStart = true, counted = false, late = false) {
     const next = nextStepFor(exIdx, setIdx);
     if (!next) {
       enterSummary();
@@ -827,7 +901,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (keep) setLogged(history);
     loadInputsFor(nextEx, history);
     // Ejercicio nuevo: hay que cambiar de lugar o de peso, así que espera a la persona.
-    setEntry(next.setIdx === 0 ? 'idle' : counted ? 'run' : 'count');
+    setEntry(next.setIdx === 0 || late || document.visibilityState === 'hidden' ? 'idle' : counted ? 'run' : 'count');
     if (nextEx.block && autoStart) {
       setTimedEndAtMs(Date.now() + nextEx.reps * 1000);
       setTimedRunning(true);
@@ -837,8 +911,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setPhase('work');
     setAnnouncement(`${stepLabel(exercises, next.exIdx, next.setIdx)}: ${nextEx.name}.`);
   }
-  // Si el descanso terminó en segundo plano nadie vio el 3-2-1: la serie lo da al volver.
-  advanceRestRef.current = () => goToNextAfterRest(true, restSpokenRef.current === 1);
+  // Si el descanso terminó en segundo plano, un 3-2-1 al volver taparía la pantalla de quien ya hizo la serie.
+  advanceRestRef.current = () => goToNextAfterRest(true, restSpokenRef.current === 1, restEndAtMs != null && Date.now() - restEndAtMs > 1000);
 
   function skipExercise() {
     stopSpeech();
@@ -888,6 +962,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setRepsInput(reps);
     setWeightInput(kgTextToInput(last.weight_kg));
     setNextWeight(null);
+    resetSide();
     setTimedLeft(Math.max(1, Number(reps) || step.reps));
   }
 
@@ -1185,13 +1260,22 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     onDone();
   }
 
+  /** La pregunta de salir pausó el cronómetro: al quedarse, sigue. */
+  const exitPausedRef = useRef(false);
+  function stay() {
+    setConfirmExit(false);
+    if (exitPausedRef.current && paused) togglePause();
+    exitPausedRef.current = false;
+  }
+
   function requestExit() {
     if (busy) return;
     if (phase === 'summary') backToRoutine();
     else if (logged.length === 0 && blockSec() === 0) discard();
     else {
-      // La cuenta para colocarse tapa toda la pantalla: espera mientras se decide.
-      if (prepSec() > 0 && !paused) togglePause();
+      // La cuenta para colocarse, también la del segundo lado, tapa toda la pantalla: espera mientras se decide.
+      exitPausedRef.current = !paused && (prepSec() > 0 || (sides === 'after' && timedSide === 1 && timedRunning));
+      if (exitPausedRef.current) togglePause();
       setConfirmExit(true);
     }
   }
@@ -1207,10 +1291,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const isActiveWorkout = Boolean(draft && ex && !swimDraft && phase !== 'summary');
   const guided = Boolean(draft && ex && !swimDraft);
   useBackHandler(guided && !confirmExit, () => requestExit());
-  useBackHandler(guided && confirmExit, () => setConfirmExit(false));
+  useBackHandler(guided && confirmExit, stay);
 
   const mediaTitle = (step: PlayerStep) =>
     `${step.name} · ${step.block ? stepLabel(exercises, exIdx, setIdx) : `Serie ${setIdx + 1}/${step.sets}`}`;
+
+  // Cada cambio de fase o de serie empieza arriba: el reloj y el botón que sigue no deben quedar fuera de la vista.
+  const shownRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || !draft) return;
+    const now = `${phase}-${exIdx}-${setIdx}`;
+    const first = shownRef.current == null;
+    if (shownRef.current === now) return;
+    shownRef.current = now;
+    const at = document.activeElement;
+    const typing = at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement || (at instanceof HTMLInputElement && at.type !== 'checkbox' && at.type !== 'radio');
+    if (!first && !typing && !swapAt && !adding) window.scrollTo(0, 0);
+  }, [loaded, phase, exIdx, setIdx]);
 
   // Notificación de la rutina (Android): cuenta atrás del descanso y aviso al terminar con el teléfono bloqueado.
   const restNext = phase === 'rest' ? nextStepFor(exIdx, setIdx) : null;
@@ -1389,6 +1486,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
   /** Segundos para colocarse, según el último pulso del reloj. */
   const prep = timedRunning && !ex.block ? Math.max(0, timedLeft - timedGoalRef.current) : 0;
+  const halfLeft = sides === 'half' ? halfLeftOf(ex.block ? ex.reps : timedGoalRef.current) : null;
+  const sideNote = sides === 'after' ? `Lado ${timedSide} de 2`
+    : halfLeft == null ? null : timedLeft > halfLeft ? 'Lado 1 de 2' : timedLeft > halfLeft - SIDE_NOTE_S ? 'Cambia de lado' : 'Lado 2 de 2';
   const gentle = isGentleMode();
   const sameNext = nextStep != null && nextStep.exIdx === exIdx;
   const tail = logged[logged.length - 1];
@@ -1412,7 +1512,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}` : '';
   if (!typingWeight) rampWeight.current = weightInput;
   const pairStart = pairAt(exercises, exIdx);
-  const planned = (s: PlayerStep) => (s.weight_kg != null ? kgTextToInput(String(s.weight_kg)) : startingWeight(s)?.input ?? '');
+  const planned = (s: PlayerStep) => (s.weight_kg != null ? plannedWeight({ ...s, weight_kg: s.weight_kg }) : startingWeight(s)?.input ?? '');
   // En una superserie las de los dos van antes de empezar: entre uno y otro no hay tiempo.
   const ramp: (RampSet & { of?: string })[] = phase !== 'work' || setIdx > 0 || (pairStart != null && pairStart !== exIdx) ? [] : [
     ...rampSets(ex, rampWeight.current, logged, getUnits()),
@@ -1487,7 +1587,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         <section class="card player-exit-card" role="alert">
           <p><strong>¿Salir de la rutina?</strong> {logged.length === 0 ? `Llevas ${spanEs(blockSec())} de este paso.` : hasBlocks ? `Llevas ${loggedSummary(logged)}.` : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}</p>
           <div class="item-row">
-            <button type="button" class="btn primary" onClick={() => setConfirmExit(false)}>Seguir entrenando</button>
+            <button type="button" class="btn primary" onClick={stay}>Seguir entrenando</button>
             <button type="button" class="btn" onClick={finishEarly}>Terminar y revisar</button>
             <button type="button" class="link alert" onClick={discard}>Salir sin guardar</button>
           </div>
@@ -1504,7 +1604,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <h2>{ex.name}</h2>
 
           <p class="player-target num">
-            {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s` : `${ex.reps} reps${nowWeight}`}
+            {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s${sides === 'after' ? ' por lado' : ''}` : `${ex.reps} reps${nowWeight}`}
           </p>
 
           {partner && (
@@ -1544,7 +1644,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           {caughtNote}
 
           {timed ? (
-            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning && prep === 0}
+            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning && prep === 0} note={timedRunning && prep === 0 ? sideNote : null}
               part={timedRunning || paused ? Math.max(0, 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps)) : 0}>
               <div class="player-clock num">{formatClock(Math.min(timedLeft, timedGoalRef.current))}</div>
               {!timedRunning ? (
@@ -1558,7 +1658,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                   <span>{paused ? 'Seguir' : 'Pausar'}</span>
                 </button>
               )}
-              {prep > 0 && !paused && <CountIn left={prep} label={`Colócate: ${ex.name}`} onPause={togglePause} onSkip={skipPrep} />}
+              {prep > 0 && !paused && <CountIn left={prep} label={timedSide === 2 ? 'Cambia de lado' : `Colócate: ${ex.name}`} onPause={() => {
+                // El segundo toque de «Terminé este lado» cae sobre la cuenta que acaba de abrirse.
+                if (timedSide === 1 || Date.now() - secondSideAtRef.current > 600) togglePause();
+              }} onSkip={skipPrep} />}
             </TimedStage>
           ) : (
             <RepStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
@@ -1568,7 +1671,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           <button ref={doneBtn} type="button" class={(timed ? timedRunning : !waiting) ? 'btn primary full' : 'btn full'} onClick={completeCurrentSet}>
             <IconCheck size={18} />
-            <span>{prep > 0 ? 'Empezar ya' : !ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
+            <span>{prep > 0 ? 'Empezar ya' : sides === 'after' && timedSide === 1 && timedRunning ? 'Terminé este lado' : !ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
           </button>
 
           {!ex.block && (
@@ -1581,6 +1684,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     onInput={(e) => {
                       const v = (e.target as HTMLInputElement).value;
                       setRepsInput(v);
+                      // Lo escrito manda: ya no se promedia con lo que marcó el cronómetro.
+                      if (timed && !timedRunning) resetSide();
                       if (timed && !timedRunning) setTimedLeft(Math.max(1, Number(v) || ex.reps));
                     }} />
                 </div>
@@ -1625,7 +1730,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           </div>
 
           {!ex.block && !timed && ex.rir > 0 && <p class="muted">Termina cuando sientas que podrías hacer {ex.rir === 1 ? 'una más' : `unas ${ex.rir} más`}.</p>}
-          {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+          {ex.progression_note && <p class="muted sugg-progression">{progressionText(ex)}</p>}
           {!ex.block && <StartingWeight ex={ex} />}
           {ex.notes && <p class="sugg-note">{ex.notes}</p>}
           <HowToSteps id={ex.exercise_id} name={ex.name} collapsible={ex.block !== 'calentamiento'} />
@@ -1671,7 +1776,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                 <strong>{nextEx.name}</strong>
                 <p class="num muted">
                   {isTimedStep(nextEx)
-                    ? `${nextEx.reps} s`
+                    ? `${nextEx.reps} s${sidesOf(nextEx) === 'after' ? ' por lado' : ''}`
                     : `${nextEx.reps} reps${sameNext ? '' : `${restNextWeight}${!restNextLast && startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
                 {nextRamp.length > 0 && <p class="num muted">Antes, aproximación: {nextRamp.map((r) => rampText(r).replace(/ /g, '\u00a0')).join(' · ')}</p>}

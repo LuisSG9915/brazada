@@ -1,4 +1,5 @@
 import { levelOf, type Level } from './exercise-meta';
+import { fold, singular } from './food-query';
 import type { DerivedConstraints } from './readiness';
 import {
   GYM_TEMPLATES, SWIM_TEMPLATES, filterGymTemplates, filterSwimTemplates, resolveGymTemplate, scaleSwimTemplate,
@@ -7,8 +8,6 @@ import {
 
 export type Sport = 'alberca' | 'pesas' | 'cardio' | 'movilidad';
 export type HistorySport = Exclude<Sport, 'movilidad'>;
-
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /* ── Entrenos guardados ── */
 
@@ -88,13 +87,51 @@ const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
 export const matchesPlace = (rowPlace: string | null | undefined, filter: string): boolean =>
   !filter || (filter === 'gimnasio' ? GYM_PLACES.has(rowPlace ?? '') : rowPlace === filter);
 
+const SKIP = new Set(['de', 'del', 'con', 'en', 'la', 'el', 'los', 'las', 'a', 'para', 'y']);
+/** Cómo lo llama la gente y cómo está en el catálogo. Sin acentos y en singular. */
+const ALSO: Record<string, string[]> = {
+  flexion: ['lagartija'], desplante: ['zancada'], estocada: ['zancada'],
+  abdomen: ['abdominal', 'core'], abdominal: ['core'], abs: ['abdominal', 'core'],
+  chamorro: ['pantorrilla'], gemelo: ['pantorrilla'], pompa: ['gluteo'], nalga: ['gluteo'], isquiotibial: ['femoral'], isquio: ['femoral'],
+  lumbar: ['espalda baja'], dorsal: ['espalda'], deltoide: ['hombro'], deltoid: ['hombro'], pectoral: ['pecho'],
+  cristo: ['apertura'], banda: ['liga', 'caminadora'], brinco: ['salto'], saltar: ['salto'], crunche: ['crunch'],
+};
+/** «sentadillas» → «sentadilla». «Press» no es plural, y «pies» o «tres» quedarían irreconocibles. */
+const one = (w: string) => { const s = singular(w); return w.endsWith('ss') || s.length < 4 ? w : s; };
+
+const MUSCLE_WORDS = new Set([...Object.keys(GROUP_OF), ...Object.values(GROUP_OF)]);
+
+type Searchable = Pick<CatalogExercise, 'name' | 'muscle_groups'>;
+/**
+ * Busca por nombre y, después, por músculo principal o su grupo. Todas las palabras deben coincidir, ellas o un sinónimo.
+ * Conserva el orden de `list`. La usan el teléfono y el servidor.
+ */
+export function searchByText<T extends Searchable>(list: T[], q: string): T[] {
+  const typed = fold(q).split(/\s+/).filter(Boolean);
+  const useful = typed.filter((w) => !SKIP.has(w));
+  const words = (useful.length ? useful : typed).map((w) => [one(w), ...(ALSO[one(w)] ?? [])]);
+  if (!words.length) return list;
+  const byName: T[] = [], byMuscle: T[] = [];
+  for (const x of list) {
+    const name = fold(x.name);
+    const muscle = `${fold(x.muscle_groups[0] ?? '')} ${muscleOf(x) ?? ''}`;
+    if (words.every((alts) => alts.some((w) => name.includes(w)))) byName.push(x);
+    else if (words.every((alts) => alts.some((w) => name.includes(w) || muscle.includes(w)))) byMuscle.push(x);
+  }
+  // Si lo escrito es un músculo, primero los que lo trabajan: «pecho» no debe empezar por «Rodillas al pecho».
+  const asMuscle = words.length === 1 && words[0]!.some((w) => MUSCLE_WORDS.has(w));
+  if (!asMuscle) return [...byName, ...byMuscle];
+  const works = (x: T) => words[0]!.some((w) => `${fold(x.muscle_groups[0] ?? '')} ${muscleOf(x) ?? ''}`.includes(w));
+  const hits = new Set([...byName, ...byMuscle]);
+  return [...list.filter((x) => hits.has(x) && works(x)), ...byName.filter((x) => !works(x))];
+}
+
 export function filterExercises<T extends Pick<CatalogExercise, 'name' | 'muscle_groups' | 'place'> & { id?: string }>(
   list: T[], f: { q?: string; place?: string; muscle?: MuscleGroup | null; level?: Level | null },
 ): T[] {
-  const words = fold(f.q ?? '').split(/\s+/).filter(Boolean);
-  return list
-    .filter((x) => matchesPlace(x.place, f.place ?? '') && (!f.muscle || muscleOf(x) === f.muscle) && (!f.level || levelOf(x.id ?? '') === f.level) && words.every((w) => fold(x.name).includes(w)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return searchByText(list
+    .filter((x) => matchesPlace(x.place, f.place ?? '') && (!f.muscle || muscleOf(x) === f.muscle) && (!f.level || levelOf(x.id ?? '') === f.level))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es')), f.q ?? '');
 }
 
 /* ── Sesiones ── */
@@ -166,8 +203,25 @@ export function listSessions(ctx: SessionContext): SessionOption[] {
   return [...swim, ...gym];
 }
 
-/** Sesión que abre «Empezar»: rota cada día entre las disponibles. */
-export function sessionOfDay(list: SessionOption[], date: string): SessionOption | null {
-  const ok = list.filter((s) => s.workout);
+/** Los primeros ejercicios dicen de qué es la sesión; los últimos son accesorios que casi todas comparten. */
+const MAIN_EXERCISES = 2;
+/**
+ * Sesión que abre «Empezar»: la que trabaja lo que lleva más tiempo sin entrenarse; entre iguales, rota cada día.
+ * `load` dice cuánto se ha trabajado hace poco el músculo de un ejercicio; `last`, los ejercicios del último entreno: esa sesión no se repite si hay otra.
+ */
+export function sessionOfDay(list: SessionOption[], date: string, load: (exerciseId: string) => number = () => 0, last: Set<string> = new Set()): SessionOption | null {
+  const least = (from: SessionOption[], exercises?: number) => {
+    const score = from.map((s) => {
+      const ids = (s.workout?.gym_exercises ?? []).slice(0, exercises);
+      return ids.length ? ids.reduce((a, e) => a + load(e.exercise_id), 0) / ids.length : 0;
+    });
+    const min = Math.min(...score);
+    return from.filter((_, i) => score[i]! <= min + 1e-6);
+  };
+  // Si empatan en lo principal, la que menos repite lo recién hecho.
+  const can = list.filter((s) => s.workout);
+  const repeats = (s: SessionOption) => { const ids = s.workout?.gym_exercises ?? []; return ids.length > 0 && ids.filter((e) => last.has(e.exercise_id)).length > ids.length / 2; };
+  const fresh = can.filter((s) => !repeats(s));
+  const ok = least(least(fresh.length ? fresh : can, MAIN_EXERCISES));
   return ok.length ? ok[Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000) % ok.length] : null;
 }

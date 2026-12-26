@@ -214,8 +214,8 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
 }
 
 /** Pasos por tiempo: el mismo anillo con su cronómetro. La postura se queda quieta mientras corre. */
-export function TimedStage({ id, name, images, part, holding, paused, children }: {
-  id: string; name: string; images: string[]; part: number; holding: boolean; paused: boolean; children: preact.ComponentChildren;
+export function TimedStage({ id, name, images, part, holding, paused, note, children }: {
+  id: string; name: string; images: string[]; part: number; holding: boolean; paused: boolean; /** Lado que toca; manda sobre la descripción del movimiento. */ note?: string | null; children: preact.ComponentChildren;
 }) {
   const rhythm = useMemo(() => rhythmOf(id), [id]);
   const { draw, caption, figure } = useFigure(rhythm, images);
@@ -227,7 +227,7 @@ export function TimedStage({ id, name, images, part, holding, paused, children }
     <div class="stage">
       <StageRing part={part}>{figure(name)}</StageRing>
       {children}
-      <p class="stage-line" aria-hidden="true">{caption}</p>
+      <p class="stage-line" aria-hidden="true">{note ?? caption}</p>
     </div>
   );
 }

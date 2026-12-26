@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/shared/dates';
 import { applyGymProgression, groupGymSessions, rangeFor, type GymSession } from '../../src/shared/gym-progression';
-import { GOAL_RANGES, type Goal } from '../../src/shared/progression';
+import { GOAL_RANGES, isLb, type Goal } from '../../src/shared/progression';
 import type { DerivedConstraints } from '../../src/shared/readiness';
 import type { CatalogExercise, SuggestedWorkout } from '../../src/shared/workout-templates';
 
@@ -180,4 +180,54 @@ it('groupGymSessions: por ejercicio, de la más reciente a la más antigua', () 
   const g = groupGymSessions([r('a', 'w2', '2026-12-03', 9), r('a', 'w2', '2026-12-03', 8), r('b', 'w2', '2026-12-03', 5), r('a', 'w1', '2026-12-01', 7)]);
   expect(g.get('a')!.map((s) => [s.date, s.sets.map((x) => x.reps)])).toEqual([['2026-12-03', [9, 8]], ['2026-12-01', [7]]]);
   expect(g.get('b')).toHaveLength(1);
+});
+
+describe('en libras los escalones son de libras', () => {
+  const kg = (lb: number) => Math.round(lb * 0.45359237 * 100) / 100;
+  const lb = (k: number | null | undefined) => Math.round((k! / 0.45359237) * 10) / 10;
+  it.each([['ex_press_banca', 95, 5], ['ex_prensa', 180, 10], ['ex_jalon_pecho', 60, 5], ['ex_press_inclinado', 25, 5]] as const)('%s con %i lb sube %i lb', (id, w, step) => {
+    const ex = run(id, new Map([[id, [S(2, kg(w), [20, 20, 20]), S(5, kg(w), [20, 20, 20])]]]));
+    expect(lb(ex.weight_kg)).toBe(w + step);
+  });
+  it('estancado baja a un peso menor de verdad y luego cambia de ejercicio', () => {
+    const sessions = new Map<string, GymSession[]>();
+    const seen: string[] = [];
+    let date = '2026-06-01', now = kg(20);
+    for (let i = 0; i < 16; i++, date = addDays(date, 3)) {
+      const ex = run('ex_press_banca', sessions, { date }, {});
+      seen.push(`${ex.exercise_id}|${lb(ex.weight_kg ?? now)}`);
+      now = ex.weight_kg ?? now;
+      sessions.set(ex.exercise_id, [{ date, sets: [8, 7, 7].map((reps) => ({ reps, weight_kg: i === 0 ? (now = kg(95)) : now, rir: 0 })) }, ...(sessions.get(ex.exercise_id) ?? [])]);
+    }
+    const weights = seen.filter((x) => x.startsWith('ex_press_banca|')).map((x) => Number(x.split('|')[1]));
+    expect(weights).toContain(85);
+    expect(weights.every((w) => w % 5 === 0)).toBe(true);
+    expect(seen.some((x) => !x.startsWith('ex_press_banca|'))).toBe(true);
+  });
+  it.each([20, 45, 115, 135, 225])('tras la descarga retoma las %i lb', (w) => {
+    const id = w === 20 ? 'ex_press_inclinado' : 'ex_press_banca';
+    const before = [S(9, kg(w), [10, 10, 10]), S(12, kg(w), [10, 10, 10])];
+    const light = run(id, new Map([[id, before]]), { constraints: { ...calm, codes: ['descarga'] } });
+    expect(lb(light.weight_kg) % 5).toBe(0);
+    if (w > 45) expect(lb(light.weight_kg)).toBeLessThan(w);
+    const after = run(id, new Map([[id, [S(2, light.weight_kg ?? null, Array(light.sets).fill(light.reps), 3), ...before]]]));
+    expect(lb(after.weight_kg)).toBeGreaterThanOrEqual(w);
+  });
+  it('los kilos siguen igual', () => {
+    for (const w of [19.5, 20, 22.5, 34, 47.5, 60, 62.5, 100, 127.5]) expect(isLb(w)).toBe(false);
+    for (const w of [5, 10, 12, 20, 45, 95, 137.5, 140, 225]) expect(isLb(kg(w))).toBe(true);
+  });
+
+  it('cambiar de kilos a libras a media descarga también retoma el peso de antes', () => {
+    const id = 'ex_press_banca';
+    const ex = run(id, new Map([[id, [S(2, kg(75), [10, 10], 3), S(4, 35, [10, 10], 3), S(9, 40, [10, 10, 10]), S(12, 40, [10, 10, 10])]]]));
+    expect(ex.weight_kg).toBeGreaterThanOrEqual(40);
+  });
+  it('en descarga la barra no baja de lo que pesa vacía', () => {
+    for (const w of [20, kg(45)]) {
+      const ex = run('ex_press_banca', new Map([['ex_press_banca', [S(2, w, [10, 10, 10]), S(5, w, [10, 10, 10])]]]), { constraints: { ...calm, codes: ['descarga'] } });
+      expect(ex.weight_kg).toBe(w);
+      expect(ex.progression_note).toMatch(/menos series/);
+    }
+  });
 });

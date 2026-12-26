@@ -816,8 +816,8 @@ const HOW_TO: Record<string, string[]> = {
   ],
   fx_Ankle_Circles: [
     'De pie, sujétate de algo firme y despega un poco un pie del piso.',
-    'Dibuja círculos grandes con la punta del pie.',
-    'Cambia de dirección y luego de pie.',
+    'Dibuja círculos grandes con la punta del pie, en las dos direcciones.',
+    'A mitad del tiempo cambia de pie.',
   ],
   fx_Ankle_On_The_Knee: [
     'Boca arriba, con las rodillas dobladas, cruza un tobillo sobre la rodilla contraria.',

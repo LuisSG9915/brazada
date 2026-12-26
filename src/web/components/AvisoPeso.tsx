@@ -1,3 +1,4 @@
+import { lastSets, type LastSet } from '../own-routine';
 import { useEffect, useState } from 'preact/hooks';
 import { isUnusualWeight, usualWeight, type StrengthSet, type StrengthWorkout } from '../../shared/strength';
 import { fmtWeight } from '../../shared/units';
@@ -20,6 +21,19 @@ export function useUsualWeights(ids: string[], exceptWorkoutId?: string): Map<st
     return () => { off = true; };
   }, [key, exceptWorkoutId]);
   return usual;
+}
+
+/** Lo de la vez pasada de cada ejercicio, hasta `date`. Solo se muestra: no se da por hecho. */
+export function useLastSets(ids: string[], date: string): Map<string, LastSet> {
+  const [last, setLast] = useState<Map<string, LastSet>>(new Map());
+  const key = [...new Set(ids)].sort().join(',');
+  useEffect(() => {
+    if (!key) return;
+    let off = false;
+    lastSets(key.split(','), date).then((m) => { if (!off) setLast(m); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [key, date]);
+  return last;
 }
 
 /** Aviso que no bloquea. Mientras no se lee el historial (`undefined`) no dice nada. */

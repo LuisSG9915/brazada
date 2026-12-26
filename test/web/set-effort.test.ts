@@ -68,3 +68,20 @@ it('marca solo si supera lo anterior; la primera vez no cuenta', () => {
   // Se guarda con fecha anterior a otra sesión: no se presume una marca ajena.
   expect(newMarks([entry('a', 'Press', '5', '5')], '2026-11-01', w, s)).toEqual([]);
 });
+
+it('más repeticiones con un peso ya hecho es marca aunque antes hubiera uno más pesado', () => {
+  const w = [{ id: 'w', local_date: '2026-12-01' }, { id: 'x', local_date: '2026-12-02', deleted_at: '2026-12-03' }];
+  const s = (reps: number, weight_kg: number, workout_id = 'w') => ({ workout_id, exercise_id: 'a', reps, weight_kg });
+  const now = (...sets: [string, string][]) => newMarks(sets.map(([r, kg]) => entry('a', 'Press', r, kg)), '2026-12-10', w, before);
+  let before = [s(6, 60), s(5, 62.5)];
+  expect(now(['10', '60'])).toEqual([{ name: 'Press', mode: 'weight', weight_kg: 60, reps: 10 }]);
+  // Manda la serie más pesada de hoy.
+  expect(now(['4', '62.5'], ['10', '60'])).toEqual([]);
+  // Ya había hecho más con más peso, nunca había usado ese peso, o fue en un entreno que se quitó.
+  before = [s(6, 60), s(10, 62.5)];
+  expect(now(['10', '60'])).toEqual([]);
+  before = [s(5, 62.5)];
+  expect(now(['10', '60'])).toEqual([]);
+  before = [s(5, 62.5), s(6, 60, 'x')];
+  expect(now(['10', '60'])).toEqual([]);
+});

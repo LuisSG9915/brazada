@@ -1,4 +1,4 @@
-import { strengthHistories, type StrengthMode, type StrengthSet, type StrengthWorkout } from '../shared/strength';
+import { isStrengthSet, strengthHistories, type StrengthMode, type StrengthSet, type StrengthWorkout } from '../shared/strength';
 import { localDb } from './db/local';
 import type { LoggedEntry } from './rutina-player';
 import { isTimedExercise } from '../shared/progression';
@@ -8,6 +8,8 @@ export type Mark = { name: string; mode: StrengthMode; weight_kg: number | null;
 export type Recap = { kg: number; /** Algún peso se contó por las dos manos. */ pairs: boolean; marks: Mark[]; muscles: { name: string; sets: number }[] };
 
 const NOW_ID = 'esta-sesion';
+/** Diferencia que deja pasar de libras a kilos y de vuelta. */
+const SAME_KG = 0.05;
 const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /** Los segundos de una plancha no son repeticiones. */
@@ -25,12 +27,20 @@ export function newMarks(logged: LoggedEntry[], date: string, workouts: Strength
   const now = strengthHistories([{ id: NOW_ID, local_date: date }], logged.filter((l) => !l.block).map((l): StrengthSet => ({
     workout_id: NOW_ID, exercise_id: l.exercise_id, reps: num(l.reps), weight_kg: num(l.weight_kg), rir: num(l.rir),
   })), nameOf);
+  const kept = new Set(workouts.filter((w) => !w.deleted_at).map((w) => w.id));
+  /** Más repeticiones que nunca con un peso que ya se había hecho, aunque antes hubiera uno más pesado. */
+  const moreReps = (id: string, kg: number, reps: number) => {
+    const past = sets.filter((s) => s.exercise_id === id && isStrengthSet(s) && kept.has(s.workout_id) && (s.weight_kg ?? 0) >= kg - SAME_KG);
+    return past.some((s) => s.weight_kg! <= kg + SAME_KG) && past.every((s) => s.reps! < reps);
+  };
   return [...now].flatMap(([id, h]) => {
     const old = before.get(id);
     if (!old || old.mode !== h.mode) return [];
     const { value, reps } = h.record;
     const beats = value > old.record.value || (value === old.record.value && reps > old.record.reps);
-    return beats ? [{ name: names.get(id)!, mode: h.mode, ...h.sessions[0]!.best }] : [];
+    const best = h.sessions[0]!.best;
+    const more = h.mode === 'weight' && best.weight_kg != null && moreReps(id, best.weight_kg, best.reps);
+    return beats || more ? [{ name: names.get(id)!, mode: h.mode, ...best }] : [];
   });
 }
 

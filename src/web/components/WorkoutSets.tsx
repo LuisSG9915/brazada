@@ -44,7 +44,8 @@ export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string
     if (block === 'cardio') {
       const secs = run.map((x) => num(x.duration_s)).filter((s): s is number => s != null);
       const planned = num(run[0].rounds);
-      text = `${name} · ${secs.length}${planned ? ` de ${planned}` : ''} ${secs.length === 1 && !planned ? 'intervalo' : 'intervalos'} · ${secs.join(', ')} s`;
+      // Seguido y sin rondas recetadas: 20 minutos no son «1 intervalo · 1200 s».
+      text = !planned && secs.every((s) => s >= 60) ? `${name} · ${Math.round(secs.reduce((a, s) => a + s, 0) / 60)} min` : `${name} · ${secs.length}${planned ? ` de ${planned}` : ''} ${secs.length === 1 && !planned ? 'intervalo' : 'intervalos'} · ${secs.join(', ')} s`;
     } else if (block === 'calentamiento') {
       text = `${name} · ${run.map((x) => num(x.duration_s)).join(', ')} s`;
     } else {

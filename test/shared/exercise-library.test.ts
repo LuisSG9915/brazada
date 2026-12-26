@@ -84,3 +84,50 @@ it('el cardio de máquina cuenta en Cardio y se llama como la máquina', () => {
   expect(workoutName({ kind: 'other', activity: 'cardio', title: 'Elíptica' })).toBe('Elíptica');
   expect(workoutName({ kind: 'other', activity: 'carrera', title: 'Semana 1' })).toBeNull();
 });
+
+describe('buscador en palabras de la gente', () => {
+  const ex = (name: string, ...muscle_groups: string[]) => ({ id: name, name, muscle_groups, place: 'casa' });
+  const list = [
+    ex('Sentadilla goblet', 'cuádriceps'), ex('Zancadas caminando', 'cuádriceps'), ex('Lagartijas', 'pecho', 'tríceps'), ex('Plancha', 'core'),
+    ex('Press de banca', 'pecho'), ex('Presión de palmas', 'pecho'), ex('Crunch', 'core'), ex('Peso muerto', 'espalda baja', 'femoral'), ex('Remo', 'espalda'),
+    ex('Elevación de talones', 'pantorrilla'), ex('Abdominal en máquina', 'core'),
+  ];
+  const q = (text: string) => filterExercises(list, { q: text }).map((x) => x.name);
+  it('plurales y sinónimos', () => {
+    expect(q('sentadillas')).toEqual(['Sentadilla goblet']);
+    expect(q('desplantes')).toEqual(['Zancadas caminando']);
+    expect(q('flexiones de pecho')).toEqual(['Lagartijas']);
+    expect(filterExercises([ex('Elevación lateral', 'hombro')], { q: 'deltoides' })).toHaveLength(1);
+    expect(q('chamorro')).toEqual(['Elevación de talones']);
+  });
+  it('por músculo principal, después de lo que coincide por nombre', () => {
+    expect(q('abdomen')).toEqual(['Abdominal en máquina', 'Crunch', 'Plancha']);
+    expect(q('espalda')).toEqual(['Peso muerto', 'Remo']);
+    // Si se escribe el músculo, primero los que lo trabajan: «Rodillas al pecho» no va antes que el press.
+    expect(filterExercises([...list, ex('Rodillas al pecho', 'core')], { q: 'pecho' }).map((x) => x.name)).toEqual(['Lagartijas', 'Presión de palmas', 'Press de banca', 'Rodillas al pecho']);
+    // Los secundarios no cuentan: «tríceps» no trae las lagartijas.
+    expect(q('tríceps')).toEqual([]);
+  });
+  it('no afloja lo que ya era exacto', () => {
+    expect(q('press')).toEqual(['Press de banca']);
+    expect(q('')).toHaveLength(list.length);
+    expect(q('de')).toEqual(['Elevación de talones', 'Presión de palmas', 'Press de banca']);
+    expect(q('xyz')).toEqual([]);
+  });
+});
+
+it('«Empezar» prefiere lo que menos se ha trabajado; con carga igual, rota como siempre', () => {
+  const s = (id: string, ...ids: string[]) => ({ id, sport: 'pesas', title: id, summary: '', focus: '', blocked: null, workout: { gym_exercises: ids.map((exercise_id) => ({ exercise_id })) } }) as never;
+  const list = [s('empuje', 'press', 'fondos', 'otro'), s('jalon', 'remo', 'curl'), s('pierna', 'sentadilla')];
+  // Empate en lo principal: gana la que menos repite lo recién hecho, no la que toque por fecha.
+  const tie = [s('a', 'x', 'y', 'hecho'), s('b', 'y', 'x', 'nuevo')];
+  for (const d of ['2026-12-21', '2026-12-22']) expect(sessionOfDay(tie, d, (id) => ({ x: 2, y: 2, hecho: 5 })[id] ?? 0)?.id).toBe('b');
+  // Y no se repite la que se acaba de hacer si hay otra.
+  expect(sessionOfDay(tie, '2026-12-21', () => 0, new Set(['x', 'y', 'nuevo']))?.id).toBe('a');
+  expect(sessionOfDay([tie[1]!], '2026-12-21', () => 0, new Set(['x', 'y', 'nuevo']))?.id).toBe('b');
+  const load = (id: string) => ({ press: 6, fondos: 6, remo: 3, curl: 3 })[id] ?? 0;
+  for (const d of ['2026-12-21', '2026-12-22', '2026-12-23']) {
+    expect(sessionOfDay(list, d, load)?.id).toBe('pierna');
+    expect(sessionOfDay(list, d, () => 2)?.id).toBe(sessionOfDay(list, d)?.id);
+  }
+});

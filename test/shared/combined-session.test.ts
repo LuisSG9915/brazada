@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  groupCardioSessions,
   applyCombination, combineBudget, isBeginner, needsLowImpact, nextCardioLevel, placesFor, resolveCombine, strengthCatalog, type CardioSession,
 } from '../../src/shared/combined-session';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
@@ -198,4 +199,9 @@ it('las pesas nunca llevan estiramientos, ni ejercicios de experto si es princip
   const catalog = [ex('fx_Childs_Pose', 'casa'), ex('fx_Front_Barbell_Squat', 'barra', ['cuádriceps']), ex('fx_Dead_Bug', 'casa')];
   expect(strengthCatalog(catalog, readiness, constraints).map((e) => e.id)).toEqual(['fx_Front_Barbell_Squat', 'fx_Dead_Bug']);
   expect(strengthCatalog(catalog, readiness, constraints, true).map((e) => e.id)).toEqual(['fx_Dead_Bug']);
+});
+
+it('20 minutos seguidos de caminadora no son un intervalo', () => {
+  const row = (workout_id: string, duration_s: number) => ({ workout_id, exercise_id: 'fx_Bicycling_Stationary', duration_s, duration_min: 40, rpe: 5, rounds: null });
+  expect(groupCardioSessions([row('a', 1200), row('c', 60), row('b', 30), row('b', 40)])).toEqual([expect.objectContaining({ seconds: [30, 40] })]);
 });

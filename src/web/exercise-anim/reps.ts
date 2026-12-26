@@ -49,7 +49,7 @@ export function rhythmOf(id: string): Rhythm {
   const until = move.timeline.map((p) => (at += p[0]));
   const ends = (REP_ENDS[id] ?? [move.timeline.length - 1]).map((i) => until[i]!);
   const text = move.timeline.map((p) => p[3]).join(' ');
-  const change = 'cambia de (pierna|brazo|lado|mano)';
+  const change = 'cambia de (pierna|brazo|lado|mano|pie\\b)';
   const sides: Sides = SAME_SET.has(id) ? null
     : ONE_SIDED.has(id) || new RegExp(`(Al terminar|Luego),? ${change}`).test(text) ? 'after'
       : new RegExp(`A la mitad, ${change}`).test(text) ? 'half' : null;

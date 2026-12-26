@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
+import { defaultTrainingProfile } from '../../src/shared/training-profile';
 import { todayLocal } from '../../src/web/today';
 
 const apiJson = vi.fn();
@@ -227,4 +228,19 @@ it('los avances van antes que los accesos', async () => {
   const week = await screen.findByRole('region', { name: 'Esta semana' });
   const nav = screen.getByRole('navigation', { name: 'Explora tu progreso' });
   expect(week.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('Travesías solo sale para quien nada', async () => {
+  localStorage.clear();
+  const none = data({ totals: { logged_days: 12, workouts: 3, swim_m: 0 } });
+  apiJson.mockResolvedValue(none);
+  const v = render(<Progreso />);
+  await screen.findByText('días seguidos');
+  expect(screen.queryByRole('region', { name: 'Travesías' })).toBeNull();
+  v.unmount();
+  localStorage.setItem('brazada.training_profile', JSON.stringify({ ...defaultTrainingProfile(), activities: ['natacion'] }));
+  render(<Progreso />);
+  await screen.findByText('días seguidos');
+  expect(screen.getByRole('region', { name: 'Travesías' })).toBeTruthy();
+  localStorage.clear();
 });

@@ -131,3 +131,11 @@ it('con el catálogo real, un principiante conserva al menos 3 ejercicios por pl
     }
   }
 });
+
+it('encuentra los ejercicios como los nombra la gente', async () => {
+  await login('u1');
+  for (const q of ['sentadillas', 'desplantes', 'flexiones', 'flexiones de pecho', 'abdomen', 'abdominales', 'estocadas', 'chamorro', 'pompas', 'dorsales', 'deltoides', 'pectorales', 'crunches', 'saltar', 'isquiotibiales', 'gemelos', 'lumbares', 'bandas']) {
+    expect((await searchExercises(env.DB, 'u1', q)).length, q).toBeGreaterThan(0);
+  }
+  expect(await searchExercises(env.DB, 'u1', 'press banca')).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Press de banca' })]));
+});

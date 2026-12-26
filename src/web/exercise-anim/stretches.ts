@@ -415,7 +415,7 @@ const fingers = (p: Pose3, s: number, view: TurnMove['view']) => (['R', 'L'] as 
 export const TURN_STRETCHES: Record<string, TurnMove> = {
   fx_Ankle_Circles: {
     box: [-26, -74, 104, 80], closeUp: true, view: v.feet, pose: ankleRoll, muscles: ['pantorrilla-der'], anchors: (p) => [p.L.ank, p.R.ank], ground: stand(v.feet),
-    ...loop(2, ['Despega un pie y dibuja círculos con la punta.', 'Círculos grandes, sin mover la pierna.', 'Cambia de dirección y luego de pie.']),
+    ...loop(2, ['Despega un pie y dibuja círculos con la punta.', 'Círculos grandes, sin mover la pierna.', 'Cambia de dirección. A la mitad, cambia de pie.']),
     props: () => [trail3(Array.from({ length: 25 }, (_, i) => { const p = ankleRoll(i / 24); return add(p.R.ank, p.R.toe, 17); }), v.feet)],
   },
   fx_Ankle_On_The_Knee: {

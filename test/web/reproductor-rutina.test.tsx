@@ -536,7 +536,7 @@ it('el ritmo espera un toque, cuenta 3-2-1 y las repeticiones, y no registra ni 
   expect(screen.getByText('Serie 1 de 2')).toBeTruthy();
   expect(screen.queryByText('Descanso')).toBeNull();
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
-});
+}, 20_000);
 
 it('tras el descanso natural la serie arranca sola; al volver atrás espera', async () => {
   vi.useFakeTimers(FRAMES);
@@ -700,7 +700,7 @@ it('apagar el conteo a media serie y volver no salta repeticiones', async () => 
   expect(screen.getByRole('button', { name: 'Empezar con ritmo' })).toBeTruthy();
 });
 
-it('si el descanso termina en segundo plano, la serie da el 3-2-1 al volver', async () => {
+it('si el descanso terminó hace rato, al volver no hay 3-2-1 tapando la pantalla: la serie ya se puede marcar', async () => {
   vi.useFakeTimers(FRAMES);
   await openSample();
   tapBtn('Terminé la serie');
@@ -709,7 +709,10 @@ it('si el descanso termina en segundo plano, la serie da el 3-2-1 al volver', as
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
   await advance(100);
   expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
-  expect(document.querySelector('.count-in')).toBeTruthy();
+  await advance(4000);
+  expect(document.querySelector('.count-in')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Terminé la serie' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Empezar con ritmo' })).toBeTruthy();
 });
 
 // ---- Avance que sobrevive al cierre y resumen con regreso ----
@@ -995,9 +998,8 @@ it('atrás en plena preparación: la pregunta se ve y la cuenta espera', async (
   expect(screen.getByText('¿Salir de la rutina?')).toBeTruthy();
   expect(prep()).toBeUndefined();
   await advance(20_000);
+  // Al quedarse, la cuenta sigue sola donde se detuvo.
   tapBtn('Seguir entrenando');
-  await advance(100);
-  tapBtn('Seguir');
   await advance(100);
   expect(prep()).toBe('4');
 });

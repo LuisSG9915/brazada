@@ -73,3 +73,9 @@ it('una serie vieja sin repeticiones no se muestra como «null»', () => {
   expect(JSON.stringify(summarizeSets([gs(1, 'ex_curl', { reps: 8, weight_kg: 20 }), gs(2, 'ex_curl', { weight_kg: 20 })], [], names, 'metric'))).not.toContain('null ');
   expect(summarizeSets([gs(1, 'ex_curl', { reps: 8, weight_kg: 20 }), gs(2, 'ex_curl', {})], [], names, 'metric')[0]!.items).toEqual(['Curl con barra · 8 × 20 kg']);
 });
+
+it('cardio seguido se lee en minutos, no como un intervalo', () => {
+  const names = new Map([['e', 'Elíptica']]);
+  expect(summarizeSets([gs(1, 'e', { block: 'cardio', duration_s: 1200 })], [], names, 'metric')[0]!.items).toEqual(['Elíptica · 20 min']);
+  expect(summarizeSets([gs(1, 'e', { block: 'cardio', duration_s: 3600 }), gs(2, 'e', { block: 'cardio', duration_s: 900 })], [], names, 'metric')[0]!.items).toEqual(['Elíptica · 75 min']);
+});

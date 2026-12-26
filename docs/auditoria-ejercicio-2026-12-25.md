@@ -81,7 +81,21 @@ despliegue. No necesita otro APK. Reglas que quedaron:
 - Alberca: «Bloque listo» pregunta cuántas repeticiones si faltan dos o más; se puede deshacer, corregir cada bloque en el resumen y
   volver a la alberca. Con reloj de salida, «siguiente» en los audífonos solo cierra el bloque en la última repetición.
 
-Pendiente de la sección 5: agregar cardio de máquina a mitad de un registro de pesas todavía lo anota como serie.
+**Sección 4, terminada el 2026-12-26, sin publicar:** lo que no salió en los bloques 1 y 4. Sin migración ni APK. Reglas que quedaron:
+
+- Cada cambio de fase, ejercicio o serie vuelve arriba, salvo si se está escribiendo o eligiendo.
+- Registro a mano: la fila elegida queda arriba del buscador con el cursor listo, y muestra «La vez pasada» sin darla por hecha.
+  «Otra serie» repite repeticiones y peso. «Quitar» se puede deshacer.
+- El cardio elegido entre las pesas va en minutos. Si no hay pesas, se guarda como cardio con la suma de sus minutos.
+- Plancha lateral: la meta es de cada lado y se anota el promedio de los dos. Los estiramientos y el calentamiento avisan a la mitad.
+- Si el descanso venció hace más de un segundo o con la pantalla oculta, la serie espera un toque y no sale el 3-2-1.
+- Marca nueva: también más repeticiones que nunca con un peso ya hecho, contra todo lo levantado con ese peso o más.
+- Buscador: entiende plurales y sinónimos, y busca por músculo principal. Es el mismo en el teléfono y el servidor.
+- Libras: si el último peso se anotó en libras, la progresión calcula sus escalones en libras (5, y 10 en máquinas). Lo recetado en kilos
+  se lleva al múltiplo de 5 lb más cercano. La nota y el campo dicen el mismo número.
+- «Empezar» en Pesas propone la sesión cuyos dos ejercicios principales llevan más tiempo sin trabajarse, y no repite la última hecha.
+- En la semana de descarga, la barra ya no baja de lo que pesa vacía.
+- «Travesías» solo sale para quien nada. «RIR 2» se lee «que te sobren 2», y las planchas dicen segundos.
 
 ## 1. Se pierde o se ensucia lo entrenado
 

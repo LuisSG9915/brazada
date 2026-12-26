@@ -14,7 +14,7 @@ import { rememberExerciseList, takeExerciseList } from '../exercise-list-memory'
 import { MisRutinas } from '../components/MisRutinas';
 import { OwnExercises } from '../components/OwnExercises';
 import { ContinuarRutina } from '../components/RutinaPendiente';
-import { isDiscouraged, loadLibrary, loadWorkouts, type Library } from '../picked-session';
+import { isDiscouraged, loadLibrary, loadRecentLoad, loadWorkouts, type Library, type RecentLoad } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { distanceLabel, swimUnit } from '../units';
 import { SugerenciaEntreno } from './SugerenciaEntreno';
@@ -87,13 +87,14 @@ function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle
   const date = queryDate() ?? todayLocal();
   const [lib, setLib] = useState<Library | null>(null);
   const [rows, setRows] = useState<WorkoutRow[]>([]);
+  const [recent, setRecent] = useState<RecentLoad>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const [l, w] = await Promise.all([loadLibrary(date), loadWorkouts()]);
-      if (active) { setLib(l); setRows(w); }
+      const [l, w, load] = await Promise.all([loadLibrary(date), loadWorkouts(), loadRecentLoad(date)]);
+      if (active) { setLib(l); setRows(w); setRecent(load); }
     };
     void (async () => {
       await load();
@@ -108,7 +109,7 @@ function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle
 
   const suffix = `?ver=${sport}${date !== todayLocal() ? `&date=${date}` : ''}`;
   const sessions = lib.sessions.filter((s) => s.sport === sport);
-  const next = sessionOfDay(sessions, date);
+  const next = sessionOfDay(sessions, date, recent?.load, recent?.last);
   const strength = lib.catalog.filter((x) => !isCardioExercise(x) && !isMobility(x.id));
   const dateParam = date !== todayLocal() ? `&date=${date}` : '';
 

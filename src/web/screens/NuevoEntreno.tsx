@@ -1,6 +1,6 @@
 import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { isMobility } from '../../shared/exercise-meta';
-import { startingWeight } from '../starting-weight-text';
+import { plannedWeight, startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
 import { fmtWeight, weightUnit } from '../../shared/units';
@@ -14,7 +14,8 @@ import { apiJson } from '../api';
 import { newId } from '../../shared/ids';
 import { estimateSeriesDuration, estimateSwimDuration } from '../../shared/swim';
 import { cardioActivity, isCardioExercise, type SuggestedWorkout } from '../../shared/workout-templates';
-import { AvisoPeso, useUsualWeights } from '../components/AvisoPeso';
+import { useActionToast } from '../components/ActionToast';
+import { AvisoPeso, useLastSets, useUsualWeights } from '../components/AvisoPeso';
 import { EffortPicker } from '../components/EffortPicker';
 import { OwnExerciseForm } from '../components/OwnExercises';
 import { ExerciseImages } from '../components/ExerciseImages';
@@ -47,14 +48,27 @@ type SwimSet = { reps: string; laps: string; stroke: string; rest_s: number | nu
   /** Metros por repetición si la serie vino en metros (sugerencia, entrenador, botones): si cambia la alberca, cambian los largos. */
   m?: number };
 type Exercise = { id: string; name: string; muscle_groups: string[]; place?: string | null; images?: string[] };
-/** Con `block`, la fila es cronometrada: usa `seconds` y no lleva reps, peso ni RIR. */
-type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; rounds?: number; weight_hint?: string };
+/** Con `block`, la fila es cronometrada: usa `seconds`, o `minutes` si es cardio elegido a mano, y no lleva reps, peso ni RIR. */
+type GymSet = { exercise_id: string; name: string; images: string[]; reps: string; weight_kg: string; rir: string; block?: TimedBlock; seconds?: string; minutes?: string; rounds?: number; weight_hint?: string };
 
+const EX_PAGE = 24;
 const KINDS: Kind[] = ['rapida', 'series', 'gym', 'casa', 'otro'];
 const EMPTY_FORM = { duration: '', moving: '', rounds: '', laps: '', meters: '', hr: '', swolf: '', kcal: '', stroke: 'crol', notes: '' };
 
-/** Una fila cuenta si tiene repeticiones (o segundos): «Otra serie» copia el peso y las deja en blanco. */
-const counts = (g: GymSet) => Number(g.block ? g.seconds : g.reps) > 0;
+/** Una fila cuenta si tiene repeticiones, segundos o minutos. */
+const counts = (g: GymSet) => Number(g.minutes ?? (g.block ? g.seconds : g.reps)) > 0;
+/** Fila vacía de un ejercicio recién elegido. El cardio va en minutos. */
+const rowFor = (x: Exercise): GymSet => ({
+  exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '',
+  ...(isCardioExercise(x) ? { block: 'cardio' as const, minutes: '' } : {}),
+});
+/** Lo que cabe en una serie de cardio guardada; lo que pase va en la siguiente. */
+const CARDIO_ROW_S = 3600;
+const MAX_CARDIO_MIN = 600;
+const cardioRows = (minutes: string): number[] => {
+  const total = Math.max(1, Math.round(Number(minutes))) * 60;
+  return Array.from({ length: Math.ceil(total / CARDIO_ROW_S) }, (_, i) => Math.min(CARDIO_ROW_S, total - i * CARDIO_ROW_S));
+};
 
 /** Lo escrito y aún no guardado: volver atrás o que Android cierre la app no lo borra. Cada registro abierto tiene el suyo. */
 const DRAFT_KEY = 'brazada.workout_form_draft';
@@ -171,6 +185,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
   const [sets, setSets] = useState<SwimSet[]>([]);
   const [gym, setGym] = useState<GymSet[]>([]);
   const [exQ, setExQ] = useState('');
+  const [exLimit, setExLimit] = useState(EX_PAGE);
   const [creating, setCreating] = useState(false);
   const [place, setPlace] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -181,6 +196,9 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
   /** Dos toques seguidos llegan antes de que el botón se vea apagado. */
   const saving = useRef(false);
   const saved = useRef(false);
+  const leaveOut = useRef(false);
+  /** Lo que puso la sugerencia: mientras siga igual, no lo escribió la persona. */
+  const prefilled = useRef<{ gym?: GymSet[]; duration?: string }>({});
   const [recovered, setRecovered] = useState(false);
   /** Solo se guarda borrador de lo que la persona tocó, no de lo que venía prellenado. */
   const touched = useRef(false);
@@ -256,7 +274,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
         setFromDraft(Boolean(suggested));
         const extra = cardio ? undefined : picked;
         if (extra && !pending.gym.some((g) => g.exercise_id === extra.id)) {
-          setGym([...pending.gym, { exercise_id: extra.id, name: extra.name, images: extra.images ?? [], reps: '', weight_kg: '', rir: '' }]);
+          setGym([...pending.gym, rowFor(extra)]);
         }
         return;
       }
@@ -276,7 +294,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           setKind('otro');
           setActivity(cardioActivity(cardio.id));
           setMachine(cardio.name);
-        } else if (ex) setGym([{ exercise_id: ex.id, name: ex.name, images: ex.images ?? [], reps: '', weight_kg: '', rir: '' }]);
+        } else if (ex) setGym([rowFor(ex)]);
         if (!tab && !pickedId && !cachedTrainingProfile()?.activities.length) {
           const since = addDays(day, -28);
           const recent = (await localDb.table('workout').toArray()).filter((w) => !w.deleted_at && String(w.local_date) >= since && String(w.local_date) <= day);
@@ -316,7 +334,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
               name: ex.name,
               images: ex.images ?? [],
               reps: String(ex.reps),
-              weight_kg: ex.weight_kg != null ? kgTextToInput(String(ex.weight_kg)) : '',
+              weight_kg: ex.weight_kg != null ? plannedWeight({ ...ex, weight_kg: ex.weight_kg }) : '',
               rir: '',
               // Solo como ayuda: aquí se guardan todas las series juntas y una estimación no debe entrar sin escribirla.
               weight_hint: ex.weight_kg == null ? startingWeight(ex)?.short : undefined,
@@ -324,6 +342,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
             });
           }
         }
+        prefilled.current = { gym: expanded, duration: String(w.estimated_duration_min) };
         setGym(expanded);
         setF((cur) => ({ ...cur, duration: String(w.estimated_duration_min) }));
         setFromDraft(true);
@@ -331,6 +350,30 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
     })();
   }, []);
   const usualKg = useUsualWeights(gym.map((g) => g.exercise_id));
+  const lastTime = useLastSets(gym.filter((g) => !g.block).map((g) => g.exercise_id), date);
+  const toast = useActionToast();
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const picked = useRef(false);
+  /** Lo elegido queda listo para escribir: la lista de ejercicios es larga y la fila nueva quedaría fuera de la vista. */
+  const addRow = (x: Exercise) => { picked.current = true; setGym((cur) => [...cur, rowFor(x)]); };
+  useLayoutEffect(() => {
+    if (!picked.current) return;
+    picked.current = false;
+    const row = rowsRef.current?.querySelector('fieldset:last-of-type');
+    row?.querySelector('input')?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: 'center' });
+  }, [gym]);
+  const lastText = (g: GymSet): string | null => {
+    const l = lastTime.get(g.exercise_id);
+    if (!l) return null;
+    const secs = isTimedExercise({ id: g.exercise_id, name: g.name });
+    return `La vez pasada (${formatShortDateEs(l.date)}): ${l.reps} ${secs ? 's' : l.reps === 1 ? 'rep' : 'reps'}${l.weight_kg ? ` con ${fmtWeight(l.weight_kg, getUnits())}` : ''}`;
+  };
+  const removeRow = (i: number) => {
+    const g = gym[i]!;
+    setGym(gym.filter((_, j) => j !== i));
+    toast.show('Serie quitada.', () => setGym((cur) => [...cur.slice(0, i), g, ...cur.slice(i)]));
+  };
   const cachedTp = cachedTrainingProfile();
   const homeAllowed = cachedTp?.activities.includes('casa') ? allowedPlaces(cachedTp, 'casa') : null;
   const placeOptions: [string, string][] = kind === 'casa'
@@ -408,6 +451,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
   const updGym = (i: number, patch: Partial<GymSet>) => setGym(gym.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const isGym = kind === 'gym' || kind === 'casa';
   const emptyRows = gym.filter((g) => !counts(g)).length;
+  const emptyCardio = gym.some((g) => g.minutes != null && !counts(g));
   const presets = PRESETS.filter(([, m]) => m % pool === 0);
 
   async function submit(e: Event) {
@@ -418,7 +462,12 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
     const typedDur = n(f.duration);
     if (hasTypedDur && (!typedDur || typedDur <= 0)) { setError('Escribe cuántos minutos duró el entreno.'); return; }
     const typedMov = kind === 'rapida' || kind === 'series' ? n(f.moving) : null;
-    const duration = hasTypedDur ? typedDur! : (typedMov && typedMov > 0 ? typedMov : (est?.durationMin ?? null));
+    const done = isGym ? gym.filter(counts) : [];
+    // Solo cardio, aunque se eligiera entre los ejercicios: es un entreno de cardio y no una sesión de pesas.
+    const solo = done.length > 0 && gym.every((g) => g.minutes != null);
+    const soloMin = solo ? done.reduce((a, g) => a + Number(g.minutes), 0) : 0;
+    if (solo && hasTypedDur && f.duration !== prefilled.current.duration && Math.round(typedDur!) !== Math.round(soloMin)) { setError(`Pusiste ${typedDur} min de duración y ${soloMin} min de cardio. Deja el mismo número en los dos.`); return; }
+    const duration = solo ? soloMin : hasTypedDur ? typedDur! : (typedMov && typedMov > 0 ? typedMov : (est?.durationMin ?? null));
     if (!duration || duration <= 0) {
       setError(
         kind === 'rapida'
@@ -434,8 +483,17 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
     // El servidor rechazaría estas series: mejor decirlo aquí, con la pantalla abierta.
     if (isGym && gym.some((g) => !g.block && counts(g) && !(Number.isInteger(Number(g.reps)) && Number(g.reps) <= 1000))) { setError('Las repeticiones van de 1 a 1000, sin decimales.'); return; }
     if (isGym && gym.some((g) => !g.block && counts(g) && (n(inputToKgText(g.weight_kg)) ?? 0) > 1000)) { setError(`El peso máximo es ${fmtWeight(1000, getUnits())}.`); return; }
+    if (done.some((g) => g.minutes != null && Number(g.minutes) > MAX_CARDIO_MIN)) { setError(`El cardio va de 1 a ${MAX_CARDIO_MIN} minutos.`); return; }
+    // Las series escritas en «Ejercicios» no se guardan desde otra pestaña: se dice una vez antes de dejarlas fuera.
+    if (!isGym && gym !== prefilled.current.gym && gym.some(counts) && !leaveOut.current) {
+      leaveOut.current = true;
+      setError('Tienes series de ejercicios escritas que aquí no se guardan. Guárdalas primero desde «Ejercicios», o toca Guardar otra vez para dejarlas fuera.');
+      return;
+    }
     const id = newId();
-    const title = kind === 'otro' && activity === 'cardio' && machine ? machine.slice(0, 120) : draftTitle(src.current);
+    const machines = [...new Map(done.map((g) => [g.exercise_id, g.name]))];
+    const soloActivity = !solo ? null : machines.length === 1 ? cardioActivity(machines[0]![0]) : 'cardio';
+    const title = solo ? (soloActivity === 'cardio' ? machines.map(([, name]) => name).join(' y ').slice(0, 120) : null) : kind === 'otro' && activity === 'cardio' && machine ? machine.slice(0, 120) : draftTitle(src.current);
     const swim = kind === 'rapida' || kind === 'series';
     const kmNum = n(km);
     const metersN = n(f.meters);
@@ -446,8 +504,8 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       // Una sola transacción: si algo falla no queda un entreno a medias ni se duplica al reintentar.
       await localDb.transaction('rw', [localDb.table('workout'), localDb.table('swim_set'), localDb.table('gym_set'), localDb.outbox, localDb.meta], async () => {
         await save('workout', {
-          id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym ? 'gym' : 'other',
-          activity: swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity,
+          id, local_date: date, started_at: null, kind: swim ? 'swim' : isGym && !solo ? 'gym' : 'other',
+          activity: soloActivity ?? (swim ? 'natacion' : kind === 'casa' ? 'casa' : kind === 'gym' ? 'fuerza' : activity),
           stroke: swim ? f.stroke : null, duration_min: duration, moving_min: swim ? typedMov : null,
           distance_m: isGym ? null : distance, avg_hr: n(f.hr), swolf: swim ? n(f.swolf) : null,
           kcal_device: n(f.kcal), rpe, title, notes: f.notes.trim() && f.notes !== title ? f.notes : null, source: watch ? 'screenshot' : 'manual',
@@ -464,12 +522,13 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
             });
           }
         }
-        if (isGym) {
+        if (isGym && !solo) {
           let ord = 0;
           for (const g of gym.filter(counts)) {
             if (g.block) {
-              const s = Math.min(3600, Math.round(Number(g.seconds) || 0));
-              if (s > 0) {
+              const rows = g.minutes != null ? cardioRows(g.minutes) : [Math.min(3600, Math.round(Number(g.seconds) || 0))];
+              for (const s of rows) {
+                if (!(s > 0)) continue;
                 await save('gym_set', { id: newId(), workout_id: id, ord: ++ord, exercise_id: g.exercise_id, reps: null, weight_kg: null, rir: null, block: g.block, duration_s: s, ...(g.rounds ? { rounds: g.rounds } : {}) });
               }
               continue;
@@ -778,28 +837,13 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
                 </label>
               ))}
             </div>
-            <label for="exq">Buscar ejercicio</label>
-            <input id="exq" value={exQ} enterKeyHint="search" onInput={(e) => setExQ((e.target as HTMLInputElement).value)} placeholder="cuerda, lagartijas, remo…" />
-            {exOffline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión: mostrando ejercicios guardados en el teléfono.</span></p>}
-            <ul class="ex-list">{exercises.slice(0, 24).map((x) => (
-              <li key={x.id}><button type="button" class="ex-pick" onClick={() => setGym([...gym, { exercise_id: x.id, name: x.name, images: x.images ?? [], reps: '', weight_kg: '', rir: '' }])}>
-                {x.images?.[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
-                <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small></span>
-              </button></li>
-            ))}</ul>
-            <details class="more" open={creating} onToggle={(e) => setCreating((e.target as HTMLDetailsElement).open)}>
-              <summary>¿No está? Crea tu ejercicio</summary>
-              {creating && <OwnExerciseForm name={exQ.trim()} onSaved={(x) => {
-                exCacheRef.current.clear();
-                setGym([...gym, { exercise_id: x.id, name: x.name, images: [], reps: '', weight_kg: '', rir: '' }]);
-                setCreating(false);
-              }} />}
-            </details>
-            {gym.map((g, i) => (
+            <div ref={rowsRef}>{gym.map((g, i) => (
               <fieldset key={`${g.exercise_id}-${i}`} class="set">
                 <legend>{g.name}{g.block ? ` · ${g.block === 'cardio' ? 'cardio' : 'calentamiento'}` : ''}</legend>
                 {(i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && <ExerciseImages id={g.exercise_id} name={g.name} images={g.images} />}
-                {g.block ? (
+                {g.minutes != null ? (
+                  <input aria-label={`Minutos ${g.name} ${i + 1}`} placeholder="minutos" type="number" inputMode="numeric" min={0} value={g.minutes} onInput={(e) => updGym(i, { minutes: (e.target as HTMLInputElement).value })} />
+                ) : g.block ? (
                   <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.seconds ?? ''} onInput={(e) => updGym(i, { seconds: (e.target as HTMLInputElement).value })} />
                 ) : isMobility(g.exercise_id) ? (
                   <input aria-label={`Segundos ${g.name} ${i + 1}`} placeholder="segundos" type="number" inputMode="numeric" min={0} max={3600} value={g.reps} onInput={(e) => updGym(i, { reps: (e.target as HTMLInputElement).value })} />
@@ -808,13 +852,32 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
                   <input aria-label={`${getUnits() === 'imperial' ? 'Lb' : 'Kg'} ${g.name} ${i + 1}`} placeholder={g.weight_hint ?? weightUnit(getUnits())} type="number" inputMode="decimal" step="any" value={g.weight_kg} onInput={(e) => updGym(i, { weight_kg: (e.target as HTMLInputElement).value })} />
                   <input hidden={!detail} aria-label={`RIR ${g.name} ${i + 1}`} placeholder="RIR" type="number" inputMode="numeric" value={g.rir} onInput={(e) => updGym(i, { rir: (e.target as HTMLInputElement).value })} />
                 </div>}
+                {!g.block && (i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && lastText(g) && <p class="muted field-hint num">{lastText(g)}</p>}
                 {!g.block && !isMobility(g.exercise_id) && <AvisoPeso kg={n(inputToKgText(g.weight_kg))} usual={usualKg.get(g.exercise_id)} />}
-                <div class="item-row">
-                  <button type="button" class="link" onClick={() => setGym([...gym.slice(0, i + 1), { ...g, reps: '', rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button>
-                  <button type="button" class="link alert" onClick={() => setGym(gym.filter((_, j) => j !== i))}>Quitar</button>
+                <div class="item-row" style={{ justifyContent: 'space-between' }}>
+                  {g.minutes == null ? <button type="button" class="link" aria-label={`Otra serie de ${g.name}`} onClick={() => setGym([...gym.slice(0, i + 1), { ...g, rir: '' }, ...gym.slice(i + 1)])}>Otra serie</button> : <span />}
+                  <button type="button" class="link alert" aria-label={`Quitar serie ${i + 1} de ${g.name}`} onClick={() => removeRow(i)}>Quitar</button>
                 </div>
               </fieldset>
-            ))}
+            ))}</div>
+            <label for="exq">Buscar ejercicio</label>
+            <input id="exq" value={exQ} enterKeyHint="search" onInput={(e) => { setExQ((e.target as HTMLInputElement).value); setExLimit(EX_PAGE); }} placeholder="cuerda, lagartijas, remo…" />
+            {exOffline && <p class="banner offline"><IconWifiOff size={18} /><span>Sin conexión: mostrando ejercicios guardados en el teléfono.</span></p>}
+            <ul class="ex-list">{exercises.slice(0, exLimit).map((x) => (
+              <li key={x.id}><button type="button" class="ex-pick" onClick={() => addRow(x)}>
+                {x.images?.[0] ? <img src={x.images[0]} alt="" loading="lazy" width={96} height={64} /> : <span class="ex-noimg" aria-hidden="true" />}
+                <span>{x.name}<br /><small class="muted">{x.muscle_groups.slice(0, 3).join(', ')}</small></span>
+              </button></li>
+            ))}</ul>
+            {exercises.length > exLimit && <button type="button" class="btn full" onClick={() => setExLimit(exLimit + EX_PAGE)}>Ver más ({exercises.length - exLimit})</button>}
+            <details class="more" open={creating} onToggle={(e) => setCreating((e.target as HTMLDetailsElement).open)}>
+              <summary>¿No está? Crea tu ejercicio</summary>
+              {creating && <OwnExerciseForm name={exQ.trim()} onSaved={(x) => {
+                exCacheRef.current.clear();
+                addRow(x);
+                setCreating(false);
+              }} />}
+            </details>
           </section>
         )}
 
@@ -827,10 +890,11 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
           <textarea id="notes" rows={2} value={f.notes} onInput={set('notes')} placeholder="hombro derecho tenso, buena técnica…" />
         </section>
 
-        {isGym && emptyRows > 0 && <p class="muted" role="status">{emptyRows === 1 ? '1 serie sin repeticiones no se guardará.' : `${emptyRows} series sin repeticiones no se guardarán.`}</p>}
+        {isGym && emptyRows > 0 && <p class="muted" role="status">{emptyCardio ? 'Lo que dejaste vacío no se guardará.' : emptyRows === 1 ? '1 serie sin repeticiones no se guardará.' : `${emptyRows} series sin repeticiones no se guardarán.`}</p>}
         {error && <p class="error" role="alert">{error}</p>}
         <button class="btn primary full" disabled={busy}>Guardar entreno</button>
       </form>
+      {toast.node}
     </main>
   );
 }

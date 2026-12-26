@@ -7,7 +7,7 @@ const save = vi.fn(async () => {});
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 const exApi = vi.fn(async (_path: string) => [
-  { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['cardio'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+  { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['pantorrilla'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
 ]);
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (exApi as any)(...a), apiFetch: vi.fn() }));
 
@@ -23,7 +23,7 @@ beforeEach(async () => {
   save.mockClear();
   exApi.mockReset();
   exApi.mockResolvedValue([
-    { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['cardio'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+    { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['pantorrilla'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
   ]);
   await Promise.all(localDb.tables.map((t) => t.clear()));
 });
@@ -525,7 +525,8 @@ it('si falla una serie no queda un entreno a medias, avisa y se puede reintentar
 
 it('una serie sin repeticiones se avisa y no se guarda', async () => {
   await openGym();
-  fireEvent.click(screen.getByRole('button', { name: 'Otra serie' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Otra serie/ }));
+  setVal('Reps Salto con cuerda 2', '');
   expect(screen.getByText('1 serie sin repeticiones no se guardará.')).toBeTruthy();
   fireEvent.click(saveBtn());
   await waitFor(() => expect(save.mock.calls.filter((c: any[]) => c[0] === 'gym_set')).toHaveLength(1));

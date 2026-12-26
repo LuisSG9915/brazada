@@ -22,6 +22,7 @@ import { isGentleMode } from '../gentle-mode';
 import { TrainingWeekCard } from '../components/TrainingWeekCard';
 import { TravesiaMap } from '../components/TravesiaMap';
 import { PostalesCard } from '../components/PostalesCard';
+import { cachedTrainingProfile } from '../training-profile';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
 import { fmtMmSs } from '../../shared/css';
@@ -276,6 +277,7 @@ export function Progreso() {
   const badges = badgesFor(data);
   const earned = badges.filter((b) => b.earned).length;
   const trav = travesiaProgress(data.totals.swim_m);
+  const swims = data.totals.swim_m > 0 || Boolean(cachedTrainingProfile()?.activities.includes('natacion'));
   const weekStreak = data.totals.week_streak ?? 0;
   const gentle = isGentleMode();
   const tdeeCopy = data.tdee_status ? tdeeStatusCopy(data.tdee_status) : null;
@@ -330,7 +332,7 @@ export function Progreso() {
 
       <StrengthCard />
 
-      <section class="card" aria-label="Travesías">
+      {swims && <section class="card" aria-label="Travesías">
         <h2>Travesías</h2>
         <p class="muted">Metas de distancia que completas con tus metros nadados. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
         <TravesiaMap swimM={data.totals.swim_m} />
@@ -339,7 +341,7 @@ export function Progreso() {
           ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
           : <p class="muted">¡Cruzaste todas las travesías!</p>}
         {trav.done.length > 0 && <ul class="travesia-done-list">{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
-      </section>
+      </section>}
 
       <PostalesCard totals={data.totals} />
 

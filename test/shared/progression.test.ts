@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTimedExercise, nextGymPrescription, nextWalkMinutes, swimVolumeFactor, needsDeload, isStalled, GOAL_RANGES } from '../../src/shared/progression';
+import { doseText, isTimedExercise, nextGymPrescription, nextWalkMinutes, swimVolumeFactor, needsDeload, isStalled, GOAL_RANGES } from '../../src/shared/progression';
 
 it('sin historial: inicio del rango, sin peso, sin nota', () => {
   expect(nextGymPrescription({ goal: 'mantener', place: 'mancuernas', last: null, holdProgress: false }))
@@ -208,4 +208,9 @@ describe('nextGymPrescription en descarga', () => {
     expect(rx.progression_note).toMatch(/descarga/i);
     expect(rx.progression_note).not.toMatch(/peso/);
   });
+});
+
+it('la dosis dice segundos en los ejercicios por tiempo', () => {
+  expect(doseText({ exercise_id: 'ex_plancha', name: 'Plancha', sets: 3, reps: 35 })).toBe('3×35 s');
+  expect(doseText({ exercise_id: 'a', name: 'Press de banca', sets: 3, reps: 10 })).toBe('3×10');
 });

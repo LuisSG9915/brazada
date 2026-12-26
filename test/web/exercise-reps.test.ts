@@ -39,6 +39,9 @@ it('distingue cambio de lado al terminar, a la mitad o ninguno', () => {
   expect(rhythmOf('fx_Concentration_Curls').sides).toBe('after');
   expect(rhythmOf('ex_sentadilla_bulgara').sides).toBe('after');
   expect(rhythmOf('fx_Glute_Kickback').sides).toBe('half');
+  expect(rhythmOf('ex_plancha_lateral').sides).toBe('after');
+  expect(rhythmOf('fx_Ankle_Circles').sides).toBe('half');
+  expect(rhythmOf('fx_Arm_Circles').sides).toBeNull();
   for (const id of ['ex_press_banca', 'ex_zancadas', 'ex_kettlebell_swing']) expect(rhythmOf(id).sides).toBeNull();
 });
 it('sin animación hay un ritmo general', () => {

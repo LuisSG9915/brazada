@@ -69,6 +69,10 @@ export type PersistedPlayerState = {
   /** Pulso acumulado de la sesión. */
   hr?: HrStats;
   timedRunning: boolean;
+  /** Lado en curso de un ejercicio que se aguanta por cada lado. */
+  timedSide?: 1 | 2;
+  /** Segundos aguantados en el primer lado. */
+  firstSide?: number | null;
   timedLeft: number;
   timedEndAtMs: number | null;
   restLeft: number;

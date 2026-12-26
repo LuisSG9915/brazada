@@ -1,4 +1,6 @@
 import { isMobility } from './exercise-meta';
+import { KG_PER_LB, weightIn } from './units';
+
 export type Goal = 'perder' | 'mantener' | 'recomposicion' | 'ganar' | 'rendimiento';
 export type RepRange = { min: number; max: number; sets: number; rir: number; rest_s: number };
 
@@ -25,6 +27,37 @@ export const WEIGHT_STEP: Record<string, number> = {
   mancuernas: 2,
   kettlebell: 2,
 };
+/** Lo mismo en libras, por equipo. */
+const WEIGHT_STEP_LB: Record<string, number> = { barra: 5, maquinas: 10, poleas: 5, mancuernas: 5, kettlebell: 5 };
+
+const multiple = (x: number, of: number) => Math.abs(x / of - Math.round(x / of)) < 1e-6;
+/** ¿Este peso se anotó en libras? Se guarda en kilos con dos decimales: 95 lb queda en 43.09. */
+export function isLb(kg: number): boolean {
+  if (!(kg > 0) || multiple(kg, 1) || multiple(kg, 1.25)) return false;
+  const lb = kg / KG_PER_LB;
+  // Medios kilos: solo si caen en un disco de libras (140 lb son 63.50 kg); 43 lb también darían 19.5.
+  const typed = multiple(kg, 0.5) ? [Math.round(lb / 5) * 5] : [Math.round(lb), Math.round(lb / 2.5) * 2.5];
+  return typed.some((v) => v > 0 && Math.abs(weightIn(v, 'imperial') - kg) < 0.006);
+}
+
+/**
+ * Pesos que existen alrededor de `now`, en la unidad en que se anotó. En kilos, quien usa libras recibiría escalones que no
+ * tiene: 9.07 kg (20 lb) bajaría a 8 kg, que no es ninguna mancuerna de libras. undefined sin saltos definidos.
+ */
+export function weightGrid(place: string, now: number | null): { step: number; down: (kg: number) => number; up: (kg: number) => number; bar: number } | undefined {
+  const kgStep = WEIGHT_STEP[place];
+  if (kgStep === undefined) return undefined;
+  if (now == null || !isLb(now)) return { step: kgStep, down: (kg) => Math.floor(kg / kgStep + 1e-6) * kgStep, up: (kg) => kg + kgStep, bar: EMPTY_BAR_KG };
+  const lb = WEIGHT_STEP_LB[place]!;
+  const out = (v: number) => weightIn(v, 'imperial');
+  return {
+    step: lb * KG_PER_LB,
+    down: (kg) => out(Math.floor(kg / KG_PER_LB / lb + 3e-3) * lb),
+    up: (kg) => out(Math.round((kg / KG_PER_LB) * 10) / 10 + lb),
+    bar: out(45),
+  };
+}
+
 export const BODYWEIGHT_UPGRADE: Record<string, string> = {
   'fx_Incline_Push-Up': 'ex_lagartijas',
   ex_lagartijas: 'fx_Push-Ups_With_Feet_Elevated',
@@ -41,6 +74,10 @@ export function isTimedExercise(ex: { id: string; name: string }): boolean {
   const name = fold(ex.name);
   return name.includes('plancha') || name.includes('colgarse') || isMobility(ex.id);
 }
+
+/** «3×10», o «3×35 s» si se mide por tiempo. */
+export const doseText = (ex: { exercise_id: string; name: string; sets: number; reps: number }): string =>
+  `${ex.sets}×${ex.reps}${isTimedExercise({ id: ex.exercise_id, name: ex.name }) ? ' s' : ''}`;
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -81,6 +118,14 @@ export function isTooHeavy(sets: readonly LoggedSet[], range: RepRange): boolean
 /** ¿Logró las repeticiones en todas las series de trabajo, aunque fueran menos series? */
 export const didReps = (sets: readonly LoggedSet[], range: RepRange): boolean => isHeavyButDone(mainSets(sets).sets, range);
 
+/** Peso de la semana de descarga: 10 % menos, a un peso que exista, y con la barra nunca menos que la barra vacía. null sin saltos definidos. */
+export function deloadWeight(kg: number, place: string): number | null {
+  const grid = weightGrid(place, kg);
+  if (!grid || kg <= 0) return null;
+  const down = grid.down(kg * 0.9);
+  return place === 'barra' && kg >= grid.bar ? Math.max(grid.bar, down) : down;
+}
+
 /** Repeticiones que hacen falta con `now` kg para no quedarse corto al subir un escalón. */
 function repsBeforeJump(now: number, step: number, range: RepRange): number {
   const reps = Math.ceil((1 + step / now) * (30 + range.min) - 30 - range.rir - 1e-6);
@@ -89,10 +134,10 @@ function repsBeforeJump(now: number, step: number, range: RepRange): number {
 
 /** El peso que exista más cercano por debajo de `target`, al menos un escalón menos; el mismo si no se puede bajar. */
 export function lighterWeight(target: number, now: number, place: string): number {
-  const step = WEIGHT_STEP[place];
-  if (step === undefined) return now;
-  const kg = Math.min(Math.floor(target / step + 1e-6) * step, Math.ceil(now / step - 1e-6) * step - step);
-  const floor = place === 'barra' && now >= EMPTY_BAR_KG ? EMPTY_BAR_KG : step;
+  const grid = weightGrid(place, now);
+  if (!grid) return now;
+  const kg = Math.min(grid.down(target), grid.down(now - grid.step * 1e-2));
+  const floor = place === 'barra' && now >= grid.bar ? grid.bar : grid.down(grid.step);
   return Math.min(now, Math.max(floor, kg));
 }
 
@@ -114,11 +159,12 @@ export function nextGymPrescription(args: {
     return { ...base, reps: range.min, weight_kg: null, progression_note: null };
   }
 
-  const step = WEIGHT_STEP[args.place];
-  const weights = step !== undefined
+  const weights = WEIGHT_STEP[args.place] !== undefined
     ? logged.map((s) => s.weight_kg).filter((w): w is number => w != null && Number.isFinite(w) && w > 0)
     : [];
-  const weight0 = step !== undefined && weights.length > 0 ? Math.max(...weights) : null;
+  const weight0 = weights.length > 0 ? Math.max(...weights) : null;
+  const grid = weightGrid(args.place, weight0);
+  const step = grid?.step;
   const workingSets = weight0 != null ? logged.filter((s) => s.weight_kg === weight0) : logged;
   const reps0 = Math.max(...workingSets.map((s) => s.reps));
 
@@ -134,7 +180,7 @@ export function nextGymPrescription(args: {
   if (args.deload) {
     // 36 kg en barra se queda en 35: siempre hacia abajo, a un peso que exista y nunca a 0
     // (mancuerna de 2 kg con paso de 2 se queda en 2; ahí la descarga son las series y el RIR).
-    const down = step !== undefined && weight0 != null && weight0 > 0 ? Math.floor((weight0 * 0.9) / step) * step : null;
+    const down = weight0 != null ? deloadWeight(weight0, args.place) : null;
     const eased = down != null && down > 0 ? down : weight0;
     const light = eased != null && fair != null ? Math.min(eased, fair) : eased;
     const lighter = light != null && weight0 != null && light < weight0;
@@ -174,7 +220,7 @@ export function nextGymPrescription(args: {
       if (args.capReps) return { ...repeat, reps: range.max };
       return { ...base, reps: reps0 + 1, weight_kg: weight0, progression_note: `${prefix} → ${reps0 + 1} reps: el siguiente peso aún queda lejos` };
     }
-    const w = weight0 + step;
+    const w = grid!.up(weight0);
     const rirs = workingSets.map((s) => s.rir).filter((r): r is number => r != null);
     const spare = rirs.length ? ` y te sobraron ${Math.min(...rirs)}` : '';
     return { ...base, reps: range.min, weight_kg: w, progression_note: `${prefix}${spare} → ${fmt(w)} kg` };

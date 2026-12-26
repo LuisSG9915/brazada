@@ -22,6 +22,8 @@ export function groupCardioSessions(
 ): CardioSession[] {
   const map = new Map<string, CardioSession>();
   for (const r of rows) {
+    // Cardio seguido anotado a mano: no es un intervalo y no dice nada del nivel.
+    if (r.duration_s != null && r.duration_s >= ROUND_S) continue;
     const key = `${r.workout_id}|${r.exercise_id}`;
     let s = map.get(key);
     if (!s) map.set(key, (s = { exercise_id: r.exercise_id, duration_min: r.duration_min, rpe: r.rpe, rounds: r.rounds, seconds: [] }));

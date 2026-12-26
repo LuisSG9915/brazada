@@ -2,7 +2,7 @@ import { addDays } from './dates';
 import { levelOf } from './exercise-meta';
 import { isExplosive, isOneSided } from './exercise-swap';
 import {
-  BODYWEIGHT_UPGRADE, didReps, GOAL_RANGES, WEIGHT_STEP, foldMuscle, isStalled, isTimedExercise, isTooHeavy, lighterWeight, mainSets, nextGymPrescription,
+  BODYWEIGHT_UPGRADE, didReps, GOAL_RANGES, WEIGHT_STEP, foldMuscle, isLb, isStalled, isTimedExercise, isTooHeavy, lighterWeight, mainSets, nextGymPrescription, deloadWeight,
   type Goal, type LoggedSet, type RepRange,
 } from './progression';
 import type { DerivedConstraints } from './readiness';
@@ -85,6 +85,8 @@ type Args = {
 };
 
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** Media distancia entre dos múltiplos de 5 lb. */
+const LB_ROUND_KG = 1.15;
 const weightOf = (s: GymSession) => mainSets(s.sets).weight ?? 0;
 
 /**
@@ -94,11 +96,16 @@ const weightOf = (s: GymSession) => mainSets(s.sets).weight ?? 0;
  */
 function withoutDeload(list: GymSession[], range: RepRange, place: string, deloadNow: boolean): GymSession[] {
   const kg = list.length ? weightOf(list[0]!) : 0;
-  const heavy = kg > 0 ? list.findIndex((s) => weightOf(s) > kg) : -1;
-  const step = WEIGHT_STEP[place];
-  if (heavy < 1 || step === undefined || days(list[heavy]!.date, list[0]!.date) > 14) return list;
+  // Si cambió de kilos a libras a media descarga, el redondeo deja unas sesiones apenas más pesadas que otras: siguen siendo de descarga.
+  const heavy = kg > 0 ? list.findIndex((s) => weightOf(s) > kg + (isLb(kg) !== isLb(weightOf(s)) ? LB_ROUND_KG : 0)) : -1;
+  if (heavy < 1 || days(list[heavy]!.date, list[0]!.date) > 14) return list;
   const before = list.slice(heavy);
-  if (Math.abs(Math.floor((weightOf(before[0]!) * 0.9) / step) * step - kg) > 1e-6) return list;
+  const eased = deloadWeight(weightOf(before[0]!), place);
+  // Con historial en kilos y pantalla en libras, lo que se anota es la receta llevada al múltiplo de 5 lb más cercano.
+  const isEased = (w: number) => eased != null && Math.abs(eased - w) <= (isLb(w) ? LB_ROUND_KG : 1e-6);
+  // Con la unidad cambiada a media descarga, la receta se reconoce en su primera sesión.
+  const opening = weightOf(list[heavy - 1]!);
+  if (!isEased(kg) && !(isLb(kg) !== isLb(opening) && isEased(opening))) return list;
   const setsBefore = mainSets(before[0]!.sets).sets.length;
   const light = list.slice(0, heavy).every((s) => {
     const work = mainSets(s.sets).sets;

@@ -4,7 +4,8 @@ import { localDayTraining } from '../db/programs';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
-import { fmtWeight } from '../../shared/units';
+import { weightUnit } from '../../shared/units';
+import { plannedWeight, progressionText } from '../starting-weight-text';
 import { getUnits, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
@@ -46,7 +47,7 @@ import {
   COMBINE_MIN_MINUTES, applyCombination, combineBudget, combineSuffix, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, needsLowImpact,
 } from '../../shared/combined-session';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
-import { GOAL_RANGES, type Goal } from '../../shared/progression';
+import { GOAL_RANGES, doseText, isTimedExercise, type Goal } from '../../shared/progression';
 
 type SuggestionApiResponse = {
   id?: string;
@@ -964,11 +965,11 @@ export function SugerenciaEntreno({
                     <div class="sugg-ex-head">
                       <strong>{ex.name}</strong>
                       <span class="num">
-                        {ex.sets}×{ex.reps}{ex.weight_kg != null ? ` · ${fmtWeight(Number(ex.weight_kg), getUnits())}` : ''} · RIR {ex.rir} · {ex.rest_s} s desc.
+                        {doseText(ex)}{ex.weight_kg != null ? ` · ${plannedWeight({ ...ex, weight_kg: ex.weight_kg })} ${weightUnit(getUnits())}` : ''}{ex.rir > 0 && !isTimedExercise({ id: ex.exercise_id, name: ex.name }) ? ` · que te sobren ${ex.rir}` : ''} · {ex.rest_s} s desc.
                       </span>
                     </div>
                     {change?.exercise_ids.includes(ex.exercise_id) && NOT_TODAY}
-                    {ex.progression_note && <p class="muted sugg-progression">{ex.progression_note}</p>}
+                    {ex.progression_note && <p class="muted sugg-progression">{progressionText(ex)}</p>}
                     <StartingWeight ex={ex} />
                     {configured && ex.place && ex.place !== 'casa' && data.workout.activity &&
                       (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&

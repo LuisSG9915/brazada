@@ -51,12 +51,13 @@ export function deduceExercises(rows: SetRow[]): Deduced[] {
   });
 }
 
-/** Última vez que hizo cada ejercicio, contando hoy y sin entrenos quitados. */
-async function lastSets(ids: string[]): Promise<Map<string, { date: string; reps: number; weight_kg: number | null }>> {
+export type LastSet = { date: string; reps: number; weight_kg: number | null };
+/** Última vez que hizo cada ejercicio, contando hoy y sin entrenos quitados. Con `until`, sin mirar lo posterior a ese día. */
+export async function lastSets(ids: string[], until?: string): Promise<Map<string, LastSet>> {
   const sets = ((await localDb.table('gym_set').where('exercise_id').anyOf(ids).toArray()) as (SetRow & { workout_id: string })[]).filter(isMain);
-  const workouts = new Map((await localDb.table('workout').bulkGet([...new Set(sets.map((s) => s.workout_id))])).flatMap((w) => (w && !w.deleted_at ? [[String(w.id), w] as const] : [])));
+  const workouts = new Map((await localDb.table('workout').bulkGet([...new Set(sets.map((s) => s.workout_id))])).flatMap((w) => (w && !w.deleted_at && (!until || String(w.local_date) <= until) ? [[String(w.id), w] as const] : [])));
   const keyOf = (id: string) => { const w = workouts.get(id)!; return `${w.local_date}|${w.started_at ?? ''}|${id}`; };
-  const out = new Map<string, { date: string; reps: number; weight_kg: number | null }>();
+  const out = new Map<string, LastSet>();
   for (const id of ids) {
     const own = sets.filter((s) => s.exercise_id === id && workouts.has(s.workout_id));
     if (!own.length) continue;

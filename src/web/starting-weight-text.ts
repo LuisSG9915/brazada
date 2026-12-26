@@ -1,5 +1,6 @@
+import { isLb } from '../shared/progression';
 import { LOAD, type LoadUnit } from '../shared/starting-weight';
-import { weightOut, weightUnit, type UnitSystem } from '../shared/units';
+import { weightIn, weightOut, weightUnit, type UnitSystem } from '../shared/units';
 import { getUnits } from './units';
 
 const SUFFIX: Record<LoadUnit, string> = { cada_una: ' cada una', una: '', total_barra: ' total con barra', maquina: '' };
@@ -22,4 +23,38 @@ export function startingWeight(ex: { exercise_id: string; est_weight_kg?: number
     input: String(n), short,
     text: `Empieza con ${short}${load ? SUFFIX[load] : ''} · estimado. Si te sobran más de 4 repeticiones, sube.`,
   };
+}
+
+type Planned = { exercise_id: string; place?: string | null; weight_kg: number };
+
+/** El número en libras que la persona anotó, si este peso salió de un registro en libras; si no, null. */
+function typedLb(kg: number): number | null {
+  if (!isLb(kg)) return null;
+  const lb = weightOut(kg, 'imperial');
+  const same = (v: number) => v > 0 && Math.abs(weightIn(v, 'imperial') - kg) < 0.006;
+  return [Math.round(lb), Math.round(lb / 2.5) * 2.5].find(same) ?? null;
+}
+
+/**
+ * Peso recetado, como va en el campo. La receta se calcula en kilos: en libras se lleva al múltiplo de 5 más cercano,
+ * que es el que existe en discos y mancuernas. Lo que la persona anotó en libras se queda exacto.
+ */
+export function plannedWeight(ex: Planned, s: UnitSystem = getUnits()): string {
+  const kg = Number(ex.weight_kg);
+  if (s === 'metric') return String(ex.weight_kg);
+  const typed = typedLb(kg);
+  if (typed != null) return String(typed);
+  const bar = (LOAD[ex.exercise_id]?.equip ?? ex.place) === 'barra' && kg >= 20;
+  return String(Math.max(bar ? EMPTY_BAR_LB : LB_STEP, Math.round(weightOut(kg, s) / LB_STEP) * LB_STEP));
+}
+
+/** Nota de progresión en la unidad de la persona, con el mismo peso que se lee en el campo. */
+export function progressionText(ex: { exercise_id: string; place?: string | null; weight_kg?: number | null; progression_note?: string | null }, s: UnitSystem = getUnits()): string {
+  const note = ex.progression_note ?? '';
+  if (s === 'metric') return note;
+  const kilos = [...new Set([...note.matchAll(/(\d+(?:\.\d+)?) kg/g)].map((m) => Number(m[1])))];
+  const text = new Map(kilos.map((kg) => [kg, plannedWeight({ ...ex, weight_kg: kg }, s)]));
+  // Dos pesos en kilos pueden caer en el mismo disco de libras: el de antes se dice exacto, para no leer «20 lb → 20 lb».
+  if (kilos.length === 2 && text.get(kilos[0]!) === text.get(kilos[1]!)) text.set(kilos[0]!, String(weightOut(kilos[0]!, s)));
+  return note.replace(/(\d+(?:\.\d+)?) kg/g, (_, n: string) => `${text.get(Number(n))} ${weightUnit(s)}`);
 }

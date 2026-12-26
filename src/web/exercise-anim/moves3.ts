@@ -284,7 +284,7 @@ export const FIRST_TURNS: Record<string, TurnMove> = {
       [0.8, 0, 0, 'Codo debajo del hombro y piernas estiradas.'],
       [1.3, 0, 1, 'Sube la cadera hasta quedar recto.'],
       [3.2, 1, 1, 'Aguanta en línea de cabeza a pies.'],
-      [1.3, 1, 0, 'Al terminar, baja y cambia de lado.'],
+      [1.3, 1, 0, 'Baja. Al terminar, cambia de lado.'],
     ],
   },
   fx_Monster_Walk: {
