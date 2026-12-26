@@ -2879,11 +2879,146 @@ a.plan-line:active {
 .adv-zones li { margin: 0.15rem 0; }
 
 /* ── Respiración (/respiracion) ─────────────────────────── */
-.breath-group h3 { margin: 0.9rem 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.breath-airway { margin: 0.2rem 0 0.6rem; font-size: 0.85rem; }
+.breath-sos-pill {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--r-pill);
+  background: var(--float-soft);
+  border: 1px solid color-mix(in srgb, var(--float) 45%, transparent);
+  color: var(--terra-ink);
+  font-weight: 700;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.breath-hero {
+  background: linear-gradient(155deg, var(--lane-soft) 0%, var(--foam) 72%);
+  border-color: var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.breath-hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+}
+.breath-crisis {
+  margin: 0.45rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--foam-soft);
+  font-size: 0.85rem;
+}
+.breath-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+@media (max-width: 340px) {
+  .breath-grid { grid-template-columns: 1fr; }
+}
+.breath-pattern-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 4.75rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--foam-soft);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-press) var(--ease-out);
+}
+.breath-pattern-card:active { transform: scale(0.98); }
+.breath-pattern-card.on {
+  background: var(--lane-soft);
+  border-color: var(--lane);
+  box-shadow: 0 0 0 1px var(--lane);
+}
+.breath-pattern-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+.breath-pattern-name {
+  font-weight: 700;
+  font-size: 0.94rem;
+  line-height: 1.2;
+}
+.breath-intent-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--r-pill);
+  background: var(--foam);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.breath-pattern-card.on .breath-intent-badge {
+  color: var(--lane);
+  border-color: var(--border-strong);
+}
+
+/* Diagrama proporcional de ritmo */
+.breath-diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+}
+.breath-diagram-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 0.45rem;
+}
+.breath-diagram.compact .breath-diagram-bars { height: 0.35rem; }
+.breath-seg {
+  position: relative;
+  height: 100%;
+  min-width: 8px;
+  flex-basis: 0;
+  border-radius: var(--r-pill);
+}
+.breath-seg-inhale { background: var(--lane); }
+.breath-seg-hold { background: var(--tile-deep); }
+.breath-seg-exhale { background: var(--float); }
+.breath-seg-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--foam);
+  transform: translateX(-50%);
+}
+.breath-diagram-labels {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.breath-detail { margin-top: 0.85rem; }
+.breath-detail p { margin: 0.15rem 0; font-size: 0.92rem; }
+.breath-airway { font-size: 0.85rem; }
+.breath-box-sec { margin-top: 0.6rem; }
 .breath-actions { display: flex; flex-wrap: wrap; width: 100%; margin-top: 0.8rem; gap: 0.6rem; }
-.breath-sos { margin-top: 0.6rem; }
-.breath-actions .btn { flex: 1; }
+.breath-actions .btn { flex: 1; min-height: 2.75rem; }
 .breath-vibrate { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-top: 0.4rem; }
 .breath-vibrate input { accent-color: var(--olive); }
 .breath-tip { font-size: 0.85rem; margin: 0.8rem 0 0; }
@@ -2891,44 +3026,343 @@ a.plan-line:active {
 .breath-mood .chip { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.3rem; justify-content: center; }
 .breath-safety { margin-top: 0.8rem; padding: 0.7rem 0.8rem; border-radius: var(--r-md, 0.75rem); border: 1px solid var(--border-strong); background: var(--lane-soft); }
 .breath-safety p { margin: 0; font-size: 0.9rem; }
-.breath-free { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
+
+/* Modo libre y presets nombrados */
+.breath-free { display: grid; gap: 0.6rem; margin-top: 0.85rem; }
 .breath-slider { display: grid; gap: 0.2rem; font-size: 0.9rem; }
 .breath-slider input { width: 100%; accent-color: var(--olive); min-height: 2.75rem; }
+.breath-preset-save { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.breath-preset-input {
+  flex: 1 1 10rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--foam);
+  color: var(--ink);
+  font: inherit;
+}
+.breath-preset-list { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+.breath-preset-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--foam-soft);
+}
+.breath-preset-use { font-weight: 700; min-height: 2.75rem; }
+.breath-preset-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.breath-preset-actions .chip { min-height: 2.75rem; font-size: 0.85rem; }
+.breath-preset-edit { display: flex; flex-wrap: wrap; gap: 0.4rem; width: 100%; align-items: center; }
+.breath-preset-note { font-size: 0.8rem; margin: 0; }
+
+/* Tarjeta de acción y botón de ajustes */
+.breath-cta-card { display: flex; flex-direction: column; gap: 0.65rem; }
+.breath-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.breath-settings-summary { margin: 0; font-size: 0.9rem; }
+
+/* Hoja modal nativa <dialog> */
+dialog.breath-sheet {
+  width: min(100% - 1.5rem, 28rem);
+  max-height: min(90dvh, 42rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--foam);
+  color: var(--ink);
+  box-shadow: var(--shadow-dock);
+}
+dialog.breath-sheet:modal { overscroll-behavior: contain; }
+dialog.breath-sheet::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(23, 18, 15, 0.45);
+}
+.breath-sheet-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.1rem;
+}
+.breath-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.breath-sheet-section { display: flex; flex-direction: column; gap: 0.45rem; }
+.breath-sheet-section h3 {
+  margin: 0;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.breath-sheet-note { margin: 0; font-size: 0.85rem; }
+.breath-sheet-switches { gap: 0.25rem; }
+.breath-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+/* Interruptor unificado con role="switch" (evita atributo HTML `switch` no soportado en Android WebView). */
+input[type='checkbox'].breath-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  margin: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--tile-deep);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+input[type='checkbox'].breath-switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--foam);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+input[type='checkbox'].breath-switch:checked {
+  background: var(--lane);
+  border-color: var(--lane);
+}
+input[type='checkbox'].breath-switch:checked::before {
+  transform: translateX(1.25rem);
+}
+.breath-sheet-foot { padding-top: 0.25rem; }
+
+/* Historial plegable (<details>) */
+.breath-history { padding: 0; overflow: clip; }
+.breath-history-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.85rem 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.breath-history-summary::-webkit-details-marker { display: none; }
+.breath-history-summary::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.breath-history[open] > .breath-history-summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .breath-history-summary::before { transition: transform var(--dur-fast) ease; }
+  .breath-history::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s allow-discrete, display 0.25s allow-discrete;
+  }
+  .breath-history:not([open])::details-content { block-size: 0; }
+}
+.breath-history-body {
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.breath-history-delta { margin: 0.65rem 0 0; font-size: 0.9rem; font-weight: 700; color: var(--lane); }
+.breath-history-empty { margin: 0.65rem 0 0; font-size: 0.9rem; }
+.breath-history-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.breath-history-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.6rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.breath-history-item:last-child { border-bottom: none; padding-bottom: 0; }
+.breath-history-main { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.92rem; }
+.breath-history-mood { font-size: 0.85rem; color: var(--lane); font-weight: 700; }
+
+/* Resumen post-sesión */
 .breath-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.6rem; margin: 0.8rem 0; text-align: center; }
 .breath-stats dt { font-size: 0.75rem; color: var(--muted); }
 .breath-stats dd { margin: 0.1rem 0 0; font-size: clamp(1rem, 5vw, 1.3rem); font-weight: 700; color: var(--lane); white-space: nowrap; }
 .breath-summary h3 { margin: 0.8rem 0 0.4rem; font-size: 1rem; }
 
-/* Sesión a pantalla completa: sin barras ni controles hasta que se toca. */
+/* Sesión a pantalla completa: sin barras ni controles hasta que se toca o se pausa en segundo plano. */
 .breath-run {
   position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 1.2rem; padding: 1.5rem; background: var(--bg, var(--tile)); color: var(--ink); text-align: center;
+  gap: 1rem; padding: max(1rem, env(safe-area-inset-top, 0px)) 1.15rem max(1rem, env(safe-area-inset-bottom, 0px));
+  background: var(--bg, var(--tile)); color: var(--ink); text-align: center;
 }
 .breath-tap {
-  display: flex; flex-direction: column; align-items: center; gap: 0.5rem; width: 100%; flex: 1; justify-content: center;
+  display: flex; flex-direction: column; align-items: center; gap: 0.55rem; width: 100%; flex: 1; justify-content: center;
   cursor: pointer; -webkit-tap-highlight-color: transparent; outline-offset: 4px;
 }
-.breath-orb { position: relative; width: min(72vw, 18rem); aspect-ratio: 1; display: grid; place-items: center; }
+.breath-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.75rem;
+  font-size: 0.88rem;
+}
+.breath-pattern-pill {
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--lane-soft);
+  color: var(--lane);
+  font-weight: 700;
+}
+.breath-cycle { color: var(--muted); font-weight: 700; }
+.breath-orb { position: relative; width: min(68vw, 16.5rem); aspect-ratio: 1; display: grid; place-items: center; }
+.breath-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--lane) 28%, transparent) 0%, transparent 72%);
+  opacity: 0.28;
+  will-change: transform, opacity;
+}
 .breath-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.breath-ring circle { fill: none; stroke-width: 1.2; }
+.breath-ring circle { fill: none; stroke-width: 1.4; }
 .breath-ring-bg { stroke: var(--border); }
 .breath-ring-fg { stroke: var(--lane); stroke-linecap: round; stroke-dasharray: 289.03; stroke-dashoffset: 289.03; }
 .breath-circle {
-  width: 78%; aspect-ratio: 1; border-radius: 50%; transform: scale(0.7); will-change: transform;
+  width: 76%; aspect-ratio: 1; border-radius: 50%; transform: scale(0.7); will-change: transform;
   background: radial-gradient(circle at 35% 30%, var(--lane-soft), var(--tile-deep));
-  border: 3px solid var(--lane); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--lane) 30%, transparent);
+  border: 3px solid var(--lane); box-shadow: 0 0 2.2rem color-mix(in srgb, var(--lane) 28%, transparent);
 }
+.breath-phase-line { display: flex; align-items: baseline; justify-content: center; gap: 0.55rem; }
 .breath-phase { font-weight: 700; font-size: 1.5rem; }
+.breath-phase-sec { font-size: 1.15rem; font-weight: 700; color: var(--muted); }
+/* Barra lineal accesible de avance de fase: permanece activa bajo prefers-reduced-motion. */
+.breath-phase-bar {
+  width: min(14rem, 72vw);
+  height: 0.45rem;
+  border-radius: var(--r-pill);
+  background: var(--border);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+.breath-phase-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--lane);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
 .breath-hint { font-size: 1rem; color: var(--muted); min-height: 1.4rem; }
 .breath-time { font-size: 1.2rem; color: var(--lane); }
 .breath-count { font-size: 4rem; line-height: 1; color: var(--lane); }
-.breath-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; width: 100%; max-width: 24rem; padding-bottom: env(safe-area-inset-bottom); }
-.breath-controls .btn { flex: 1 1 45%; min-height: 2.75rem; text-wrap: balance; }
-.breath-tempo { width: 100%; margin: 0; font-size: 0.85rem; }
-/* Para dormir: fondo profundo y tonos cálidos, sin luz azul. */
-.breath-night { --bg: #17120f; --ink: #e8d5b5; --muted: #b59f7d; --lane: #d9a05b; --lane-soft: #3a2a1a; --tile-deep: #241a12; --border: #3a2a1a; }
+.breath-audio-retry { min-height: 2.75rem; font-size: 0.85rem; }
+
+/* Dock compacto de 2 filas (cabe en 320 px con objetivos >= 44 px y superficie sólida legible). */
+.breath-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.6rem;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--foam);
+  box-shadow: var(--shadow-dock);
+}
+.breath-dock-primary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.45rem;
+}
+.breath-dock-primary .btn { min-height: 2.75rem; padding: 0.45rem 0.55rem; font-size: 0.9rem; }
+.breath-dock-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: center;
+}
+.breath-dock-sm { min-height: 2.75rem; padding: 0.35rem 0.6rem; font-size: 0.82rem; flex: 1 1 28%; }
+.breath-dock-sounds { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; width: 100%; }
+.breath-dock-sounds .chip { min-height: 2.75rem; font-size: 0.82rem; }
+.breath-tempo { width: 100%; margin: 0; font-size: 0.82rem; }
+
+/* Para dormir (4-7-8): fondo profundo y tonos cálidos ámbar, sin luz azul ni fugas blancas. */
+.breath-night {
+  --bg: #17120f;
+  --tile: #17120f;
+  --tile-deep: #241a12;
+  --foam: #241a12;
+  --foam-soft: #2d2117;
+  --ink: #e8d5b5;
+  --ink-2: #dcc59f;
+  --muted: #b59f7d;
+  --lane: #d9a05b;
+  --lane-soft: #3a2a1a;
+  --olive: #d9a05b;
+  --terra: #d9a05b;
+  --terra-ink: #d9a05b;
+  --float: #d9a05b;
+  --float-deep: #b87e3b;
+  --float-soft: #3a2a1a;
+  --border: #3a2a1a;
+  --border-strong: rgba(217, 160, 91, 0.42);
+  color-scheme: dark;
+}
+.breath-night .btn {
+  background: var(--foam);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.breath-night .btn.primary {
+  background: var(--lane);
+  color: var(--bg);
+  border-color: var(--lane);
+}
+.breath-night .chip {
+  background: var(--foam-soft);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.breath-night .chip.on {
+  background: var(--lane);
+  color: var(--bg);
+  border-color: var(--lane);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .breath-circle { transform: none !important; }
+  .breath-halo { display: none; }
 }
 
 /* Chips inline de dolor */

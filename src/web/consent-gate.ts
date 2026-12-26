@@ -14,6 +14,22 @@ export async function isMinorProfile(): Promise<boolean> {
   }
 }
 
+/**
+ * Comprobación estricta (fail-closed) para prácticas restringidas a adultos (p. ej. activación).
+ * Devuelve `true` solo cuando `birth_date` válido indica edad >= 18; `false` si es menor y `null`
+ * si falta la fecha o falla la lectura local.
+ */
+export async function isConfirmedAdultProfile(): Promise<boolean | null> {
+  try {
+    const p = (await localDb.table('profile').get('profile')) as { birth_date?: string | null } | undefined;
+    const age = ageFromBirthDate(p?.birth_date ?? null, todayLocal());
+    if (age == null) return null;
+    return age >= 18;
+  } catch {
+    return null;
+  }
+}
+
 /** Hay perfil local ya creado pero sin consentimiento vigente (usuario previo, versión vieja o permiso retirado). */
 export async function needsConsent(): Promise<boolean> {
   try {

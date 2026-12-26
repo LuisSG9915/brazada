@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { fillPinkNoise, soundTargets, SOUND } from '../../src/shared/breath/sound';
+import {
+  BELL_SPECS,
+  SOUNDSCAPE_IDS,
+  SOUND,
+  fillPinkNoise,
+  phaseChimeSpec,
+  soundTargets,
+} from '../../src/shared/breath/sound';
 
-describe('soundTargets: el sonido sigue al pulmón', () => {
+describe('soundTargets: el sonido sigue al pulmón y respeta el paisaje sonoro', () => {
   it('sube de tono y abre el filtro al inhalar, y baja al exhalar', () => {
     const empty = soundTargets(0, 'inhale');
     const full = soundTargets(1, 'inhale');
@@ -38,6 +45,32 @@ describe('soundTargets: el sonido sigue al pulmón', () => {
     expect(soundTargets(-2, 'inhale')).toEqual(soundTargets(0, 'inhale'));
     expect(soundTargets(Number.NaN, 'inhale')).toEqual(soundTargets(0, 'inhale'));
   });
+
+  it('acorde elimina ruido rosa; campana y silencio ponen toda la cama continua en 0', () => {
+    expect(SOUNDSCAPE_IDS).toEqual(['oleaje', 'acorde', 'campana', 'silencio']);
+    const acorde = soundTargets(0.7, 'inhale', 'acorde');
+    expect(acorde.toneGain).toBeGreaterThan(0);
+    expect(acorde.noiseGain).toBe(0);
+    for (const mode of ['campana', 'silencio'] as const) {
+      const m = soundTargets(0.7, 'inhale', mode);
+      expect(m.toneGain).toBe(0);
+      expect(m.fifthGain).toBe(0);
+      expect(m.noiseGain).toBe(0);
+    }
+  });
+
+  it('phaseChimeSpec y BELL_SPECS definen timbres suaves y diferenciables por fase', () => {
+    expect(BELL_SPECS.start.baseHz).not.toBe(BELL_SPECS.end.baseHz);
+    const freqs = new Set<number>();
+    for (const t of ['inhale', 'inhale_topup', 'hold', 'exhale'] as const) {
+      const spec = phaseChimeSpec(t);
+      const gainSum = spec.partials.reduce((sum, [, g]) => sum + g, 0);
+      expect(gainSum).toBeLessThan(0.2);
+      freqs.add(spec.baseHz);
+    }
+    expect(freqs.size).toBe(4);
+    expect(phaseChimeSpec('inhale_topup').decayS).toBeLessThan(1);
+  });
 });
 
 describe('fillPinkNoise', () => {
@@ -63,7 +96,6 @@ describe('fillPinkNoise', () => {
     fillPinkNoise(a, seeded());
     fillPinkNoise(b, seeded());
     expect(Array.from(a.slice(0, 50))).toEqual(Array.from(b.slice(0, 50)));
-    // Fundido en los extremos: el bucle no suena a clic.
     expect(Math.abs(a[0])).toBeLessThan(0.05);
     expect(Math.abs(a[a.length - 1])).toBeLessThan(0.05);
   });

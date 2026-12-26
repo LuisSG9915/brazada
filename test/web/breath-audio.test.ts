@@ -203,3 +203,25 @@ it('pausar (silencio) y terminar no deja mudo el siguiente arranque ni la campan
   s.bell('start');
   expect(oscs.length).toBeGreaterThan(n); // la campana suena
 });
+
+it('acorde silencia el ruido rosa; campana dispara campanadas por fase solo en modo campana y no en silencio', async () => {
+  const s = createBreathSound();
+  await s.prepare();
+  s.start('acorde');
+  s.update(0.8, 'inhale');
+  const noiseTarget = gains[3].gain.setTargetAtTime.mock.calls.at(-1);
+  expect(noiseTarget[0]).toBe(0);
+
+  const oscsBefore = oscs.length;
+  s.phaseChime('inhale');
+  expect(oscs.length).toBe(oscsBefore); // no suena en modo acorde
+
+  s.setMode('campana');
+  s.phaseChime('inhale');
+  expect(oscs.length).toBeGreaterThan(oscsBefore);
+
+  const mutedBefore = oscs.length;
+  s.setMuted(true);
+  s.phaseChime('exhale');
+  expect(oscs.length).toBe(mutedBefore);
+});
