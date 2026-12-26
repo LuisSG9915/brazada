@@ -5,6 +5,8 @@ export type Env = {
   FOODS_INDEX?: VectorizeIndex;
   /** Fotos privadas (comida, capturas del reloj): se sirven solo a su dueño. */
   PHOTOS: R2Bucket;
+  /** Videos públicos de ejercicios en R2 (`brazada-videos`); nunca se mezclan con `PHOTOS`. */
+  EXERCISE_VIDEOS?: R2Bucket;
   AI_MODEL: string;
   AI_GATEWAY_ID: string;
   RESEND_API_KEY: string;

@@ -14,6 +14,7 @@ import { foodRoutes } from './foods/routes';
 import { exportRoutes } from './export/routes';
 import { accountRoutes } from './account/routes';
 import { exerciseRoutes } from './exercises/routes';
+import { exerciseVideoRoutes } from './exercises/videos';
 import { syncRoutes } from './sync/routes';
 import { mealRoutes } from './meals/routes';
 import { recipeRoutes } from './recipes/routes';
@@ -37,6 +38,8 @@ import { backfillFoodEmbeddings } from './foods/semantic';
 import type { Env } from './env';
 
 const app = new Hono<AppEnv>();
+
+app.route('/ex-video', exerciseVideoRoutes);
 
 // Cabeceras de seguridad y nada de caché para datos de salud (las rutas que quieran caché, como la foto, la fijan antes).
 app.use('/api/*', async (c, next) => {
