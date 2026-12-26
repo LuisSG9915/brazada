@@ -61,7 +61,7 @@ preparación de plancha. Sin migración. Lo demás de la sección 4 sigue pendie
 
 Todos los umbrales son criterio propio y prudente, no una tabla validada.
 
-**Bloque 5, terminado el 2026-12-26, sin publicar:** 5.1 a 5.5 y 1.7, con la migración `0059_workout_watch_link.sql`, que va antes del
+**Bloque 5, publicado el 2026-12-26 (`c174735`):** 5.1 a 5.5 y 1.7, con la migración `0059_workout_watch_link.sql`, aplicada antes del
 despliegue. No necesita otro APK. Reglas que quedaron:
 
 - `workouts.watch_id` guarda, en el entreno de la persona, el del reloj que se le unió; `''` significa que deshizo la unión.
