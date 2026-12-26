@@ -46,7 +46,7 @@ que iba una serie atrás y las series viejas que se mostraban como «null».
 - Una corrección reabre las metas que dejan de cumplirse, salvo las de peso y medidas, y rehace la rutina sugerida sin aceptar.
 - Las series agregadas no cuentan para dar por hecha la sesión de un programa.
 
-**Bloque 4, terminado el 2026-12-25, sin publicar:** semanas cumplidas, entreno en Progreso, kilos movidos, − y + en repeticiones y
+**Bloque 4, publicado el 2026-12-26 (`1f12d15`):** semanas cumplidas, entreno en Progreso, kilos movidos, − y + en repeticiones y
 preparación de plancha. Sin migración. Lo demás de la sección 4 sigue pendiente. Reglas que quedaron:
 
 - Racha de semanas, de lunes a domingo, aparte de la diaria. La meta sale del plan, la semana del perfil, la meta semanal o 3 días.
