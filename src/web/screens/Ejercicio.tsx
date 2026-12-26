@@ -16,16 +16,13 @@ import { OwnExercises } from '../components/OwnExercises';
 import { ContinuarRutina } from '../components/RutinaPendiente';
 import { isDiscouraged, loadLibrary, loadWorkouts, type Library } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
-import { mToSwim, swimUnit } from '../units';
+import { distanceLabel, swimUnit } from '../units';
 import { SugerenciaEntreno } from './SugerenciaEntreno';
 
 type Tab = 'para-ti' | Sport;
 const TABS: [Tab, string][] = [['para-ti', 'Para ti'], ['alberca', 'Alberca'], ['pesas', 'Pesas'], ['cardio', 'Cardio'], ['movilidad', 'Movilidad']];
 const CARDIO: [string, string][] = [['caminata', 'Caminata'], ['carrera', 'Carrera'], ['bici', 'Bici'], ['futbol', 'Fútbol']];
 const PAGE = 24;
-
-export const distanceLabel = (m: number, swim: boolean): string =>
-  swim ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}` : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
 
 export function ChipGroup<T extends string>({ label, options, value, onPick }: {
   label: string; options: [T, string][]; value: T; onPick: (v: T) => void;

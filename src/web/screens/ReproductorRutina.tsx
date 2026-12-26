@@ -14,7 +14,7 @@ import { Mascot } from '../components/Mascot';
 import { isGentleMode } from '../gentle-mode';
 import { canAskRestAlerts, stopRestTimer, syncRestTimer } from '../rest-timer';
 import { requestReminderPermission } from '../local-reminders';
-import { TEMPO_LABEL, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
+import { TEMPO_LABEL, countInCue, loadTempo, rhythmPhrases, saveTempo, type Tempo } from '../rhythm-cues';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { SwapExercise } from '../components/SwapExercise';
@@ -89,14 +89,24 @@ function FixLast({ last, timed, onChange, onEditing }: {
 }) {
   const [reps, setReps] = useState(last.reps);
   const [weight, setWeight] = useState(kgTextToInput(last.weight_kg));
+  useEffect(() => { setReps(last.reps); }, [last.reps]);
+  const kg = kgTextToInput(last.weight_kg);
+  const step = (by: number) => onChange({ reps: String(Math.min(1000, Math.max(1, (Number(last.reps) || 0) + by * (timed ? 5 : 1)))) });
+  const unit = timed ? 'segundos' : 'repeticiones';
   return (
+    <>
+    <div class="rest-weight">
+      <button type="button" class="btn" aria-label={`Menos ${unit}`} onClick={() => step(-1)}>−</button>
+      <strong class="num" aria-live="polite">{`Hiciste ${last.reps || 0} ${timed ? 's' : Number(last.reps) === 1 ? 'rep' : 'reps'}`}</strong>
+      <button type="button" class="btn" aria-label={`Más ${unit}`} onClick={() => step(1)}>+</button>
+    </div>
     <details class="player-fix">
-      <summary>Hiciste <span class="num">{setText(last.reps, kgTextToInput(last.weight_kg), timed)}</span> <span class="link">Corregir</span></summary>
+      <summary>{Number(kg) > 0 ? <><span class="num">{`${kg} ${weightUnit(getUnits())}`}</span> · </> : timed ? null : 'Sin peso · '}<span class="link">Corregir</span></summary>
       <div class="player-inputs grid2">
         <div>
           <label for="fx-reps">{timed ? 'Segundos hechos' : 'Repeticiones hechas'}</label>
           <input id="fx-reps" type="number" inputMode="numeric" value={reps} onInput={(e) => setReps((e.target as HTMLInputElement).value)} onFocus={() => onEditing?.(true)}
-            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (Number(v) > 0) onChange({ reps: v }); else setReps(last.reps); onEditing?.(false); }} />
+            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (!(Number(v) > 0)) setReps(last.reps); else if (v !== last.reps) onChange({ reps: v }); onEditing?.(false); }} />
         </div>
         <div>
           <label for="fx-kg">Peso usado ({weightUnit(getUnits())})</label>
@@ -105,8 +115,12 @@ function FixLast({ last, timed, onChange, onEditing }: {
         </div>
       </div>
     </details>
+    </>
   );
 }
+
+/** Segundos para colocarse antes de que una plancha empiece a contar. */
+const PREP_S = 5;
 
 export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
   const [swimDraft, setSwimDraft] = useState<Draft | null>(null);
@@ -183,7 +197,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   useEffect(() => {
     if (sound !== 'voice' || exercises.length === 0) return;
     void prefetchClips([
-      '3', '2', '1', '¡Vamos!', 'Rutina terminada. Buen trabajo.',
+      '3', '2', '1', '¡Vamos!', ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []), 'Rutina terminada. Buen trabajo.',
       ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
         ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
         ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
@@ -215,6 +229,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   });
   const timedSpokenRef = useRef<number | null>(null);
   const timedCompletedRef = useRef(false);
+  /** Meta en segundos. Lo que el reloj tiene por encima es el tiempo para colocarse. */
+  const timedGoalRef = useRef(0);
+  timedGoalRef.current = timed && ex && !ex.block ? Math.max(1, Number(repsInput) || ex.reps) : Infinity;
+  const preparingRef = useRef(false);
+  const startCueRef = useRef<(seconds: number) => void>(() => undefined);
   const restSpokenRef = useRef<number | null>(null);
   const restCompletedRef = useRef(false);
   /** Android avisará el fin del descanso con la app oculta: la web calla y espera a que la persona vuelva. */
@@ -396,6 +415,20 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       if (timedCompletedRef.current) return;
       const left = Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000));
       setTimedLeft(left);
+      const goal = timedGoalRef.current;
+      if (left > goal) {
+        preparingRef.current = true;
+        if (timedSpokenRef.current !== left) {
+          timedSpokenRef.current = left;
+          countInCue(left - goal, sound, audioProfile);
+        }
+        return;
+      }
+      if (preparingRef.current) {
+        preparingRef.current = false;
+        // Al volver de segundo plano la serie ya va en marcha: el aviso de salida llegaría tarde.
+        if (left >= goal - 1) startCueRef.current(goal);
+      }
       if (left > 0 && left <= 3 && timedSpokenRef.current !== left) {
         timedSpokenRef.current = left;
         playTick(sound, audioProfile);
@@ -555,15 +588,29 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   function startTimedExercise() {
     if (!ex || !timed) return;
     const target = Math.max(1, Number(repsInput) || ex.reps);
-    const seconds = timedLeft <= 0 || !paused ? target : timedLeft;
+    const seconds = timedLeft <= 0 || !paused ? target : Math.min(timedLeft, target);
+    // Una plancha a medias sigue de inmediato; desde cero hay tiempo para colocarse.
+    const prep = !ex.block && seconds === target ? PREP_S : 0;
     const now = Date.now();
-    setTimedLeft(seconds);
-    setTimedEndAtMs(now + seconds * 1000);
-    timedSpokenRef.current = null;
+    setTimedLeft(seconds + prep);
+    setTimedEndAtMs(now + (seconds + prep) * 1000);
+    preparingRef.current = false;
+    timedSpokenRef.current = prep ? seconds + prep : null;
     timedCompletedRef.current = false;
     if (paused || startedAtMs == null) setStartedAtMs(now);
     setPaused(false);
     setTimedRunning(true);
+    if (prep) {
+      // Dentro del toque: así el navegador deja sonar lo que sigue.
+      countInCue(prep, sound, audioProfile);
+      setAnnouncement(`Colócate. ${ex.name} empieza en ${prep} segundos.`);
+      return;
+    }
+    startCue(seconds);
+  }
+
+  function startCue(seconds: number) {
+    if (!ex) return;
     playGo(sound, audioProfile);
     if (ex.block === 'intervalo') {
       announceLeg(ex, seconds);
@@ -571,6 +618,27 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
     setAnnouncement(`Empieza ${ex.name}, ${seconds} segundos.`);
     speakEs(`Empieza, ${seconds} segundos`, sound, audioProfile);
+  }
+
+  startCueRef.current = startCue;
+
+  /** Segundos que faltan para que empiece a contar; 0 si ya cuenta. */
+  function prepSec(): number {
+    if (!timedRunning || !ex || ex.block) return 0;
+    const left = timedEndAtMs != null ? Math.ceil((timedEndAtMs - Date.now()) / 1000) : timedLeft;
+    return Math.max(0, left - timedGoalRef.current);
+  }
+
+  function skipPrep() {
+    const goal = timedGoalRef.current;
+    stopSpeech();
+    preparingRef.current = false;
+    timedSpokenRef.current = null;
+    setTimedLeft(goal);
+    setTimedEndAtMs(Date.now() + goal * 1000);
+    unpause();
+    startCue(goal);
+    doneBtn.current?.focus({ preventScroll: true });
   }
 
   /** Segundos hechos del paso cronometrado actual (0 si no ha empezado). */
@@ -583,7 +651,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   function heldSec(): number {
     const goal = Math.max(1, Number(repsInput) || ex!.reps);
     const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
-    return left < goal ? goal - left : goal;
+    // En marcha siempre es lo aguantado: un toque justo al empezar no vale la meta completa.
+    return timedRunning ? Math.max(1, goal - left) : left < goal ? goal - left : goal;
   }
 
   /** Saltar o volver atrás quita la pausa: si no, la serie nueva se queda quieta. */
@@ -594,6 +663,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   function completeCurrentSet() {
     if (!ex) return;
+    if (prepSec() > 0) { skipPrep(); return; }
+    // «Empezar ya» se vuelve «Terminé la serie» en el mismo lugar: un toque tardío o doble no cierra la plancha recién empezada.
+    if (timed && !ex.block && timedEndAtMs != null && Date.now() < timedEndAtMs - timedGoalRef.current * 1000 + 1000) return;
     const now = Date.now();
     const doneSec = ex.block ? timedDoneSec(ex) : 0;
     if (ex.block && doneSec === 0) {
@@ -716,10 +788,12 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       loadInputsFor(step, []);
       return;
     }
-    setRepsInput(last.reps);
+    // Lo aguantado no es la meta: una plancha cortada por error se repite completa.
+    const reps = isTimedStep(step) ? String(step.reps) : last.reps;
+    setRepsInput(reps);
     setWeightInput(kgTextToInput(last.weight_kg));
     setNextWeight(null);
-    setTimedLeft(Math.max(1, Number(last.reps) || step.reps));
+    setTimedLeft(Math.max(1, Number(reps) || step.reps));
   }
 
   /** En el descanso se cambia lo que sigue; en la serie, lo que se está haciendo (y se pausa mientras se elige). */
@@ -1018,7 +1092,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (busy) return;
     if (phase === 'summary') backToRoutine();
     else if (logged.length === 0 && blockSec() === 0) discard();
-    else setConfirmExit(true);
+    else {
+      // La cuenta para colocarse tapa toda la pantalla: espera mientras se decide.
+      if (prepSec() > 0 && !paused) togglePause();
+      setConfirmExit(true);
+    }
   }
 
   // El resumen solo adorna: si algo falla al leer el historial, la rutina se guarda igual.
@@ -1168,6 +1246,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const progressPct = totalSets > 0 ? Math.round((setsDone / totalSets) * 100) : 0;
   const nextStep = nextStepFor(exIdx, setIdx);
   const nextEx = nextStep ? exercises[nextStep.exIdx] : null;
+  /** Segundos para colocarse, según el último pulso del reloj. */
+  const prep = timedRunning && !ex.block ? Math.max(0, timedLeft - timedGoalRef.current) : 0;
   const gentle = isGentleMode();
   const sameNext = nextStep != null && nextStep.exIdx === exIdx;
   const tail = logged[logged.length - 1];
@@ -1320,9 +1400,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           )}
 
           {timed ? (
-            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning}
-              part={timedRunning || paused ? 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps) : 0}>
-              <div class="player-clock num">{formatClock(timedLeft)}</div>
+            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning && prep === 0}
+              part={timedRunning || paused ? Math.max(0, 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps)) : 0}>
+              <div class="player-clock num">{formatClock(Math.min(timedLeft, timedGoalRef.current))}</div>
               {!timedRunning ? (
                 <button type="button" class="btn primary" onClick={startTimedExercise}>
                   <IconPlay size={17} />
@@ -1334,16 +1414,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                   <span>{paused ? 'Seguir' : 'Pausar'}</span>
                 </button>
               )}
+              {prep > 0 && !paused && <CountIn left={prep} label={`Colócate: ${ex.name}`} onPause={togglePause} onSkip={skipPrep} />}
             </TimedStage>
           ) : (
             <RepStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
-              start={entry} kick={kick} tempo={tempo} paused={paused} sound={sound} profile={audioProfile} onWaiting={setWaiting}
+              start={entry} kick={kick} tempo={tempo} paused={paused || confirmExit} sound={sound} profile={audioProfile} onWaiting={setWaiting}
               onBegin={() => { if (paused) togglePause(); doneBtn.current?.focus({ preventScroll: true }); }} onPause={togglePause} onMilestone={setAnnouncement} />
           )}
 
           <button ref={doneBtn} type="button" class={(timed ? timedRunning : !waiting) ? 'btn primary full' : 'btn full'} onClick={completeCurrentSet}>
             <IconCheck size={18} />
-            <span>{!ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
+            <span>{prep > 0 ? 'Empezar ya' : !ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
           </button>
 
           {!ex.block && (
@@ -1352,7 +1433,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
               <div class="player-inputs grid2">
                 <div>
                   <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
-                  <input id="pl-reps" type="number" inputMode="numeric" value={repsInput}
+                  <input id="pl-reps" type="number" inputMode="numeric" value={repsInput} disabled={timed && timedRunning}
                     onInput={(e) => {
                       const v = (e.target as HTMLInputElement).value;
                       setRepsInput(v);
@@ -1498,7 +1579,7 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <Mascot mood="celebrating" size={112} />
             <h2>¡Rutina terminada!</h2>
             {recap && recap.kg > 0 && !gentle && (
-              <p class="recap-kg"><strong class="num">{Math.round(weightOut(recap.kg, getUnits())).toLocaleString('es-MX')} {weightUnit(getUnits())}</strong><span class="muted">movidos, según lo que anotaste</span></p>
+              <p class="recap-kg"><strong class="num">{Math.round(weightOut(recap.kg, getUnits())).toLocaleString('es-MX')} {weightUnit(getUnits())}</strong><span class="muted">{recap.pairs ? 'movidos, sumando las dos manos' : 'movidos, según lo que anotaste'}</span></p>
             )}
             <p class="muted">
               Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}

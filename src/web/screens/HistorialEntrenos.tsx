@@ -9,7 +9,8 @@ import { WorkoutSets } from '../components/WorkoutSets';
 import { syncNow } from '../db/sync';
 import { loadWorkouts } from '../picked-session';
 import { useWorkoutActions } from '../use-workout-actions';
-import { ChipGroup, distanceLabel } from './Ejercicio';
+import { distanceLabel } from '../units';
+import { ChipGroup } from './Ejercicio';
 
 const KIND: Record<string, string> = { swim: 'Natación', gym: 'Ejercicios' };
 const FILTERS: [HistorySport | '', string][] = [['', 'Todos'], ['alberca', 'Alberca'], ['pesas', 'Pesas'], ['cardio', 'Cardio']];

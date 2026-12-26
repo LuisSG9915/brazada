@@ -136,6 +136,14 @@ export const LOAD: Record<string, Load> = Object.fromEntries(
     })),
 );
 
+/** Se anotan por mancuerna, pero cada repetición sube una sola. */
+export const ONE_AT_A_TIME: readonly string[] = [
+  'fx_Alternate_Hammer_Curl', 'fx_Dumbbell_Alternate_Bicep_Curl', 'fx_Alternate_Incline_Dumbbell_Curl', 'fx_Cross_Body_Hammer_Curl',
+];
+/** Piezas del peso anotado que se mueven en cada repetición. Sin saberlo, una: mejor quedarse corto. */
+export const piecesPerRep = (id: string): 1 | 2 =>
+  (Object.hasOwn(LOAD, id) && LOAD[id]!.load === 'cada_una' && !ONE_AT_A_TIME.includes(id) ? 2 : 1);
+
 /** Días sin hacer un ejercicio a partir de los cuales su último peso ya no se da por vigente. */
 const RECENT_DAYS = 56;
 const OLD_OWN = 0.85;

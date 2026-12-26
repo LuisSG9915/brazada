@@ -63,10 +63,12 @@ export function StageRing({ part, tone, arc, children }: { part?: number; tone?:
 }
 
 /** «3, 2, 1» a pantalla completa; tocarlo pausa. Con lector de pantalla se usa el botón «Pausar» de siempre, que sigue ahí. */
-export function CountIn({ left, label, onPause }: { left: number; label: string; onPause: () => void }) {
+export function CountIn({ left, label, onPause, onSkip }: { left: number; label: string; onPause: () => void; onSkip?: () => void }) {
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div class="count-in" aria-hidden="true" onClick={onPause}><p>{label}</p><strong key={left} class="num">{left}</strong><span>Toca para pausar</span></div>, document.body,
+    <div class="count-in" aria-hidden="true" onClick={onPause}><p>{label}</p><strong key={left} class="num">{left}</strong><span>Toca para pausar</span>
+      {/* Para el lector de pantalla el mismo botón está en la rutina, debajo. */}
+      {onSkip && <button type="button" class="btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onSkip(); }}>Empezar ya</button>}</div>, document.body,
   );
 }
 

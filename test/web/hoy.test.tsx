@@ -851,3 +851,28 @@ it('cada entreno de Hoy se puede corregir y repetir, y lo rechazado lleva a corr
   await waitFor(() => expect(document.querySelector('.rejected-list a')?.getAttribute('href')).toBe('/entreno/editar/w1'));
 });
 
+it('Hoy muestra las semanas de entreno cumplidas y la meta de días de su propia semana', async () => {
+  const t = todayLocal();
+  const monday = mondayOf(t);
+  await localDb.table('workout').clear();
+  await localDb.meta.delete('training_week_targets');
+  for (const k of [-2, -1]) for (const d of [0, 2]) await localDb.table('workout').put({ id: `sem${k}${d}`, local_date: addDays(monday, 7 * k + d), kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: 'x' });
+  const tp = { ...TP_VACIO, activities: ['gimnasio'], week: TP_VACIO.week.map((d: any, i: number) => (i === 0 || i === 2 ? { ...d, activity: 'gimnasio' } : d)) };
+  localStorage.setItem('brazada.training_profile', JSON.stringify(tp));
+  mockApi({ ...todayDay(), sessions_week: 0 }, tp);
+  render(<Hoy />);
+  expect((await screen.findByRole('link', { name: 'Constancia: 2 semanas cumplidas' })).getAttribute('href')).toBe('/progreso');
+  expect(await screen.findByText(/de 2 días con entreno esta semana/)).toBeTruthy();
+});
+
+it('sin semana configurada, Hoy cuenta días igual que Progreso', async () => {
+  const t = todayLocal();
+  await localDb.table('workout').clear();
+  await localDb.meta.delete('training_week_targets');
+  for (const id of ['d1', 'd2']) await localDb.table('workout').put({ id, local_date: t, kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: 'x' });
+  localStorage.setItem('brazada.movement_profile', 'gym');
+  localStorage.setItem('brazada.training_profile', JSON.stringify(TP_VACIO));
+  mockApi({ ...todayDay(), sessions_week: 2 }, TP_VACIO);
+  render(<Hoy />);
+  expect(await screen.findByText(/1 de 3 días con entreno esta semana/)).toBeTruthy();
+});

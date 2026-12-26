@@ -46,6 +46,19 @@ que iba una serie atrás y las series viejas que se mostraban como «null».
 - Una corrección reabre las metas que dejan de cumplirse, salvo las de peso y medidas, y rehace la rutina sugerida sin aceptar.
 - Las series agregadas no cuentan para dar por hecha la sesión de un programa.
 
+**Bloque 4, terminado el 2026-12-25, sin publicar:** semanas cumplidas, entreno en Progreso, kilos movidos, − y + en repeticiones y
+preparación de plancha. Sin migración. Lo demás de la sección 4 sigue pendiente. Reglas que quedaron:
+
+- Racha de semanas, de lunes a domingo, aparte de la diaria. La meta sale del plan, la semana del perfil, la meta semanal o 3 días.
+  Cuenta días distintos con entreno; con meta semanal, entrenos.
+- La semana en curso no rompe la racha. Una semana floja se perdona si no hubo otra en las 4 anteriores.
+- La meta de cada semana se guarda en el teléfono (`training_week_targets`): bajarla aplica ya, subirla espera al lunes y
+  cumplir la meta o terminar el programa no la cambia. No se sincroniza: en un teléfono nuevo, el pasado se mide con 3 días como máximo.
+- «Esta semana» en Progreso sale del teléfono. Cada serie cuenta en su músculo principal. «Lo habitual» es el promedio de hasta 4 semanas
+  completas y pide al menos 2.
+- Un peso «cada una» cuenta por las dos manos, salvo los curls alternos. Récords y progresión siguen con el peso anotado.
+- Una plancha da 5 segundos para colocarse, que no cuentan como trabajo.
+
 Todos los umbrales son criterio propio y prudente, no una tabla validada.
 
 ## 1. Se pierde o se ensucia lo entrenado

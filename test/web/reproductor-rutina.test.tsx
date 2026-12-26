@@ -104,7 +104,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
   await act(async () => {
-    vi.advanceTimersByTime(40_250);
+    vi.advanceTimersByTime(45_250);
   });
   vi.useRealTimers();
 
@@ -584,7 +584,8 @@ it('corregir en el descanso cambia lo registrado', async () => {
   tapBtn('Terminé la serie');
   edit('Repeticiones hechas', '8');
   edit('Peso usado (kg)', '9');
-  expect(screen.getByText('8 reps · 9 kg')).toBeTruthy();
+  expect(screen.getByText('Hiciste 8 reps')).toBeTruthy();
+  expect(document.querySelector('.player-fix summary')?.textContent).toBe('9 kg · Corregir');
   tapBtn(/Salir de la rutina/);
   tapBtn('Terminar y revisar');
   const sets = await savedSets();
@@ -599,7 +600,7 @@ it('el final muestra kilos, marca nueva y músculos', async () => {
   tapBtn('Terminé la serie');
   tapBtn(/Salir de la rutina/);
   tapBtn('Terminar y revisar');
-  expect(await screen.findByText('100 kg')).toBeTruthy();
+  expect(await screen.findByText('200 kg')).toBeTruthy();
   expect(screen.getByRole('list', { name: 'Marcas nuevas' }).textContent).toContain('10 kg × 10');
   expect(screen.getByRole('list', { name: 'Músculos trabajados' }).textContent).toContain('Cuádriceps');
 });
@@ -642,7 +643,8 @@ it('el descanso espera mientras se corrige y no guarda números a medias', async
   fireEvent.input(kg, { target: { value: '1' } });
   await advance(60_000);
   expect(screen.getByText('Descanso')).toBeTruthy();
-  expect(screen.getByText('10 reps · 10 kg')).toBeTruthy();
+  expect(screen.getByText('Hiciste 10 reps')).toBeTruthy();
+  expect(document.querySelector('.player-fix summary')?.textContent).toBe('10 kg · Corregir');
   fireEvent.input(kg, { target: { value: '12' } });
   act(() => kg.blur());
   await advance(1000);
@@ -656,10 +658,10 @@ it('una plancha cortada guarda los segundos aguantados y se puede corregir al fi
   tapBtn(/Saltar ejercicio/);
   await advance(100);
   tapBtn(/Empezar 40 s/);
-  await advance(5000);
+  await advance(10_000);
   tapBtn('Terminé la serie');
   await advance(100);
-  expect(screen.getByText('5 s')).toBeTruthy();
+  expect(screen.getByText('Hiciste 5 s')).toBeTruthy();
   vi.useRealTimers();
   edit('Segundos hechos', '7');
   const sets = await savedSets();
@@ -838,6 +840,7 @@ it('si la última plancha termina con la pregunta de salida abierta, el resumen 
   tapBtn('Saltar descanso');
   tapBtn('Saltar ejercicio');
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
+  await act(async () => { vi.advanceTimersByTime(6000); });
   tapBtn('Salir de la rutina');
   await act(async () => { vi.advanceTimersByTime(40_250); });
   vi.useRealTimers();
@@ -857,4 +860,157 @@ it('«Terminar y revisar» a media intervalo cuenta lo hecho', async () => {
   vi.useRealTimers();
   await summary();
   expect((await activeRow()).state.logged).toEqual([expect.objectContaining({ block: 'calentamiento', duration_s: 20 })]);
+});
+
+// ---- «Hiciste − 10 +» ----
+it('− y + corrigen las repeticiones sin tocar el peso ajustado ni parar el descanso', async () => {
+  vi.useFakeTimers(FRAMES);
+  await openSample();
+  tapBtn('Terminé la serie');
+  tapBtn('Más peso');
+  tapBtn('Menos repeticiones');
+  tapBtn('Menos repeticiones');
+  expect(screen.getByText('Hiciste 8 reps')).toBeTruthy();
+  expect(screen.getByText('12 kg (+2)')).toBeTruthy();
+  // Entrar y salir del campo sin escribir no devuelve el valor anterior.
+  const reps = screen.getByLabelText('Repeticiones hechas') as HTMLInputElement;
+  expect(reps.value).toBe('8');
+  act(() => { reps.focus(); reps.blur(); });
+  expect(screen.getByText('Hiciste 8 reps')).toBeTruthy();
+  for (let i = 0; i < 12; i++) tapBtn('Menos repeticiones');
+  expect(screen.getByText('Hiciste 1 rep')).toBeTruthy();
+  await advance(47_000);
+  expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
+});
+
+it('en el resumen, una plancha se corrige de 5 en 5 segundos', async () => {
+  await openSample();
+  tapBtn('Saltar ejercicio');
+  await screen.findByRole('heading', { level: 2, name: 'Plancha' });
+  tapBtn('Terminé la serie');
+  await summary();
+  tapBtn('Más segundos');
+  expect(screen.getByText('Hiciste 45 s')).toBeTruthy();
+  const sets = await savedSets();
+  await waitFor(() => expect(sets()).toEqual([expect.objectContaining({ exercise_id: 'ex_plancha', reps: 45 })]));
+});
+
+// ---- 5 segundos para colocarse ----
+const plank = async () => {
+  vi.useFakeTimers(FRAMES);
+  const v = await openSample();
+  tapBtn('Saltar ejercicio');
+  await advance(100);
+  tapBtn(/Empezar 40 s/);
+  await advance(50);
+  return v;
+};
+const prep = () => document.querySelector('.count-in strong')?.textContent;
+const clock = () => document.querySelector('.player-clock')?.textContent;
+
+it('la plancha da 5 segundos y después cuenta los 40 completos', async () => {
+  await plank();
+  expect(prep()).toBe('5');
+  expect(clock()).toBe('0:40');
+  await advance(3000);
+  expect(prep()).toBe('2');
+  await advance(2300);
+  expect(prep()).toBeUndefined();
+  expect(clock()).toBe('0:40');
+  await advance(10_000);
+  expect(clock()).toBe('0:30');
+  await advance(30_000);
+  vi.useRealTimers();
+  await summary();
+  expect(screen.getByText('Hiciste 40 s')).toBeTruthy();
+});
+
+it('la preparación se pausa, y el botón principal la salta sin registrar', async () => {
+  await plank();
+  await advance(2000);
+  fireEvent.click(document.querySelector('.count-in')!);
+  await advance(20_000);
+  expect(prep()).toBeUndefined();
+  expect(clock()).toBe('0:40');
+  tapBtn('Seguir');
+  await advance(100);
+  expect(prep()).toBe('3');
+  tapBtn('Empezar ya');
+  await advance(100);
+  expect(prep()).toBeUndefined();
+  expect(screen.queryByText('¡Rutina terminada!')).toBeNull();
+  await advance(5000);
+  expect(clock()).toBe('0:35');
+  tapBtn('Terminé la serie');
+  await advance(100);
+  expect(screen.getByText('Hiciste 5 s')).toBeTruthy();
+});
+
+it('salir al resumen en plena preparación y volver no deja el reloj pasado de la meta', async () => {
+  await plank();
+  tapBtn('Salir de la rutina');
+  await advance(100);
+  if (screen.queryByRole('button', { name: 'Terminar y revisar' })) {
+    tapBtn('Terminar y revisar'); await advance(100);
+    tapBtn('Volver a la rutina'); await advance(100);
+    expect(clock()).toBe('0:40');
+  }
+});
+
+it('volver de segundo plano con la plancha vencida la registra completa', async () => {
+  await plank();
+  vi.setSystemTime(Date.now() + 120_000);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await advance(100);
+  expect(screen.getByText('Hiciste 40 s')).toBeTruthy();
+});
+
+it('un toque tardío o doble en «Empezar ya» no cierra la plancha con 1 segundo', async () => {
+  await plank();
+  tapBtn('Empezar ya');
+  await advance(50);
+  tapBtn('Terminé la serie');
+  await advance(100);
+  expect(screen.queryByText('¡Rutina terminada!')).toBeNull();
+  await advance(3000);
+  tapBtn('Terminé la serie');
+  await advance(100);
+  expect(screen.getByText('¡Rutina terminada!')).toBeTruthy();
+  expect(screen.getByText('Hiciste 3 s')).toBeTruthy();
+});
+
+it('atrás en plena preparación: la pregunta se ve y la cuenta espera', async () => {
+  vi.useFakeTimers(FRAMES);
+  await openSample();
+  tapBtn('Terminé la serie');
+  await advance(100);
+  tapBtn(/Saltar descanso/);
+  await advance(100);
+  tapBtn('Saltar ejercicio');
+  await advance(100);
+  tapBtn(/Empezar 40 s/);
+  await advance(1100);
+  tapBtn('Salir de la rutina');
+  await advance(100);
+  expect(screen.getByText('¿Salir de la rutina?')).toBeTruthy();
+  expect(prep()).toBeUndefined();
+  await advance(20_000);
+  tapBtn('Seguir entrenando');
+  await advance(100);
+  tapBtn('Seguir');
+  await advance(100);
+  expect(prep()).toBe('4');
+});
+
+it('volver a una plancha cortada por error propone otra vez la meta completa', async () => {
+  await plank();
+  await advance(10_000);
+  tapBtn('Terminé la serie');
+  await advance(100);
+  tapBtn('Volver a la rutina');
+  await advance(100);
+  tapBtn('Anterior');
+  await advance(100);
+  expect(screen.getByRole('button', { name: /Empezar 40 s|^Seguir$/ })).toBeTruthy();
+  expect(clock()).toBe('0:40');
 });

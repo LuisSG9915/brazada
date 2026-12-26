@@ -33,3 +33,7 @@ export const swimUnit = (s: UnitSystem = getUnits()) => (s === 'imperial' ? 'yd'
 export const swimToM = (nominal: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(ydToM(nominal)) : nominal);
 /** Metros reales guardados → distancia en la unidad de alberca (m o yd). */
 export const mToSwim = (m: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(mToYd(m)) : Math.round(m));
+
+/** «1,500 m» en la alberca, «5.2 km» fuera de ella. */
+export const distanceLabel = (m: number, swim: boolean): string =>
+  swim ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}` : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;

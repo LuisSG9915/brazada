@@ -19,6 +19,7 @@ import { WeightForm, WEIGHT_EVENT, type WeightSaved } from '../components/Weight
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { isGentleMode } from '../gentle-mode';
+import { TrainingWeekCard } from '../components/TrainingWeekCard';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
 import { fmtMmSs } from '../../shared/css';
@@ -260,6 +261,7 @@ export function Progreso() {
       <main>
         <header class="top"><h1>Progreso</h1></header>
         <section class="card empty-progress"><Mascot mood="rest" /><p><strong>Sin conexión</strong></p><p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p></section>
+        <TrainingWeekCard />
         <GoalsCard />
         <StrengthCard />
         <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Lo guardado en este teléfono →</span></a>
@@ -280,8 +282,10 @@ export function Progreso() {
       <header class="top"><h1>Progreso</h1></header>
       {offline && <p class="banner offline"><IconWifiOff size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión. Mostrando lo último guardado.' : 'No pudimos actualizar. Mostrando lo último guardado.'}</span></p>}
 
-      <section class="card" aria-label="Esta semana">
-        <h2>Esta semana</h2>
+      <TrainingWeekCard version={data} />
+
+      <section class="card" aria-label="Comida, últimos 7 días">
+        <h2>Comida, últimos 7 días</h2>
         {!gentle && <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />}
         <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
       </section>
@@ -352,7 +356,7 @@ export function Progreso() {
               <span class="num streak-num">{streak}</span>
               <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
               <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
-              {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} (5 de 7 días)</p>}
+              {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} con comidas (5 de 7 días)</p>}
             </div>
           )}
         </div>

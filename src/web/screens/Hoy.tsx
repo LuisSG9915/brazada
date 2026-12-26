@@ -47,7 +47,8 @@ import { sceneProps } from '../../shared/scene';
 import { localStreak } from '../streak';
 import { updateWidget } from '../widget';
 import { widgetPayload } from '../../shared/widget';
-import { StreakBadge } from '../components/StreakBadge';
+import { StreakBadge, WeekStreakBadge } from '../components/StreakBadge';
+import { loadTrainingWeek, type TrainingWeek } from '../db/training-week';
 import { isGentleMode } from '../gentle-mode';
 import { MoodSupportCard } from '../components/MoodSupportCard';
 import { ReCribado } from '../components/ReCribado';
@@ -166,6 +167,8 @@ export function Hoy() {
   // Se recalcula cuando cambia lo que se muestra del día (una comida nueva puede sumar un día).
   const mealCount = day?.meals?.length ?? 0;
   useEffect(() => { void localStreak(todayLocal()).then(setStreak).catch(() => setStreak(0)); }, [mealCount]);
+  const [trainingWeek, setTrainingWeek] = useState<TrainingWeek | null>(null);
+  useEffect(() => { void loadTrainingWeek(todayLocal()).then(setTrainingWeek).catch(() => undefined); }, [day, tp]);
   const tali = useTali();
   useEffect(() => { if (settled) void refreshTali(); }, [settled]);
   const energy = useEnergy(date, day);
@@ -329,6 +332,8 @@ export function Hoy() {
   const planned = pending && !restAdvised ? { text: planWhat, href: program ? '/plan' : '/entreno/sugerido' } : null;
   const detail = isDetailMode();
   // Respaldo para días sin los campos nuevos (sin red o caché viejo): minutos activos desde los entrenos del día.
+  /** Lo que pide su semana, contado igual que en Progreso. */
+  const ownWeek = date === today && goal?.kind === 'sessions_week' ? trainingWeek?.streak : null;
   const activeMin = day.active_min ?? Math.round((day.workouts ?? []).reduce((s, w) => s + (Number(w.duration_min) || 0), 0));
   const hasMeals = !!day.meals?.length;
   // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
@@ -414,6 +419,7 @@ export function Hoy() {
         <div class="tali-says">
           <p class="mascot-bubble">{mascotMsg}</p>
           <StreakBadge streak={streak} />
+          <WeekStreakBadge weeks={trainingWeek?.streak?.weeks ?? 0} />
         </div>
 
         {checkinMsg && (
@@ -548,7 +554,8 @@ export function Hoy() {
           <summary>Más de hoy</summary>
           {settled && date === today && <FindingCard today={today} />}
           {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
-            <MovementGoalCard goal={goal} steps={day.steps ?? null} activeMin={activeMin} sessionsWeek={day.sessions_week ?? 0} />
+            <MovementGoalCard goal={ownWeek ? { kind: 'sessions_week', sessions: ownWeek.target } : goal} steps={day.steps ?? null} activeMin={activeMin}
+              sessionsWeek={ownWeek ? ownWeek.done : day.sessions_week ?? 0} by={ownWeek?.by} />
           )}
         </details>
         <a class="card week-link" href="/coach"><strong>Preguntar a Tali</strong><span class="muted">Coach IA con tus datos reales →</span></a>

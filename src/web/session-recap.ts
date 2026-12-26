@@ -2,18 +2,20 @@ import { strengthHistories, type StrengthMode, type StrengthSet, type StrengthWo
 import { localDb } from './db/local';
 import type { LoggedEntry } from './rutina-player';
 import { isTimedExercise } from '../shared/progression';
+import { piecesPerRep } from '../shared/starting-weight';
 
 export type Mark = { name: string; mode: StrengthMode; weight_kg: number | null; reps: number };
-export type Recap = { kg: number; marks: Mark[]; muscles: { name: string; sets: number }[] };
+export type Recap = { kg: number; /** Algún peso se contó por las dos manos. */ pairs: boolean; marks: Mark[]; muscles: { name: string; sets: number }[] };
 
 const NOW_ID = 'esta-sesion';
 const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-/** Kilos movidos según lo anotado. Los segundos de una plancha no son repeticiones. */
-export function movedKg(logged: LoggedEntry[]): number {
-  return Math.round(logged.reduce((sum, l) => (
-    l.block || isTimedExercise({ id: l.exercise_id, name: l.name }) ? sum : sum + (num(l.reps) ?? 0) * (num(l.weight_kg) ?? 0)), 0));
-}
+/** Los segundos de una plancha no son repeticiones. */
+const kgOf = (l: LoggedEntry) => (l.block || isTimedExercise({ id: l.exercise_id, name: l.name }) ? 0 : (num(l.reps) ?? 0) * (num(l.weight_kg) ?? 0) * piecesPerRep(l.exercise_id));
+
+/** Kilos movidos según lo anotado; un peso «cada una» cuenta por las dos manos. */
+export const movedKg = (logged: LoggedEntry[]): number => Math.round(logged.reduce((sum, l) => sum + kgOf(l), 0));
+export const usesPairs = (logged: LoggedEntry[]): boolean => logged.some((l) => piecesPerRep(l.exercise_id) === 2 && kgOf(l) > 0);
 
 /** Marcas de esta sesión contra todo lo anterior, también lo de hoy. La primera vez de un ejercicio, o la primera con peso, no es marca: no hay con qué comparar. */
 export function newMarks(logged: LoggedEntry[], date: string, workouts: StrengthWorkout[], sets: StrengthSet[]): Mark[] {
@@ -48,6 +50,7 @@ export async function loadRecap(logged: LoggedEntry[], date: string): Promise<Re
   }
   return {
     kg: movedKg(logged),
+    pairs: usesPairs(logged),
     marks: newMarks(logged, date, workouts, sets),
     muscles: [...muscles].map(([name, n]) => ({ name, sets: n })).sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name, 'es')).slice(0, 4),
   };

@@ -96,17 +96,19 @@ const isActive = (d: ProgressDay) => d.meals > 0 || d.workouts > 0;
  * Días activos seguidos (comida o entreno). Comodín: un día sin registro no rompe la racha si
  * no hubo otro hueco en los 7 días anteriores. Si hoy aún no hay registro, cuenta desde ayer.
  */
-export function currentStreak(days: ProgressDay[]): number {
-  let i = days.length - 1;
-  if (i >= 0 && !isActive(days[i])) i--;
+export const currentStreak = (days: ProgressDay[]): number => streakOf(days.map(isActive), 7);
+
+/** Racha al final de la lista, con el mismo comodín: un hueco se perdona cada `every` lugares. El último no la rompe: aún puede cumplirse. */
+export function streakOf(active: boolean[], every: number): number {
+  let i = active.length - 1;
+  if (i >= 0 && !active[i]) i--;
   let n = 0;
   let lastGap = -Infinity; // índice (de atrás hacia adelante) del último hueco perdonado
   let step = 0;
   for (; i >= 0; i--, step++) {
-    if (isActive(days[i])) { n++; continue; }
-    // Un hueco solo se perdona si hay racha detrás (el siguiente día es activo) y el comodín está libre.
-    const nextActive = i > 0 && isActive(days[i - 1]);
-    if (nextActive && step - lastGap >= 7) { lastGap = step; continue; }
+    if (active[i]) { n++; continue; }
+    // Un hueco solo se perdona si hay racha detrás (el siguiente es activo) y el comodín está libre.
+    if (i > 0 && active[i - 1] && step - lastGap >= every) { lastGap = step; continue; }
     break;
   }
   return n;

@@ -15,9 +15,8 @@ import type { Row } from '../db/local';
 import { syncNow } from '../db/sync';
 import { loadWorkoutEdit, saveWorkoutEdit, type EditedSets, type WorkoutEdit } from '../db/workout-edit';
 import { isDetailMode } from '../detail-mode';
-import { distanceLabel } from './Ejercicio';
 import { todayLocal } from '../today';
-import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
+import { distanceLabel, getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
 
 const ACTIVITIES = ['caminata', 'carrera', 'bici', 'futbol', 'otro'];
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'];

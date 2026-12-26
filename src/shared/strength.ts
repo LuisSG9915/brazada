@@ -28,7 +28,8 @@ export type StrengthHistory = {
   isNew: boolean;
 };
 
-const usable = (s: StrengthSet) => !isMobility(s.exercise_id) && !s.deleted_at && !s.duration_s && (!s.block || s.block === 'principal') && (s.reps ?? 0) > 0;
+/** Serie de fuerza hecha: sin calentamiento, movilidad ni bloques cronometrados. */
+export const isStrengthSet = (s: StrengthSet) => !isMobility(s.exercise_id) && !s.deleted_at && !s.duration_s && (!s.block || s.block === 'principal') && (s.reps ?? 0) > 0;
 
 /** Historial por ejercicio desde los registros; sin series útiles, el ejercicio no aparece. */
 export function strengthHistories(
@@ -38,7 +39,7 @@ export function strengthHistories(
   const byExercise = new Map<string, Map<string, StrengthSet[]>>();
   for (const s of sets) {
     const date = dateOf.get(s.workout_id);
-    if (!date || !usable(s)) continue;
+    if (!date || !isStrengthSet(s)) continue;
     const days = byExercise.get(s.exercise_id) ?? new Map<string, StrengthSet[]>();
     days.set(date, [...(days.get(date) ?? []), s]);
     byExercise.set(s.exercise_id, days);
@@ -79,7 +80,7 @@ export function usualWeight(workouts: StrengthWorkout[], sets: StrengthSet[], ex
   const dateOf = new Map(workouts.filter((w) => !w.deleted_at && w.id !== exceptWorkoutId).map((w) => [w.id, w.local_date]));
   const top = new Map<string, number>();
   for (const s of sets) {
-    if (s.exercise_id !== exerciseId || !dateOf.has(s.workout_id) || !usable(s) || !((s.weight_kg ?? 0) > 0)) continue;
+    if (s.exercise_id !== exerciseId || !dateOf.has(s.workout_id) || !isStrengthSet(s) || !((s.weight_kg ?? 0) > 0)) continue;
     top.set(s.workout_id, Math.max(top.get(s.workout_id) ?? 0, s.weight_kg!));
   }
   const recent = [...top].sort(([a], [b]) => dateOf.get(b)!.localeCompare(dateOf.get(a)!)).slice(0, USUAL_SESSIONS).map(([, kg]) => kg).sort((a, b) => a - b);
