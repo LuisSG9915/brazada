@@ -81,7 +81,7 @@ despliegue. No necesita otro APK. Reglas que quedaron:
 - Alberca: «Bloque listo» pregunta cuántas repeticiones si faltan dos o más; se puede deshacer, corregir cada bloque en el resumen y
   volver a la alberca. Con reloj de salida, «siguiente» en los audífonos solo cierra el bloque en la última repetición.
 
-**Sección 4, terminada el 2026-12-26, sin publicar:** lo que no salió en los bloques 1 y 4. Sin migración ni APK. Reglas que quedaron:
+**Sección 4, publicada el 2026-12-26 (`09cc339`):** lo que no salió en los bloques 1 y 4. Sin migración ni APK. Reglas que quedaron:
 
 - Cada cambio de fase, ejercicio o serie vuelve arriba, salvo si se está escribiendo o eligiendo.
 - Registro a mano: la fila elegida queda arriba del buscador con el cursor listo, y muestra «La vez pasada» sin darla por hecha.
