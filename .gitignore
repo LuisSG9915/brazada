@@ -11,3 +11,4 @@ data/fotos/
 .DS_Store
 android/.idea/
 android/local.properties
+.openchamber/
