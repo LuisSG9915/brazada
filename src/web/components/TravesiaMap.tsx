@@ -33,11 +33,12 @@ export function TravesiaMap({ swimM }: { swimM: number }) {
 
   const pos = taliPosition(km);
   const selected = TRAVESIAS.find((t) => t.id === selectedId) ?? TRAVESIAS[0];
-  const remainingKm = Math.max(0, selected.km - km);
+  const kmDisplay = Math.round(km * 10) / 10;
+  const remainingKm = km >= selected.km ? 0 : Math.max(0.1, Math.round((selected.km - kmDisplay) * 10) / 10);
 
   const noteText = remainingKm === 0
     ? `${travesiaGoal(selected)} completados a tu ritmo.`
-    : `Llevas ${km.toFixed(1)} km acumulados · a ${remainingKm.toFixed(1)} km de ${travesiaGoal(selected)}.`;
+    : `Llevas ${kmDisplay.toFixed(1)} km acumulados · a ${remainingKm.toFixed(1)} km de ${travesiaGoal(selected)}.`;
 
   return (
     <div class="travesia-block">

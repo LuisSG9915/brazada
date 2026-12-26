@@ -338,7 +338,7 @@ export function Progreso() {
         {trav.next
           ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
           : <p class="muted">¡Cruzaste todas las travesías!</p>}
-        {trav.done.length > 0 && <ul>{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
+        {trav.done.length > 0 && <ul class="travesia-done-list">{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
       </section>
 
       <PostalesCard totals={data.totals} />
