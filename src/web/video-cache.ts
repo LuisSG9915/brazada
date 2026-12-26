@@ -34,10 +34,10 @@ export async function synthesizeRangeResponse(
     const headers = new Headers(full.headers);
     headers.set('accept-ranges', 'bytes');
     if (!headers.has('content-type')) headers.set('content-type', 'video/mp4');
-    return new Response(full.clone().body, { status: 200, headers });
+    return new Response(full.body, { status: 200, headers });
   }
 
-  const buffer = await full.clone().arrayBuffer();
+  const buffer = await full.arrayBuffer();
   const parsed = parseByteRange(rangeHeader, buffer.byteLength);
   if (parsed === 'invalid') {
     return new Response(null, {
@@ -70,13 +70,16 @@ export async function handleVideoFetch(
   const key = cacheKeyFor(request.url);
   const rangeHeader = request.headers.get('range');
 
-  const hit = await cache.match(key);
+  const hit = await cache.match(key).catch(() => undefined);
   if (hit) {
     return synthesizeRangeResponse(hit, rangeHeader);
   }
 
   const upstreamHeaders = new Headers(request.headers);
   upstreamHeaders.delete('range');
+  upstreamHeaders.delete('if-none-match');
+  upstreamHeaders.delete('if-modified-since');
+  upstreamHeaders.delete('if-range');
   const upstreamReq = new Request(request.url, {
     method: 'GET',
     headers: upstreamHeaders,
@@ -112,6 +115,7 @@ async function fetchAndCache(url: string, cache: Cache): Promise<void> {
   if (hit) return;
   const res = await fetch(url);
   if (res.status === 200 && isVideoResponse(res)) {
+    if (await cache.match(key).catch(() => undefined)) return;
     await cache.put(key, res).catch(() => undefined);
   }
 }
@@ -121,19 +125,6 @@ export async function prefetchVideos(exerciseIds: string[]): Promise<void> {
   try {
     const cache = await openCache();
     if (!cache) return;
-    const urls = [
-      ...new Set(
-        exerciseIds.flatMap((id) => {
-          const video = videoOf(id);
-          return video ? [video.url] : [];
-        }),
-      ),
-    ];
-    for (let i = 0; i < urls.length; i += PREFETCH_BATCH_SIZE) {
-      await Promise.allSettled(
-        urls.slice(i, i + PREFETCH_BATCH_SIZE).map((url) => fetchAndCache(url, cache)),
-      );
-    }
     const keys = (await cache.keys().catch(() => [])) ?? [];
     await Promise.allSettled(
       keys
@@ -147,6 +138,19 @@ export async function prefetchVideos(exerciseIds: string[]): Promise<void> {
         })
         .map((k) => cache.delete(k)),
     );
+    const urls = [
+      ...new Set(
+        exerciseIds.flatMap((id) => {
+          const video = videoOf(id);
+          return video ? [video.url] : [];
+        }),
+      ),
+    ];
+    for (let i = 0; i < urls.length; i += PREFETCH_BATCH_SIZE) {
+      await Promise.allSettled(
+        urls.slice(i, i + PREFETCH_BATCH_SIZE).map((url) => fetchAndCache(url, cache)),
+      );
+    }
     await trimCache(cache, VIDEO_CACHE_MAX).catch(() => undefined);
   } catch {
     // La precarga es oportunista y nunca debe interrumpir la sesión.

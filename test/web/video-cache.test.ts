@@ -113,16 +113,24 @@ describe('synthesizeRangeResponse', () => {
 });
 
 describe('handleVideoFetch', () => {
-  it('cache miss con Range llama a fetcher sin Range, guarda 200 completo y devuelve 206', async () => {
+  it('cache miss con Range llama a fetcher sin Range ni cabeceras condicionales, guarda 200 completo y devuelve 206', async () => {
     const mem = createMemoryCache();
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const req = input instanceof Request ? input : new Request(input);
       expect(req.headers.has('range')).toBe(false);
+      expect(req.headers.has('if-none-match')).toBe(false);
+      expect(req.headers.has('if-modified-since')).toBe(false);
+      expect(req.headers.has('if-range')).toBe(false);
       return videoResponse();
     });
 
     const req = new Request(`${window.location.origin}/ex-video/clip-12345678.mp4?v=1`, {
-      headers: { range: 'bytes=0-1' },
+      headers: {
+        range: 'bytes=0-1',
+        'if-none-match': '"abc"',
+        'if-modified-since': 'Wed, 21 Oct 2015 07:28:00 GMT',
+        'if-range': '"abc"',
+      },
     });
     const res = await handleVideoFetch(req, mem.cache, fetcher as unknown as typeof fetch);
 
@@ -196,6 +204,23 @@ describe('handleVideoFetch', () => {
     ]);
   });
 
+  it('si cache.match rechaza sigue consultando red y devuelve 206', async () => {
+    const mem = createMemoryCache();
+    vi.spyOn(mem.cache, 'match').mockRejectedValue(new DOMException('Cache unavailable', 'SecurityError'));
+    const fetcher = vi.fn(async () => videoResponse());
+
+    const req = new Request(`${window.location.origin}/ex-video/clip-12345678.mp4`, {
+      headers: { range: 'bytes=0-1' },
+    });
+    const res = await handleVideoFetch(req, mem.cache, fetcher as unknown as typeof fetch);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(206);
+    expect(res.headers.get('content-range')).toBe(`bytes 0-1/${SAMPLE_BYTES.length}`);
+    expect(res.headers.get('content-length')).toBe('2');
+    expect(await readBytes(res)).toEqual([10, 20]);
+  });
+
   it('si cache.put o trimCache fallan con errores de almacenamiento sigue devolviendo 206', async () => {
     const mem = createMemoryCache();
     vi.spyOn(mem.cache, 'put').mockRejectedValue(new DOMException('Quota exceeded', 'QuotaExceededError'));
@@ -222,13 +247,22 @@ describe('prefetchVideos', () => {
       [stale, videoResponse()],
       [other, videoResponse()],
     ]);
+    const events: string[] = [];
+    const origDelete = mem.cache.delete.bind(mem.cache);
+    vi.spyOn(mem.cache, 'delete').mockImplementation(async (req) => {
+      events.push('delete');
+      return origDelete(req);
+    });
     vi.stubGlobal('caches', {
       open: vi.fn(async (name: string) => {
         expect(name).toBe(VIDEO_CACHE);
         return mem.cache;
       }),
     });
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => videoResponse());
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => {
+      events.push('fetch');
+      return videoResponse();
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     // ex_pullover y fx_Straight-Arm_Pulldown comparten straight-arm-lat-pull-down-fa032c54.mp4
@@ -244,10 +278,26 @@ describe('prefetchVideos', () => {
       videoOf('ex_pullover')!.url,
       videoOf('ex_press_banca')!.url,
     ]);
+    expect(events[0]).toBe('delete');
     expect(mem.has(videoOf('ex_pullover')!.url)).toBe(true);
     expect(mem.has(videoOf('ex_press_banca')!.url)).toBe(true);
     expect(mem.has(stale)).toBe(false);
     expect(mem.has(other)).toBe(true);
+  });
+
+  it('omite cache.put si el clip ya quedó en caché mientras corría fetch (p. ej. vía SW)', async () => {
+    const mem = createMemoryCache();
+    const putSpy = vi.spyOn(mem.cache, 'put');
+    const url = videoOf('ex_press_banca')!.url;
+    vi.stubGlobal('caches', { open: vi.fn(async () => mem.cache) });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await mem.cache.put(`${window.location.origin}${url}`, videoResponse());
+      putSpy.mockClear();
+      return videoResponse();
+    }));
+
+    await prefetchVideos(['ex_press_banca']);
+    expect(putSpy).not.toHaveBeenCalled();
   });
 
   it('no guarda respuestas no-video/*', async () => {

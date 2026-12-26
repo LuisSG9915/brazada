@@ -60,8 +60,11 @@ export function ExerciseImages({ id, name, images, paused, holding, photosToggle
   id?: string; name: string; images: string[]; paused?: boolean; holding?: boolean; photosToggle?: boolean;
 }) {
   const [photos, setPhotos] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
-  useEffect(() => { setVideoFailed(false); }, [id]);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  useEffect(() => {
+    setFailedId((prev) => (prev === null || prev === id ? prev : null));
+  }, [id]);
+  const videoFailed = failedId === id;
   const video = id ? videoOf(id) : undefined;
   const showVideo = Boolean(video && !videoFailed);
   const move = id ? animationOf(id) : undefined;
@@ -77,7 +80,7 @@ export function ExerciseImages({ id, name, images, paused, holding, photosToggle
           poster={images[0]}
           paused={paused}
           holding={holding}
-          onError={() => setVideoFailed(true)}
+          onError={() => setFailedId(id ?? null)}
         />
       ) : (
         <ExerciseAnim move={move!} name={name} paused={paused} holding={holding} />

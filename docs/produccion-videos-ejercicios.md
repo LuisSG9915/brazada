@@ -4,7 +4,7 @@ Este documento cubre:
 1. La **Fase 1** (despliegue inicial de los 88 clips CC0 de `namnq/workout-free-videos` que cubren 92 ejercicios del catálogo).
 2. La **Fase 2** (producción gratuita por tandas de clips propios `source=custom`, empezando por los 17 ejercicios base `ex_*` sin video).
 
-Los archivos locales en `public/ex-video/` están excluidos de Git (`.gitignore`) y se sirven en producción desde el bucket R2 `brazada-videos` vía `/ex-video/<slug>-<hash8>.mp4` con soporte `Range` 206 y caché offline en el Service Worker.
+Los archivos locales en `data/ex-video/` están excluidos de Git (`.gitignore`) y se sirven en producción desde el bucket R2 `brazada-videos` vía `/ex-video/<slug>-<hash8>.mp4` con soporte `Range` 206 y caché offline en el Service Worker.
 
 ---
 
@@ -76,9 +76,9 @@ El catálogo actual tiene **308 ejercicios** (92 cubiertos en Fase 1, 216 pendie
 Para mantener consistencia visual con los clips CC0 de Fase 1 (gimnasio iluminado con tonos cálidos, plano medio/completo lateral o 3/4, sin texto superpuesto):
 
 ### Paso 1: Cuadro(s) de pose con referencia visual CC0
-1. Extrae un fotograma de un clip CC0 ya descargado en `public/ex-video/` con escenario similar (por ejemplo, `push-up-*.mp4` para suelo o `wide-grip-pull-up-*.mp4` para barra):
+1. Extrae un fotograma de un clip CC0 ya descargado en `data/ex-video/` con escenario similar (por ejemplo, `push-up-*.mp4` para suelo o `wide-grip-pull-up-*.mp4` para barra):
    ```bash
-   ffmpeg -ss 00:00:01 -i public/ex-video/push-up-ca962fe4.mp4 -frames:v 1 ref-gym.png
+   ffmpeg -ss 00:00:01 -i data/ex-video/push-up-ca962fe4.mp4 -frames:v 1 ref-gym.png
    ```
 2. Usa `ref-gym.png` como referencia de estilo/entorno para generar el **cuadro inicial** (y el **cuadro pico/medio** si el movimiento tiene dos fases muy distintas). Para lograr un bucle limpio, reutiliza el cuadro inicial como primer y último fotograma (`first_frame === last_frame`).
 
@@ -109,13 +109,13 @@ shasum -a 256 out.mp4
 ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 out.mp4
 ```
 
-### 2. Guardar el archivo en `public/ex-video/`
+### 2. Guardar el archivo en `data/ex-video/`
 
 Nómbralo usando el `<slug>` en kebab-case y los primeros **8 caracteres** del SHA-256:
 
 ```bash
-mkdir -p public/ex-video
-cp out.mp4 public/ex-video/<slug>-<hash8>.mp4
+mkdir -p data/ex-video
+cp out.mp4 data/ex-video/<slug>-<hash8>.mp4
 ```
 
 ### 3. Añadir la fila en `data/exercise-videos.csv`

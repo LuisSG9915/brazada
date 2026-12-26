@@ -1,4 +1,4 @@
-// Uso: npx tsx scripts/sync-exercise-videos.ts [--dry-run] [--only <slug>] [--dir public/ex-video]
+// Uso: npx tsx scripts/sync-exercise-videos.ts [--dry-run] [--only <slug>] [--dir data/ex-video]
 //  - lee data/exercise-videos.csv y valida contra migrations/*.sql
 //  - descarga los MP4 de wfv faltantes desde WFV_REF, verifica SHA-256 de todos (wfv + custom)
 //  - sube los objetos únicos al bucket R2 brazada-videos con wrangler (salvo --dry-run)
@@ -71,7 +71,7 @@ export type SyncCliOptions = {
 export function parseSyncArgs(argv: string[]): SyncCliOptions {
   let dryRun = false;
   let only: string | undefined;
-  let dir = 'public/ex-video';
+  let dir = 'data/ex-video';
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];

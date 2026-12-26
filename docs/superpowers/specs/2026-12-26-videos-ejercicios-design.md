@@ -31,7 +31,7 @@ Las animaciones SVG actuales del maniquí se perciben demasiado caricaturescas. 
 - Validación estricta de `:file`: `^[a-z0-9-]+-[a-f0-9]{8}\.mp4$` (incluye los primeros 8 caracteres del `sha256`, igual que los clips hash de `voz-manifest.json`, para poder reemplazar un video en Fase 2 sin dejar usuarios atrapados con la versión anterior en caché).
 - Soporte completo de HTTP `Range`: respuestas `206 Partial Content`, `Accept-Ranges: bytes`, `Content-Range`, `ETag` y `Cache-Control: public, max-age=31536000, immutable` (indispensable para reproducción y bucle en iOS Safari y WebView).
 - Si `EXERCISE_VIDEOS` no está configurado o el objeto no existe, responde `404` para que el cliente caiga al respaldo SVG.
-- Los archivos `.mp4` **no** se versionan en git (`public/ex-video/` se añade a `.gitignore` si se usa como carpeta de trabajo local) ni se empaquetan en el APK de Android.
+- Los archivos `.mp4` **no** se versionan en git (`data/ex-video/` se añade a `.gitignore` si se usa como carpeta de trabajo local) ni se empaquetan en el APK de Android.
 
 ### 2. Manifiesto de videos (sin migración D1)
 

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Cero archivos `.mp4` en git (`public/ex-video/` en `.gitignore`) ni empaquetados en el APK de Android.
+- Cero archivos `.mp4` en git (`data/ex-video/` en `.gitignore`) ni empaquetados en el APK de Android.
 - Bucket R2 dedicado `brazada-videos` con binding opcional `EXERCISE_VIDEOS?: R2Bucket`, separado de `PHOTOS` (`brazada-fotos`); `src/worker/meals/r2-gc.ts` nunca lo toca.
 - Sin migración de esquema D1 ni cambios al catálogo de 308 ejercicios.
 - Nombres de objeto y URL con hash de contenido: `/ex-video/<slug>-<sha8>.mp4` (`^[a-z0-9-]+-[a-f0-9]{8}\.mp4$`) con `Cache-Control: public, max-age=31536000, immutable`.
@@ -44,7 +44,7 @@
 | `src/worker/env.ts` | Binding opcional `EXERCISE_VIDEOS?: R2Bucket` |
 | `src/worker/index.ts` | Montaje de `/ex-video` antes de `/api/*` y sin `requireUser` |
 | `wrangler.jsonc` | Declaración del bucket `brazada-videos` y `"/ex-video/*"` en `assets.run_worker_first` |
-| `.gitignore` | Excluir carpeta local de trabajo `public/ex-video/` |
+| `.gitignore` | Excluir carpeta local de trabajo `data/ex-video/` |
 | `src/web/video-cache.ts` | Síntesis `Range` 206, fetch cache-first FIFO (`brazada-ex-video-v1`) y `prefetchVideos` |
 | `src/web/sw.ts` | `denylist` `/^\/ex-video\//` y manejador `fetch` delegando a `handleVideoFetch` |
 | `src/web/screens/ReproductorRutina.tsx` | Precarga en segundo plano de videos de la sesión activa |
@@ -143,7 +143,7 @@ git commit -m "feat(exercises): add hashed video manifest for 92 CC0 clips"
 - Modify: `wrangler.jsonc` (`r2_buckets` y `assets.run_worker_first`)
 - Modify: `src/worker/env.ts` (`EXERCISE_VIDEOS?: R2Bucket`)
 - Modify: `src/worker/index.ts` (montar `/ex-video` antes de `/api/*`)
-- Modify: `.gitignore` (añadir `public/ex-video/`)
+- Modify: `.gitignore` (añadir `data/ex-video/`)
 - Test: `test/worker/exercise-videos.test.ts`
 
 **Interfaces:**
@@ -191,7 +191,7 @@ Expected: FAIL (module `src/worker/exercises/videos` does not exist).
   - Añadir `"/ex-video/*"` a `assets.run_worker_first`.
 - En `src/worker/env.ts`: añadir `EXERCISE_VIDEOS?: R2Bucket;` con comentario breve.
 - En `src/worker/index.ts`: montar `app.route('/ex-video', exerciseVideoRoutes);` antes de `app.use('/api/*', ...)`.
-- En `.gitignore`: añadir `public/ex-video/`.
+- En `.gitignore`: añadir `data/ex-video/`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -416,7 +416,7 @@ git commit -m "feat(player): play free-looping exercise videos in RepStage and T
   - `export function wfvDownloadUrl(ref: string, sourceRef: string): string`
   - `export function verifySha256(buf: Uint8Array, expected: string): boolean`
   - `export function uniqueUploadTargets(rows: VideoCsvRow[]): { key: string; source: 'wfv' | 'custom'; source_ref: string; sha256: string }[]`
-  - CLI: `npx tsx scripts/sync-exercise-videos.ts [--dry-run] [--only <slug>] [--dir public/ex-video]`
+  - CLI: `npx tsx scripts/sync-exercise-videos.ts [--dry-run] [--only <slug>] [--dir data/ex-video]`
 
 - [ ] **Step 1: Write the failing test `test/shared/sync-exercise-videos.test.ts`**
 
@@ -435,7 +435,7 @@ Expected: FAIL (module `scripts/sync-exercise-videos` does not exist).
 - En `scripts/sync-exercise-videos.ts`:
   - Fijar `WFV_REF` a un tag o commit concreto de `namnq/workout-free-videos` (p. ej. `v2.2.0` o el SHA exacto verificado al correr la sincronización).
   - Proteger la ejecución del CLI con `if (import.meta.url === pathToFileURL(process.argv[1]!).href)` para que el import en Vitest no lance red ni procesos.
-  - Descargar `wfv` faltantes en `--dir` (default `public/ex-video`), verificar `verifySha256` en todos los archivos locales (tanto `wfv` como `custom`), abortar si algún hash no coincide, y subir con `execFileSync('npx', ['wrangler', 'r2', 'object', 'put', \`\${R2_BUCKET}/\${key}\`, '--file', file, '--content-type', 'video/mp4', '--remote'])` (salteando subida con `--dry-run`).
+  - Descargar `wfv` faltantes en `--dir` (default `data/ex-video`), verificar `verifySha256` en todos los archivos locales (tanto `wfv` como `custom`), abortar si algún hash no coincide, y subir con `execFileSync('npx', ['wrangler', 'r2', 'object', 'put', \`\${R2_BUCKET}/\${key}\`, '--file', file, '--content-type', 'video/mp4', '--remote'])` (salteando subida con `--dry-run`).
 - En `docs/produccion-videos-ejercicios.md`:
   - Paso a paso de creación del bucket `npx wrangler r2 bucket create brazada-videos` y sincronización inicial `npx tsx scripts/sync-exercise-videos.ts`.
   - Lista priorizada de Fase 2 empezando por los 17 ejercicios base (`ex_*`) faltantes: `ex_plancha`, `ex_plancha_lateral`, `ex_bird_dog`, `ex_burpees`, `ex_zancadas`, `ex_crunch`, `ex_kettlebell_swing`, `ex_rot_externa`, `ex_rueda`, `ex_pallof`, `ex_press_frances`, `ex_elev_piernas`, `ex_salto_cajon`, `ex_ligas_streamline`, `ex_colgarse`, `ex_dominada_escapular`, `ex_dominada_negativa`.
