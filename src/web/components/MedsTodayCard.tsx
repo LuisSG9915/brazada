@@ -16,15 +16,26 @@ export function MedsTodayCard({ date }: { date: string }) {
 
   async function load() {
     const [m, t, minor] = await Promise.all([activeMeds(), takenIds(date), isMinorProfile()]);
-    setMeds(m); setTaken(t); setHidden(minor);
+    setMeds(m);
+    setTaken(t);
+    setHidden(minor);
   }
-  useEffect(() => { void load(); }, [date]);
+  useEffect(() => {
+    void load();
+  }, [date]);
 
   async function toggle(m: Med) {
     const id = medLogId(m.id, date);
     const next = new Set(taken);
-    if (taken.has(m.id)) { next.delete(m.id); setTaken(next); await remove('medication_log', id); }
-    else { next.add(m.id); setTaken(next); await save('medication_log', { id, medication_id: m.id, local_date: date, taken_at: new Date().toISOString() }); }
+    if (taken.has(m.id)) {
+      next.delete(m.id);
+      setTaken(next);
+      await remove('medication_log', id);
+    } else {
+      next.add(m.id);
+      setTaken(next);
+      await save('medication_log', { id, medication_id: m.id, local_date: date, taken_at: new Date().toISOString() });
+    }
     window.dispatchEvent(new Event(MEDS_EVENT));
     void refreshMedReminders();
     void syncNow().catch(() => undefined);
@@ -41,13 +52,16 @@ export function MedsTodayCard({ date }: { date: string }) {
               <input type="checkbox" checked={taken.has(m.id)} onChange={() => void toggle(m)} />
               <span>
                 <strong>{m.name}</strong>
-                {m.dose ? ` · ${m.dose}` : ''}{m.time_hhmm ? ` · ${m.time_hhmm}` : ''}
+                {m.dose ? ` · ${m.dose}` : ''}
+                {m.time_hhmm ? ` · ${m.time_hhmm}` : ''}
               </span>
             </label>
           </li>
         ))}
       </ul>
-      <p class="muted"><a href="/medicamentos">Gestionar</a></p>
+      <p class="muted">
+        <a href="/medicamentos">Gestionar</a>
+      </p>
     </section>
   );
 }

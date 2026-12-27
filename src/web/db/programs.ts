@@ -8,7 +8,13 @@ import { refreshLocalReminders } from '../local-reminders';
 import { cachedTrainingProfile } from '../training-profile';
 import { localDb, save } from './local';
 
-export type WorkoutLite = { id: string; local_date: string; activity: string | null; rpe: number | null; deleted_at?: string | null };
+export type WorkoutLite = {
+  id: string;
+  local_date: string;
+  activity: string | null;
+  rpe: number | null;
+  deleted_at?: string | null;
+};
 
 /** Entrenos que hacen falta para saber qué toca: todos los del programa o los de la semana del plan. */
 export async function planWorkouts(plan: PlanRow | null, date: string): Promise<WorkoutLite[]> {
@@ -39,27 +45,55 @@ export async function startProgram(program: ProgramId, days: string, date: strin
       if (p.status === 'activo' && !p.deleted_at) await save('plan', { ...p, status: 'archivado' });
     }
     await save('plan', {
-      id: newId(), name: info.name, goal: 'rendimiento', start_date: date, weeks: info.weeks, days_per_week: days.length,
-      status: 'activo', program, program_days: days,
+      id: newId(),
+      name: info.name,
+      goal: 'rendimiento',
+      start_date: date,
+      weeks: info.weeks,
+      days_per_week: days.length,
+      status: 'activo',
+      program,
+      program_days: days,
     });
   });
   void refreshLocalReminders();
 }
 
 /** Sesión con las imágenes del catálogo y el motivo para no hacerla hoy, si lo hay. */
-export async function loadProgramSession(program: ProgramId, session: number, date: string): Promise<{ workout: SuggestedWorkout; blocked: string | null }> {
+export async function loadProgramSession(
+  program: ProgramId,
+  session: number,
+  date: string,
+): Promise<{ workout: SuggestedWorkout; blocked: string | null }> {
   const workout = programSession(program, session);
   const { readiness, constraints } = await loadLocalContext(date);
   const rows = await localDb.exercises.bulkGet((workout.gym_exercises ?? []).map((e) => e.exercise_id));
   return {
-    blocked: programBlocked(program, constraints, readiness.pain.map((p) => p.region)),
-    workout: workout.gym_exercises ? {
-      ...workout,
-      gym_exercises: workout.gym_exercises.map((e, i) => ({ ...e, images: Array.isArray(rows[i]?.images) ? (rows[i]!.images as string[]) : [] })),
-    } : workout,
+    blocked: programBlocked(
+      program,
+      constraints,
+      readiness.pain.map((p) => p.region),
+    ),
+    workout: workout.gym_exercises
+      ? {
+          ...workout,
+          gym_exercises: workout.gym_exercises.map((e, i) => ({
+            ...e,
+            images: Array.isArray(rows[i]?.images) ? (rows[i]!.images as string[]) : [],
+          })),
+        }
+      : workout,
   };
 }
 
-export async function prepareProgramSession(plan: PlanRow, session: number, workout: SuggestedWorkout, date: string): Promise<void> {
-  await localDb.meta.put({ key: 'workout_draft', value: { date, suggestionId: null, workout, program: { planId: plan.id, session } } });
+export async function prepareProgramSession(
+  plan: PlanRow,
+  session: number,
+  workout: SuggestedWorkout,
+  date: string,
+): Promise<void> {
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: { date, suggestionId: null, workout, program: { planId: plan.id, session } },
+  });
 }

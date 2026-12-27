@@ -59,12 +59,7 @@ function BalanceFlower({
   const count = entries.length;
 
   return (
-    <svg
-      class="musc-flower"
-      viewBox="0 0 280 280"
-      role="group"
-      aria-label="Flor de equilibrio muscular"
-    >
+    <svg class="musc-flower" viewBox="0 0 280 280" role="group" aria-label="Flor de equilibrio muscular">
       <circle cx={cx} cy={cy} r="96" class="flower-ring" />
       <circle cx={cx} cy={cy} r="62" class="flower-ring" />
       {entries.map((e, i) => {
@@ -110,7 +105,13 @@ function BalanceFlower({
       <circle cx={cx} cy={cy} r="20" class="flower-core" />
       <circle cx={cx - 5} cy={cy - 2} r="2" fill="var(--ink)" />
       <circle cx={cx + 5} cy={cy - 2} r="2" fill="var(--ink)" />
-      <path d={`M ${cx - 4.5} ${cy + 5} Q ${cx} ${cy + 9} ${cx + 4.5} ${cy + 5}`} fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" />
+      <path
+        d={`M ${cx - 4.5} ${cy + 5} Q ${cx} ${cy + 9} ${cx + 4.5} ${cy + 5}`}
+        fill="none"
+        stroke="var(--ink)"
+        stroke-width="1.8"
+        stroke-linecap="round"
+      />
     </svg>
   );
 }
@@ -145,8 +146,12 @@ export function Musculatura() {
       await load();
       await refreshExerciseCatalog();
       if (alive) await load();
-    })().catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
+    })().catch(() => {
+      if (alive) setFailed(true);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const snap = useMemo(() => {
@@ -165,9 +170,7 @@ export function Musculatura() {
   const activeMuscle: MuscleGroup = useMemo(() => {
     if (selected) return selected;
     if (!snap) return 'espalda';
-    const top = MUSCLE_GROUPS
-      .map(([id]) => snap.muscles[id])
-      .sort((a, b) => b.series - a.series)[0];
+    const top = MUSCLE_GROUPS.map(([id]) => snap.muscles[id]).sort((a, b) => b.series - a.series)[0];
     return top && top.series > 0 ? top.id : 'espalda';
   }, [selected, snap]);
 
@@ -175,12 +178,24 @@ export function Musculatura() {
     return (
       <main class="screen-enter">
         <header class="subbar">
-          <a class="back-btn" href="/progreso" aria-label="Volver a Progreso" onClick={(e) => { e.preventDefault(); navigateBack('/progreso'); }}>
+          <a
+            class="back-btn"
+            href="/progreso"
+            aria-label="Volver a Progreso"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateBack('/progreso');
+            }}
+          >
             <IconBack size={20} />
           </a>
-          <div class="subbar-title"><h1 class="musc-title">Tu musculatura</h1></div>
+          <div class="subbar-title">
+            <h1 class="musc-title">Tu musculatura</h1>
+          </div>
         </header>
-        <p class="error" role="alert">No pudimos leer tus entrenos guardados. Cierra la app y vuelve a abrirla.</p>
+        <p class="error" role="alert">
+          No pudimos leer tus entrenos guardados. Cierra la app y vuelve a abrirla.
+        </p>
       </main>
     );
   }
@@ -189,10 +204,20 @@ export function Musculatura() {
     return (
       <main class="screen-enter" aria-busy="true">
         <header class="subbar">
-          <a class="back-btn" href="/progreso" aria-label="Volver a Progreso" onClick={(e) => { e.preventDefault(); navigateBack('/progreso'); }}>
+          <a
+            class="back-btn"
+            href="/progreso"
+            aria-label="Volver a Progreso"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateBack('/progreso');
+            }}
+          >
             <IconBack size={20} />
           </a>
-          <div class="subbar-title"><h1 class="musc-title">Tu musculatura</h1></div>
+          <div class="subbar-title">
+            <h1 class="musc-title">Tu musculatura</h1>
+          </div>
         </header>
         <span class="sr">Cargando tu musculatura…</span>
         <div class="sk-card sm" />
@@ -201,9 +226,10 @@ export function Musculatura() {
     );
   }
 
-  const levels = Object.fromEntries(
-    MUSCLE_GROUPS.map(([id]) => [id, snap.muscles[id].level]),
-  ) as Record<MuscleGroup, HeatLevel>;
+  const levels = Object.fromEntries(MUSCLE_GROUPS.map(([id]) => [id, snap.muscles[id].level])) as Record<
+    MuscleGroup,
+    HeatLevel
+  >;
   const entry = snap.muscles[activeMuscle];
   const listEntries = MUSCLE_GROUPS.map(([id]) => snap.muscles[id]);
   const maxSeries = Math.max(1, ...listEntries.map((m) => m.series));
@@ -216,24 +242,35 @@ export function Musculatura() {
           class="back-btn"
           href="/progreso"
           aria-label="Volver a Progreso"
-          onClick={(e) => { e.preventDefault(); navigateBack('/progreso'); }}
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/progreso');
+          }}
         >
           <IconBack size={20} />
         </a>
         <div class="subbar-title">
           <h1 class="musc-title">Tu musculatura</h1>
         </div>
-        <a class="link musc-top-link" href="/entreno/sugerido">Ejercicio</a>
+        <a class="link musc-top-link" href="/entreno/sugerido">
+          Ejercicio
+        </a>
       </header>
 
       <section class="card musc-companion" aria-label={`Acompañamiento de ${name}`}>
         <div class="hero-top">
           <Mascot mood={snap.totalSeries > 0 ? 'happy' : 'rest'} size={52} name={name} />
-          <p class="mascot-bubble" aria-live="polite">{snap.taliBubble}</p>
+          <p class="mascot-bubble" aria-live="polite">
+            {snap.taliBubble}
+          </p>
         </div>
         <div class="musc-stats num">
-          <span><strong>{snap.totalSeries}</strong> {snap.totalSeries === 1 ? 'serie' : 'series'}</span>
-          <span><strong>{snap.touchedGroups}</strong> de 7 grupos</span>
+          <span>
+            <strong>{snap.totalSeries}</strong> {snap.totalSeries === 1 ? 'serie' : 'series'}
+          </span>
+          <span>
+            <strong>{snap.touchedGroups}</strong> de 7 grupos
+          </span>
           <span>{snap.pace}</span>
         </div>
       </section>
@@ -247,7 +284,10 @@ export function Musculatura() {
               role="tab"
               class={`musc-tab${period === id ? ' on' : ''}`}
               aria-selected={period === id}
-              onClick={() => { setPeriod(id); setOffset(0); }}
+              onClick={() => {
+                setPeriod(id);
+                setOffset(0);
+              }}
             >
               {label}
             </button>
@@ -263,7 +303,9 @@ export function Musculatura() {
           >
             <IconChevronLeft size={20} />
           </button>
-          <span class="musc-date-label num" aria-live="polite">{snap.label}</span>
+          <span class="musc-date-label num" aria-live="polite">
+            {snap.label}
+          </span>
           <button
             type="button"
             class="icon-btn"
@@ -291,12 +333,7 @@ export function Musculatura() {
           ))}
         </div>
 
-        <BodyAnatomyMap
-          view={view}
-          levels={levels}
-          selected={activeMuscle}
-          onSelect={setSelected}
-        />
+        <BodyAnatomyMap view={view} levels={levels} selected={activeMuscle} onSelect={setSelected} />
 
         <div class="musc-legend" aria-hidden="true">
           {([0, 1, 2, 3] as HeatLevel[]).map((lvl) => (
@@ -311,16 +348,21 @@ export function Musculatura() {
       <section class="card musc-inspector" aria-live="polite" aria-label="Detalle del grupo seleccionado">
         <div class="section-head">
           <h2>{entry.label}</h2>
-          <span class="musc-level-pill" data-level={String(entry.level)}>{HEAT_LEVEL_LABELS[entry.level]}</span>
+          <span class="musc-level-pill" data-level={String(entry.level)}>
+            {HEAT_LEVEL_LABELS[entry.level]}
+          </span>
         </div>
         <p class="musc-inspector-meta num">
-          {entry.series} {entry.series === 1 ? 'serie' : 'series'} · {entry.sessions} {entry.sessions === 1 ? 'sesión' : 'sesiones'}
+          {entry.series} {entry.series === 1 ? 'serie' : 'series'} · {entry.sessions}{' '}
+          {entry.sessions === 1 ? 'sesión' : 'sesiones'}
         </p>
         <p class="muted">{entry.note}</p>
         {entry.exercises.length > 0 ? (
           <ul class="musc-chip-list" aria-label="Ejercicios recientes">
             {entry.exercises.map((chip) => (
-              <li key={chip} class="musc-ex-chip">{chip}</li>
+              <li key={chip} class="musc-ex-chip">
+                {chip}
+              </li>
             ))}
           </ul>
         ) : (

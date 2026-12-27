@@ -24,28 +24,70 @@ export function ThemeCard() {
       <h2>Tema</h2>
       <div class="theme-opts" role="group" aria-label="Tema">
         {OPTS.map((o) => (
-          <button key={o.v} type="button" class="btn" aria-pressed={pref === o.v}
-            onClick={() => { setThemePref(o.v); setPref(o.v); }}>{o.label}</button>
+          <button
+            key={o.v}
+            type="button"
+            class="btn"
+            aria-pressed={pref === o.v}
+            onClick={() => {
+              setThemePref(o.v);
+              setPref(o.v);
+            }}
+          >
+            {o.label}
+          </button>
         ))}
       </div>
       <p class="muted">Automático sigue el modo claro u oscuro de tu teléfono.</p>
       <h3>Unidades</h3>
       <div class="theme-opts" role="group" aria-label="Unidades">
-        {([['metric', 'Métricas (kg, cm)'], ['imperial', 'Imperiales (lb, pies)']] as const).map(([v, label]) => (
-          <button key={v} type="button" class="btn" aria-pressed={units === v}
-            onClick={() => { setUnits(v); setUnitsState(v); }}>{label}</button>
+        {(
+          [
+            ['metric', 'Métricas (kg, cm)'],
+            ['imperial', 'Imperiales (lb, pies)'],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            class="btn"
+            aria-pressed={units === v}
+            onClick={() => {
+              setUnits(v);
+              setUnitsState(v);
+            }}
+          >
+            {label}
+          </button>
         ))}
       </div>
-      <p class="muted">Cambia cómo se muestran y capturan peso, estatura, medidas, pesas y agua. Lo guardado no cambia. Vale para este dispositivo; recarga las pantallas abiertas para verlo.</p>
+      <p class="muted">
+        Cambia cómo se muestran y capturan peso, estatura, medidas, pesas y agua. Lo guardado no cambia. Vale para este
+        dispositivo; recarga las pantallas abiertas para verlo.
+      </p>
       <h3>Zona horaria</h3>
-      <p class="muted">Tus días empiezan y terminan con la hora de <strong>{tzLabel(tz)}</strong>.</p>
+      <p class="muted">
+        Tus días empiezan y terminan con la hora de <strong>{tzLabel(tz)}</strong>.
+      </p>
       {tz !== deviceTz() && (
-        <button type="button" class="btn" onClick={() => {
-          setTzError(false);
-          adoptDeviceTz().then(setTz).catch(() => setTzError(true));
-        }}>Usar la de este dispositivo ({tzLabel(deviceTz())})</button>
+        <button
+          type="button"
+          class="btn"
+          onClick={() => {
+            setTzError(false);
+            adoptDeviceTz()
+              .then(setTz)
+              .catch(() => setTzError(true));
+          }}
+        >
+          Usar la de este dispositivo ({tzLabel(deviceTz())})
+        </button>
       )}
-      {tzError && <p class="error" role="alert">No se pudo cambiar la zona horaria. Revisa tu conexión.</p>}
+      {tzError && (
+        <p class="error" role="alert">
+          No se pudo cambiar la zona horaria. Revisa tu conexión.
+        </p>
+      )}
     </section>
   );
 }

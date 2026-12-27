@@ -4,7 +4,17 @@ import { isMovementProfile } from '../../shared/movement-profile';
 import type { PlanRow } from '../../shared/plan';
 import type { StrengthSet } from '../../shared/strength';
 import { mondayOf } from '../../shared/tdee';
-import { countsWalks, nextTarget, trainingTarget, weekStreak, weekSummary, type WeekStreak, type WeekSummary, type WeekTargets, type WeekWorkout } from '../../shared/training-week';
+import {
+  countsWalks,
+  nextTarget,
+  trainingTarget,
+  weekStreak,
+  weekSummary,
+  type WeekStreak,
+  type WeekSummary,
+  type WeekTargets,
+  type WeekWorkout,
+} from '../../shared/training-week';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { cachedTrainingProfile } from '../training-profile';
 import { localDb } from './local';
@@ -21,7 +31,9 @@ export async function loadTrainingWeek(today: string): Promise<TrainingWeek> {
   const monday = mondayOf(today);
   const plans = (await localDb.table('plan').toArray()) as PlanRow[];
   // Un programa puede haber empezado antes: hacen falta todas sus sesiones para saber si terminó.
-  const from = plans.filter((p) => p.status === 'activo' && !p.deleted_at).reduce((m, p) => (p.start_date < m ? p.start_date : m), addDays(monday, -7 * WEEKS));
+  const from = plans
+    .filter((p) => p.status === 'activo' && !p.deleted_at)
+    .reduce((m, p) => (p.start_date < m ? p.start_date : m), addDays(monday, -7 * WEEKS));
   const [workouts, goals, profileRow, stored] = await Promise.all([
     localDb.table('workout').where('local_date').between(from, today, true, true).toArray() as Promise<WeekWorkout[]>,
     localDb.table('goal').toArray() as Promise<Goal[]>,
@@ -30,7 +42,14 @@ export async function loadTrainingWeek(today: string): Promise<TrainingWeek> {
   ]);
   const profile = cachedTrainingProfile();
   const mp = profileRow?.movement_profile;
-  const now = trainingTarget({ plans, profile, goals, workouts, movement: isMovementProfile(mp) ? mp : getMovementProfile(), date: today });
+  const now = trainingTarget({
+    plans,
+    profile,
+    goals,
+    workouts,
+    movement: isMovementProfile(mp) ? mp : getMovementProfile(),
+    date: today,
+  });
   let targets = (stored?.value ?? {}) as WeekTargets;
   const next = nextTarget(targets[monday], now && { ...now, walks: countsWalks(profile) });
   if (next) {
@@ -43,13 +62,25 @@ export async function loadTrainingWeek(today: string): Promise<TrainingWeek> {
 }
 
 /** Resumen de la semana con sus músculos. `catalog`: descarga los ejercicios que falten; sin ella caen en «Otros». */
-export async function loadWeekSummary(workouts: WeekWorkout[], today: string, catalog = false): Promise<WeekSummary & { missing: boolean }> {
+export async function loadWeekSummary(
+  workouts: WeekWorkout[],
+  today: string,
+  catalog = false,
+): Promise<WeekSummary & { missing: boolean }> {
   const from = addDays(mondayOf(today), -7 * 4);
   const ids = workouts.filter((w) => !w.deleted_at && w.local_date >= from).map((w) => w.id);
   const sets = (await localDb.table('gym_set').where('workout_id').anyOf(ids).toArray()) as StrengthSet[];
   const exercises = [...new Set(sets.map((s) => s.exercise_id))];
-  const read = async () => new Map((await localDb.exercises.bulkGet(exercises)).flatMap((e) => (e ? [[String(e.id), Array.isArray(e.muscle_groups) ? e.muscle_groups as string[] : []] as const] : [])));
+  const read = async () =>
+    new Map(
+      (await localDb.exercises.bulkGet(exercises)).flatMap((e) =>
+        e ? [[String(e.id), Array.isArray(e.muscle_groups) ? (e.muscle_groups as string[]) : []] as const] : [],
+      ),
+    );
   let groups = await read();
-  if (catalog && groups.size < exercises.length) { await refreshExerciseCatalog(true); groups = await read(); }
+  if (catalog && groups.size < exercises.length) {
+    await refreshExerciseCatalog(true);
+    groups = await read();
+  }
   return { ...weekSummary(workouts, sets, (id) => groups.get(id), today), missing: groups.size < exercises.length };
 }

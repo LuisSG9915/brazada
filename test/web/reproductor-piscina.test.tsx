@@ -15,11 +15,7 @@ vi.mock('../../src/web/api', () => ({
 
 import { localDb } from '../../src/web/db/local';
 import { installBackCoordinator } from '../../src/web/back';
-import {
-  ReproductorPiscina,
-  poolMetaKey,
-  type SwimDraft,
-} from '../../src/web/screens/ReproductorPiscina';
+import { ReproductorPiscina, poolMetaKey, type SwimDraft } from '../../src/web/screens/ReproductorPiscina';
 import { SPLASH_HOLD_MS } from '../../src/web/components/HoldButton';
 import { CSS_TEST_META_KEY } from '../../src/web/screens/CronoPruebaCSS';
 import { PruebaCSS } from '../../src/web/screens/PruebaCSS';
@@ -31,8 +27,24 @@ const draft: SwimDraft = {
     title: 'Series CSS',
     template_id: 'swim-css-1',
     swim_blocks: [
-      { block: 'calentamiento', reps: 2, distance_m: 100, stroke: 'libre', rest_s: 10, send_off_s: null, equipment: [] },
-      { block: 'principal', reps: 4, distance_m: 100, stroke: 'crol', rest_s: null, send_off_s: 10, equipment: ['paletas'] },
+      {
+        block: 'calentamiento',
+        reps: 2,
+        distance_m: 100,
+        stroke: 'libre',
+        rest_s: 10,
+        send_off_s: null,
+        equipment: [],
+      },
+      {
+        block: 'principal',
+        reps: 4,
+        distance_m: 100,
+        stroke: 'crol',
+        rest_s: null,
+        send_off_s: 10,
+        equipment: ['paletas'],
+      },
     ],
   } as SwimDraft['workout'],
 };
@@ -117,20 +129,26 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
 
     // Pulsación corta (<600 ms): ignorada.
     fireEvent.pointerDown(advanceBtn);
-    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS - 150); });
+    act(() => {
+      vi.advanceTimersByTime(SPLASH_HOLD_MS - 150);
+    });
     fireEvent.pointerUp(advanceBtn);
     expect(screen.getByText('2 × 100 libre')).toBeTruthy();
 
     // Pulsación mantenida (>=600 ms): abre la pregunta de cuántas hizo.
     fireEvent.pointerDown(advanceBtn);
-    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS); });
+    act(() => {
+      vi.advanceTimersByTime(SPLASH_HOLD_MS);
+    });
     fireEvent.pointerUp(advanceBtn);
     // La pregunta tampoco se contesta con una gota.
     const all = screen.getByRole('button', { name: 'Hice las 2' });
     fireEvent.click(all);
     expect(screen.getByText('2 × 100 libre')).toBeTruthy();
     fireEvent.pointerDown(all);
-    act(() => { vi.advanceTimersByTime(SPLASH_HOLD_MS); });
+    act(() => {
+      vi.advanceTimersByTime(SPLASH_HOLD_MS);
+    });
     expect(screen.getByText('4 × 100 crol')).toBeTruthy();
   });
 
@@ -148,17 +166,25 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     expect(document.querySelector('.pool-countdown')).toBeNull();
 
     // A los 7 s transcurridos quedan 3 s para la siguiente salida.
-    act(() => { vi.advanceTimersByTime(7250); });
+    act(() => {
+      vi.advanceTimersByTime(7250);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('3');
 
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('2');
 
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('1');
 
     // Al llegar a 0 dispara la siguiente repetición y limpia el pulso.
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(document.querySelector('.pool-countdown')).toBeNull();
     expect(screen.getByText(/Rep 2\/4/)).toBeTruthy();
   });
@@ -173,7 +199,9 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     const timer = screen.getByRole('timer', { name: /Reloj olímpico/i });
     expect(timer.textContent).toBe('42');
 
-    act(() => { vi.advanceTimersByTime(5000); });
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(timer.textContent).toBe('47');
   });
 });
@@ -193,26 +221,38 @@ describe('Test CSS guiado en pared (PruebaCSS + CronoPruebaCSS)', () => {
 
     // Paso 1: 400 m en 6:40 (400 s).
     fireEvent.click(screen.getByRole('button', { name: 'Salir 400 m' }));
-    act(() => { vi.advanceTimersByTime(400_000); });
+    act(() => {
+      vi.advanceTimersByTime(400_000);
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Terminé 400 m' }));
 
     // Paso 2: descanso de 5 min (300 s) con pulso 3-2-1 al final.
     expect(screen.getByText(/Descanso \(5 min\)/)).toBeTruthy();
     expect(screen.getByText(/6:40/)).toBeTruthy();
 
-    act(() => { vi.advanceTimersByTime(297_250); });
+    act(() => {
+      vi.advanceTimersByTime(297_250);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('3');
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('2');
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(document.querySelector('.pool-countdown')?.getAttribute('data-count')).toBe('1');
 
     // Al terminar el descanso arranca automáticamente los 200 m.
-    act(() => { vi.advanceTimersByTime(1000); });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(screen.getByText('Nadando 200 m')).toBeTruthy();
 
     // Paso 3: 200 m en 3:10 (190 s).
-    act(() => { vi.advanceTimersByTime(190_000); });
+    act(() => {
+      vi.advanceTimersByTime(190_000);
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Terminé 200 m' }));
 
     // Regresa a PruebaCSS con campos autocompletados y cálculo CSS (400 - 190) / 2 = 105 s = 1:45 /100 m.
@@ -232,9 +272,15 @@ describe('ReproductorPiscina — salir no suma metros', () => {
   const key = poolMetaKey(draft);
   const T0 = new Date('2026-12-14T10:00:00Z').getTime();
   const at = { block: 1, done: [2, 1], startedAtMs: T0 - 300_000 };
-  const open = (onDone = vi.fn()) => { const v = render(<ReproductorPiscina draft={draft} onDone={onDone} />); return { ...v, onDone }; };
+  const open = (onDone = vi.fn()) => {
+    const v = render(<ReproductorPiscina draft={draft} onDone={onDone} />);
+    return { ...v, onDone };
+  };
   const stored = async () => (await localDb.meta.get(key))?.value as any;
-  const useClock = () => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T0); };
+  const useClock = () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(T0);
+  };
 
   it('salir con reloj de salida lo detiene: al volver sigue la misma repetición y la ausencia no cuenta', async () => {
     useClock();
@@ -252,7 +298,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     open();
     expect(await screen.findByText('En la pared · Rep 2/4')).toBeTruthy();
     fireEvent.click(screen.getByText('Terminar'));
-    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('5');
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe('5');
   });
 
   it('si la app se cerró nadando, pregunta cuántas hizo en vez de sumarlas', async () => {
@@ -269,7 +315,10 @@ describe('ReproductorPiscina — salir no suma metros', () => {
 
   it('un descanso vencido con la app cerrada no arranca solo', async () => {
     useClock();
-    await localDb.meta.put({ key, value: { block: 0, done: [1, 0], startedAtMs: T0 - 60_000, phase: 'rest', clockAtMs: T0 - 5_000 } });
+    await localDb.meta.put({
+      key,
+      value: { block: 0, done: [1, 0], startedAtMs: T0 - 60_000, phase: 'rest', clockAtMs: T0 - 5_000 },
+    });
     open();
     expect(await screen.findByText('En la pared · Rep 2/2')).toBeTruthy();
   });
@@ -278,40 +327,53 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     const { save: realSave } = await vi.importActual<any>('../../src/web/db/local');
     await Promise.all(['workout', 'swim_set'].map((t) => localDb.table(t).clear()));
     await localDb.outbox.clear();
-    await localDb.meta.put({ key, value: { block: 1, done: [2, 4], startedAtMs: T0, phase: 'summary', clockAtMs: null } });
+    await localDb.meta.put({
+      key,
+      value: { block: 1, done: [2, 4], startedAtMs: T0, phase: 'summary', clockAtMs: null },
+    });
     const { onDone } = open();
     fireEvent.input(await screen.findByRole('spinbutton'), { target: { value: '30' } });
     fireEvent.click(screen.getAllByRole('radio')[1]!);
     let calls = 0;
-    saveMock.mockImplementation((async (...a: unknown[]) => { if (++calls === 2) throw new Error('sin espacio'); return realSave(...a); }) as any);
+    saveMock.mockImplementation((async (...a: unknown[]) => {
+      if (++calls === 2) throw new Error('sin espacio');
+      return realSave(...a);
+    }) as any);
     try {
       const b = screen.getByRole('button', { name: 'Guardar entreno' });
       fireEvent.click(b);
       expect(await screen.findByText(/No se pudo guardar/)).toBeTruthy();
       expect(await localDb.table('workout').count()).toBe(0);
-      b.click(); b.click();
+      b.click();
+      b.click();
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(await localDb.table('workout').count()).toBe(1);
       expect(await localDb.table('swim_set').count()).toBe(2);
       expect(await stored()).toBeUndefined();
-    } finally { saveMock.mockImplementation(async () => {}); }
+    } finally {
+      saveMock.mockImplementation(async () => {});
+    }
   });
 
   it('mirar la sesión sin nadar y volver después no resta minutos', async () => {
     useClock();
     const v = open();
-    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
     fireEvent.click(screen.getByText('Salir'));
     const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
     fireEvent.click(Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!);
     v.unmount();
     vi.setSystemTime(T0 + 60 * 60_000);
     const again = open();
-    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
     fireEvent.click(screen.getByText('Salir a nadar'));
     vi.setSystemTime(T0 + 100 * 60_000);
     fireEvent.click(screen.getByText('Terminar'));
-    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('40');
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe('40');
     again.unmount();
   });
 
@@ -339,10 +401,14 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     open();
     await screen.findByText('Próxima salida · Rep 2/4');
     fireEvent.click(screen.getByText('Bloque listo ✓'));
-    await act(async () => { vi.advanceTimersByTime(5_000); });
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
     expect((await stored()).done).toEqual([2, 1]);
     fireEvent.click(screen.getByRole('button', { name: 'Seguir en el bloque' }));
-    await act(async () => { vi.advanceTimersByTime(500); });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
     expect(screen.getByText('Próxima salida · Rep 3/4')).toBeTruthy();
   });
 
@@ -357,7 +423,10 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menos repeticiones, Principal, 4 × 100 crol' }));
     expect(screen.getByText('Hiciste 3 de 4')).toBeTruthy();
     expect(screen.getByText(/500/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Más repeticiones, Calentamiento, 2 × 100 libre' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'Más repeticiones, Calentamiento, 2 × 100 libre' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     fireEvent.click(screen.getAllByRole('radio')[1]!);
     vi.useRealTimers();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
@@ -374,7 +443,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     fireEvent.click(screen.getByText('Bloque listo ✓'));
     await screen.findByText('4 × 100 crol');
     fireEvent.click(screen.getByText('Terminar'));
-    const min = (await screen.findByRole('spinbutton') as HTMLInputElement).value;
+    const min = ((await screen.findByRole('spinbutton')) as HTMLInputElement).value;
     fireEvent.click(screen.getByRole('button', { name: 'Menos repeticiones, Calentamiento, 2 × 100 libre' }));
     vi.setSystemTime(T0 + 30 * 60_000);
     fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
@@ -382,7 +451,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     expect(await screen.findByText('En la pared · Rep 1/4')).toBeTruthy();
     await waitFor(async () => expect((await stored()).done).toEqual([1, 0]));
     fireEvent.click(screen.getByText('Terminar'));
-    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe(min);
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe(min);
   });
 
   it('cerrar por error el último bloque se deshace desde el resumen', async () => {
@@ -398,9 +467,12 @@ describe('ReproductorPiscina — salir no suma metros', () => {
 
   it('reabrir en el resumen conserva los minutos', async () => {
     useClock();
-    await localDb.meta.put({ key, value: { ...at, startedAtMs: T0 - 30 * 60_000, phase: 'summary', clockAtMs: null, pausedAtMs: T0 - 5 * 60_000 } });
+    await localDb.meta.put({
+      key,
+      value: { ...at, startedAtMs: T0 - 30 * 60_000, phase: 'summary', clockAtMs: null, pausedAtMs: T0 - 5 * 60_000 },
+    });
     open();
-    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('25');
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe('25');
   });
 
   it('volver del resumen conserva lo hecho o corregido; solo «Hice las N» sin corregir se toma como error', async () => {
@@ -430,7 +502,8 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     expect(await screen.findByText('En la pared · Rep 1/4')).toBeTruthy();
     // Con todo completo se queda en el último, sin pasarse.
     fireEvent.click(screen.getByText('Terminar'));
-    for (let i = 0; i < 4; i++) fireEvent.click(await screen.findByRole('button', { name: 'Más repeticiones, Principal, 4 × 100 crol' }));
+    for (let i = 0; i < 4; i++)
+      fireEvent.click(await screen.findByRole('button', { name: 'Más repeticiones, Principal, 4 × 100 crol' }));
     fireEvent.click(screen.getByRole('button', { name: 'Volver a la alberca' }));
     fireEvent.click(await screen.findByText('Bloque listo ✓'));
     expect(await screen.findByText('Hiciste 4 de 4')).toBeTruthy();
@@ -454,7 +527,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     vi.setSystemTime(Date.now() + 10 * 60_000);
     fireEvent.click(screen.getByText('Terminar'));
     // Lo escrito más lo nadado después.
-    expect((await screen.findByRole('spinbutton') as HTMLInputElement).value).toBe('55');
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe('55');
   });
 
   it('al cerrar un bloque salta los que ya están completos', async () => {

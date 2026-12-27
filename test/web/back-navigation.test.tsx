@@ -37,19 +37,33 @@ describe('back navigation coordinator', () => {
     function Layers() {
       const [outer, setOuter] = useState(true);
       const [inner, setInner] = useState(true);
-      useBackHandler(outer, () => { order.push('outer'); setOuter(false); });
-      useBackHandler(inner, () => { order.push('inner'); setInner(false); });
-      return <div>{outer ? 'outer' : 'none'}:{inner ? 'inner' : 'none'}</div>;
+      useBackHandler(outer, () => {
+        order.push('outer');
+        setOuter(false);
+      });
+      useBackHandler(inner, () => {
+        order.push('inner');
+        setInner(false);
+      });
+      return (
+        <div>
+          {outer ? 'outer' : 'none'}:{inner ? 'inner' : 'none'}
+        </div>
+      );
     }
 
     render(<Layers />);
     expect(screen.getByText('outer:inner')).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(order).toEqual(['inner']);
     expect(screen.getByText('outer:none')).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(order).toEqual(['inner', 'outer']);
     expect(screen.getByText('none:none')).toBeTruthy();
   });
@@ -57,7 +71,9 @@ describe('back navigation coordinator', () => {
   it('no duplica entradas en el historial cuando cambia la identidad de onBack', () => {
     const pushSpy = vi.spyOn(history, 'pushState');
     function RerenderHost({ tick }: { tick: number }) {
-      useBackHandler(true, () => { void tick; });
+      useBackHandler(true, () => {
+        void tick;
+      });
       return <div>{tick}</div>;
     }
 
@@ -75,7 +91,9 @@ describe('back navigation coordinator', () => {
       return (
         <div>
           <span>Paso {step}</span>
-          <button type="button" onClick={() => setStep((s) => s + 1)}>Avanzar</button>
+          <button type="button" onClick={() => setStep((s) => s + 1)}>
+            Avanzar
+          </button>
         </div>
       );
     }
@@ -86,12 +104,18 @@ describe('back navigation coordinator', () => {
     expect(screen.getByText('Paso 3')).toBeTruthy();
     expect((history.state as { __brazadaLayer?: number })?.__brazadaLayer).toBeTypeOf('number');
 
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     expect(screen.getByText('Paso 2')).toBeTruthy();
 
     // Se repone el sentinel tras el tick para que el siguiente popstate también retroceda.
-    act(() => { vi.runAllTimers(); });
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    act(() => {
+      vi.runAllTimers();
+    });
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     expect(screen.getByText('Paso 1')).toBeTruthy();
   });
 
@@ -162,7 +186,11 @@ describe('back navigation coordinator', () => {
   });
 
   it('TabBar: hoja + tiene Cerrar y Check-in, QuickLog tiene Volver, y atrás cierra por capas', () => {
-    render(<LocationProvider><TabBar /></LocationProvider>);
+    render(
+      <LocationProvider>
+        <TabBar />
+      </LocationProvider>,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
     expect(screen.getByRole('dialog', { name: 'Registrar' })).toBeTruthy();
@@ -179,18 +207,26 @@ describe('back navigation coordinator', () => {
     fireEvent.click(screen.getByRole('button', { name: /Dictar entreno o agua/ }));
     expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(screen.queryByRole('button', { name: 'Volver' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Registrar' })).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(screen.queryByRole('dialog', { name: 'Registrar' })).toBeNull();
   });
 
   it('TabBar: cambiar entre Hoy y Progreso reemplaza historial sin pushState', () => {
     const pushSpy = vi.spyOn(history, 'pushState');
     const replaceSpy = vi.spyOn(history, 'replaceState');
-    render(<LocationProvider><TabBar /></LocationProvider>);
+    render(
+      <LocationProvider>
+        <TabBar />
+      </LocationProvider>,
+    );
 
     fireEvent.click(screen.getByRole('link', { name: 'Progreso' }));
     expect(pushSpy).not.toHaveBeenCalled();
@@ -201,7 +237,10 @@ describe('back navigation coordinator', () => {
   it('Login: atrás en paso de código vuelve al paso de correo; en paso 1 activa doble-atrás', async () => {
     vi.useRealTimers();
     history.replaceState(null, '', '/login');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
 
     render(<Login onDone={() => {}} />);
     fireEvent.input(screen.getByLabelText('Correo'), { target: { value: 'a@b.com' } });
@@ -209,7 +248,9 @@ describe('back navigation coordinator', () => {
 
     await screen.findByLabelText('Código');
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(screen.getByLabelText('Correo')).toBeTruthy();
 
     // En paso 1 de /login ya no hay handler: doble-atrás para salir
@@ -224,7 +265,9 @@ describe('back navigation coordinator', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entendido, continuar' }));
     expect(screen.getByText('Cuéntanos de ti')).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(screen.getByText('Antes de empezar')).toBeTruthy();
   });
 
@@ -233,7 +276,9 @@ describe('back navigation coordinator', () => {
     render(<Camara mode="photo" onPhoto={() => {}} onClose={onClose} />);
     expect(screen.getByRole('dialog', { name: 'Tomar foto' })).toBeTruthy();
 
-    act(() => { expect(window.__brazadaBack?.()).toBe('handled'); });
+    act(() => {
+      expect(window.__brazadaBack?.()).toBe('handled');
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -44,8 +44,16 @@ export function useSuggestion(): Recommendation | null {
   useEffect(() => {
     let alive = true;
     void Promise.all([
-      localDb.table('wellness').get(date).catch(() => undefined),
-      localDb.table('workout').where('local_date').equals(date).toArray().catch(() => []),
+      localDb
+        .table('wellness')
+        .get(date)
+        .catch(() => undefined),
+      localDb
+        .table('workout')
+        .where('local_date')
+        .equals(date)
+        .toArray()
+        .catch(() => []),
     ]).then(([w, workouts]) => {
       if (!alive) return;
       const row = w && !w.deleted_at ? w : null;
@@ -56,17 +64,26 @@ export function useSuggestion(): Recommendation | null {
         lastWorkoutEndMs: lastWorkoutEnd(workouts),
       });
     });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [date]);
 
   return useMemo(
-    () => (ctx
-      ? recommend({
-        sleepH: ctx.sleepH, mood: ctx.mood, stress: ctx.stress,
-        minutesSinceWorkout: ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now ? null : (now - ctx.lastWorkoutEndMs) / 60_000,
-        hour: hourInTz(undefined, new Date(now)), energyLevel: energy?.level ?? null,
-      })
-      : null),
+    () =>
+      ctx
+        ? recommend({
+            sleepH: ctx.sleepH,
+            mood: ctx.mood,
+            stress: ctx.stress,
+            minutesSinceWorkout:
+              ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now
+                ? null
+                : (now - ctx.lastWorkoutEndMs) / 60_000,
+            hour: hourInTz(undefined, new Date(now)),
+            energyLevel: energy?.level ?? null,
+          })
+        : null,
     [ctx, energy, now],
   );
 }

@@ -76,14 +76,20 @@ describe('soundTargets: el sonido sigue al pulmón y respeta el paisaje sonoro',
 describe('fillPinkNoise', () => {
   const seeded = () => {
     let s = 12345;
-    return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
   };
 
   it('llena el búfer con ruido acotado a [-1, 1], no constante y de media cercana a 0', () => {
     const buf = new Float32Array(44100);
     fillPinkNoise(buf, seeded());
-    let min = Infinity, max = -Infinity, sum = 0;
-    for (const v of buf) { min = Math.min(min, v); max = Math.max(max, v); sum += v; }
+    let min = Infinity,
+      max = -Infinity,
+      sum = 0;
+    for (const v of buf) {
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+      sum += v;
+    }
     expect(min).toBeGreaterThanOrEqual(-1);
     expect(max).toBeLessThanOrEqual(1);
     expect(max - min).toBeGreaterThan(0.2);

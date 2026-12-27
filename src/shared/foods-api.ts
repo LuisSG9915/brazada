@@ -9,16 +9,32 @@ export type FoodPortion = { label: string; grams: number };
 export function parsePortions(raw: unknown): FoodPortion[] {
   let v: unknown = raw;
   if (typeof raw === 'string') {
-    try { v = JSON.parse(raw); } catch { return []; }
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return [];
+    }
   }
   if (!Array.isArray(v)) return [];
-  return v.filter((p): p is FoodPortion => !!p && typeof p.label === 'string' && p.label !== '' && typeof p.grams === 'number' && p.grams > 0);
+  return v.filter(
+    (p): p is FoodPortion =>
+      !!p && typeof p.label === 'string' && p.label !== '' && typeof p.grams === 'number' && p.grams > 0,
+  );
 }
 
 export type FoodDraft = Partial<{
-  name_es: string; brand: string; barcode: string; kcal: number; protein_g: number;
-  carbs_g: number; fat_g: number; fiber_g: number; sodium_mg: number; default_portion_g: number;
-  portion_label: string; portion_source: PortionSource;
+  name_es: string;
+  brand: string;
+  barcode: string;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  sodium_mg: number;
+  default_portion_g: number;
+  portion_label: string;
+  portion_source: PortionSource;
 }>;
 
 export type BarcodeLookup<F> =

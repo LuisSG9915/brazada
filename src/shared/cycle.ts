@@ -20,7 +20,11 @@ export const CYCLEDisclaimer =
   'Estimación orientativa de bienestar. No es un método anticonceptivo ni un diagnóstico médico.';
 
 export const FLOW_LABEL: Record<number, string> = {
-  0: 'Sin sangrado', 1: 'Poquito', 2: 'Normal', 3: 'Mucho', 4: 'Mucho más',
+  0: 'Sin sangrado',
+  1: 'Poquito',
+  2: 'Normal',
+  3: 'Mucho',
+  4: 'Mucho más',
 };
 
 export const CYCLE_SYMPTOMS = [
@@ -46,7 +50,8 @@ export const CYCLE_MIN_DAYS = 21;
 export const CYCLE_MAX_DAYS = 45;
 
 const DAY_MS = 86_400_000;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 /**
  * Inicios de periodo: primer día de cada tanda de días con flujo > 0.
@@ -70,9 +75,9 @@ export function periodStarts(logs: CycleLogRow[]): string[] {
 export const AMENORRHEA_DAYS = 90;
 
 export const AMENORRHEA_NOTE =
-  'Llevas más de 3 meses sin registrar un periodo. Puede tener muchas causas (embarazo, anticonceptivos, estrés, lactancia) '
-  + 'y también puede ser una señal de que el cuerpo no recibe la energía que necesita para lo que entrenas. '
-  + 'Conviene comentarlo con un médico o una médica; la app no puede diagnosticarlo.';
+  'Llevas más de 3 meses sin registrar un periodo. Puede tener muchas causas (embarazo, anticonceptivos, estrés, lactancia) ' +
+  'y también puede ser una señal de que el cuerpo no recibe la energía que necesita para lo que entrenas. ' +
+  'Conviene comentarlo con un médico o una médica; la app no puede diagnosticarlo.';
 
 /**
  * Días desde el último inicio de periodo si pasan de `AMENORRHEA_DAYS`; null si no aplica.

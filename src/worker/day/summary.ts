@@ -4,7 +4,17 @@ import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
 import { addDays, ageOn, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
-import { CARB_RELOAD_G_PER_KG, carbReloadKcal, computeWeeklyBuffer, dailyTargets, plannedExerciseEstimate, type Goal, type Sex, type WeeklyBuffer, type WorkoutKind } from '../../shared/targets';
+import {
+  CARB_RELOAD_G_PER_KG,
+  carbReloadKcal,
+  computeWeeklyBuffer,
+  dailyTargets,
+  plannedExerciseEstimate,
+  type Goal,
+  type Sex,
+  type WeeklyBuffer,
+  type WorkoutKind,
+} from '../../shared/targets';
 import { kcalSafetyFloor } from '../../shared/safety';
 import { type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
@@ -30,18 +40,49 @@ export type DaySummary = {
   reason?: 'perfil_incompleto';
   remaining: { kcal: number; protein_g: number; carbs_g: number; fat_g: number } | null;
   avg7: { kcal: number; protein_g: number };
-  meals: { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[];
+  meals: {
+    id: string;
+    slot: string;
+    eaten_at: string;
+    photo_key: string | null;
+    kcal: number;
+    protein_g: number;
+    items: string[];
     /** Error de kcal hacia cada lado, sin redondear; solo para mostrar el rango. */
-    kcal_err?: number }[];
-  workouts: ({ id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null; title?: string | null } & DeviceMetrics)[];
+    kcal_err?: number;
+  }[];
+  workouts: ({
+    id: string;
+    kind: WorkoutKind;
+    stroke: string | null;
+    distance_m: number | null;
+    duration_min: number;
+    rpe: number | null;
+    load_srpe: number | null;
+    kcal_net: number | null;
+    activity: string | null;
+    title?: string | null;
+  } & DeviceMetrics)[];
   wellness: {
-    hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
-    mood: number | null; mood_note: string | null;
-    stress: number | null; fatigue: number | null;
-    resting_hr: number | null; hrv_ms: number | null; spo2_pct: number | null;
+    hooper: number | null;
+    sleep_h: number | null;
+    sleep_quality: number | null;
+    mood: number | null;
+    mood_note: string | null;
+    stress: number | null;
+    fatigue: number | null;
+    resting_hr: number | null;
+    hrv_ms: number | null;
+    spo2_pct: number | null;
   } | null;
   weight_kg: number | null;
-  workout_suggestion: { id: string; kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport'; title: string; summary: string; accepted: number | null } | null;
+  workout_suggestion: {
+    id: string;
+    kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport';
+    title: string;
+    summary: string;
+    accepted: number | null;
+  } | null;
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip: string | null;
   weekly_buffer?: WeeklyBuffer | null;
@@ -114,18 +155,43 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const NUTRIENT_SUMS = NUTRIENT_KEYS.map((k) => `COALESCE(SUM(mi.${k}),0) AS ${k}`).join(', ');
 
 type WellnessRow = {
-  hooper: number | null; sleep_h: number | null; sleep_quality: number | null;
-  mood: number | null; mood_note: string | null;
-  stress: number | null; fatigue: number | null;
-  resting_hr: number | null; hrv_ms: number | null; spo2_pct: number | null;
+  hooper: number | null;
+  sleep_h: number | null;
+  sleep_quality: number | null;
+  mood: number | null;
+  mood_note: string | null;
+  stress: number | null;
+  fatigue: number | null;
+  resting_hr: number | null;
+  hrv_ms: number | null;
+  spo2_pct: number | null;
 };
 
-type ProfileRow = { sex: Sex | null; birth_date: string | null; height_cm: number | null; goal: Goal | null; protein_g_per_kg: number; ed_screen_positive: number | null; conditions: string | null };
+type ProfileRow = {
+  sex: Sex | null;
+  birth_date: string | null;
+  height_cm: number | null;
+  goal: Goal | null;
+  protein_g_per_kg: number;
+  ed_screen_positive: number | null;
+  conditions: string | null;
+};
 type MealRow = {
-  id: string; slot: string; eaten_at: string; photo_key: string | null;
-  input_mode: string; item_id: string | null;
-  kcal: number | null; protein_g: number | null; item_name: string | null; sodium_unknown: number;
-  grams: number | null; ai_grams: number | null; ai_confidence: number | null; cal_factor: number | null; grams_source: GramSource | null;
+  id: string;
+  slot: string;
+  eaten_at: string;
+  photo_key: string | null;
+  input_mode: string;
+  item_id: string | null;
+  kcal: number | null;
+  protein_g: number | null;
+  item_name: string | null;
+  sodium_unknown: number;
+  grams: number | null;
+  ai_grams: number | null;
+  ai_confidence: number | null;
+  cal_factor: number | null;
+  grams_source: GramSource | null;
 };
 
 export async function daySummary(db: D1Database, userId: string, date: string): Promise<DaySummary> {
@@ -154,7 +220,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
         WHERE mi.user_id = :uid AND m.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
           AND m.local_date BETWEEN ? AND ?
         GROUP BY m.local_date`,
-      addDays(date, -6), date,
+      addDays(date, -6),
+      date,
     ),
     q.stmt(
       'SELECT id, ml, logged_at FROM water_logs WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL ORDER BY logged_at, id',
@@ -205,7 +272,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     q.stmt(
       `SELECT local_date, kcal, protein_g, carbs_g, fat_g, water_ml, basis FROM daily_targets
         WHERE user_id = :uid AND local_date BETWEEN ? AND ?`,
-      addDays(date, -6), date,
+      addDays(date, -6),
+      date,
     ),
     q.stmt(
       'SELECT activities, equipment, week, onboarding_state, updated_at FROM training_profiles WHERE user_id = :uid',
@@ -213,11 +281,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     q.stmt('SELECT steps FROM daily_steps WHERE user_id = :uid AND local_date = ?', date),
     q.stmt(
       'SELECT COUNT(*) AS n FROM workouts WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
-      weekOf(date)[0], date,
+      weekOf(date)[0],
+      date,
     ),
     q.stmt(
       'SELECT local_date FROM day_status WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
-      addDays(date, -6), date,
+      addDays(date, -6),
+      date,
     ),
     q.stmt('SELECT active_kcal FROM daily_energy WHERE user_id = :uid AND local_date = ?', date),
   ]);
@@ -237,12 +307,42 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const waterLogs = waterLogsRes.results as { id: string; ml: number; logged_at: string }[];
   const waterMl = waterLogs.reduce((s, r) => s + r.ml, 0);
   const mealRows = mealRowsRes.results as MealRow[];
-  const mealMap = new Map<string, { id: string; slot: string; eaten_at: string; photo_key: string | null; kcal: number; protein_g: number; items: string[]; input_mode: string; rangeItems: RangeItem[] }>();
+  const mealMap = new Map<
+    string,
+    {
+      id: string;
+      slot: string;
+      eaten_at: string;
+      photo_key: string | null;
+      kcal: number;
+      protein_g: number;
+      items: string[];
+      input_mode: string;
+      rangeItems: RangeItem[];
+    }
+  >();
   for (const r of mealRows) {
-    const m = mealMap.get(r.id) ?? { id: r.id, slot: r.slot, eaten_at: r.eaten_at, photo_key: r.photo_key, kcal: 0, protein_g: 0, items: [], input_mode: r.input_mode, rangeItems: [] };
+    const m = mealMap.get(r.id) ?? {
+      id: r.id,
+      slot: r.slot,
+      eaten_at: r.eaten_at,
+      photo_key: r.photo_key,
+      kcal: 0,
+      protein_g: 0,
+      items: [],
+      input_mode: r.input_mode,
+      rangeItems: [],
+    };
     // La comida sin alimentos llega como una fila con todo null.
     if (r.item_id != null) {
-      m.rangeItems.push({ kcal: r.kcal ?? 0, grams: r.grams ?? 0, ai_grams: r.ai_grams, ai_confidence: r.ai_confidence, cal_factor: r.cal_factor, grams_source: r.grams_source });
+      m.rangeItems.push({
+        kcal: r.kcal ?? 0,
+        grams: r.grams ?? 0,
+        ai_grams: r.ai_grams,
+        ai_confidence: r.ai_confidence,
+        cal_factor: r.cal_factor,
+        grams_source: r.grams_source,
+      });
     }
     if (r.kcal != null) m.kcal += r.kcal;
     if (r.protein_g != null) m.protein_g += r.protein_g;
@@ -250,11 +350,22 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     mealMap.set(r.id, m);
   }
   const meals = [...mealMap.values()].map(({ input_mode, rangeItems, ...m }) => ({
-    ...m, kcal: Math.round(m.kcal), protein_g: round1(m.protein_g), kcal_err: mealError(rangeItems, input_mode),
+    ...m,
+    kcal: Math.round(m.kcal),
+    protein_g: round1(m.protein_g),
+    kcal_err: mealError(rangeItems, input_mode),
   }));
   const workouts = workoutsRes.results as ({
-    id: string; kind: WorkoutKind; stroke: string | null; distance_m: number | null; duration_min: number; moving_min: number | null;
-    rpe: number | null; load_srpe: number | null; kcal_net: number | null; activity: string | null;
+    id: string;
+    kind: WorkoutKind;
+    stroke: string | null;
+    distance_m: number | null;
+    duration_min: number;
+    moving_min: number | null;
+    rpe: number | null;
+    load_srpe: number | null;
+    kcal_net: number | null;
+    activity: string | null;
   } & DeviceMetrics)[];
   const wellness = (wellnessRes.results[0] as WellnessRow | undefined) ?? null;
   const w = (weightRes.results[0] as { weight_kg: number } | undefined) ?? null;
@@ -281,10 +392,16 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     workouts: workouts.map((x) => ({ ...x })),
     wellness: wellness
       ? {
-          hooper: wellness.hooper, sleep_h: wellness.sleep_h, sleep_quality: wellness.sleep_quality,
-          mood: wellness.mood, mood_note: wellness.mood_note,
-          stress: wellness.stress, fatigue: wellness.fatigue,
-          resting_hr: wellness.resting_hr, hrv_ms: wellness.hrv_ms, spo2_pct: wellness.spo2_pct,
+          hooper: wellness.hooper,
+          sleep_h: wellness.sleep_h,
+          sleep_quality: wellness.sleep_quality,
+          mood: wellness.mood,
+          mood_note: wellness.mood_note,
+          stress: wellness.stress,
+          fatigue: wellness.fatigue,
+          resting_hr: wellness.resting_hr,
+          hrv_ms: wellness.hrv_ms,
+          spo2_pct: wellness.spo2_pct,
         }
       : null,
     weight_kg: w?.weight_kg ?? null,
@@ -304,23 +421,35 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     return out;
   }
 
-  const adaptive = (adaptiveRes.results[0] as { tdee_kcal: number; exercise_avg_kcal: number | null } | undefined) ?? null;
+  const adaptive =
+    (adaptiveRes.results[0] as { tdee_kcal: number; exercise_avg_kcal: number | null } | undefined) ?? null;
   const age = ageOn(profile.birth_date, date);
-  const planned = workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso'
-    ? { activity: todayPlan.activity, est: plannedExerciseEstimate(todayPlan, w.weight_kg) } : null;
+  const planned =
+    workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso'
+      ? { activity: todayPlan.activity, est: plannedExerciseEstimate(todayPlan, w.weight_kg) }
+      : null;
   const baseTargets = dailyTargets({
     activeKcal: out.active_kcal,
     plannedKcal: planned?.est.kcal ?? 0,
     adaptive: adaptive ? { tdeeKcal: adaptive.tdee_kcal, exerciseAvgKcal: adaptive.exercise_avg_kcal ?? 0 } : null,
     profile: {
-      sex: profile.sex, heightCm: profile.height_cm, goal: profile.goal ?? 'mantener',
-      protein_g_per_kg: profile.protein_g_per_kg, ed_screen_positive: profile.ed_screen_positive,
+      sex: profile.sex,
+      heightCm: profile.height_cm,
+      goal: profile.goal ?? 'mantener',
+      protein_g_per_kg: profile.protein_g_per_kg,
+      ed_screen_positive: profile.ed_screen_positive,
       conditions: profile.conditions,
     },
     weightKg: w.weight_kg,
     age,
     workouts: workouts.map((x) => ({
-      kind: x.kind, rpe: x.rpe ?? 5, durationMin: x.duration_min, movingMin: x.moving_min, stroke: x.stroke, activity: x.activity, srpe: x.load_srpe ?? 0,
+      kind: x.kind,
+      rpe: x.rpe ?? 5,
+      durationMin: x.duration_min,
+      movingMin: x.moving_min,
+      stroke: x.stroke,
+      activity: x.activity,
+      srpe: x.load_srpe ?? 0,
       kcalDevice: x.kcal_device,
     })),
   });
@@ -356,7 +485,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   }
 
   const targetRows = existingTargetRes.results as {
-    local_date: string; kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_ml: number | null; basis: string | null;
+    local_date: string;
+    kcal: number | null;
+    protein_g: number | null;
+    carbs_g: number | null;
+    fat_g: number | null;
+    water_ml: number | null;
+    basis: string | null;
   }[];
 
   // Recarga de carbos: déficit energético severo en los 3 días previos (misma regla que readiness `recarga_carbs`).
@@ -392,7 +527,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
 
   const basisJson = JSON.stringify(t.basis);
   const existingTarget = targetRows.find((r) => r.local_date === date) ?? null;
-  const targetUnchanged = existingTarget != null &&
+  const targetUnchanged =
+    existingTarget != null &&
     existingTarget.kcal === t.kcal &&
     existingTarget.protein_g === t.protein_g &&
     existingTarget.carbs_g === t.carbs_g &&
@@ -405,7 +541,13 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
        VALUES (:uid, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, local_date) DO UPDATE SET kcal=excluded.kcal, protein_g=excluded.protein_g,
          carbs_g=excluded.carbs_g, fat_g=excluded.fat_g, water_ml=excluded.water_ml, basis=excluded.basis`,
-      date, t.kcal, t.protein_g, t.carbs_g, t.fat_g, t.water_ml, basisJson,
+      date,
+      t.kcal,
+      t.protein_g,
+      t.carbs_g,
+      t.fat_g,
+      t.water_ml,
+      basisJson,
     );
   }
   out.targets = { kcal: t.kcal, protein_g: t.protein_g, carbs_g: t.carbs_g, fat_g: t.fat_g, water_ml: t.water_ml };
@@ -422,7 +564,9 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     waterMl,
     waterTargetMl: t.water_ml,
   });
-  const targetByDate = new Map(targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, r.kcal! - carbReloadKcal(r.basis)]));
+  const targetByDate = new Map(
+    targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, r.kcal! - carbReloadKcal(r.basis)]),
+  );
   const pastDays = perDay
     .filter((d) => d.local_date < date && d.kcal > 0 && completeDays.has(d.local_date))
     .sort((a, b) => a.local_date.localeCompare(b.local_date))

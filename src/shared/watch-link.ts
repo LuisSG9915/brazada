@@ -3,8 +3,16 @@ import { DEVICE_METRICS } from './workout-metrics';
 /** Unir un entreno registrado en la app con el mismo entreno marcado por el reloj. Lo usan el servidor y el teléfono. */
 
 export type LinkRow = {
-  id: string; local_date?: unknown; kind: string; activity?: unknown; source?: unknown; external_id?: unknown; watch_id?: unknown;
-  started_at?: unknown; duration_min?: unknown; deleted_at?: unknown;
+  id: string;
+  local_date?: unknown;
+  kind: string;
+  activity?: unknown;
+  source?: unknown;
+  external_id?: unknown;
+  watch_id?: unknown;
+  started_at?: unknown;
+  duration_min?: unknown;
+  deleted_at?: unknown;
 } & Record<string, unknown>;
 
 type Span = { started_at?: unknown; duration_min?: unknown };
@@ -36,7 +44,11 @@ export const LINK_COLS = [...DEVICE_METRICS, ...GAPS] as const;
  * - `prev`: el entreno del reloj antes de esta actualización. Lo que sigue igual a él vino del reloj y se pone al día;
  *   lo distinto lo corrigió la persona y se queda.
  */
-export function watchFill(own: LinkRow, watch: LinkRow, { first = false, prev }: { first?: boolean; prev?: LinkRow } = {}): Record<string, unknown> {
+export function watchFill(
+  own: LinkRow,
+  watch: LinkRow,
+  { first = false, prev }: { first?: boolean; prev?: LinkRow } = {},
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const c of LINK_COLS) {
     const next = watch[c] ?? null;
@@ -49,7 +61,14 @@ export function watchFill(own: LinkRow, watch: LinkRow, { first = false, prev }:
     if (cur == null || (first && metric) || (prev && (prev[c] ?? null) === cur)) out[c] = next;
   }
   // «Otro» no dice qué fue; el reloj sí. «Cardio» se queda: es la máquina que la persona eligió.
-  if (first && own.kind === 'other' && (own.activity == null || own.activity === 'otro') && watch.activity != null && watch.activity !== own.activity) out.activity = watch.activity;
+  if (
+    first &&
+    own.kind === 'other' &&
+    (own.activity == null || own.activity === 'otro') &&
+    watch.activity != null &&
+    watch.activity !== own.activity
+  )
+    out.activity = watch.activity;
   return out;
 }
 
@@ -65,15 +84,24 @@ export function watchCandidates<T extends LinkRow>(rows: T[]): { own: T; watch: 
   const alive = rows.filter((r) => !r.deleted_at);
   const taken = new Set(alive.flatMap((r) => (r.watch_id ? [r.watch_id] : [])));
   const watches = alive.filter((r) => r.external_id && !taken.has(r.id));
-  return alive.filter((r) => !r.external_id && !r.watch_id).flatMap((own) => {
-    const mins = Number(own.duration_min);
-    const list = watches.filter((w) => {
-      if (w.local_date !== own.local_date || w.kind !== own.kind) return false;
-      if (own.kind === 'other' && own.activity !== w.activity && ![own.activity, w.activity].some((a) => a == null || VAGUE.has(String(a)))) return false;
-      if (own.started_at && w.started_at && overlapRatio(own, w) === 0) return false;
-      const m = Number(w.duration_min);
-      return Math.min(m, mins) >= SIMILAR * Math.max(m, mins);
-    }).sort((a, b) => Math.abs(Number(a.duration_min) - mins) - Math.abs(Number(b.duration_min) - mins));
-    return list.length ? [{ own, watch: list }] : [];
-  });
+  return alive
+    .filter((r) => !r.external_id && !r.watch_id)
+    .flatMap((own) => {
+      const mins = Number(own.duration_min);
+      const list = watches
+        .filter((w) => {
+          if (w.local_date !== own.local_date || w.kind !== own.kind) return false;
+          if (
+            own.kind === 'other' &&
+            own.activity !== w.activity &&
+            ![own.activity, w.activity].some((a) => a == null || VAGUE.has(String(a)))
+          )
+            return false;
+          if (own.started_at && w.started_at && overlapRatio(own, w) === 0) return false;
+          const m = Number(w.duration_min);
+          return Math.min(m, mins) >= SIMILAR * Math.max(m, mins);
+        })
+        .sort((a, b) => Math.abs(Number(a.duration_min) - mins) - Math.abs(Number(b.duration_min) - mins));
+      return list.length ? [{ own, watch: list }] : [];
+    });
 }

@@ -2,7 +2,10 @@ import { formatHours, scoreBand, type SleepScore } from '../../shared/sleep';
 import { formatShortDateEs } from '../../shared/dates';
 
 /** 7.2 → "7:12" */
-const hm = (h: number) => { const t = Math.round(h * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const hm = (h: number) => {
+  const t = Math.round(h * 60);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 export type WeekNight = { date: string; sleep_h: number | null; score: SleepScore | null };
 
@@ -26,10 +29,20 @@ export function WeekNights({ nights, selected, today }: { nights: WeekNight[]; s
           );
           return (
             <li key={n.date}>
-              {future
-                ? <span class="wn-cell future" aria-label={label}>{body}</span>
-                : <a class={`wn-cell${n.date === selected ? ' sel' : ''}${n.date === today ? ' today' : ''}`} href={`/sueno?date=${n.date}`}
-                    aria-label={label} aria-current={n.date === selected ? 'date' : undefined}>{body}</a>}
+              {future ? (
+                <span class="wn-cell future" aria-label={label}>
+                  {body}
+                </span>
+              ) : (
+                <a
+                  class={`wn-cell${n.date === selected ? ' sel' : ''}${n.date === today ? ' today' : ''}`}
+                  href={`/sueno?date=${n.date}`}
+                  aria-label={label}
+                  aria-current={n.date === selected ? 'date' : undefined}
+                >
+                  {body}
+                </a>
+              )}
             </li>
           );
         })}

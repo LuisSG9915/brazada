@@ -4,10 +4,19 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/preact
 import { totalDistance, seriesMeters } from '../../src/web/screens/NuevoEntreno';
 
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 const exApi = vi.fn(async (_path: string) => [
-  { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['pantorrilla'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+  {
+    id: 'fx_Rope_Jumping',
+    name: 'Salto con cuerda',
+    muscle_groups: ['pantorrilla'],
+    place: 'casa',
+    images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'],
+  },
 ]);
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (exApi as any)(...a), apiFetch: vi.fn() }));
 
@@ -23,7 +32,13 @@ beforeEach(async () => {
   save.mockClear();
   exApi.mockReset();
   exApi.mockResolvedValue([
-    { id: 'fx_Rope_Jumping', name: 'Salto con cuerda', muscle_groups: ['pantorrilla'], place: 'casa', images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'] },
+    {
+      id: 'fx_Rope_Jumping',
+      name: 'Salto con cuerda',
+      muscle_groups: ['pantorrilla'],
+      place: 'casa',
+      images: ['/ex/Rope_Jumping/0.jpg', '/ex/Rope_Jumping/1.jpg'],
+    },
   ]);
   await Promise.all(localDb.tables.map((t) => t.clear()));
 });
@@ -31,7 +46,12 @@ beforeEach(async () => {
 it('metros de una serie = reps × largos × largo de alberca', () => {
   expect(seriesMeters(6, 4, 25)).toBe(600);
   expect(seriesMeters(4, 1, 50)).toBe(200);
-  expect(totalDistance([{ reps: 6, distance_m: 100 }, { reps: 4, distance_m: 50 }])).toBe(800);
+  expect(
+    totalDistance([
+      { reps: 6, distance_m: 100 },
+      { reps: 4, distance_m: 50 },
+    ]),
+  ).toBe(800);
 });
 
 const setVal = (label: string, v: string) => fireEvent.input(screen.getByLabelText(label), { target: { value: v } });
@@ -45,9 +65,22 @@ it('natación rápida: largos → metros con alberca de 25 m y esfuerzo por boto
   setVal('SWOLF', '41');
   fireEvent.click(screen.getByRole('radio', { name: /Duro/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'swim', duration_min: 52, moving_min: 43, distance_m: 2000, swolf: 41, rpe: 7, stroke: 'crol', local_date: expect.any(String), id: expect.any(String),
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({
+        kind: 'swim',
+        duration_min: 52,
+        moving_min: 43,
+        distance_m: 2000,
+        swolf: 41,
+        rpe: 7,
+        stroke: 'crol',
+        local_date: expect.any(String),
+        id: expect.any(String),
+      }),
+    ),
+  );
 });
 
 it('si escribes metros (del reloj) se calculan los largos y vueltas', () => {
@@ -65,9 +98,19 @@ it('5 vueltas de crol con alberca de 25 m actualiza largos/metros y guarda sin t
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   expect(screen.getByRole('status').textContent).toMatch(/~8 min/);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'swim', distance_m: 250, duration_min: 8, moving_min: null, stroke: 'crol', rpe: 5,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({
+        kind: 'swim',
+        distance_m: 250,
+        duration_min: 8,
+        moving_min: null,
+        stroke: 'crol',
+        rpe: 5,
+      }),
+    ),
+  );
 });
 
 it('con alberca de 50 m, 5 vueltas son 10 largos y 500 metros', async () => {
@@ -86,9 +129,17 @@ it('si escribes duración manual manda sobre el estimado', async () => {
   setVal('Duración (min)', '12');
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    distance_m: 250, duration_min: 12, moving_min: null, rpe: 5,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({
+        distance_m: 250,
+        duration_min: 12,
+        moving_min: null,
+        rpe: 5,
+      }),
+    ),
+  );
 });
 
 it('natación sin duración ni vueltas/largos muestra error y no guarda', async () => {
@@ -106,9 +157,18 @@ it('series: estima duración al agregar series sin escribir minutos', async () =
   fireEvent.click(screen.getByRole('radio', { name: 'Descanso 20 s, serie 1' }));
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'swim', distance_m: 600, duration_min: 16, moving_min: null, rpe: 5,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({
+        kind: 'swim',
+        distance_m: 600,
+        duration_min: 16,
+        moving_min: null,
+        rpe: 5,
+      }),
+    ),
+  );
 });
 
 it('sin elegir esfuerzo no guarda y lo explica', async () => {
@@ -132,7 +192,9 @@ it('series: botón 6×100 y serie propia en largos, con descanso por botones', a
   expect(document.querySelector('.total')!.textContent).toMatch(/Total: 800 m/);
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ distance_m: 800, rpe: 5 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ distance_m: 800, rpe: 5 })),
+  );
   const sets = save.mock.calls.filter((c: any[]) => c[0] === 'swim_set').map((c: any[]) => c[1]);
   expect(sets).toEqual([
     expect.objectContaining({ ord: 1, reps: 6, distance_m: 100, rest_s: 20 }),
@@ -154,13 +216,30 @@ it('con alberca de 50 m los botones se ajustan y 8×25 no se ofrece', async () =
 
 it('check-in con peso guarda wellness y body_metric', async () => {
   render(<CheckIn detailed />);
-  for (const [name, v] of [['Calidad del sueño', '3'], ['Fatiga', '4'], ['Estrés', '2'], ['Dolor muscular', '5']]) {
+  for (const [name, v] of [
+    ['Calidad del sueño', '3'],
+    ['Fatiga', '4'],
+    ['Estrés', '2'],
+    ['Dolor muscular', '5'],
+  ]) {
     fireEvent.click(screen.getByRole('radio', { name: `${name}: ${v}` }));
   }
   fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '7.25' } });
   fireEvent.input(screen.getByLabelText('Peso (kg, opcional)'), { target: { value: '79.8' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_quality: 3, fatigue: 4, stress: 2, soreness: 5, sleep_h: 7.25, local_date: expect.any(String) })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'wellness',
+      expect.objectContaining({
+        sleep_quality: 3,
+        fatigue: 4,
+        stress: 2,
+        soreness: 5,
+        sleep_h: 7.25,
+        local_date: expect.any(String),
+      }),
+    ),
+  );
   expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 79.8 }));
 });
 
@@ -176,7 +255,12 @@ it('check-in guarda dolor por región', async () => {
   render(<CheckIn detailed />);
   fireEvent.input(screen.getByLabelText('Hombro derecho'), { target: { value: '4' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ pain_regions: JSON.stringify([{ region: 'hombro_der', level: 4 }]) })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'wellness',
+      expect.objectContaining({ pain_regions: JSON.stringify([{ region: 'hombro_der', level: 4 }]) }),
+    ),
+  );
 });
 
 it('check-in: hora de dormir y despertar calculan las horas de sueño', async () => {
@@ -185,7 +269,12 @@ it('check-in: hora de dormir y despertar calculan las horas de sueño', async ()
   fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
   expect(screen.getByText('Dormiste 7 h 15 min')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'wellness',
+      expect.objectContaining({ bed_time: '23:30', wake_time: '06:45', sleep_h: 7.25 }),
+    ),
+  );
 });
 
 it('check-in: las horas que marca el reloj mandan sobre el cálculo', async () => {
@@ -194,7 +283,9 @@ it('check-in: las horas que marca el reloj mandan sobre el cálculo', async () =
   fireEvent.input(screen.getByLabelText('Desperté a las'), { target: { value: '06:45' } });
   fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '6.8' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 6.8, bed_time: '23:30' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 6.8, bed_time: '23:30' })),
+  );
 });
 
 it('ejercicios: filtra por lugar, muestra fotos y guarda las series', async () => {
@@ -210,7 +301,12 @@ it('ejercicios: filtra por lugar, muestra fotos y guarda las series', async () =
   fireEvent.input(screen.getByLabelText('Reps Salto con cuerda 1'), { target: { value: '100' } });
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Rope_Jumping', reps: 100, ord: 1 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'gym_set',
+      expect.objectContaining({ exercise_id: 'fx_Rope_Jumping', reps: 100, ord: 1 }),
+    ),
+  );
 });
 
 it('ejercicios sin conexión usa la caché local filtrando por texto y lugar', async () => {
@@ -238,7 +334,9 @@ it('Nuevo entreno permite elegir "En casa" y guarda activity casa con kind gym',
   setVal('Duración (min)', '20');
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })),
+  );
 });
 
 it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y guarda activity casa', async () => {
@@ -257,7 +355,16 @@ it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y gua
         target_rpe: 5,
         rationale_es: 'ok',
         gym_exercises: [
-          { exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 2, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 },
+          {
+            exercise_id: 'fx_Dumbbell_Squat',
+            name: 'Sentadilla con mancuernas',
+            images: [],
+            sets: 2,
+            reps: 10,
+            rir: 2,
+            rest_s: 60,
+            weight_kg: 10,
+          },
         ],
       },
     },
@@ -270,28 +377,64 @@ it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y gua
   expect((screen.getByLabelText('RIR Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('');
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ weight_kg: 10, rir: null })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'gym', activity: 'casa' })),
+  );
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ weight_kg: 10, rir: null })),
+  );
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
 
 it('«Usar este entreno» conserva calentamiento e intervalos con sus segundos', async () => {
-  const t = (exercise_id: string, name: string, work_s: number) => ({ exercise_id, name, images: [], place: 'casa', work_s, rest_s: 10 });
+  const t = (exercise_id: string, name: string, work_s: number) => ({
+    exercise_id,
+    name,
+    images: [],
+    place: 'casa',
+    work_s,
+    rest_s: 10,
+  });
   await localDb.meta.put({
     key: 'workout_draft',
     value: {
-      date: '2026-12-10', suggestionId: 's1',
+      date: '2026-12-10',
+      suggestionId: 's1',
       workout: {
-        kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza y cuerda', focus: 'casa', estimated_duration_min: 45, target_rpe: 7, rationale_es: 'ok',
+        kind: 'gym',
+        activity: 'casa',
+        template_id: 't',
+        title: 'Fuerza y cuerda',
+        focus: 'casa',
+        estimated_duration_min: 45,
+        target_rpe: 7,
+        rationale_es: 'ok',
         warmup_block: { duration_min: 1, exercises: [t('fx_Dead_Bug', 'Bicho muerto', 50)] },
-        gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 }],
-        cardio_block: { ...t('fx_Rope_Jumping', 'Salto con cuerda', 30), duration_min: 2, rounds: 2, level: 2, impact: true },
+        gym_exercises: [
+          {
+            exercise_id: 'fx_Dumbbell_Squat',
+            name: 'Sentadilla con mancuernas',
+            images: [],
+            sets: 1,
+            reps: 10,
+            rir: 2,
+            rest_s: 60,
+            weight_kg: 10,
+          },
+        ],
+        cardio_block: {
+          ...t('fx_Rope_Jumping', 'Salto con cuerda', 30),
+          duration_min: 2,
+          rounds: 2,
+          level: 2,
+          impact: true,
+        },
       },
     },
   });
   window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
   render(<NuevoEntreno />);
-  expect((await screen.findByLabelText('Segundos Bicho muerto 1') as HTMLInputElement).value).toBe('50');
+  expect(((await screen.findByLabelText('Segundos Bicho muerto 1')) as HTMLInputElement).value).toBe('50');
   expect(screen.queryByLabelText('Reps Bicho muerto 1')).toBeNull();
   fireEvent.input(screen.getByLabelText('Segundos Salto con cuerda 3'), { target: { value: '25' } });
   fireEvent.input(screen.getByLabelText('Segundos Salto con cuerda 4'), { target: { value: '0' } });
@@ -300,9 +443,24 @@ it('«Usar este entreno» conserva calentamiento e intervalos con sus segundos',
   const sets = () => (save.mock.calls as any[][]).filter((c) => c[0] === 'gym_set').map((c) => c[1]);
   await waitFor(() => expect(sets()).toHaveLength(3));
   expect(sets()).toEqual([
-    expect.objectContaining({ ord: 1, exercise_id: 'fx_Dead_Bug', block: 'calentamiento', duration_s: 50, reps: null, weight_kg: null, rir: null }),
+    expect.objectContaining({
+      ord: 1,
+      exercise_id: 'fx_Dead_Bug',
+      block: 'calentamiento',
+      duration_s: 50,
+      reps: null,
+      weight_kg: null,
+      rir: null,
+    }),
     expect.objectContaining({ ord: 2, exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 10 }),
-    expect.objectContaining({ ord: 3, exercise_id: 'fx_Rope_Jumping', block: 'cardio', duration_s: 25, rounds: 2, reps: null }),
+    expect.objectContaining({
+      ord: 3,
+      exercise_id: 'fx_Rope_Jumping',
+      block: 'cardio',
+      duration_s: 25,
+      rounds: 2,
+      reps: null,
+    }),
   ]);
   expect('block' in sets()[1]).toBe(false);
   window.history.replaceState(null, '', '/entreno/nuevo');
@@ -330,7 +488,12 @@ it('?tab=otro&act=futbol abre Otro/Fútbol y guarda kind other, activity futbol'
   expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('60');
   fireEvent.click(screen.getByRole('radio', { name: /Duro/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ kind: 'other', activity: 'futbol', duration_min: 60 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({ kind: 'other', activity: 'futbol', duration_min: 60 }),
+    ),
+  );
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
 
@@ -353,13 +516,16 @@ it('filtro Gimnasio sin conexión incluye barra, máquinas y poleas', async () =
 });
 
 it('pestaña En casa con perfil solo ligas oculta Gimnasio/Mancuernas y filtra ejercicios al equipo de casa', async () => {
-  localStorage.setItem('brazada.training_profile', JSON.stringify({
-    activities: ['casa'],
-    equipment: { natacion: [], gimnasio: [], casa: ['ligas'] },
-    week: [],
-    onboarding_state: 'done',
-    updated_at: 'x',
-  }));
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      activities: ['casa'],
+      equipment: { natacion: [], gimnasio: [], casa: ['ligas'] },
+      week: [],
+      onboarding_state: 'done',
+      updated_at: 'x',
+    }),
+  );
   exApi.mockResolvedValue([
     { id: 'e_casa', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] },
     { id: 'e_liga', name: 'Remo con liga', muscle_groups: ['espalda'], place: 'ligas', images: [] },
@@ -405,29 +571,39 @@ it('ExerciseImages pausa el intervalo cuando IntersectionObserver indica fuera d
   const observe = vi.fn();
   const origIO = (globalThis as any).IntersectionObserver;
   (globalThis as any).IntersectionObserver = class {
-    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { ioCb = cb; }
+    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+      ioCb = cb;
+    }
     observe = observe;
     disconnect = disconnect;
   };
   try {
-    const { container, unmount } = render(
-      <ExerciseImages name="Remo" images={['/ex/a/0.jpg', '/ex/a/1.jpg']} />,
-    );
+    const { container, unmount } = render(<ExerciseImages name="Remo" images={['/ex/a/0.jpg', '/ex/a/1.jpg']} />);
     expect(observe).toHaveBeenCalledTimes(1);
     const imgs = () => Array.from(container.querySelectorAll('img')).map((img) => img.className);
     expect(imgs()).toEqual(['on', '']);
 
     // Sale del viewport -> se pausa
-    act(() => { ioCb?.([{ isIntersecting: false }]); });
-    act(() => { vi.advanceTimersByTime(3300); });
+    act(() => {
+      ioCb?.([{ isIntersecting: false }]);
+    });
+    act(() => {
+      vi.advanceTimersByTime(3300);
+    });
     expect(imgs()).toEqual(['on', '']);
 
     // Vuelve al viewport -> reanuda alternancia
-    act(() => { ioCb?.([{ isIntersecting: true }]); });
-    act(() => { vi.advanceTimersByTime(1800); });
+    act(() => {
+      ioCb?.([{ isIntersecting: true }]);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1800);
+    });
     expect(imgs()).toEqual(['', 'on']);
 
-    act(() => { unmount(); });
+    act(() => {
+      unmount();
+    });
     expect(disconnect).toHaveBeenCalledTimes(1);
   } finally {
     (globalThis as any).IntersectionObserver = origIO;
@@ -439,9 +615,17 @@ it('abre en lo que entrena la persona y respeta lo que pida la URL', async () =>
   const { TP_CACHE_KEY } = await import('../../src/web/training-profile');
   const { defaultTrainingProfile } = await import('../../src/shared/training-profile');
   const base = defaultTrainingProfile();
-  const cache = (activity: string) => localStorage.setItem(TP_CACHE_KEY, JSON.stringify({
-    ...base, activities: [activity], week: base.week.map(() => ({ activity, minutes: 30, coach: false })), onboarding_state: 'done', updated_at: 'x',
-  }));
+  const cache = (activity: string) =>
+    localStorage.setItem(
+      TP_CACHE_KEY,
+      JSON.stringify({
+        ...base,
+        activities: [activity],
+        week: base.week.map(() => ({ activity, minutes: 30, coach: false })),
+        onboarding_state: 'done',
+        updated_at: 'x',
+      }),
+    );
   const selected = () => screen.getByRole('tab', { selected: true }).textContent;
   cache('gimnasio');
   const a = render(<NuevoEntreno />);
@@ -460,10 +644,30 @@ it('peso estimado en el registro: solo es ayuda y no se guarda si no se escribe'
   await localDb.meta.put({
     key: 'workout_draft',
     value: {
-      date: '2026-12-10', suggestionId: null,
+      date: '2026-12-10',
+      suggestionId: null,
       workout: {
-        kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza', focus: 'casa', estimated_duration_min: 30, target_rpe: 5, rationale_es: 'ok',
-        gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: null, est_weight_kg: 12 }],
+        kind: 'gym',
+        activity: 'casa',
+        template_id: 't',
+        title: 'Fuerza',
+        focus: 'casa',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        rationale_es: 'ok',
+        gym_exercises: [
+          {
+            exercise_id: 'fx_Dumbbell_Squat',
+            name: 'Sentadilla con mancuernas',
+            images: [],
+            sets: 1,
+            reps: 10,
+            rir: 2,
+            rest_s: 60,
+            weight_kg: null,
+            est_weight_kg: 12,
+          },
+        ],
       },
     },
   });
@@ -474,7 +678,12 @@ it('peso estimado en el registro: solo es ayuda y no se guarda si no se escribe'
   expect(kg.value).toBe('');
   expect(kg.placeholder).toBe('~12 kg');
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('gym_set', expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', weight_kg: null })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'gym_set',
+      expect.objectContaining({ exercise_id: 'fx_Dumbbell_Squat', weight_kg: null }),
+    ),
+  );
   window.history.replaceState(null, '', '/entreno/nuevo');
 });
 
@@ -500,7 +709,8 @@ it('dos toques en Guardar dejan un solo entreno', async () => {
   setVal('Reps Salto con cuerda 1', '100');
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   const b = saveBtn();
-  b.click(); b.click();
+  b.click();
+  b.click();
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(save.mock.calls.filter((c: any[]) => c[0] === 'workout')).toHaveLength(1);
   expect(onDone).toHaveBeenCalledTimes(1);
@@ -510,7 +720,10 @@ it('si falla una serie no queda un entreno a medias, avisa y se puede reintentar
   // Se carga antes: esperar otra cosa dentro de la transacción la cerraría.
   const { save: realSave } = await vi.importActual<any>('../../src/web/db/local');
   let calls = 0;
-  save.mockImplementation((async (...a: any[]) => { if (++calls === 2) throw new Error('sin espacio'); return realSave(...a); }) as any);
+  save.mockImplementation((async (...a: any[]) => {
+    if (++calls === 2) throw new Error('sin espacio');
+    return realSave(...a);
+  }) as any);
   try {
     await openGym();
     fireEvent.click(saveBtn());
@@ -520,7 +733,9 @@ it('si falla una serie no queda un entreno a medias, avisa y se puede reintentar
     fireEvent.click(saveBtn());
     await waitFor(async () => expect(await localDb.table('workout').count()).toBe(1));
     expect(await localDb.table('gym_set').count()).toBe(1);
-  } finally { save.mockImplementation(async () => {}); }
+  } finally {
+    save.mockImplementation(async () => {});
+  }
 });
 
 it('una serie sin repeticiones se avisa y no se guarda', async () => {
@@ -557,7 +772,13 @@ it('«Empezar de cero» borra lo recuperado', async () => {
 
 it('registrar otro ejercicio desde su ficha lo suma a lo que se estaba escribiendo', async () => {
   (await openGym()).unmount();
-  await localDb.exercises.put({ id: 'e1', name: 'Remo con liga', muscle_groups: ['espalda'], place: 'ligas', images: [] } as any);
+  await localDb.exercises.put({
+    id: 'e1',
+    name: 'Remo con liga',
+    muscle_groups: ['espalda'],
+    place: 'ligas',
+    images: [],
+  } as any);
   window.history.replaceState(null, '', '/entreno/nuevo?tab=gym&ejercicio=e1');
   render(<NuevoEntreno />);
   expect(await screen.findByLabelText('Reps Remo con liga 2')).toBeTruthy();
@@ -568,12 +789,23 @@ it('lo escrito no aparece en otra fecha ni sobre una sugerencia distinta', async
   (await openGym()).unmount();
   window.history.replaceState(null, '', '/entreno/nuevo?date=2026-12-01');
   const other = render(<NuevoEntreno />);
-  await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+  });
   expect(screen.queryByText(/Recuperamos/)).toBeNull();
   other.unmount();
-  await localDb.meta.put({ key: 'workout_draft', value: { workout: {
-    kind: 'gym', title: 'Sugerida', estimated_duration_min: 33, target_rpe: 5, gym_exercises: [{ exercise_id: 'e9', name: 'Press', images: [], sets: 1, reps: 8, rir: 2, rest_s: 60 }],
-  } } });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      workout: {
+        kind: 'gym',
+        title: 'Sugerida',
+        estimated_duration_min: 33,
+        target_rpe: 5,
+        gym_exercises: [{ exercise_id: 'e9', name: 'Press', images: [], sets: 1, reps: 8, rir: 2, rest_s: 60 }],
+      },
+    },
+  });
   window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
   render(<NuevoEntreno />);
   expect(await screen.findByLabelText('Reps Press 1')).toBeTruthy();
@@ -612,9 +844,20 @@ it('sin semana configurada, el registro abre en lo que la persona dijo que hace'
 });
 
 it('al cambiar de alberca, las series de una sugerencia conservan sus metros y las escritas sus largos', async () => {
-  await localDb.meta.put({ key: 'workout_draft', value: { workout: {
-    kind: 'swim', title: 'Series', estimated_duration_min: 30, target_rpe: 5, swim_blocks: [{ block: 'principal', reps: 8, distance_m: 100, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] }],
-  } } });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      workout: {
+        kind: 'swim',
+        title: 'Series',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        swim_blocks: [
+          { block: 'principal', reps: 8, distance_m: 100, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: [] },
+        ],
+      },
+    },
+  });
   window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
   const v = render(<NuevoEntreno />);
   await screen.findByDisplayValue('4');
@@ -651,7 +894,9 @@ it('pedir carrera no abre la caminata que quedó pendiente', async () => {
   window.history.replaceState(null, '', '/entreno/nuevo?tab=otro&act=carrera');
   render(<NuevoEntreno />);
   await waitFor(() => expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true));
-  await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+  });
   expect(screen.queryByText(/Recuperamos/)).toBeNull();
   expect((screen.getByLabelText('Duración (min)') as HTMLInputElement).value).toBe('');
 });
@@ -669,10 +914,35 @@ it('lo que se cambia tras recuperar también queda guardado', async () => {
 });
 
 it('el nombre de la rutina se conserva al recuperar el registro desde el botón normal', async () => {
-  await localDb.meta.put({ key: 'workout_draft', value: { date: '2026-12-10', suggestionId: null, workout: {
-    kind: 'gym', activity: 'casa', template_id: 't', title: 'Pecho y tríceps', focus: 'x', estimated_duration_min: 30, target_rpe: 5, rationale_es: '',
-    gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', images: [], sets: 1, reps: 10, rir: 2, rest_s: 60, weight_kg: 10 }],
-  } } });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      date: '2026-12-10',
+      suggestionId: null,
+      workout: {
+        kind: 'gym',
+        activity: 'casa',
+        template_id: 't',
+        title: 'Pecho y tríceps',
+        focus: 'x',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        rationale_es: '',
+        gym_exercises: [
+          {
+            exercise_id: 'fx_Dumbbell_Squat',
+            name: 'Sentadilla con mancuernas',
+            images: [],
+            sets: 1,
+            reps: 10,
+            rir: 2,
+            rest_s: 60,
+            weight_kg: 10,
+          },
+        ],
+      },
+    },
+  });
   window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
   const v = render(<NuevoEntreno />);
   fireEvent.input(await screen.findByLabelText('Reps Sentadilla con mancuernas 1'), { target: { value: '9' } });
@@ -680,9 +950,10 @@ it('el nombre de la rutina se conserva al recuperar el registro desde el botón 
   v.unmount();
   window.history.replaceState(null, '', '/entreno/nuevo');
   render(<NuevoEntreno />);
-  expect((await screen.findByLabelText('Reps Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('9');
+  expect(((await screen.findByLabelText('Reps Sentadilla con mancuernas 1')) as HTMLInputElement).value).toBe('9');
   fireEvent.click(screen.getByRole('radio', { name: /Moderado/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ title: 'Pecho y tríceps', notes: null })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({ title: 'Pecho y tríceps', notes: null })),
+  );
 });
-

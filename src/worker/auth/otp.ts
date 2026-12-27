@@ -93,14 +93,20 @@ async function sendCode(env: Env, email: string, code: string) {
 /** Verifica el código más reciente vigente; lo consume atómicamente si coincide. */
 export async function verifyCode(env: Env, email: string, code: string, now = new Date()): Promise<boolean> {
   const nowIso = now.toISOString();
-  const failed = await env.DB.prepare('SELECT coalesce(sum(attempts), 0) AS n FROM auth_codes WHERE email = ? AND created_at > ?')
-    .bind(email, new Date(now.getTime() - DAY_MS).toISOString()).first<{ n: number }>();
+  const failed = await env.DB.prepare(
+    'SELECT coalesce(sum(attempts), 0) AS n FROM auth_codes WHERE email = ? AND created_at > ?',
+  )
+    .bind(email, new Date(now.getTime() - DAY_MS).toISOString())
+    .first<{ n: number }>();
   if ((failed?.n ?? 0) >= OTP_MAX_FAILED_DAY) return false;
   if (isStoreReview(env, email)) {
     if (code === env.STORE_REVIEW_CODE) return true;
     // Cada fallo cuenta contra el límite diario, igual que con códigos normales.
-    await env.DB.prepare("INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'store-review', ?, 1, ?)")
-      .bind(email, nowIso, nowIso).run();
+    await env.DB.prepare(
+      "INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'store-review', ?, 1, ?)",
+    )
+      .bind(email, nowIso, nowIso)
+      .run();
     return false;
   }
 
@@ -121,9 +127,7 @@ export async function verifyCode(env: Env, email: string, code: string, now = ne
     .first<{ rowid: number; code_hash: string }>();
   if (!claimed || claimed.code_hash !== expectedHash) return false;
 
-  const consumed = await env.DB.prepare(
-    'DELETE FROM auth_codes WHERE rowid = ? AND code_hash = ? RETURNING rowid',
-  )
+  const consumed = await env.DB.prepare('DELETE FROM auth_codes WHERE rowid = ? AND code_hash = ? RETURNING rowid')
     .bind(claimed.rowid, expectedHash)
     .first<{ rowid: number }>();
   if (!consumed) return false;

@@ -1,7 +1,15 @@
 import { it, expect } from 'vitest';
 import { bucketOf, buildAccuracyReport, percentile, sourceOf, type AccuracyRow } from '../../src/shared/accuracy';
 
-const base = { input_mode: 'photo', ai_confidence: 0.9, cal_factor: null, grams_source: 'persona', food_id: 'f1', ai_food_id: 'f1', ai_name: 'Pollo' };
+const base = {
+  input_mode: 'photo',
+  ai_confidence: 0.9,
+  cal_factor: null,
+  grams_source: 'persona',
+  food_id: 'f1',
+  ai_food_id: 'f1',
+  ai_name: 'Pollo',
+};
 const row = (over: Partial<AccuracyRow>): AccuracyRow => ({ ...base, grams: 120, ai_grams: 100, ...over });
 
 it('percentil y bucket', () => {

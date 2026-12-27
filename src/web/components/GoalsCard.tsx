@@ -7,7 +7,11 @@ import { todayLocal } from '../today';
 import { WEIGHT_EVENT } from './WeightForm';
 
 /** Lee las metas y las vuelve a leer cuando cambia `version` o se guarda un peso. */
-export function useGoals(version?: unknown): { state: GoalsState | null; reached: GoalView[]; reload: () => Promise<void> } {
+export function useGoals(version?: unknown): {
+  state: GoalsState | null;
+  reached: GoalView[];
+  reload: () => Promise<void>;
+} {
   const [state, setState] = useState<GoalsState | null>(null);
   const [reached, setReached] = useState<GoalView[]>([]);
   async function reload() {
@@ -18,9 +22,13 @@ export function useGoals(version?: unknown): { state: GoalsState | null; reached
         setReached((cur) => [...cur, ...next.justReached]);
         void syncNow().catch(() => undefined);
       }
-    } catch { /* base local no disponible: se queda lo último leído */ }
+    } catch {
+      /* base local no disponible: se queda lo último leído */
+    }
   }
-  useEffect(() => { void reload(); }, [version]);
+  useEffect(() => {
+    void reload();
+  }, [version]);
   useEffect(() => {
     const on = () => void reload();
     window.addEventListener(WEIGHT_EVENT, on);
@@ -32,7 +40,13 @@ export function useGoals(version?: unknown): { state: GoalsState | null; reached
 export function GoalsReached({ goals }: { goals: GoalView[] }) {
   return (
     <div class="goals-reached" role="status">
-      {goals.map((v) => <p key={v.goal.id} class="status-ok"><span><strong>¡Meta cumplida!</strong> {goalTitle(v)}</span></p>)}
+      {goals.map((v) => (
+        <p key={v.goal.id} class="status-ok">
+          <span>
+            <strong>¡Meta cumplida!</strong> {goalTitle(v)}
+          </span>
+        </p>
+      ))}
     </div>
   );
 }
@@ -48,13 +62,22 @@ export function GoalRow({ view, week, detail = false }: { view: GoalView; week: 
       <progress max={100} value={Math.round(progress.pct * 100)} aria-label={`Avance: ${title}`} />
       {detail && (
         <div class="goal-ends muted" aria-hidden="true">
-          <span>{fmtGoalValue(goal.kind, goal.start_value)}</span><span>{fmtGoalValue(goal.kind, goalEnd(goal))}</span>
+          <span>{fmtGoalValue(goal.kind, goal.start_value)}</span>
+          <span>{fmtGoalValue(goal.kind, goalEnd(goal))}</span>
         </div>
       )}
-      <p class="muted">{goalStatus(view, week)}{goal.kind === 'weight' && progress.current !== goal.start_value ? ' (promedio de 7 días)' : ''}</p>
+      <p class="muted">
+        {goalStatus(view, week)}
+        {goal.kind === 'weight' && progress.current !== goal.start_value ? ' (promedio de 7 días)' : ''}
+      </p>
       {detail && (goal.target_date || progress.eta) && (
         <p class="muted">
-          {[goal.target_date && `Fecha: ${fmtGoalDate(goal.target_date, today)}`, progress.eta && `A este ritmo: ${fmtGoalDate(progress.eta, today)}`].filter(Boolean).join(' · ')}
+          {[
+            goal.target_date && `Fecha: ${fmtGoalDate(goal.target_date, today)}`,
+            progress.eta && `A este ritmo: ${fmtGoalDate(progress.eta, today)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
     </div>
@@ -69,9 +92,15 @@ export function GoalsCard({ compact = false, version }: { compact?: boolean; ver
     <section class="card goals-card" aria-label="Tus metas">
       <h2>Tus metas</h2>
       <GoalsReached goals={reached} />
-      {state.active.map((v) => <GoalRow key={v.goal.id} view={v} week={state.week} detail={!compact} />)}
-      {!state.active.length && !reached.length && <p class="muted">Ponte una meta con cifra y mira cómo avanzas con lo que ya registras.</p>}
-      <a class="btn full" href="/metas">{state.active.length || state.done.length ? 'Ver y cambiar metas' : 'Crear una meta'}</a>
+      {state.active.map((v) => (
+        <GoalRow key={v.goal.id} view={v} week={state.week} detail={!compact} />
+      ))}
+      {!state.active.length && !reached.length && (
+        <p class="muted">Ponte una meta con cifra y mira cómo avanzas con lo que ya registras.</p>
+      )}
+      <a class="btn full" href="/metas">
+        {state.active.length || state.done.length ? 'Ver y cambiar metas' : 'Crear una meta'}
+      </a>
     </section>
   );
 }

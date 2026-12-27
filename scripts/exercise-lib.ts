@@ -1,16 +1,35 @@
 import { parseCsv } from './seed-lib';
 
 export type FedbExercise = {
-  id: string; name: string; category: string; primaryMuscles: string[]; secondaryMuscles: string[]; images: string[]; level?: string;
+  id: string;
+  name: string;
+  category: string;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  images: string[];
+  level?: string;
 };
 
 export const PLACES = ['casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota', 'gimnasio'] as const;
 
 const MUSCLE_ES: Record<string, string> = {
-  abdominals: 'core', abductors: 'abductores', adductors: 'aductores', biceps: 'bíceps', calves: 'pantorrilla',
-  chest: 'pecho', forearms: 'antebrazo', glutes: 'glúteo', hamstrings: 'femoral', lats: 'espalda',
-  'lower back': 'espalda baja', 'middle back': 'espalda', neck: 'cuello', quadriceps: 'cuádriceps',
-  shoulders: 'hombro', traps: 'trapecio', triceps: 'tríceps',
+  abdominals: 'core',
+  abductors: 'abductores',
+  adductors: 'aductores',
+  biceps: 'bíceps',
+  calves: 'pantorrilla',
+  chest: 'pecho',
+  forearms: 'antebrazo',
+  glutes: 'glúteo',
+  hamstrings: 'femoral',
+  lats: 'espalda',
+  'lower back': 'espalda baja',
+  'middle back': 'espalda',
+  neck: 'cuello',
+  quadriceps: 'cuádriceps',
+  shoulders: 'hombro',
+  traps: 'trapecio',
+  triceps: 'tríceps',
 };
 
 export function musclesEs(e: FedbExercise): string[] {
@@ -39,7 +58,9 @@ export function buildExerciseSql(mapCsv: string, fedb: FedbExercise[]): string {
     if (!(PLACES as readonly string[]).includes(r.place)) throw new Error(`lugar inválido: ${r.place}`);
     const images = e.images.map((p) => `/ex/${p}`);
     if (r.id) {
-      lines.push(`UPDATE exercises SET name = ${q(r.name_es)}, place = ${q(r.place)}, images = ${json(images)}, source_ref = ${q(e.id)} WHERE id = ${q(r.id)};`);
+      lines.push(
+        `UPDATE exercises SET name = ${q(r.name_es)}, place = ${q(r.place)}, images = ${json(images)}, source_ref = ${q(e.id)} WHERE id = ${q(r.id)};`,
+      );
     } else {
       lines.push(
         `INSERT INTO exercises (id, owner_user_id, name, muscle_groups, place, images, source_ref) VALUES (${q(`fx_${e.id}`)}, NULL, ${q(r.name_es)}, ${json(musclesEs(e))}, ${q(r.place)}, ${json(images)}, ${q(e.id)});`,
@@ -55,7 +76,15 @@ const LEVEL_ES: Record<string, string> = { beginner: 'principiante', intermediat
 const LEVELS = Object.values(LEVEL_ES);
 const AVOID = { hombro: 'AVOID_SHOULDER', rodilla: 'AVOID_KNEE', espalda: 'AVOID_BACK', salto: 'AVOID_JUMP' } as const;
 
-type NewExercise = { id: string; name: string; place: string; mobility: boolean; level: string; avoid: string[]; source: FedbExercise };
+type NewExercise = {
+  id: string;
+  name: string;
+  place: string;
+  mobility: boolean;
+  level: string;
+  avoid: string[];
+  source: FedbExercise;
+};
 
 function readMap2(mapCsv: string, fedb: FedbExercise[]): NewExercise[] {
   const byId = new Map(fedb.map((e) => [e.id, e]));
@@ -72,17 +101,29 @@ function readMap2(mapCsv: string, fedb: FedbExercise[]): NewExercise[] {
     if (!r.evita) throw new Error(`evita vacío: ${r.fedb_id}`);
     const avoid = r.evita === '-' ? [] : r.evita.split('|');
     for (const a of avoid) if (!(a in AVOID)) throw new Error(`evita inválido: ${a}`);
-    return { id: `fx_${source.id}`, name: r.name_es, place: r.place, mobility: r.tipo === 'movilidad', level, avoid, source };
+    return {
+      id: `fx_${source.id}`,
+      name: r.name_es,
+      place: r.place,
+      mobility: r.tipo === 'movilidad',
+      level,
+      avoid,
+      source,
+    };
   });
 }
 
 /** Migración 0054: solo ejercicios nuevos, sin tocar los existentes. */
 export function buildExerciseSql2(mapCsv: string, fedb: FedbExercise[]): string {
-  return [
-    '-- Generado por scripts/build-exercises.ts desde data/exercise-map-2.csv y free-exercise-db (dominio público).',
-    ...readMap2(mapCsv, fedb).map((x) =>
-      `INSERT INTO exercises (id, owner_user_id, name, muscle_groups, place, images, source_ref) VALUES (${q(x.id)}, NULL, ${q(x.name)}, ${json(musclesEs(x.source))}, ${q(x.place)}, ${json(x.source.images.map((p) => `/ex/${p}`))}, ${q(x.source.id)});`),
-  ].join('\n') + '\n';
+  return (
+    [
+      '-- Generado por scripts/build-exercises.ts desde data/exercise-map-2.csv y free-exercise-db (dominio público).',
+      ...readMap2(mapCsv, fedb).map(
+        (x) =>
+          `INSERT INTO exercises (id, owner_user_id, name, muscle_groups, place, images, source_ref) VALUES (${q(x.id)}, NULL, ${q(x.name)}, ${json(musclesEs(x.source))}, ${q(x.place)}, ${json(x.source.images.map((p) => `/ex/${p}`))}, ${q(x.source.id)});`,
+      ),
+    ].join('\n') + '\n'
+  );
 }
 
 /** Módulo con nivel, movilidad y contraindicaciones por id, compartido por el worker y la app. */
@@ -110,9 +151,13 @@ ${list(added.filter((x) => x.mobility).map((x) => x.id))}]);
 
 /** Estiramiento o movilidad: no cuenta como fuerza. */
 export const isMobility = (id: string): boolean => MOBILITY.has(id);
-${Object.entries(AVOID).map(([k, name]) => `
+${Object.entries(AVOID)
+  .map(
+    ([k, name]) => `
 /** Ejercicios que no convienen por ${k}. */
 export const ${name}: ReadonlySet<string> = new Set([
 ${list(added.filter((x) => x.avoid.includes(k)).map((x) => x.id))}]);
-`).join('')}`;
+`,
+  )
+  .join('')}`;
 }

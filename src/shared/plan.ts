@@ -1,6 +1,14 @@
 import { addDays } from './dates';
 import { planForDate, type DayActivity, type DayPlanEntry, type TrainingProfile } from './training-profile';
-import { isProgramDay, isProgramId, programProgress, programSession, type ProgramId, type ProgramProgress, type ProgramWorkoutRow } from './programs';
+import {
+  isProgramDay,
+  isProgramId,
+  programProgress,
+  programSession,
+  type ProgramId,
+  type ProgramProgress,
+  type ProgramWorkoutRow,
+} from './programs';
 import type { DerivedConstraints } from './readiness';
 
 /**
@@ -36,11 +44,18 @@ export const FOCUS_LABEL: Record<PlanWeekFocus, string> = {
 
 /** Actividad del perfil → valor `activity` del entreno registrado (la misma conversión que Hoy). */
 const PLAN_WORKOUT: Record<Exclude<DayActivity, 'descanso'>, string> = {
-  natacion: 'natacion', gimnasio: 'fuerza', casa: 'casa', caminata: 'caminata', carrera: 'carrera', bici: 'bici', futbol: 'futbol',
+  natacion: 'natacion',
+  gimnasio: 'fuerza',
+  casa: 'casa',
+  caminata: 'caminata',
+  carrera: 'carrera',
+  bici: 'bici',
+  futbol: 'futbol',
 };
 
 const DAY_MS = 86_400_000;
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 /** Último día del plan (inclusive): `weeks` semanas desde `start_date`. */
 export function planEnd(plan: Pick<PlanRow, 'start_date' | 'weeks'>): string {
@@ -52,7 +67,8 @@ export function planEnd(plan: Pick<PlanRow, 'start_date' | 'weeks'>): string {
  * terminado: un plan a futuro no tapa al vigente. Los programas no caducan por calendario.
  */
 export function activePlan(plans: PlanRow[], date?: string): PlanRow | null {
-  const act = plans.filter((p) => p.status === 'activo' && !p.deleted_at)
+  const act = plans
+    .filter((p) => p.status === 'activo' && !p.deleted_at)
     .sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id.localeCompare(a.id));
   const current = date && act.find((p) => date >= p.start_date && (programOf(p) != null || date <= planEnd(p)));
   return current || act[0] || null;
@@ -112,8 +128,12 @@ export function planWeek(
   const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const all: PlanDay[] = dates.map((d) => {
     const session = profile && profile.activities.length > 0 ? planForDate(profile, d) : null;
-    const done = session != null && session.activity !== 'descanso'
-      && workouts.some((w) => w.local_date === d && w.activity === PLAN_WORKOUT[session.activity as Exclude<DayActivity, 'descanso'>]);
+    const done =
+      session != null &&
+      session.activity !== 'descanso' &&
+      workouts.some(
+        (w) => w.local_date === d && w.activity === PLAN_WORKOUT[session.activity as Exclude<DayActivity, 'descanso'>],
+      );
     return { date: d, session, done };
   });
   const active = all.filter((x) => x.session != null && x.session.activity !== 'descanso');
@@ -124,13 +144,18 @@ export function planWeek(
     return { week, focus, days, doneCount, plannedCount: plan.days_per_week };
   }
 
-  const chosen = new Set([...active.filter((x) => x.done), ...active.filter((x) => !x.done)].slice(0, plan.days_per_week));
-  const days = all.map((x) => (active.includes(x) && !chosen.has(x) ? { date: x.date, session: null, done: false } : x));
+  const chosen = new Set(
+    [...active.filter((x) => x.done), ...active.filter((x) => !x.done)].slice(0, plan.days_per_week),
+  );
+  const days = all.map((x) =>
+    active.includes(x) && !chosen.has(x) ? { date: x.date, session: null, done: false } : x,
+  );
   return { week, focus, days, doneCount: days.filter((x) => x.done).length, plannedCount: chosen.size };
 }
 
 /** Programa de un plan; null si es un plan normal o de una versión más nueva de la app. */
-export const programOf = (plan: PlanRow | null): ProgramId | null => (plan && isProgramId(plan.program) ? plan.program : null);
+export const programOf = (plan: PlanRow | null): ProgramId | null =>
+  plan && isProgramId(plan.program) ? plan.program : null;
 
 /** Lo que toca un día: la sesión del programa, el día del plan o la semana del perfil. */
 export type DayTraining =
@@ -142,20 +167,29 @@ export type DayTraining =
  * `workouts`: todos los del programa y, al menos, los de la semana del plan.
  */
 export function trainingForDate(
-  plan: PlanRow | null, profile: TrainingProfile | null, date: string,
+  plan: PlanRow | null,
+  profile: TrainingProfile | null,
+  date: string,
   workouts: (ProgramWorkoutRow & { local_date: string; activity: string | null })[],
 ): DayTraining | null {
   const program = programOf(plan);
   if (plan && program && date >= plan.start_date) {
     const progress = programProgress(plan.id, program, workouts);
     const done = workouts.some((w) => !w.deleted_at && w.local_date === date && w.id.startsWith(`${plan.id}_s`));
-    if (done || (progress.next != null && isProgramDay(plan.program_days, date))) return { kind: 'program', program, progress, done };
+    if (done || (progress.next != null && isProgramDay(plan.program_days, date)))
+      return { kind: 'program', program, progress, done };
   }
   if (!profile || profile.activities.length === 0) return null;
   const entry = planForDate(profile, date);
   if (plan && !program && entry.activity !== 'descanso') {
-    const day = planWeek(profile, plan, date, workouts.filter((w) => !w.deleted_at)).days.find((d) => d.date === date);
-    if (day && !day.session) return { kind: 'profile', entry: { activity: 'descanso', minutes: entry.minutes, coach: false } };
+    const day = planWeek(
+      profile,
+      plan,
+      date,
+      workouts.filter((w) => !w.deleted_at),
+    ).days.find((d) => d.date === date);
+    if (day && !day.session)
+      return { kind: 'profile', entry: { activity: 'descanso', minutes: entry.minutes, coach: false } };
   }
   return { kind: 'profile', entry };
 }
@@ -182,7 +216,11 @@ export function planDose(plan: PlanRow | null, date: string): PlanDose | null {
     consolidacion: { label: 'consolidación, sin subir la carga', volume: 1, rpe: 10, hold: true },
     descarga: { label: 'descarga, menos volumen', volume: 0.6, rpe: 6, hold: true },
   }[focus];
-  return { ...dose, key: `${plan.id}|${focus}`, label: `${plan.name}, semana ${week} de ${plan.weeks}: ${dose.label}.` };
+  return {
+    ...dose,
+    key: `${plan.id}|${focus}`,
+    label: `${plan.name}, semana ${week} de ${plan.weeks}: ${dose.label}.`,
+  };
 }
 
 /**
@@ -192,7 +230,9 @@ export function planDose(plan: PlanRow | null, date: string): PlanDose | null {
 export function withPlanDose(c: DerivedConstraints, dose: PlanDose | null): DerivedConstraints {
   if (!dose) return c;
   return {
-    ...c, volume_factor: Math.min(c.volume_factor, dose.volume), rpe_max: Math.min(c.rpe_max, dose.rpe),
+    ...c,
+    volume_factor: Math.min(c.volume_factor, dose.volume),
+    rpe_max: Math.min(c.rpe_max, dose.rpe),
     codes: dose.hold && !c.codes.includes('hold_progress') ? [...c.codes, 'hold_progress'] : c.codes,
   };
 }

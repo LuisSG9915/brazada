@@ -9,14 +9,18 @@ let speak: ReturnType<typeof vi.fn>;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 const ok = () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
-const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+};
 const spoken = () => speak.mock.calls.map((c) => c[0].text);
 
 beforeEach(() => {
   sources = [];
   gains = [];
   ctx = {
-    state: 'running', currentTime: 0, destination: {},
+    state: 'running',
+    currentTime: 0,
+    destination: {},
     resume: vi.fn(async () => {}),
     decodeAudioData: vi.fn(async () => ({ duration: 1 })),
     createBufferSource: () => {
@@ -32,14 +36,22 @@ beforeEach(() => {
   };
   speak = vi.fn();
   fetchMock = vi.fn(async () => ok());
-  vi.stubGlobal('AudioContext', function Mock() { return ctx; } as any);
+  vi.stubGlobal('AudioContext', function Mock() {
+    return ctx;
+  } as any);
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('speechSynthesis', { speaking: false, pending: false, cancel: vi.fn(), speak });
-  vi.stubGlobal('SpeechSynthesisUtterance', function Utt(this: any, text: string) { this.text = text; } as any);
+  vi.stubGlobal('SpeechSynthesisUtterance', function Utt(this: any, text: string) {
+    this.text = text;
+  } as any);
   resetAudioContext();
 });
 
-afterEach(() => { stopSpeech(); vi.unstubAllGlobals(); resetAudioContext(); });
+afterEach(() => {
+  stopSpeech();
+  vi.unstubAllGlobals();
+  resetAudioContext();
+});
 
 it('clipsFor: frase exacta y frase compuesta en orden', () => {
   expect(clipsFor('¡Vamos!')).toHaveLength(1);
@@ -86,7 +98,12 @@ it('una frase nueva descarta la carga anterior', async () => {
 
 it('stopSpeech durante la carga: silencio, aunque la carga falle después', async () => {
   let reject!: (e: Error) => void;
-  fetchMock.mockImplementation(() => new Promise((_, r) => { reject = r; }));
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((_, r) => {
+        reject = r;
+      }),
+  );
   speakEs('¡Vamos!', 'voice');
   await flush();
   stopSpeech();
@@ -107,7 +124,13 @@ it.each([
   ['fetch rechaza', () => fetchMock.mockRejectedValue(new Error('sin red'))],
   ['respuesta no ok', () => fetchMock.mockResolvedValue({ ok: false })],
   ['no decodifica (index.html con 200)', () => ctx.decodeAudioData.mockRejectedValue(new Error('mal'))],
-  ['contexto suspendido que no reanuda', () => { ctx.state = 'suspended'; ctx.resume.mockRejectedValue(new Error('no')); }],
+  [
+    'contexto suspendido que no reanuda',
+    () => {
+      ctx.state = 'suspended';
+      ctx.resume.mockRejectedValue(new Error('no'));
+    },
+  ],
 ])('%s: habla el sistema con la frase completa', async (_name, fail) => {
   fail();
   speakEs('Descansa 45 segundos. Sigue Lagartijas.', 'voice');
@@ -132,7 +155,14 @@ it.each(['beeps', 'mute'] as const)('en modo %s no carga ni habla', (mode) => {
 
 it('en alberca pasa por un limitador para no saturar', async () => {
   const param = () => ({ value: 0 });
-  const limiter = { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect: vi.fn() };
+  const limiter = {
+    threshold: param(),
+    knee: param(),
+    ratio: param(),
+    attack: param(),
+    release: param(),
+    connect: vi.fn(),
+  };
   ctx.createDynamicsCompressor = () => limiter;
   speakEs('1', 'voice', 'pool');
   await flush();
@@ -145,15 +175,27 @@ it('en alberca pasa por un limitador para no saturar', async () => {
 function fakeCaches(initial: string[] = []) {
   const store = new Map<string, unknown>(initial.map((u) => [u, { arrayBuffer: async () => new ArrayBuffer(8) }]));
   const path = (k: string | { url: string }) => (typeof k === 'string' ? k : new URL(k.url).pathname);
-  vi.stubGlobal('caches', { open: async () => ({
-    match: async (k: string) => store.get(path(k)),
-    put: async (k: string, r: unknown) => { store.set(path(k), r); },
-    keys: async () => [...store.keys()].map((k) => ({ url: `https://x${k}` })),
-    delete: async (k: { url: string }) => store.delete(path(k)),
-  }) });
+  vi.stubGlobal('caches', {
+    open: async () => ({
+      match: async (k: string) => store.get(path(k)),
+      put: async (k: string, r: unknown) => {
+        store.set(path(k), r);
+      },
+      keys: async () => [...store.keys()].map((k) => ({ url: `https://x${k}` })),
+      delete: async (k: { url: string }) => store.delete(path(k)),
+    }),
+  });
   return store;
 }
-const response = (type: string) => { const r = { ok: true, headers: new Headers({ 'content-type': type }), arrayBuffer: async () => new ArrayBuffer(8), clone: () => r }; return r; };
+const response = (type: string) => {
+  const r = {
+    ok: true,
+    headers: new Headers({ 'content-type': type }),
+    arrayBuffer: async () => new ArrayBuffer(8),
+    clone: () => r,
+  };
+  return r;
+};
 
 it('la precarga baja solo las frases pedidas, una vez, y después suena sin red', async () => {
   const store = fakeCaches(['/voz/viejo.m4a']);
@@ -179,7 +221,12 @@ it('no guarda index.html como clip', async () => {
 it('si el clip tarda, lo dice la voz del sistema a tiempo y no suena doble', async () => {
   vi.useFakeTimers();
   let done!: (v: unknown) => void;
-  fetchMock.mockImplementation(() => new Promise((r) => { done = r; }));
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((r) => {
+        done = r;
+      }),
+  );
   speakEs('¡Vamos!', 'voice');
   await vi.advanceTimersByTimeAsync(1600);
   expect(spoken()).toEqual(['¡Vamos!']);

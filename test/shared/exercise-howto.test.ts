@@ -21,7 +21,10 @@ it('ejercicio sin instrucciones devuelve undefined', () => {
 
 it('los 308 ejercicios del catálogo tienen entre 2 y 4 pasos cortos', () => {
   const read = (f: string) => parseCsv(readFileSync(`data/${f}`, 'utf8'));
-  const ids = [...read('exercise-level.csv').map((r) => r.id), ...read('exercise-map-2.csv').map((r) => `fx_${r.fedb_id}`)];
+  const ids = [
+    ...read('exercise-level.csv').map((r) => r.id),
+    ...read('exercise-map-2.csv').map((r) => `fx_${r.fedb_id}`),
+  ];
   expect(ids).toHaveLength(308);
   for (const id of ids) {
     const steps = howTo(id) ?? [];

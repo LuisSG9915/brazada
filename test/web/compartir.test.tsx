@@ -9,7 +9,10 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   ...(await orig<any>()),
   save: (...a: any[]) => (save as any)(...a),
 }));
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })), processPendingAi: vi.fn(async () => ({})) }));
+vi.mock('../../src/web/db/sync', () => ({
+  syncNow: vi.fn(async () => ({ sent: 0, received: 0 })),
+  processPendingAi: vi.fn(async () => ({})),
+}));
 vi.mock('../../src/web/image', () => ({
   compressMealPhoto: vi.fn(async () => 'data:image/jpeg;base64,ZmFrZQ=='),
 }));
@@ -61,9 +64,17 @@ it('lee /__shared_image__, analiza como sueño, guarda y limpia el cache tempora
   const img = new Response('img', { headers: { 'content-type': 'image/png' } });
   const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, img]]));
   apiJson.mockResolvedValue({
-    sleep_h: 7.5, bed_time: '23:15', wake_time: '06:45',
-    deep_min: 95, rem_min: 110, light_min: 245, awake_min: 15,
-    score: 84, resting_hr: 54, hrv_ms: 62, note: 'Buena noche',
+    sleep_h: 7.5,
+    bed_time: '23:15',
+    wake_time: '06:45',
+    deep_min: 95,
+    rem_min: 110,
+    light_min: 245,
+    awake_min: 15,
+    score: 84,
+    resting_hr: 54,
+    hrv_ms: 62,
+    note: 'Buena noche',
   });
   const onDone = vi.fn();
 
@@ -71,13 +82,18 @@ it('lee /__shared_image__, analiza como sueño, guarda y limpia el cache tempora
   expect(await screen.findByAltText('Captura compartida')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: /Es captura de sueño/ }));
-  await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/wellness/parse-sleep', expect.objectContaining({ method: 'POST' })));
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith('/api/wellness/parse-sleep', expect.objectContaining({ method: 'POST' })),
+  );
   expect(await screen.findByText('Resumen de sueño')).toBeTruthy();
   expect(screen.getByText('7 h 30 min')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar sueño' }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 7.5, resting_hr: 54, source: 'screenshot' }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({ sleep_h: 7.5, resting_hr: 54, source: 'screenshot' }),
+  );
   expect(cacheObj.delete).toHaveBeenCalledWith(SHARED_IMAGE_URL);
 });
 
@@ -85,11 +101,26 @@ it('analiza como entreno, muestra resumen, guarda workout y limpia el cache temp
   const img = new Response('img', { headers: { 'content-type': 'image/png' } });
   const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, img]]));
   apiJson.mockResolvedValue({
-    activity: 'natacion', date: '2026-12-13', start_time: '07:00',
-    duration_min: 45, distance_m: 1800, kcal_device: 410, avg_hr: 138,
-    max_hr: 162, steps: null, avg_cadence_spm: null, ascent_m: null, descent_m: null,
-    aerobic_te: 3.2, anaerobic_te: 0.4, vo2max: null, recovery_h: 18,
-    hr_zones: [5, 10, 20, 8, 2], swolf: 42, stroke: 'crol', note: 'Alberca 25 m',
+    activity: 'natacion',
+    date: '2026-12-13',
+    start_time: '07:00',
+    duration_min: 45,
+    distance_m: 1800,
+    kcal_device: 410,
+    avg_hr: 138,
+    max_hr: 162,
+    steps: null,
+    avg_cadence_spm: null,
+    ascent_m: null,
+    descent_m: null,
+    aerobic_te: 3.2,
+    anaerobic_te: 0.4,
+    vo2max: null,
+    recovery_h: 18,
+    hr_zones: [5, 10, 20, 8, 2],
+    swolf: 42,
+    stroke: 'crol',
+    note: 'Alberca 25 m',
   });
   const onDone = vi.fn();
 
@@ -97,23 +128,39 @@ it('analiza como entreno, muestra resumen, guarda workout y limpia el cache temp
   expect(await screen.findByAltText('Captura compartida')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: /Es captura de entreno/ }));
-  await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/workouts/parse-screenshot', expect.objectContaining({ method: 'POST' })));
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith('/api/workouts/parse-screenshot', expect.objectContaining({ method: 'POST' })),
+  );
   expect(await screen.findByText('Resumen de entreno')).toBeTruthy();
   expect(screen.getByText('45 min')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'swim', activity: 'natacion', duration_min: 45, distance_m: 1800, kcal_device: 410, source: 'screenshot',
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'workout',
+    expect.objectContaining({
+      kind: 'swim',
+      activity: 'natacion',
+      duration_min: 45,
+      distance_m: 1800,
+      kcal_device: 410,
+      source: 'screenshot',
+    }),
+  );
   expect(cacheObj.delete).toHaveBeenCalledWith(SHARED_IMAGE_URL);
 });
 
 async function compartirComida(online: boolean) {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
   history.replaceState(null, '', '/compartir');
-  const { cacheObj } = mockCaches(new Map([[SHARED_IMAGE_URL, new Response('img', { headers: { 'content-type': 'image/png' } })]]));
-  render(<LocationProvider><Compartir /></LocationProvider>);
+  const { cacheObj } = mockCaches(
+    new Map([[SHARED_IMAGE_URL, new Response('img', { headers: { 'content-type': 'image/png' } })]]),
+  );
+  render(
+    <LocationProvider>
+      <Compartir />
+    </LocationProvider>,
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Es foto de comida' }));
   await waitFor(() => expect(location.pathname).not.toBe('/compartir'));
   expect(cacheObj.delete).toHaveBeenCalledWith(SHARED_IMAGE_URL);

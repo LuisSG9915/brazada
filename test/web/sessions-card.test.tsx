@@ -7,7 +7,9 @@ vi.mock('../../src/web/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(..
 import { SessionsCard, deviceLabel } from '../../src/web/components/SessionsCard';
 
 it('deviceLabel resume el user-agent', () => {
-  expect(deviceLabel('Mozilla/5.0 (Linux; Android 14) AppleWebKit Chrome/120 Mobile Safari/537')).toBe('Chrome en Android');
+  expect(deviceLabel('Mozilla/5.0 (Linux; Android 14) AppleWebKit Chrome/120 Mobile Safari/537')).toBe(
+    'Chrome en Android',
+  );
   expect(deviceLabel(null)).toBe('Dispositivo desconocido');
 });
 
@@ -18,7 +20,10 @@ it('lista sesiones, marca la actual y cierra otra', async () => {
   ];
   apiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path === '/api/sessions') return new Response(JSON.stringify({ sessions }), { status: 200 });
-    if (init?.method === 'DELETE') { sessions.pop(); return new Response(null, { status: 204 }); }
+    if (init?.method === 'DELETE') {
+      sessions.pop();
+      return new Response(null, { status: 204 });
+    }
     return new Response(null, { status: 404 });
   });
   render(<SessionsCard />);

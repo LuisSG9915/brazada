@@ -66,8 +66,24 @@ const gymResponse = {
     target_rpe: 5,
     rationale_es: 'Sesión sin equipo en casa.',
     gym_exercises: [
-      { exercise_id: 'ex_plancha', name: 'Plancha', images: ['/ex/Plank/0.jpg', '/ex/Plank/1.jpg'], sets: 3, reps: 40, rir: 2, rest_s: 45 },
-      { exercise_id: 'fx_Dead_Bug', name: 'Dead bug', images: ['/ex/Dead_Bug/0.jpg', '/ex/Dead_Bug/1.jpg'], sets: 3, reps: 12, rir: 3, rest_s: 45 },
+      {
+        exercise_id: 'ex_plancha',
+        name: 'Plancha',
+        images: ['/ex/Plank/0.jpg', '/ex/Plank/1.jpg'],
+        sets: 3,
+        reps: 40,
+        rir: 2,
+        rest_s: 45,
+      },
+      {
+        exercise_id: 'fx_Dead_Bug',
+        name: 'Dead bug',
+        images: ['/ex/Dead_Bug/0.jpg', '/ex/Dead_Bug/1.jpg'],
+        sets: 3,
+        reps: 12,
+        rir: 3,
+        rest_s: 45,
+      },
       { exercise_id: 'ex_bird_dog', name: 'Bird dog', images: [], sets: 3, reps: 12, rir: 3, rest_s: 45 },
     ],
   },
@@ -184,9 +200,16 @@ const cfgGet = (workout: unknown, plan: unknown = { activity: 'natacion', minute
 });
 
 const cachedProfile = (activities: string[]) =>
-  localStorage.setItem('brazada.training_profile', JSON.stringify({
-    activities, equipment: { natacion: [], gimnasio: [], casa: [] }, week: [], onboarding_state: 'done', updated_at: 'x',
-  }));
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      activities,
+      equipment: { natacion: [], gimnasio: [], casa: [] },
+      week: [],
+      onboarding_state: 'done',
+      updated_at: 'x',
+    }),
+  );
 
 it('con training_configured oculta los chips de equipo y lugar y ofrece solo las actividades del perfil', async () => {
   cachedProfile(['natacion', 'caminata']);
@@ -204,19 +227,43 @@ it('con training_configured oculta los chips de equipo y lugar y ofrece solo las
 });
 
 it('kind walk muestra "40 min · ≈3.3 km · paso ligero"', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    kind: 'walk', template_id: 'walk', title: 'Caminata', focus: 'x', estimated_duration_min: 40, target_rpe: 3,
-    rationale_es: 'ok', walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' }, activity: 'caminata',
-  }, { activity: 'caminata', minutes: 40, coach: false }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        kind: 'walk',
+        template_id: 'walk',
+        title: 'Caminata',
+        focus: 'x',
+        estimated_duration_min: 40,
+        target_rpe: 3,
+        rationale_es: 'ok',
+        walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' },
+        activity: 'caminata',
+      },
+      { activity: 'caminata', minutes: 40, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('40 min · ≈3.3 km · paso ligero')).toBeTruthy();
 });
 
 it('kind coach muestra el enfoque y un botón "Registrar entreno" a /entreno/nuevo', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    kind: 'coach', template_id: 'coach', title: 'Día con entrenador', focus: 'x', estimated_duration_min: 60, target_rpe: 5,
-    rationale_es: 'ok', coach: { activity: 'natacion', focus_es: 'Técnica de crol' }, activity: 'natacion',
-  }, { activity: 'natacion', minutes: 60, coach: true }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        kind: 'coach',
+        template_id: 'coach',
+        title: 'Día con entrenador',
+        focus: 'x',
+        estimated_duration_min: 60,
+        target_rpe: 5,
+        rationale_es: 'ok',
+        coach: { activity: 'natacion', focus_es: 'Técnica de crol' },
+        activity: 'natacion',
+      },
+      { activity: 'natacion', minutes: 60, coach: true },
+    ),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Técnica de crol')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Registrar entreno' }).getAttribute('href')).toBe('/entreno/nuevo');
@@ -224,10 +271,23 @@ it('kind coach muestra el enfoque y un botón "Registrar entreno" a /entreno/nue
 });
 
 it('ejercicio con weight_kg y progression_note muestra "10 kg" y la nota', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    ...gymResponse.workout, activity: 'gimnasio',
-    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], weight_kg: 10, progression_note: 'Sube 2 kg: completaste todo', place: 'mancuernas' }],
-  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        ...gymResponse.workout,
+        activity: 'gimnasio',
+        gym_exercises: [
+          {
+            ...gymResponse.workout.gym_exercises[0],
+            weight_kg: 10,
+            progression_note: 'Sube 2 kg: completaste todo',
+            place: 'mancuernas',
+          },
+        ],
+      },
+      { activity: 'gimnasio', minutes: 45, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/· 10 kg ·/)).toBeTruthy();
   expect(screen.getByText('Sube 2 kg: completaste todo')).toBeTruthy();
@@ -239,31 +299,53 @@ it('"No tengo esto" en el bloque con aletas llama removeEquipmentRemote(natacion
   const withFins = {
     ...swimResponse.workout,
     activity: 'natacion',
-    swim_blocks: [{ block: 'tecnica', reps: 6, distance_m: 50, stroke: 'patada', rest_s: 20, send_off_s: null, equipment: ['aletas'] }],
+    swim_blocks: [
+      {
+        block: 'tecnica',
+        reps: 6,
+        distance_m: 50,
+        stroke: 'patada',
+        rest_s: 20,
+        send_off_s: null,
+        equipment: ['aletas'],
+      },
+    ],
   };
   apiJson
     .mockResolvedValueOnce(cfgGet(withFins))
-    .mockResolvedValueOnce({ equipment: {} , activities: [], week: [] })
-    .mockResolvedValueOnce({ ...swimResponse, training_configured: true, today_plan: null, workout: { ...swimResponse.workout, title: 'Sin aletas' } });
+    .mockResolvedValueOnce({ equipment: {}, activities: [], week: [] })
+    .mockResolvedValueOnce({
+      ...swimResponse,
+      training_configured: true,
+      today_plan: null,
+      workout: { ...swimResponse.workout, title: 'Sin aletas' },
+    });
   render(<SugerenciaEntreno />);
   fireEvent.click(await screen.findByRole('button', { name: 'No tengo aletas' }));
   expect(await screen.findByText('Sin aletas')).toBeTruthy();
   expect(apiJson).toHaveBeenCalledWith('/api/training-profile/remove-equipment', {
-    method: 'POST', body: JSON.stringify({ place: 'natacion', item: 'aletas' }),
+    method: 'POST',
+    body: JSON.stringify({ place: 'natacion', item: 'aletas' }),
   });
   expect(apiJson).toHaveBeenLastCalledWith('/api/suggestions/workout', expect.objectContaining({ method: 'POST' }));
 });
 
 it('muestra tomorrow_note cuando viene', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({ ...swimResponse.workout, tomorrow_note: 'Mañana toca gimnasio, descansa los hombros.' }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet({ ...swimResponse.workout, tomorrow_note: 'Mañana toca gimnasio, descansa los hombros.' }),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Mañana toca gimnasio, descansa los hombros.')).toBeTruthy();
 });
 
 it('sin training_configured se ve igual que antes (chips visibles)', async () => {
   apiJson.mockResolvedValueOnce({
-    date: '2026-12-10', pool_length_m: 25, has_checkin: true, readiness: swimResponse.readiness,
-    constraints: swimResponse.constraints, suggestion: swimResponse,
+    date: '2026-12-10',
+    pool_length_m: 25,
+    has_checkin: true,
+    readiness: swimResponse.readiness,
+    constraints: swimResponse.constraints,
+    suggestion: swimResponse,
   });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
@@ -287,9 +369,13 @@ it('primer POST de un perfil configurado no manda equipment ni place', async () 
 });
 
 it('sin perfil guardado trae el perfil y solo ofrece las actividades marcadas', async () => {
-  apiJson
-    .mockResolvedValueOnce(cfgGet(swimResponse.workout))
-    .mockResolvedValueOnce({ activities: ['natacion', 'gimnasio'], equipment: {}, week: [], onboarding_state: 'done', updated_at: 'x' });
+  apiJson.mockResolvedValueOnce(cfgGet(swimResponse.workout)).mockResolvedValueOnce({
+    activities: ['natacion', 'gimnasio'],
+    equipment: {},
+    week: [],
+    onboarding_state: 'done',
+    updated_at: 'x',
+  });
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('radio', { name: 'Gimnasio' })).toBeTruthy();
   expect(screen.queryByRole('radio', { name: 'Caminata' })).toBeNull();
@@ -298,23 +384,56 @@ it('sin perfil guardado trae el perfil y solo ofrece las actividades marcadas', 
 
 it('Registrar caminata marca aceptada y navega a /entreno/nuevo con pestaña de caminata y duración', async () => {
   const onUseDraft = vi.fn();
-  apiJson.mockResolvedValue(cfgGet({
-    kind: 'walk', template_id: 'walk', title: 'Caminata', focus: 'x', estimated_duration_min: 40, target_rpe: 3,
-    rationale_es: 'ok', walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' }, activity: 'caminata',
-  }, { activity: 'caminata', minutes: 40, coach: false }));
+  apiJson.mockResolvedValue(
+    cfgGet(
+      {
+        kind: 'walk',
+        template_id: 'walk',
+        title: 'Caminata',
+        focus: 'x',
+        estimated_duration_min: 40,
+        target_rpe: 3,
+        rationale_es: 'ok',
+        walk: { minutes: 40, distance_km: 3.3, pace: 'ligero' },
+        activity: 'caminata',
+      },
+      { activity: 'caminata', minutes: 40, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
   fireEvent.click(await screen.findByRole('button', { name: /Registrar caminata/ }));
   expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo?tab=caminata&dur=40');
-  expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', { method: 'PATCH', body: JSON.stringify({ accepted: 1 }) });
+  expect(apiJson).toHaveBeenCalledWith('/api/suggestions/sug_cfg', {
+    method: 'PATCH',
+    body: JSON.stringify({ accepted: 1 }),
+  });
 });
 
 it('Registrar entreno de deporte navega con tab=otro&act=futbol&dur', async () => {
   const onUseDraft = vi.fn();
-  apiJson.mockResolvedValue(cfgGet({
-    kind: 'sport', template_id: 'sport_auto', title: 'Fútbol', focus: 'x', estimated_duration_min: 60, target_rpe: 6,
-    rationale_es: 'Fútbol 60 min a ritmo medio', sport: { kind: 'sport', activity: 'futbol', minutes: 60, intensity: 'media', rpe: 6, text: 'Fútbol 60 min a ritmo medio' },
-    activity: 'futbol',
-  }, { activity: 'futbol', minutes: 60, coach: false }));
+  apiJson.mockResolvedValue(
+    cfgGet(
+      {
+        kind: 'sport',
+        template_id: 'sport_auto',
+        title: 'Fútbol',
+        focus: 'x',
+        estimated_duration_min: 60,
+        target_rpe: 6,
+        rationale_es: 'Fútbol 60 min a ritmo medio',
+        sport: {
+          kind: 'sport',
+          activity: 'futbol',
+          minutes: 60,
+          intensity: 'media',
+          rpe: 6,
+          text: 'Fútbol 60 min a ritmo medio',
+        },
+        activity: 'futbol',
+      },
+      { activity: 'futbol', minutes: 60, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
   fireEvent.click(await screen.findByRole('button', { name: /Registrar entreno/ }));
   expect(onUseDraft).toHaveBeenCalledWith('/entreno/nuevo?tab=otro&act=futbol&dur=60');
@@ -323,8 +442,15 @@ it('Registrar entreno de deporte navega con tab=otro&act=futbol&dur', async () =
 it('primer POST con today_plan presente sigue mandando mode auto para respetar descanso por estado', async () => {
   cachedProfile(['natacion']);
   apiJson
-    .mockResolvedValueOnce({ ...cfgGet(swimResponse.workout, { activity: 'natacion', minutes: 60, coach: false }), suggestion: null })
-    .mockResolvedValueOnce({ ...swimResponse, training_configured: true, today_plan: { activity: 'natacion', minutes: 60, coach: false } });
+    .mockResolvedValueOnce({
+      ...cfgGet(swimResponse.workout, { activity: 'natacion', minutes: 60, coach: false }),
+      suggestion: null,
+    })
+    .mockResolvedValueOnce({
+      ...swimResponse,
+      training_configured: true,
+      today_plan: { activity: 'natacion', minutes: 60, coach: false },
+    });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Aeróbico en series de 100 m')).toBeTruthy();
   const post = apiJson.mock.calls.find((c) => c[0] === '/api/suggestions/workout')!;
@@ -332,14 +458,24 @@ it('primer POST con today_plan presente sigue mandando mode auto para respetar d
 });
 
 it('"No tengo" usa EQUIP_LABEL (máquinas, barra y discos)', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    ...gymResponse.workout,
-    activity: 'gimnasio',
-    gym_exercises: [
-      { ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_prensa', name: 'Prensa', place: 'maquinas' },
-      { ...gymResponse.workout.gym_exercises[1], exercise_id: 'ex_press_banca', name: 'Press banca', place: 'barra' },
-    ],
-  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        ...gymResponse.workout,
+        activity: 'gimnasio',
+        gym_exercises: [
+          { ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_prensa', name: 'Prensa', place: 'maquinas' },
+          {
+            ...gymResponse.workout.gym_exercises[1],
+            exercise_id: 'ex_press_banca',
+            name: 'Press banca',
+            place: 'barra',
+          },
+        ],
+      },
+      { activity: 'gimnasio', minutes: 45, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('button', { name: 'No tengo máquinas' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'No tengo barra y discos' })).toBeTruthy();
@@ -348,10 +484,19 @@ it('"No tengo" usa EQUIP_LABEL (máquinas, barra y discos)', async () => {
 it('en descanso con perfil solo de casa no ofrece nadar suave', async () => {
   cachedProfile(['casa']);
   apiJson.mockResolvedValueOnce({
-    ...cfgGet({
-      kind: 'rest', template_id: 'rest_active_01', title: 'Descanso', focus: 'recuperacion',
-      estimated_duration_min: 20, target_rpe: 2, rationale_es: 'Hoy toca descanso.', rest_activities: ['Movilidad'],
-    }, { activity: 'descanso', minutes: 30, coach: false }),
+    ...cfgGet(
+      {
+        kind: 'rest',
+        template_id: 'rest_active_01',
+        title: 'Descanso',
+        focus: 'recuperacion',
+        estimated_duration_min: 20,
+        target_rpe: 2,
+        rationale_es: 'Hoy toca descanso.',
+        rest_activities: ['Movilidad'],
+      },
+      { activity: 'descanso', minutes: 30, coach: false },
+    ),
     training_activities: ['casa'],
   });
   render(<SugerenciaEntreno />);
@@ -362,21 +507,45 @@ it('en descanso con perfil solo de casa no ofrece nadar suave', async () => {
 });
 
 it('coach de gimnasio abre ?tab=gym y caminata rápida muestra acento', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    kind: 'coach', template_id: 'coach_focus', title: 'Clase con entrenador', focus: 'Hoy puedes apretar.',
-    estimated_duration_min: 60, target_rpe: 7, rationale_es: 'ok',
-    coach: { activity: 'gimnasio', focus_es: 'Hoy puedes apretar.' }, activity: 'gimnasio',
-  }, { activity: 'gimnasio', minutes: 60, coach: true }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        kind: 'coach',
+        template_id: 'coach_focus',
+        title: 'Clase con entrenador',
+        focus: 'Hoy puedes apretar.',
+        estimated_duration_min: 60,
+        target_rpe: 7,
+        rationale_es: 'ok',
+        coach: { activity: 'gimnasio', focus_es: 'Hoy puedes apretar.' },
+        activity: 'gimnasio',
+      },
+      { activity: 'gimnasio', minutes: 60, coach: true },
+    ),
+  );
   const { unmount } = render(<SugerenciaEntreno />);
-  expect((await screen.findByRole('link', { name: 'Registrar entreno' })).getAttribute('href')).toBe('/entreno/nuevo?tab=gym');
+  expect((await screen.findByRole('link', { name: 'Registrar entreno' })).getAttribute('href')).toBe(
+    '/entreno/nuevo?tab=gym',
+  );
   expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
   unmount();
 
-  apiJson.mockResolvedValueOnce(cfgGet({
-    kind: 'walk', template_id: 'walk_auto', title: 'Caminata', focus: 'Caminata',
-    estimated_duration_min: 40, target_rpe: 5, rationale_es: 'ok',
-    walk: { minutes: 40, distance_km: 4, pace: 'rapido' }, activity: 'caminata',
-  }, { activity: 'caminata', minutes: 40, coach: false }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        kind: 'walk',
+        template_id: 'walk_auto',
+        title: 'Caminata',
+        focus: 'Caminata',
+        estimated_duration_min: 40,
+        target_rpe: 5,
+        rationale_es: 'ok',
+        walk: { minutes: 40, distance_km: 4, pace: 'rapido' },
+        activity: 'caminata',
+      },
+      { activity: 'caminata', minutes: 40, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('40 min · ≈4 km · paso rápido')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
@@ -384,13 +553,16 @@ it('coach de gimnasio abre ?tab=gym y caminata rápida muestra acento', async ()
 
 it('sin conexión respeta el perfil guardado en localStorage (día de caminata)', async () => {
   apiJson.mockRejectedValue(new TypeError('offline'));
-  localStorage.setItem('brazada.training_profile', JSON.stringify({
-    activities: ['caminata'],
-    equipment: { natacion: [], gimnasio: [], casa: [] },
-    week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 35, coach: false })),
-    onboarding_state: 'done',
-    updated_at: '2026-12-01T00:00:00Z',
-  }));
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      activities: ['caminata'],
+      equipment: { natacion: [], gimnasio: [], casa: [] },
+      week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 35, coach: false })),
+      onboarding_state: 'done',
+      updated_at: '2026-12-01T00:00:00Z',
+    }),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('heading', { level: 2, name: 'Caminata' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Otra opción' })).toBeNull();
@@ -417,7 +589,9 @@ it('oculta "Alberca de 25 m" cuando la sugerencia no es natación aunque el perf
 
 it('"Empezar rutina" en sesión de ejercicios marca aceptada, guarda borrador y navega a /entreno/guiado', async () => {
   const onUseDraft = vi.fn();
-  apiJson.mockResolvedValue(cfgGet({ ...gymResponse.workout, activity: 'casa' }, { activity: 'casa', minutes: 30, coach: false }));
+  apiJson.mockResolvedValue(
+    cfgGet({ ...gymResponse.workout, activity: 'casa' }, { activity: 'casa', minutes: 30, coach: false }),
+  );
   render(<SugerenciaEntreno onUseDraft={onUseDraft} />);
   fireEvent.click(await screen.findByRole('button', { name: /Empezar rutina/ }));
   await waitFor(() => expect(onUseDraft).toHaveBeenCalledWith('/entreno/guiado'));
@@ -443,28 +617,39 @@ it('muestra notas de biofeedback cuando existen en la sugerencia', async () => {
     suggestion: swimResponse,
   });
   render(<SugerenciaEntreno />);
-  expect(await screen.findByText('Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.')).toBeTruthy();
+  expect(
+    await screen.findByText('Tu VFC amaneció por debajo de tu rango habitual: bajamos 15 % el volumen.'),
+  ).toBeTruthy();
 });
 
 it('elegir el chip Fútbol en día de natación manda mode sport y activity futbol', async () => {
   cachedProfile(['natacion', 'futbol']);
-  apiJson.mockResolvedValueOnce(cfgGet(swimResponse.workout)).mockResolvedValueOnce({ ...swimResponse, training_configured: true });
+  apiJson
+    .mockResolvedValueOnce(cfgGet(swimResponse.workout))
+    .mockResolvedValueOnce({ ...swimResponse, training_configured: true });
   render(<SugerenciaEntreno />);
   fireEvent.click(await screen.findByRole('radio', { name: 'Fútbol' }));
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar sugerencia' }));
   await waitFor(() => expect(apiJson).toHaveBeenCalledTimes(2));
-  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({ mode: 'sport', activity: 'futbol', duration_min: 60 });
+  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({
+    mode: 'sport',
+    activity: 'futbol',
+    duration_min: 60,
+  });
 });
 
 it('sin conexión, elegir Fútbol en día de caminata arma fútbol', async () => {
   apiJson.mockRejectedValue(new TypeError('offline'));
-  localStorage.setItem('brazada.training_profile', JSON.stringify({
-    activities: ['caminata', 'futbol'],
-    equipment: { natacion: [], gimnasio: [], casa: [] },
-    week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 30, coach: false })),
-    onboarding_state: 'done',
-    updated_at: '2026-12-01T00:00:00Z',
-  }));
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      activities: ['caminata', 'futbol'],
+      equipment: { natacion: [], gimnasio: [], casa: [] },
+      week: Array.from({ length: 7 }, () => ({ activity: 'caminata', minutes: 30, coach: false })),
+      onboarding_state: 'done',
+      updated_at: '2026-12-01T00:00:00Z',
+    }),
+  );
   render(<SugerenciaEntreno />);
   expect(await screen.findByRole('heading', { level: 2, name: 'Caminata' })).toBeTruthy();
   fireEvent.click(screen.getByRole('radio', { name: 'Fútbol' }));
@@ -486,12 +671,28 @@ it('como pestaña no lleva Volver; abierta desde el plan vuelve al plan', async 
 });
 
 it('peso estimado: se ve como estimación, no como dato', async () => {
-  apiJson.mockResolvedValueOnce(cfgGet({
-    ...gymResponse.workout, activity: 'gimnasio',
-    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_press_inclinado', weight_kg: null, est_weight_kg: 12, place: 'mancuernas' }],
-  }, { activity: 'gimnasio', minutes: 45, coach: false }));
+  apiJson.mockResolvedValueOnce(
+    cfgGet(
+      {
+        ...gymResponse.workout,
+        activity: 'gimnasio',
+        gym_exercises: [
+          {
+            ...gymResponse.workout.gym_exercises[0],
+            exercise_id: 'ex_press_inclinado',
+            weight_kg: null,
+            est_weight_kg: 12,
+            place: 'mancuernas',
+          },
+        ],
+      },
+      { activity: 'gimnasio', minutes: 45, coach: false },
+    ),
+  );
   render(<SugerenciaEntreno />);
-  expect(await screen.findByText('Empieza con ~12 kg cada una · estimado. Si te sobran más de 4 repeticiones, sube.')).toBeTruthy();
+  expect(
+    await screen.findByText('Empieza con ~12 kg cada una · estimado. Si te sobran más de 4 repeticiones, sube.'),
+  ).toBeTruthy();
 });
 
 it('sin conexión estima desde lo guardado en el teléfono e ignora lo borrado', async () => {
@@ -500,10 +701,16 @@ it('sin conexión estima desde lo guardado en el teléfono e ignora lo borrado',
   const d = '2026-12-10';
   const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
   const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))].filter((id) => LOAD[id]); // solo con carga
-  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any);
-  const estimates = async () => (await buildLocalFallback(d, { mode: 'gym', duration_min: 45, place: 'mancuernas' }))
-    .workout.gym_exercises!.filter((e) => e.est_weight_kg != null);
-  await localDb.table('body_metric').put({ id: 'b0', local_date: '2026-01-01', weight_kg: 80, deleted_at: '2026-01-02' });
+  await localDb.exercises.bulkPut(
+    ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any,
+  );
+  const estimates = async () =>
+    (await buildLocalFallback(d, { mode: 'gym', duration_min: 45, place: 'mancuernas' })).workout.gym_exercises!.filter(
+      (e) => e.est_weight_kg != null,
+    );
+  await localDb
+    .table('body_metric')
+    .put({ id: 'b0', local_date: '2026-01-01', weight_kg: 80, deleted_at: '2026-01-02' });
   expect(await estimates()).toEqual([]);
   await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
   expect((await estimates()).length).toBeGreaterThan(0);
@@ -514,11 +721,30 @@ it('sin conexión, la estimación no sube si el servidor ya había frenado la ca
   await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
   await localDb.table('profile').put({ id: 'profile', sex: 'M', goal: 'mantener' });
   await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 8, hooper: 8 });
-  const full = cfgGet({
-    ...gymResponse.workout, activity: 'gimnasio',
-    gym_exercises: [{ ...gymResponse.workout.gym_exercises[0], exercise_id: 'ex_prensa', name: 'Prensa', reps: 10, rir: 2, weight_kg: null, est_weight_kg: 65, place: 'maquinas' }],
-  }, null) as any;
-  const cached = { ...full, ...full.suggestion, constraints: { ...full.constraints, codes: ['deuda_sueno'], volume_factor: 1 } };
+  const full = cfgGet(
+    {
+      ...gymResponse.workout,
+      activity: 'gimnasio',
+      gym_exercises: [
+        {
+          ...gymResponse.workout.gym_exercises[0],
+          exercise_id: 'ex_prensa',
+          name: 'Prensa',
+          reps: 10,
+          rir: 2,
+          weight_kg: null,
+          est_weight_kg: 65,
+          place: 'maquinas',
+        },
+      ],
+    },
+    null,
+  ) as any;
+  const cached = {
+    ...full,
+    ...full.suggestion,
+    constraints: { ...full.constraints, codes: ['deuda_sueno'], volume_factor: 1 },
+  };
   await localDb.meta.put({ key: `suggestion:workout:${d}`, value: { ...cached, for_date: d } });
   apiJson.mockRejectedValue(new TypeError('offline'));
   render(<SugerenciaEntreno />);
@@ -530,7 +756,9 @@ it('sin conexión y sin semana, la respuesta de la bienvenida decide', async () 
   const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
   const d = '2026-12-10';
   const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))];
-  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any);
+  await localDb.exercises.bulkPut(
+    ids.map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'mancuernas', images: [] })) as any,
+  );
   const kind = async (movement_profile: string) => {
     await localDb.table('profile').put({ id: 'profile', goal: 'ganar', movement_profile });
     return (await buildLocalFallback(d, { mode: 'auto', duration_min: 45 })).workout;
@@ -555,49 +783,124 @@ it('sin conexión, las pesas avanzan igual que en el servidor e ignoran lo borra
   const { GYM_TEMPLATES } = await import('../../src/shared/workout-templates');
   const d = '2026-12-10';
   const ids = [...new Set(GYM_TEMPLATES.flatMap((t) => t.slots.flatMap((x) => x.candidates)))];
-  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['espalda'], place: 'mancuernas', images: [] })) as any);
+  await localDb.exercises.bulkPut(
+    ids.map((id) => ({ id, name: id, muscle_groups: ['espalda'], place: 'mancuernas', images: [] })) as any,
+  );
   await localDb.table('profile').put({ id: 'profile', goal: 'mantener', movement_profile: 'gym' });
-  const first = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find((e) => e.exercise_id === 'ex_remo_mancuerna' || e.reps <= 12)!;
-  const log = (id: string, date: string, over: object = {}, set: object = {}) => Promise.all([
-    localDb.table('workout').put({ id, local_date: date, kind: 'gym', duration_min: 45, rpe: 5, ...over }),
-    ...[1, 2, 3].map((ord) => localDb.table('gym_set').put({ id: `${id}_${ord}`, workout_id: id, ord, exercise_id: first.exercise_id, reps: 12, weight_kg: 20, rir: 2, ...set })),
-  ]);
+  const first = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find(
+    (e) => e.exercise_id === 'ex_remo_mancuerna' || e.reps <= 12,
+  )!;
+  const log = (id: string, date: string, over: object = {}, set: object = {}) =>
+    Promise.all([
+      localDb.table('workout').put({ id, local_date: date, kind: 'gym', duration_min: 45, rpe: 5, ...over }),
+      ...[1, 2, 3].map((ord) =>
+        localDb.table('gym_set').put({
+          id: `${id}_${ord}`,
+          workout_id: id,
+          ord,
+          exercise_id: first.exercise_id,
+          reps: 12,
+          weight_kg: 20,
+          rir: 2,
+          ...set,
+        }),
+      ),
+    ]);
   await log('w1', '2026-12-04');
   await log('w2', '2026-12-06', { deleted_at: 'x' }, { weight_kg: 60 });
   await log('w3', '2026-12-07', {}, { weight_kg: 60, block: 'cardio' });
-  const ex = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find((e) => e.exercise_id === first.exercise_id)!;
+  const ex = (await buildLocalFallback(d, { mode: 'gym', duration_min: 45 })).workout.gym_exercises!.find(
+    (e) => e.exercise_id === first.exercise_id,
+  )!;
   expect(ex.weight_kg).toBe(22);
 });
 
 // ---- El estado cambió después de armar la rutina ----
-const press = { ...gymResponse.workout, title: 'Empuje', gym_exercises: [
-  { exercise_id: 'ex_press_banca', name: 'Press de banca', images: [], sets: 3, reps: 10, rir: 2, rest_s: 60 }, gymResponse.workout.gym_exercises[0],
-] };
-const calmState = { readiness: { ...swimResponse.readiness, pain: [], sleep_h: 7.5, hooper: 10 }, constraints: { codes: [], labels_es: [], volume_factor: 1, rpe_max: 10, biofeedback_notes: [] } };
+const press = {
+  ...gymResponse.workout,
+  title: 'Empuje',
+  gym_exercises: [
+    { exercise_id: 'ex_press_banca', name: 'Press de banca', images: [], sets: 3, reps: 10, rir: 2, rest_s: 60 },
+    gymResponse.workout.gym_exercises[0],
+  ],
+};
+const calmState = {
+  readiness: { ...swimResponse.readiness, pain: [], sleep_h: 7.5, hooper: 10 },
+  constraints: { codes: [], labels_es: [], volume_factor: 1, rpe_max: 10, biofeedback_notes: [] },
+};
 const PRESS_ROWS = [
   { id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'], place: 'casa', images: [] },
-  ...['ex_plancha', 'ex_bird_dog', 'fx_Dead_Bug', 'ex_plancha_lateral', 'fx_Butt_Lift_Bridge', 'fx_Bodyweight_Squat'].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa', images: [] })),
+  ...[
+    'ex_plancha',
+    'ex_bird_dog',
+    'fx_Dead_Bug',
+    'ex_plancha_lateral',
+    'fx_Butt_Lift_Bridge',
+    'fx_Bodyweight_Squat',
+  ].map((id) => ({ id, name: id, muscle_groups: ['core'], place: 'casa', images: [] })),
 ];
 const cachedRoutine = async (over: object = {}) => {
   const d = todayLocal();
   await localDb.exercises.bulkPut(PRESS_ROWS as any);
-  await localDb.meta.put({ key: `suggestion:workout:${d}`, value: { id: 'sug_p', for_date: d, accepted: null, source: 'ai', pool_length_m: 25, has_checkin: false, ...calmState, workout: press, duration_min: 45, requested: { mode: 'gym' }, ...over } });
-  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7.5, hooper: 10, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]) });
+  await localDb.meta.put({
+    key: `suggestion:workout:${d}`,
+    value: {
+      id: 'sug_p',
+      for_date: d,
+      accepted: null,
+      source: 'ai',
+      pool_length_m: 25,
+      has_checkin: false,
+      ...calmState,
+      workout: press,
+      duration_min: 45,
+      requested: { mode: 'gym' },
+      ...over,
+    },
+  });
+  await localDb.table('wellness').put({
+    id: d,
+    local_date: d,
+    sleep_h: 7.5,
+    hooper: 10,
+    pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]),
+  });
   return d;
 };
 
 it('rutina aceptada con el estado cambiado: avisa, marca lo que no conviene y permite actualizar pidiendo lo mismo', async () => {
-  apiJson.mockResolvedValueOnce({
-    date: '2026-12-10', pool_length_m: 25, has_checkin: true, ...calmState, today_plan: null, training_configured: false,
-    suggestion: { id: 'sug_p', accepted: 1, source: 'ai', created_at: 'x', workout: press, duration_min: 30, place: 'mancuernas', requested: { mode: 'gym' }, state_change: { exercise_ids: ['ex_press_banca'], swim_blocks: [] } },
-  }).mockResolvedValueOnce({ ...gymResponse, accepted: null });
+  apiJson
+    .mockResolvedValueOnce({
+      date: '2026-12-10',
+      pool_length_m: 25,
+      has_checkin: true,
+      ...calmState,
+      today_plan: null,
+      training_configured: false,
+      suggestion: {
+        id: 'sug_p',
+        accepted: 1,
+        source: 'ai',
+        created_at: 'x',
+        workout: press,
+        duration_min: 30,
+        place: 'mancuernas',
+        requested: { mode: 'gym' },
+        state_change: { exercise_ids: ['ex_press_banca'], swim_blocks: [] },
+      },
+    })
+    .mockResolvedValueOnce({ ...gymResponse, accepted: null });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/Tu estado cambió después de elegir esta rutina/)).toBeTruthy();
   expect(screen.getAllByText('Hoy no conviene')).toHaveLength(1);
   expect(screen.getByText('Press de banca').closest('li')!.textContent).toContain('Hoy no conviene');
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar rutina' }));
   await waitFor(() => expect(apiJson).toHaveBeenCalledTimes(2));
-  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({ mode: 'gym', duration_min: 30, place: 'mancuernas' });
+  expect(JSON.parse(apiJson.mock.calls[1][1].body)).toMatchObject({
+    mode: 'gym',
+    duration_min: 30,
+    place: 'mancuernas',
+  });
   await waitFor(() => expect(screen.queryByText(/Tu estado cambió/)).toBeNull());
 });
 
@@ -629,26 +932,59 @@ it('aceptar sin red queda guardado y se avisa al servidor antes de volver a pedi
   apiJson.mockRejectedValue(new TypeError('offline'));
   const v = render(<SugerenciaEntreno onUseDraft={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: /Usar este entreno/ }));
-  await waitFor(async () => expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({ accepted: 1, accept_pending: true }));
+  await waitFor(async () =>
+    expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({
+      accepted: 1,
+      accept_pending: true,
+    }),
+  );
   v.unmount();
   apiJson.mockReset();
-  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: false, ...calmState, suggestion: { id: 'sug_p', accepted: 1, source: 'ai', created_at: 'x', workout: press } });
+  apiJson.mockResolvedValue({
+    date: d,
+    pool_length_m: 25,
+    has_checkin: false,
+    ...calmState,
+    suggestion: { id: 'sug_p', accepted: 1, source: 'ai', created_at: 'x', workout: press },
+  });
   render(<SugerenciaEntreno />);
   await screen.findByText('Press de banca');
   const urls = apiJson.mock.calls.map((c: any[]) => c[0] as string);
   expect(urls[0]).toBe('/api/suggestions/sug_p');
   expect(urls[1]).toContain('/api/suggestions/workout?date=');
-  await waitFor(async () => expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).not.toHaveProperty('accept_pending'));
+  await waitFor(async () =>
+    expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).not.toHaveProperty('accept_pending'),
+  );
 });
 
 it('sin conexión, un entreno del mismo tipo ya hecho quita el aviso también en caminata, deporte y clase', async () => {
   apiJson.mockRejectedValue(new TypeError('offline'));
   for (const [workout, row] of [
-    [{ kind: 'walk', walk: { minutes: 30, distance_km: 2.5, pace: 'ligero' } }, { kind: 'other', activity: 'caminata' }],
-    [{ kind: 'sport', sport: { activity: 'futbol', minutes: 60, text: 'Fútbol' } }, { kind: 'other', activity: 'futbol' }],
-    [{ kind: 'coach', coach: { activity: 'gimnasio', focus_es: 'Pierna' } }, { kind: 'gym', activity: 'fuerza' }],
+    [
+      { kind: 'walk', walk: { minutes: 30, distance_km: 2.5, pace: 'ligero' } },
+      { kind: 'other', activity: 'caminata' },
+    ],
+    [
+      { kind: 'sport', sport: { activity: 'futbol', minutes: 60, text: 'Fútbol' } },
+      { kind: 'other', activity: 'futbol' },
+    ],
+    [
+      { kind: 'coach', coach: { activity: 'gimnasio', focus_es: 'Pierna' } },
+      { kind: 'gym', activity: 'fuerza' },
+    ],
   ] as [any, any][]) {
-    const d = await cachedRoutine({ accepted: 1, workout: { template_id: 't', title: 'Hecho hoy', focus: 'x', estimated_duration_min: 30, target_rpe: 5, rationale_es: '', ...workout } });
+    const d = await cachedRoutine({
+      accepted: 1,
+      workout: {
+        template_id: 't',
+        title: 'Hecho hoy',
+        focus: 'x',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        rationale_es: '',
+        ...workout,
+      },
+    });
     await localDb.table('workout').clear();
     await localDb.table('workout').put({ id: 'w1', local_date: d, duration_min: 40, ...row });
     const v = render(<SugerenciaEntreno />);
@@ -660,7 +996,19 @@ it('sin conexión, un entreno del mismo tipo ya hecho quita el aviso también en
 
 it('la rutina aceptada sin red y sin id no se cambia por otra al volver la conexión', async () => {
   const d = await cachedRoutine({ id: undefined, accepted: 1, source: 'deterministic' });
-  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: true, ...calmState, suggestion: { id: 'srv', accepted: null, source: 'ai', created_at: 'x', workout: { ...press, title: 'Otra del servidor' } } });
+  apiJson.mockResolvedValue({
+    date: d,
+    pool_length_m: 25,
+    has_checkin: true,
+    ...calmState,
+    suggestion: {
+      id: 'srv',
+      accepted: null,
+      source: 'ai',
+      created_at: 'x',
+      workout: { ...press, title: 'Otra del servidor' },
+    },
+  });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Empuje')).toBeTruthy();
   expect(screen.queryByText('Otra del servidor')).toBeNull();
@@ -674,13 +1022,25 @@ it('si el aviso de aceptada falla, se queda pendiente y no se pide otra rutina',
   render(<SugerenciaEntreno />);
   expect(await screen.findByText('Empuje')).toBeTruthy();
   expect(apiJson.mock.calls.map((c: any[]) => c[0])).toEqual(['/api/suggestions/sug_p']);
-  expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({ accepted: 1, accept_pending: true });
+  expect((await localDb.meta.get(`suggestion:workout:${d}`))?.value).toMatchObject({
+    accepted: 1,
+    accept_pending: true,
+  });
 });
 
 it('la aceptada sin red también avisa si después se anotó dolor, y el aviso no se pierde al reabrir', async () => {
   const d = await cachedRoutine({ id: undefined, accepted: 1, source: 'deterministic' });
-  const pain = { readiness: { ...calmState.readiness, pain: [{ region: 'hombro_der', level: 6 }] }, constraints: { ...calmState.constraints, codes: ['sin_empuje_hombro'] } };
-  apiJson.mockResolvedValue({ date: d, pool_length_m: 25, has_checkin: true, ...pain, suggestion: { id: 'srv', accepted: null, source: 'ai', created_at: 'x', workout: gymResponse.workout } });
+  const pain = {
+    readiness: { ...calmState.readiness, pain: [{ region: 'hombro_der', level: 6 }] },
+    constraints: { ...calmState.constraints, codes: ['sin_empuje_hombro'] },
+  };
+  apiJson.mockResolvedValue({
+    date: d,
+    pool_length_m: 25,
+    has_checkin: true,
+    ...pain,
+    suggestion: { id: 'srv', accepted: null, source: 'ai', created_at: 'x', workout: gymResponse.workout },
+  });
   for (let i = 0; i < 2; i++) {
     const v = render(<SugerenciaEntreno />);
     expect(await screen.findByText(/Tu estado cambió después de elegir esta rutina/)).toBeTruthy();
@@ -688,4 +1048,3 @@ it('la aceptada sin red también avisa si después se anotó dolor, y el aviso n
     v.unmount();
   }
 });
-

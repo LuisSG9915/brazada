@@ -4,7 +4,10 @@ import type { AiProvider } from '../ai/provider';
 import { runAi } from '../ai/run';
 
 export const parseWorkoutInput = z.object({
-  image: z.string().regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).max(2_500_000),
+  image: z
+    .string()
+    .regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/)
+    .max(2_500_000),
 });
 export type ParseWorkoutInput = z.infer<typeof parseWorkoutInput>;
 
@@ -93,9 +96,26 @@ export type ParseWorkoutResult = {
 };
 
 const EMPTY: Omit<ParseWorkoutResult, 'ai_run_id' | 'error'> = {
-  activity: null, date: null, start_time: null, duration_min: null, distance_m: null, kcal_device: null,
-  avg_hr: null, max_hr: null, steps: null, avg_cadence_spm: null, ascent_m: null, descent_m: null,
-  aerobic_te: null, anaerobic_te: null, vo2max: null, recovery_h: null, hr_zones: null, swolf: null, stroke: null, note: null,
+  activity: null,
+  date: null,
+  start_time: null,
+  duration_min: null,
+  distance_m: null,
+  kcal_device: null,
+  avg_hr: null,
+  max_hr: null,
+  steps: null,
+  avg_cadence_spm: null,
+  ascent_m: null,
+  descent_m: null,
+  aerobic_te: null,
+  anaerobic_te: null,
+  vo2max: null,
+  recovery_h: null,
+  hr_zones: null,
+  swolf: null,
+  stroke: null,
+  note: null,
 };
 
 const SYSTEM = `Eres un asistente que lee capturas de pantalla del resumen de un entrenamiento de Huawei Health, Health Connect u otras apps de reloj deportivo, en español o inglés.
@@ -125,10 +145,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const STROKES = ['crol', 'dorso', 'pecho', 'mariposa', 'combinado'];
 
-export function normalizeWorkout(raw: z.infer<typeof workoutModelOutput>): Omit<ParseWorkoutResult, 'ai_run_id' | 'error'> {
-  const zones = raw.hr_zones_min?.length === 5
-    ? raw.hr_zones_min.map((z) => numIn(z ?? 0, 0, 1440) ?? 0)
-    : null;
+export function normalizeWorkout(
+  raw: z.infer<typeof workoutModelOutput>,
+): Omit<ParseWorkoutResult, 'ai_run_id' | 'error'> {
+  const zones = raw.hr_zones_min?.length === 5 ? raw.hr_zones_min.map((z) => numIn(z ?? 0, 0, 1440) ?? 0) : null;
   const time = raw.start_time ? TIME_RE.exec(raw.start_time.trim()) : null;
   const kcal = intIn(raw.kcal_active, 0, 10000) ?? intIn(raw.kcal_total, 0, 10000);
   const km = numIn(raw.distance_km, 0, 1000, 1000);
@@ -184,20 +204,31 @@ export async function parseWorkoutScreenshot(
   return out;
 }
 
-export const parseCoachInput = z.object({
-  text: z.string().trim().max(2000).optional(),
-  image: z.string().regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).max(3_000_000).optional(),
-}).refine((v) => Boolean(v.text || v.image), { message: 'texto o foto' });
+export const parseCoachInput = z
+  .object({
+    text: z.string().trim().max(2000).optional(),
+    image: z
+      .string()
+      .regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/)
+      .max(3_000_000)
+      .optional(),
+  })
+  .refine((v) => Boolean(v.text || v.image), { message: 'texto o foto' });
 
 const coachOutput = z.object({
-  sets: z.array(z.object({
-    block: z.enum(['calentamiento', 'tecnica', 'principal', 'afloje']).catch('principal'),
-    reps: z.number().int().min(1).max(200),
-    distance_m: z.number().int().min(1).max(50_000),
-    stroke: z.enum(['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre']).catch('libre'),
-    rest_s: z.number().int().min(0).max(3600).nullable().catch(null),
-    send_off_s: z.number().int().min(1).max(3600).nullable().catch(null),
-  })).min(1).max(40),
+  sets: z
+    .array(
+      z.object({
+        block: z.enum(['calentamiento', 'tecnica', 'principal', 'afloje']).catch('principal'),
+        reps: z.number().int().min(1).max(200),
+        distance_m: z.number().int().min(1).max(50_000),
+        stroke: z.enum(['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre']).catch('libre'),
+        rest_s: z.number().int().min(0).max(3600).nullable().catch(null),
+        send_off_s: z.number().int().min(1).max(3600).nullable().catch(null),
+      }),
+    )
+    .min(1)
+    .max(40),
 });
 export type CoachSet = z.infer<typeof coachOutput>['sets'][number];
 
@@ -240,8 +271,12 @@ export async function parseCoachRoutine(
 ): Promise<{ sets: CoachSet[] } | { error: 'cuota_ia' | 'no_entendido' }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'read_coach', provider: deps.provider },
-    { system: COACH_SYSTEM, user: input.text || 'Transcribe la rutina de la foto.', images: input.image ? [input.image] : undefined,
-      jsonSchema: { name: 'read_coach', schema: coachJsonSchema } },
+    {
+      system: COACH_SYSTEM,
+      user: input.text || 'Transcribe la rutina de la foto.',
+      images: input.image ? [input.image] : undefined,
+      jsonSchema: { name: 'read_coach', schema: coachJsonSchema },
+    },
     coachOutput,
   );
   return res.ok ? res.data : { error: res.error };

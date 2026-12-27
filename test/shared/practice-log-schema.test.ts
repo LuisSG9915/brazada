@@ -5,7 +5,13 @@ import { serializePhases } from '../../src/shared/breath/phases';
 
 const ISO = '2026-12-19T12:00:00.000Z';
 const base = {
-  id: 'p1', local_date: '2026-12-19', kind: 'respiracion', pattern: 'caja', minutes: 3, logged_at: ISO, updated_at: ISO,
+  id: 'p1',
+  local_date: '2026-12-19',
+  kind: 'respiracion',
+  pattern: 'caja',
+  minutes: 3,
+  logged_at: ISO,
+  updated_at: ISO,
 };
 const parse = (extra: Record<string, unknown> = {}) => practiceLogSchema.safeParse({ ...base, ...extra });
 
@@ -23,16 +29,26 @@ describe('practiceLogSchema v2', () => {
 
   it('acepta una sesión completa con los campos nuevos', () => {
     const r = parse({
-      pattern: 'suspiro', duration_sec: 180, cycles: 20, rate_guided: 6.7,
-      mood_before: 4, mood_after: 2, trigger_context: 'sos',
+      pattern: 'suspiro',
+      duration_sec: 180,
+      cycles: 20,
+      rate_guided: 6.7,
+      mood_before: 4,
+      mood_after: 2,
+      trigger_context: 'sos',
     });
     expect(r.success).toBe(true);
   });
 
   it('los campos nuevos aceptan null (clientes viejos mandan null)', () => {
     const r = parse({
-      duration_sec: null, cycles: null, rate_guided: null, mood_before: null, mood_after: null,
-      trigger_context: null, custom_phases: null,
+      duration_sec: null,
+      cycles: null,
+      rate_guided: null,
+      mood_before: null,
+      mood_after: null,
+      trigger_context: null,
+      custom_phases: null,
     });
     expect(r.success).toBe(true);
   });
@@ -51,19 +67,39 @@ describe('practiceLogSchema v2', () => {
   });
 
   it('trigger_context solo admite los orígenes conocidos', () => {
-    for (const t of ['manual', 'post_workout', 'sleep', 'sos', 'night']) expect(parse({ trigger_context: t }).success, t).toBe(true);
+    for (const t of ['manual', 'post_workout', 'sleep', 'sos', 'night'])
+      expect(parse({ trigger_context: t }).success, t).toBe(true);
     expect(parse({ trigger_context: 'otro' }).success).toBe(false);
   });
 
   it('custom_phases: acepta fases seguras y rechaza fuera de cota o mal formadas', () => {
-    const good = serializePhases([{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 6000 }]);
+    const good = serializePhases([
+      { type: 'inhale', ms: 4000 },
+      { type: 'exhale', ms: 6000 },
+    ]);
     expect(parse({ pattern: 'libre', custom_phases: good }).success).toBe(true);
     expect(parse({ pattern: 'libre', custom_phases: 'no json' }).success).toBe(false);
     expect(parse({ pattern: 'libre', custom_phases: '[]' }).success).toBe(false);
     // 2-0-1: ciclo de 3 s, hiperventilación
-    expect(parse({ pattern: 'libre', custom_phases: serializePhases([{ type: 'inhale', ms: 2000 }, { type: 'exhale', ms: 1000 }]) }).success).toBe(false);
+    expect(
+      parse({
+        pattern: 'libre',
+        custom_phases: serializePhases([
+          { type: 'inhale', ms: 2000 },
+          { type: 'exhale', ms: 1000 },
+        ]),
+      }).success,
+    ).toBe(false);
     // fase de 60 s
-    expect(parse({ pattern: 'libre', custom_phases: JSON.stringify([{ type: 'inhale', ms: 60000 }, { type: 'exhale', ms: 6000 }]) }).success).toBe(false);
+    expect(
+      parse({
+        pattern: 'libre',
+        custom_phases: JSON.stringify([
+          { type: 'inhale', ms: 60000 },
+          { type: 'exhale', ms: 6000 },
+        ]),
+      }).success,
+    ).toBe(false);
     expect(parse({ pattern: 'libre', custom_phases: 'x'.repeat(501) }).success).toBe(false);
   });
 

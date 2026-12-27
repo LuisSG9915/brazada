@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'preact/hooks';
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Diálogo modal accesible: mueve el foco al abrir, lo atrapa con Tab, cierra con Escape
  * y devuelve el foco al elemento anterior al cerrar.
  */
-export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: () => void, initialSelector = '') {
+export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(
+  active: boolean,
+  onClose: () => void,
+  initialSelector = '',
+) {
   const ref = useRef<T | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -31,7 +36,9 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(active: b
         return;
       }
       if (e.key !== 'Tab' || !root) return;
-      const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true');
+      const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true',
+      );
       if (items.length === 0) {
         e.preventDefault();
         root.focus?.();

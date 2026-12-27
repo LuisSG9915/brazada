@@ -32,7 +32,10 @@ export function trendSeries(weights: Weight[], to: string): Map<string, number> 
   let trend = prev.kg;
   out.set(prev.date, trend);
   for (let d = addDays(prev.date, 1); d <= to; d = addDays(d, 1)) {
-    while (nextIdx < days.length && days[nextIdx] < d) { prev = { date: days[nextIdx], kg: byDay.get(days[nextIdx])! }; nextIdx++; }
+    while (nextIdx < days.length && days[nextIdx] < d) {
+      prev = { date: days[nextIdx], kg: byDay.get(days[nextIdx])! };
+      nextIdx++;
+    }
     let raw: number;
     if (byDay.has(d)) raw = byDay.get(d)!;
     else if (nextIdx < days.length) {

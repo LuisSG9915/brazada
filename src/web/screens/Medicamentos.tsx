@@ -28,7 +28,9 @@ export function Medicamentos() {
     try {
       const rows = (await localDb.table('medication').toArray()) as Med[];
       setMeds(rows.filter((m) => !m.deleted_at).sort((a, b) => a.name.localeCompare(b.name, 'es')));
-    } catch { setMeds([]); }
+    } catch {
+      setMeds([]);
+    }
   }
   useEffect(() => {
     void load();
@@ -45,11 +47,26 @@ export function Medicamentos() {
   async function add(e: Event) {
     e.preventDefault();
     const n = name.trim();
-    if (!n) { setError('Escribe el nombre.'); return; }
-    if (time && !HHMM.test(time)) { setError('La hora no es válida.'); return; }
+    if (!n) {
+      setError('Escribe el nombre.');
+      return;
+    }
+    if (time && !HHMM.test(time)) {
+      setError('La hora no es válida.');
+      return;
+    }
     setError('');
-    await save('medication', { id: newId(), name: n.slice(0, 80), dose: dose.trim().slice(0, 60) || null, kind, time_hhmm: time || null, status: 'activo' });
-    setName(''); setDose(''); setTime('');
+    await save('medication', {
+      id: newId(),
+      name: n.slice(0, 80),
+      dose: dose.trim().slice(0, 60) || null,
+      kind,
+      time_hhmm: time || null,
+      status: 'activo',
+    });
+    setName('');
+    setDose('');
+    setTime('');
     await afterChange();
   }
 
@@ -59,7 +76,10 @@ export function Medicamentos() {
   }
 
   async function del(m: Med) {
-    const logs = (await localDb.table('medication_log').where('medication_id').equals(m.id).toArray()) as { id: string; deleted_at?: string | null }[];
+    const logs = (await localDb.table('medication_log').where('medication_id').equals(m.id).toArray()) as {
+      id: string;
+      deleted_at?: string | null;
+    }[];
     for (const l of logs) if (!l.deleted_at) await remove('medication_log', l.id);
     await remove('medication', m.id);
     await afterChange();
@@ -67,19 +87,31 @@ export function Medicamentos() {
 
   async function toggleReminders(on: boolean) {
     const ok = await setMedRemindersOn(on);
-    if (!ok) { setError('No diste permiso para notificaciones. Actívalo en los ajustes de Android.'); return; }
-    setError(''); setRemOn(on);
+    if (!ok) {
+      setError('No diste permiso para notificaciones. Actívalo en los ajustes de Android.');
+      return;
+    }
+    setError('');
+    setRemOn(on);
   }
 
   const active = meds.filter((m) => (m.status ?? 'activo') === 'activo');
   const archived = meds.filter((m) => m.status === 'archivado');
   const row = (m: Med, arch: boolean) => (
     <li key={m.id}>
-      <span><strong>{m.name}</strong>{m.dose ? ` · ${m.dose}` : ''}{m.time_hhmm ? ` · ${m.time_hhmm}` : ''}
-        <span class="muted"> · {m.kind}</span></span>
+      <span>
+        <strong>{m.name}</strong>
+        {m.dose ? ` · ${m.dose}` : ''}
+        {m.time_hhmm ? ` · ${m.time_hhmm}` : ''}
+        <span class="muted"> · {m.kind}</span>
+      </span>
       <span class="item-row">
-        <button type="button" class="btn" onClick={() => void setStatus(m, arch ? 'activo' : 'archivado')}>{arch ? 'Reactivar' : 'Archivar'}</button>
-        <button type="button" class="link alert" aria-label={`Eliminar ${m.name}`} onClick={() => void del(m)}>Eliminar</button>
+        <button type="button" class="btn" onClick={() => void setStatus(m, arch ? 'activo' : 'archivado')}>
+          {arch ? 'Reactivar' : 'Archivar'}
+        </button>
+        <button type="button" class="link alert" aria-label={`Eliminar ${m.name}`} onClick={() => void del(m)}>
+          Eliminar
+        </button>
       </span>
     </li>
   );
@@ -87,19 +119,36 @@ export function Medicamentos() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/perfil/salud" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/perfil/salud'); }}>
+        <a
+          class="back-btn"
+          href="/perfil/salud"
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/perfil/salud');
+          }}
+        >
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Medicamentos y suplementos</h1></div>
+        <div class="subbar-title">
+          <h1>Medicamentos y suplementos</h1>
+        </div>
       </header>
 
-      <p class="muted card">Para llevar tu registro. La app no revisa interacciones ni sustituye la indicación de tu médico o médica. Esta información no se envía al Coach.</p>
+      <p class="muted card">
+        Para llevar tu registro. La app no revisa interacciones ni sustituye la indicación de tu médico o médica. Esta
+        información no se envía al Coach.
+      </p>
 
       {minor ? (
-        <p class="banner banner-alert" role="note">Tali Fitness es para mayores de 18 años: no guarda datos de salud con la fecha de nacimiento de tu perfil.</p>
+        <p class="banner banner-alert" role="note">
+          Tali Fitness es para mayores de 18 años: no guarda datos de salud con la fecha de nacimiento de tu perfil.
+        </p>
       ) : noConsent ? (
         <>
-          <p class="banner" role="note">Para guardar esto necesitamos tu permiso sobre tus datos de salud. <a href="/consentimiento">Darlo ahora</a></p>
+          <p class="banner" role="note">
+            Para guardar esto necesitamos tu permiso sobre tus datos de salud. <a href="/consentimiento">Darlo ahora</a>
+          </p>
           <ConsentCard />
         </>
       ) : (
@@ -107,23 +156,59 @@ export function Medicamentos() {
           <form class="card" onSubmit={(e) => void add(e)} aria-label="Agregar">
             <h2>Agregar</h2>
             <label for="med-name">Nombre</label>
-            <input id="med-name" type="text" maxLength={80} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            <input
+              id="med-name"
+              type="text"
+              maxLength={80}
+              value={name}
+              onInput={(e) => setName((e.target as HTMLInputElement).value)}
+            />
             <label for="med-dose">Dosis (opcional)</label>
-            <input id="med-dose" type="text" maxLength={60} value={dose} placeholder="Ej. 1 tableta, 500 mg" onInput={(e) => setDose((e.target as HTMLInputElement).value)} />
+            <input
+              id="med-dose"
+              type="text"
+              maxLength={60}
+              value={dose}
+              placeholder="Ej. 1 tableta, 500 mg"
+              onInput={(e) => setDose((e.target as HTMLInputElement).value)}
+            />
             <div class="chips" role="group" aria-label="Tipo">
               {(['medicamento', 'suplemento'] as const).map((k) => (
-                <button key={k} type="button" class={kind === k ? 'chip solid' : 'chip'} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'medicamento' ? 'Medicamento' : 'Suplemento'}</button>
+                <button
+                  key={k}
+                  type="button"
+                  class={kind === k ? 'chip solid' : 'chip'}
+                  aria-pressed={kind === k}
+                  onClick={() => setKind(k)}
+                >
+                  {k === 'medicamento' ? 'Medicamento' : 'Suplemento'}
+                </button>
               ))}
             </div>
             <label for="med-time">Hora (opcional)</label>
-            <input id="med-time" type="time" value={time} onInput={(e) => setTime((e.target as HTMLInputElement).value)} />
-            {error && <p class="error" role="alert">{error}</p>}
-            <button type="submit" class="btn primary full">Guardar</button>
+            <input
+              id="med-time"
+              type="time"
+              value={time}
+              onInput={(e) => setTime((e.target as HTMLInputElement).value)}
+            />
+            {error && (
+              <p class="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" class="btn primary full">
+              Guardar
+            </button>
           </form>
 
           <section class="card" aria-label="Activos">
             <h2>Activos</h2>
-            {active.length === 0 ? <p class="muted">Aún no agregas ninguno.</p> : <ul class="meds-manage">{active.map((m) => row(m, false))}</ul>}
+            {active.length === 0 ? (
+              <p class="muted">Aún no agregas ninguno.</p>
+            ) : (
+              <ul class="meds-manage">{active.map((m) => row(m, false))}</ul>
+            )}
           </section>
 
           {archived.length > 0 && (
@@ -138,9 +223,18 @@ export function Medicamentos() {
           {native && (
             <section class="card" aria-label="Aviso de tomas">
               <label class="switch-row" for="med-rem">
-                <input id="med-rem" type="checkbox" role="switch" checked={remOn} onChange={(e) => void toggleReminders((e.target as HTMLInputElement).checked)} />
-                <span><strong>Avisarme a la hora de cada toma</strong><br />
-                  <span class="muted">El aviso no muestra el nombre, para que no se vea en la pantalla bloqueada.</span></span>
+                <input
+                  id="med-rem"
+                  type="checkbox"
+                  role="switch"
+                  checked={remOn}
+                  onChange={(e) => void toggleReminders((e.target as HTMLInputElement).checked)}
+                />
+                <span>
+                  <strong>Avisarme a la hora de cada toma</strong>
+                  <br />
+                  <span class="muted">El aviso no muestra el nombre, para que no se vea en la pantalla bloqueada.</span>
+                </span>
               </label>
             </section>
           )}

@@ -5,14 +5,26 @@ import { LocationProvider } from 'preact-iso';
 
 const save = vi.fn(async () => {});
 const remove = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a), remove: (...a: any[]) => (remove as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+  remove: (...a: any[]) => (remove as any)(...a),
+}));
 
 import { TabBar } from '../../src/web/components/TabBar';
 import { WATER_EVENT } from '../../src/web/water';
 
-beforeEach(() => { save.mockClear(); history.replaceState(null, '', '/'); });
+beforeEach(() => {
+  save.mockClear();
+  history.replaceState(null, '', '/');
+});
 
-const mount = () => render(<LocationProvider><TabBar /></LocationProvider>);
+const mount = () =>
+  render(
+    <LocationProvider>
+      <TabBar />
+    </LocationProvider>,
+  );
 
 it('muestra las 4 pestañas y marca Hoy como activa', () => {
   mount();
@@ -40,7 +52,12 @@ it('Agua guarda un water_log, avisa a la pantalla y cierra la hoja', async () =>
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
   fireEvent.click(screen.getByRole('button', { name: '+250 ml de agua' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, id: expect.any(String), local_date: expect.any(String) })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'water_log',
+      expect.objectContaining({ ml: 250, id: expect.any(String), local_date: expect.any(String) }),
+    ),
+  );
   expect(seen).toHaveBeenCalled();
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   window.removeEventListener(WATER_EVENT, seen);
@@ -54,7 +71,8 @@ it('la hoja mueve el foco, lo atrapa con Tab y lo devuelve al cerrar', async () 
   const dialog = screen.getByRole('dialog', { name: 'Registrar' });
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   const items = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
-  const first = items[0], last = items[items.length - 1];
+  const first = items[0],
+    last = items[items.length - 1];
   last.focus();
   fireEvent.keyDown(window, { key: 'Tab' });
   expect(document.activeElement).toBe(first);
@@ -109,7 +127,10 @@ it('Peso en el menú + guarda el peso del día y avisa', async () => {
   fireEvent.input(input, { target: { value: '80.5' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar peso' }));
   expect(await screen.findByText('Peso guardado: 80.5 kg')).toBeTruthy();
-  expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, source: 'manual', local_date: expect.any(String) }));
+  expect(save).toHaveBeenCalledWith(
+    'body_metric',
+    expect.objectContaining({ weight_kg: 80.5, source: 'manual', local_date: expect.any(String) }),
+  );
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 

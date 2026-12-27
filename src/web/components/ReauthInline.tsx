@@ -13,11 +13,17 @@ export function ReauthInline({ onDone, reason }: { onDone: () => void; reason: s
   const [error, setError] = useState('');
 
   useEffect(() => {
-    void apiFetch('/api/me').then((r) => (r.ok ? (r.json() as Promise<{ email?: string }>) : null)).then((me) => { if (me?.email) setEmail(me.email); }).catch(() => undefined);
+    void apiFetch('/api/me')
+      .then((r) => (r.ok ? (r.json() as Promise<{ email?: string }>) : null))
+      .then((me) => {
+        if (me?.email) setEmail(me.email);
+      })
+      .catch(() => undefined);
   }, []);
 
   async function ask() {
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
       const res = await apiFetch('/api/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
       if (res.status === 204) setStep('code');
@@ -25,18 +31,26 @@ export function ReauthInline({ onDone, reason }: { onDone: () => void; reason: s
       else setError('No pudimos enviar el código. Inténtalo en unos minutos.');
     } catch {
       setError('Sin conexión. Revisa tu internet e inténtalo otra vez.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function verify() {
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
-      const res = await apiFetch('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code: code.trim() }) });
+      const res = await apiFetch('/api/auth/verify', {
+        method: 'POST',
+        body: JSON.stringify({ email, code: code.trim() }),
+      });
       if (res.ok) onDone();
       else setError('Código incorrecto o vencido. Revisa el correo o pide uno nuevo.');
     } catch {
       setError('Sin conexión. Revisa tu internet e inténtalo otra vez.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -49,14 +63,29 @@ export function ReauthInline({ onDone, reason }: { onDone: () => void; reason: s
       ) : (
         <>
           <label for="reauth-code">Código que te llegó al correo</label>
-          <input id="reauth-code" type="text" inputMode="numeric" autoComplete="one-time-code" value={code}
-            onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-          <button type="button" class="btn primary" disabled={busy || code.trim().length < 4} onClick={() => void verify()}>
+          <input
+            id="reauth-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onInput={(e) => setCode((e.target as HTMLInputElement).value)}
+          />
+          <button
+            type="button"
+            class="btn primary"
+            disabled={busy || code.trim().length < 4}
+            onClick={() => void verify()}
+          >
             {busy ? 'Verificando…' : 'Confirmar'}
           </button>
         </>
       )}
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

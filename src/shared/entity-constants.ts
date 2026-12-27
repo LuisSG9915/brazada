@@ -17,10 +17,21 @@ export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
   meal_item: ['cal_factor', 'grams_source', 'ai_name', 'ai_food_id'],
   wellness: [
     // Métricas del reloj (fusión o ingesta): una pantalla que no las conoce manda null y no debe borrarlas.
-    'sleep_h', 'bed_time', 'wake_time', 'resting_hr', 'hrv_ms', 'spo2_pct',
-    'deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings', 'sleep_stages',
+    'sleep_h',
+    'bed_time',
+    'wake_time',
+    'resting_hr',
+    'hrv_ms',
+    'spo2_pct',
+    'deep_min',
+    'rem_min',
+    'light_min',
+    'awake_min',
+    'awakenings',
+    'sleep_stages',
     // Ánimo y nota: los fija la persona en una pantalla; otra que no los conoce no debe borrarlos.
-    'mood', 'mood_note',
+    'mood',
+    'mood_note',
   ],
   // El nombre de la rutina lo pone la app nueva: un teléfono atrasado no debe borrarlo.
   workout: [...DEVICE_METRICS, 'title', 'watch_id'],

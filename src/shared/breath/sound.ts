@@ -33,15 +33,59 @@ export type ChimeSpec = {
 };
 
 export const BELL_SPECS: Record<'start' | 'end', ChimeSpec> = {
-  start: { baseHz: 528, decayS: 3.5, partials: [[1, 0.12], [2, 0.05], [2.76, 0.025]] },
-  end: { baseHz: 396, decayS: 4.5, partials: [[1, 0.12], [1.5, 0.06], [2.4, 0.03]] },
+  start: {
+    baseHz: 528,
+    decayS: 3.5,
+    partials: [
+      [1, 0.12],
+      [2, 0.05],
+      [2.76, 0.025],
+    ],
+  },
+  end: {
+    baseHz: 396,
+    decayS: 4.5,
+    partials: [
+      [1, 0.12],
+      [1.5, 0.06],
+      [2.4, 0.03],
+    ],
+  },
 };
 
 const PHASE_CHIME_SPECS: Record<PhaseType, ChimeSpec> = {
-  inhale: { baseHz: 396, decayS: 1.4, partials: [[1, 0.08], [2, 0.03]] },
-  inhale_topup: { baseHz: 495, decayS: 0.75, partials: [[1, 0.07], [1.5, 0.025]] },
-  hold: { baseHz: 330, decayS: 1.2, partials: [[1, 0.06], [1.5, 0.025]] },
-  exhale: { baseHz: 264, decayS: 1.8, partials: [[1, 0.08], [1.5, 0.03]] },
+  inhale: {
+    baseHz: 396,
+    decayS: 1.4,
+    partials: [
+      [1, 0.08],
+      [2, 0.03],
+    ],
+  },
+  inhale_topup: {
+    baseHz: 495,
+    decayS: 0.75,
+    partials: [
+      [1, 0.07],
+      [1.5, 0.025],
+    ],
+  },
+  hold: {
+    baseHz: 330,
+    decayS: 1.2,
+    partials: [
+      [1, 0.06],
+      [1.5, 0.025],
+    ],
+  },
+  exhale: {
+    baseHz: 264,
+    decayS: 1.8,
+    partials: [
+      [1, 0.08],
+      [1.5, 0.03],
+    ],
+  },
 };
 
 export function phaseChimeSpec(type: PhaseType): ChimeSpec {
@@ -64,11 +108,7 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v))
  * sostiene el armónico. Exhalar: todo baja y se retira, como una ola. Volumen total bajo (< 0.3).
  * En `acorde`, el ruido rosa queda en 0. En `campana` y `silencio`, toda la cama continua queda en 0.
  */
-export function soundTargets(
-  level: number,
-  type: PhaseType,
-  mode: SoundscapeId = 'oleaje',
-): SoundTargets {
+export function soundTargets(level: number, type: PhaseType, mode: SoundscapeId = 'oleaje'): SoundTargets {
   const l = clamp01(level);
   const rootHz = SOUND.rootHz * (1 + SOUND.pitchRise * l);
   const fifthHz = rootHz * SOUND.fifthRatio;
@@ -88,7 +128,13 @@ export function soundTargets(
 
 /** Ruido rosa (filtro de Paul Kellet) acotado a [-1, 1], con fundido en los extremos para que el bucle no haga clic. */
 export function fillPinkNoise(out: Float32Array, rand: () => number = Math.random): void {
-  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  let b0 = 0,
+    b1 = 0,
+    b2 = 0,
+    b3 = 0,
+    b4 = 0,
+    b5 = 0,
+    b6 = 0;
   const n = out.length;
   const fade = Math.max(1, Math.floor(n * 0.02));
   for (let i = 0; i < n; i++) {

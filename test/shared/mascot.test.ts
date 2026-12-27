@@ -1,5 +1,13 @@
 import { it, expect } from 'vitest';
-import { MASCOT_GEAR, MASCOT_LEVELS, mascotFor, mascotFromXp, mascotXp, wornGear, type MascotTotals } from '../../src/shared/mascot';
+import {
+  MASCOT_GEAR,
+  MASCOT_LEVELS,
+  mascotFor,
+  mascotFromXp,
+  mascotXp,
+  wornGear,
+  type MascotTotals,
+} from '../../src/shared/mascot';
 
 const totals = (o: Partial<MascotTotals> = {}): MascotTotals => ({ logged_days: 0, workouts: 0, swim_m: 0, ...o });
 
@@ -22,15 +30,37 @@ it('100 m nadados suman 1 XP y cada entreno 5', () => {
 it('los 6 niveles conservan los umbrales anteriores y añaden uno', () => {
   expect(MASCOT_LEVELS.map((l) => l.xp)).toEqual([0, 150, 400, 800, 1500, 3000]);
   expect(MASCOT_LEVELS.map((l) => l.name)).toEqual(['Chispa', 'Brote', 'Constante', 'En Ritmo', 'Sólido', 'Leyenda']);
-  expect(mascotFor(totals())).toMatchObject({ level: 1, xp: 0, pct: 0, nextXp: 150, nextName: 'Brote', gear: [], nextGear: ['goggles', 'coffee'] });
+  expect(mascotFor(totals())).toMatchObject({
+    level: 1,
+    xp: 0,
+    pct: 0,
+    nextXp: 150,
+    nextName: 'Brote',
+    gear: [],
+    nextGear: ['goggles', 'coffee'],
+  });
   expect(mascotFor(totals({ logged_days: 74 }))).toMatchObject({ level: 1, pct: 98 });
-  expect(mascotFor(totals({ logged_days: 75 }))).toMatchObject({ level: 2, xp: 150, pct: 0, nextXp: 400, gear: ['goggles', 'coffee'], nextGear: ['headband'] });
+  expect(mascotFor(totals({ logged_days: 75 }))).toMatchObject({
+    level: 2,
+    xp: 150,
+    pct: 0,
+    nextXp: 400,
+    gear: ['goggles', 'coffee'],
+    nextGear: ['headband'],
+  });
   // Quien ya estaba en el nivel 5 sigue en el 5.
   expect(mascotFromXp(1500)).toMatchObject({ level: 5, name: 'Sólido', nextXp: 3000, nextGear: ['crown'] });
 });
 
 it('nivel máximo: pct 100, sin siguiente nivel ni accesorios pendientes', () => {
-  expect(mascotFromXp(3000)).toMatchObject({ level: 6, name: 'Leyenda', pct: 100, nextXp: null, nextName: null, nextGear: [] });
+  expect(mascotFromXp(3000)).toMatchObject({
+    level: 6,
+    name: 'Leyenda',
+    pct: 100,
+    nextXp: null,
+    nextName: null,
+    nextGear: [],
+  });
   expect(mascotFromXp(3000).gear).toHaveLength(MASCOT_GEAR.length);
 });
 

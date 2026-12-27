@@ -65,7 +65,8 @@ export function stateAt(phases: Phase[], activeMs: number, cycles?: number): Eng
 
   let cycle = Math.floor(elapsed / length);
   let t = elapsed - cycle * length;
-  if (done) { // al terminar se queda en el final del último ciclo
+  if (done) {
+    // al terminar se queda en el final del último ciclo
     cycle = (cycles as number) - 1;
     t = length;
   }
@@ -137,8 +138,14 @@ export function createSession(opts: { phases: Phase[]; totalMs: number; now?: ()
       cycles += Math.max(1, Math.round(ms / length));
     },
     state: () => stateAt(phases, active(), cycles),
-    get running() { return since !== null; },
-    get cycles() { return cycles; },
-    get plannedMs() { return cycles * length; },
+    get running() {
+      return since !== null;
+    },
+    get cycles() {
+      return cycles;
+    },
+    get plannedMs() {
+      return cycles * length;
+    },
   };
 }

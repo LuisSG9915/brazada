@@ -61,7 +61,11 @@ export function dayLoadClass(srpeSum: number): LoadClass {
 
 export const CARBS_G_PER_KG: Record<LoadClass, number> = { descanso: 4, moderado: 6, alto: 8 };
 export const GOAL_ADJUST: Record<Goal, number> = {
-  perder: -0.15, recomposicion: -0.075, mantener: 0, rendimiento: 0, ganar: 0.075,
+  perder: -0.15,
+  recomposicion: -0.075,
+  mantener: 0,
+  rendimiento: 0,
+  ganar: 0.075,
 };
 /** Mantenimiento sin ejercicio nunca baja de esto cuando se usa el TDEE adaptativo. */
 const MIN_MAINTENANCE_KCAL = 1100;
@@ -87,13 +91,20 @@ export function carbReloadKcal(basisJson: string | null | undefined): number {
 }
 
 export type DailyTargets = {
-  kcal: number; protein_g: number; carbs_g: number; fat_g: number; water_ml: number;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  water_ml: number;
   basis: Record<string, unknown>;
 };
 
 export function dailyTargets(input: {
   profile: {
-    sex: Sex; heightCm: number; goal: Goal; protein_g_per_kg: number;
+    sex: Sex;
+    heightCm: number;
+    goal: Goal;
+    protein_g_per_kg: number;
     ed_screen_positive?: number | boolean | null;
     /** JSON de condiciones clínicas (embarazo, lactancia, etc.). */
     conditions?: string | null;
@@ -125,28 +136,46 @@ export function dailyTargets(input: {
     ? Math.max(MIN_MAINTENANCE_KCAL, adaptive.tdeeKcal - adaptive.exerciseAvgKcal)
     : base * 1.2;
   // Del reloj solo suma lo que la meta aún no trae: ni los entrenos, ni el plan, ni la actividad habitual ya incluida.
-  const included = Math.max(base * 0.2, baseNoExercise - base) + (input.plannedKcal ?? 0)
-    + workouts.reduce((s, w) => s + Math.max(exerciseKcalNet(w, kg), w.kcalDevice ?? 0), 0);
+  const included =
+    Math.max(base * 0.2, baseNoExercise - base) +
+    (input.plannedKcal ?? 0) +
+    workouts.reduce((s, w) => s + Math.max(exerciseKcalNet(w, kg), w.kcalDevice ?? 0), 0);
   const activeExtra = Math.round(Math.min(MAX_ACTIVE_EXTRA_KCAL, Math.max(0, (input.activeKcal ?? 0) - included)));
   const maintenance = baseNoExercise + exercise + activeExtra;
   const rawKcal = Math.round(maintenance * (1 + adjust));
   const safetyFloor = kcalSafetyFloor(profile.sex, age);
   const kcal = Math.max(rawKcal, safetyFloor);
   const renal = parseConditions(profile.conditions).includes('renal');
-  const protein = Math.round((renal ? Math.min(profile.protein_g_per_kg, RENAL_PROTEIN_G_PER_KG) : profile.protein_g_per_kg) * kg);
+  const protein = Math.round(
+    (renal ? Math.min(profile.protein_g_per_kg, RENAL_PROTEIN_G_PER_KG) : profile.protein_g_per_kg) * kg,
+  );
   const fatMin = FAT_MIN_G_PER_KG * kg;
-  const carbs = Math.max(0, Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)));
+  const carbs = Math.max(
+    0,
+    Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)),
+  );
   const fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));
   const swimMinutes = workouts.filter((w) => w.kind === 'swim').reduce((s, w) => s + w.durationMin, 0);
   // 0 = sin meta de agua (la UI lo trata como sin objetivo).
   const water = renal ? 0 : Math.round(WATER_ML_PER_KG * kg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
 
   return {
-    kcal, protein_g: protein, carbs_g: carbs, fat_g: fat, water_ml: water,
+    kcal,
+    protein_g: protein,
+    carbs_g: carbs,
+    fat_g: fat,
+    water_ml: water,
     basis: {
-      bmr: base, tdee_source: adaptive ? 'adaptive' : 'formula', exercise_kcal: Math.round(exercise),
-      load_class: loadClass, goal_adjust: adjust, goal_requested: profile.goal, goal_effective: goal,
-      weight_kg: kg, safety_floor: safetyFloor, safety_override: goal !== profile.goal,
+      bmr: base,
+      tdee_source: adaptive ? 'adaptive' : 'formula',
+      exercise_kcal: Math.round(exercise),
+      load_class: loadClass,
+      goal_adjust: adjust,
+      goal_requested: profile.goal,
+      goal_effective: goal,
+      weight_kg: kg,
+      safety_floor: safetyFloor,
+      safety_override: goal !== profile.goal,
       safety_floor_applied: kcal > rawKcal,
       ...(activeExtra > 0 ? { active_extra_kcal: activeExtra } : {}),
     },
@@ -173,7 +202,10 @@ export function plannedExerciseEstimate(
   let waterPerHour = 400;
 
   if (plan.activity === 'natacion') {
-    kcal = exerciseKcalNet({ kind: 'swim', rpe: plan.coach ? 7 : 6, durationMin: plan.minutes, stroke: 'crol' }, weightKg);
+    kcal = exerciseKcalNet(
+      { kind: 'swim', rpe: plan.coach ? 7 : 6, durationMin: plan.minutes, stroke: 'crol' },
+      weightKg,
+    );
     carbShare = 0.6;
     waterPerHour = WATER_ML_PER_SWIM_HOUR;
   } else if (plan.activity === 'gimnasio') {
@@ -256,14 +288,19 @@ const WEEKLY_BUFFER_DEFAULT_REMAINING_DAYS = 3;
  */
 export function computeWeeklyBuffer(input: WeeklyBufferInput): WeeklyBuffer {
   const { days, todayTarget, weightKg } = input;
-  const remainingDays = Math.max(1, Math.min(6, Math.round(input.remainingDays ?? WEEKLY_BUFFER_DEFAULT_REMAINING_DAYS)));
+  const remainingDays = Math.max(
+    1,
+    Math.min(6, Math.round(input.remainingDays ?? WEEKLY_BUFFER_DEFAULT_REMAINING_DAYS)),
+  );
   const cap = Math.max(
     WEEKLY_BUFFER_MIN_CAP,
     Math.min(WEEKLY_BUFFER_MAX_CAP, Math.round(input.maxDailyAdjustKcal ?? WEEKLY_BUFFER_DEFAULT_CAP)),
   );
 
   const validDays = days
-    .filter((d) => Number.isFinite(d.consumedKcal) && Number.isFinite(d.targetKcal) && d.consumedKcal > 0 && d.targetKcal > 0)
+    .filter(
+      (d) => Number.isFinite(d.consumedKcal) && Number.isFinite(d.targetKcal) && d.consumedKcal > 0 && d.targetKcal > 0,
+    )
     .slice(-6);
 
   const proteinG = Math.max(0, Math.round(todayTarget.protein_g));
@@ -324,7 +361,8 @@ export function computeWeeklyBuffer(input: WeeklyBufferInput): WeeklyBuffer {
   // Normalizar -0 a 0
   if (dailyAdjust === 0) dailyAdjust = 0;
 
-  const meaningful = validDays.length >= WEEKLY_BUFFER_MIN_DAYS && Math.abs(dailyAdjust) >= WEEKLY_BUFFER_MIN_DISPLAY_KCAL;
+  const meaningful =
+    validDays.length >= WEEKLY_BUFFER_MIN_DAYS && Math.abs(dailyAdjust) >= WEEKLY_BUFFER_MIN_DISPLAY_KCAL;
   let message: string | null = null;
   if (meaningful) {
     if (dailyAdjust > 0) {

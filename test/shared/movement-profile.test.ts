@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  defaultAutoKind, inferMovementProfile, movementDefaults, suggestProfileChange,
+  defaultAutoKind,
+  inferMovementProfile,
+  movementDefaults,
+  suggestProfileChange,
 } from '../../src/shared/movement-profile';
 
 it('inferMovementProfile: sin entrenos o solo caminata es sedentario', () => {
@@ -17,7 +20,8 @@ it('inferMovementProfile: cualquier otro deporte es deporte', () => {
 });
 it('movementDefaults: sedentario tiene meta de pasos y hábito', () => {
   expect(movementDefaults('sedentario', [])).toEqual({
-    goal: { kind: 'steps', steps: 6000, active_min: 20 }, home: 'habito',
+    goal: { kind: 'steps', steps: 6000, active_min: 20 },
+    home: 'habito',
   });
 });
 it('movementDefaults: gym y deporte tienen sesiones por semana y plan', () => {

@@ -12,7 +12,10 @@ const today = () => localDate(new Date().toISOString(), TZ);
 async function mkUser(userId: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(userId, `${userId}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   return { cookie: `sid=s_${userId}`, 'content-type': 'application/json' };
 }
@@ -21,13 +24,19 @@ const post = (h: Record<string, string>, path: string, body: unknown) =>
 const get = (h: Record<string, string>, path: string) => SELF.fetch(`https://x${path}`, { headers: h });
 
 async function addMeal(userId: string, id: string, date: string, slot: string, items: [string, number][]) {
-  const st = [env.DB.prepare(
-    "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,?,'manual',?)",
-  ).bind(id, userId, date, `${date}T14:00:00Z`, slot, NOW)];
-  items.forEach(([food, g], i) => st.push(env.DB.prepare(
-    `INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,fiber_g,updated_at)
+  const st = [
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,?,'manual',?)",
+    ).bind(id, userId, date, `${date}T14:00:00Z`, slot, NOW),
+  ];
+  items.forEach(([food, g], i) =>
+    st.push(
+      env.DB.prepare(
+        `INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,fiber_g,updated_at)
      VALUES (?,?,?,?,?,?,1,2,3,4,?)`,
-  ).bind(`${id}_i${i}`, id, userId, food, g, g * 2, NOW)));
+      ).bind(`${id}_i${i}`, id, userId, food, g, g * 2, NOW),
+    ),
+  );
   await env.DB.batch(st);
 }
 
@@ -35,18 +44,35 @@ beforeEach(resetDb);
 
 it('repeat crea un meal nuevo con ítems idénticos en gramos', async () => {
   const h = await mkUser('u1');
-  await addMeal('u1', 'm1', '2026-12-01', 'desayuno', [[TORTILLA, 60], ['usda_2707824', 45]]);
+  await addMeal('u1', 'm1', '2026-12-01', 'desayuno', [
+    [TORTILLA, 60],
+    ['usda_2707824', 45],
+  ]);
   const r = await post(h, '/api/meals/repeat', {
-    from_date: '2026-12-01', slot: 'desayuno', to_date: '2026-12-09', eaten_at: '2026-12-09T15:00:00Z',
+    from_date: '2026-12-01',
+    slot: 'desayuno',
+    to_date: '2026-12-09',
+    eaten_at: '2026-12-09T15:00:00Z',
   });
   expect(r.status).toBe(201);
   const { meal_id } = await r.json<{ meal_id: string }>();
   expect(meal_id).not.toBe('m1');
   const m = await env.DB.prepare('SELECT * FROM meals WHERE id=?').bind(meal_id).first<any>();
-  expect(m).toMatchObject({ user_id: 'u1', local_date: '2026-12-09', slot: 'desayuno', input_mode: 'repeat', raw_input: null });
+  expect(m).toMatchObject({
+    user_id: 'u1',
+    local_date: '2026-12-09',
+    slot: 'desayuno',
+    input_mode: 'repeat',
+    raw_input: null,
+  });
   expect(m.synced_at).toBeTruthy();
-  const items = (await env.DB.prepare('SELECT * FROM meal_items WHERE meal_id=? ORDER BY grams').bind(meal_id).all<any>()).results;
-  expect(items.map((i) => [i.food_id, i.grams, i.kcal, i.fiber_g])).toEqual([[ 'usda_2707824', 45, 90, 4], [TORTILLA, 60, 120, 4]]);
+  const items = (
+    await env.DB.prepare('SELECT * FROM meal_items WHERE meal_id=? ORDER BY grams').bind(meal_id).all<any>()
+  ).results;
+  expect(items.map((i) => [i.food_id, i.grams, i.kcal, i.fiber_g])).toEqual([
+    ['usda_2707824', 45, 90, 4],
+    [TORTILLA, 60, 120, 4],
+  ]);
   expect(items.every((i) => i.id !== 'm1_i0' && i.synced_at && i.ai_grams === null)).toBe(true);
 });
 
@@ -65,7 +91,10 @@ it('u2 no puede repetir la comida de u1', async () => {
   const h2 = await mkUser('u2');
   await addMeal('u1', 'm1', '2026-12-01', 'desayuno', [[TORTILLA, 60]]);
   const r = await post(h2, '/api/meals/repeat', {
-    from_date: '2026-12-01', slot: 'desayuno', to_date: '2026-12-09', eaten_at: '2026-12-09T15:00:00Z',
+    from_date: '2026-12-01',
+    slot: 'desayuno',
+    to_date: '2026-12-09',
+    eaten_at: '2026-12-09T15:00:00Z',
   });
   expect(r.status).toBe(404);
   expect((await env.DB.prepare('SELECT count(*) n FROM meals WHERE user_id=?').bind('u2').first<any>()).n).toBe(0);
@@ -84,7 +113,13 @@ it('templates agrupa 3 desayunos iguales como times:3', async () => {
   expect(r.status).toBe(200);
   const list = await r.json<any[]>();
   expect(list).toHaveLength(2);
-  expect(list[0]).toEqual({ label: 'Tortilla de maíz', times: 3, items: [{ food_id: TORTILLA, recipe_id: null, grams: 62, grams_source: 'persona', ai_confidence: null, cal_factor: null }] });
+  expect(list[0]).toEqual({
+    label: 'Tortilla de maíz',
+    times: 3,
+    items: [
+      { food_id: TORTILLA, recipe_id: null, grams: 62, grams_source: 'persona', ai_confidence: null, cal_factor: null },
+    ],
+  });
   expect(list[1].times).toBe(1);
 });
 
@@ -99,11 +134,22 @@ it('templates: slot requerido y aislado por usuario', async () => {
 it('meal_item de receta de 350 g sobre rendimiento de 1800 g calcula kcal vía sync', async () => {
   const h = await mkUser('u1');
   const T = '2026-12-09T10:00:00.000Z';
-  const foods = (await env.DB.prepare('SELECT * FROM foods WHERE id IN (?,?)').bind(TORTILLA, 'usda_2707824').all<any>()).results;
+  const foods = (
+    await env.DB.prepare('SELECT * FROM foods WHERE id IN (?,?)').bind(TORTILLA, 'usda_2707824').all<any>()
+  ).results;
   const g = { [TORTILLA]: 900, usda_2707824: 600 } as Record<string, number>;
-  const per100 = recipePer100(foods.map((f) => ({ per100: f, grams: g[f.id] })), 1800);
+  const per100 = recipePer100(
+    foods.map((f) => ({ per100: f, grams: g[f.id] })),
+    1800,
+  );
   const expected = nutrientsFor(per100, 350).kcal;
-  const mut = (entity: string, id: string, data: any) => ({ id, entity, op: 'upsert', updated_at: T, data: { id, updated_at: T, ...data } });
+  const mut = (entity: string, id: string, data: any) => ({
+    id,
+    entity,
+    op: 'upsert',
+    updated_at: T,
+    data: { id, updated_at: T, ...data },
+  });
   const r = await post(h, '/api/sync', {
     cursor: null,
     mutations: [
@@ -111,7 +157,15 @@ it('meal_item de receta de 350 g sobre rendimiento de 1800 g calcula kcal vía s
       mut('recipe_item', 'ri1', { recipe_id: 'r1', food_id: TORTILLA, grams: 900 }),
       mut('recipe_item', 'ri2', { recipe_id: 'r1', food_id: 'usda_2707824', grams: 600 }),
       mut('meal', 'm1', { eaten_at: '2026-12-09T18:00:00Z', slot: 'comida', input_mode: 'manual' }),
-      mut('meal_item', 'mi1', { meal_id: 'm1', recipe_id: 'r1', grams: 350, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }),
+      mut('meal_item', 'mi1', {
+        meal_id: 'm1',
+        recipe_id: 'r1',
+        grams: 350,
+        kcal: 0,
+        protein_g: 0,
+        carbs_g: 0,
+        fat_g: 0,
+      }),
     ],
   });
   expect((await r.json<any>()).rejected).toEqual([]);
@@ -125,10 +179,18 @@ async function addItem(id: string, mealId: string, o: Record<string, unknown>) {
   await env.DB.prepare(
     `INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,ai_grams,ai_confidence,cal_factor,grams_source,kcal,protein_g,carbs_g,fat_g,updated_at)
      VALUES (?,?,'u1',?,?,?,?,?,?,100,1,2,3,?)`,
-  ).bind(id, mealId, TORTILLA, c.grams, c.ai_grams, c.ai_confidence, c.cal_factor, c.grams_source, NOW).run();
+  )
+    .bind(id, mealId, TORTILLA, c.grams, c.ai_grams, c.ai_confidence, c.cal_factor, c.grams_source, NOW)
+    .run();
 }
-const setMode = (id: string, mode: string) => env.DB.prepare('UPDATE meals SET input_mode=? WHERE id=?').bind(mode, id).run();
-const repeatBody = { from_date: '2026-12-01', slot: 'desayuno', to_date: '2026-12-09', eaten_at: '2026-12-09T15:00:00Z' };
+const setMode = (id: string, mode: string) =>
+  env.DB.prepare('UPDATE meals SET input_mode=? WHERE id=?').bind(mode, id).run();
+const repeatBody = {
+  from_date: '2026-12-01',
+  slot: 'desayuno',
+  to_date: '2026-12-09',
+  eaten_at: '2026-12-09T15:00:00Z',
+};
 
 it('repeat conserva origen, confianza y factor, y deja ai_grams null', async () => {
   const h = await mkUser('u1');
@@ -138,20 +200,32 @@ it('repeat conserva origen, confianza y factor, y deja ai_grams null', async () 
   await env.DB.prepare("UPDATE meal_items SET ai_name='Pollo guisado', ai_food_id='usda_172389' WHERE id='a'").run();
   const { meal_id } = await (await post(h, '/api/meals/repeat', repeatBody)).json<{ meal_id: string }>();
   const c = await env.DB.prepare('SELECT * FROM meal_items WHERE meal_id=?').bind(meal_id).first<any>();
-  expect(c).toMatchObject({ grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.2, ai_grams: null, ai_name: null, ai_food_id: null });
+  expect(c).toMatchObject({
+    grams_source: 'foto',
+    ai_confidence: 0.6,
+    cal_factor: 1.2,
+    ai_grams: null,
+    ai_name: null,
+    ai_food_id: null,
+  });
 });
 
 it('repeat de filas viejas deduce el origen con el input_mode de su comida, también al fusionar comidas', async () => {
   const h = await mkUser('u1');
   await addMeal('u1', 'm1', '2026-12-01', 'desayuno', []);
   await addMeal('u1', 'm2', '2026-12-01', 'desayuno', []);
-  await setMode('m1', 'text'); await setMode('m2', 'photo');
+  await setMode('m1', 'text');
+  await setMode('m2', 'photo');
   await addItem('a', 'm1', { ai_grams: 100 });
   await addItem('b', 'm2', { ai_grams: 100 });
   await addItem('c', 'm2', { ai_grams: 100, grams: 150 }); // editada a mano
   await addItem('d', 'm1', {}); // sin ai_grams
   const { meal_id } = await (await post(h, '/api/meals/repeat', repeatBody)).json<{ meal_id: string }>();
-  const rows = (await env.DB.prepare('SELECT grams, grams_source FROM meal_items WHERE meal_id=? ORDER BY grams, grams_source').bind(meal_id).all<any>()).results;
+  const rows = (
+    await env.DB.prepare('SELECT grams, grams_source FROM meal_items WHERE meal_id=? ORDER BY grams, grams_source')
+      .bind(meal_id)
+      .all<any>()
+  ).results;
   expect(rows.map((r) => r.grams_source).sort()).toEqual(['foto', 'persona', 'persona', 'texto']);
   expect(rows.find((r) => r.grams === 150)!.grams_source).toBe('persona');
 });
@@ -167,7 +241,12 @@ it('templates devuelve origen, confianza y factor de la comida más reciente del
   expect(list).toHaveLength(1);
   expect(list[0].times).toBe(2);
   expect(list[0].items[0]).toEqual({
-    food_id: TORTILLA, recipe_id: null, grams: 100, grams_source: 'foto', ai_confidence: 0.7, cal_factor: null,
+    food_id: TORTILLA,
+    recipe_id: null,
+    grams: 100,
+    grams_source: 'foto',
+    ai_confidence: 0.7,
+    cal_factor: null,
   });
 });
 

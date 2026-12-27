@@ -3,7 +3,14 @@ import { render, screen } from '@testing-library/preact';
 import { VitalRing } from '../../src/web/components/VitalRing';
 import type { VitalSpec } from '../../src/web/vitals';
 
-const sueno: VitalSpec = { id: 'sueno', label: 'Sueño', value: '90', pct: 90, href: '/sueno', aria: 'Sueño, puntuación 90, ver detalle' };
+const sueno: VitalSpec = {
+  id: 'sueno',
+  label: 'Sueño',
+  value: '90',
+  pct: 90,
+  href: '/sueno',
+  aria: 'Sueño, puntuación 90, ver detalle',
+};
 const C = 2 * Math.PI * 24;
 
 it('es un enlace accesible con valor y etiqueta visibles', () => {

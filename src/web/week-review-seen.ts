@@ -11,11 +11,19 @@ const isReviewDay = (today: string) => new Date(`${today}T00:00:00Z`).getUTCDay(
 
 export function markWeekReviewSeen(today: string): void {
   if (!isReviewDay(today)) return;
-  try { localStorage.setItem(KEY, reviewedWeek(today)); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(KEY, reviewedWeek(today));
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** Domingo o lunes, si todavía no abrió la revisión de esa semana. */
 export function weekReviewDue(today: string): boolean {
   if (!isReviewDay(today)) return false;
-  try { return localStorage.getItem(KEY) !== reviewedWeek(today); } catch { return true; }
+  try {
+    return localStorage.getItem(KEY) !== reviewedWeek(today);
+  } catch {
+    return true;
+  }
 }

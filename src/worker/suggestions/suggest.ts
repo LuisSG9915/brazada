@@ -1,7 +1,18 @@
 import { activePlan, planDose, withPlanDose, type PlanDose, type PlanRow } from '../../shared/plan';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
-import { applyCombination, combineBudget, combineSuffix, groupCardioSessions, isBeginner, placesFor, resolveCombine, strengthCatalog, withoutUnsafeJumps, type CardioSession } from '../../shared/combined-session';
+import {
+  applyCombination,
+  combineBudget,
+  combineSuffix,
+  groupCardioSessions,
+  isBeginner,
+  placesFor,
+  resolveCombine,
+  strengthCatalog,
+  withoutUnsafeJumps,
+  type CardioSession,
+} from '../../shared/combined-session';
 import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from './feedback';
 import { mondayOf } from '../../shared/tdee';
 import { z } from 'zod';
@@ -26,7 +37,15 @@ import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
 import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
 import { estimateSeriesDuration } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
-import { hasUnsafe, isSuggestionDone, stateChanged, stateWorsened, unsafeItems, type DayState, type UnsafeItems } from '../../shared/suggestion-state';
+import {
+  hasUnsafe,
+  isSuggestionDone,
+  stateChanged,
+  stateWorsened,
+  unsafeItems,
+  type DayState,
+  type UnsafeItems,
+} from '../../shared/suggestion-state';
 import { applyGymProgression, groupGymSessions, type GymSession, type GymSetRow } from '../../shared/gym-progression';
 import { defaultAutoKind, isMovementProfile, type AutoKind } from '../../shared/movement-profile';
 import {
@@ -51,12 +70,23 @@ import {
   type Goal,
   type LoggedSet,
 } from '../../shared/progression';
-import { startingReductions, withStartingWeights, type LiftLog, type StartingContext } from '../../shared/starting-weight';
+import {
+  startingReductions,
+  withStartingWeights,
+  type LiftLog,
+  type StartingContext,
+} from '../../shared/starting-weight';
 import { swimZones } from '../../shared/css';
 import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
 import { carbReloadKcal } from '../../shared/targets';
 import { estimatePassiveCss, isCssTestStale } from '../../shared/swim-analytics';
-import { buildCoachFocus, buildSportWorkout, isSportActivity, buildWalkSuggestion, tomorrowNote } from '../../shared/day-builders';
+import {
+  buildCoachFocus,
+  buildSportWorkout,
+  isSportActivity,
+  buildWalkSuggestion,
+  tomorrowNote,
+} from '../../shared/day-builders';
 import {
   buildDeterministicSuggestion,
   buildShoulderPrehabBlock,
@@ -80,21 +110,23 @@ const SWIM_EQUIPMENT = ['aletas', 'paletas', 'pull_buoy', 'snorkel', 'tabla'] as
 const SWIM_FOCUSES = ['auto', 'tecnica', 'aerobico', 'umbral', 'velocidad', 'recuperacion'] as const;
 const GYM_PLACES = ['cualquiera', 'casa', 'ligas', 'mancuernas', 'kettlebell', 'pelota', 'gimnasio'] as const;
 
-export const suggestWorkoutInput = z.object({
-  date: z.string().refine(isLocalDate).optional(),
-  mode: z.enum(['auto', 'swim', 'gym', 'casa', 'walk', 'sport', 'rest']).default('auto'),
-  /** Deporte pedido; obligatorio con mode 'sport'. */
-  activity: z.enum(SPORT_ACTIVITIES).optional(),
-  // Sin valor: minutos del día según el perfil de entrenamiento, o 45.
-  duration_min: z.number().int().min(15).max(120).multipleOf(15).optional(),
-  focus: z.enum(SWIM_FOCUSES).default('auto'),
-  equipment: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
-  place: z.enum(GYM_PLACES).default('cualquiera'),
-  note: z.string().trim().max(200).optional(),
-  exclude_template_id: z.string().max(64).optional(),
-  /** Cardio al final de las pesas; sin valor se usa el del plan del día. */
-  combine: z.enum([...COMBINE_OPTIONS, 'ninguno']).optional(),
-}).refine((v) => v.mode !== 'sport' || v.activity !== undefined, { message: 'falta el deporte', path: ['activity'] });
+export const suggestWorkoutInput = z
+  .object({
+    date: z.string().refine(isLocalDate).optional(),
+    mode: z.enum(['auto', 'swim', 'gym', 'casa', 'walk', 'sport', 'rest']).default('auto'),
+    /** Deporte pedido; obligatorio con mode 'sport'. */
+    activity: z.enum(SPORT_ACTIVITIES).optional(),
+    // Sin valor: minutos del día según el perfil de entrenamiento, o 45.
+    duration_min: z.number().int().min(15).max(120).multipleOf(15).optional(),
+    focus: z.enum(SWIM_FOCUSES).default('auto'),
+    equipment: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
+    place: z.enum(GYM_PLACES).default('cualquiera'),
+    note: z.string().trim().max(200).optional(),
+    exclude_template_id: z.string().max(64).optional(),
+    /** Cardio al final de las pesas; sin valor se usa el del plan del día. */
+    combine: z.enum([...COMBINE_OPTIONS, 'ninguno']).optional(),
+  })
+  .refine((v) => v.mode !== 'sport' || v.activity !== undefined, { message: 'falta el deporte', path: ['activity'] });
 export type SuggestWorkoutInput = z.infer<typeof suggestWorkoutInput>;
 
 /** Se pidió un deporte que la persona no tiene en su perfil de entrenamiento. */
@@ -105,16 +137,21 @@ const swimAiOutput = z.object({
   title: z.string().min(1).max(80),
   target_rpe: z.number().int().min(1).max(10),
   rationale_es: z.string().min(1).max(280),
-  blocks: z.array(z.object({
-    block: z.enum(['calentamiento', 'tecnica', 'principal', 'afloje']),
-    reps: z.number().int().min(1).max(40),
-    distance_m: z.number().int().min(25).max(1500),
-    stroke: z.enum(['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre']),
-    rest_s: z.number().int().min(5).max(180).nullable(),
-    send_off_s: z.number().int().min(20).max(600).nullable(),
-    equipment: z.array(z.enum(SWIM_EQUIPMENT)),
-    notes: z.string().max(160).nullable(),
-  })).min(1).max(8),
+  blocks: z
+    .array(
+      z.object({
+        block: z.enum(['calentamiento', 'tecnica', 'principal', 'afloje']),
+        reps: z.number().int().min(1).max(40),
+        distance_m: z.number().int().min(25).max(1500),
+        stroke: z.enum(['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre']),
+        rest_s: z.number().int().min(5).max(180).nullable(),
+        send_off_s: z.number().int().min(20).max(600).nullable(),
+        equipment: z.array(z.enum(SWIM_EQUIPMENT)),
+        notes: z.string().max(160).nullable(),
+      }),
+    )
+    .min(1)
+    .max(8),
 });
 
 const swimAiJsonSchema = {
@@ -136,7 +173,10 @@ const swimAiJsonSchema = {
           block: { type: 'string', enum: ['calentamiento', 'tecnica', 'principal', 'afloje'] },
           reps: { type: 'integer', minimum: 1, maximum: 40 },
           distance_m: { type: 'integer', minimum: 25, maximum: 1500 },
-          stroke: { type: 'string', enum: ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'] },
+          stroke: {
+            type: 'string',
+            enum: ['crol', 'dorso', 'pecho', 'mariposa', 'combinado', 'patada', 'pull', 'libre'],
+          },
           rest_s: { type: ['integer', 'null'] },
           send_off_s: { type: ['integer', 'null'] },
           equipment: { type: 'array', items: { type: 'string', enum: [...SWIM_EQUIPMENT] } },
@@ -152,14 +192,19 @@ const gymAiOutput = z.object({
   title: z.string().min(1).max(80),
   target_rpe: z.number().int().min(1).max(10),
   rationale_es: z.string().min(1).max(280),
-  exercises: z.array(z.object({
-    exercise_id: z.string(),
-    sets: z.number().int().min(1).max(6),
-    reps: z.number().int().min(1).max(60),
-    rir: z.number().int().min(0).max(6),
-    rest_s: z.number().int().min(15).max(240),
-    notes: z.string().max(160).nullable(),
-  })).min(1).max(8),
+  exercises: z
+    .array(
+      z.object({
+        exercise_id: z.string(),
+        sets: z.number().int().min(1).max(6),
+        reps: z.number().int().min(1).max(60),
+        rir: z.number().int().min(0).max(6),
+        rest_s: z.number().int().min(15).max(240),
+        notes: z.string().max(160).nullable(),
+      }),
+    )
+    .min(1)
+    .max(8),
 });
 
 const gymAiJsonSchema = {
@@ -207,7 +252,9 @@ Reglas:
 /** Una nota de la IA que propone un peso («usa 20 kg»): el peso lo calcula la app. */
 const NAMES_WEIGHT = /\d\s*(kgs?|kilos?|kilogramos?|lbs?|libras?)\b/i;
 
-const gymSystem = (swims: boolean) => `Eres un preparador físico${swims ? ' para nadadores' : ''}. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
+const gymSystem = (
+  swims: boolean,
+) => `Eres un preparador físico${swims ? ' para nadadores' : ''}. Seleccionas y ajustas una rutina de ejercicios en seco o gimnasio usando ÚNICAMENTE ejercicios de la lista "allowed_exercises".
 Responde SOLO con JSON válido según el esquema.
 Reglas:
 - "template_id" debe ser uno de los ids en "templates".
@@ -370,7 +417,10 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     loadStartingData(db, userId, date),
   ]);
 
-  const profile = (batchRes[0].results[0] as { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null; movement_profile: string | null } | undefined) ?? null;
+  const profile =
+    (batchRes[0].results[0] as
+      | { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null; movement_profile: string | null }
+      | undefined) ?? null;
   type WellnessRow = {
     local_date: string;
     sleep_h: number | null;
@@ -388,7 +438,12 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const wellnessRows = batchRes[1].results as WellnessRow[];
   const wellness = wellnessRows.find((r) => r.local_date === date) ?? null;
   const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string; activity?: string | null })[];
-  const gymSets7dRows = batchRes[3].results as { local_date: string; exercise_id: string; muscle_groups: string; rir: number | null }[];
+  const gymSets7dRows = batchRes[3].results as {
+    local_date: string;
+    exercise_id: string;
+    muscle_groups: string;
+    rir: number | null;
+  }[];
   const swimSets7dRows = batchRes[4].results as {
     workout_id: string;
     local_date: string;
@@ -398,7 +453,12 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     equipment: string | null;
   }[];
   const intake3dRows = batchRes[5].results as { local_date: string; intake_kcal: number; intake_protein_g: number }[];
-  const target3dRows = batchRes[6].results as { local_date: string; kcal: number | null; protein_g: number | null; basis: string | null }[];
+  const target3dRows = batchRes[6].results as {
+    local_date: string;
+    kcal: number | null;
+    protein_g: number | null;
+    basis: string | null;
+  }[];
 
   const priorWellness = wellnessRows.filter((r) => r.local_date < date);
   const hrvRangeRaw = personalRange(priorWellness.map((r) => r.hrv_ms));
@@ -549,10 +609,12 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const loadRows = await scoped(db, userId).all<{ local_date: string; load_srpe: number }>(
     `SELECT local_date, load_srpe FROM workouts
       WHERE user_id = :uid AND deleted_at IS NULL AND load_srpe IS NOT NULL AND local_date >= ? AND local_date < ?`,
-    addDays(monday, -49), monday,
+    addDays(monday, -49),
+    monday,
   );
   const weeklyLoads = Array.from({ length: 7 }, (_, i) => {
-    const from = addDays(monday, (i - 7) * 7), to = addDays(from, 7);
+    const from = addDays(monday, (i - 7) * 7),
+      to = addDays(from, 7);
     return loadRows.filter((r) => r.local_date >= from && r.local_date < to).reduce((a, r) => a + r.load_srpe, 0);
   });
   if (needsDeload(weeklyLoads)) {
@@ -614,19 +676,30 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     training,
     today_plan: training ? planForDate(training, date) : null,
     tomorrow_plan: training ? planForDate(training, addDays(date, 1)) : null,
-    gym_history: new Map([...starting.sessions].filter(([, l]) => l[0]!.date >= addDays(date, -56)).map(([id, l]) => [id, l[0]!.sets])),
+    gym_history: new Map(
+      [...starting.sessions].filter(([, l]) => l[0]!.date >= addDays(date, -56)).map(([id, l]) => [id, l[0]!.sets]),
+    ),
     gym_sessions: starting.sessions,
-    cardio_history: groupCardioSessions(batchRes[batchRes.length - 1].results as Parameters<typeof groupCardioSessions>[0]),
+    cardio_history: groupCardioSessions(
+      batchRes[batchRes.length - 1].results as Parameters<typeof groupCardioSessions>[0],
+    ),
     // Sin semana configurada también se camina: ahí sale de los mismos entrenos de 28 días.
-    walk_history: history?.walks ?? workouts28d.filter((w) => w.activity === 'caminata' && w.local_date < date)
-      .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe ?? null })),
+    walk_history:
+      history?.walks ??
+      workouts28d
+        .filter((w) => w.activity === 'caminata' && w.local_date < date)
+        .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe ?? null })),
     last_swim: history?.lastSwim ?? null,
     plan_dose: planDose(activePlan(plans, date), date),
   };
 }
 
 /** Último peso corporal y sesiones de cada ejercicio de pesas (la última y las de 120 días), con o sin perfil de entrenamiento. */
-async function loadStartingData(db: D1Database, userId: string, date: string): Promise<{ bodyKg: number | null; lifts: LiftLog[]; sessions: Map<string, GymSession[]> }> {
+async function loadStartingData(
+  db: D1Database,
+  userId: string,
+  date: string,
+): Promise<{ bodyKg: number | null; lifts: LiftLog[]; sessions: Map<string, GymSession[]> }> {
   const q = scoped(db, userId);
   const [bodyRes, setsRes] = await db.batch([
     q.stmt(
@@ -659,7 +732,11 @@ async function loadStartingData(db: D1Database, userId: string, date: string): P
 }
 
 const startingContext = (ctx: SuggestionContext, constraints: DerivedConstraints): StartingContext => ({
-  date: ctx.date, lifts: ctx.lifts, bodyKg: ctx.body_kg, sex: ctx.sex, beginner: ctx.beginner ?? true,
+  date: ctx.date,
+  lifts: ctx.lifts,
+  bodyKg: ctx.body_kg,
+  sex: ctx.sex,
+  beginner: ctx.beginner ?? true,
   reduce: startingReductions(constraints, ctx.readiness),
 });
 
@@ -859,10 +936,7 @@ export function selectAllowedExercisesForPrompt(
         const m = muscleCount.get(buckets[i].muscle) ?? 0;
         const w = weekly(buckets[i].muscle);
         const p = placeCount.get(buckets[i].place) ?? 0;
-        if (
-          o < bestO ||
-          (o === bestO && (m < bestM || (m === bestM && (w < bestW || (w === bestW && p < bestP)))))
-        ) {
+        if (o < bestO || (o === bestO && (m < bestM || (m === bestM && (w < bestW || (w === bestW && p < bestP)))))) {
           bestIdx = i;
           bestO = o;
           bestM = m;
@@ -882,7 +956,14 @@ export function selectAllowedExercisesForPrompt(
 /** Sobrescribe la prescripción de cada ejercicio con la progresión según objetivo e historial. */
 type StoredInput = Partial<DayState> & {
   plan_key?: unknown;
-  prefs?: { mode?: string; activity?: SportActivity; focus?: SuggestPrefs['focus']; duration_min?: unknown; place?: GymPlace; combine?: unknown } & Record<string, unknown>;
+  prefs?: {
+    mode?: string;
+    activity?: SportActivity;
+    focus?: SuggestPrefs['focus'];
+    duration_min?: unknown;
+    place?: GymPlace;
+    combine?: unknown;
+  } & Record<string, unknown>;
 };
 /** Con qué se armó una sugerencia guardada; vacío si no se puede leer. */
 function readInput(input: string | undefined): StoredInput {
@@ -895,14 +976,26 @@ function readInput(input: string | undefined): StoredInput {
 }
 
 /** Lo que la persona pidió, para mostrarlo y poder pedir lo mismo otra vez. */
-function requestedOf(prefs: StoredInput['prefs']): Pick<StoredSuggestionPayload, 'duration_min' | 'place' | 'combine_requested' | 'requested'> {
+function requestedOf(
+  prefs: StoredInput['prefs'],
+): Pick<StoredSuggestionPayload, 'duration_min' | 'place' | 'combine_requested' | 'requested'> {
   const duration = Number(prefs?.duration_min);
   const combine = prefs?.combine;
   return {
     ...(duration > 0 ? { duration_min: duration } : {}),
     ...(prefs?.place ? { place: prefs.place } : {}),
-    ...(combine === 'ninguno' || (COMBINE_OPTIONS as readonly unknown[]).includes(combine) ? { combine_requested: combine as Combine | 'ninguno' } : {}),
-    ...(prefs?.mode ? { requested: { mode: prefs.mode as SuggestPrefs['mode'], ...(prefs.activity ? { activity: prefs.activity } : {}), ...(prefs.focus ? { focus: prefs.focus } : {}) } } : {}),
+    ...(combine === 'ninguno' || (COMBINE_OPTIONS as readonly unknown[]).includes(combine)
+      ? { combine_requested: combine as Combine | 'ninguno' }
+      : {}),
+    ...(prefs?.mode
+      ? {
+          requested: {
+            mode: prefs.mode as SuggestPrefs['mode'],
+            ...(prefs.activity ? { activity: prefs.activity } : {}),
+            ...(prefs.focus ? { focus: prefs.focus } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -934,38 +1027,65 @@ export async function getTodayWorkoutSuggestion(
   const input = readInput(latest?.input);
   const now: DayState = { readiness: ctx.readiness, constraints: ctx.constraints };
   // Dolor, mal sueño o carga distintos a los de cuando se armó. En un día pasado o con el entreno hecho ya no importa.
-  const isDone = async (w: SuggestedWorkout) => isSuggestionDone(w, await q.all<{ kind: string; activity: string | null }>(
-    'SELECT kind, activity FROM workouts WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL', date,
-  ));
+  const isDone = async (w: SuggestedWorkout) =>
+    isSuggestionDone(
+      w,
+      await q.all<{ kind: string; activity: string | null }>(
+        'SELECT kind, activity FROM workouts WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL',
+        date,
+      ),
+    );
   const tz = await userTz(db, deps.userId);
   const today = deps.today ?? localDate(new Date().toISOString(), tz);
   // Se abrió días antes para planear: al llegar su día cuenta lo entrenado entre medio.
   const early = latest != null && latest.accepted !== 1 && date === today && localDate(latest.created_at, tz) < date;
   // Se corrigió, quitó o llegó tarde un entreno de pesas anterior: los pesos sugeridos salieron de datos que ya no son.
-  const corrected = async () => latest != null && latest.accepted !== 1 && suggestion?.workout.kind === 'gym' && Boolean(await q.first(
-    `SELECT 1 AS x FROM gym_sets gs JOIN workouts w ON w.id = gs.workout_id
+  const corrected = async () =>
+    latest != null &&
+    latest.accepted !== 1 &&
+    suggestion?.workout.kind === 'gym' &&
+    Boolean(
+      await q.first(
+        `SELECT 1 AS x FROM gym_sets gs JOIN workouts w ON w.id = gs.workout_id
       WHERE gs.user_id = :uid AND w.user_id = :uid AND w.local_date < ?
         AND (gs.synced_at > ? OR (w.deleted_at IS NOT NULL AND w.synced_at > ?)) LIMIT 1`,
-    date, latest.created_at, latest.created_at,
-  ));
-  const moved = suggestion != null && (early || stateChanged(input, now) || await corrected()) && date >= today && !(await isDone(suggestion.workout));
+        date,
+        latest.created_at,
+        latest.created_at,
+      ),
+    );
+  const moved =
+    suggestion != null &&
+    (early || stateChanged(input, now) || (await corrected())) &&
+    date >= today &&
+    !(await isDone(suggestion.workout));
 
   // El perfil o la semana del plan cambiaron después de la sugerencia y no se aceptó: se rehace.
-  const profileChanged = Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at)
-    || (latest != null && String(input.plan_key ?? '') !== (ctx.plan_dose?.key ?? ''));
+  const profileChanged =
+    Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at) ||
+    (latest != null && String(input.plan_key ?? '') !== (ctx.plan_dose?.key ?? ''));
   // Natación propuesta antes de saber que la persona no nada (cuentas anteriores o perfil sin subir).
-  const wrongSwim = Boolean(latest && !ctx.training && ctx.auto_base !== 'swim'
-    && suggestion?.workout.kind === 'swim' && input.prefs?.mode === 'auto');
+  const wrongSwim = Boolean(
+    latest &&
+    !ctx.training &&
+    ctx.auto_base !== 'swim' &&
+    suggestion?.workout.kind === 'swim' &&
+    input.prefs?.mode === 'auto',
+  );
   if (latest && latest.accepted !== 1 && (profileChanged || wrongSwim || moved)) {
     const prev = input.prefs ?? {};
     // Al regenerar por cambio de perfil, siempre recalculamos en modo 'auto' y con los minutos del plan.
     // Sin perfil no hay minutos del plan: se conservan los que la persona pidió. Si solo cambió el estado, se conserva todo.
-    const reInput = suggestWorkoutInput.safeParse(ctx.training && profileChanged ? {
-      date,
-      mode: 'auto',
-      focus: prev.focus,
-      note: prev.note,
-    } : { ...prev, date });
+    const reInput = suggestWorkoutInput.safeParse(
+      ctx.training && profileChanged
+        ? {
+            date,
+            mode: 'auto',
+            focus: prev.focus,
+            note: prev.note,
+          }
+        : { ...prev, date },
+    );
     // Lo que la persona acababa de descartar sigue descartado, salvo que haya cambiado el plan.
     const asked = reInput.success ? reInput.data : suggestWorkoutInput.parse({ date });
     const regenerated = await generateWorkoutSuggestion(deps, asked, ctx);
@@ -986,21 +1106,29 @@ export async function getTodayWorkoutSuggestion(
     suggestion = { ...suggestion, ...requestedOf(input.prefs) };
     const home = suggestion.workout.activity === 'casa';
     const safe = withoutUnsafeJumps(suggestion.workout, {
-      durationMin: duration || 45, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
-      allowedPlaces: ctx.training ? allowedPlaces(ctx.training, home ? 'casa' : 'gimnasio')
-        : home ? new Set(['casa']) : placesFor(prev.place ?? 'cualquiera'),
-      sessions: ctx.cardio_history ?? [], holdProgress: shouldHoldProgress(ctx.constraints),
+      durationMin: duration || 45,
+      readiness: ctx.readiness,
+      constraints: ctx.constraints,
+      catalog: ctx.catalog,
+      allowedPlaces: ctx.training
+        ? allowedPlaces(ctx.training, home ? 'casa' : 'gimnasio')
+        : home
+          ? new Set(['casa'])
+          : placesFor(prev.place ?? 'cualquiera'),
+      sessions: ctx.cardio_history ?? [],
+      holdProgress: shouldHoldProgress(ctx.constraints),
       protectShoulders: Boolean(ctx.training && ctx.tomorrow_plan?.activity === 'natacion'),
       beginner: ctx.beginner,
     });
     if (safe !== suggestion.workout) {
       suggestion = { ...suggestion, workout: safe };
       // Con el entreno ya hecho solo cambia lo que se muestra: el registro guarda lo que se sugirió.
-      if (!(await isDone(safe))) await q.run(
-        'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
-        JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
-        suggestion.id,
-      );
+      if (!(await isDone(safe)))
+        await q.run(
+          'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
+          JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
+          suggestion.id,
+        );
     }
     // Ya aceptada no se cambia sola: se avisa y se señala lo que hoy no conviene.
     if (moved) {
@@ -1008,7 +1136,13 @@ export async function getTodayWorkoutSuggestion(
       if (hasUnsafe(unsafe) || stateWorsened(input, now)) suggestion = { ...suggestion, state_change: unsafe };
     }
     // Sin guardar: así también lo ven las sugerencias anteriores y baja si después se anotó dolor o mal sueño.
-    suggestion = { ...suggestion, workout: withStartingWeights(suggestion.workout, startingContext(ctx, withPlanDose(ctx.constraints, ctx.plan_dose ?? null))) };
+    suggestion = {
+      ...suggestion,
+      workout: withStartingWeights(
+        suggestion.workout,
+        startingContext(ctx, withPlanDose(ctx.constraints, ctx.plan_dose ?? null)),
+      ),
+    };
   }
 
   return {
@@ -1090,10 +1224,18 @@ export async function generateWorkoutSuggestion(
       : null;
 
   const protectShoulders = Boolean(
-    training && ctx.tomorrow_plan?.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity,
+    training &&
+    ctx.tomorrow_plan?.activity === 'natacion' &&
+    (targetKind === 'gym' || targetKind === 'casa') &&
+    !coachActivity,
   );
 
-  const combine = resolveCombine({ requested: rawInput.combine, plan: todayPlan, targetKind, coach: Boolean(coachActivity) });
+  const combine = resolveCombine({
+    requested: rawInput.combine,
+    plan: todayPlan,
+    targetKind,
+    coach: Boolean(coachActivity),
+  });
 
   const prefs: SuggestPrefs = {
     mode: effectiveMode,
@@ -1118,10 +1260,11 @@ export async function generateWorkoutSuggestion(
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
   // En una semana de menos volumen se parte de la mediana: la última sesión ya venía recortada.
-  const baseSwimM = training && ctx.last_swim && !(ctx.plan_dose && ctx.plan_dose.volume < 1 && ctx.readiness.median_swim_m != null) ? ctx.last_swim.distance_m : ctx.readiness.median_swim_m;
-  const medianSwimM = baseSwimM != null && swimFactor !== 1
-    ? Math.round(baseSwimM * swimFactor)
-    : baseSwimM;
+  const baseSwimM =
+    training && ctx.last_swim && !(ctx.plan_dose && ctx.plan_dose.volume < 1 && ctx.readiness.median_swim_m != null)
+      ? ctx.last_swim.distance_m
+      : ctx.readiness.median_swim_m;
+  const medianSwimM = baseSwimM != null && swimFactor !== 1 ? Math.round(baseSwimM * swimFactor) : baseSwimM;
 
   let workout: SuggestedWorkout | null = null;
   let source: 'ai' | 'deterministic' = 'deterministic';
@@ -1384,8 +1527,14 @@ export async function generateWorkoutSuggestion(
       onlyLogged: !training,
     });
     workout = applyCombination(workout, {
-      combine, durationMin, readiness: ctx.readiness, constraints: ctx.constraints, catalog: ctx.catalog,
-      allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'), sessions: ctx.cardio_history ?? [], holdProgress,
+      combine,
+      durationMin,
+      readiness: ctx.readiness,
+      constraints: ctx.constraints,
+      catalog: ctx.catalog,
+      allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'),
+      sessions: ctx.cardio_history ?? [],
+      holdProgress,
     });
     // El bloque de cardio puede subir el esfuerzo objetivo por encima de lo que pide el plan.
     workout = { ...workout, target_rpe: Math.min(workout.target_rpe, dose.rpe_max) };
@@ -1401,11 +1550,9 @@ export async function generateWorkoutSuggestion(
     (workout.kind === 'swim' || workout.kind === 'gym') &&
     !workout.prehab_block
   ) {
-    const prehabAllowed = gymAllowed ?? (
-      training
-        ? new Set(['casa', ...training.equipment.gimnasio, ...training.equipment.casa])
-        : undefined
-    );
+    const prehabAllowed =
+      gymAllowed ??
+      (training ? new Set(['casa', ...training.equipment.gimnasio, ...training.equipment.casa]) : undefined);
     workout = {
       ...workout,
       prehab_block: buildShoulderPrehabBlock({ allowedPlaces: prehabAllowed, place: prefs.place }),
@@ -1420,7 +1567,12 @@ export async function generateWorkoutSuggestion(
   const id = newId();
   const createdAt = new Date().toISOString();
   const { allowedPlaces: _allowed, goal: _g, protectShoulders: _ps, noSwimFallback: _nsf, ...storedPrefs } = prefs;
-  const inputJson = JSON.stringify({ prefs: storedPrefs, readiness: ctx.readiness, constraints: ctx.constraints, plan_key: ctx.plan_dose?.key ?? '' });
+  const inputJson = JSON.stringify({
+    prefs: storedPrefs,
+    readiness: ctx.readiness,
+    constraints: ctx.constraints,
+    plan_key: ctx.plan_dose?.key ?? '',
+  });
   const outputJson = JSON.stringify({ source, ai_run_id: aiRunId, workout });
 
   await scoped(db, deps.userId).run(

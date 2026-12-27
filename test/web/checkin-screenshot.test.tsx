@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 const apiJson = vi.fn();
@@ -99,7 +102,9 @@ it('permite corregir las horas después de leer la captura', async () => {
   render(<CheckIn detailed />);
   pickFile();
 
-  await waitFor(() => expect((screen.getByLabelText('Horas que marca mi reloj (opcional)') as HTMLInputElement).value).toBe('7.25'));
+  await waitFor(() =>
+    expect((screen.getByLabelText('Horas que marca mi reloj (opcional)') as HTMLInputElement).value).toBe('7.25'),
+  );
   fireEvent.input(screen.getByLabelText('Horas que marca mi reloj (opcional)'), { target: { value: '7.5' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
 

@@ -13,10 +13,18 @@ export function DeleteAccountCard({ onDeleted = () => location.assign('/login') 
 
   async function remove() {
     if (confirm.trim().toUpperCase() !== 'ELIMINAR' || busy) return;
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
-      const res = await apiFetch('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'ELIMINAR' }) });
-      if (res.status === 403) { setNeedReauth(true); setBusy(false); return; }
+      const res = await apiFetch('/api/account/delete', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: 'ELIMINAR' }),
+      });
+      if (res.status === 403) {
+        setNeedReauth(true);
+        setBusy(false);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       await clearLocalData();
       onDeleted();
@@ -29,22 +37,57 @@ export function DeleteAccountCard({ onDeleted = () => location.assign('/login') 
   return (
     <section class="card" aria-label="Eliminar cuenta">
       <h2>Eliminar cuenta y datos</h2>
-      <p class="muted">Borra de forma permanente tu cuenta, tus comidas, entrenos, sueño, peso, fotos y demás datos de salud. No se puede deshacer.</p>
+      <p class="muted">
+        Borra de forma permanente tu cuenta, tus comidas, entrenos, sueño, peso, fotos y demás datos de salud. No se
+        puede deshacer.
+      </p>
       {!open ? (
-        <button type="button" class="btn" onClick={() => setOpen(true)}>Eliminar mi cuenta</button>
+        <button type="button" class="btn" onClick={() => setOpen(true)}>
+          Eliminar mi cuenta
+        </button>
       ) : (
         <>
           <label for="del-confirm">Escribe ELIMINAR para confirmar</label>
-          <input id="del-confirm" type="text" autoComplete="off" value={confirm}
-            onInput={(e) => setConfirm((e.target as HTMLInputElement).value)} />
+          <input
+            id="del-confirm"
+            type="text"
+            autoComplete="off"
+            value={confirm}
+            onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
+          />
           {needReauth && (
-            <ReauthInline reason="Por seguridad, confirma que eres tú antes de eliminar tu cuenta."
-              onDone={() => { setNeedReauth(false); void remove(); }} />
+            <ReauthInline
+              reason="Por seguridad, confirma que eres tú antes de eliminar tu cuenta."
+              onDone={() => {
+                setNeedReauth(false);
+                void remove();
+              }}
+            />
           )}
-          {error && <p class="error" role="alert">{error}</p>}
+          {error && (
+            <p class="error" role="alert">
+              {error}
+            </p>
+          )}
           <div class="item-row">
-            <button type="button" class="btn" disabled={busy} onClick={() => { setOpen(false); setConfirm(''); setError(''); }}>Cancelar</button>
-            <button type="button" class="btn danger" disabled={busy || confirm.trim().toUpperCase() !== 'ELIMINAR'} onClick={() => void remove()}>
+            <button
+              type="button"
+              class="btn"
+              disabled={busy}
+              onClick={() => {
+                setOpen(false);
+                setConfirm('');
+                setError('');
+              }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn danger"
+              disabled={busy || confirm.trim().toUpperCase() !== 'ELIMINAR'}
+              onClick={() => void remove()}
+            >
               {busy ? 'Eliminando…' : 'Eliminar definitivamente'}
             </button>
           </div>

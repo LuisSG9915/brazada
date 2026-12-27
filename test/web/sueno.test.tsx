@@ -11,13 +11,26 @@ const stages = [
   ['deep', '2026-12-09T07:20:00Z', '2026-12-09T08:10:00Z'],
   ['rem', '2026-12-09T08:10:00Z', '2026-12-09T09:00:00Z'],
 ];
-const put = (over: Record<string, unknown> = {}) => localDb.table('wellness').put({
-  id: todayLocal(), local_date: todayLocal(), sleep_h: 3, bed_time: '00:00', wake_time: '03:00', awakenings: 1,
-  sleep_stages: JSON.stringify(stages), updated_at: '2026-12-09T10:00:00Z', ...over,
-});
+const put = (over: Record<string, unknown> = {}) =>
+  localDb.table('wellness').put({
+    id: todayLocal(),
+    local_date: todayLocal(),
+    sleep_h: 3,
+    bed_time: '00:00',
+    wake_time: '03:00',
+    awakenings: 1,
+    sleep_stages: JSON.stringify(stages),
+    updated_at: '2026-12-09T10:00:00Z',
+    ...over,
+  });
 
-beforeEach(async () => { await localDb.table('wellness').clear(); window.history.replaceState({}, '', '/sueno'); });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(async () => {
+  await localDb.table('wellness').clear();
+  window.history.replaceState({}, '', '/sueno');
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it('muestra hipnograma y minutos por fase', async () => {
   await put();
@@ -37,7 +50,8 @@ it('muestra hipnograma y minutos por fase', async () => {
 
 it('FC en reposo y VFC se comparan con tu línea base (≥7 noches previas)', async () => {
   const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
-  for (let n = 1; n <= 8; n++) await put({ id: day(n), local_date: day(n), resting_hr: 58 + (n % 3), hrv_ms: 40 + (n % 4), sleep_stages: null });
+  for (let n = 1; n <= 8; n++)
+    await put({ id: day(n), local_date: day(n), resting_hr: 58 + (n % 3), hrv_ms: 40 + (n % 4), sleep_stages: null });
   await put({ id: day(9), local_date: day(9), resting_hr: 75, hrv_ms: 41, sleep_stages: null });
   window.history.replaceState({}, '', '/sueno?date=2026-12-09');
   render(<Sueno />);
@@ -62,8 +76,19 @@ it('sin línea base suficiente no muestra medidor de FC', async () => {
 it('compara con el promedio de noches previas', async () => {
   const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
   for (const n of [6, 7, 8]) {
-    await put({ id: day(n), local_date: day(n), bed_time: '23:00', sleep_h: 8,
-      sleep_stages: JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]) });
+    await put({
+      id: day(n),
+      local_date: day(n),
+      bed_time: '23:00',
+      sleep_h: 8,
+      sleep_stages: JSON.stringify([
+        ['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'],
+        ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'],
+        ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'],
+        ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'],
+        ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z'],
+      ]),
+    });
   }
   await put({ id: day(9), local_date: day(9) });
   window.history.replaceState({}, '', '/sueno?date=2026-12-09');
@@ -84,7 +109,13 @@ it('sin noche registrada: estado vacío', async () => {
 });
 
 it('calendario semanal: 7 días, enlaces a otras noches, puntuación y días futuros sin enlace', async () => {
-  const st = JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]);
+  const st = JSON.stringify([
+    ['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'],
+    ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'],
+    ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'],
+    ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'],
+    ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z'],
+  ]);
   await put({ id: '2026-12-08', local_date: '2026-12-08', sleep_h: 8, bed_time: '23:00', sleep_stages: st });
   await put({ id: '2026-12-10', local_date: '2026-12-10', sleep_h: 7.2, bed_time: '23:00', sleep_stages: null });
   window.history.replaceState({}, '', '/sueno?date=2026-12-08');
@@ -103,7 +134,13 @@ it('calendario semanal: 7 días, enlaces a otras noches, puntuación y días fut
 });
 
 describe('tendencias', () => {
-  const st = JSON.stringify([['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']]);
+  const st = JSON.stringify([
+    ['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'],
+    ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'],
+    ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'],
+    ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'],
+    ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z'],
+  ]);
   const night = (date: string, h: number, over: Record<string, unknown> = {}) =>
     put({ id: date, local_date: date, sleep_h: h, bed_time: '23:00', wake_time: '07:00', sleep_stages: st, ...over });
 
@@ -118,7 +155,8 @@ describe('tendencias', () => {
   });
 
   it('semana: resumen, gráficas y fases promedio', async () => {
-    await night('2026-12-07', 8); await night('2026-12-08', 7);
+    await night('2026-12-07', 8);
+    await night('2026-12-08', 7);
     window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-09');
     render(<Sueno />);
     await waitFor(() => expect(screen.getByText('2 noches registradas en el periodo.')).toBeTruthy());
@@ -127,7 +165,9 @@ describe('tendencias', () => {
     expect(screen.getByRole('img', { name: /^Duración: 2026-12-07 8 h/ })).toBeTruthy();
     expect(screen.getByRole('img', { name: /^Puntuación: / })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Fases promedio' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Periodo anterior' }).getAttribute('href')).toBe('/sueno?view=semana&date=2026-12-02');
+    expect(screen.getByRole('link', { name: 'Periodo anterior' }).getAttribute('href')).toBe(
+      '/sueno?view=semana&date=2026-12-02',
+    );
   });
 
   it('mes sin noches: estado vacío; sin enlace a periodos futuros', async () => {
@@ -145,12 +185,23 @@ describe('tendencias', () => {
     render(<Sueno />);
     await waitFor(() => expect(screen.getByText('FC en reposo promedio')).toBeTruthy());
     expect(screen.getByText('VFC promedio')).toBeTruthy();
-    expect(screen.getByRole('img', { name: /^FC en reposo \(lpm\): 2026-12-07 60 lpm, 2026-12-08 64 lpm$/ })).toBeTruthy();
+    expect(
+      screen.getByRole('img', { name: /^FC en reposo \(lpm\): 2026-12-07 60 lpm, 2026-12-08 64 lpm$/ }),
+    ).toBeTruthy();
     expect(screen.getByRole('img', { name: /^VFC \(ms\): 2026-12-07 40 ms/ })).toBeTruthy();
   });
 
   it('semana con solo vitales (sin sueño): muestra FC y no el estado vacío ni gráficas de sueño', async () => {
-    await put({ id: '2026-12-08', local_date: '2026-12-08', sleep_h: null, bed_time: null, wake_time: null, sleep_stages: null, resting_hr: 58, hrv_ms: null });
+    await put({
+      id: '2026-12-08',
+      local_date: '2026-12-08',
+      sleep_h: null,
+      bed_time: null,
+      wake_time: null,
+      sleep_stages: null,
+      resting_hr: 58,
+      hrv_ms: null,
+    });
     window.history.replaceState({}, '', '/sueno?view=semana&date=2026-12-09');
     render(<Sueno />);
     await waitFor(() => expect(screen.getByText('FC en reposo promedio')).toBeTruthy());

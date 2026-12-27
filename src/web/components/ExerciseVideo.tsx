@@ -89,8 +89,14 @@ export function ExerciseVideo({
       />
       {!paused && !steady && (
         <div class="ex-anim-bar">
-          <button type="button" aria-pressed={slow} aria-label={`Lento: ${name}`} onClick={() => setSlow(!slow)}>Lento</button>
-          <button type="button" aria-label={`${playing ? 'Pausar' : 'Ver'} movimiento de ${name}`} onClick={() => setPlaying(!playing)}>
+          <button type="button" aria-pressed={slow} aria-label={`Lento: ${name}`} onClick={() => setSlow(!slow)}>
+            Lento
+          </button>
+          <button
+            type="button"
+            aria-label={`${playing ? 'Pausar' : 'Ver'} movimiento de ${name}`}
+            onClick={() => setPlaying(!playing)}
+          >
             {playing ? '❚❚' : '▶'}
           </button>
         </div>

@@ -13,10 +13,14 @@ const D = '2026-12-10';
 it('parsePainRegions filtra niveles <= 0 e ignora JSON inválido', () => {
   expect(parsePainRegions(null)).toEqual([]);
   expect(parsePainRegions('mal json')).toEqual([]);
-  expect(parsePainRegions(JSON.stringify([
-    { region: 'hombro_der', level: 3 },
-    { region: 'cuello', level: 0 },
-  ]))).toEqual([{ region: 'hombro_der', level: 3 }]);
+  expect(
+    parsePainRegions(
+      JSON.stringify([
+        { region: 'hombro_der', level: 3 },
+        { region: 'cuello', level: 0 },
+      ]),
+    ),
+  ).toEqual([{ region: 'hombro_der', level: 3 }]);
 });
 
 it('computeAcwr devuelve null con < 14 días de historial o carga crónica baja', () => {
@@ -104,7 +108,14 @@ it('dolor de hombro 2-3 vs >= 4, rodilla >= 4, espalda baja >= 4 y gym de pecho 
     yesterdayGymMuscles: ['pecho', 'tríceps'],
   });
   expect(kneeAndBack.constraints.codes).toEqual(
-    expect.arrayContaining(['sin_pecho_patada_fuerte', 'sin_impacto_pierna', 'sin_mariposa', 'sin_carga_axial', 'sin_paletas', 'evitar_pecho_hombro']),
+    expect.arrayContaining([
+      'sin_pecho_patada_fuerte',
+      'sin_impacto_pierna',
+      'sin_mariposa',
+      'sin_carga_axial',
+      'sin_paletas',
+      'evitar_pecho_hombro',
+    ]),
   );
 });
 
@@ -238,9 +249,13 @@ it('biofeedback objetivo modula volumen, rpe_max y genera notas en español', ()
 
 it('tobillo o pantorrilla >= 4 evita impacto sin limitar la patada de pecho', () => {
   for (const region of ['tobillo_izq', 'tobillo_der', 'pantorrilla_izq', 'pantorrilla_der']) {
-    const codes = (level: number) => deriveReadinessAndConstraints({
-      date: D, workouts28d: [], yesterdayGymMuscles: [], wellness: { pain_regions: JSON.stringify([{ region, level }]) } as any,
-    }).constraints.codes;
+    const codes = (level: number) =>
+      deriveReadinessAndConstraints({
+        date: D,
+        workouts28d: [],
+        yesterdayGymMuscles: [],
+        wellness: { pain_regions: JSON.stringify([{ region, level }]) } as any,
+      }).constraints.codes;
     expect(codes(4)).toContain('sin_impacto_pierna');
     expect(codes(4)).not.toContain('sin_pecho_patada_fuerte');
     expect(codes(3)).not.toContain('sin_impacto_pierna');
@@ -248,18 +263,39 @@ it('tobillo o pantorrilla >= 4 evita impacto sin limitar la patada de pecho', ()
 });
 
 describe('quien empieza y entrena siempre igual no recibe aviso de carga alta', () => {
-  const acwrHigh = (history: WorkoutHistoryRow[], date: string) => deriveReadinessAndConstraints({
-    date, wellness: null, workouts28d: history.filter((w) => w.local_date < date && w.local_date >= addDays(date, -28)), yesterdayGymMuscles: [],
-  }).constraints.codes.includes('acwr_alto');
+  const acwrHigh = (history: WorkoutHistoryRow[], date: string) =>
+    deriveReadinessAndConstraints({
+      date,
+      wellness: null,
+      workouts28d: history.filter((w) => w.local_date < date && w.local_date >= addDays(date, -28)),
+      yesterdayGymMuscles: [],
+    }).constraints.codes.includes('acwr_alto');
   const start = '2026-09-07'; // lunes
-  const every = (weekdays: number[], load: (week: number) => number): WorkoutHistoryRow[] => Array.from({ length: 42 }, (_, i) => i)
-    .filter((i) => weekdays.includes(i % 7))
-    .map((i) => ({ local_date: addDays(start, i), kind: 'gym' as const, duration_min: 45, rpe: 6, load_srpe: load(Math.floor(i / 7)) }));
-  it.each([['2', [0, 3]], ['3', [0, 2, 4]], ['5', [0, 1, 2, 3, 4]], ['7', [0, 1, 2, 3, 4, 5, 6]]])('%s sesiones por semana, seis semanas', (_n, weekdays) => {
+  const every = (weekdays: number[], load: (week: number) => number): WorkoutHistoryRow[] =>
+    Array.from({ length: 42 }, (_, i) => i)
+      .filter((i) => weekdays.includes(i % 7))
+      .map((i) => ({
+        local_date: addDays(start, i),
+        kind: 'gym' as const,
+        duration_min: 45,
+        rpe: 6,
+        load_srpe: load(Math.floor(i / 7)),
+      }));
+  it.each([
+    ['2', [0, 3]],
+    ['3', [0, 2, 4]],
+    ['5', [0, 1, 2, 3, 4]],
+    ['7', [0, 1, 2, 3, 4, 5, 6]],
+  ])('%s sesiones por semana, seis semanas', (_n, weekdays) => {
     const history = every(weekdays, () => 270);
     expect(Array.from({ length: 42 }, (_, i) => addDays(start, i)).filter((d) => acwrHigh(history, d))).toEqual([]);
   });
   it('un salto real sí avisa', () => {
-    expect(acwrHigh(every([0, 2, 4], (w) => (w === 0 ? 270 : 620)), addDays(start, 14))).toBe(true);
+    expect(
+      acwrHigh(
+        every([0, 2, 4], (w) => (w === 0 ? 270 : 620)),
+        addDays(start, 14),
+      ),
+    ).toBe(true);
   });
 });

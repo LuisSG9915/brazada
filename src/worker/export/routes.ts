@@ -24,14 +24,17 @@ const TABLES: Record<string, string> = {
   plans: 'SELECT * FROM plans WHERE user_id = :uid AND deleted_at IS NULL ORDER BY start_date, id',
   cycle_logs: 'SELECT * FROM cycle_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date',
   medications: 'SELECT * FROM medications WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
-  medication_logs: 'SELECT l.*, m.name AS medication_name FROM medication_logs l LEFT JOIN medications m ON m.id = l.medication_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
+  medication_logs:
+    'SELECT l.*, m.name AS medication_name FROM medication_logs l LEFT JOIN medications m ON m.id = l.medication_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
   day_status: 'SELECT * FROM day_status WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date',
   goals: 'SELECT * FROM goals WHERE user_id = :uid AND deleted_at IS NULL ORDER BY start_date, id',
   week_goals: 'SELECT * FROM week_goals WHERE user_id = :uid AND deleted_at IS NULL ORDER BY week_start, id',
   habits: 'SELECT * FROM habits WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
-  habit_logs: 'SELECT l.*, h.name AS habit_name FROM habit_logs l LEFT JOIN habits h ON h.id = l.habit_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
+  habit_logs:
+    'SELECT l.*, h.name AS habit_name FROM habit_logs l LEFT JOIN habits h ON h.id = l.habit_id WHERE l.user_id = :uid AND l.deleted_at IS NULL ORDER BY l.local_date',
   routines: 'SELECT * FROM routines WHERE user_id = :uid AND deleted_at IS NULL ORDER BY name',
-  practice_logs: 'SELECT * FROM practice_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, logged_at',
+  practice_logs:
+    'SELECT * FROM practice_logs WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, logged_at',
   body_metrics: 'SELECT * FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL ORDER BY local_date, id',
   // Solo fecha y pose: las imágenes se descargan una por una en Medidas.
   progress_photos: 'SELECT * FROM progress_photos WHERE user_id = :uid ORDER BY local_date, pose',
@@ -103,8 +106,11 @@ exportRoutes.get('/data.json', async (c) => {
   const tz = (results[entries.length]!.results[0] as { tz?: string } | undefined)?.tz ?? 'America/Mexico_City';
   const date = localDate(new Date().toISOString(), tz);
   const meta = { exported_at: new Date().toISOString(), ...(truncated.length ? { truncated_tables: truncated } : {}) };
-  return c.body(JSON.stringify({ ...meta, ...out }, null, 2), 200,
-    download(`tali-fitness-${date}.json`, 'application/json'));
+  return c.body(
+    JSON.stringify({ ...meta, ...out }, null, 2),
+    200,
+    download(`tali-fitness-${date}.json`, 'application/json'),
+  );
 });
 
 exportRoutes.get('/csv/:table', async (c) => {
@@ -112,16 +118,26 @@ exportRoutes.get('/csv/:table', async (c) => {
   if (!Object.hasOwn(TABLES, table)) return c.json({ error: 'tabla_desconocida' }, 404);
   const q = scoped(c.env.DB, c.var.userId);
   // BOM: Excel abre los acentos bien.
-  return c.body(`﻿${toCsv((await readTable(q, TABLES[table])).rows)}`, 200, download(`tali-fitness-${table}.csv`, 'text/csv'));
+  return c.body(
+    `﻿${toCsv((await readTable(q, TABLES[table])).rows)}`,
+    200,
+    download(`tali-fitness-${table}.csv`, 'text/csv'),
+  );
 });
 
-const esc = (v: unknown) => String(v ?? '–').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
-const table = (caption: string, head: string[], rows: unknown[][]) => (rows.length
-  ? `<table><caption>${esc(caption)}</caption><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-  : `<p class="muted">${esc(caption)}: sin registros.</p>`);
+const esc = (v: unknown) =>
+  String(v ?? '–').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+const table = (caption: string, head: string[], rows: unknown[][]) =>
+  rows.length
+    ? `<table><caption>${esc(caption)}</caption><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : `<p class="muted">${esc(caption)}: sin registros.</p>`;
 
 const GOAL_LABEL: Record<string, string> = {
-  perder: 'Bajar grasa', mantener: 'Mantener', recomposicion: 'Recomposición', ganar: 'Ganar músculo', rendimiento: 'Rendimiento',
+  perder: 'Bajar grasa',
+  mantener: 'Mantener',
+  recomposicion: 'Recomposición',
+  ganar: 'Ganar músculo',
+  rendimiento: 'Rendimiento',
 };
 const num1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-MX');
 
@@ -132,22 +148,37 @@ exportRoutes.get('/report/:end', async (c) => {
   const start = addDays(end, -27);
   const q = scoped(c.env.DB, c.var.userId);
   const profile = await q.first<{
-    goal: string | null; allergies: string | null; conditions: string | null; medications: string | null;
+    goal: string | null;
+    allergies: string | null;
+    conditions: string | null;
+    medications: string | null;
   }>('SELECT goal, allergies, conditions, medications FROM profiles WHERE user_id = :uid');
   const user = await q.first<{ email: string }>('SELECT email FROM users WHERE id = :uid');
   const food = await q.all<Row>(
     `SELECT m.local_date AS d, ROUND(SUM(mi.kcal)) AS kcal, ROUND(SUM(mi.protein_g)) AS prot, ROUND(SUM(mi.carbs_g)) AS carbs, ROUND(SUM(mi.fat_g)) AS fat
        FROM meals m JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
-      WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date BETWEEN ? AND ? GROUP BY m.local_date ORDER BY m.local_date`, start, end);
+      WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date BETWEEN ? AND ? GROUP BY m.local_date ORDER BY m.local_date`,
+    start,
+    end,
+  );
   const workouts = await q.all<Row>(
     `SELECT local_date AS d, activity, duration_min, distance_m, rpe, load_srpe, avg_hr, swolf FROM workouts
-      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ? ORDER BY local_date`, start, end);
+      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ? ORDER BY local_date`,
+    start,
+    end,
+  );
   const body = await q.all<Row>(
     `SELECT w.local_date AS d, w.sleep_h, w.resting_hr, w.hrv_ms, w.hooper, w.pain_regions FROM wellness w
-      WHERE w.user_id = :uid AND w.deleted_at IS NULL AND w.local_date BETWEEN ? AND ? ORDER BY w.local_date`, start, end);
+      WHERE w.user_id = :uid AND w.deleted_at IS NULL AND w.local_date BETWEEN ? AND ? ORDER BY w.local_date`,
+    start,
+    end,
+  );
   const weights = await q.all<Row>(
     `SELECT local_date AS d, weight_kg FROM body_metrics
-      WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL AND local_date BETWEEN ? AND ? ORDER BY local_date`, start, end);
+      WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL AND local_date BETWEEN ? AND ? ORDER BY local_date`,
+    start,
+    end,
+  );
   const day = (r: Row) => formatShortDateEs(String(r.d));
 
   const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
@@ -157,7 +188,8 @@ exportRoutes.get('/report/:end', async (c) => {
   const sleepAvg = avg(body.map((r) => Number(r.sleep_h)).filter((n) => Number.isFinite(n) && n > 0));
   const firstWeight = weights.length ? Number(weights[0].weight_kg) : null;
   const lastWeight = weights.length ? Number(weights[weights.length - 1].weight_kg) : null;
-  const weightChange = firstWeight != null && lastWeight != null && weights.length >= 2 ? lastWeight - firstWeight : null;
+  const weightChange =
+    firstWeight != null && lastWeight != null && weights.length >= 2 ? lastWeight - firstWeight : null;
   const allergies = parseAllergies(profile?.allergies).map(allergyLabel);
   const conditions = parseConditions(profile?.conditions).map(conditionLabel);
   const meds = profile?.medications?.trim();
@@ -221,19 +253,35 @@ ${kpi('Sueño promedio (h)', sleepAvg == null ? '–' : num1(sleepAvg))}
 
 <section aria-labelledby="peso">
 <h2 id="peso">Peso</h2>
-${table('Peso por día', ['Día', 'kg'], weights.map((r) => [day(r), r.weight_kg]))}
+${table(
+  'Peso por día',
+  ['Día', 'kg'],
+  weights.map((r) => [day(r), r.weight_kg]),
+)}
 </section>
 <section aria-labelledby="alimentacion">
 <h2 id="alimentacion">Alimentación</h2>
-${table('Alimentación por día', ['Día', 'kcal', 'Proteína (g)', 'Carbos (g)', 'Grasa (g)'], food.map((r) => [day(r), r.kcal, r.prot, r.carbs, r.fat]))}
+${table(
+  'Alimentación por día',
+  ['Día', 'kcal', 'Proteína (g)', 'Carbos (g)', 'Grasa (g)'],
+  food.map((r) => [day(r), r.kcal, r.prot, r.carbs, r.fat]),
+)}
 </section>
 <section aria-labelledby="entrenos">
 <h2 id="entrenos">Entrenos</h2>
-${table('Entrenos por día', ['Día', 'Actividad', 'Min', 'Metros', 'RPE', 'Carga', 'FC', 'SWOLF'], workouts.map((r) => [day(r), r.activity, r.duration_min, r.distance_m, r.rpe, r.load_srpe, r.avg_hr, r.swolf]))}
+${table(
+  'Entrenos por día',
+  ['Día', 'Actividad', 'Min', 'Metros', 'RPE', 'Carga', 'FC', 'SWOLF'],
+  workouts.map((r) => [day(r), r.activity, r.duration_min, r.distance_m, r.rpe, r.load_srpe, r.avg_hr, r.swolf]),
+)}
 </section>
 <section aria-labelledby="sueno">
 <h2 id="sueno">Sueño y recuperación</h2>
-${table('Sueño y recuperación por día', ['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'], body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]))}
+${table(
+  'Sueño y recuperación por día',
+  ['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'],
+  body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]),
+)}
 </section>
 
 <footer>
@@ -248,6 +296,7 @@ ${table('Sueño y recuperación por día', ['Día', 'Sueño (h)', 'FC reposo', '
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
     // Solo HTML y su <style> en línea: sin scripts, sin cargas externas, sin incrustarse en otro sitio.
-    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'content-security-policy':
+      "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   });
 });

@@ -43,7 +43,9 @@ export function phasesError(input: unknown): string | null {
   if (total < PHASE_LIMITS.minCycleMs) return 'ciclo_muy_corto';
   if (total > PHASE_LIMITS.maxCycleMs) return 'ciclo_muy_largo';
   // Orden: inhale, [inhale_topup], hold*, exhale, hold*
-  const order = (input as Phase[]).map((p) => ({ inhale: 'i', inhale_topup: 't', hold: 'h', exhale: 'e' })[p.type]).join('');
+  const order = (input as Phase[])
+    .map((p) => ({ inhale: 'i', inhale_topup: 't', hold: 'h', exhale: 'e' })[p.type])
+    .join('');
   if (!/^it?h*eh*$/.test(order)) return 'orden_invalido';
   return null;
 }
@@ -76,6 +78,8 @@ export function parseCustomPhases(json: string): Phase[] | null {
  */
 export function applyTempo(phases: Phase[], offsetMs: number): Phase[] | null {
   if (offsetMs === 0) return phases;
-  const next = phases.map((p) => (p.type === 'inhale' || p.type === 'exhale' ? { type: p.type, ms: p.ms + offsetMs } : p));
+  const next = phases.map((p) =>
+    p.type === 'inhale' || p.type === 'exhale' ? { type: p.type, ms: p.ms + offsetMs } : p,
+  );
   return isValidPhases(next) ? next : null;
 }

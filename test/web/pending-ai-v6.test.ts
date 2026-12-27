@@ -1,8 +1,13 @@
 import 'fake-indexeddb/auto';
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  localDb, enqueuePendingAi, listPendingAi, claimPendingAi, releaseStalePendingAi,
-  PendingAiFullError, MAX_PENDING_AI_ITEMS,
+  localDb,
+  enqueuePendingAi,
+  listPendingAi,
+  claimPendingAi,
+  releaseStalePendingAi,
+  PendingAiFullError,
+  MAX_PENDING_AI_ITEMS,
 } from '../../src/web/db/local';
 import { processPendingAi, stopAutoSync } from '../../src/web/db/sync';
 
@@ -30,11 +35,18 @@ it('la bandeja rechaza más de MAX ítems o demasiados bytes', async () => {
   for (let i = 0; i < MAX_PENDING_AI_ITEMS; i++) {
     await enqueuePendingAi({ id: `pend_${i}`, local_date: '2026-12-14', slot: 'comida', text: 'x' });
   }
-  await expect(enqueuePendingAi({ id: 'pend_extra', local_date: '2026-12-14', slot: 'comida', text: 'x' }))
-    .rejects.toBeInstanceOf(PendingAiFullError);
+  await expect(
+    enqueuePendingAi({ id: 'pend_extra', local_date: '2026-12-14', slot: 'comida', text: 'x' }),
+  ).rejects.toBeInstanceOf(PendingAiFullError);
   await localDb.pending_ai.clear();
-  await expect(enqueuePendingAi({ id: 'pend_big', local_date: '2026-12-14', slot: 'comida', photo_data_url: 'a'.repeat(16_000_000) }))
-    .rejects.toBeInstanceOf(PendingAiFullError);
+  await expect(
+    enqueuePendingAi({
+      id: 'pend_big',
+      local_date: '2026-12-14',
+      slot: 'comida',
+      photo_data_url: 'a'.repeat(16_000_000),
+    }),
+  ).rejects.toBeInstanceOf(PendingAiFullError);
 });
 
 it('el reclamo es exclusivo y un reclamo viejo se libera', async () => {
@@ -47,11 +59,19 @@ it('el reclamo es exclusivo y un reclamo viejo se libera', async () => {
 
 it('envía Idempotency-Key y despacha quick_log a /api/ai/quick-log', async () => {
   await enqueuePendingAi({ id: 'pend_m1', local_date: '2026-12-14', slot: 'comida', text: 'huevo' });
-  await enqueuePendingAi({ id: 'pend_q1', kind: 'quick_log', local_date: '2026-12-14', slot: '', text: 'nadé 1500 en 40 min' });
+  await enqueuePendingAi({
+    id: 'pend_q1',
+    kind: 'quick_log',
+    local_date: '2026-12-14',
+    slot: '',
+    text: 'nadé 1500 en 40 min',
+  });
   const calls: { url: string; key: string | null; body: any }[] = [];
   const fetchFn = vi.fn(async (url: string, init: RequestInit) => {
     calls.push({ url, key: new Headers(init.headers).get('idempotency-key'), body: JSON.parse(String(init.body)) });
-    return url.includes('quick-log') ? ok({ workout: null, water_ml: 500, pain: [] }) : ok({ items: [], hidden_additions: [], question: null });
+    return url.includes('quick-log')
+      ? ok({ workout: null, water_ml: 500, pain: [] })
+      : ok({ items: [], hidden_additions: [], question: null });
   });
   const r = await processPendingAi(fetchFn as any);
   expect(r.ready).toBe(2);

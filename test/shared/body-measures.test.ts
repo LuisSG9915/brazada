@@ -35,8 +35,23 @@ describe('latestWithChange', () => {
 
 describe('modo suave', () => {
   const END = '2026-12-13';
-  const days = Array.from({ length: 28 }, (_, i) => ({ date: addDays(END, i - 27), kcal: 2000, protein_g: 140, meals: 3, workouts: 0 }));
-  const progress = { end: END, days, targets: { kcal: 2000, protein_g: 140 }, weights: [{ date: '2026-12-01', kg: 70 }, { date: '2026-12-12', kg: 70.1 }], totals: { logged_days: 28, workouts: 0, swim_m: 0 } };
+  const days = Array.from({ length: 28 }, (_, i) => ({
+    date: addDays(END, i - 27),
+    kcal: 2000,
+    protein_g: 140,
+    meals: 3,
+    workouts: 0,
+  }));
+  const progress = {
+    end: END,
+    days,
+    targets: { kcal: 2000, protein_g: 140 },
+    weights: [
+      { date: '2026-12-01', kg: 70 },
+      { date: '2026-12-12', kg: 70.1 },
+    ],
+    totals: { logged_days: 28, workouts: 0, swim_m: 0 },
+  };
   it('con cintura -1 cm, peso estable y buena proteína marca recomposición, salvo en modo suave', () => {
     expect(weekReview(progress as never, { waist_delta_cm: -1 }).recomposition_signal).toBe(true);
     const g = weekReview(progress as never, { waist_delta_cm: -1, gentle: true });
@@ -49,7 +64,18 @@ import { forGentleMode } from '../../src/shared/findings';
 describe('forGentleMode (hallazgos)', () => {
   const f = (id: string) => ({ id, title: id, detail: '', samples: 10 });
   it('quita calorías, nutrientes, cuerpo y horarios de comida; deja sueño, hidratación y VFC', () => {
-    const kept = forGentleMode(['sueno_calorias', 'entreno_calorias', 'recomposicion_corporal', 'cena_tardia_sueno', 'carbs_pre_entreno', 'sueno_vfc_alberca', 'hidratacion_rendimiento', 'sueno_profundo_rem_entreno'].map(f)).map((x) => x.id);
+    const kept = forGentleMode(
+      [
+        'sueno_calorias',
+        'entreno_calorias',
+        'recomposicion_corporal',
+        'cena_tardia_sueno',
+        'carbs_pre_entreno',
+        'sueno_vfc_alberca',
+        'hidratacion_rendimiento',
+        'sueno_profundo_rem_entreno',
+      ].map(f),
+    ).map((x) => x.id);
     expect(kept).toEqual(['sueno_vfc_alberca', 'hidratacion_rendimiento', 'sueno_profundo_rem_entreno']);
   });
 });

@@ -69,7 +69,8 @@ export function CronoPruebaCSS({
 
   useEffect(() => {
     let cancelled = false;
-    void localDb.meta.get(CSS_TEST_META_KEY)
+    void localDb.meta
+      .get(CSS_TEST_META_KEY)
       .then((row) => {
         if (cancelled || dirtyRef.current) return;
         const saved = row?.value as CssWallState | undefined;
@@ -89,7 +90,9 @@ export function CronoPruebaCSS({
       .finally(() => {
         if (!cancelled) setHydrated(true);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -184,25 +187,36 @@ export function CronoPruebaCSS({
   }, [countdownNum, soundMode, audioProfile]);
 
   const timerSeconds =
-    st.phase === 'ready_400' ? 0
-      : st.phase === 'rest' ? Math.max(0, restRem ?? 0)
+    st.phase === 'ready_400'
+      ? 0
+      : st.phase === 'rest'
+        ? Math.max(0, restRem ?? 0)
         : Math.max(0, Math.floor((now - (st.startedAtMs ?? now)) / 1000));
 
   const title =
-    st.phase === 'ready_400' ? `400 ${swimUnit()} a tope`
-      : st.phase === 'swim_400' ? `Nadando 400 ${swimUnit()}`
-        : st.phase === 'rest' ? `Descanso (${st.restMin} min)`
+    st.phase === 'ready_400'
+      ? `400 ${swimUnit()} a tope`
+      : st.phase === 'swim_400'
+        ? `Nadando 400 ${swimUnit()}`
+        : st.phase === 'rest'
+          ? `Descanso (${st.restMin} min)`
           : `Nadando 200 ${swimUnit()}`;
 
   const stepLabel =
-    st.phase === 'ready_400' || st.phase === 'swim_400' ? `Paso 1/3 · 400 ${swimUnit()}`
-      : st.phase === 'rest' ? 'Paso 2/3 · Descanso'
+    st.phase === 'ready_400' || st.phase === 'swim_400'
+      ? `Paso 1/3 · 400 ${swimUnit()}`
+      : st.phase === 'rest'
+        ? 'Paso 2/3 · Descanso'
         : `Paso 3/3 · 200 ${swimUnit()}`;
 
   return (
     <main class={`pool${splashLock ? ' pool-locked' : ''}${countdownNum != null ? ' pool-pulse' : ''}`}>
       <header class="pool-head">
-        <HoldButton locked={splashLock} class="pool-link" onAction={() => (inProgress ? setConfirmExit(true) : onCancel())}>
+        <HoldButton
+          locked={splashLock}
+          class="pool-link"
+          onAction={() => (inProgress ? setConfirmExit(true) : onCancel())}
+        >
           Salir
         </HoldButton>
         <span>Test CSS · {stepLabel}</span>
@@ -214,7 +228,10 @@ export function CronoPruebaCSS({
           locked={splashLock}
           class={`pool-toggle${splashLock ? ' is-on' : ''}`}
           aria-pressed={splashLock}
-          onAction={() => { dirtyRef.current = true; setSplashLock((v) => !v); }}
+          onAction={() => {
+            dirtyRef.current = true;
+            setSplashLock((v) => !v);
+          }}
         >
           {splashLock ? 'Modo gotas: ON (mantén)' : 'Modo gotas'}
         </HoldButton>
@@ -222,7 +239,10 @@ export function CronoPruebaCSS({
           type="button"
           class={`pool-toggle${paceClock ? ' is-on' : ''}`}
           aria-pressed={paceClock}
-          onClick={() => { dirtyRef.current = true; setPaceClock((v) => !v); }}
+          onClick={() => {
+            dirtyRef.current = true;
+            setPaceClock((v) => !v);
+          }}
         >
           {paceClock ? 'Reloj 60s: ON' : 'Reloj 60s'}
         </button>
@@ -246,23 +266,39 @@ export function CronoPruebaCSS({
       </div>
 
       {splashLock && (
-        <p class="pool-lock-hint" role="status">Anti-gotas activo: mantén pulsado para avanzar o salir.</p>
+        <p class="pool-lock-hint" role="status">
+          Anti-gotas activo: mantén pulsado para avanzar o salir.
+        </p>
       )}
 
       <p class="pool-set">{title}</p>
-      {st.t400_s != null && <p class="pool-note">400 {swimUnit()} registrado: <strong>{fmtMmSs(st.t400_s)}</strong></p>}
+      {st.t400_s != null && (
+        <p class="pool-note">
+          400 {swimUnit()} registrado: <strong>{fmtMmSs(st.t400_s)}</strong>
+        </p>
+      )}
 
       {paceClock ? (
         <>
-          <p class="pool-clock pool-pace-clock" role="timer" aria-label="Reloj olímpico (00–59 s)">{olympicSec(now)}</p>
-          <p class="pool-subclock">{title} · {mmss(timerSeconds)}</p>
+          <p class="pool-clock pool-pace-clock" role="timer" aria-label="Reloj olímpico (00–59 s)">
+            {olympicSec(now)}
+          </p>
+          <p class="pool-subclock">
+            {title} · {mmss(timerSeconds)}
+          </p>
         </>
       ) : (
-        <p class="pool-clock" role="timer" aria-label={title}>{mmss(timerSeconds)}</p>
+        <p class="pool-clock" role="timer" aria-label={title}>
+          {mmss(timerSeconds)}
+        </p>
       )}
 
       {st.phase === 'ready_400' && (
-        <div class="pool-rest-picker" role="group" aria-label={`Duración del descanso entre 400 ${swimUnit()} y 200 ${swimUnit()}`}>
+        <div
+          class="pool-rest-picker"
+          role="group"
+          aria-label={`Duración del descanso entre 400 ${swimUnit()} y 200 ${swimUnit()}`}
+        >
           <p class="pool-note">Descanso tras 400 {swimUnit()}:</p>
           <div class="pool-rest-pills">
             {CSS_REST_OPTIONS_MIN.map((m) => (
@@ -281,16 +317,24 @@ export function CronoPruebaCSS({
       )}
 
       {st.phase === 'ready_400' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={start400}>Salir 400 {swimUnit()}</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={start400}>
+          Salir 400 {swimUnit()}
+        </HoldButton>
       )}
       {st.phase === 'swim_400' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={finish400}>Terminé 400 {swimUnit()}</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={finish400}>
+          Terminé 400 {swimUnit()}
+        </HoldButton>
       )}
       {st.phase === 'rest' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={() => start200()}>Salir 200 {swimUnit()} ahora</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={() => start200()}>
+          Salir 200 {swimUnit()} ahora
+        </HoldButton>
       )}
       {st.phase === 'swim_200' && (
-        <HoldButton locked={splashLock} class="pool-btn" onAction={() => void finish200()}>Terminé 200 {swimUnit()}</HoldButton>
+        <HoldButton locked={splashLock} class="pool-btn" onAction={() => void finish200()}>
+          Terminé 200 {swimUnit()}
+        </HoldButton>
       )}
 
       {countdownNum != null && (
@@ -301,14 +345,34 @@ export function CronoPruebaCSS({
       )}
 
       {confirmExit && (
-        <div ref={exitDialogRef} class="pool-modal" role="dialog" aria-modal="true" aria-label="Confirmar salida del test CSS" tabIndex={-1}>
+        <div
+          ref={exitDialogRef}
+          class="pool-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar salida del test CSS"
+          tabIndex={-1}
+        >
           <div class="pool-modal-box">
             <h2>¿Salir del test CSS?</h2>
             <p>Puedes volver después o descartar el cronómetro actual.</p>
             <div class="pool-modal-actions">
-              <button type="button" class="pool-btn" onClick={() => setConfirmExit(false)}>Seguir test</button>
-              <button type="button" class="pool-btn ghost" onClick={() => { setConfirmExit(false); onCancel(); }}>Salir (guardar progreso)</button>
-              <button type="button" class="pool-link" onClick={() => void discardAndExit()}>Reiniciar test</button>
+              <button type="button" class="pool-btn" onClick={() => setConfirmExit(false)}>
+                Seguir test
+              </button>
+              <button
+                type="button"
+                class="pool-btn ghost"
+                onClick={() => {
+                  setConfirmExit(false);
+                  onCancel();
+                }}
+              >
+                Salir (guardar progreso)
+              </button>
+              <button type="button" class="pool-link" onClick={() => void discardAndExit()}>
+                Reiniciar test
+              </button>
             </div>
           </div>
         </div>

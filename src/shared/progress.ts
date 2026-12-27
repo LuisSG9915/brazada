@@ -21,7 +21,9 @@ export type Progress = {
   weights: { date: string; kg: number }[];
   /** Acumulados de toda la vida del usuario, para las insignias. */
   totals: {
-    logged_days: number; workouts: number; swim_m: number;
+    logged_days: number;
+    workouts: number;
+    swim_m: number;
     /** De toda la vida (opcionales por cachés previos). */
     best_streak?: number;
     week_streak?: number;
@@ -106,17 +108,27 @@ export function streakOf(active: boolean[], every: number): number {
   let lastGap = -Infinity; // índice (de atrás hacia adelante) del último hueco perdonado
   let step = 0;
   for (; i >= 0; i--, step++) {
-    if (active[i]) { n++; continue; }
+    if (active[i]) {
+      n++;
+      continue;
+    }
     // Un hueco solo se perdona si hay racha detrás (el siguiente es activo) y el comodín está libre.
-    if (i > 0 && active[i - 1] && step - lastGap >= every) { lastGap = step; continue; }
+    if (i > 0 && active[i - 1] && step - lastGap >= every) {
+      lastGap = step;
+      continue;
+    }
     break;
   }
   return n;
 }
 
 export function bestStreak(days: ProgressDay[]): number {
-  let best = 0, run = 0;
-  for (const d of days) { run = isActive(d) ? run + 1 : 0; if (run > best) best = run; }
+  let best = 0,
+    run = 0;
+  for (const d of days) {
+    run = isActive(d) ? run + 1 : 0;
+    if (run > best) best = run;
+  }
   return best;
 }
 
@@ -149,7 +161,8 @@ const CONSISTENT_DAYS = 5;
 /** Rachas de toda la vida a partir de las fechas con comidas registradas (sin repetidos). */
 export function consistency(dates: string[], end: string): { best_streak: number; week_streak: number } {
   const sorted = [...dates].sort();
-  let best = 0, run = 0;
+  let best = 0,
+    run = 0;
   const perWeek = new Map<string, number>();
   sorted.forEach((d, i) => {
     run = i > 0 && addDays(sorted[i - 1], 1) === d ? run + 1 : 1;

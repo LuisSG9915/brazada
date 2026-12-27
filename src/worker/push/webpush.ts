@@ -24,7 +24,10 @@ function parseIpv6(raw: string): number[] | null {
   if (zoneIdx !== -1) addr = addr.slice(0, zoneIdx);
   const lastColon = addr.lastIndexOf(':');
   if (lastColon !== -1 && addr.slice(lastColon + 1).includes('.')) {
-    const v4 = addr.slice(lastColon + 1).split('.').map(Number);
+    const v4 = addr
+      .slice(lastColon + 1)
+      .split('.')
+      .map(Number);
     if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
     const hi = ((v4[0] << 8) | v4[1]).toString(16);
     const lo = ((v4[2] << 8) | v4[3]).toString(16);
@@ -167,7 +170,10 @@ export function b64uDecode(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-async function hmacSha256(keyBytes: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+async function hmacSha256(
+  keyBytes: Uint8Array<ArrayBuffer>,
+  data: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> {
   const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, data);
   return new Uint8Array(sig);
@@ -218,7 +224,9 @@ export async function encryptWebPush(
   const uaKey = await crypto.subtle.importKey('raw', uaPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
   const asKeys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', asKeys.publicKey));
-  const ecdhSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, asKeys.privateKey, 256));
+  const ecdhSecret = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, asKeys.privateKey, 256),
+  );
 
   const prkKey = await hmacSha256(authSecret, ecdhSecret);
   const keyInfo = concat(utf8('WebPush: info\0'), uaPublic, asPublic);

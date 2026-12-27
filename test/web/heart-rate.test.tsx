@@ -7,15 +7,35 @@ const native = vi.hoisted(() => ({
   available: true,
   status: { supported: true, granted: true, enabled: true },
   on: {} as Record<string, ((x: any) => void) | undefined>,
-  scan: vi.fn(async () => {}), connect: vi.fn(async (_o: any) => {}), disconnect: vi.fn(async () => {}),
+  scan: vi.fn(async () => {}),
+  connect: vi.fn(async (_o: any) => {}),
+  disconnect: vi.fn(async () => {}),
 }));
 vi.mock('@capacitor/core', async (orig) => ({
   ...(await orig<any>()),
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: (n: string) => n === 'HeartRate' && native.available },
-  registerPlugin: (name: string) => (name !== 'HeartRate' ? {} : {
-    status: async () => native.status, prepare: async () => native.status, scan: native.scan, connect: native.connect, disconnect: native.disconnect,
-    addListener: async (n: string, fn: (x: any) => void) => { native.on[n] = fn; return { remove: async () => { if (native.on[n] === fn) native.on[n] = undefined; } }; },
-  }),
+  Capacitor: {
+    isNativePlatform: () => true,
+    getPlatform: () => 'android',
+    isPluginAvailable: (n: string) => n === 'HeartRate' && native.available,
+  },
+  registerPlugin: (name: string) =>
+    name !== 'HeartRate'
+      ? {}
+      : {
+          status: async () => native.status,
+          prepare: async () => native.status,
+          scan: native.scan,
+          connect: native.connect,
+          disconnect: native.disconnect,
+          addListener: async (n: string, fn: (x: any) => void) => {
+            native.on[n] = fn;
+            return {
+              remove: async () => {
+                if (native.on[n] === fn) native.on[n] = undefined;
+              },
+            };
+          },
+        },
 }));
 vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => save(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
@@ -25,26 +45,64 @@ import { HR_SENSOR_KEY, NO_STATS, addSample, sessionHr } from '../../src/web/hea
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 
 const draft = {
-  date: '2026-12-10', suggestionId: 's', workout: {
-    kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza', focus: 'casa', estimated_duration_min: 30, target_rpe: 5, rationale_es: 'ok',
-    gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla', images: [], sets: 2, reps: 10, rir: 2, rest_s: 300, weight_kg: 10 }],
+  date: '2026-12-10',
+  suggestionId: 's',
+  workout: {
+    kind: 'gym',
+    activity: 'casa',
+    template_id: 't',
+    title: 'Fuerza',
+    focus: 'casa',
+    estimated_duration_min: 30,
+    target_rpe: 5,
+    rationale_es: 'ok',
+    gym_exercises: [
+      {
+        exercise_id: 'fx_Dumbbell_Squat',
+        name: 'Sentadilla',
+        images: [],
+        sets: 2,
+        reps: 10,
+        rir: 2,
+        rest_s: 300,
+        weight_kg: 10,
+      },
+    ],
   },
 };
-const start = async () => { const v = render(<ReproductorRutina />); await screen.findByRole('heading', { level: 2, name: 'Sentadilla' }); return v; };
-const emit = (n: string, x: unknown) => act(async () => { native.on[n]!(x); });
-const beats = async (bpm: number, seconds: number) => {
-  for (let i = 0; i < seconds; i++) await act(async () => { vi.advanceTimersByTime(1000); native.on.hr!({ bpm }); });
+const start = async () => {
+  const v = render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla' });
+  return v;
 };
-const clock = () => vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+const emit = (n: string, x: unknown) =>
+  act(async () => {
+    native.on[n]!(x);
+  });
+const beats = async (bpm: number, seconds: number) => {
+  for (let i = 0; i < seconds; i++)
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      native.on.hr!({ bpm });
+    });
+};
+const clock = () =>
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
 
 beforeEach(async () => {
-  localStorage.clear(); sessionStorage.clear();
-  native.available = true; native.status = { supported: true, granted: true, enabled: true }; native.on = {};
+  localStorage.clear();
+  sessionStorage.clear();
+  native.available = true;
+  native.status = { supported: true, granted: true, enabled: true };
+  native.on = {};
   for (const f of [save, native.scan, native.connect, native.disconnect]) f.mockClear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
   await localDb.meta.put({ key: 'workout_draft', value: draft });
 });
-afterEach(() => { vi.useRealTimers(); cleanup(); });
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
 it('la media pesa el tiempo; huecos largos no inventan pulso y poca cobertura no se guarda', () => {
   let s = addSample(NO_STATS, 100, 0);
@@ -62,7 +120,8 @@ it('sin plugin o sin Bluetooth compatible no aparece nada', async () => {
   const v = await start();
   expect(screen.queryByRole('button', { name: /pulso/i })).toBeNull();
   v.unmount();
-  native.available = true; native.status = { supported: false, granted: false, enabled: false };
+  native.available = true;
+  native.status = { supported: false, granted: false, enabled: false };
   await start();
   await act(async () => {});
   expect(screen.queryByRole('button', { name: /pulso/i })).toBeNull();
@@ -130,7 +189,9 @@ it('en pausa se ve pero no suma, y un dato viejo desaparece', async () => {
   expect(screen.getByText('110 lpm')).toBeTruthy();
   const state = ((await localDb.meta.get('player:active'))!.value as any).state;
   expect(state.hr.sec).toBe(0);
-  await act(async () => { vi.advanceTimersByTime(5100); });
+  await act(async () => {
+    vi.advanceTimersByTime(5100);
+  });
   expect(screen.queryByText('110 lpm')).toBeNull();
 });
 
@@ -148,14 +209,22 @@ it('cerrar la búsqueda sin elegir vuelve al sensor guardado, y una búsqueda va
   clock();
   fireEvent.click(screen.getByRole('button', { name: 'Esperando pulso…' }));
   fireEvent.click(screen.getByRole('button', { name: 'Buscar otro sensor' }));
-  await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
   expect(native.scan).toHaveBeenCalledOnce();
-  await act(async () => { vi.advanceTimersByTime(20_100); });
+  await act(async () => {
+    vi.advanceTimersByTime(20_100);
+  });
   expect(screen.getByText('No apareció ninguno.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Buscar de nuevo' }));
-  await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
   expect(native.scan).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Buscando cerca…')).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })); });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+  });
   expect(native.connect).toHaveBeenCalledTimes(2);
 });

@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
-import { checkinWorsened, isSuggestionDone, stateChanged, stateWorsened, unsafeItems } from '../../src/shared/suggestion-state';
+import {
+  checkinWorsened,
+  isSuggestionDone,
+  stateChanged,
+  stateWorsened,
+  unsafeItems,
+} from '../../src/shared/suggestion-state';
 import type { SuggestedWorkout } from '../../src/shared/workout-templates';
 
-const of = (w: { sleep_h?: number; hooper?: number; pain?: [string, number][] } | null) => deriveReadinessAndConstraints({
-  date: '2026-12-10', workouts28d: [], yesterdayGymMuscles: [],
-  wellness: w && { sleep_h: w.sleep_h ?? 7.5, hooper: w.hooper ?? 10, pain_regions: JSON.stringify((w.pain ?? []).map(([region, level]) => ({ region, level }))) } as any,
-});
+const of = (w: { sleep_h?: number; hooper?: number; pain?: [string, number][] } | null) =>
+  deriveReadinessAndConstraints({
+    date: '2026-12-10',
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+    wellness:
+      w &&
+      ({
+        sleep_h: w.sleep_h ?? 7.5,
+        hooper: w.hooper ?? 10,
+        pain_regions: JSON.stringify((w.pain ?? []).map(([region, level]) => ({ region, level }))),
+      } as any),
+  });
 const calm = of(null);
 
 describe('cuándo cambió el estado', () => {
@@ -15,14 +30,21 @@ describe('cuándo cambió el estado', () => {
     expect(checkinWorsened(calm, of({}))).toBe(false);
   });
   it.each([
-    ['dolor de hombro', { pain: [['hombro_der', 5]] }], ['dolor leve de tobillo', { pain: [['tobillo_izq', 2]] }],
-    ['poco sueño', { sleep_h: 4.5 }], ['mucho cansancio', { hooper: 23 }],
+    ['dolor de hombro', { pain: [['hombro_der', 5]] }],
+    ['dolor leve de tobillo', { pain: [['tobillo_izq', 2]] }],
+    ['poco sueño', { sleep_h: 4.5 }],
+    ['mucho cansancio', { hooper: 23 }],
   ] as [string, any][])('%s sí, y empeora', (_n, w) => {
     expect(stateChanged(calm, of(w))).toBe(true);
     expect(checkinWorsened(calm, of(w))).toBe(true);
     expect(checkinWorsened(of(w), calm)).toBe(false);
   });
-  it.each([['hombro 1', 'hombro_der', 1], ['cuello 3', 'cuello', 3], ['otro 5', 'otro', 5], ['espalda 2', 'espalda_baja', 2]] as const)('%s no cambia ningún límite: ni rehace ni avisa', (_n, region, level) => {
+  it.each([
+    ['hombro 1', 'hombro_der', 1],
+    ['cuello 3', 'cuello', 3],
+    ['otro 5', 'otro', 5],
+    ['espalda 2', 'espalda_baja', 2],
+  ] as const)('%s no cambia ningún límite: ni rehace ni avisa', (_n, region, level) => {
     expect(stateChanged(calm, of({ pain: [[region, level]] }))).toBe(false);
     expect(stateWorsened(calm, of({ pain: [[region, level]] }))).toBe(false);
   });
@@ -44,7 +66,8 @@ describe('cuándo cambió el estado', () => {
 });
 
 it('qué registro da por hecha cada sugerencia', () => {
-  const done = (w: object, row: { kind: string; activity?: string | null }) => isSuggestionDone(w as SuggestedWorkout, [row]);
+  const done = (w: object, row: { kind: string; activity?: string | null }) =>
+    isSuggestionDone(w as SuggestedWorkout, [row]);
   const futbol = { kind: 'sport', sport: { activity: 'futbol' } };
   expect(done(futbol, { kind: 'other', activity: 'caminata' })).toBe(false);
   expect(done(futbol, { kind: 'other', activity: 'futbol' })).toBe(true);
@@ -57,19 +80,42 @@ it('qué registro da por hecha cada sugerencia', () => {
 describe('qué no conviene hoy', () => {
   const E = (id: string, muscle: string) => ({ id, name: id, muscle_groups: [muscle], place: 'casa', images: [] });
   const catalog = [E('ex_lagartijas', 'pecho'), E('ex_sentadilla', 'cuádriceps'), E('ex_plancha', 'core')];
-  const item = (exercise_id: string) => ({ exercise_id, name: exercise_id, images: [], sets: 3, reps: 10, rir: 2, rest_s: 60 });
-  const gym = { kind: 'gym', gym_exercises: [item('ex_lagartijas'), item('ex_sentadilla'), item('ex_plancha'), { ...item('fx_Star_Jump'), name: 'Salto de estrella' }] } as unknown as SuggestedWorkout;
-  const ids = (w: any) => { const s = of(w); return unsafeItems(gym, s.readiness, s.constraints, catalog).exercise_ids; };
+  const item = (exercise_id: string) => ({
+    exercise_id,
+    name: exercise_id,
+    images: [],
+    sets: 3,
+    reps: 10,
+    rir: 2,
+    rest_s: 60,
+  });
+  const gym = {
+    kind: 'gym',
+    gym_exercises: [
+      item('ex_lagartijas'),
+      item('ex_sentadilla'),
+      item('ex_plancha'),
+      { ...item('fx_Star_Jump'), name: 'Salto de estrella' },
+    ],
+  } as unknown as SuggestedWorkout;
+  const ids = (w: any) => {
+    const s = of(w);
+    return unsafeItems(gym, s.readiness, s.constraints, catalog).exercise_ids;
+  };
   it('marca según la zona que duele', () => {
     expect(ids({})).toEqual([]);
     expect(ids({ pain: [['hombro_izq', 6]] })).toEqual(['ex_lagartijas']);
     expect(ids({ pain: [['rodilla_der', 6]] })).toEqual(['ex_sentadilla', 'fx_Star_Jump']);
   });
   it('en alberca marca los bloques', () => {
-    const swim = { kind: 'swim', swim_blocks: [
-      { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'crol', equipment: [] }, { block: 'principal', reps: 4, distance_m: 50, stroke: 'crol', equipment: ['paletas'] },
-      { block: 'principal', reps: 4, distance_m: 50, stroke: 'mariposa', equipment: [] },
-    ] } as unknown as SuggestedWorkout;
+    const swim = {
+      kind: 'swim',
+      swim_blocks: [
+        { block: 'tecnica', reps: 4, distance_m: 50, stroke: 'crol', equipment: [] },
+        { block: 'principal', reps: 4, distance_m: 50, stroke: 'crol', equipment: ['paletas'] },
+        { block: 'principal', reps: 4, distance_m: 50, stroke: 'mariposa', equipment: [] },
+      ],
+    } as unknown as SuggestedWorkout;
     const s = of({ pain: [['hombro_izq', 6]] });
     expect(unsafeItems(swim, s.readiness, s.constraints, catalog).swim_blocks).toEqual([1, 2]);
   });

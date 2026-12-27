@@ -41,7 +41,12 @@ describe('guardCoachAnswer: ayuno, cifras bajas y miles con espacio', () => {
     expect(guardCoachAnswer('Apunta a 1\u00a0200 kcal.', 1500)).toContain('mínimo de seguridad');
   });
   it('meta bloqueada: ayuno, déficit y ritmo de pérdida se sustituyen', () => {
-    for (const t of ['Prueba un ayuno de 16 horas.', 'Un déficit moderado ayuda.', 'Puedes bajar 3 kilos en un mes.', 'Pierde 1 kg por semana.']) {
+    for (const t of [
+      'Prueba un ayuno de 16 horas.',
+      'Un déficit moderado ayuda.',
+      'Puedes bajar 3 kilos en un mes.',
+      'Pierde 1 kg por semana.',
+    ]) {
       expect(guardCoachAnswer(t, 1500, true)).toContain('mínimo de seguridad');
       expect(guardCoachAnswer(t, 1500, false)).toBe(t);
     }

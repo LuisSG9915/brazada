@@ -5,7 +5,13 @@ import { GOAL_RANGES, isTimedExercise, mainSets, type Goal } from '../shared/pro
 import { parseRoutineExercises, type Routine, type RoutineExercise } from '../shared/routines';
 import { LOAD, withStartingWeights } from '../shared/starting-weight';
 import { unsafeItems } from '../shared/suggestion-state';
-import { estimateGymMinutes, minRirFor, type CatalogExercise, type SuggestedGymExercise, type SuggestedWorkout } from '../shared/workout-templates';
+import {
+  estimateGymMinutes,
+  minRirFor,
+  type CatalogExercise,
+  type SuggestedGymExercise,
+  type SuggestedWorkout,
+} from '../shared/workout-templates';
 import { addDays } from '../shared/dates';
 import { localDb } from './db/local';
 import type { RoutineInput } from './db/routines';
@@ -21,13 +27,31 @@ const WEIGHT_DAYS = 56;
 const REPS_SLACK = 2;
 const TIMED = { sets: 3, reps: 30, rest_s: 45 };
 
-type SetRow = { ord?: unknown; exercise_id: unknown; reps?: unknown; weight_kg?: unknown; rir?: unknown; block?: unknown; deleted_at?: unknown };
+type SetRow = {
+  ord?: unknown;
+  exercise_id: unknown;
+  reps?: unknown;
+  weight_kg?: unknown;
+  rir?: unknown;
+  block?: unknown;
+  deleted_at?: unknown;
+};
 export type Deduced = { exercise_id: string; sets: number; reps: number; superset_next?: boolean };
 /** `reps`/`weight_kg` null = los de la última vez. */
-type Item = { exercise_id: string; name?: string; sets: number; reps: number | null; rest_s?: number; superset_next?: boolean };
+type Item = {
+  exercise_id: string;
+  name?: string;
+  sets: number;
+  reps: number | null;
+  rest_s?: number;
+  superset_next?: boolean;
+};
 
 const isMain = (r: SetRow) => !r.deleted_at && (!r.block || r.block === 'principal') && Number(r.reps) > 0;
-const logged = (rows: SetRow[]) => mainSets(rows.map((r) => ({ reps: Number(r.reps), weight_kg: r.weight_kg == null ? null : Number(r.weight_kg), rir: null })));
+const logged = (rows: SetRow[]) =>
+  mainSets(
+    rows.map((r) => ({ reps: Number(r.reps), weight_kg: r.weight_kg == null ? null : Number(r.weight_kg), rir: null })),
+  );
 
 /** Ejercicios de un entreno guardado, en orden. Superserie solo si de verdad se alternaron dos vueltas o más. */
 export function deduceExercises(rows: SetRow[]): Deduced[] {
@@ -40,23 +64,42 @@ export function deduceExercises(rows: SetRow[]): Deduced[] {
     if (rounds < 2) return false;
     const all = [...a, ...b!].sort((x, y) => x - y);
     const together = all.at(-1)! - all[0]! === all.length - 1;
-    return together && Array.from({ length: rounds }, (_, i) => i).every((i) => a[i] === all[0]! + i * 2 && b![i] === all[0]! + i * 2 + 1);
+    return (
+      together &&
+      Array.from({ length: rounds }, (_, i) => i).every(
+        (i) => a[i] === all[0]! + i * 2 && b![i] === all[0]! + i * 2 + 1,
+      )
+    );
   };
   let inPair = false;
   return ids.map((id, i) => {
     const mine = at.get(id)!;
     const opens = !inPair && alternated(mine, at.get(ids[i + 1] ?? ''));
     inPair = opens;
-    return { exercise_id: id, sets: mine.length, reps: logged(mine.map((k) => main[k]!)).best, ...(opens ? { superset_next: true } : {}) };
+    return {
+      exercise_id: id,
+      sets: mine.length,
+      reps: logged(mine.map((k) => main[k]!)).best,
+      ...(opens ? { superset_next: true } : {}),
+    };
   });
 }
 
 export type LastSet = { date: string; reps: number; weight_kg: number | null };
 /** Última vez que hizo cada ejercicio, contando hoy y sin entrenos quitados. Con `until`, sin mirar lo posterior a ese día. */
 export async function lastSets(ids: string[], until?: string): Promise<Map<string, LastSet>> {
-  const sets = ((await localDb.table('gym_set').where('exercise_id').anyOf(ids).toArray()) as (SetRow & { workout_id: string })[]).filter(isMain);
-  const workouts = new Map((await localDb.table('workout').bulkGet([...new Set(sets.map((s) => s.workout_id))])).flatMap((w) => (w && !w.deleted_at && (!until || String(w.local_date) <= until) ? [[String(w.id), w] as const] : [])));
-  const keyOf = (id: string) => { const w = workouts.get(id)!; return `${w.local_date}|${w.started_at ?? ''}|${id}`; };
+  const sets = (
+    (await localDb.table('gym_set').where('exercise_id').anyOf(ids).toArray()) as (SetRow & { workout_id: string })[]
+  ).filter(isMain);
+  const workouts = new Map(
+    (await localDb.table('workout').bulkGet([...new Set(sets.map((s) => s.workout_id))])).flatMap((w) =>
+      w && !w.deleted_at && (!until || String(w.local_date) <= until) ? [[String(w.id), w] as const] : [],
+    ),
+  );
+  const keyOf = (id: string) => {
+    const w = workouts.get(id)!;
+    return `${w.local_date}|${w.started_at ?? ''}|${id}`;
+  };
   const out = new Map<string, LastSet>();
   for (const id of ids) {
     const own = sets.filter((s) => s.exercise_id === id && workouts.has(s.workout_id));
@@ -70,22 +113,50 @@ export async function lastSets(ids: string[], until?: string): Promise<Map<strin
 
 /** Ejercicios por id, incluidos los propios archivados: la rutina puede usarlos todavía. */
 async function exercisesById(ids: string[]): Promise<Map<string, CatalogExercise>> {
-  const read = async () => new Map((await localDb.exercises.bulkGet(ids)).flatMap((e) => (e ? [[String(e.id), {
-    id: String(e.id), name: String(e.name), muscle_groups: Array.isArray(e.muscle_groups) ? e.muscle_groups as string[] : [],
-    place: (e.place as string | null) ?? null, images: Array.isArray(e.images) ? e.images as string[] : [],
-  }] as const] : [])));
+  const read = async () =>
+    new Map(
+      (await localDb.exercises.bulkGet(ids)).flatMap((e) =>
+        e
+          ? [
+              [
+                String(e.id),
+                {
+                  id: String(e.id),
+                  name: String(e.name),
+                  muscle_groups: Array.isArray(e.muscle_groups) ? (e.muscle_groups as string[]) : [],
+                  place: (e.place as string | null) ?? null,
+                  images: Array.isArray(e.images) ? (e.images as string[]) : [],
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    );
   const found = await read();
-  return ids.every((i) => found.has(i)) ? found : refreshExerciseCatalog(true).then(read).catch(() => found);
+  return ids.every((i) => found.has(i))
+    ? found
+    : refreshExerciseCatalog(true)
+        .then(read)
+        .catch(() => found);
 }
 
-const goalOf = (v: unknown): Goal => (typeof v === 'string' && Object.hasOwn(GOAL_RANGES, v) ? v as Goal : 'mantener');
+const goalOf = (v: unknown): Goal =>
+  typeof v === 'string' && Object.hasOwn(GOAL_RANGES, v) ? (v as Goal) : 'mantener';
 
 /** Arma la rutina para el reproductor, sin cambiar lo que la persona eligió: no aplica progresión ni sustituye ejercicios. */
-async function build(a: { template_id: string; title: string; items: Item[]; activity: 'casa' | 'gimnasio' }): Promise<SuggestedWorkout> {
+async function build(a: {
+  template_id: string;
+  title: string;
+  items: Item[];
+  activity: 'casa' | 'gimnasio';
+}): Promise<SuggestedWorkout> {
   const date = todayLocal();
   const ids = a.items.map((i) => i.exercise_id);
   const [{ readiness, constraints, beginner, plan_dose }, profile, last, byId] = await Promise.all([
-    localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)), localDb.table('profile').get('profile'), lastSets(ids), exercisesById(ids),
+    localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)),
+    localDb.table('profile').get('profile'),
+    lastSets(ids),
+    exercisesById(ids),
   ]);
   const goal = goalOf(profile?.goal);
   const gym_exercises = a.items.map((it): SuggestedGymExercise => {
@@ -93,24 +164,47 @@ async function build(a: { template_id: string; title: string; items: Item[]; act
     const range = rangeFor(goal, it.exercise_id, cat);
     const prev = last.get(it.exercise_id);
     const reps = it.reps ?? prev?.reps ?? range.min;
-    const fits = prev != null && prev.date >= addDays(date, -WEIGHT_DAYS)
-      && (it.reps == null || !LOAD[it.exercise_id] || prev.reps >= it.reps - REPS_SLACK);
+    const fits =
+      prev != null &&
+      prev.date >= addDays(date, -WEIGHT_DAYS) &&
+      (it.reps == null || !LOAD[it.exercise_id] || prev.reps >= it.reps - REPS_SLACK);
     return {
-      exercise_id: it.exercise_id, name: cat?.name ?? it.name ?? 'Ejercicio', images: cat?.images ?? [], place: cat?.place ?? null,
-      sets: it.sets, reps, rir: Math.max(range.rir, minRirFor(constraints)), rest_s: it.rest_s ?? range.rest_s,
-      weight_kg: fits ? prev.weight_kg : null, ...(it.superset_next ? { superset_next: true } : {}),
+      exercise_id: it.exercise_id,
+      name: cat?.name ?? it.name ?? 'Ejercicio',
+      images: cat?.images ?? [],
+      place: cat?.place ?? null,
+      sets: it.sets,
+      reps,
+      rir: Math.max(range.rir, minRirFor(constraints)),
+      rest_s: it.rest_s ?? range.rest_s,
+      weight_kg: fits ? prev.weight_kg : null,
+      ...(it.superset_next ? { superset_next: true } : {}),
     };
   });
-  const starting = await loadStartingContext(date, { constraints: withPlanDose(constraints, plan_dose), readiness, beginner });
-  return withStartingWeights({
-    kind: 'gym', template_id: a.template_id, title: a.title, focus: 'fuerza', activity: a.activity, gym_exercises,
-    estimated_duration_min: estimateGymMinutes(gym_exercises, 60), target_rpe: Math.min(7, constraints.rpe_max), rationale_es: '',
-  }, starting);
+  const starting = await loadStartingContext(date, {
+    constraints: withPlanDose(constraints, plan_dose),
+    readiness,
+    beginner,
+  });
+  return withStartingWeights(
+    {
+      kind: 'gym',
+      template_id: a.template_id,
+      title: a.title,
+      focus: 'fuerza',
+      activity: a.activity,
+      gym_exercises,
+      estimated_duration_min: estimateGymMinutes(gym_exercises, 60),
+      target_rpe: Math.min(7, constraints.rpe_max),
+      rationale_es: '',
+    },
+    starting,
+  );
 }
 
 const homeOnly = () => {
   const acts = cachedTrainingProfile()?.activities ?? [];
-  return acts.includes('casa') && !acts.includes('gimnasio') ? 'casa' as const : 'gimnasio' as const;
+  return acts.includes('casa') && !acts.includes('gimnasio') ? ('casa' as const) : ('gimnasio' as const);
 };
 
 async function readWorkout(id: string) {
@@ -120,15 +214,21 @@ async function readWorkout(id: string) {
   return items.length ? { w, items } : null;
 }
 
-const nameFor = (w: Parameters<typeof workoutName>[0]) => workoutName(w) ?? (w.activity === 'casa' ? 'Pesas en casa' : 'Pesas');
+const nameFor = (w: Parameters<typeof workoutName>[0]) =>
+  workoutName(w) ?? (w.activity === 'casa' ? 'Pesas en casa' : 'Pesas');
 
 /** El mismo entreno otra vez; null si no tiene series de pesas. Repeticiones y peso van en pareja: los de la última vez de cada ejercicio. */
 export async function buildRepeat(workoutId: string): Promise<SuggestedWorkout | null> {
   const src = await readWorkout(workoutId);
-  return src && build({
-    template_id: `repetir:${workoutId}`, title: nameFor(src.w), activity: src.w.activity === 'casa' ? 'casa' : 'gimnasio',
-    items: src.items.map((i) => ({ ...i, reps: null })),
-  });
+  return (
+    src &&
+    build({
+      template_id: `repetir:${workoutId}`,
+      title: nameFor(src.w),
+      activity: src.w.activity === 'casa' ? 'casa' : 'gimnasio',
+      items: src.items.map((i) => ({ ...i, reps: null })),
+    })
+  );
 }
 
 /** null si lo guardado no se puede leer. */
@@ -142,14 +242,21 @@ export async function buildExercise(exercise_id: string): Promise<SuggestedGymEx
   const cat = (await exercisesById([exercise_id])).get(exercise_id);
   const profile = await localDb.table('profile').get('profile');
   const range = rangeFor(goalOf(profile?.goal), exercise_id, cat);
-  const dose = isTimedExercise({ id: exercise_id, name: cat?.name ?? '' }) ? TIMED : { sets: range.sets, reps: range.min, rest_s: range.rest_s };
-  return (await build({ template_id: 'suelto', title: '', activity: 'gimnasio', items: [{ exercise_id, ...dose }] })).gym_exercises![0]!;
+  const dose = isTimedExercise({ id: exercise_id, name: cat?.name ?? '' })
+    ? TIMED
+    : { sets: range.sets, reps: range.min, rest_s: range.rest_s };
+  return (await build({ template_id: 'suelto', title: '', activity: 'gimnasio', items: [{ exercise_id, ...dose }] }))
+    .gym_exercises![0]!;
 }
 
 /** Lo que se guarda en una rutina propia de un ejercicio ya armado. */
 export const toRoutineExercise = (e: SuggestedGymExercise): RoutineExercise => ({
-  exercise_id: e.exercise_id, name: e.name, sets: Math.min(20, Math.max(1, e.sets)), reps: Math.min(600, Math.max(1, Math.round(e.reps))),
-  rest_s: Math.min(600, Math.max(15, e.rest_s || 60)), ...(e.superset_next ? { superset_next: true } : {}),
+  exercise_id: e.exercise_id,
+  name: e.name,
+  sets: Math.min(20, Math.max(1, e.sets)),
+  reps: Math.min(600, Math.max(1, Math.round(e.reps))),
+  rest_s: Math.min(600, Math.max(15, e.rest_s || 60)),
+  ...(e.superset_next ? { superset_next: true } : {}),
 });
 
 /** Lo hecho en el reproductor como rutina propia. Un ejercicio que se cambió y volvió aparece una vez; uno que salió de la rutina va al final. */
@@ -157,11 +264,37 @@ export function routineFromLogged(w: SuggestedWorkout, logged: LoggedEntry[]): R
   const main = logged.filter((l) => !l.block);
   const setsOf = (id: string) => main.filter((l) => l.exercise_id === id).length;
   const list = w.gym_exercises ?? [];
-  const kept = list.map((e, i) => setsOf(e.exercise_id) > 0 && list.findIndex((x) => x.exercise_id === e.exercise_id) === i);
-  const gone = main.filter((l, i) => !list.some((e) => e.exercise_id === l.exercise_id) && main.findIndex((x) => x.exercise_id === l.exercise_id) === i);
+  const kept = list.map(
+    (e, i) => setsOf(e.exercise_id) > 0 && list.findIndex((x) => x.exercise_id === e.exercise_id) === i,
+  );
+  const gone = main.filter(
+    (l, i) =>
+      !list.some((e) => e.exercise_id === l.exercise_id) &&
+      main.findIndex((x) => x.exercise_id === l.exercise_id) === i,
+  );
   return [
-    ...list.flatMap(({ superset_next, ...e }, i) => (kept[i] ? [toRoutineExercise({ ...e, sets: setsOf(e.exercise_id), ...(superset_next && kept[i + 1] ? { superset_next } : {}) })] : [])),
-    ...gone.map((l) => toRoutineExercise({ exercise_id: l.exercise_id, name: l.name, images: [], sets: setsOf(l.exercise_id), reps: Number(l.reps) || 1, rir: 2, rest_s: 60 })),
+    ...list.flatMap(({ superset_next, ...e }, i) =>
+      kept[i]
+        ? [
+            toRoutineExercise({
+              ...e,
+              sets: setsOf(e.exercise_id),
+              ...(superset_next && kept[i + 1] ? { superset_next } : {}),
+            }),
+          ]
+        : [],
+    ),
+    ...gone.map((l) =>
+      toRoutineExercise({
+        exercise_id: l.exercise_id,
+        name: l.name,
+        images: [],
+        sets: setsOf(l.exercise_id),
+        reps: Number(l.reps) || 1,
+        rir: 2,
+        rest_s: 60,
+      }),
+    ),
   ];
 }
 
@@ -178,7 +311,10 @@ export async function unsafeToday(w: SuggestedWorkout): Promise<{ exercise_id: s
   const date = todayLocal();
   const { readiness, constraints } = await loadLocalContext(date, await localYesterdayMuscles(date));
   const list = w.gym_exercises ?? [];
-  const bad = new Set(unsafeItems(w, readiness, constraints, [...(await exercisesById(list.map((e) => e.exercise_id))).values()]).exercise_ids);
+  const bad = new Set(
+    unsafeItems(w, readiness, constraints, [...(await exercisesById(list.map((e) => e.exercise_id))).values()])
+      .exercise_ids,
+  );
   return list.filter((e) => bad.has(e.exercise_id)).map(({ exercise_id, name }) => ({ exercise_id, name }));
 }
 

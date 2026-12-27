@@ -27,11 +27,7 @@ describe('estadística pura (Hedges g + Welch t-test)', () => {
     expect(isStatisticallyMeaningful(noisyA, noisyB)).toBe(false);
 
     // En findPatterns tampoco debe emitir entreno_calorias por ruido
-    const days = build(10, (i) =>
-      i < 5
-        ? { workouts: 1, kcal: noisyA[i] }
-        : { workouts: 0, kcal: noisyB[i - 5] },
-    );
+    const days = build(10, (i) => (i < 5 ? { workouts: 1, kcal: noisyA[i] } : { workouts: 0, kcal: noisyB[i - 5] }));
     expect(findPatterns(days).map((f) => f.id)).not.toContain('entreno_calorias');
   });
 
@@ -65,15 +61,26 @@ describe('sodio en alerta semanal de micronutrientes', () => {
     const days = build(7, (i) => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 3000, sodium_incomplete: i < 3 }));
     const f = findPatterns(days).find((x) => x.id === 'sodio_alto');
     expect(f?.detail).toContain('promediaste al menos 3000 mg/día de sodio');
-    const completos = findPatterns(build(7, () => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 3000, sodium_incomplete: false })));
+    const completos = findPatterns(
+      build(7, () => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 3000, sodium_incomplete: false })),
+    );
     expect(completos.find((x) => x.id === 'sodio_alto')?.detail).toContain('promediaste 3000 mg/día de sodio');
   });
 
   it('sodio bajo ignora los días incompletos: solo avisa con 5 o más días completos', () => {
-    const conIncompletos = (n: number) => findPatterns(build(7, (i) => ({
-      has_swim: true, workouts: 1, fiber_g: 25, iron_mg: 12, potassium_mg: 3000, magnesium_mg: 350,
-      sodium_mg: 900, sodium_incomplete: i < n,
-    }))).find((x) => x.id === 'micronutrientes_bajos');
+    const conIncompletos = (n: number) =>
+      findPatterns(
+        build(7, (i) => ({
+          has_swim: true,
+          workouts: 1,
+          fiber_g: 25,
+          iron_mg: 12,
+          potassium_mg: 3000,
+          magnesium_mg: 350,
+          sodium_mg: 900,
+          sodium_incomplete: i < n,
+        })),
+      ).find((x) => x.id === 'micronutrientes_bajos');
     expect(conIncompletos(3)).toBeUndefined();
     expect(conIncompletos(7)).toBeUndefined();
     expect(conIncompletos(2)?.detail).toContain('sodio (900 mg/día)');

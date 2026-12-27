@@ -5,7 +5,10 @@ export const KG_PER_LB = 0.45359237;
 export const CM_PER_IN = 2.54;
 export const ML_PER_FLOZ = 29.5735295625;
 
-const round = (x: number, d: number) => { const f = 10 ** d; return Math.round(x * f) / f; };
+const round = (x: number, d: number) => {
+  const f = 10 ** d;
+  return Math.round(x * f) / f;
+};
 
 export const kgToLb = (kg: number) => kg / KG_PER_LB;
 export const lbToKg = (lb: number) => lb * KG_PER_LB;
@@ -30,7 +33,8 @@ export const lengthIn = (v: number, s: UnitSystem) => round(s === 'imperial' ? i
 export const fmtWeight = (kg: number, s: UnitSystem) => `${weightOut(kg, s)} ${weightUnit(s)}`;
 export const fmtLength = (cm: number, s: UnitSystem) => `${lengthOut(cm, s)} ${lengthUnit(s)}`;
 /** Volumen: "250 ml" / "8.5 fl oz". */
-export const fmtVolume = (ml: number, s: UnitSystem) => (s === 'imperial' ? `${round(mlToFlOz(ml), 1)} fl oz` : `${Math.round(ml)} ml`);
+export const fmtVolume = (ml: number, s: UnitSystem) =>
+  s === 'imperial' ? `${round(mlToFlOz(ml), 1)} fl oz` : `${Math.round(ml)} ml`;
 
 /** Estatura en cm → pies y pulgadas (pulgadas redondeadas; 12 pulgadas pasan a un pie). */
 export function cmToFtIn(cm: number): { ft: number; in: number } {

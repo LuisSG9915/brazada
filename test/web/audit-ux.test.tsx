@@ -8,13 +8,18 @@ vi.mock('../../src/web/health-bg', () => ({ hcBgStatus: () => status() }));
 import { HcAlert } from '../../src/web/components/HcAlert';
 import { markWeekReviewSeen, weekReviewDue } from '../../src/web/week-review-seen';
 
-beforeEach(() => { localStorage.clear(); status.mockReset(); });
+beforeEach(() => {
+  localStorage.clear();
+  status.mockReset();
+});
 
 describe('aviso de Health Connect en Hoy', () => {
   it('avisa si el sync está activado pero perdió el permiso', async () => {
     status.mockResolvedValue({ available: true, featureAvailable: true, enabled: true, granted: false });
     render(<HcAlert />);
-    expect((await screen.findByRole('link', { name: 'Revisar' })).getAttribute('href')).toBe('/perfil/salud#health-connect');
+    expect((await screen.findByRole('link', { name: 'Revisar' })).getAttribute('href')).toBe(
+      '/perfil/salud#health-connect',
+    );
   });
   it.each([
     null,
@@ -33,7 +38,12 @@ describe('aviso de Health Connect en Hoy', () => {
 describe('tarjeta de revisión semanal', () => {
   // 2026-12-20 es domingo.
   it('solo domingo y lunes', () => {
-    expect(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map(weekReviewDue)).toEqual([false, true, true, false]);
+    expect(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map(weekReviewDue)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
   it('vista el domingo, no vuelve el lunes y sí la semana siguiente', () => {
     markWeekReviewSeen('2026-12-20');

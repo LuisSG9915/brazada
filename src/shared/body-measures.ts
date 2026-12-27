@@ -21,12 +21,19 @@ export function parseMeasure(m: (typeof MEASURES)[number], raw: string): number 
 type Row = { local_date: string; deleted_at?: string | null } & Partial<Record<MeasureKey, number | null>>;
 
 /** Última medida de cada clave y su diferencia contra la anterior (null si solo hay una). Orden: más reciente primero. */
-export function latestWithChange(rows: Row[], key: MeasureKey): { value: number; date: string; change: number | null } | null {
+export function latestWithChange(
+  rows: Row[],
+  key: MeasureKey,
+): { value: number; date: string; change: number | null } | null {
   const vals = rows
     .filter((r) => !r.deleted_at && typeof r[key] === 'number' && Number.isFinite(r[key] as number))
     .sort((a, b) => b.local_date.localeCompare(a.local_date));
   if (vals.length === 0) return null;
   const cur = vals[0]!;
   const prev = vals[1];
-  return { value: cur[key] as number, date: cur.local_date, change: prev ? Math.round(((cur[key] as number) - (prev[key] as number)) * 10) / 10 : null };
+  return {
+    value: cur[key] as number,
+    date: cur.local_date,
+    change: prev ? Math.round(((cur[key] as number) - (prev[key] as number)) * 10) / 10 : null,
+  };
 }

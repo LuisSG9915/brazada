@@ -2,7 +2,13 @@ import type { ComboSuggestion } from '../../shared/combos';
 import { SLOT_LABEL, type Slot } from '../slots';
 
 /** Sugerencia de combo: esta combinación la repites seguido en este horario. */
-export function ComboSuggestionCard({ suggestion, slot, savingKey, onSave, onDismiss }: {
+export function ComboSuggestionCard({
+  suggestion,
+  slot,
+  savingKey,
+  onSave,
+  onDismiss,
+}: {
   suggestion: ComboSuggestion;
   slot: Slot;
   savingKey: string | null;
@@ -14,7 +20,9 @@ export function ComboSuggestionCard({ suggestion, slot, savingKey, onSave, onDis
       <div class="recipe-row">
         <div>
           <strong>{suggestion.suggested_name}</strong>{' '}
-          <span class="muted">· {suggestion.count} veces en {SLOT_LABEL[slot].toLowerCase()}</span>
+          <span class="muted">
+            · {suggestion.count} veces en {SLOT_LABEL[slot].toLowerCase()}
+          </span>
         </div>
         <div class="chips">
           <button type="button" class="btn" disabled={savingKey !== null} onClick={() => onSave(suggestion)}>

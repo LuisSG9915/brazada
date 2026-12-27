@@ -17,12 +17,18 @@ export function useWakeLock(active: boolean) {
     let mounted = true;
     const acquire = async () => {
       try {
-        const lock = await (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen');
+        const lock = await (
+          navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }
+        ).wakeLock?.request('screen');
         if (mounted) sentinel = lock ?? null;
         else await lock?.release();
-      } catch { /* sin wake lock */ }
+      } catch {
+        /* sin wake lock */
+      }
     };
-    const onVis = () => { if (document.visibilityState === 'visible') void acquire(); };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
     void acquire();
     document.addEventListener('visibilitychange', onVis);
     return () => {

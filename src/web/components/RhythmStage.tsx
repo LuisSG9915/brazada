@@ -9,7 +9,8 @@ import type { AudioProfile, SoundMode } from '../workout-audio';
 const FRAME_S = 1 / 32;
 const R = 92;
 const LENGTH = 2 * Math.PI * R;
-export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Reloj por cuadros. Con tope, al volver de segundo plano sigue donde iba en vez de saltarse repeticiones. */
 function useFrames(on: boolean, step: (dt: number) => void) {
@@ -17,12 +18,18 @@ function useFrames(on: boolean, step: (dt: number) => void) {
   fn.current = step;
   useEffect(() => {
     if (!on || typeof requestAnimationFrame !== 'function') return;
-    let id = 0, last = performance.now(), pending = 0;
+    let id = 0,
+      last = performance.now(),
+      pending = 0;
     const tick = () => {
       const now = performance.now();
       pending += Math.min(0.25, (now - last) / 1000);
       last = now;
-      if (pending >= FRAME_S) { const dt = pending; pending = 0; fn.current(dt); }
+      if (pending >= FRAME_S) {
+        const dt = pending;
+        pending = 0;
+        fn.current(dt);
+      }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
@@ -45,9 +52,18 @@ function useFigure(r: Rhythm, images: string[]) {
       if (photo.current.getAttribute('src') !== src) photo.current.setAttribute('src', src);
     }
   };
-  const figure = (name: string) => (r.move
-    ? <svg ref={svg} class="stage-figure" viewBox={r.move.box.join(' ')} role="img" aria-label={`Animación de ${name}`} />
-    : images[0] ? <img ref={photo} class="stage-figure stage-photo" src={images[0]} alt={name} /> : null);
+  const figure = (name: string) =>
+    r.move ? (
+      <svg
+        ref={svg}
+        class="stage-figure"
+        viewBox={r.move.box.join(' ')}
+        role="img"
+        aria-label={`Animación de ${name}`}
+      />
+    ) : images[0] ? (
+      <img ref={photo} class="stage-figure stage-photo" src={images[0]} alt={name} />
+    ) : null;
   return { draw, caption, figure };
 }
 
@@ -117,12 +133,30 @@ function StageVideo({
   );
 }
 
-export function StageRing({ part, tone, arc, children }: { part?: number; tone?: 'last' | 'rest'; arc?: preact.RefObject<SVGCircleElement | null>; children?: preact.ComponentChildren }) {
+export function StageRing({
+  part,
+  tone,
+  arc,
+  children,
+}: {
+  part?: number;
+  tone?: 'last' | 'rest';
+  arc?: preact.RefObject<SVGCircleElement | null>;
+  children?: preact.ComponentChildren;
+}) {
   return (
     <div class={`stage-ring${tone ? ` ${tone}` : ''}`}>
       <svg class="stage-arc" viewBox="0 0 200 200" aria-hidden="true">
         <circle cx="100" cy="100" r={R} />
-        <circle ref={arc} class="on" cx="100" cy="100" r={R} stroke-dasharray={LENGTH} stroke-dashoffset={LENGTH * (1 - Math.max(0, Math.min(1, part ?? 0)))} />
+        <circle
+          ref={arc}
+          class="on"
+          cx="100"
+          cy="100"
+          r={R}
+          stroke-dasharray={LENGTH}
+          stroke-dashoffset={LENGTH * (1 - Math.max(0, Math.min(1, part ?? 0)))}
+        />
       </svg>
       {children}
     </div>
@@ -130,12 +164,41 @@ export function StageRing({ part, tone, arc, children }: { part?: number; tone?:
 }
 
 /** «3, 2, 1» a pantalla completa; tocarlo pausa. Con lector de pantalla se usa el botón «Pausar» de siempre, que sigue ahí. */
-export function CountIn({ left, label, onPause, onSkip }: { left: number; label: string; onPause: () => void; onSkip?: () => void }) {
+export function CountIn({
+  left,
+  label,
+  onPause,
+  onSkip,
+}: {
+  left: number;
+  label: string;
+  onPause: () => void;
+  onSkip?: () => void;
+}) {
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div class="count-in" aria-hidden="true" onClick={onPause}><p>{label}</p><strong key={left} class="num">{left}</strong><span>Toca para pausar</span>
+    <div class="count-in" aria-hidden="true" onClick={onPause}>
+      <p>{label}</p>
+      <strong key={left} class="num">
+        {left}
+      </strong>
+      <span>Toca para pausar</span>
       {/* Para el lector de pantalla el mismo botón está en la rutina, debajo. */}
-      {onSkip && <button type="button" class="btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onSkip(); }}>Empezar ya</button>}</div>, document.body,
+      {onSkip && (
+        <button
+          type="button"
+          class="btn"
+          tabIndex={-1}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSkip();
+          }}
+        >
+          Empezar ya
+        </button>
+      )}
+    </div>,
+    document.body,
   );
 }
 
@@ -148,8 +211,26 @@ const COUNT_S = 3;
  * Serie con ritmo: el muñeco hace las repeticiones, el anillo y el número avanzan con él.
  * Solo marca el paso: no registra nada ni cierra la serie. Se reinicia con otra `key`.
  */
-export function RepStage({ id, name, images, target, start, kick, tempo, paused, sound, profile, onWaiting, onBegin, onPause, onMilestone }: {
-  id: string; name: string; images: string[]; target: number;
+export function RepStage({
+  id,
+  name,
+  images,
+  target,
+  start,
+  kick,
+  tempo,
+  paused,
+  sound,
+  profile,
+  onWaiting,
+  onBegin,
+  onPause,
+  onMilestone,
+}: {
+  id: string;
+  name: string;
+  images: string[];
+  target: number;
   /** ¿Falta que la persona empiece? Decide qué botón manda. */
   onWaiting: (waiting: boolean) => void;
   /** La persona empezó el conteo: si la rutina estaba en pausa, sigue. */
@@ -161,12 +242,17 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
   start: 'idle' | 'count' | 'run';
   /** Cambia para empezar desde fuera (audífonos). */
   kick: number;
-  tempo: Tempo; paused: boolean; sound: SoundMode; profile: AudioProfile;
+  tempo: Tempo;
+  paused: boolean;
+  sound: SoundMode;
+  profile: AudioProfile;
 }) {
   const rhythm = useMemo(() => rhythmOf(id), [id]);
   const video = useMemo(() => videoOf(id) ?? null, [id]);
   const [videoFailed, setVideoFailed] = useState(false);
-  useEffect(() => { setVideoFailed(false); }, [id]);
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [id]);
   const showVideo = Boolean(video && !videoFailed);
   const { draw, caption, figure } = useFigure(rhythm, images);
   const still = useMemo(reducedMotion, []);
@@ -186,7 +272,8 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
   const time = useRef(0);
   const countdown = useRef(COUNT_S);
   const arc = useRef<SVGCircleElement>(null);
-  const setArc = (part: number) => arc.current?.setAttribute('stroke-dashoffset', String(LENGTH * (1 - Math.max(0, Math.min(1, part)))));
+  const setArc = (part: number) =>
+    arc.current?.setAttribute('stroke-dashoffset', String(LENGTH * (1 - Math.max(0, Math.min(1, part)))));
 
   function begin() {
     time.current = 0;
@@ -219,8 +306,12 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
 
   const active = counting ? stage : 'idle';
   const videoPlaying = !paused && active !== 'done' && (active === 'run' || active === 'count' || !still);
-  useEffect(() => { if (!showVideo) draw(time.current); }, [showVideo, id]);
-  useEffect(() => { onWaiting(counting && stage === 'idle'); }, [counting, stage]);
+  useEffect(() => {
+    if (!showVideo) draw(time.current);
+  }, [showVideo, id]);
+  useEffect(() => {
+    onWaiting(counting && stage === 'idle');
+  }, [counting, stage]);
   // Sin contar, el movimiento se repite como muestra; con movimiento reducido, solo si la persona lo pidió.
   const moving = active === 'run' || active === 'count' || !still;
   useFrames(!paused && moving, (dt) => {
@@ -232,7 +323,10 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
       if (next === before) return;
       setLeft(next);
       if (next <= COUNT_S) countInCue(next, sound, profile);
-      if (next === 0) { time.current = 0; go({ stage: 'run' }); }
+      if (next === 0) {
+        time.current = 0;
+        go({ stage: 'run' });
+      }
       return;
     }
     time.current += dt * TEMPO_RATE[tempo];
@@ -243,8 +337,10 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
     if (done === live.current.rep) return;
     go({ rep: Math.min(done, target) });
     if (done < target) {
-      if (rhythm.sides === 'half' && done === Math.ceil(target / 2)) { sideCue(sound, profile); onMilestone('Cambia de lado.'); }
-      else repCue(done, target, rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo], sound, profile);
+      if (rhythm.sides === 'half' && done === Math.ceil(target / 2)) {
+        sideCue(sound, profile);
+        onMilestone('Cambia de lado.');
+      } else repCue(done, target, rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo], sound, profile);
       return;
     }
     if (rhythm.sides === 'after' && live.current.side === 1) {
@@ -264,8 +360,14 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
 
   const lastTwo = active === 'run' && target >= 5 && rep >= target - 2;
   const swap = rhythm.sides === 'half' && active === 'run' && rep === Math.ceil(target / 2);
-  const line = active === 'done' ? '¡Listo! Toca «Terminé la serie».'
-    : swap ? 'Cambia de lado' : isTwoMore(rep, target) && active === 'run' ? '¡Dos más!' : caption;
+  const line =
+    active === 'done'
+      ? '¡Listo! Toca «Terminé la serie».'
+      : swap
+        ? 'Cambia de lado'
+        : isTwoMore(rep, target) && active === 'run'
+          ? '¡Dos más!'
+          : caption;
   return (
     <div class={`stage${lastTwo || active === 'done' ? ' last' : ''}`}>
       <StageRing arc={arc} tone={lastTwo || active === 'done' ? 'last' : undefined}>
@@ -278,41 +380,74 @@ export function RepStage({ id, name, images, target, start, kick, tempo, paused,
             playing={videoPlaying}
             onError={() => setVideoFailed(true)}
           />
-        ) : figure(name)}
+        ) : (
+          figure(name)
+        )}
       </StageRing>
       {counting && (
         <p class="stage-count num" aria-hidden="true">
-          <strong key={rep}>{active === 'done' ? target : rep}</strong><span> / {target}</span>
+          <strong key={rep}>{active === 'done' ? target : rep}</strong>
+          <span> / {target}</span>
           {rhythm.sides === 'after' && active !== 'idle' && <em>Lado {side} de 2</em>}
         </p>
       )}
-      <p class="stage-line" aria-hidden="true">{line}</p>
+      <p class="stage-line" aria-hidden="true">
+        {line}
+      </p>
       {counting && (active === 'idle' || active === 'done') && (
         <button type="button" class={active === 'idle' ? 'btn primary' : 'link'} onClick={begin}>
           {active === 'idle' ? 'Empezar con ritmo' : 'Repetir el conteo'}
         </button>
       )}
-      {active === 'count' && !paused && <CountIn left={left} label={side === 2 ? 'Cambia de lado' : name} onPause={onPause} />}
+      {active === 'count' && !paused && (
+        <CountIn left={left} label={side === 2 ? 'Cambia de lado' : name} onPause={onPause} />
+      )}
     </div>
   );
 }
 
 /** Pasos por tiempo: el mismo anillo con su cronómetro. La postura se queda quieta mientras corre. */
-export function TimedStage({ id, name, images, part, holding, paused, note, children }: {
-  id: string; name: string; images: string[]; part: number; holding: boolean; paused: boolean; /** Lado que toca; manda sobre la descripción del movimiento. */ note?: string | null; children: preact.ComponentChildren;
+export function TimedStage({
+  id,
+  name,
+  images,
+  part,
+  holding,
+  paused,
+  note,
+  children,
+}: {
+  id: string;
+  name: string;
+  images: string[];
+  part: number;
+  holding: boolean;
+  paused: boolean;
+  /** Lado que toca; manda sobre la descripción del movimiento. */ note?: string | null;
+  children: preact.ComponentChildren;
 }) {
   const rhythm = useMemo(() => rhythmOf(id), [id]);
   const video = useMemo(() => videoOf(id) ?? null, [id]);
   const [videoFailed, setVideoFailed] = useState(false);
-  useEffect(() => { setVideoFailed(false); }, [id]);
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [id]);
   const showVideo = Boolean(video && !videoFailed);
   const holdAt = holding ? video?.hold_at_s : undefined;
   const { draw, caption, figure } = useFigure(rhythm, images);
   const time = useRef(0);
   const steadyAt = holding ? rhythm.move?.steadyAt : undefined;
-  useEffect(() => { time.current = steadyAt ?? 0; draw(time.current); }, [id, steadyAt]);
-  useEffect(() => { if (!showVideo) draw(time.current); }, [showVideo]);
-  useFrames(!paused && steadyAt == null && !reducedMotion(), (dt) => { time.current += dt; draw(time.current); });
+  useEffect(() => {
+    time.current = steadyAt ?? 0;
+    draw(time.current);
+  }, [id, steadyAt]);
+  useEffect(() => {
+    if (!showVideo) draw(time.current);
+  }, [showVideo]);
+  useFrames(!paused && steadyAt == null && !reducedMotion(), (dt) => {
+    time.current += dt;
+    draw(time.current);
+  });
   return (
     <div class="stage">
       <StageRing part={part}>
@@ -326,10 +461,14 @@ export function TimedStage({ id, name, images, part, holding, paused, note, chil
             holdAt={holdAt}
             onError={() => setVideoFailed(true)}
           />
-        ) : figure(name)}
+        ) : (
+          figure(name)
+        )}
       </StageRing>
       {children}
-      <p class="stage-line" aria-hidden="true">{note ?? caption}</p>
+      <p class="stage-line" aria-hidden="true">
+        {note ?? caption}
+      </p>
     </div>
   );
 }

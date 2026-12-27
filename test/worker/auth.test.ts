@@ -22,7 +22,10 @@ const post = (path: string, body: unknown, cookie?: string) =>
 async function requestCode(email = EMAIL): Promise<string> {
   const res = await post('/api/auth/request', { email });
   expect(res.status).toBe(204);
-  const line = logSpy.mock.calls.map((c: any[]) => String(c[0])).reverse().find((l: string) => l.startsWith(`[otp] ${email}`));
+  const line = logSpy.mock.calls
+    .map((c: any[]) => String(c[0]))
+    .reverse()
+    .find((l: string) => l.startsWith(`[otp] ${email}`));
   return line!.split(' ').pop()!;
 }
 
@@ -38,7 +41,13 @@ it('flujo completo crea usuario y sesión', async () => {
   expect(cookie).toMatch(/SameSite=Lax/i);
   const me = await SELF.fetch('https://x/api/me', { headers: { cookie: cookie.split(';')[0] } });
   expect(me.status).toBe(200);
-  expect(await me.json()).toEqual({ userId, email: EMAIL, tz: 'America/Mexico_City', tz_updated_at: null, is_reviewer: false });
+  expect(await me.json()).toEqual({
+    userId,
+    email: EMAIL,
+    tz: 'America/Mexico_City',
+    tz_updated_at: null,
+    is_reviewer: false,
+  });
   const profile = await env.DB.prepare('SELECT user_id FROM profiles WHERE user_id = ?').bind(userId).first();
   expect(profile).not.toBeNull();
 });
@@ -104,7 +113,11 @@ it('sesión expirada → 401', async () => {
 it('tope diario: con 10 códigos en 24 h la solicitud da 429 aunque pasen los 15 min', async () => {
   const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
   for (let i = 0; i < 10; i++) {
-    await env.DB.prepare("INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 0, ?)").bind(EMAIL, old, old).run();
+    await env.DB.prepare(
+      "INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 0, ?)",
+    )
+      .bind(EMAIL, old, old)
+      .run();
   }
   expect((await post('/api/auth/request', { email: EMAIL })).status).toBe(429);
 });
@@ -112,7 +125,11 @@ it('tope diario: con 10 códigos en 24 h la solicitud da 429 aunque pasen los 15
 it('tope diario de intentos fallidos: con 20 fallos en 24 h ni el código correcto entra', async () => {
   const old = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   for (let i = 0; i < 4; i++) {
-    await env.DB.prepare("INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 5, ?)").bind(EMAIL, old, old).run();
+    await env.DB.prepare(
+      "INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 5, ?)",
+    )
+      .bind(EMAIL, old, old)
+      .run();
   }
   const code = await requestCode();
   expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
@@ -128,7 +145,9 @@ it('si el envío del correo falla no queda código guardado, pasa signal de time
   await expect(rc({ ...env, DEV_LOG_OTP: undefined } as any, EMAIL)).rejects.toThrow(/resend/);
   fetchSpy.mockRestore();
   expect(capturedInit?.signal).toBeInstanceOf(AbortSignal);
-  const n = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+  const n = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?')
+    .bind(EMAIL)
+    .first<{ n: number }>();
   expect(n!.n).toBe(0);
 });
 
@@ -136,7 +155,9 @@ it('OTP atómico: requestCode concurrente respeta el tope de 3 e inserta antes d
   const { requestCode: rc, OTP_MAX_REQUESTS } = await import('../../src/worker/auth/otp');
   let rowsDuringSend = 0;
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
-    const row = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+    const row = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?')
+      .bind(EMAIL)
+      .first<{ n: number }>();
     rowsDuringSend = Math.max(rowsDuringSend, row?.n ?? 0);
     return new Response(JSON.stringify({ id: 'ok' }), { status: 200 });
   });
@@ -146,7 +167,9 @@ it('OTP atómico: requestCode concurrente respeta el tope de 3 e inserta antes d
   fetchSpy.mockRestore();
   expect(results.filter(Boolean)).toHaveLength(OTP_MAX_REQUESTS);
   expect(rowsDuringSend).toBeGreaterThanOrEqual(1);
-  const stored = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?').bind(EMAIL).first<{ n: number }>();
+  const stored = await env.DB.prepare('SELECT count(*) n FROM auth_codes WHERE email = ?')
+    .bind(EMAIL)
+    .first<{ n: number }>();
   expect(stored!.n).toBe(OTP_MAX_REQUESTS);
 });
 
@@ -168,14 +191,20 @@ it('OTP atómico: verifyCode concurrente consume el código solo una vez y no su
 });
 
 it('POST a la API sin content-type JSON → 415 (protección CSRF)', async () => {
-  const res = await SELF.fetch('https://x/api/auth/request', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ email: EMAIL }) });
+  const res = await SELF.fetch('https://x/api/auth/request', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: JSON.stringify({ email: EMAIL }),
+  });
   expect(res.status).toBe(415);
 });
 
 it('el perfil creado al entrar se puede sincronizar y no le gana a la primera edición del teléfono', async () => {
   const res = await post('/api/auth/verify', { email: EMAIL, code: await requestCode() });
   const { userId } = await res.json<{ userId: string }>();
-  const p = await env.DB.prepare('SELECT updated_at, synced_at FROM profiles WHERE user_id = ?').bind(userId).first<any>();
+  const p = await env.DB.prepare('SELECT updated_at, synced_at FROM profiles WHERE user_id = ?')
+    .bind(userId)
+    .first<any>();
   expect(p.updated_at).toBe('1970-01-01T00:00:00.000Z');
   expect(p.synced_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 });
@@ -193,7 +222,9 @@ it('seguridad: una IP no puede pedir más de 10 códigos por hora (aunque cambie
     const out: number[] = [];
     for (let i = 0; i < n; i++) {
       const r = await SELF.fetch('https://x/api/auth/request', {
-        method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify({ email: `u${i}@x.com` }),
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+        body: JSON.stringify({ email: `u${i}@x.com` }),
       });
       out.push(r.status);
     }
@@ -205,14 +236,20 @@ it('seguridad: una IP no puede pedir más de 10 códigos por hora (aunque cambie
 });
 
 const DAY = 86_400_000;
-const loginCookie = async () => (await post('/api/auth/verify', { email: EMAIL, code: await requestCode() })).headers.get('set-cookie')!.split(';')[0];
+const loginCookie = async () =>
+  (await post('/api/auth/verify', { email: EMAIL, code: await requestCode() })).headers
+    .get('set-cookie')!
+    .split(';')[0];
 const me = (cookie: string) => SELF.fetch('https://x/api/me', { headers: { cookie } });
-const session = () => env.DB.prepare('SELECT expires_at, created_at FROM sessions').first<{ expires_at: string; created_at: string }>();
+const session = () =>
+  env.DB.prepare('SELECT expires_at, created_at FROM sessions').first<{ expires_at: string; created_at: string }>();
 
 it('la sesión se renueva con el uso: fila y cookie, como máximo una vez al día', async () => {
   const cookie = await loginCookie();
   expect((await me(cookie)).headers.get('set-cookie')).toBeNull();
-  await env.DB.prepare('UPDATE sessions SET expires_at = ?').bind(new Date(Date.now() + 5 * DAY).toISOString()).run();
+  await env.DB.prepare('UPDATE sessions SET expires_at = ?')
+    .bind(new Date(Date.now() + 5 * DAY).toISOString())
+    .run();
   const res = await me(cookie);
   expect(res.headers.get('set-cookie')).toContain(cookie);
   expect(res.headers.get('set-cookie')).toMatch(/Max-Age=2592000.*HttpOnly/i);
@@ -222,7 +259,9 @@ it('la sesión se renueva con el uso: fila y cookie, como máximo una vez al dí
 
 it('renovar no rejuvenece una sesión sin created_at (la reautenticación reciente sigue exigiéndose)', async () => {
   const cookie = await loginCookie();
-  await env.DB.prepare('UPDATE sessions SET created_at = NULL, expires_at = ?').bind(new Date(Date.now() + 5 * DAY).toISOString()).run();
+  await env.DB.prepare('UPDATE sessions SET created_at = NULL, expires_at = ?')
+    .bind(new Date(Date.now() + 5 * DAY).toISOString())
+    .run();
   await me(cookie);
   expect(Date.parse((await session())!.created_at)).toBeLessThan(Date.now() - 24 * DAY);
 });
@@ -237,7 +276,10 @@ it('el sync en segundo plano no gasta la renovación que necesita el WebView', a
 
 it('zona horaria: el primer dispositivo la confirma, otro no la pisa y un cambio explícito sí', async () => {
   const cookie = await loginCookie();
-  const setTz = async (tz: unknown, claim: boolean) => { const r = await post('/api/me/tz', { tz, claim }, cookie); return r.ok ? ((await r.json()) as any).tz : r.status; };
+  const setTz = async (tz: unknown, claim: boolean) => {
+    const r = await post('/api/me/tz', { tz, claim }, cookie);
+    return r.ok ? ((await r.json()) as any).tz : r.status;
+  };
   expect(((await (await me(cookie)).json()) as any).tz_updated_at).toBeNull();
   expect(await setTz('America/Tijuana', true)).toBe('America/Tijuana');
   expect(await setTz('Europe/Madrid', true)).toBe('America/Tijuana');

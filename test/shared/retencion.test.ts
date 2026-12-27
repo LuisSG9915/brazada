@@ -27,6 +27,12 @@ describe('travesiaProgress', () => {
 });
 
 it('las insignias de racha no desaparecen al salir de la ventana de 28 días', () => {
-  const p: Progress = { end: '2026-12-13', days: [], targets: null, weights: [], totals: { logged_days: 14, workouts: 0, swim_m: 0, best_streak: 14 } };
+  const p: Progress = {
+    end: '2026-12-13',
+    days: [],
+    targets: null,
+    weights: [],
+    totals: { logged_days: 14, workouts: 0, swim_m: 0, best_streak: 14 },
+  };
   expect(badgesFor(p).find((b) => b.id === 'streak-14')!.earned).toBe(true);
 });

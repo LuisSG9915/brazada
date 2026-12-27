@@ -5,7 +5,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 
 vi.mock('../../src/web/exercise-catalog', () => ({ refreshExerciseCatalog: vi.fn(async () => {}) }));
-vi.mock('../../src/web/today', async (orig) => ({ ...(await orig<typeof import('../../src/web/today')>()), todayLocal: () => '2026-12-26' }));
+vi.mock('../../src/web/today', async (orig) => ({
+  ...(await orig<typeof import('../../src/web/today')>()),
+  todayLocal: () => '2026-12-26',
+}));
 
 import { localDb } from '../../src/web/db/local';
 import { Musculatura } from '../../src/web/screens/Musculatura';
@@ -20,11 +23,17 @@ beforeEach(async () => {
 });
 
 it('renderiza estado vacío sereno cuando no hay entrenos registrados', async () => {
-  render(<LocationProvider><Musculatura /></LocationProvider>);
+  render(
+    <LocationProvider>
+      <Musculatura />
+    </LocationProvider>,
+  );
   expect(await screen.findByText(/Descansar también es parte del ritmo/)).toBeTruthy();
   expect(screen.getByText('Tu musculatura')).toBeTruthy();
   expect(screen.getByText('Flor de equilibrio')).toBeTruthy();
-  expect(screen.getByRole('link', { name: /Ver ejercicios de/i }).getAttribute('href')).toBe('/entreno/sugerido?ver=pesas&grupo=espalda');
+  expect(screen.getByRole('link', { name: /Ver ejercicios de/i }).getAttribute('href')).toBe(
+    '/entreno/sugerido?ver=pesas&grupo=espalda',
+  );
 });
 
 it('sincroniza periodo, stepper, vista Frente/Espalda, mapa SVG y filtro del inspector', async () => {
@@ -42,7 +51,11 @@ it('sincroniza periodo, stepper, vista Frente/Espalda, mapa SVG y filtro del ins
     { id: 's3', workout_id: 'w2', ord: 0, exercise_id: 'ex_sentadilla', reps: 12 },
   ]);
 
-  render(<LocationProvider><Musculatura /></LocationProvider>);
+  render(
+    <LocationProvider>
+      <Musculatura />
+    </LocationProvider>,
+  );
   await waitFor(() => expect(screen.getByText(/Remo con mancuerna/)).toBeTruthy());
 
   // Cambia vista a Frente y selecciona Pecho desde la lista
@@ -51,7 +64,9 @@ it('sincroniza periodo, stepper, vista Frente/Espalda, mapa SVG y filtro del ins
   expect(screen.getByRole('group', { name: 'Mapa muscular vista frontal' })).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Pecho' }));
-  expect(screen.getByRole('link', { name: 'Ver ejercicios de Pecho →' }).getAttribute('href')).toBe('/entreno/sugerido?ver=pesas&grupo=pecho');
+  expect(screen.getByRole('link', { name: 'Ver ejercicios de Pecho →' }).getAttribute('href')).toBe(
+    '/entreno/sugerido?ver=pesas&grupo=pecho',
+  );
 
   // Ir a semana pasada muestra Sentadilla goblet
   fireEvent.click(screen.getByRole('button', { name: 'Periodo anterior' }));

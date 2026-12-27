@@ -1,8 +1,12 @@
 export type Slot = 'desayuno' | 'colacion_am' | 'comida' | 'colacion_pm' | 'cena' | 'post_entreno';
 
 export const SLOT_LABEL: Record<Slot, string> = {
-  desayuno: 'Desayuno', colacion_am: 'Colación de la mañana', comida: 'Comida',
-  colacion_pm: 'Colación de la tarde', cena: 'Cena', post_entreno: 'Después de entrenar',
+  desayuno: 'Desayuno',
+  colacion_am: 'Colación de la mañana',
+  comida: 'Comida',
+  colacion_pm: 'Colación de la tarde',
+  cena: 'Cena',
+  post_entreno: 'Después de entrenar',
 };
 
 /** Horario sugerido por la hora local; la madrugada (0–4 h) cuenta como cena. */

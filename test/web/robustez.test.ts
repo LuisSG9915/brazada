@@ -3,7 +3,10 @@ import { it, expect, vi, afterEach } from 'vitest';
 import { requestPersistentStorage } from '../../src/web/storage-persist';
 import { installClientErrorReporting } from '../../src/web/client-errors';
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it('persist: pide una sola vez y devuelve true si se concede', async () => {
   const persist = vi.fn(async () => true);

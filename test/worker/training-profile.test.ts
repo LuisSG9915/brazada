@@ -8,8 +8,16 @@ let cookie = '';
 
 async function login(userId: string) {
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(userId, `${userId}@x.com`, 'America/Mexico_City', NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(
+      userId,
+      `${userId}@x.com`,
+      'America/Mexico_City',
+      NOW,
+    ),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   cookie = `sid=s_${userId}`;
 }
@@ -49,7 +57,9 @@ it('PUT guarda y GET lo devuelve; datos inválidos → 400', async () => {
 it('remove-equipment quita aletas de natación y actualiza updated_at', async () => {
   await call('PUT', '/api/training-profile', { ...defaultTrainingProfile(), onboarding_state: 'done' });
   await env.DB.prepare("UPDATE training_profiles SET updated_at = '2020-01-01T00:00:00.000Z'").run();
-  const r = await (await call('POST', '/api/training-profile/remove-equipment', { place: 'natacion', item: 'aletas' })).json<any>();
+  const r = await (
+    await call('POST', '/api/training-profile/remove-equipment', { place: 'natacion', item: 'aletas' })
+  ).json<any>();
   expect(r.equipment.natacion).not.toContain('aletas');
   expect(r.equipment.natacion).toContain('paletas');
   expect(r.updated_at > '2020-01-01').toBe(true);
@@ -60,7 +70,9 @@ it('remove-equipment quita aletas de natación y actualiza updated_at', async ()
 it('remove-equipment del último equipo de casa deja casa vacío; desconocido es no-op; inválido 400', async () => {
   const p = defaultTrainingProfile();
   await call('PUT', '/api/training-profile', { ...p, equipment: { ...p.equipment, casa: ['ligas'] } });
-  const r = await (await call('POST', '/api/training-profile/remove-equipment', { place: 'casa', item: 'ligas' })).json<any>();
+  const r = await (
+    await call('POST', '/api/training-profile/remove-equipment', { place: 'casa', item: 'ligas' })
+  ).json<any>();
   expect(r.equipment.casa).toEqual([]);
   const noop = await call('POST', '/api/training-profile/remove-equipment', { place: 'casa', item: 'nada' });
   expect(noop.status).toBe(200);

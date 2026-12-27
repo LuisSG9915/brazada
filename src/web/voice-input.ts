@@ -15,11 +15,14 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
   const mountedRef = useRef(true);
 
   // Al desmontar: nada de estados fuera de pantalla y la grabación activa se cancela.
-  useEffect(() => () => {
-    mountedRef.current = false;
-    recordingRef.current?.cancel();
-    recordingRef.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      recordingRef.current?.cancel();
+      recordingRef.current = null;
+    },
+    [],
+  );
 
   async function finishRecording(rec: Recording) {
     if (recordingRef.current !== rec) return;
@@ -28,15 +31,24 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
     setTranscribing(true);
     try {
       const audio = await rec.stop();
-      const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
+      const r = await apiJson<{ text?: string; error?: string }>('/api/meals/transcribe', {
+        method: 'POST',
+        body: JSON.stringify({ audio }),
+      });
       if (!mountedRef.current) return;
       if (r.text) onTranscript(r.text);
       else onError('No te entendimos. Intenta hablar más cerca del micrófono o escríbelo.');
     } catch (err) {
       if (!mountedRef.current) return;
       const status = (err as { status?: number }).status;
-      onError(status === 429 ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.' : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.');
-    } finally { if (mountedRef.current) setTranscribing(false); }
+      onError(
+        status === 429
+          ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.'
+          : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.',
+      );
+    } finally {
+      if (mountedRef.current) setTranscribing(false);
+    }
   }
 
   async function toggleVoice() {

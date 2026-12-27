@@ -4,8 +4,7 @@ export const isMovementProfile = (v: unknown): v is MovementProfile =>
   typeof v === 'string' && (MOVEMENT_PROFILES as readonly string[]).includes(v);
 
 export type DailyGoal =
-  | { kind: 'steps'; steps: number; active_min: number }
-  | { kind: 'sessions_week'; sessions: number };
+  { kind: 'steps'; steps: number; active_min: number } | { kind: 'sessions_week'; sessions: number };
 export type MovementDefaults = { goal: DailyGoal; home: 'habito' | 'plan' };
 
 const FUERZA = new Set(['gimnasio', 'casa', 'fuerza']);
@@ -27,9 +26,12 @@ export type AutoKind = 'swim' | 'gym' | 'walk';
  * luego, lo que dijo en la bienvenida; sin respuesta, lo que registra.
  */
 export function defaultAutoKind(a: {
-  movement: MovementProfile | null; goal: string | null;
+  movement: MovementProfile | null;
+  goal: string | null;
   /** Qué registró en los últimos 28 días: natación, pesas u otra cosa (correr, bici…). */
-  swims: boolean; lifts: boolean; others: boolean;
+  swims: boolean;
+  lifts: boolean;
+  others: boolean;
 }): AutoKind {
   if (a.swims || a.goal === 'rendimiento') return 'swim';
   if (a.movement === 'gym') return 'gym';
@@ -45,7 +47,10 @@ export function movementDefaults(mp: MovementProfile | null, activities: readonl
 }
 
 /** Sugiere subir de perfil con ≥2 entrenos de la categoría superior. Nunca baja ni cambia solo. */
-export function suggestProfileChange(mp: MovementProfile, recentWorkoutActivities: readonly string[]): MovementProfile | null {
+export function suggestProfileChange(
+  mp: MovementProfile,
+  recentWorkoutActivities: readonly string[],
+): MovementProfile | null {
   const cats = recentWorkoutActivities.map(categoryOf);
   const fuerza = cats.filter((c) => c === 'fuerza').length;
   const deporte = cats.filter((c) => c === 'deporte').length;

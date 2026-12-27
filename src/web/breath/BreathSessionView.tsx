@@ -37,11 +37,7 @@ export function BreathSessionView({
   const { view } = run;
   const counting = run.stage === 'countdown';
   const paused = run.stage === 'paused';
-  const statusText = counting
-    ? `Empieza en ${view.count}`
-    : paused
-      ? 'En pausa'
-      : PHASE_TEXT[view.type];
+  const statusText = counting ? `Empieza en ${view.count}` : paused ? 'En pausa' : PHASE_TEXT[view.type];
 
   return (
     <main class={night ? 'breath-run breath-night' : 'breath-run'}>
@@ -62,7 +58,8 @@ export function BreathSessionView({
           <div class="breath-meta">
             <span class="breath-pattern-pill">{patternLabel}</span>
             <span class="breath-cycle num">
-              Ciclo {view.cycle + 1} de {run.tempo !== 0 ? '~' : ''}{view.totalCycles}
+              Ciclo {view.cycle + 1} de {run.tempo !== 0 ? '~' : ''}
+              {view.totalCycles}
             </span>
           </div>
         )}
@@ -104,14 +101,12 @@ export function BreathSessionView({
       </div>
 
       {/* Solo transiciones discretas: nunca contadores por segundo para no saturar TalkBack/VoiceOver. */}
-      <p class="sr" role="status">{statusText}</p>
+      <p class="sr" role="status">
+        {statusText}
+      </p>
 
       {run.audioBlocked && (
-        <button
-          type="button"
-          class="chip breath-audio-retry"
-          onClick={() => run.setSoundscape(run.soundscape)}
-        >
+        <button type="button" class="chip breath-audio-retry" onClick={() => run.setSoundscape(run.soundscape)}>
           Audio bloqueado — toca para activar
         </button>
       )}
@@ -119,30 +114,42 @@ export function BreathSessionView({
       {controls && (
         <div class="breath-dock" role="group" aria-label="Controles de la sesión">
           <div class="breath-dock-primary">
+            {!counting &&
+              (paused ? (
+                <button type="button" class="btn primary" onClick={run.resume}>
+                  Continuar
+                </button>
+              ) : (
+                <button type="button" class="btn primary" onClick={run.pause}>
+                  Pausa
+                </button>
+              ))}
             {!counting && (
-              paused
-                ? <button type="button" class="btn primary" onClick={run.resume}>Continuar</button>
-                : <button type="button" class="btn primary" onClick={run.pause}>Pausa</button>
-            )}
-            {!counting && (
-              <button
-                type="button"
-                class="btn"
-                aria-pressed={run.soundOn}
-                onClick={run.toggleSound}
-              >
+              <button type="button" class="btn" aria-pressed={run.soundOn} onClick={run.toggleSound}>
                 {run.soundOn ? 'Silenciar sonido' : 'Activar sonido'}
               </button>
             )}
-            <button type="button" class="btn" onClick={run.stop}>Terminar</button>
+            <button type="button" class="btn" onClick={run.stop}>
+              Terminar
+            </button>
           </div>
 
           {!counting && (
             <div class="breath-dock-secondary">
-              <button type="button" class="btn breath-dock-sm" disabled={!run.canTempo(-1)} onClick={() => run.adjustTempo(-1)}>
+              <button
+                type="button"
+                class="btn breath-dock-sm"
+                disabled={!run.canTempo(-1)}
+                onClick={() => run.adjustTempo(-1)}
+              >
                 Más rápido (−0.5 s)
               </button>
-              <button type="button" class="btn breath-dock-sm" disabled={!run.canTempo(1)} onClick={() => run.adjustTempo(1)}>
+              <button
+                type="button"
+                class="btn breath-dock-sm"
+                disabled={!run.canTempo(1)}
+                onClick={() => run.adjustTempo(1)}
+              >
                 Más lento (+0.5 s)
               </button>
               {maxMin === undefined && (
@@ -167,7 +174,8 @@ export function BreathSessionView({
               )}
               {run.tempo !== 0 && (
                 <p class="muted breath-tempo">
-                  Ritmo {run.tempo > 0 ? '+' : '−'}{Math.abs(run.tempo) / 1000} s por fase
+                  Ritmo {run.tempo > 0 ? '+' : '−'}
+                  {Math.abs(run.tempo) / 1000} s por fase
                 </p>
               )}
             </div>

@@ -2,7 +2,20 @@ import { useEffect, useState } from 'preact/hooks';
 import { fmtVolume } from '../../shared/units';
 import { getUnits } from '../units';
 import { useLocation } from 'preact-iso';
-import { IconCamera, IconMic, IconChart, IconCheck, IconCompass, IconDrop, IconHome, IconPlus, IconScale, IconSparkles, IconUtensils, IconWave } from './Icons';
+import {
+  IconCamera,
+  IconMic,
+  IconChart,
+  IconCheck,
+  IconCompass,
+  IconDrop,
+  IconHome,
+  IconPlus,
+  IconScale,
+  IconSparkles,
+  IconUtensils,
+  IconWave,
+} from './Icons';
 import { queryDate, todayLocal } from '../today';
 import { QuickLog } from './QuickLog';
 import { WeightForm } from './WeightForm';
@@ -22,7 +35,9 @@ export function TabBar() {
   const [form, setForm] = useState<'voz' | 'peso' | null>(null);
 
   useEffect(() => setOpen(false), [path]);
-  useEffect(() => { if (!open) setForm(null); }, [open]);
+  useEffect(() => {
+    if (!open) setForm(null);
+  }, [open]);
   const visible = TAB_PATHS.includes(path);
   const dialogRef = useDialogFocus(visible && open, () => setOpen(false));
   useBackHandler(visible && open, () => setOpen(false));
@@ -68,9 +83,18 @@ export function TabBar() {
       class={`tb-tab${active ? ' active' : ''}`}
       href={href}
       aria-current={active ? 'page' : undefined}
-      onClick={replace ? (e) => { e.preventDefault(); e.stopPropagation(); route(href, true); } : undefined}
+      onClick={
+        replace
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              route(href, true);
+            }
+          : undefined
+      }
     >
-      {icon}<span>{label}</span>
+      {icon}
+      <span>{label}</span>
     </a>
   );
 
@@ -78,36 +102,93 @@ export function TabBar() {
     <>
       {open && (
         <div class="sheet-backdrop" onClick={() => setOpen(false)}>
-          <div ref={dialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Registrar" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={dialogRef}
+            class="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Registrar"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div class="sheet-head">
-              <strong>{form === 'voz' ? 'Dictar entreno o agua' : form === 'peso' ? 'Registrar peso' : 'Registrar'}</strong>
-              <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setOpen(false)}>×</button>
+              <strong>
+                {form === 'voz' ? 'Dictar entreno o agua' : form === 'peso' ? 'Registrar peso' : 'Registrar'}
+              </strong>
+              <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setOpen(false)}>
+                ×
+              </button>
             </div>
             {form === 'peso' ? (
               <div class="card sheet-form">
-                <WeightForm id="sheet-weight" date={date ?? todayLocal()} autoFocus onDone={(msg) => { setOpen(false); toast.show(msg); }} />
+                <WeightForm
+                  id="sheet-weight"
+                  date={date ?? todayLocal()}
+                  autoFocus
+                  onDone={(msg) => {
+                    setOpen(false);
+                    toast.show(msg);
+                  }}
+                />
               </div>
             ) : form === 'voz' ? (
               <QuickLog
                 date={date ?? todayLocal()}
                 onBack={() => setForm(null)}
-                onDone={(msg) => { setOpen(false); toast.show(msg); }}
+                onDone={(msg) => {
+                  setOpen(false);
+                  toast.show(msg);
+                }}
               />
             ) : (
               <>
-                <a class="sheet-card sheet-card-hero" href={`/comida/nueva?captura=foto${date ? `&date=${date}` : ''}`} onClick={go}><IconCamera size={26} /><span>Foto de comida</span></a>
-                <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`} onClick={go}><IconMic size={26} /><span>Dictar comida</span></a>
-                <a class="sheet-card" href={`/comida/nueva${suffix}`} onClick={go}><IconUtensils size={26} /><span>Comida</span></a>
-                <a class="sheet-card" href={`/entreno/nuevo${suffix}`} onClick={go}><IconWave size={26} /><span>Entreno</span></a>
-                <button type="button" class="sheet-card" onClick={() => void onWater()} aria-label={`+${fmtVolume(250, getUnits())} de agua`}>
-                  <IconDrop size={26} /><span>Agua</span><small>+{fmtVolume(250, getUnits())}</small>
+                <a
+                  class="sheet-card sheet-card-hero"
+                  href={`/comida/nueva?captura=foto${date ? `&date=${date}` : ''}`}
+                  onClick={go}
+                >
+                  <IconCamera size={26} />
+                  <span>Foto de comida</span>
+                </a>
+                <a class="sheet-card" href={`/comida/nueva?captura=voz${date ? `&date=${date}` : ''}`} onClick={go}>
+                  <IconMic size={26} />
+                  <span>Dictar comida</span>
+                </a>
+                <a class="sheet-card" href={`/comida/nueva${suffix}`} onClick={go}>
+                  <IconUtensils size={26} />
+                  <span>Comida</span>
+                </a>
+                <a class="sheet-card" href={`/entreno/nuevo${suffix}`} onClick={go}>
+                  <IconWave size={26} />
+                  <span>Entreno</span>
+                </a>
+                <button
+                  type="button"
+                  class="sheet-card"
+                  onClick={() => void onWater()}
+                  aria-label={`+${fmtVolume(250, getUnits())} de agua`}
+                >
+                  <IconDrop size={26} />
+                  <span>Agua</span>
+                  <small>+{fmtVolume(250, getUnits())}</small>
                 </button>
-                <a class="sheet-card" href={`/checkin${suffix}`} onClick={go}><IconCheck size={26} /><span>Check-in</span></a>
+                <a class="sheet-card" href={`/checkin${suffix}`} onClick={go}>
+                  <IconCheck size={26} />
+                  <span>Check-in</span>
+                </a>
                 {!gentle && (
-                  <button type="button" class="sheet-card" onClick={() => setForm('peso')}><IconScale size={26} /><span>Peso</span></button>
+                  <button type="button" class="sheet-card" onClick={() => setForm('peso')}>
+                    <IconScale size={26} />
+                    <span>Peso</span>
+                  </button>
                 )}
-                <button type="button" class={gentle ? 'sheet-card sheet-card-wide' : 'sheet-card'} onClick={() => setForm('voz')}>
-                  <IconSparkles size={26} /><span>Dictar entreno o agua</span>
+                <button
+                  type="button"
+                  class={gentle ? 'sheet-card sheet-card-wide' : 'sheet-card'}
+                  onClick={() => setForm('voz')}
+                >
+                  <IconSparkles size={26} />
+                  <span>Dictar entreno o agua</span>
                 </button>
               </>
             )}
@@ -118,7 +199,13 @@ export function TabBar() {
       <nav class="tabbar" aria-label="Secciones" onKeyDown={onNavKey}>
         {tab(`/${suffix}`, 'Hoy', <IconHome size={22} />, path === '/', true)}
         {tab('/descubre', 'Descubre', <IconCompass size={22} />, path === '/descubre', true)}
-        <button type="button" class="tab-fab" aria-label="Registrar" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button
+          type="button"
+          class="tab-fab"
+          aria-label="Registrar"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
           <IconPlus size={26} />
         </button>
         {tab(`/entreno/sugerido${suffix}`, 'Ejercicio', <IconWave size={22} />, path === '/entreno/sugerido', true)}

@@ -77,8 +77,9 @@ export function saveAudioProfile(profile: AudioProfile): void {
 
 export function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctor = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
-    ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctor =
+    (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext })
+      .AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   try {
     if (!audioCtx) audioCtx = new Ctor();
@@ -99,13 +100,7 @@ export async function ensureResumed(ctx: AudioContext): Promise<boolean> {
   return true;
 }
 
-function scheduleTone(
-  ctx: AudioContext,
-  freq: number,
-  durationMs: number,
-  delayMs: number,
-  opts?: ToneOptions,
-): void {
+function scheduleTone(ctx: AudioContext, freq: number, durationMs: number, delayMs: number, opts?: ToneOptions): void {
   try {
     const start = ctx.currentTime + delayMs / 1000;
     const osc = ctx.createOscillator();
@@ -208,7 +203,12 @@ export function speakEs(text: string, mode: SoundMode, profile: AudioProfile = l
 }
 
 function speakSynth(text: string, profile: AudioProfile): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+  if (
+    typeof window === 'undefined' ||
+    !('speechSynthesis' in window) ||
+    typeof SpeechSynthesisUtterance === 'undefined'
+  )
+    return;
   try {
     if (speechTimer !== null) {
       clearTimeout(speechTimer);
@@ -292,11 +292,22 @@ function silentWav(): string {
   const samples = rate * 6;
   const bytes = new Uint8Array(44 + samples);
   const view = new DataView(bytes.buffer);
-  const str = (off: number, t: string) => { for (let i = 0; i < t.length; i++) bytes[off + i] = t.charCodeAt(i); };
-  str(0, 'RIFF'); view.setUint32(4, 36 + samples, true); str(8, 'WAVE');
-  str(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
-  str(36, 'data'); view.setUint32(40, samples, true);
+  const str = (off: number, t: string) => {
+    for (let i = 0; i < t.length; i++) bytes[off + i] = t.charCodeAt(i);
+  };
+  str(0, 'RIFF');
+  view.setUint32(4, 36 + samples, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  str(36, 'data');
+  view.setUint32(40, samples, true);
   bytes.fill(128, 44);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

@@ -102,7 +102,9 @@ export function estimateSeriesDuration(
   rpe?: number | null,
   cssPace100s?: number | null,
 ): { durationMin: number; movingMin: number } | null {
-  const valid = sets.filter((s) => Number.isFinite(s.reps) && s.reps > 0 && Number.isFinite(s.distanceM) && s.distanceM > 0);
+  const valid = sets.filter(
+    (s) => Number.isFinite(s.reps) && s.reps > 0 && Number.isFinite(s.distanceM) && s.distanceM > 0,
+  );
   if (valid.length === 0) return null;
 
   let movingSec = 0;

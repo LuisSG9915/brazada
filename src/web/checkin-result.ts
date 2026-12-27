@@ -5,7 +5,11 @@ export function checkinSummary(a: { sleep: number; energy: number; painZones: st
   const low = a.sleep >= 6 || a.energy >= 6;
   const parts: string[] = [];
   if (a.pain) {
-    parts.push(a.painZones.length ? `Cuidaremos ${a.painZones.join(', ').toLowerCase()} en tu sugerencia de hoy` : 'Tendremos en cuenta tu molestia en la sugerencia de hoy');
+    parts.push(
+      a.painZones.length
+        ? `Cuidaremos ${a.painZones.join(', ').toLowerCase()} en tu sugerencia de hoy`
+        : 'Tendremos en cuenta tu molestia en la sugerencia de hoy',
+    );
   }
   if (low) parts.push(a.pain ? 'con una sesión suave' : 'Hoy conviene una sesión suave y con calma');
   else if (!a.pain) parts.push('Todo en orden: hoy puedes entrenar con normalidad');
@@ -13,7 +17,11 @@ export function checkinSummary(a: { sleep: number; energy: number; painZones: st
 }
 
 export function setCheckinResult(text: string): void {
-  try { sessionStorage.setItem(KEY, text); } catch { /* sin almacenamiento */ }
+  try {
+    sessionStorage.setItem(KEY, text);
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** Lee y borra el resumen pendiente. */

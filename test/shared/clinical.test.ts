@@ -1,7 +1,11 @@
 import { it, expect } from 'vitest';
 import {
-  hasPregnancyOrLactation, matchesAllergens, parseAllergies, parseConditions,
-  serializeAllergies, serializeConditions,
+  hasPregnancyOrLactation,
+  matchesAllergens,
+  parseAllergies,
+  parseConditions,
+  serializeAllergies,
+  serializeConditions,
 } from '../../src/shared/clinical';
 import { dailyTargets } from '../../src/shared/targets';
 import { goalBlockedReason } from '../../src/shared/safety';
@@ -30,14 +34,23 @@ it('embarazo y lactancia bloquean objetivos de déficit', () => {
   expect(hasPregnancyOrLactation(['lactancia'])).toBe(true);
   expect(hasPregnancyOrLactation(['diabetes'])).toBe(false);
   expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, pregnantOrLactating: true })).toBe('embarazo');
-  expect(goalBlockedReason('recomposicion', { age: 30, edScreenPositive: false, pregnantOrLactating: true })).toBe('embarazo');
+  expect(goalBlockedReason('recomposicion', { age: 30, edScreenPositive: false, pregnantOrLactating: true })).toBe(
+    'embarazo',
+  );
   expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, pregnantOrLactating: false })).toBeNull();
 });
 
 it('dailyTargets ignora el déficit si hay embarazo o lactancia', () => {
   const t = dailyTargets({
     profile: { sex: 'F', heightCm: 165, goal: 'perder', protein_g_per_kg: 1.8, conditions: '["embarazo"]' },
-    weightKg: 65, age: 30, workouts: [],
+    weightKg: 65,
+    age: 30,
+    workouts: [],
   });
-  expect(t.basis).toMatchObject({ goal_requested: 'perder', goal_effective: 'mantener', safety_override: true, goal_adjust: 0 });
+  expect(t.basis).toMatchObject({
+    goal_requested: 'perder',
+    goal_effective: 'mantener',
+    safety_override: true,
+    goal_adjust: 0,
+  });
 });

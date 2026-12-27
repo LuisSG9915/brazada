@@ -24,14 +24,21 @@ beforeEach(async () => {
   await localDb.table('profile').put({ id: 'profile', birth_date: '1990-01-01', height_cm: 175, updated_at: at });
   await localDb.table('body_metric').put({ id: 'b1', local_date: addDays(T, -1), weight_kg: 80, updated_at: at });
   await localDb.table('workout').put({ id: 'w1', local_date: addDays(T, -5), kind: 'gym', updated_at: at });
-  await localDb.table('gym_set').put({ id: 's1', workout_id: 'w1', exercise_id: 'sq', reps: 5, weight_kg: 60, updated_at: at });
+  await localDb
+    .table('gym_set')
+    .put({ id: 's1', workout_id: 'w1', exercise_id: 'sq', reps: 5, weight_kg: 60, updated_at: at });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const strength = { kind: 'strength' as const, exercise_id: 'sq', target_value: 80, target_reps: 5 };
 const lift = async (kg: number) => {
   await localDb.table('workout').put({ id: 'w2', local_date: T, kind: 'gym', updated_at: at });
-  await localDb.table('gym_set').put({ id: 's2', workout_id: 'w2', exercise_id: 'sq', reps: 5, weight_kg: kg, updated_at: at });
+  await localDb
+    .table('gym_set')
+    .put({ id: 's2', workout_id: 'w2', exercise_id: 'sq', reps: 5, weight_kg: kg, updated_at: at });
 };
 
 it('crea una meta de fuerza desde la pantalla, con su punto de partida', async () => {
@@ -69,7 +76,9 @@ it('máximo 3 activas, sin cifras ya alcanzadas ni fechas pasadas', async () => 
 
 it('peso: aplica la seguridad al crear y al mover la fecha', async () => {
   await expect(createGoal({ kind: 'weight', target_value: 50 }, T)).rejects.toThrow('por debajo de lo saludable');
-  await expect(createGoal({ kind: 'weight', target_value: 75, target_date: addDays(T, 10) }, T)).rejects.toThrow('demasiado rápido');
+  await expect(createGoal({ kind: 'weight', target_value: 75, target_date: addDays(T, 10) }, T)).rejects.toThrow(
+    'demasiado rápido',
+  );
   await createGoal({ kind: 'weight', target_value: 75, target_date: addDays(T, 90) }, T);
   const id = (await loadGoals(T)).active[0]!.goal.id;
   await expect(moveGoalDate(id, addDays(T, 10), T)).rejects.toThrow('demasiado rápido');
@@ -83,7 +92,12 @@ it('modo suave: sin metas corporales en la tarjeta ni en el formulario', async (
   await createGoal({ kind: 'weight', target_value: 75 }, T);
   await createGoal(strength, T);
   cacheGentleMode(true);
-  render(<><GoalsCard compact /><Metas /></>);
+  render(
+    <>
+      <GoalsCard compact />
+      <Metas />
+    </>,
+  );
   await waitFor(() => expect(screen.getAllByText('Sentadilla 80 kg × 5')).toHaveLength(2));
   expect(screen.queryByText(/Peso 75 kg/)).toBeNull();
   expect(screen.queryByRole('option', { name: 'Peso corporal' })).toBeNull();
@@ -98,11 +112,22 @@ it('Hoy sin metas no pinta nada; Progreso invita a crear una', async () => {
 });
 
 it('meta rechazada por el servidor: sale del teléfono; por consentimiento, se conserva', async () => {
-  for (const [reason, kept] of [['meta_no_segura', 0], ['consentimiento_requerido', 1]] as const) {
-    await localDb.table('goal').clear(); await localDb.outbox.clear();
+  for (const [reason, kept] of [
+    ['meta_no_segura', 0],
+    ['consentimiento_requerido', 1],
+  ] as const) {
+    await localDb.table('goal').clear();
+    await localDb.outbox.clear();
     await createGoal(strength, T);
     const id = (await localDb.outbox.toArray())[0]!.id;
-    await syncNow(vi.fn(async () => new Response(JSON.stringify({ applied: [], rejected: [{ id, reason }], changes: [], cursor: null }), { status: 200 })) as never);
+    await syncNow(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ applied: [], rejected: [{ id, reason }], changes: [], cursor: null }), {
+            status: 200,
+          }),
+      ) as never,
+    );
     expect(await localDb.table('goal').count(), reason).toBe(kept);
   }
 });

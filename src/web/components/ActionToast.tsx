@@ -16,7 +16,12 @@ const UNDO_TOAST_MS = 8000;
 export function useActionToast() {
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   function show(msg: string, undo?: () => void) {
     setToast({ msg, undo });
@@ -26,7 +31,10 @@ export function useActionToast() {
 
   async function logWater(date: string) {
     const added = await addWater(date, 250);
-    show(isGentleMode() ? celebrationText('water', true) : `+${fmtVolume(250, getUnits())} de agua`, () => void undoWater({ id: added.id, date }));
+    show(
+      isGentleMode() ? celebrationText('water', true) : `+${fmtVolume(250, getUnits())} de agua`,
+      () => void undoWater({ id: added.id, date }),
+    );
   }
 
   async function undoWater(water: { id: string; date: string }) {
@@ -38,7 +46,18 @@ export function useActionToast() {
   const node = toast && (
     <div class="tab-toast" role="status">
       {toast.msg}
-      {undo && <button type="button" class="link" onClick={() => { setToast(null); undo(); }}>Deshacer</button>}
+      {undo && (
+        <button
+          type="button"
+          class="link"
+          onClick={() => {
+            setToast(null);
+            undo();
+          }}
+        >
+          Deshacer
+        </button>
+      )}
     </div>
   );
   return { node, show, logWater };

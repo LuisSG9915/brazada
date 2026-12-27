@@ -4,8 +4,20 @@ import { render, screen } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 
 const END = '2026-12-13';
-const days = Array.from({ length: 28 }, (_, i) => ({ date: addDays(END, i - 27), kcal: i >= 21 ? 2000 : 0, protein_g: i >= 21 ? 140 : 0, meals: i >= 21 ? 3 : i >= 18 ? 1 : 0, workouts: i === 22 ? 1 : 0 }));
-const progress = { end: END, days, targets: { kcal: 2100, protein_g: 140 }, weights: [], totals: { logged_days: 14, workouts: 1, swim_m: 0 } };
+const days = Array.from({ length: 28 }, (_, i) => ({
+  date: addDays(END, i - 27),
+  kcal: i >= 21 ? 2000 : 0,
+  protein_g: i >= 21 ? 140 : 0,
+  meals: i >= 21 ? 3 : i >= 18 ? 1 : 0,
+  workouts: i === 22 ? 1 : 0,
+}));
+const progress = {
+  end: END,
+  days,
+  targets: { kcal: 2100, protein_g: 140 },
+  weights: [],
+  totals: { logged_days: 14, workouts: 1, swim_m: 0 },
+};
 let reply: () => Promise<any>;
 vi.mock('../../src/web/api', () => ({ apiJson: () => reply(), apiFetch: vi.fn() }));
 import { Revision } from '../../src/web/screens/Revision';
@@ -30,7 +42,9 @@ const setOnline = (v: boolean) => Object.defineProperty(navigator, 'onLine', { v
 
 it('sin conexión y sin caché: pide abrir Progreso con señal', async () => {
   setOnline(false);
-  reply = async () => { throw new Error('offline'); };
+  reply = async () => {
+    throw new Error('offline');
+  };
   render(<Revision />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
   setOnline(true);
@@ -59,10 +73,15 @@ it('muestra el estado del TDEE adaptativo cuando viene en el progreso', async ()
 it('muestra sueño promedio, metros nadados, tendencia de peso EMA y acción sugerida', async () => {
   await localDb.table('wellness').put({ id: '2026-12-10', local_date: '2026-12-10', sleep_h: 6.0 });
   await localDb.table('wellness').put({ id: '2026-12-12', local_date: '2026-12-12', sleep_h: 6.4 });
-  await localDb.table('workout').put({ id: 'sw_loc', local_date: '2026-12-11', kind: 'swim', distance_m: 2000, duration_min: 50 });
+  await localDb
+    .table('workout')
+    .put({ id: 'sw_loc', local_date: '2026-12-11', kind: 'swim', distance_m: 2000, duration_min: 50 });
   reply = async () => ({
     ...progress,
-    weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.2 }],
+    weights: [
+      { date: '2026-12-01', kg: 80 },
+      { date: '2026-12-12', kg: 79.2 },
+    ],
   });
 
   render(<Revision />);

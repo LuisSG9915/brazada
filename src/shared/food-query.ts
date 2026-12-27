@@ -1,9 +1,11 @@
 /** Palabras que describen cuánto o en qué medida, no qué alimento es. Se comparan sin acentos. */
 export const IGNORED = new Set(
-  ('un una unos unas uno dos tres cuatro cinco seis siete ocho nueve diez medio media de del la el los las al a con y ' +
+  (
+    'un una unos unas uno dos tres cuatro cinco seis siete ocho nueve diez medio media de del la el los las al a con y ' +
     'plato platos taza tazas vaso vasos pieza piezas orden ordenes porcion porciones ' +
     'cucharada cucharadas cucharadita cucharaditas rebanada rebanadas ' +
-    'g gr gramos kg kilo ml l litro litros').split(' '),
+    'g gr gramos kg kilo ml l litro litros'
+  ).split(' '),
 );
 
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -21,7 +23,11 @@ export function singular(w: string): string {
  * Se ignoran cantidades y medidas ("2 tacos", "un plato de"); si no queda nada, se usan todas.
  */
 export function foodTokens(q: string): string[][] {
-  const words = q.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words =
+    q
+      .normalize('NFC')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
   // Un número es cantidad si solo hay palabras ignoradas u otros números antes ("1 1/2 tazas de", "un 1/2 plato").
   let leading = true;
   let useful = words.filter((w) => {

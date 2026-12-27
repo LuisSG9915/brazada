@@ -11,11 +11,18 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock('@capacitor/core', async (orig) => ({
   ...(await orig<any>()),
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: (n: string) => n === 'RestTimer' && native.available },
+  Capacitor: {
+    isNativePlatform: () => true,
+    getPlatform: () => 'android',
+    isPluginAvailable: (n: string) => n === 'RestTimer' && native.available,
+  },
   registerPlugin: (name: string) => (name === 'RestTimer' ? { sync: native.sync, stop: native.stop } : {}),
 }));
 vi.mock('@capacitor/local-notifications', () => ({
-  LocalNotifications: { checkPermissions: async () => ({ display: native.display }), requestPermissions: native.request },
+  LocalNotifications: {
+    checkPermissions: async () => ({ display: native.display }),
+    requestPermissions: native.request,
+  },
 }));
 const audio = vi.hoisted(() => ({ playGo: vi.fn() }));
 vi.mock('../../src/web/workout-audio', async (orig) => ({ ...(await orig<any>()), playGo: audio.playGo }));
@@ -25,9 +32,29 @@ import { localDb } from '../../src/web/db/local';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 
 const draft = {
-  date: '2026-12-10', suggestionId: 's', workout: {
-    kind: 'gym', activity: 'casa', template_id: 't', title: 'Fuerza', focus: 'casa', estimated_duration_min: 30, target_rpe: 5, rationale_es: 'ok',
-    gym_exercises: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla', images: [], sets: 3, reps: 10, rir: 2, rest_s: 45, weight_kg: 10 }],
+  date: '2026-12-10',
+  suggestionId: 's',
+  workout: {
+    kind: 'gym',
+    activity: 'casa',
+    template_id: 't',
+    title: 'Fuerza',
+    focus: 'casa',
+    estimated_duration_min: 30,
+    target_rpe: 5,
+    rationale_es: 'ok',
+    gym_exercises: [
+      {
+        exercise_id: 'fx_Dumbbell_Squat',
+        name: 'Sentadilla',
+        images: [],
+        sets: 3,
+        reps: 10,
+        rir: 2,
+        rest_s: 45,
+        weight_kg: 10,
+      },
+    ],
   },
 };
 const visibility = (v: 'visible' | 'hidden') => {
@@ -35,8 +62,16 @@ const visibility = (v: 'visible' | 'hidden') => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 const last = () => native.sync.mock.calls.at(-1)![0];
-const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
-const pass = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
+const flush = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
+const pass = async (ms: number) => {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+  await flush();
+};
 
 async function toRest() {
   await localDb.meta.put({ key: 'workout_draft', value: draft });
@@ -49,13 +84,22 @@ async function toRest() {
 }
 
 beforeEach(async () => {
-  localStorage.clear(); sessionStorage.clear();
-  native.available = true; native.display = 'granted';
-  native.sync.mockClear(); native.stop.mockClear(); native.request.mockClear(); audio.playGo.mockClear();
+  localStorage.clear();
+  sessionStorage.clear();
+  native.available = true;
+  native.display = 'granted';
+  native.sync.mockClear();
+  native.stop.mockClear();
+  native.request.mockClear();
+  audio.playGo.mockClear();
   native.sync.mockImplementation(async () => ({ active: true, canAlert: true }));
   await Promise.all(localDb.tables.map((t) => t.clear()));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); visibility('visible'); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  visibility('visible');
+});
 
 it('manda el descanso con la serie y el peso que siguen; +15 s y pausa lo actualizan', async () => {
   await toRest();
@@ -76,7 +120,9 @@ it('oculta y con aviso nativo: la web calla y la serie espera a que vuelvas', as
   await pass(50_000);
   expect(audio.playGo).not.toHaveBeenCalled();
   expect(last().state).toBe('rest');
-  await act(async () => { visibility('visible'); });
+  await act(async () => {
+    visibility('visible');
+  });
   await flush();
   expect(audio.playGo).not.toHaveBeenCalled();
   expect(screen.getByText('Serie 2 de 3')).toBeTruthy();

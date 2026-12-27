@@ -19,7 +19,9 @@ export function Login({ onDone }: { onDone: () => void }) {
   });
 
   async function send(e: Event) {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault();
+    setBusy(true);
+    setError('');
     try {
       const res = await apiFetch('/api/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
       if (res.status === 204) setStep('code');
@@ -34,7 +36,9 @@ export function Login({ onDone }: { onDone: () => void }) {
   }
 
   async function verify(e: Event) {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault();
+    setBusy(true);
+    setError('');
     try {
       const res = await apiFetch('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
       if (res.ok) onDone();
@@ -47,7 +51,8 @@ export function Login({ onDone }: { onDone: () => void }) {
   }
 
   async function passkey() {
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
       if (await loginWithPasskey()) onDone();
     } catch {
@@ -71,25 +76,66 @@ export function Login({ onDone }: { onDone: () => void }) {
         {step === 'email' ? (
           <form onSubmit={send}>
             <label for="email">Correo</label>
-            <input id="email" type="email" autocomplete="email" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" required value={email}
-              onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
-            <button class="btn primary full" disabled={busy}>{busy ? 'Enviando…' : 'Enviar código'}</button>
+            <input
+              id="email"
+              type="email"
+              autocomplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              enterKeyHint="send"
+              required
+              value={email}
+              onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
+            />
+            <button class="btn primary full" disabled={busy}>
+              {busy ? 'Enviando…' : 'Enviar código'}
+            </button>
             {browserSupportsWebAuthn() && (
-              <button type="button" class="btn full" disabled={busy} onClick={() => void passkey()}>Entrar con passkey</button>
+              <button type="button" class="btn full" disabled={busy} onClick={() => void passkey()}>
+                Entrar con passkey
+              </button>
             )}
           </form>
         ) : (
           <form onSubmit={verify}>
-            <p class="muted">Si {email} puede entrar, te mandamos un código de 6 dígitos. Vence en 10 minutos. Si no llega, revisa que sea el mismo correo de tu cuenta.</p>
+            <p class="muted">
+              Si {email} puede entrar, te mandamos un código de 6 dígitos. Vence en 10 minutos. Si no llega, revisa que
+              sea el mismo correo de tu cuenta.
+            </p>
             <label for="code">Código</label>
-            <input id="code" class="otp-input" inputMode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxLength={6} enterKeyHint="done" required value={code}
-              onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-            <button class="btn primary full" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-            <button type="button" class="btn full" onClick={() => { setStep('email'); setCode(''); }}>Pedir otro código</button>
+            <input
+              id="code"
+              class="otp-input"
+              inputMode="numeric"
+              autocomplete="one-time-code"
+              pattern="\d{6}"
+              maxLength={6}
+              enterKeyHint="done"
+              required
+              value={code}
+              onInput={(e) => setCode((e.target as HTMLInputElement).value)}
+            />
+            <button class="btn primary full" disabled={busy}>
+              {busy ? 'Entrando…' : 'Entrar'}
+            </button>
+            <button
+              type="button"
+              class="btn full"
+              onClick={() => {
+                setStep('email');
+                setCode('');
+              }}
+            >
+              Pedir otro código
+            </button>
           </form>
         )}
       </section>
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

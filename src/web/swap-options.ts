@@ -9,9 +9,20 @@ import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './
 import { cachedTrainingProfile } from './training-profile';
 
 /** Sustitutos con lo guardado en el teléfono: mismos filtros de dolor, cansancio y equipo que la sugerencia, y peso estimado. */
-export async function loadSwapOptions(date: string, workout: SuggestedWorkout, current: SuggestedGymExercise): Promise<SuggestedGymExercise[]> {
-  const { catalog, readiness, constraints, beginner, plan_dose } = await loadLocalContext(date, await localYesterdayMuscles(date));
-  const starting = await loadStartingContext(date, { constraints: withPlanDose(constraints, plan_dose), readiness, beginner });
+export async function loadSwapOptions(
+  date: string,
+  workout: SuggestedWorkout,
+  current: SuggestedGymExercise,
+): Promise<SuggestedGymExercise[]> {
+  const { catalog, readiness, constraints, beginner, plan_dose } = await loadLocalContext(
+    date,
+    await localYesterdayMuscles(date),
+  );
+  const starting = await loadStartingContext(date, {
+    constraints: withPlanDose(constraints, plan_dose),
+    readiness,
+    beginner,
+  });
   const tp = cachedTrainingProfile();
   const home = workout.activity === 'casa';
   const safe = strengthCatalog(catalog, readiness, constraints, beginner);
@@ -20,7 +31,11 @@ export async function loadSwapOptions(date: string, workout: SuggestedWorkout, c
   const options = swapOptions(current, workout, {
     catalog: now && !safe.includes(now) ? [...safe, now] : safe,
     constraints,
-    allowedPlaces: tp?.activities.length ? allowedPlaces(tp, home ? 'casa' : 'gimnasio') : home ? new Set(['casa']) : undefined,
+    allowedPlaces: tp?.activities.length
+      ? allowedPlaces(tp, home ? 'casa' : 'gimnasio')
+      : home
+        ? new Set(['casa'])
+        : undefined,
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
     known: new Set(starting.lifts.map((l) => l.exercise_id)),
   });

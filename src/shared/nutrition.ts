@@ -1,6 +1,14 @@
 export const NUTRIENT_KEYS = [
-  'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g',
-  'sodium_mg', 'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_mg',
+  'kcal',
+  'protein_g',
+  'carbs_g',
+  'fat_g',
+  'fiber_g',
+  'sodium_mg',
+  'potassium_mg',
+  'magnesium_mg',
+  'calcium_mg',
+  'iron_mg',
 ] as const;
 export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
 export type Nutrients = Record<NutrientKey, number>;

@@ -27,8 +27,10 @@ beforeEach(() => {
   apiFetch.mockReset();
   shareFile.mockReset();
   clearLocalData.mockClear();
-  isNativePlatform.mockReset(); isNativePlatform.mockReturnValue(false);
-  getPlatform.mockReset(); getPlatform.mockReturnValue('web');
+  isNativePlatform.mockReset();
+  isNativePlatform.mockReturnValue(false);
+  getPlatform.mockReset();
+  getPlatform.mockReturnValue('web');
 });
 
 it('eliminar cuenta exige escribir ELIMINAR y luego llama al endpoint, limpia lo local y avisa', async () => {
@@ -42,7 +44,10 @@ it('eliminar cuenta exige escribir ELIMINAR y luego llama al endpoint, limpia lo
   expect(final.disabled).toBe(false);
   fireEvent.click(final);
   await waitFor(() => expect(onDeleted).toHaveBeenCalled());
-  expect(apiFetch).toHaveBeenCalledWith('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'ELIMINAR' }) });
+  expect(apiFetch).toHaveBeenCalledWith('/api/account/delete', {
+    method: 'POST',
+    body: JSON.stringify({ confirm: 'ELIMINAR' }),
+  });
   expect(clearLocalData).toHaveBeenCalled();
 });
 
@@ -66,25 +71,39 @@ it('en web ofrece abrir el reporte para imprimir', () => {
 });
 
 it('en Android la exportación usa el plugin nativo en lugar de ocultarse', async () => {
-  isNativePlatform.mockReturnValue(true); getPlatform.mockReturnValue('android');
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
   shareFile.mockResolvedValue({ shared: true });
   render(<ExportCard />);
   expect(screen.getByText('Tus datos')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Todo en JSON' }));
-  await waitFor(() => expect(shareFile).toHaveBeenCalledWith({
-    path: '/api/export/data.json', filename: 'tali-fitness-datos.json', mimeType: 'application/json',
-  }));
+  await waitFor(() =>
+    expect(shareFile).toHaveBeenCalledWith({
+      path: '/api/export/data.json',
+      filename: 'tali-fitness-datos.json',
+      mimeType: 'application/json',
+    }),
+  );
   expect(apiFetch).not.toHaveBeenCalled();
 });
 
 it('en Android el reporte y CSV también pasan por el plugin nativo', async () => {
-  isNativePlatform.mockReturnValue(true); getPlatform.mockReturnValue('android');
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
   shareFile.mockResolvedValue({ shared: true });
   render(<ExportCard />);
   fireEvent.click(screen.getByRole('button', { name: 'Reporte de 4 semanas' }));
-  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-reporte.html', mimeType: 'text/html' })));
+  await waitFor(() =>
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({ filename: 'tali-fitness-reporte.html', mimeType: 'text/html' }),
+    ),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Peso (CSV)' }));
-  await waitFor(() => expect(shareFile).toHaveBeenCalledWith(expect.objectContaining({ filename: 'tali-fitness-body_metrics.csv', mimeType: 'text/csv' })));
+  await waitFor(() =>
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({ filename: 'tali-fitness-body_metrics.csv', mimeType: 'text/csv' }),
+    ),
+  );
 });
 
 it('403 reautenticacion_requerida: pide código, y tras confirmar repite el borrado', async () => {
@@ -92,7 +111,8 @@ it('403 reautenticacion_requerida: pide código, y tras confirmar repite el borr
   apiFetch.mockImplementation(async (path: string) => {
     if (path === '/api/account/delete') {
       return apiFetch.mock.calls.filter((c) => c[0] === '/api/account/delete').length === 1
-        ? new Response('{"error":"reautenticacion_requerida"}', { status: 403 }) : new Response(null, { status: 204 });
+        ? new Response('{"error":"reautenticacion_requerida"}', { status: 403 })
+        : new Response(null, { status: 204 });
     }
     if (path === '/api/me') return new Response('{"email":"a@b.co"}', { status: 200 });
     if (path === '/api/auth/request') return new Response(null, { status: 204 });

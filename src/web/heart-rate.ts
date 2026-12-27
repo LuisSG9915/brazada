@@ -46,7 +46,9 @@ function storeSensor(s: HrSensor | null) {
   try {
     if (s) localStorage.setItem(HR_SENSOR_KEY, JSON.stringify(s));
     else localStorage.removeItem(HR_SENSOR_KEY);
-  } catch { /* almacenamiento no disponible */ }
+  } catch {
+    /* almacenamiento no disponible */
+  }
 }
 
 export function addSample(s: HrStats, bpm: number, sinceLastMs: number): HrStats {
@@ -77,37 +79,63 @@ export function useHeartRate(on: boolean, counting: boolean) {
   async function link(s: HrSensor) {
     setState('connecting');
     setBpm(null);
-    try { await HeartRate.connect({ id: s.id }); } catch { setState('off'); }
+    try {
+      await HeartRate.connect({ id: s.id });
+    } catch {
+      setState('off');
+    }
   }
 
   useEffect(() => {
     if (!on || !hasPlugin()) return;
     let active = true;
     const handles: PluginListenerHandle[] = [];
-    const keep = async (h: Promise<PluginListenerHandle>) => { const x = await h; if (active) handles.push(x); else void x.remove(); };
+    const keep = async (h: Promise<PluginListenerHandle>) => {
+      const x = await h;
+      if (active) handles.push(x);
+      else void x.remove();
+    };
     void (async () => {
       try {
         await Promise.all([
           keep(HeartRate.addListener('device', (d) => setFound((l) => (l.some((x) => x.id === d.id) ? l : [...l, d])))),
-          keep(HeartRate.addListener('state', (s) => { setState(s.state); if (s.state !== 'connected') { setBpm(null); lastAt.current = null; } })),
-          keep(HeartRate.addListener('hr', (m) => {
-            const now = Date.now();
-            setBpm(m.bpm);
-            clearTimeout(stale.current);
-            stale.current = setTimeout(() => { setBpm(null); lastAt.current = null; }, STALE_MS);
-            if (!counts.current) return;
-            const since = lastAt.current == null ? 0 : now - lastAt.current;
-            lastAt.current = now;
-            setStats((s) => addSample(s, m.bpm, since));
-          })),
+          keep(
+            HeartRate.addListener('state', (s) => {
+              setState(s.state);
+              if (s.state !== 'connected') {
+                setBpm(null);
+                lastAt.current = null;
+              }
+            }),
+          ),
+          keep(
+            HeartRate.addListener('hr', (m) => {
+              const now = Date.now();
+              setBpm(m.bpm);
+              clearTimeout(stale.current);
+              stale.current = setTimeout(() => {
+                setBpm(null);
+                lastAt.current = null;
+              }, STALE_MS);
+              if (!counts.current) return;
+              const since = lastAt.current == null ? 0 : now - lastAt.current;
+              lastAt.current = now;
+              setStats((s) => addSample(s, m.bpm, since));
+            }),
+          ),
         ]);
         const st = await HeartRate.status();
         if (!active) return;
         setAvailable(st.supported);
         const saved = savedSensor();
         // Sin permiso no se pide nada al abrir: solo cuando la persona toca la pastilla.
-        if (saved && st.granted) { if (st.enabled) await link(saved); else setState('off'); }
-      } catch { /* sin pulso, la rutina sigue igual */ }
+        if (saved && st.granted) {
+          if (st.enabled) await link(saved);
+          else setState('off');
+        }
+      } catch {
+        /* sin pulso, la rutina sigue igual */
+      }
     })();
     return () => {
       active = false;
@@ -120,22 +148,39 @@ export function useHeartRate(on: boolean, counting: boolean) {
   }, [on]);
 
   return {
-    available, sensor, state, bpm, found, stats, setStats,
+    available,
+    sensor,
+    state,
+    bpm,
+    found,
+    stats,
+    setStats,
     /** Pide permiso si hace falta y busca sensores cerca. */
     async search() {
       setFound([]);
       try {
         const st = await HeartRate.prepare();
-        if (!st.granted || !st.enabled) { setState('off'); return; }
+        if (!st.granted || !st.enabled) {
+          setState('off');
+          return;
+        }
         await HeartRate.disconnect();
         setBpm(null);
         setState('idle');
         await HeartRate.scan();
-      } catch { setState('off'); }
+      } catch {
+        setState('off');
+      }
     },
-    async pick(s: HrSensor) { storeSensor(s); setSensor(s); await link(s); },
+    async pick(s: HrSensor) {
+      storeSensor(s);
+      setSensor(s);
+      await link(s);
+    },
     /** Buscar corta la conexión: si se cierra sin elegir, vuelve al sensor de siempre. */
-    async resume() { if (sensor && state === 'idle') await link(sensor); },
+    async resume() {
+      if (sensor && state === 'idle') await link(sensor);
+    },
     async forget() {
       storeSensor(null);
       setSensor(null);

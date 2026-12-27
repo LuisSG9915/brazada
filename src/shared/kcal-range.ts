@@ -91,7 +91,9 @@ export function kcalLabel(r: KcalRange): string {
 export function remainingLabel(target: number, r: KcalRange): string | null {
   if (!isWide(r) || r.low > target) return null;
   if (target <= r.high) {
-    return Math.abs(r.mid - target) <= target * NEAR_TARGET ? 'Estás cerca de tu meta' : 'Puede que ya hayas llegado a tu meta';
+    return Math.abs(r.mid - target) <= target * NEAR_TARGET
+      ? 'Estás cerca de tu meta'
+      : 'Puede que ya hayas llegado a tu meta';
   }
   const a = Math.max(0, roundTo(target - r.high, 50));
   const b = roundTo(target - r.low, 50);

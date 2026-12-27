@@ -1,7 +1,14 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
-vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => { throw new Error('offline'); }), apiFetch: vi.fn(async () => { throw new Error('offline'); }) }));
+vi.mock('../../src/web/api', () => ({
+  apiJson: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+  apiFetch: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 import { localDb } from '../../src/web/db/local';
 import { EditarEntreno } from '../../src/web/screens/EditarEntreno';
@@ -11,10 +18,34 @@ import { addDays } from '../../src/shared/dates';
 
 const D = addDays(todayLocal(), -1);
 const T = '2026-12-01T00:00:00.000Z';
-const W = { id: 'w1', local_date: D, started_at: `${D}T13:30:00.000Z`, kind: 'gym', activity: 'fuerza', duration_min: 43.2, rpe: 6, notes: null, source: 'manual', external_id: null, avg_hr: 128, updated_at: T };
-const S = (n: number, kg: number, over = {}) => ({ id: `s${n}`, workout_id: 'w1', ord: n, exercise_id: 'ex_press_banca', reps: 5, weight_kg: kg, rir: null, updated_at: T, ...over });
+const W = {
+  id: 'w1',
+  local_date: D,
+  started_at: `${D}T13:30:00.000Z`,
+  kind: 'gym',
+  activity: 'fuerza',
+  duration_min: 43.2,
+  rpe: 6,
+  notes: null,
+  source: 'manual',
+  external_id: null,
+  avg_hr: 128,
+  updated_at: T,
+};
+const S = (n: number, kg: number, over = {}) => ({
+  id: `s${n}`,
+  workout_id: 'w1',
+  ord: n,
+  exercise_id: 'ex_press_banca',
+  reps: 5,
+  weight_kg: kg,
+  rir: null,
+  updated_at: T,
+  ...over,
+});
 const queue = async () => (await localDb.outbox.orderBy('seq').toArray()).map((m) => `${m.op}:${m.entity}:${m.id}`);
-const type = (label: string | RegExp, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.input(screen.getByLabelText(label), { target: { value } });
 const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
 async function open(id = 'w1') {
@@ -29,8 +60,20 @@ beforeEach(async () => {
   setUnits('metric');
   await Promise.all(localDb.tables.map((t) => t.clear()));
   await localDb.table('workout').put(W);
-  await localDb.table('gym_set').bulkPut([S(1, 60), S(2, 600), { id: 'viejo', workout_id: 'w1', ord: 3, exercise_id: 'ex_press_banca', reps: null, updated_at: T }]);
-  await localDb.exercises.put({ id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'], place: 'barra', images: [] } as any);
+  await localDb
+    .table('gym_set')
+    .bulkPut([
+      S(1, 60),
+      S(2, 600),
+      { id: 'viejo', workout_id: 'w1', ord: 3, exercise_id: 'ex_press_banca', reps: null, updated_at: T },
+    ]);
+  await localDb.exercises.put({
+    id: 'ex_press_banca',
+    name: 'Press de banca',
+    muscle_groups: ['pecho'],
+    place: 'barra',
+    images: [],
+  } as any);
 });
 
 it('corrige un peso y deja lo demás como estaba', async () => {
@@ -60,8 +103,13 @@ it('agrega otra serie copiando la anterior y quita la que sobra', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Quitar serie 3 de Press de banca' }));
   guardar();
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  const rows = (await localDb.table('gym_set').toArray()).filter((r) => !r.deleted_at && r.reps).sort((a, b) => a.ord - b.ord);
-  expect(rows.map((r) => [r.reps, r.weight_kg])).toEqual([[5, 60], [4, 60]]);
+  const rows = (await localDb.table('gym_set').toArray())
+    .filter((r) => !r.deleted_at && r.reps)
+    .sort((a, b) => a.ord - b.ord);
+  expect(rows.map((r) => [r.reps, r.weight_kg])).toEqual([
+    [5, 60],
+    [4, 60],
+  ]);
 });
 
 it('avisa si el peso se sale de lo habitual, sin impedir guardar', async () => {
@@ -81,29 +129,61 @@ it('no guarda sin series ni con cifras fuera de rango', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('Escribe las repeticiones o quita la serie.');
   type('Reps, Press de banca, serie 1', '2000');
   guardar();
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Las repeticiones van de 1 a 1000, sin decimales.'));
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe('Las repeticiones van de 1 a 1000, sin decimales.'),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Quitar serie 2 de Press de banca' }));
   fireEvent.click(screen.getByRole('button', { name: 'Quitar serie 1 de Press de banca' }));
   guardar();
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Deja al menos una serie, o quita el entreno completo.'));
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe('Deja al menos una serie, o quita el entreno completo.'),
+  );
   expect(onDone).not.toHaveBeenCalled();
   expect(await queue()).toEqual([]);
 });
 
 it('lo que midió el reloj no se edita; el esfuerzo y las notas sí', async () => {
-  await localDb.table('workout').put({ ...W, id: 'w2', kind: 'other', activity: 'carrera', external_id: 'hc-1', source: 'health_connect', distance_m: 5200, rpe: null });
+  await localDb.table('workout').put({
+    ...W,
+    id: 'w2',
+    kind: 'other',
+    activity: 'carrera',
+    external_id: 'hc-1',
+    source: 'health_connect',
+    distance_m: 5200,
+    rpe: null,
+  });
   const onDone = await open('w2');
-  expect(screen.getByText('La fecha, la duración y la distancia vienen de tu reloj y no se pueden cambiar aquí.')).toBeTruthy();
+  expect(
+    screen.getByText('La fecha, la duración y la distancia vienen de tu reloj y no se pueden cambiar aquí.'),
+  ).toBeTruthy();
   expect(screen.queryByLabelText('Duración (min)')).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: /Duro: Pocas palabras/ }));
   guardar();
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(await localDb.table('workout').get('w2')).toMatchObject({ rpe: 7, distance_m: 5200, duration_min: 43.2, load_srpe: 302.4 });
+  expect(await localDb.table('workout').get('w2')).toMatchObject({
+    rpe: 7,
+    distance_m: 5200,
+    duration_min: 43.2,
+    load_srpe: 302.4,
+  });
 });
 
 it('natación: metros por repetición, y la distancia sale de las series', async () => {
-  await localDb.table('workout').put({ ...W, id: 'w3', kind: 'swim', activity: 'natacion', stroke: null, distance_m: 400 });
-  await localDb.table('swim_set').put({ id: 'n1', workout_id: 'w3', ord: 1, block: 'principal', reps: 4, distance_m: 100, stroke: 'crol', rest_s: 20, updated_at: T });
+  await localDb
+    .table('workout')
+    .put({ ...W, id: 'w3', kind: 'swim', activity: 'natacion', stroke: null, distance_m: 400 });
+  await localDb.table('swim_set').put({
+    id: 'n1',
+    workout_id: 'w3',
+    ord: 1,
+    block: 'principal',
+    reps: 4,
+    distance_m: 100,
+    stroke: 'crol',
+    rest_s: 20,
+    updated_at: T,
+  });
   const onDone = await open('w3');
   expect((screen.getByLabelText('Estilo principal') as unknown as HTMLSelectElement).value).toBe('');
   type('Metros, serie 1', '50');
@@ -116,7 +196,8 @@ it('natación: metros por repetición, y la distancia sale de las series', async
 it('un doble toque guarda una vez y un entreno que no está lo dice', async () => {
   const onDone = await open();
   fireEvent.click(screen.getAllByRole('button', { name: /Otra serie/ })[0]);
-  guardar(); guardar();
+  guardar();
+  guardar();
   await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   expect((await queue()).filter((q) => q.startsWith('upsert:gym_set'))).toHaveLength(2);
   render(<EditarEntreno id="nada" onDone={() => undefined} />);
@@ -137,7 +218,9 @@ it('salir con cambios pregunta; sin cambios no', async () => {
 it('en yardas, corregir el descanso no mueve la distancia y corregir las repeticiones suma en yardas', async () => {
   setUnits('imperial');
   await localDb.table('workout').put({ ...W, id: 'w4', kind: 'swim', activity: 'natacion', distance_m: 914 });
-  await localDb.table('swim_set').put({ id: 'y1', workout_id: 'w4', ord: 1, reps: 10, distance_m: 91, rest_s: 20, updated_at: T });
+  await localDb
+    .table('swim_set')
+    .put({ id: 'y1', workout_id: 'w4', ord: 1, reps: 10, distance_m: 91, rest_s: 20, updated_at: T });
   const onDone = await open('w4');
   type('Descanso (s), serie 1', '30');
   guardar();

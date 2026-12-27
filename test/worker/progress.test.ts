@@ -7,7 +7,10 @@ const get = (path: string, cookie: string) => SELF.fetch(`https://x${path}`, { h
 async function login(u: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${u}`,
+      u,
+    ),
   ]);
   return `sid=s_${u}`;
 }
@@ -15,8 +18,12 @@ let n = 0;
 async function meal(u: string, date: string, kcal: number, protein: number) {
   const id = `m${++n}`;
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)").bind(id, u, date, NOW, NOW),
-    env.DB.prepare('INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,100,?,?,10,5,?)').bind(`i${n}`, id, u, kcal, protein, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)",
+    ).bind(id, u, date, NOW, NOW),
+    env.DB.prepare(
+      'INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,100,?,?,10,5,?)',
+    ).bind(`i${n}`, id, u, kcal, protein, NOW),
   ]);
 }
 
@@ -29,9 +36,19 @@ it('devuelve 28 días sin huecos, racha de datos, peso y acumulados', async () =
   await meal('u1', '2026-12-09', 400, 20);
   await meal('u1', '2026-12-08', 1000, 50);
   await meal('u2', '2026-12-09', 9999, 999); // otro usuario: no debe contarse
-  await env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,distance_m,duration_min,updated_at) VALUES ('w1','u1','2026-12-09','swim',1200,40,?)").bind(NOW).run();
-  await env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-01',81.5,?)").bind(NOW).run();
-  await env.DB.prepare("INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,carbs_g,fat_g,water_ml,basis) VALUES ('u1','2026-12-09',2400,144,300,64,3300,'{}')").run();
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,distance_m,duration_min,updated_at) VALUES ('w1','u1','2026-12-09','swim',1200,40,?)",
+  )
+    .bind(NOW)
+    .run();
+  await env.DB.prepare(
+    "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-01',81.5,?)",
+  )
+    .bind(NOW)
+    .run();
+  await env.DB.prepare(
+    "INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,carbs_g,fat_g,water_ml,basis) VALUES ('u1','2026-12-09',2400,144,300,64,3300,'{}')",
+  ).run();
 
   const r = await get('/api/progress/2026-12-09', c);
   expect(r.status).toBe(200);
@@ -67,7 +84,11 @@ it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana
   await meal('u1', '2026-12-08', 2200, 130);
   await meal('u1', '2026-12-09', 2000, 110);
   await markComplete('u1', '2026-12-07', '2026-12-08');
-  await env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',80.2,?)").bind(NOW).run();
+  await env.DB.prepare(
+    "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',80.2,?)",
+  )
+    .bind(NOW)
+    .run();
 
   const j0: any = await (await get('/api/progress/2026-12-09', c)).json();
   expect(j0.tdee_status).toEqual({
@@ -83,10 +104,18 @@ it('devuelve tdee_status con confianza, semanas válidas y progreso de la semana
 
   // Insertar 3 semanas válidas adaptativas -> confianza media
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-16',2450,'adaptive')"),
-    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-23',2510,'adaptive')"),
-    env.DB.prepare("INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-30',2580,'adaptive')"),
-    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b2','u1','2026-12-09',80.0,?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-16',2450,'adaptive')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-23',2510,'adaptive')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO tdee_estimates (user_id,week_start,tdee_kcal,method) VALUES ('u1','2026-11-30',2580,'adaptive')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b2','u1','2026-12-09',80.0,?)",
+    ).bind(NOW),
   ]);
 
   const j1: any = await (await get('/api/progress/2026-12-09', c)).json();

@@ -13,13 +13,22 @@ import {
 const unique = <T extends z.ZodType>(item: T) =>
   z.array(item).refine((a) => new Set(a).size === a.length, 'sin duplicados');
 
-const dayEntry = z.object({
-  activity: z.enum([...ACTIVITIES, 'descanso']),
-  minutes: z.number().int().min(15).max(120).refine((m) => m % 15 === 0, 'múltiplo de 15'),
-  coach: z.boolean(),
-  combine: z.enum(COMBINE_OPTIONS).optional().catch(undefined),
-}).refine((e) => !e.coach || e.activity === 'natacion' || e.activity === 'gimnasio',
-  { message: 'entrenador solo en natación o gimnasio', path: ['coach'] })
+const dayEntry = z
+  .object({
+    activity: z.enum([...ACTIVITIES, 'descanso']),
+    minutes: z
+      .number()
+      .int()
+      .min(15)
+      .max(120)
+      .refine((m) => m % 15 === 0, 'múltiplo de 15'),
+    coach: z.boolean(),
+    combine: z.enum(COMBINE_OPTIONS).optional().catch(undefined),
+  })
+  .refine((e) => !e.coach || e.activity === 'natacion' || e.activity === 'gimnasio', {
+    message: 'entrenador solo en natación o gimnasio',
+    path: ['coach'],
+  })
   // Se quita en vez de rechazar: una app anterior puede cambiar la actividad del día y arrastrar el campo.
   .transform((d): DayPlanEntry => withCombine(d));
 

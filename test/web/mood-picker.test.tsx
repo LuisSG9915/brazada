@@ -10,7 +10,9 @@ import { localDb } from '../../src/web/db/local';
 
 const D = '2026-12-18';
 const row = () => localDb.table('wellness').get(D);
-beforeEach(async () => { await Promise.all(localDb.tables.map((t) => t.clear())); });
+beforeEach(async () => {
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+});
 
 it('la nota escrita mientras sincroniza el ánimo se guarda', async () => {
   render(<MoodPicker date={D} />);

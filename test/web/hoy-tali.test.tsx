@@ -12,16 +12,34 @@ import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
 
 const day = {
-  consumed: { kcal: 2520, protein_g: 106, carbs_g: 200, fat_g: 40, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, magnesium_mg: 0, calcium_mg: 0, iron_mg: 0 },
-  water_ml: 750, water_logs: [], targets: { kcal: 2400, protein_g: 144, carbs_g: 314, fat_g: 64, water_ml: 3342 },
-  remaining: { kcal: -120, protein_g: 38, carbs_g: 114, fat_g: 24 }, avg7: { kcal: 2210, protein_g: 131 }, workouts: [], meals: [], wellness: null,
+  consumed: {
+    kcal: 2520,
+    protein_g: 106,
+    carbs_g: 200,
+    fat_g: 40,
+    fiber_g: 0,
+    sodium_mg: 0,
+    potassium_mg: 0,
+    magnesium_mg: 0,
+    calcium_mg: 0,
+    iron_mg: 0,
+  },
+  water_ml: 750,
+  water_logs: [],
+  targets: { kcal: 2400, protein_g: 144, carbs_g: 314, fat_g: 64, water_ml: 3342 },
+  remaining: { kcal: -120, protein_g: 38, carbs_g: 114, fat_g: 24 },
+  avg7: { kcal: 2210, protein_g: 131 },
+  workouts: [],
+  meals: [],
+  wellness: null,
 };
 const finding = { id: 'f1', title: 'Duermes mejor los días que entrenas', detail: '7.4 h contra 6.6 h', samples: 14 };
 
 function api(over: Record<string, unknown> = {}, findings: unknown[] = []) {
   apiJson.mockImplementation(async (url: string) => {
     if (url.startsWith('/api/progress/findings/')) return { days_logged: 20, findings };
-    if (url.startsWith('/api/progress/')) return { end: todayLocal(), totals: { logged_days: 400, workouts: 0, swim_m: 0 } };
+    if (url.startsWith('/api/progress/'))
+      return { end: todayLocal(), totals: { logged_days: 400, workouts: 0, swim_m: 0 } };
     if (url.startsWith('/api/day/')) return { ...day, date: url.split('/').pop(), ...over };
     throw new Error('sin ruta');
   });
@@ -43,7 +61,10 @@ it('la banda muestra lo que pasa de la meta y la proteína contra su meta', asyn
 });
 
 it('cada elemento del diorama aparece con su registro', async () => {
-  api({ meals: [{ id: 'm', slot: 'comida', eaten_at: '', photo_key: null, kcal: 500, protein_g: 30, items: [] }], wellness: { hooper: null, sleep_h: 7 } });
+  api({
+    meals: [{ id: 'm', slot: 'comida', eaten_at: '', photo_key: null, kcal: 500, protein_g: 30, items: [] }],
+    wellness: { hooper: null, sleep_h: 7 },
+  });
   const { container } = render(<Hoy />);
   await waitFor(() => expect(container.querySelector('[data-item="food"]')).toBeTruthy());
   expect(container.querySelector('[data-item="workout"]')).toBeNull();
@@ -82,8 +103,12 @@ it('un día pasado: tarde, sin pedir hallazgos y con la fecha en la captura', as
   history.replaceState(null, '', `/?date=${yesterday}`);
   api({}, [finding]);
   const { container } = render(<Hoy />);
-  expect((await screen.findByRole('link', { name: 'Foto de comida' })).getAttribute('href')).toBe(`/comida/nueva?captura=foto&date=${yesterday}`);
-  expect(screen.getByRole('link', { name: 'Añadir comida' }).getAttribute('href')).toBe(`/comida/nueva?date=${yesterday}`);
+  expect((await screen.findByRole('link', { name: 'Foto de comida' })).getAttribute('href')).toBe(
+    `/comida/nueva?captura=foto&date=${yesterday}`,
+  );
+  expect(screen.getByRole('link', { name: 'Añadir comida' }).getAttribute('href')).toBe(
+    `/comida/nueva?date=${yesterday}`,
+  );
   expect(container.querySelector('.diorama')!.getAttribute('data-time')).toBe('afternoon');
   await waitFor(() => expect(calls('/api/progress/')).toBe(1)); // solo el nivel
   expect(calls('/findings/')).toBe(0);

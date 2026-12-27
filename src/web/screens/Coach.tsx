@@ -8,7 +8,13 @@ import { recordAiFeedback } from '../ai-feedback';
 
 type Crisis = 'crisis' | 'alimentacion' | null;
 /** Un turno del hilo. Vive solo en memoria: preguntas y respuestas de salud no se guardan en el dispositivo. */
-interface Turn { id: string; q: string; a: string; crisis: Crisis; rating: boolean | null }
+interface Turn {
+  id: string;
+  q: string;
+  a: string;
+  crisis: Crisis;
+  rating: boolean | null;
+}
 const MAX_TURNS = 8;
 
 const SUGERENCIAS = [
@@ -76,21 +82,29 @@ export function Coach() {
       return;
     }
     try {
-      const r = await apiJson<{ answer?: string; error?: string; crisis?: 'crisis' | 'alimentacion' }>('/api/ai/coach', {
-        method: 'POST',
-        body: JSON.stringify({
-          question: text,
-          // Contexto del hilo: solo los 3 últimos turnos que no son de crisis, con la respuesta recortada.
-          history: turns.filter((t) => !t.crisis).slice(-3).map((t) => ({ q: t.q, a: t.a.slice(0, 1500) })),
-        }),
-        headers: { 'idempotency-key': newId() },
-      });
+      const r = await apiJson<{ answer?: string; error?: string; crisis?: 'crisis' | 'alimentacion' }>(
+        '/api/ai/coach',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            question: text,
+            // Contexto del hilo: solo los 3 últimos turnos que no son de crisis, con la respuesta recortada.
+            history: turns
+              .filter((t) => !t.crisis)
+              .slice(-3)
+              .map((t) => ({ q: t.q, a: t.a.slice(0, 1500) })),
+          }),
+          headers: { 'idempotency-key': newId() },
+        },
+      );
       if (r.error === 'no_entendido') {
         setError('No pude armar una respuesta con tus datos. Vuelve a intentarlo.');
         setPhase('idle');
         return;
       }
-      setTurns((t) => [...t, { id: newId(), q: text, a: r.answer ?? '', crisis: r.crisis ?? null, rating: null }].slice(-MAX_TURNS));
+      setTurns((t) =>
+        [...t, { id: newId(), q: text, a: r.answer ?? '', crisis: r.crisis ?? null, rating: null }].slice(-MAX_TURNS),
+      );
       setQuestion('');
       setPhase('done');
     } catch (err) {
@@ -112,20 +126,39 @@ export function Coach() {
   }
 
   // La respuesta nueva queda a la vista; el foco no se mueve (lo anuncia aria-live).
-  useEffect(() => { lastRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns.length]);
+  useEffect(() => {
+    lastRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [turns.length]);
 
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/'); }}>
+        <a
+          class="back-btn"
+          href="/"
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/');
+          }}
+        >
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Preguntar a {name}</h1></div>
+        <div class="subbar-title">
+          <h1>Preguntar a {name}</h1>
+        </div>
       </header>
 
       <section class="card">
-        <p class="muted">{name} responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.</p>
-        <form onSubmit={(e) => { e.preventDefault(); void ask(question); }}>
+        <p class="muted">
+          {name} responde con tus datos reales de sueño, entrenos, comida y recuperación. No es atención médica.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ask(question);
+          }}
+        >
           <label for="coach-q">{turns.length ? 'Tu siguiente pregunta' : 'Tu pregunta'}</label>
           <textarea
             id="coach-q"
@@ -146,49 +179,84 @@ export function Coach() {
           <h2>Prueba con…</h2>
           <div class="chips">
             {SUGERENCIAS.map((s) => (
-              <button key={s} type="button" class="chip" onClick={() => void ask(s)}>{s}</button>
+              <button key={s} type="button" class="chip" onClick={() => void ask(s)}>
+                {s}
+              </button>
             ))}
           </div>
         </section>
       )}
 
       {phase === 'sending' && (
-        <p class="muted" role="status">Revisando tus datos…</p>
+        <p class="muted" role="status">
+          Revisando tus datos…
+        </p>
       )}
 
       <div aria-live="polite">
         {turns.map((t, i) => (
-          <section key={t.id} class="card coach-answer" aria-label={`Respuesta de ${name}`}
-            ref={i === turns.length - 1 ? (el) => { lastRef.current = el; } : undefined}>
+          <section
+            key={t.id}
+            class="card coach-answer"
+            aria-label={`Respuesta de ${name}`}
+            ref={
+              i === turns.length - 1
+                ? (el) => {
+                    lastRef.current = el;
+                  }
+                : undefined
+            }
+          >
             <h2>{name} responde</h2>
             <p class="muted coach-asked">Preguntaste: {t.q}</p>
             <p>{t.a}</p>
             {t.crisis && (
               <p class="item-row">
-                <a class="btn primary" href="tel:8009112000">Llamar a la Línea de la Vida</a>
-                {t.crisis === 'crisis' && <a class="btn" href="tel:911">Llamar al 911</a>}
+                <a class="btn primary" href="tel:8009112000">
+                  Llamar a la Línea de la Vida
+                </a>
+                {t.crisis === 'crisis' && (
+                  <a class="btn" href="tel:911">
+                    Llamar al 911
+                  </a>
+                )}
               </p>
             )}
-            {!t.crisis && (() => {
-              const actions = coachActionsFor(t.q, t.a);
-              return actions.length > 0 ? (
-                <div class="coach-actions" role="group" aria-label="Acciones sugeridas">
-                  {actions.map((act) => (
-                    <a key={act.href} class="coach-action-card" href={act.href}>
-                      <strong>{act.label}</strong>
-                      <span class="muted">{act.hint}</span>
-                    </a>
-                  ))}
-                </div>
-              ) : null;
-            })()}
+            {!t.crisis &&
+              (() => {
+                const actions = coachActionsFor(t.q, t.a);
+                return actions.length > 0 ? (
+                  <div class="coach-actions" role="group" aria-label="Acciones sugeridas">
+                    {actions.map((act) => (
+                      <a key={act.href} class="coach-action-card" href={act.href}>
+                        <strong>{act.label}</strong>
+                        <span class="muted">{act.hint}</span>
+                      </a>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
             {!t.crisis && (
               <div class="ai-check" role="group" aria-label="¿Te sirvió esta respuesta?">
                 <span>¿Te sirvió?</span>
-                <button type="button" class={t.rating === true ? 'btn on' : 'btn'} aria-pressed={t.rating === true}
-                  aria-label="Sí me sirvió" onClick={() => rate(t.id, true)}>👍</button>
-                <button type="button" class={t.rating === false ? 'btn on' : 'btn'} aria-pressed={t.rating === false}
-                  aria-label="No me sirvió" onClick={() => rate(t.id, false)}>👎</button>
+                <button
+                  type="button"
+                  class={t.rating === true ? 'btn on' : 'btn'}
+                  aria-pressed={t.rating === true}
+                  aria-label="Sí me sirvió"
+                  onClick={() => rate(t.id, true)}
+                >
+                  👍
+                </button>
+                <button
+                  type="button"
+                  class={t.rating === false ? 'btn on' : 'btn'}
+                  aria-pressed={t.rating === false}
+                  aria-label="No me sirvió"
+                  onClick={() => rate(t.id, false)}
+                >
+                  👎
+                </button>
                 {t.rating === false && <span class="muted">Gracias. Prueba preguntarlo con otras palabras.</span>}
               </div>
             )}
@@ -196,7 +264,11 @@ export function Coach() {
         ))}
       </div>
 
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

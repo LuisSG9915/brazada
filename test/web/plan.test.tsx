@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async (_t: string, _r: Record<string, unknown>) => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 
@@ -47,9 +50,19 @@ it('crear un plan lo guarda activo con nombre, objetivo, semanas y días', async
   fireEvent.change(screen.getByLabelText('Objetivo (opcional)'), { target: { value: 'rendimiento' } });
   fireEvent.input(screen.getByLabelText('Semanas (1–12)'), { target: { value: '6' } });
   fireEvent.click(screen.getByRole('button', { name: 'Crear plan' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('plan', expect.objectContaining({
-    name: 'Primavera en forma', goal: 'rendimiento', weeks: 6, days_per_week: 3, status: 'activo', start_date: todayLocal(),
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'plan',
+      expect.objectContaining({
+        name: 'Primavera en forma',
+        goal: 'rendimiento',
+        weeks: 6,
+        days_per_week: 3,
+        status: 'activo',
+        start_date: todayLocal(),
+      }),
+    ),
+  );
 });
 
 it('muestra el plan activo: semana actual, foco, avance con entrenos hechos y archivar', async () => {
@@ -57,11 +70,22 @@ it('muestra el plan activo: semana actual, foco, avance con entrenos hechos y ar
   const monday = mondayOf(today);
   localStorage.setItem('brazada.training_profile', JSON.stringify(PERFIL));
   await localDb.table('plan').put({
-    id: 'p1', name: 'Primavera', goal: 'rendimiento', start_date: addDays(monday, -7),
-    weeks: 4, days_per_week: 3, status: 'activo', updated_at: '2026-12-01T00:00:00Z',
+    id: 'p1',
+    name: 'Primavera',
+    goal: 'rendimiento',
+    start_date: addDays(monday, -7),
+    weeks: 4,
+    days_per_week: 3,
+    status: 'activo',
+    updated_at: '2026-12-01T00:00:00Z',
   });
   await localDb.table('workout').put({
-    id: 'w1', local_date: monday, kind: 'swim', activity: 'natacion', duration_min: 60, updated_at: '2026-12-01T00:00:00Z',
+    id: 'w1',
+    local_date: monday,
+    kind: 'swim',
+    activity: 'natacion',
+    duration_min: 60,
+    updated_at: '2026-12-01T00:00:00Z',
   });
   render(<Plan />);
   expect(await screen.findByText('Primavera')).toBeTruthy();
@@ -74,13 +98,21 @@ it('muestra el plan activo: semana actual, foco, avance con entrenos hechos y ar
   const link = screen.getByRole('link', { name: /Ver rutina/ });
   expect(link.getAttribute('href')).toBe(`/entreno/sugerido?date=${addDays(monday, 2)}&desde=plan`);
   fireEvent.click(screen.getByRole('button', { name: 'Archivar plan' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('plan', expect.objectContaining({ id: 'p1', status: 'archivado' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('plan', expect.objectContaining({ id: 'p1', status: 'archivado' })),
+  );
 });
 
 it('un plan archivado no se muestra como activo', async () => {
   await localDb.table('plan').put({
-    id: 'p1', name: 'Viejo', goal: null, start_date: addDays(todayLocal(), -14),
-    weeks: 4, days_per_week: 3, status: 'archivado', updated_at: '2026-12-01T00:00:00Z',
+    id: 'p1',
+    name: 'Viejo',
+    goal: null,
+    start_date: addDays(todayLocal(), -14),
+    weeks: 4,
+    days_per_week: 3,
+    status: 'archivado',
+    updated_at: '2026-12-01T00:00:00Z',
   });
   render(<Plan />);
   expect(await screen.findByRole('heading', { name: 'Crear un plan' })).toBeTruthy();
@@ -90,9 +122,23 @@ it('un plan archivado no se muestra como activo', async () => {
 it('sin perfil de entrenamiento muestra avance por días y no dice Descanso', async () => {
   const today = todayLocal();
   await localDb.table('plan').put({
-    id: 'p1', name: 'Libre', goal: null, start_date: today, weeks: 4, days_per_week: 2, status: 'activo', updated_at: '2026-12-01T00:00:00Z',
+    id: 'p1',
+    name: 'Libre',
+    goal: null,
+    start_date: today,
+    weeks: 4,
+    days_per_week: 2,
+    status: 'activo',
+    updated_at: '2026-12-01T00:00:00Z',
   });
-  await localDb.table('workout').put({ id: 'w1', local_date: today, kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: '2026-12-01T00:00:00Z' });
+  await localDb.table('workout').put({
+    id: 'w1',
+    local_date: today,
+    kind: 'gym',
+    activity: 'fuerza',
+    duration_min: 40,
+    updated_at: '2026-12-01T00:00:00Z',
+  });
   render(<Plan />);
   await waitFor(() => expect(screen.getByText(/Avance:/).textContent).toMatch(/1 de 2 sesiones/));
   expect(screen.getByText(/Entreno registrado/)).toBeTruthy();

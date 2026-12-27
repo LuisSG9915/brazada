@@ -3,7 +3,13 @@ import { muscleOf } from './exercise-library';
 import { foldMuscle, isTimedExercise } from './progression';
 import type { DerivedConstraints } from './readiness';
 import { LOAD } from './starting-weight';
-import { isExerciseAllowed, isJumpExercise, type CatalogExercise, type SuggestedGymExercise, type SuggestedWorkout } from './workout-templates';
+import {
+  isExerciseAllowed,
+  isJumpExercise,
+  type CatalogExercise,
+  type SuggestedGymExercise,
+  type SuggestedWorkout,
+} from './workout-templates';
 
 export type SwapContext = {
   /** Ya sin cardio, estiramientos ni lo que hoy no conviene (`strengthCatalog`). */
@@ -26,7 +32,12 @@ const MAX_PER_PLACE = 2;
  * Ejercicios que cumplen lo mismo que `current`, del más al menos parecido. Conserva series, repeticiones, RIR y
  * descanso; el peso no se hereda, porque 40 kg en máquina no son 40 kg en mancuernas.
  */
-export function swapOptions(current: SuggestedGymExercise, workout: SuggestedWorkout, ctx: SwapContext, limit = 6): SuggestedGymExercise[] {
+export function swapOptions(
+  current: SuggestedGymExercise,
+  workout: SuggestedWorkout,
+  ctx: SwapContext,
+  limit = 6,
+): SuggestedGymExercise[] {
   const base = ctx.catalog.find((e) => e.id === current.exercise_id);
   if (!base) return [];
   const original = current.swapped_from;
@@ -44,17 +55,27 @@ export function swapOptions(current: SuggestedGymExercise, workout: SuggestedWor
     const sameFamily = family != null && LOAD[e.id]?.family === family;
     if (!sameFamily && !sameMuscle && (group == null || muscleOf(e) !== group)) return null;
     const to = e.place ?? 'casa';
-    return (sameFamily ? 8 : 0) + (sameMuscle ? 4 : 0)
+    return (
+      (sameFamily ? 8 : 0) +
+      (sameMuscle ? 4 : 0) +
       // Si la máquina está ocupada, lo útil suele ser otro equipo.
-      + (to !== place ? 1 : 0) + (ctx.known.has(e.id) ? 2 : 0)
+      (to !== place ? 1 : 0) +
+      (ctx.known.has(e.id) ? 2 : 0) -
       // Sin peso no sustituye bien a un ejercicio con carga, y al revés.
-      - ((to === 'casa') !== (place === 'casa') ? 3 : 0) - (levelOf(e.id) === 'experto' ? 3 : 0)
-      - (isExplosive(e) && !isExplosive(base) ? 6 : 0) - (isOneSided(e) !== isOneSided(base) ? 0.5 : 0);
+      ((to === 'casa') !== (place === 'casa') ? 3 : 0) -
+      (levelOf(e.id) === 'experto' ? 3 : 0) -
+      (isExplosive(e) && !isExplosive(base) ? 6 : 0) -
+      (isOneSided(e) !== isOneSided(base) ? 0.5 : 0)
+    );
   };
 
   const perPlace = new Map<string, number>();
   const ranked = ctx.catalog
-    .filter((e) => e.id !== base.id && isExerciseAllowed(e, ctx.constraints, 'cualquiera', false, ctx.allowedPlaces, ctx.protectShoulders))
+    .filter(
+      (e) =>
+        e.id !== base.id &&
+        isExerciseAllowed(e, ctx.constraints, 'cualquiera', false, ctx.allowedPlaces, ctx.protectShoulders),
+    )
     .map((e) => ({ e, s: score(e) }))
     .filter((x): x is { e: CatalogExercise; s: number } => x.s != null)
     .sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name, 'es'))
@@ -68,23 +89,44 @@ export function swapOptions(current: SuggestedGymExercise, workout: SuggestedWor
     .slice(0, limit)
     .sort((a, b) => b.s - a.s)
     .map(({ e }) => ({
-      exercise_id: e.id, name: e.name, images: e.images, place: e.place,
-      sets: current.sets, reps: current.reps, rir: current.rir, rest_s: current.rest_s,
+      exercise_id: e.id,
+      name: e.name,
+      images: e.images,
+      place: e.place,
+      sets: current.sets,
+      reps: current.reps,
+      rir: current.rir,
+      rest_s: current.rest_s,
       ...(e.id === original ? {} : { swapped_from: original ?? base.id }),
     }));
 }
 
 /** Cambia el ejercicio `idx` de las pesas. Las series hechas se quedan en el original y el nuevo toma las que faltan. */
-export function swapExercise(w: SuggestedWorkout, idx: number, done: number, next: SuggestedGymExercise): SuggestedWorkout {
+export function swapExercise(
+  w: SuggestedWorkout,
+  idx: number,
+  done: number,
+  next: SuggestedGymExercise,
+): SuggestedWorkout {
   const list = w.gym_exercises ?? [];
   const cur = list[idx];
   if (!cur || done >= cur.sets) return w;
-  const changed = done > 0 ? [{ ...cur, sets: done }, { ...next, sets: cur.sets - done }] : [{ ...next, sets: cur.sets }];
+  const changed =
+    done > 0
+      ? [
+          { ...cur, sets: done },
+          { ...next, sets: cur.sets - done },
+        ]
+      : [{ ...next, sets: cur.sets }];
   return { ...w, gym_exercises: [...list.slice(0, idx), ...changed, ...list.slice(idx + 1)] };
 }
 
 /** Cambia el ejercicio `idx` sin mover su lugar ni sus series: para uno que se alterna con otro. */
 export function replaceExercise(w: SuggestedWorkout, idx: number, next: SuggestedGymExercise): SuggestedWorkout {
-  return { ...w, gym_exercises: (w.gym_exercises ?? []).map((e, i) => (
-    i === idx ? { ...next, sets: e.sets, ...(e.superset_next ? { superset_next: true } : {}) } : e)) };
+  return {
+    ...w,
+    gym_exercises: (w.gym_exercises ?? []).map((e, i) =>
+      i === idx ? { ...next, sets: e.sets, ...(e.superset_next ? { superset_next: true } : {}) } : e,
+    ),
+  };
 }

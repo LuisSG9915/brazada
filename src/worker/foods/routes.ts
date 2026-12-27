@@ -33,7 +33,8 @@ export async function searchFoods(db: D1Database, userId: string, q: string, lim
     `SELECT ${FOOD_COLS} FROM foods_fts JOIN foods f ON f.rowid = foods_fts.rowid
      WHERE foods_fts MATCH ? AND ${visibleFood('f')}
      ORDER BY (f.owner_user_id IS NULL), bm25(foods_fts) LIMIT ?`,
-    match, limit,
+    match,
+    limit,
   );
 }
 
@@ -67,7 +68,8 @@ export async function frequentFoods(db: D1Database, userId: string, sinceDate: s
      JOIN foods f ON f.id = mi.food_id
      WHERE mi.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL AND m.local_date >= ?
      GROUP BY f.id ORDER BY uses DESC, f.name_es LIMIT ?`,
-    sinceDate, limit,
+    sinceDate,
+    limit,
   );
 }
 
@@ -126,7 +128,9 @@ foodRoutes.post('/', async (c) => {
   const body = personalFoodSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const userId = c.var.userId;
-  const mine = await scoped(c.env.DB, userId).first<{ n: number }>('SELECT count(*) AS n FROM foods WHERE owner_user_id = :uid OR created_by = :uid');
+  const mine = await scoped(c.env.DB, userId).first<{ n: number }>(
+    'SELECT count(*) AS n FROM foods WHERE owner_user_id = :uid OR created_by = :uid',
+  );
   if ((mine?.n ?? 0) >= MAX_PERSONAL_FOODS) return c.json({ error: 'limite_alimentos' }, 409);
   const { data } = body;
   const key = data.label_photo_key;
@@ -158,7 +162,9 @@ foodRoutes.put('/:id', async (c) => {
   const cur = await scoped(c.env.DB, c.var.userId).first<{ owner_user_id: string | null; barcode: string | null }>(
     `SELECT owner_user_id, barcode FROM foods
      WHERE id = ? AND (owner_user_id = :uid
-       OR (owner_user_id IS NULL AND created_by = :uid AND review_status = 'pendiente'))`, id);
+       OR (owner_user_id IS NULL AND created_by = :uid AND review_status = 'pendiente'))`,
+    id,
+  );
   if (!cur) return c.json({ error: 'no_encontrado' }, 404);
   // En un compartido el código es la clave única: no se edita.
   if (cur.owner_user_id === null && (data.barcode ?? null) !== cur.barcode) {
@@ -168,7 +174,8 @@ foodRoutes.put('/:id', async (c) => {
     `UPDATE foods SET ${FOOD_COLS_LIST.map((k) => `${k} = ?`).join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
      WHERE id = ? AND (owner_user_id = :uid
        OR (owner_user_id IS NULL AND created_by = :uid AND review_status = 'pendiente'))`,
-    ...foodValues(data), id,
+    ...foodValues(data),
+    id,
   );
   if (!r.meta.changes) return c.json({ error: 'no_encontrado' }, 404);
   const updated = await foodById(c.env.DB, c.var.userId, id);

@@ -6,7 +6,10 @@ import { resetDb } from './helpers';
 
 const as = (userId: string) => {
   const h = new Hono<any>();
-  h.use('*', async (c, next) => { c.set('userId', userId); await next(); });
+  h.use('*', async (c, next) => {
+    c.set('userId', userId);
+    await next();
+  });
   h.route('/', exportRoutes);
   return h;
 };
@@ -36,9 +39,7 @@ it('el reporte para profesionales incluye resumen, contexto clínico y tablas ac
     env.DB.prepare(
       "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b2','r1','2026-12-12',64.5,'x')",
     ),
-    env.DB.prepare(
-      "INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('r1','2026-12-10',7.5,'x')",
-    ),
+    env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('r1','2026-12-10',7.5,'x')"),
     env.DB.prepare(
       "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b3','r2','2026-12-12',90,'x')",
     ),

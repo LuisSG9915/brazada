@@ -52,24 +52,30 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   const workoutDays = days.filter((d) => d.workouts > 0).length;
   const avgKcal = loggedDays ? Math.round(sum(logged.map((d) => d.kcal)) / loggedDays) : null;
   const avgProtein = loggedDays ? round1(sum(logged.map((d) => d.protein_g)) / loggedDays) : null;
-  const proteinDaysHit = p.targets && loggedDays ? logged.filter((d) => d.protein_g >= PROTEIN_HIT * p.targets!.protein_g).length : null;
+  const proteinDaysHit =
+    p.targets && loggedDays ? logged.filter((d) => d.protein_g >= PROTEIN_HIT * p.targets!.protein_g).length : null;
 
   const lastWeight = [...p.weights].reverse().find((w) => w.date <= p.end);
   const baseWeight = [...p.weights].reverse().find((w) => w.date < start);
-  const weightDeltaKg = lastWeight && baseWeight && lastWeight.date >= start ? round1(lastWeight.kg - baseWeight.kg) : null;
+  const weightDeltaKg =
+    lastWeight && baseWeight && lastWeight.date >= start ? round1(lastWeight.kg - baseWeight.kg) : null;
 
   const trend = trendSeries(p.weights, p.end);
   const emaEnd = trend.get(p.end);
   const emaPrev = trend.get(addDays(start, -1));
   const weight_ema_kg = emaEnd != null ? round1(emaEnd) : null;
-  const weight_delta_kg = lastWeight && lastWeight.date >= start && emaEnd != null && emaPrev != null
-    ? round1(emaEnd - emaPrev)
-    : weightDeltaKg;
+  const weight_delta_kg =
+    lastWeight && lastWeight.date >= start && emaEnd != null && emaPrev != null
+      ? round1(emaEnd - emaPrev)
+      : weightDeltaKg;
 
-  const avg_sleep_h = extras?.avg_sleep_h != null && Number.isFinite(extras.avg_sleep_h) ? round1(extras.avg_sleep_h) : null;
-  const swim_m = extras?.swim_m != null && Number.isFinite(extras.swim_m) ? Math.max(0, Math.round(extras.swim_m)) : null;
-  const waist_delta_cm = extras?.waist_delta_cm != null && Number.isFinite(extras.waist_delta_cm) ? round1(extras.waist_delta_cm) : null;
-  const goodProtein = proteinDaysHit != null ? proteinDaysHit >= 4 : (avgProtein != null && avgProtein >= 100);
+  const avg_sleep_h =
+    extras?.avg_sleep_h != null && Number.isFinite(extras.avg_sleep_h) ? round1(extras.avg_sleep_h) : null;
+  const swim_m =
+    extras?.swim_m != null && Number.isFinite(extras.swim_m) ? Math.max(0, Math.round(extras.swim_m)) : null;
+  const waist_delta_cm =
+    extras?.waist_delta_cm != null && Number.isFinite(extras.waist_delta_cm) ? round1(extras.waist_delta_cm) : null;
+  const goodProtein = proteinDaysHit != null ? proteinDaysHit >= 4 : avgProtein != null && avgProtein >= 100;
   // Modo suave: sin mensajes sobre cuerpo ni medidas.
   const recomposition_signal = Boolean(
     !extras?.gentle &&
@@ -80,25 +86,34 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
     goodProtein,
   );
 
-  const prev = prevDays.length === 7
-    ? { loggedDays: prevDays.filter((d) => d.meals > 0).length, workouts: sum(prevDays.map((d) => d.workouts)) }
-    : null;
+  const prev =
+    prevDays.length === 7
+      ? { loggedDays: prevDays.filter((d) => d.meals > 0).length, workouts: sum(prevDays.map((d) => d.workouts)) }
+      : null;
 
   // Lo que ya va con su comparación en «Los números» (natación, sueño, peso) no se repite aquí.
   const highlights: string[] = [];
   highlights.push(`Registraste comida ${loggedDays} de 7 días`);
   if (proteinDaysHit) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
-  highlights.push(workouts ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}` : 'Sin entrenos registrados');
+  highlights.push(
+    workouts
+      ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}`
+      : 'Sin entrenos registrados',
+  );
   if (recomposition_signal) {
     highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
   }
 
   let tip: string;
   if (loggedDays === 0) tip = 'Esta semana no registraste comidas. Empieza mañana con una sola: ya cuenta.';
-  else if (loggedDays < 5) tip = 'Apunta aunque sea una comida al día. Cuando registres todo, marca el día como completo: con 5 se afinan tus metas.';
-  else if (proteinDaysHit != null && proteinDaysHit < 4) tip = 'Tu reto: sumar proteína en la cena o una colación. Prueba "Cierra tu día".';
+  else if (loggedDays < 5)
+    tip =
+      'Apunta aunque sea una comida al día. Cuando registres todo, marca el día como completo: con 5 se afinan tus metas.';
+  else if (proteinDaysHit != null && proteinDaysHit < 4)
+    tip = 'Tu reto: sumar proteína en la cena o una colación. Prueba "Cierra tu día".';
   else if (workouts === 0) tip = 'Agenda un entreno corto para la semana que viene, aunque sean 20 minutos.';
-  else if (recomposition_signal) tip = 'Señal de recomposición corporal: mantienes peso mientras bajas cintura con buena proteína. Sigue así.';
+  else if (recomposition_signal)
+    tip = 'Señal de recomposición corporal: mantienes peso mientras bajas cintura con buena proteína. Sigue así.';
   else tip = 'Vas muy bien. Mantén el ritmo la próxima semana.';
 
   let next_week_action: string;

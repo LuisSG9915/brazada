@@ -31,11 +31,20 @@ clientErrorRoutes.post('/', async (c) => {
   const parsed = body.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
   const since = new Date(Date.now() - 3_600_000).toISOString();
-  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM client_errors WHERE at > ?').bind(since).first<{ n: number }>();
+  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM client_errors WHERE at > ?')
+    .bind(since)
+    .first<{ n: number }>();
   if ((n?.n ?? 0) >= MAX_PER_HOUR) return c.body(null, 204);
   const d = parsed.data;
   await c.env.DB.prepare('INSERT INTO client_errors (id, at, route, message, stack, app) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), new Date().toISOString(), scrubError(d.route, 80), scrubError(d.message, 300),
-      d.stack ? scrubError(d.stack, 1500) : null, d.app ?? null).run();
+    .bind(
+      crypto.randomUUID(),
+      new Date().toISOString(),
+      scrubError(d.route, 80),
+      scrubError(d.message, 300),
+      d.stack ? scrubError(d.stack, 1500) : null,
+      d.app ?? null,
+    )
+    .run();
   return c.body(null, 204);
 });

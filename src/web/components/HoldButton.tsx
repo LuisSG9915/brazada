@@ -78,7 +78,9 @@ export function HoldButton({
       onPointerUp={cancel}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
-      onContextMenu={(e) => { if (locked) e.preventDefault(); }}
+      onContextMenu={(e) => {
+        if (locked) e.preventDefault();
+      }}
     >
       {locked && <span class="pool-hold-bar" style={{ transitionDuration: `${holdMs}ms` }} aria-hidden="true" />}
       <span class="pool-btn-label">{children}</span>

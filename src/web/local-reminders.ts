@@ -21,12 +21,24 @@ export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot | ExtraR
 
 const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
-export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = { on: false, desayuno: '11:00', comida: '16:00', cena: '21:30', checkin: null, cierre: null, entreno: null };
+export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = {
+  on: false,
+  desayuno: '11:00',
+  comida: '16:00',
+  cena: '21:30',
+  checkin: null,
+  cierre: null,
+  entreno: null,
+};
 
 const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
 
 const EXTRA_COPY: Record<ExtraReminder, { title: string; body: string; url: string }> = {
-  checkin: { title: 'Tali Fitness', body: '¿Cómo amaneciste? Un check-in de 20 segundos ajusta tu día.', url: '/checkin' },
+  checkin: {
+    title: 'Tali Fitness',
+    body: '¿Cómo amaneciste? Un check-in de 20 segundos ajusta tu día.',
+    url: '/checkin',
+  },
   cierre: { title: 'Tali Fitness', body: '¿Cerramos el día? Mira si te falta algo por registrar.', url: '/cerrar-dia' },
   entreno: { title: 'Tali Fitness', body: 'Hoy toca entrenar. ¿Empezamos?', url: '/entreno/sugerido' },
 };
@@ -55,7 +67,10 @@ function dailySchedules(hhmm: string, doneToday: boolean): Schedule[] {
   const today = new Date();
   today.setHours(hour, minute, 0, 0);
   if (!doneToday || today.getTime() <= Date.now()) return [{ on: { hour, minute, second: 0 }, allowWhileIdle: true }];
-  const others = [1, 2, 3, 4, 5, 6].map((d) => ({ on: { weekday: ((today.getDay() + d) % 7) + 1, hour, minute, second: 0 }, allowWhileIdle: true }));
+  const others = [1, 2, 3, 4, 5, 6].map((d) => ({
+    on: { weekday: ((today.getDay() + d) % 7) + 1, hour, minute, second: 0 },
+    allowWhileIdle: true,
+  }));
   const sameWeekday = [7, 14, 21, 28].map((d) => {
     const at = new Date(today);
     at.setDate(at.getDate() + d);
@@ -72,18 +87,20 @@ const applied = new Map<number, string>();
 /** Deja programado exactamente `build()` en el rango [from, to). Reprogramar quita el aviso visible, así que sin cambios no se toca. */
 function refreshRange(from: number, to: number, build: () => Promise<LocalNotification[]>): Promise<void> {
   if (!isNativeReminders()) return Promise.resolve();
-  queue = queue.then(async () => {
-    const granted = (await LocalNotifications.checkPermissions()).display === 'granted';
-    const wanted = granted ? await build() : [];
-    const signature = JSON.stringify([Intl.DateTimeFormat().resolvedOptions().timeZone, wanted]);
-    if (applied.get(from) === signature) return;
-    applied.delete(from);
-    const { notifications: pending } = await LocalNotifications.getPending();
-    const ours = pending.filter((n) => n.id >= from && n.id < to);
-    if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
-    if (wanted.length) await LocalNotifications.schedule({ notifications: wanted });
-    applied.set(from, signature);
-  }).catch(() => undefined); // el plugin no está disponible: sin recordatorios locales
+  queue = queue
+    .then(async () => {
+      const granted = (await LocalNotifications.checkPermissions()).display === 'granted';
+      const wanted = granted ? await build() : [];
+      const signature = JSON.stringify([Intl.DateTimeFormat().resolvedOptions().timeZone, wanted]);
+      if (applied.get(from) === signature) return;
+      applied.delete(from);
+      const { notifications: pending } = await LocalNotifications.getPending();
+      const ours = pending.filter((n) => n.id >= from && n.id < to);
+      if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
+      if (wanted.length) await LocalNotifications.schedule({ notifications: wanted });
+      applied.set(from, signature);
+    })
+    .catch(() => undefined); // el plugin no está disponible: sin recordatorios locales
   return queue;
 }
 
@@ -93,14 +110,28 @@ export function getLocalReminders(): LocalReminderConfig {
     if (raw && typeof raw === 'object') {
       const pick = (s: ReminderSlot) => (typeof raw[s] === 'string' && HHMM.test(raw[s]) ? raw[s] : null);
       const pickX = (k: ExtraReminder) => (typeof raw[k] === 'string' && HHMM.test(raw[k]) ? raw[k] : null);
-      return { on: raw.on === true, desayuno: pick('desayuno'), comida: pick('comida'), cena: pick('cena'), checkin: pickX('checkin'), cierre: pickX('cierre'), entreno: pickX('entreno') };
+      return {
+        on: raw.on === true,
+        desayuno: pick('desayuno'),
+        comida: pick('comida'),
+        cena: pick('cena'),
+        checkin: pickX('checkin'),
+        cierre: pickX('cierre'),
+        entreno: pickX('entreno'),
+      };
     }
-  } catch { /* almacenamiento o JSON inválido */ }
+  } catch {
+    /* almacenamiento o JSON inválido */
+  }
   return { ...DEFAULT_LOCAL_REMINDERS };
 }
 
 export async function saveLocalReminders(cfg: LocalReminderConfig): Promise<void> {
-  try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(cfg));
+  } catch {
+    /* sin almacenamiento */
+  }
   await refreshLocalReminders();
 }
 
@@ -115,7 +146,12 @@ export async function requestReminderPermission(): Promise<boolean> {
 /** Apaga y cancela todo: al cerrar sesión o borrar datos. */
 export async function cancelLocalReminders(): Promise<void> {
   if (!isNativeReminders()) return;
-  try { localStorage.removeItem(KEY); localStorage.removeItem(MED_KEY); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(MED_KEY);
+  } catch {
+    /* sin almacenamiento */
+  }
   await refreshLocalReminders();
   await refreshMedReminders();
 }
@@ -145,14 +181,17 @@ async function trainingSchedules(hhmm: string): Promise<{ schedule: Schedule; pr
     const today = todayLocal();
     const dates = Array.from({ length: TRAINING_DAYS_AHEAD }, (_, i) => addDays(today, i));
     const trainings = await localTrainings(dates);
-    const trained = (await localDb.table('workout').where('local_date').equals(today).toArray()).some((w) => !w.deleted_at);
+    const trained = (await localDb.table('workout').where('local_date').equals(today).toArray()).some(
+      (w) => !w.deleted_at,
+    );
     const out: { schedule: Schedule; program: boolean }[] = [];
     for (let i = 0; i < dates.length && out.length < TRAINING_MAX; i++) {
       const [y, m, d] = dates[i].split('-').map(Number);
       const at = new Date(y, m - 1, d, hour, minute, 0, 0);
       if (at.getTime() <= Date.now() || (i === 0 && trained)) continue;
       const t = trainings[i];
-      if (t && dayEntryOf(t)?.activity !== 'descanso') out.push({ schedule: { at, allowWhileIdle: true }, program: t.kind === 'program' });
+      if (t && dayEntryOf(t)?.activity !== 'descanso')
+        out.push({ schedule: { at, allowWhileIdle: true }, program: t.kind === 'program' });
     }
     return out;
   } catch {
@@ -180,20 +219,31 @@ export function refreshLocalReminders(): Promise<void> {
     const checkinDone = await checkinDoneToday();
     const entries = [
       ...REMINDER_SLOTS.map((slot) => ({
-        hhmm: cfg[slot], done: logged.has(slot),
+        hhmm: cfg[slot],
+        done: logged.has(slot),
         copy: gentle ? { ...GENTLE_COPY, url: '/' } : { ...COPY[slot], url: `/comida/nueva?slot=${slot}` },
       })),
       ...EXTRA_REMINDERS.filter((k) => k !== 'entreno').map((k) => ({
-        hhmm: cfg[k], done: k === 'checkin' && checkinDone,
+        hhmm: cfg[k],
+        done: k === 'checkin' && checkinDone,
         // Modo suave: el cierre del día (kcal, proteína) se cambia por el aviso neutro.
         copy: gentle && k === 'cierre' ? { ...GENTLE_COPY, url: '/' } : EXTRA_COPY[k],
       })),
     ];
-    const daily = entries.flatMap(({ hhmm, done, copy }, i) => (hhmm ? dailySchedules(hhmm, done) : []).map((schedule, k) => ({
-      id: ID_BASE + k * 10 + i + 1, title: copy.title, body: copy.body, schedule, extra: { url: copy.url },
-    })));
+    const daily = entries.flatMap(({ hhmm, done, copy }, i) =>
+      (hhmm ? dailySchedules(hhmm, done) : []).map((schedule, k) => ({
+        id: ID_BASE + k * 10 + i + 1,
+        title: copy.title,
+        body: copy.body,
+        schedule,
+        extra: { url: copy.url },
+      })),
+    );
     const training = (cfg.entreno ? await trainingSchedules(cfg.entreno) : []).map(({ schedule, program }, k) => ({
-      id: ID_BASE + k * 10 + 9, title: EXTRA_COPY.entreno.title, body: EXTRA_COPY.entreno.body, schedule,
+      id: ID_BASE + k * 10 + 9,
+      title: EXTRA_COPY.entreno.title,
+      body: EXTRA_COPY.entreno.body,
+      schedule,
       extra: { url: program ? '/plan' : EXTRA_COPY.entreno.url },
     }));
     return [...daily, ...training];
@@ -208,23 +258,40 @@ export function installReminderTapHandler(go: (url: string) => void): () => void
   void LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
     const url = e.notification.extra?.url;
     if (typeof url === 'string' && url.startsWith('/')) go(url);
-  }).then((h) => { if (disposed) void h.remove(); else handle = h; }).catch(() => undefined);
+  })
+    .then((h) => {
+      if (disposed) void h.remove();
+      else handle = h;
+    })
+    .catch(() => undefined);
 
   // También al ocultarse: recoge lo registrado, sincronizado o cambiado (modo suave) mientras estuvo abierta.
-  const refresh = () => { void refreshLocalReminders(); void refreshMedReminders(); };
+  const refresh = () => {
+    void refreshLocalReminders();
+    void refreshMedReminders();
+  };
   document.addEventListener('visibilitychange', refresh);
   refresh();
-  return () => { disposed = true; document.removeEventListener('visibilitychange', refresh); void handle?.remove(); };
+  return () => {
+    disposed = true;
+    document.removeEventListener('visibilitychange', refresh);
+    void handle?.remove();
+  };
 }
 
 /** Aviso de prueba a los 3 segundos. */
 export async function testLocalReminder(): Promise<boolean> {
   if (!(await requestReminderPermission())) return false;
   await LocalNotifications.schedule({
-    notifications: [{
-      id: ID_BASE + 99, title: 'Tali Fitness', body: 'Así se verán tus recordatorios de comidas.',
-      schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, extra: { url: '/' },
-    }],
+    notifications: [
+      {
+        id: ID_BASE + 99,
+        title: 'Tali Fitness',
+        body: 'Así se verán tus recordatorios de comidas.',
+        schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+        extra: { url: '/' },
+      },
+    ],
   });
   return true;
 }
@@ -236,12 +303,20 @@ const MED_ID_BASE = 9100;
 const MED_ID_MAX = 9400;
 
 export const getMedRemindersOn = (): boolean => {
-  try { return JSON.parse(localStorage.getItem(MED_KEY) ?? '{}').on === true; } catch { return false; }
+  try {
+    return JSON.parse(localStorage.getItem(MED_KEY) ?? '{}').on === true;
+  } catch {
+    return false;
+  }
 };
 
 export async function setMedRemindersOn(on: boolean): Promise<boolean> {
   if (on && !(await requestReminderPermission())) return false;
-  try { localStorage.setItem(MED_KEY, JSON.stringify({ on })); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(MED_KEY, JSON.stringify({ on }));
+  } catch {
+    /* sin almacenamiento */
+  }
   await refreshMedReminders();
   return true;
 }
@@ -256,9 +331,14 @@ export function refreshMedReminders(): Promise<void> {
     const { activeMeds, takenIds } = await import('./meds');
     const meds = (await activeMeds()).filter((m) => m.time_hhmm && HHMM.test(m.time_hhmm)).slice(0, 30);
     const taken = await takenIds(todayLocal());
-    return meds.flatMap((m, i) => dailySchedules(m.time_hhmm!, taken.has(m.id)).map((schedule, k) => ({
-      id: MED_ID_BASE + i * 10 + k, title: 'Tali Fitness', body: `Tienes una toma programada a las ${m.time_hhmm}.`,
-      schedule, extra: { url: '/medicamentos' },
-    })));
+    return meds.flatMap((m, i) =>
+      dailySchedules(m.time_hhmm!, taken.has(m.id)).map((schedule, k) => ({
+        id: MED_ID_BASE + i * 10 + k,
+        title: 'Tali Fitness',
+        body: `Tienes una toma programada a las ${m.time_hhmm}.`,
+        schedule,
+        extra: { url: '/medicamentos' },
+      })),
+    );
   });
 }

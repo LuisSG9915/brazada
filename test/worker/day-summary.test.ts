@@ -66,7 +66,14 @@ it('daySummary proyecta metas con sesión planeada cuando no hay entreno real y 
   await env.DB.prepare(
     'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
   )
-    .bind('u1', JSON.stringify(['natacion']), JSON.stringify({ natacion: [], gimnasio: [], casa: [] }), JSON.stringify(week), 'done', NOW)
+    .bind(
+      'u1',
+      JSON.stringify(['natacion']),
+      JSON.stringify({ natacion: [], gimnasio: [], casa: [] }),
+      JSON.stringify(week),
+      'done',
+      NOW,
+    )
     .run();
 
   const batchSpy = vi.spyOn(env.DB, 'batch');
@@ -101,12 +108,17 @@ it('daySummary proyecta metas con sesión planeada cuando no hay entreno real y 
 const insWorkout = (id: string, date: string, min: number, deleted = false) =>
   env.DB.prepare(
     `INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at,deleted_at) VALUES (?,'u1',?,'swim',?,?,?)`,
-  ).bind(id, date, min, NOW, deleted ? NOW : null).run();
+  )
+    .bind(id, date, min, NOW, deleted ? NOW : null)
+    .run();
 
 it('daySummary expone steps (daily_steps) o null sin fila', async () => {
   expect((await daySummary(env.DB, 'u1', D)).steps).toBeNull();
-  await env.DB.prepare("INSERT INTO daily_steps (user_id,local_date,steps,source,updated_at) VALUES ('u1',?,7200,'health_connect',?)")
-    .bind(D, NOW).run();
+  await env.DB.prepare(
+    "INSERT INTO daily_steps (user_id,local_date,steps,source,updated_at) VALUES ('u1',?,7200,'health_connect',?)",
+  )
+    .bind(D, NOW)
+    .run();
   expect((await daySummary(env.DB, 'u1', D)).steps).toBe(7200);
 });
 
@@ -131,11 +143,14 @@ it('daySummary cuenta sessions_week lunes-domingo hasta la fecha, sin borrados n
 });
 
 it('sodium_incomplete: solo si el día tiene un alimento (o receta) vigente sin sodio conocido', async () => {
-  const item = (id: string, food: string | null, recipe: string | null = null) => env.DB.prepare(
-    "INSERT INTO meal_items (id,meal_id,user_id,food_id,recipe_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,'m1','u1',?,?,100,200,10,10,5,0,?)",
-  ).bind(id, food, recipe, NOW);
+  const item = (id: string, food: string | null, recipe: string | null = null) =>
+    env.DB.prepare(
+      "INSERT INTO meal_items (id,meal_id,user_id,food_id,recipe_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,'m1','u1',?,?,100,200,10,10,5,0,?)",
+    ).bind(id, food, recipe, NOW);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','manual',?)").bind(D, NOW, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','manual',?)",
+    ).bind(D, NOW, NOW),
     item('i1', 'usda_171287'),
   ]);
   expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(false);
@@ -144,21 +159,30 @@ it('sodium_incomplete: solo si el día tiene un alimento (o receta) vigente sin 
   await env.DB.prepare("UPDATE meal_items SET deleted_at = ? WHERE id = 'i2'").bind(NOW).run();
   expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(false);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES ('r1','u1','Mi torta',200,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ri1','r1','u1','mx_torta_jamon',200,?)").bind(NOW),
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES ('r1','u1','Mi torta',200,?)").bind(
+      NOW,
+    ),
+    env.DB.prepare(
+      "INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES ('ri1','r1','u1','mx_torta_jamon',200,?)",
+    ).bind(NOW),
     item('i3', null, 'r1'),
   ]);
   expect((await daySummary(env.DB, 'u1', D)).sodium_incomplete).toBe(true);
 });
 
 it('meals[].kcal_err suma el error de cada alimento vigente; sin alimentos es 0', async () => {
-  const item = (id: string, kcal: number, src: string, userId = 'u1') => env.DB.prepare(
-    "INSERT INTO meal_items (id,meal_id,user_id,grams,ai_grams,ai_confidence,grams_source,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,'m1',?,100,?,0.9,?,?,10,10,5,?)",
-  ).bind(id, userId, src === 'persona' ? null : 100, src, kcal, NOW);
+  const item = (id: string, kcal: number, src: string, userId = 'u1') =>
+    env.DB.prepare(
+      "INSERT INTO meal_items (id,meal_id,user_id,grams,ai_grams,ai_confidence,grams_source,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,'m1',?,100,?,0.9,?,?,10,10,5,?)",
+    ).bind(id, userId, src === 'persona' ? null : 100, src, kcal, NOW);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u2','u2@x.com',?)").bind(NOW),
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','text',?)").bind(D, NOW, NOW),
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m2','u1',?,?,'cena','manual',?)").bind(D, '2026-12-09T20:00:00Z', NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','text',?)",
+    ).bind(D, NOW, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m2','u1',?,?,'cena','manual',?)",
+    ).bind(D, '2026-12-09T20:00:00Z', NOW),
     item('i1', 729, 'cuenta'),
     item('i2', 100, 'persona'),
     item('i3', 500, 'foto'),
@@ -175,9 +199,15 @@ it('un desayuno suelto en días sin marcar no sube la meta, no abre colchón ni 
   const base = await daySummary(env.DB, 'u1', D);
   for (const [i, d] of PAST.entries()) {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,'u1',?,?,'desayuno','manual',?)").bind(`m${i}`, d, NOW, NOW),
-      env.DB.prepare("INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,'u1',100,310,25,30,10,?)").bind(`i${i}`, `m${i}`, NOW),
-      env.DB.prepare("INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,basis) VALUES ('u1',?,2200,144,'{}')").bind(d),
+      env.DB.prepare(
+        "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,'u1',?,?,'desayuno','manual',?)",
+      ).bind(`m${i}`, d, NOW, NOW),
+      env.DB.prepare(
+        "INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,'u1',100,310,25,30,10,?)",
+      ).bind(`i${i}`, `m${i}`, NOW),
+      env.DB.prepare(
+        "INSERT INTO daily_targets (user_id,local_date,kcal,protein_g,basis) VALUES ('u1',?,2200,144,'{}')",
+      ).bind(d),
     ]);
   }
   const partial = await daySummary(env.DB, 'u1', D);
@@ -194,9 +224,12 @@ it('un desayuno suelto en días sin marcar no sube la meta, no abre colchón ni 
   expect((await loadSuggestionContext(env.DB, 'u1', D)).constraints.codes).toContain('hold_progress');
 });
 
-const setActive = (kcal: number) => env.DB.prepare(
-  "INSERT OR REPLACE INTO daily_energy (user_id, local_date, active_kcal, source, updated_at) VALUES ('u1', ?, ?, 'health_connect', ?)",
-).bind(D, kcal, NOW).run();
+const setActive = (kcal: number) =>
+  env.DB.prepare(
+    "INSERT OR REPLACE INTO daily_energy (user_id, local_date, active_kcal, source, updated_at) VALUES ('u1', ?, ?, 'health_connect', ?)",
+  )
+    .bind(D, kcal, NOW)
+    .run();
 
 it('las kcal activas suben la meta solo por el excedente y no duplican el entreno', async () => {
   const before = await daySummary(env.DB, 'u1', D);
@@ -210,13 +243,17 @@ it('las kcal activas suben la meta solo por el excedente y no duplican el entren
   // Al registrar un entreno que ya venía en esas kcal, la meta total no cambia: solo pasa de un rubro a otro.
   await env.DB.prepare(
     "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,load_srpe,kcal_net,updated_at) VALUES ('w1','u1',?,'gym',60,5,300,200,?)",
-  ).bind(D, NOW).run();
+  )
+    .bind(D, NOW)
+    .run();
   const w = await daySummary(env.DB, 'u1', D);
   expect(w.active_extra_kcal).toBe(s.active_extra_kcal - 200);
   expect(w.targets!.kcal).toBe(s.targets!.kcal);
 });
 
 it('wellness expone spo2_pct', async () => {
-  await env.DB.prepare("INSERT INTO wellness (user_id, local_date, spo2_pct, updated_at) VALUES ('u1', ?, 96.4, ?)").bind(D, NOW).run();
+  await env.DB.prepare("INSERT INTO wellness (user_id, local_date, spo2_pct, updated_at) VALUES ('u1', ?, 96.4, ?)")
+    .bind(D, NOW)
+    .run();
   expect((await daySummary(env.DB, 'u1', D)).wellness).toMatchObject({ spo2_pct: 96.4 });
 });

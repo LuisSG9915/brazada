@@ -18,11 +18,15 @@ import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
 import { isGentleMode } from '../gentle-mode';
 
-
 function Delta({ now, before }: { now: number; before: number | undefined }) {
   if (before == null || now === before) return null;
   const d = now - before;
-  return <span class="muted"> · {Math.abs(d)} {d > 0 ? 'más' : 'menos'} que la anterior</span>;
+  return (
+    <span class="muted">
+      {' '}
+      · {Math.abs(d)} {d > 0 ? 'más' : 'menos'} que la anterior
+    </span>
+  );
 }
 
 async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
@@ -42,7 +46,11 @@ async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
       .reduce((s, w) => s + Number(w.distance_m), 0);
     const waists = bodyRows
       .filter((b) => !b.deleted_at && typeof b.waist_cm === 'number' && Number.isFinite(b.waist_cm))
-      .sort((a, b) => String(a.local_date).localeCompare(String(b.local_date)) || String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')));
+      .sort(
+        (a, b) =>
+          String(a.local_date).localeCompare(String(b.local_date)) ||
+          String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')),
+      );
     const waistNow = [...waists].reverse().find((b) => b.local_date >= start);
     const waistBase = [...waists].reverse().find((b) => b.local_date < start);
     const waist_delta_cm = waistNow && waistBase ? Number(waistNow.waist_cm) - Number(waistBase.waist_cm) : null;
@@ -64,9 +72,13 @@ export function Revision() {
   useEffect(() => {
     let off = false;
     apiJson<{ lines: string[] | null }>(`/api/ai/weekly-review/${todayLocal()}`)
-      .then((x) => { if (!off && Array.isArray(x?.lines)) setCoach(x.lines); })
+      .then((x) => {
+        if (!off && Array.isArray(x?.lines)) setCoach(x.lines);
+      })
       .catch(() => undefined); // sin señal o sin IA queda el texto determinista
-    return () => { off = true; };
+    return () => {
+      off = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -83,39 +95,83 @@ export function Revision() {
           waist_delta_cm: p.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
           gentle,
         };
-        if (!off) { setR(weekReview(p, extras)); setTdeeStatus(p.tdee_status ?? null); }
+        if (!off) {
+          setR(weekReview(p, extras));
+          setTdeeStatus(p.tdee_status ?? null);
+        }
       } catch {
         const cached = (await localDb.meta.get(CACHE_KEY))?.value as (Progress & WeeklyReviewExtras) | undefined;
         const localExtras = cached ? await localWeeklyExtras(cached.end) : {};
         const extras: WeeklyReviewExtras = cached
           ? {
-            avg_sleep_h: cached.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
-            swim_m: cached.swim_m ?? localExtras.swim_m ?? null,
-            waist_delta_cm: cached.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
-          }
+              avg_sleep_h: cached.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
+              swim_m: cached.swim_m ?? localExtras.swim_m ?? null,
+              waist_delta_cm: cached.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
+            }
           : {};
-        if (!off) { setR(cached ? weekReview(cached, { ...extras, gentle }) : null); setTdeeStatus(cached?.tdee_status ?? null); setOffline(true); }
+        if (!off) {
+          setR(cached ? weekReview(cached, { ...extras, gentle }) : null);
+          setTdeeStatus(cached?.tdee_status ?? null);
+          setOffline(true);
+        }
       }
       if (!off) setLoaded(true);
     })();
-    return () => { off = true; };
+    return () => {
+      off = true;
+    };
   }, []);
 
-  useEffect(() => { if (r) markWeekReviewSeen(todayLocal()); }, [r]);
+  useEffect(() => {
+    if (r) markWeekReviewSeen(todayLocal());
+  }, [r]);
 
   const head = (
     <header class="subbar">
-      <a class="back-btn" href="/progreso" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/progreso'); }}><IconBack size={20} /></a>
-      <div class="subbar-title"><h1>Tu semana</h1></div>
+      <a
+        class="back-btn"
+        href="/progreso"
+        aria-label="Volver"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          navigateBack('/progreso');
+        }}
+      >
+        <IconBack size={20} />
+      </a>
+      <div class="subbar-title">
+        <h1>Tu semana</h1>
+      </div>
     </header>
   );
-  if (!loaded) return <main aria-busy="true">{head}<span class="sr">Cargando tu semana…</span><div class="sk-card" /><div class="sk-card" /></main>;
+  if (!loaded)
+    return (
+      <main aria-busy="true">
+        {head}
+        <span class="sr">Cargando tu semana…</span>
+        <div class="sk-card" />
+        <div class="sk-card" />
+      </main>
+    );
   if (!r) {
     return (
-      <main>{head}
-        <section class="card empty-progress"><Mascot mood="rest" name={getMascotName()} /><p><strong>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión' : 'No pudimos cargar tu semana'}</strong></p>
+      <main>
+        {head}
+        <section class="card empty-progress">
+          <Mascot mood="rest" name={getMascotName()} />
+          <p>
+            <strong>
+              {typeof navigator !== 'undefined' && navigator.onLine === false
+                ? 'Sin conexión'
+                : 'No pudimos cargar tu semana'}
+            </strong>
+          </p>
           <p class="muted">Abre Progreso con señal una vez para guardar tus datos.</p>
-          <button type="button" class="btn" onClick={() => location.reload()}>Reintentar</button></section>
+          <button type="button" class="btn" onClick={() => location.reload()}>
+            Reintentar
+          </button>
+        </section>
       </main>
     );
   }
@@ -124,38 +180,98 @@ export function Revision() {
   return (
     <main class="screen-enter">
       {head}
-      {offline && <p class="banner offline"><span>Sin conexión. Mostrando lo último guardado.</span></p>}
+      {offline && (
+        <p class="banner offline">
+          <span>Sin conexión. Mostrando lo último guardado.</span>
+        </p>
+      )}
       <section class="card streak-card" aria-label="Resumen">
         <Mascot mood={mood} size={72} name={getMascotName()} />
         <div>
-          <p class="muted">{formatShortDateEs(r.start)} – {formatShortDateEs(r.end)}</p>
-          <ul class="week-highlights">{r.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+          <p class="muted">
+            {formatShortDateEs(r.start)} – {formatShortDateEs(r.end)}
+          </p>
+          <ul class="week-highlights">
+            {r.highlights.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
         </div>
       </section>
       {coach && (
         <section class="card" aria-label="Resumen del coach">
           <h2>Resumen del coach</h2>
-          <ul>{coach.map((l) => <li key={l}>{l}</li>)}</ul>
+          <ul>
+            {coach.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
         </section>
       )}
       <section class="card" aria-label="Números">
         <h2>Los números</h2>
         <dl class="week-stats">
-          <dt>Días registrados</dt><dd><span class="num">{r.loggedDays}</span>/7<Delta now={r.loggedDays} before={r.prev?.loggedDays} /></dd>
-          {!gentle && r.avgKcal != null && <><dt>Calorías por día</dt><dd><span class="num">{r.avgKcal}</span> kcal{r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}</dd></>}
-          {r.avgProtein != null && <><dt>Proteína por día</dt><dd><span class="num">{Math.round(r.avgProtein)}</span> g{r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}</dd></>}
-          <dt>Entrenos</dt><dd><span class="num">{r.workouts}</span><Delta now={r.workouts} before={r.prev?.workouts} /></dd>
-          {r.swim_m != null && r.swim_m > 0 && <><dt>Natación</dt><dd><span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}</dd></>}
-          {r.avg_sleep_h != null && <><dt>Sueño promedio</dt><dd><span class="num">{formatHours(r.avg_sleep_h)}</span></dd></>}
+          <dt>Días registrados</dt>
+          <dd>
+            <span class="num">{r.loggedDays}</span>/7
+            <Delta now={r.loggedDays} before={r.prev?.loggedDays} />
+          </dd>
+          {!gentle && r.avgKcal != null && (
+            <>
+              <dt>Calorías por día</dt>
+              <dd>
+                <span class="num">{r.avgKcal}</span> kcal
+                {r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}
+              </dd>
+            </>
+          )}
+          {r.avgProtein != null && (
+            <>
+              <dt>Proteína por día</dt>
+              <dd>
+                <span class="num">{Math.round(r.avgProtein)}</span> g
+                {r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}
+              </dd>
+            </>
+          )}
+          <dt>Entrenos</dt>
+          <dd>
+            <span class="num">{r.workouts}</span>
+            <Delta now={r.workouts} before={r.prev?.workouts} />
+          </dd>
+          {r.swim_m != null && r.swim_m > 0 && (
+            <>
+              <dt>Natación</dt>
+              <dd>
+                <span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}
+              </dd>
+            </>
+          )}
+          {r.avg_sleep_h != null && (
+            <>
+              <dt>Sueño promedio</dt>
+              <dd>
+                <span class="num">{formatHours(r.avg_sleep_h)}</span>
+              </dd>
+            </>
+          )}
           {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (
             <>
               <dt>Tendencia de peso</dt>
               <dd>
-                {r.weight_ema_kg != null && <><span class="num">{weightOut(r.weight_ema_kg, units)}</span> {weightUnit(units)}</>}
+                {r.weight_ema_kg != null && (
+                  <>
+                    <span class="num">{weightOut(r.weight_ema_kg, units)}</span> {weightUnit(units)}
+                  </>
+                )}
                 {weightDelta != null && (
                   <span class={r.weight_ema_kg != null ? 'muted' : ''}>
                     {r.weight_ema_kg != null ? ' (' : ''}
-                    <span class="num">{weightDelta > 0 ? '+' : ''}{weightOut(weightDelta, units)}</span> {weightUnit(units)}
+                    <span class="num">
+                      {weightDelta > 0 ? '+' : ''}
+                      {weightOut(weightDelta, units)}
+                    </span>{' '}
+                    {weightUnit(units)}
                     {r.weight_ema_kg != null ? ')' : ''}
                   </span>
                 )}
@@ -164,25 +280,33 @@ export function Revision() {
           )}
         </dl>
       </section>
-      {!gentle && tdeeStatus && (() => {
-        const copy = tdeeStatusCopy(tdeeStatus);
-        return (
-          <section class="card" aria-label="Calibración de calorías">
-            <div class="section-head">
-              <h2>Calibración de calorías</h2>
-              <span class="count-pill">{copy.badge}</span>
-            </div>
-            {tdeeStatus.tdee_kcal != null && (
-              <p><strong class="num">{tdeeStatus.tdee_kcal} kcal/día</strong> <span class="muted">gasto estimado</span></p>
-            )}
-            <p class="muted">{copy.detail}</p>
-          </section>
-        );
-      })()}
+      {!gentle &&
+        tdeeStatus &&
+        (() => {
+          const copy = tdeeStatusCopy(tdeeStatus);
+          return (
+            <section class="card" aria-label="Calibración de calorías">
+              <div class="section-head">
+                <h2>Calibración de calorías</h2>
+                <span class="count-pill">{copy.badge}</span>
+              </div>
+              {tdeeStatus.tdee_kcal != null && (
+                <p>
+                  <strong class="num">{tdeeStatus.tdee_kcal} kcal/día</strong> <span class="muted">gasto estimado</span>
+                </p>
+              )}
+              <p class="muted">{copy.detail}</p>
+            </section>
+          );
+        })()}
       <section class="card next-card" aria-label="Para la próxima semana">
         <div>
-          <p><strong>Para la próxima semana:</strong> {r.tip}</p>
-          <p class="muted"><strong>Acción sugerida:</strong> {r.next_week_action}</p>
+          <p>
+            <strong>Para la próxima semana:</strong> {r.tip}
+          </p>
+          <p class="muted">
+            <strong>Acción sugerida:</strong> {r.next_week_action}
+          </p>
         </div>
         <WeekPlanner action={r.next_week_action} today={todayLocal()} />
       </section>
@@ -197,15 +321,25 @@ function WeekPlanner({ action, today }: { action: string; today: string }) {
   return (
     <div class="week-planner">
       <h3>Tu reflexión</h3>
-      <label>¿Qué te funcionó?
-        <textarea rows={2} maxLength={1000} value={refl.worked}
+      <label>
+        ¿Qué te funcionó?
+        <textarea
+          rows={2}
+          maxLength={1000}
+          value={refl.worked}
           onInput={(e) => setRefl({ ...refl, worked: (e.target as HTMLTextAreaElement).value })}
-          onBlur={() => saveReflection(today, refl)} />
+          onBlur={() => saveReflection(today, refl)}
+        />
       </label>
-      <label>¿Qué cambiarías?
-        <textarea rows={2} maxLength={1000} value={refl.change}
+      <label>
+        ¿Qué cambiarías?
+        <textarea
+          rows={2}
+          maxLength={1000}
+          value={refl.change}
           onInput={(e) => setRefl({ ...refl, change: (e.target as HTMLTextAreaElement).value })}
-          onBlur={() => saveReflection(today, refl)} />
+          onBlur={() => saveReflection(today, refl)}
+        />
       </label>
       <p class="muted">Tu reflexión solo se guarda en este dispositivo.</p>
       <h3>{week > today ? 'Tus metas para la próxima semana' : 'Tus metas de esta semana'}</h3>

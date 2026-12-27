@@ -5,8 +5,14 @@ export const HABIT_SOURCES = ['manual', 'steps', 'sleep'] as const;
 export type HabitKind = (typeof HABIT_KINDS)[number];
 export type HabitSource = (typeof HABIT_SOURCES)[number];
 export type Habit = {
-  id: string; name: string; kind: HabitKind; target?: number | null; unit?: string | null; source: HabitSource;
-  status: 'activo' | 'archivado'; deleted_at?: string | null;
+  id: string;
+  name: string;
+  kind: HabitKind;
+  target?: number | null;
+  unit?: string | null;
+  source: HabitSource;
+  status: 'activo' | 'archivado';
+  deleted_at?: string | null;
 };
 export type HabitLog = { id: string; habit_id: string; local_date: string; value: number; deleted_at?: string | null };
 
@@ -32,9 +38,11 @@ export function habitMet(h: Pick<Habit, 'kind' | 'target'>, value: number | null
 }
 
 /** Paso de los botones + y −: de 1 en 1 para copas o vasos, de 10 en 10 para minutos. */
-export const habitStep = (target: number | null | undefined) => ((target ?? 0) >= 1000 ? 500 : (target ?? 0) >= 20 ? 10 : 1);
+export const habitStep = (target: number | null | undefined) =>
+  (target ?? 0) >= 1000 ? 500 : (target ?? 0) >= 20 ? 10 : 1;
 
-export const lastDays = (today: string, n: number): string[] => Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
+export const lastDays = (today: string, n: number): string[] =>
+  Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
 
 export type HabitPreset = Pick<Habit, 'name' | 'kind' | 'source'> & { target?: number; unit?: string };
 export const HABIT_PRESETS: HabitPreset[] = [

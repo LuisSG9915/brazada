@@ -10,7 +10,10 @@ import {
 } from '../../src/web/breath/presets';
 import type { Phase } from '../../src/shared/breath/phases';
 
-const samplePhases: Phase[] = [{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 6000 }];
+const samplePhases: Phase[] = [
+  { type: 'inhale', ms: 4000 },
+  { type: 'exhale', ms: 6000 },
+];
 
 beforeEach(() => {
   localStorage.clear();
@@ -48,7 +51,14 @@ describe('breath presets CRUD', () => {
       'breath-presets',
       JSON.stringify([
         { name: 'Mi ritmo 1', phases: JSON.stringify(samplePhases) },
-        { name: 'Nocturno', phases: JSON.stringify([{ type: 'inhale', ms: 4000 }, { type: 'hold', ms: 4000 }, { type: 'exhale', ms: 6000 }]) },
+        {
+          name: 'Nocturno',
+          phases: JSON.stringify([
+            { type: 'inhale', ms: 4000 },
+            { type: 'hold', ms: 4000 },
+            { type: 'exhale', ms: 6000 },
+          ]),
+        },
       ]),
     );
     const loaded = loadPresets();

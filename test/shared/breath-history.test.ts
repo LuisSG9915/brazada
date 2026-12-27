@@ -36,10 +36,7 @@ describe('summarizeBreathHistory', () => {
   });
 
   it('calcula avgMoodDelta solo cuando hay al menos 2 muestras completas', () => {
-    const oneSample = [
-      mk({ id: 'a', mood_before: 2, mood_after: 4 }),
-      mk({ id: 'b', mood_before: 3 }),
-    ];
+    const oneSample = [mk({ id: 'a', mood_before: 2, mood_after: 4 }), mk({ id: 'b', mood_before: 3 })];
     expect(summarizeBreathHistory(oneSample, '2026-12-25').week).toMatchObject({
       moodSamples: 1,
       avgMoodDelta: null,
@@ -65,8 +62,6 @@ describe('summarizeBreathHistory', () => {
       mk({ id: 's5', logged_at: '2026-12-22T09:00:00.000Z' }),
       mk({ id: 's6', logged_at: '2026-12-21T09:00:00.000Z' }),
     ];
-    expect(summarizeBreathHistory(rows, '2026-12-25').recent.map((r) => r.id)).toEqual([
-      's4', 's3', 's2', 's5', 's6',
-    ]);
+    expect(summarizeBreathHistory(rows, '2026-12-25').recent.map((r) => r.id)).toEqual(['s4', 's3', 's2', 's5', 's6']);
   });
 });

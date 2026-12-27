@@ -18,5 +18,9 @@ export function hapticsSupported(): boolean {
 
 export function playHaptic(type: PhaseType, enabled: boolean): void {
   if (!enabled || !hapticsSupported()) return;
-  try { navigator.vibrate(HAPTIC_PATTERNS[type]); } catch { /* sin háptica */ }
+  try {
+    navigator.vibrate(HAPTIC_PATTERNS[type]);
+  } catch {
+    /* sin háptica */
+  }
 }

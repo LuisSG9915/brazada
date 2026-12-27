@@ -8,7 +8,9 @@ import { addDays } from '../../src/shared/dates';
 import { todayLocal } from '../../src/web/today';
 import { CRISIS_RESOURCES_LINE } from '../../src/shared/crisis';
 
-beforeEach(async () => { await localDb.table('wellness').clear(); });
+beforeEach(async () => {
+  await localDb.table('wellness').clear();
+});
 
 it('ánimo bajo sostenido: ofrece el SOS de 90 s y conserva los recursos de apoyo', async () => {
   const today = todayLocal();
@@ -23,8 +25,16 @@ it('ánimo bajo sostenido: ofrece el SOS de 90 s y conserva los recursos de apoy
 });
 
 it('energía baja: el enlace de respiración lleva el protocolo suave, sin arranque automático', () => {
-  render(<RestCard wellness={null} night={null} detail={false} suffix="" askCheckin={false}
-    energy={{ hasData: true, score: 20, level: 'baja', notes: [], baseInsuficiente: false } as never} />);
+  render(
+    <RestCard
+      wellness={null}
+      night={null}
+      detail={false}
+      suffix=""
+      askCheckin={false}
+      energy={{ hasData: true, score: 20, level: 'baja', notes: [], baseInsuficiente: false } as never}
+    />,
+  );
   const href = screen.getByRole('link', { name: 'Probar un ejercicio de respiración' }).getAttribute('href');
   expect(href).toBe('/respiracion?p=suave&t=manual&m=3');
 });

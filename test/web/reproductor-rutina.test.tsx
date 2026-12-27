@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/preact';
 
 const save = vi.fn(async () => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
@@ -111,14 +114,19 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   expect(await screen.findByRole('heading', { level: 2, name: '¡Rutina terminada!' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Guardar entreno/ }));
 
-  await waitFor(() => expect(save).toHaveBeenCalledWith('workout', expect.objectContaining({
-    kind: 'gym',
-    activity: 'casa',
-    local_date: '2026-12-10',
-    rpe: 5,
-    title: 'Fuerza en casa',
-    notes: null,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'workout',
+      expect.objectContaining({
+        kind: 'gym',
+        activity: 'casa',
+        local_date: '2026-12-10',
+        rpe: 5,
+        title: 'Fuerza en casa',
+        notes: null,
+      }),
+    ),
+  );
 
   const setCalls = save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => c[1]);
   expect(setCalls).toEqual([
@@ -236,7 +244,9 @@ it('no pone aria-live en el cronómetro y anuncia hitos en una región status se
 it('workout-audio: espera resume() si AudioContext está suspendido y difiere speak() solo si habla', async () => {
   const startOsc = vi.fn();
   const stopOsc = vi.fn();
-  const resume = vi.fn(async () => { ctx.state = 'running'; });
+  const resume = vi.fn(async () => {
+    ctx.state = 'running';
+  });
   const ctx: any = {
     state: 'suspended',
     currentTime: 0,
@@ -254,7 +264,9 @@ it('workout-audio: espera resume() si AudioContext está suspendido y difiere sp
       connect: vi.fn(),
     }),
   };
-  vi.stubGlobal('AudioContext', function MockAudioContext() { return ctx; } as any);
+  vi.stubGlobal('AudioContext', function MockAudioContext() {
+    return ctx;
+  } as any);
 
   playTone(720, 90);
   expect(resume).toHaveBeenCalledTimes(1);
@@ -266,7 +278,9 @@ it('workout-audio: espera resume() si AudioContext está suspendido y difiere sp
   const speak = vi.fn();
   const synth = { speaking: true, pending: false, cancel, speak };
   vi.stubGlobal('speechSynthesis', synth as any);
-  vi.stubGlobal('SpeechSynthesisUtterance', function MockUtt(this: any, text: string) { this.text = text; } as any);
+  vi.stubGlobal('SpeechSynthesisUtterance', function MockUtt(this: any, text: string) {
+    this.text = text;
+  } as any);
 
   speakEs('¡Vamos!', 'voice');
   expect(cancel).toHaveBeenCalledTimes(1);
@@ -280,20 +294,41 @@ it('workout-audio: espera resume() si AudioContext está suspendido y difiere sp
 });
 
 // ---- Sesión combinada ----
-const timedEx = (exercise_id: string, name: string, work_s: number, rest_s: number) =>
-  ({ exercise_id, name, images: [`/ex/${exercise_id}/0.jpg`], place: 'casa', work_s, rest_s });
+const timedEx = (exercise_id: string, name: string, work_s: number, rest_s: number) => ({
+  exercise_id,
+  name,
+  images: [`/ex/${exercise_id}/0.jpg`],
+  place: 'casa',
+  work_s,
+  rest_s,
+});
 const combinedDraft = {
   ...sampleDraft,
   workout: {
     ...sampleDraft.workout,
-    warmup_block: { duration_min: 2, exercises: [timedEx('fx_Dumbbell_Squat', 'Sentadilla con mancuernas', 50, 10), timedEx('fx_Dead_Bug', 'Bicho muerto', 50, 10)] },
+    warmup_block: {
+      duration_min: 2,
+      exercises: [
+        timedEx('fx_Dumbbell_Squat', 'Sentadilla con mancuernas', 50, 10),
+        timedEx('fx_Dead_Bug', 'Bicho muerto', 50, 10),
+      ],
+    },
     gym_exercises: [{ ...sampleDraft.workout.gym_exercises[0], sets: 1 }],
-    cardio_block: { ...timedEx('fx_Rope_Jumping', 'Salto con cuerda', 30, 30), duration_min: 3, rounds: 3, level: 2, impact: true },
+    cardio_block: {
+      ...timedEx('fx_Rope_Jumping', 'Salto con cuerda', 30, 30),
+      duration_min: 3,
+      rounds: 3,
+      level: 2,
+      impact: true,
+    },
     combine: 'cuerda',
   },
 };
 const FAKE = { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] as any };
-const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const advance = (ms: number) =>
+  act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
 const tapBtn = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 const openCombined = async (onDone = vi.fn()) => {
   await localDb.meta.put({ key: 'workout_draft', value: combinedDraft });
@@ -309,7 +344,13 @@ const savedSets = async () => {
 
 it('el modo guiado muestra los pasos del ejercicio de calentamiento', async () => {
   const w = combinedDraft.workout;
-  await localDb.meta.put({ key: 'workout_draft', value: { ...combinedDraft, workout: { ...w, warmup_block: { ...w.warmup_block, exercises: [w.warmup_block.exercises[1]] } } } });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      ...combinedDraft,
+      workout: { ...w, warmup_block: { ...w.warmup_block, exercises: [w.warmup_block.exercises[1]] } },
+    },
+  });
   render(<ReproductorRutina onDone={vi.fn()} />);
   expect(await screen.findByRole('list', { name: 'Cómo hacer Bicho muerto' })).toBeTruthy();
 });
@@ -333,8 +374,10 @@ it('los pasos abiertos se cierran al cambiar de ejercicio', () => {
 it('playerSteps: sin bloques devuelve los mismos ejercicios; con bloques, calentamiento, pesas y cardio', () => {
   expect(playerSteps(sampleDraft.workout as any)).toEqual(sampleDraft.workout.gym_exercises);
   expect(playerSteps(combinedDraft.workout as any).map((s) => [s.block, s.exercise_id, s.sets, s.reps])).toEqual([
-    ['calentamiento', 'fx_Dumbbell_Squat', 1, 50], ['calentamiento', 'fx_Dead_Bug', 1, 50],
-    [undefined, 'fx_Dumbbell_Squat', 1, 10], ['cardio', 'fx_Rope_Jumping', 3, 30],
+    ['calentamiento', 'fx_Dumbbell_Squat', 1, 50],
+    ['calentamiento', 'fx_Dead_Bug', 1, 50],
+    [undefined, 'fx_Dumbbell_Squat', 1, 10],
+    ['cardio', 'fx_Rope_Jumping', 3, 30],
   ]);
 });
 
@@ -465,7 +508,9 @@ it('pausa en una serie de fuerza congela el reloj de la sesión', async () => {
   await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
-  await act(async () => { vi.advanceTimersByTime(60_000); });
+  await act(async () => {
+    vi.advanceTimersByTime(60_000);
+  });
   expect(screen.getByText(/· 0:00/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy();
 });
@@ -473,7 +518,10 @@ it('pausa en una serie de fuerza congela el reloj de la sesión', async () => {
 const estimated = (exercise_id = 'fx_Dumbbell_Squat', est_weight_kg = 12) => {
   const [squat] = sampleDraft.workout.gym_exercises;
   const { weight_kg: _w, progression_note: _n, ...bare } = squat;
-  return { ...sampleDraft, workout: { ...sampleDraft.workout, gym_exercises: [{ ...bare, exercise_id, weight_kg: null, est_weight_kg }] } };
+  return {
+    ...sampleDraft,
+    workout: { ...sampleDraft.workout, gym_exercises: [{ ...bare, exercise_id, weight_kg: null, est_weight_kg }] },
+  };
 };
 const kgField = (label = 'Kg') => screen.getByLabelText(label) as HTMLInputElement;
 
@@ -500,7 +548,18 @@ it('en libras, el texto y el campo dicen lo mismo y la barra vacía es de 45', a
 });
 
 // ---- Ritmo, esfuerzo y resumen ----
-const FRAMES = { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] as any };
+const FRAMES = {
+  toFake: [
+    'Date',
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+    'performance',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+  ] as any,
+};
 const openSample = async () => {
   await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
   const r = render(<ReproductorRutina />);
@@ -554,7 +613,11 @@ it('tras el descanso natural la serie arranca sola; al volver atrás espera', as
 });
 
 it('con movimiento reducido nada arranca solo', async () => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q.includes('reduce'),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   vi.useFakeTimers(FRAMES);
   const { container } = await openSample();
   tapBtn('Terminé la serie');
@@ -593,9 +656,17 @@ it('corregir en el descanso cambia lo registrado', async () => {
 });
 
 it('el final muestra kilos, marca nueva y músculos', async () => {
-  await localDb.exercises.put({ id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', muscle_groups: ['cuádriceps'], place: 'mancuernas', images: [] } as any);
+  await localDb.exercises.put({
+    id: 'fx_Dumbbell_Squat',
+    name: 'Sentadilla con mancuernas',
+    muscle_groups: ['cuádriceps'],
+    place: 'mancuernas',
+    images: [],
+  } as any);
   await localDb.table('workout').put({ id: 'w0', local_date: '2026-12-01' });
-  await localDb.table('gym_set').put({ id: 'g0', workout_id: 'w0', exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 8 });
+  await localDb
+    .table('gym_set')
+    .put({ id: 'g0', workout_id: 'w0', exercise_id: 'fx_Dumbbell_Squat', reps: 10, weight_kg: 8 });
   await openSample();
   tapBtn('Terminé la serie');
   tapBtn(/Salir de la rutina/);
@@ -606,10 +677,23 @@ it('el final muestra kilos, marca nueva y músculos', async () => {
 });
 
 it('una sesión guardada por la versión anterior se retoma', async () => {
-  sessionStorage.setItem(sessionKeyFor(sampleDraft as any), JSON.stringify({
-    phase: 'work', exIdx: 0, setIdx: 1, paused: false, startedAtMs: null, elapsedBaseMs: 0, repsInput: '9', weightInput: '10', rirInput: '2',
-    logged: [{ exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', reps: '9', weight_kg: '10', rir: '2' }],
-  }));
+  sessionStorage.setItem(
+    sessionKeyFor(sampleDraft as any),
+    JSON.stringify({
+      phase: 'work',
+      exIdx: 0,
+      setIdx: 1,
+      paused: false,
+      startedAtMs: null,
+      elapsedBaseMs: 0,
+      repsInput: '9',
+      weightInput: '10',
+      rirInput: '2',
+      logged: [
+        { exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', reps: '9', weight_kg: '10', rir: '2' },
+      ],
+    }),
+  );
   await openSample();
   expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('9');
@@ -706,7 +790,9 @@ it('si el descanso terminó hace rato, al volver no hay 3-2-1 tapando la pantall
   tapBtn('Terminé la serie');
   await advance(1000);
   vi.setSystemTime(Date.now() + 120_000);
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await advance(100);
   expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
   await advance(4000);
@@ -717,7 +803,8 @@ it('si el descanso terminó hace rato, al volver no hay 3-2-1 tapando la pantall
 
 // ---- Avance que sobrevive al cierre y resumen con regreso ----
 const summary = () => screen.findByRole('heading', { level: 2, name: '¡Rutina terminada!' });
-const repsSaved = () => save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => [c[1].exercise_id, c[1].reps]);
+const repsSaved = () =>
+  save.mock.calls.filter((c: any[]) => c[0] === 'gym_set').map((c: any[]) => [c[1].exercise_id, c[1].reps]);
 
 it('al reabrir horas después vuelve en pausa, sin sumar el tiempo cerrado ni registrar la plancha que corría', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
@@ -726,7 +813,9 @@ it('al reabrir horas después vuelve en pausa, sin sumar el tiempo cerrado ni re
   tapBtn('Saltar ejercicio');
   await screen.findByRole('heading', { level: 2, name: 'Plancha' });
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
-  await act(async () => { vi.advanceTimersByTime(12_000); });
+  await act(async () => {
+    vi.advanceTimersByTime(12_000);
+  });
   await waitFor(async () => expect((await activeRow())?.state.timedRunning).toBe(true));
   v.unmount();
   sessionStorage.clear();
@@ -763,7 +852,11 @@ it('la flecha del resumen regresa a la rutina sin perder ni duplicar series', as
   await summary();
   tapBtn(/Guardar entreno/);
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(repsSaved()).toEqual([['fx_Dumbbell_Squat', 10], ['fx_Dumbbell_Squat', 10], ['ex_plancha', 40]]);
+  expect(repsSaved()).toEqual([
+    ['fx_Dumbbell_Squat', 10],
+    ['fx_Dumbbell_Squat', 10],
+    ['ex_plancha', 40],
+  ]);
 });
 
 it('«Anterior» desde la última serie registrada la deshace', async () => {
@@ -805,7 +898,9 @@ it('si el guardado falla, el avance sigue en el teléfono', async () => {
   tapBtn('Salir de la rutina');
   tapBtn('Terminar y revisar');
   await summary();
-  save.mockImplementationOnce(async () => { throw new Error('sin espacio'); });
+  save.mockImplementationOnce(async () => {
+    throw new Error('sin espacio');
+  });
   tapBtn(/Guardar entreno/);
   expect(await screen.findByText(/No se pudo guardar/)).toBeTruthy();
   expect((await activeRow()).state.logged).toHaveLength(1);
@@ -830,7 +925,8 @@ it('dos toques en Guardar dejan un solo entreno', async () => {
   tapBtn('Terminar y revisar');
   await summary();
   const b = screen.getByRole('button', { name: /Guardar entreno/ });
-  b.click(); b.click();
+  b.click();
+  b.click();
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(save.mock.calls.filter((c: any[]) => c[0] === 'workout')).toHaveLength(1);
   expect(onDone).toHaveBeenCalledTimes(1);
@@ -843,9 +939,13 @@ it('si la última plancha termina con la pregunta de salida abierta, el resumen 
   tapBtn('Saltar descanso');
   tapBtn('Saltar ejercicio');
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
-  await act(async () => { vi.advanceTimersByTime(6000); });
+  await act(async () => {
+    vi.advanceTimersByTime(6000);
+  });
   tapBtn('Salir de la rutina');
-  await act(async () => { vi.advanceTimersByTime(40_250); });
+  await act(async () => {
+    vi.advanceTimersByTime(40_250);
+  });
   vi.useRealTimers();
   await summary();
   expect(screen.queryByText('Sí, descartar')).toBeNull();
@@ -855,14 +955,18 @@ it('«Terminar y revisar» a media intervalo cuenta lo hecho', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
   await openCombined();
   fireEvent.click(screen.getByRole('button', { name: /^Empezar/ }));
-  await act(async () => { vi.advanceTimersByTime(20_000); });
+  await act(async () => {
+    vi.advanceTimersByTime(20_000);
+  });
   tapBtn('Salir de la rutina');
   // Aún sin nada registrado, pero ya hay segundos hechos: también pregunta.
   expect(document.querySelector('.player-exit-card')?.textContent).toContain('Llevas 20 s de este paso.');
   tapBtn('Terminar y revisar');
   vi.useRealTimers();
   await summary();
-  expect((await activeRow()).state.logged).toEqual([expect.objectContaining({ block: 'calentamiento', duration_s: 20 })]);
+  expect((await activeRow()).state.logged).toEqual([
+    expect.objectContaining({ block: 'calentamiento', duration_s: 20 }),
+  ]);
 });
 
 // ---- «Hiciste − 10 +» ----
@@ -878,7 +982,10 @@ it('− y + corrigen las repeticiones sin tocar el peso ajustado ni parar el des
   // Entrar y salir del campo sin escribir no devuelve el valor anterior.
   const reps = screen.getByLabelText('Repeticiones hechas') as HTMLInputElement;
   expect(reps.value).toBe('8');
-  act(() => { reps.focus(); reps.blur(); });
+  act(() => {
+    reps.focus();
+    reps.blur();
+  });
   expect(screen.getByText('Hiciste 8 reps')).toBeTruthy();
   for (let i = 0; i < 12; i++) tapBtn('Menos repeticiones');
   expect(screen.getByText('Hiciste 1 rep')).toBeTruthy();
@@ -954,8 +1061,10 @@ it('salir al resumen en plena preparación y volver no deja el reloj pasado de l
   tapBtn('Salir de la rutina');
   await advance(100);
   if (screen.queryByRole('button', { name: 'Terminar y revisar' })) {
-    tapBtn('Terminar y revisar'); await advance(100);
-    tapBtn('Volver a la rutina'); await advance(100);
+    tapBtn('Terminar y revisar');
+    await advance(100);
+    tapBtn('Volver a la rutina');
+    await advance(100);
     expect(clock()).toBe('0:40');
   }
 });
@@ -963,7 +1072,9 @@ it('salir al resumen en plena preparación y volver no deja el reloj pasado de l
 it('volver de segundo plano con la plancha vencida la registra completa', async () => {
   await plank();
   vi.setSystemTime(Date.now() + 120_000);
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await advance(100);
   expect(screen.getByText('Hiciste 40 s')).toBeTruthy();
 });

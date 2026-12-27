@@ -1,21 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { addDays } from '../../src/shared/dates';
-import {
-  deriveReadinessAndConstraints,
-  shouldHoldProgress,
-  type WorkoutHistoryRow,
-} from '../../src/shared/readiness';
+import { deriveReadinessAndConstraints, shouldHoldProgress, type WorkoutHistoryRow } from '../../src/shared/readiness';
 import {
   buildDeterministicSuggestion,
   buildShoulderPrehabBlock,
   type CatalogExercise,
 } from '../../src/shared/workout-templates';
-import {
-  e1rmWithRir,
-  isStalled,
-  nextGymPrescription,
-  weeklyEffectiveSetsByMuscle,
-} from '../../src/shared/progression';
+import { e1rmWithRir, isStalled, nextGymPrescription, weeklyEffectiveSetsByMuscle } from '../../src/shared/progression';
 import { buildWalkSuggestion } from '../../src/shared/day-builders';
 
 const D = '2026-12-14';
@@ -27,7 +18,13 @@ const MINI_CATALOG: CatalogExercise[] = [
   { id: 'ex_bird_dog', name: 'Bird dog', muscle_groups: ['core'], place: 'casa', images: [] },
   { id: 'fx_Dead_Bug', name: 'Dead bug', muscle_groups: ['core'], place: 'casa', images: [] },
   { id: 'ex_rot_externa', name: 'Rotación externa con liga', muscle_groups: ['hombro'], place: 'ligas', images: [] },
-  { id: 'fx_Band_Pull_Apart', name: 'Separación con liga', muscle_groups: ['hombro', 'espalda'], place: 'ligas', images: [] },
+  {
+    id: 'fx_Band_Pull_Apart',
+    name: 'Separación con liga',
+    muscle_groups: ['hombro', 'espalda'],
+    place: 'ligas',
+    images: [],
+  },
   { id: 'ex_face_pull', name: 'Face pull', muscle_groups: ['hombro', 'espalda'], place: 'poleas', images: [] },
 ];
 
@@ -120,7 +117,13 @@ describe('balance energético y proteico de 3 días', () => {
   it('déficit severo + VFC baja o carga alta activa hold_progress y recarga_carbs', () => {
     const energyBalance3d = [
       { local_date: addDays(D, -3), intake_kcal: 1700, target_kcal: 2400, intake_protein_g: 95, target_protein_g: 140 },
-      { local_date: addDays(D, -2), intake_kcal: 1800, target_kcal: 2400, intake_protein_g: 100, target_protein_g: 140 },
+      {
+        local_date: addDays(D, -2),
+        intake_kcal: 1800,
+        target_kcal: 2400,
+        intake_protein_g: 100,
+        target_protein_g: 140,
+      },
       { local_date: addDays(D, -1), intake_kcal: 1750, target_kcal: 2400, intake_protein_g: 90, target_protein_g: 140 },
     ];
     const { readiness, constraints } = deriveReadinessAndConstraints({
@@ -140,8 +143,20 @@ describe('balance energético y proteico de 3 días', () => {
 
   it('déficit severo sin carga alta ni VFC baja activa solo hold_progress (sin recarga_carbs)', () => {
     const energyBalance3d = [
-      { local_date: addDays(D, -2), intake_kcal: 1650, target_kcal: 2300, intake_protein_g: 130, target_protein_g: 140 },
-      { local_date: addDays(D, -1), intake_kcal: 1700, target_kcal: 2300, intake_protein_g: 135, target_protein_g: 140 },
+      {
+        local_date: addDays(D, -2),
+        intake_kcal: 1650,
+        target_kcal: 2300,
+        intake_protein_g: 130,
+        target_protein_g: 140,
+      },
+      {
+        local_date: addDays(D, -1),
+        intake_kcal: 1700,
+        target_kcal: 2300,
+        intake_protein_g: 135,
+        target_protein_g: 140,
+      },
     ];
     const { constraints } = deriveReadinessAndConstraints({
       date: D,
@@ -169,7 +184,10 @@ describe('balance energético y proteico de 3 días', () => {
     const walk = buildWalkSuggestion({
       goal: 'mantener',
       dayMinutes: 60,
-      lastWalks: [{ duration_min: 30, rpe: 3 }, { duration_min: 30, rpe: 3 }],
+      lastWalks: [
+        { duration_min: 30, rpe: 3 },
+        { duration_min: 30, rpe: 3 },
+      ],
       constraints,
     });
     expect(walk.walk?.minutes).toBe(30);
@@ -189,9 +207,7 @@ describe('sub-carga proactiva de hombro y bloque prehab de 5 min', () => {
           { local_date: addDays(D, -3), distance_m: 3000, stroke: 'crol' },
           { local_date: addDays(D, -5), distance_m: 1500, stroke: 'mariposa' },
         ],
-        gymSets: [
-          { local_date: addDays(D, -2), sets: 8, muscle_groups: ['hombro', 'pecho'], rir: 2 },
-        ],
+        gymSets: [{ local_date: addDays(D, -2), sets: 8, muscle_groups: ['hombro', 'pecho'], rir: 2 }],
       },
     });
     expect(readiness.pain).toEqual([]);

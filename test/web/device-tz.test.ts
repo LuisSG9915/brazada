@@ -2,15 +2,25 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deviceTzChanged, reconcileTz } from '../../src/web/device-tz';
 
 let device = 'America/Tijuana';
-const fetchMock = vi.fn(async (_u: string, init: RequestInit) => new Response(JSON.stringify({ tz: JSON.parse(String(init.body)).tz }), { status: 200 }));
+const fetchMock = vi.fn(
+  async (_u: string, init: RequestInit) =>
+    new Response(JSON.stringify({ tz: JSON.parse(String(init.body)).tz }), { status: 200 }),
+);
 const sent = () => fetchMock.mock.calls.map((c) => JSON.parse(String(c[1].body)));
 
 beforeEach(() => {
-  localStorage.clear(); fetchMock.mockClear(); device = 'America/Tijuana';
+  localStorage.clear();
+  fetchMock.mockClear();
+  device = 'America/Tijuana';
   vi.stubGlobal('fetch', fetchMock);
-  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(() => ({ timeZone: device }) as Intl.ResolvedDateTimeFormatOptions);
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
+    () => ({ timeZone: device }) as Intl.ResolvedDateTimeFormatOptions,
+  );
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it('cuenta sin confirmar: el dispositivo la confirma una sola vez', async () => {
   const me = { userId: 'u1', tz: 'America/Mexico_City', tz_updated_at: null };

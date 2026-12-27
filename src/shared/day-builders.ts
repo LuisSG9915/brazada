@@ -7,7 +7,8 @@ const SPEED_KMH = { suave: 4, ligero: 5, rapido: 6 } as const;
 const PACE_RPE = { suave: 3, ligero: 4, rapido: 5 } as const;
 
 export function buildWalkSuggestion(args: {
-  goal: Goal; dayMinutes: number;
+  goal: Goal;
+  dayMinutes: number;
   lastWalks: { duration_min: number; rpe: number | null }[];
   constraints: DerivedConstraints;
 }): SuggestedWorkout {
@@ -15,10 +16,13 @@ export function buildWalkSuggestion(args: {
   const codes = constraints.codes as string[];
   const holdProgress = shouldHoldProgress(constraints);
   const next = nextWalkMinutes({
-    goal: args.goal, dayMinutes: args.dayMinutes, lastWalks: args.lastWalks, holdProgress,
+    goal: args.goal,
+    dayMinutes: args.dayMinutes,
+    lastWalks: args.lastWalks,
+    holdProgress,
   });
   const pace = codes.includes('sin_impacto_pierna') ? 'suave' : next.pace;
-  const distance_km = Math.round((next.minutes * SPEED_KMH[pace]) / 60 * 10) / 10;
+  const distance_km = Math.round(((next.minutes * SPEED_KMH[pace]) / 60) * 10) / 10;
   const base = 'Caminata continua a un ritmo que te deje platicar.';
   return {
     kind: 'walk',
@@ -36,7 +40,9 @@ export function buildWalkSuggestion(args: {
 const SPORT_NAME = { carrera: 'Correr', bici: 'Bici', futbol: 'Fútbol' } as const;
 
 export function buildSport(
-  activity: (typeof SPORT_ACTIVITIES)[number], minutes: number, rpeMax: number | null,
+  activity: (typeof SPORT_ACTIVITIES)[number],
+  minutes: number,
+  rpeMax: number | null,
 ): SportSuggestion {
   const rpe = rpeMax == null ? 6 : Math.min(6, rpeMax);
   const intensity = rpe <= 4 ? 'suave' : rpe <= 6 ? 'media' : 'fuerte';
@@ -53,7 +59,9 @@ const RPE_BICI_PIERNA = 4;
 
 /** Deporte del día ajustado al estado: sin impacto con dolor de pierna y con los minutos según `volume_factor`. */
 export function buildSportWorkout(
-  activity: (typeof SPORT_ACTIVITIES)[number], requestedMinutes: number, constraints: DerivedConstraints,
+  activity: (typeof SPORT_ACTIVITIES)[number],
+  requestedMinutes: number,
+  constraints: DerivedConstraints,
   walk: { goal: Goal; lastWalks: { duration_min: number; rpe: number | null }[] } = { goal: 'mantener', lastWalks: [] },
 ): SuggestedWorkout {
   const minutes = Math.max(15, Math.round((requestedMinutes * constraints.volume_factor) / 5) * 5);
@@ -64,7 +72,11 @@ export function buildSportWorkout(
       rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
     };
   }
-  const sport = buildSport(activity, minutes, protectLeg ? Math.min(RPE_BICI_PIERNA, constraints.rpe_max) : constraints.rpe_max);
+  const sport = buildSport(
+    activity,
+    minutes,
+    protectLeg ? Math.min(RPE_BICI_PIERNA, constraints.rpe_max) : constraints.rpe_max,
+  );
   return {
     kind: 'sport',
     template_id: 'sport_auto',
@@ -79,15 +91,19 @@ export function buildSportWorkout(
 }
 
 export function buildCoachFocus(args: {
-  activity: 'natacion' | 'gimnasio'; minutes: number;
-  readiness: ReadinessSummary; constraints: DerivedConstraints;
+  activity: 'natacion' | 'gimnasio';
+  minutes: number;
+  readiness: ReadinessSummary;
+  constraints: DerivedConstraints;
 }): SuggestedWorkout {
   const { constraints } = args;
   const codes = constraints.codes as string[];
   let focus_es: string;
   if (codes.includes('solo_recuperacion') || codes.includes('sugerir_descanso')) {
     focus_es = 'Hoy suave: pide una sesión ligera.';
-  } else if (['sin_paletas', 'sin_empuje_hombro', 'evitar_pecho_hombro', 'prehab_hombro'].some((c) => codes.includes(c))) {
+  } else if (
+    ['sin_paletas', 'sin_empuje_hombro', 'evitar_pecho_hombro', 'prehab_hombro'].some((c) => codes.includes(c))
+  ) {
     focus_es = 'Hoy cuida el hombro: avísale a tu entrenador.';
   } else if (constraints.volume_factor < 1) {
     focus_es = 'Hoy a ritmo moderado.';

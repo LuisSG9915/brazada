@@ -19,8 +19,13 @@ export type NextStep =
 
 /** Elige el único paso que se muestra, por prioridad. `plan` evita duplicar la línea del plan del día. */
 export function pickNextStep(a: {
-  hasTargets: boolean; hasWellness: boolean; mealCount: number; workoutCount: number;
-  hasPlan: boolean; suggestion: { title: string; summary: string } | null; suffix: string;
+  hasTargets: boolean;
+  hasWellness: boolean;
+  mealCount: number;
+  workoutCount: number;
+  hasPlan: boolean;
+  suggestion: { title: string; summary: string } | null;
+  suffix: string;
   /** Gramos de proteína que faltan si ya es hora de cerrar el día (tarde y con hueco); si no, null. */
   closeProteinG?: number | null;
   /** Entreno planeado para hoy y sin hacer; null si no hay, ya se hizo o es otro día. */
@@ -31,7 +36,8 @@ export function pickNextStep(a: {
   if (a.mealCount === 0) return { kind: 'comida', href: `/comida/nueva${a.suffix}` };
   if (a.closeProteinG != null) return { kind: 'cerrar', href: `/cerrar-dia${a.suffix}`, proteinG: a.closeProteinG };
   if (a.planned) return { kind: 'toca', ...a.planned };
-  if (a.workoutCount === 0 && !a.hasPlan) return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
+  if (a.workoutCount === 0 && !a.hasPlan)
+    return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
   return { kind: 'listo' };
 }
 
@@ -43,19 +49,34 @@ function Shell({ href, icon, children }: { href?: string; icon: ComponentChildre
       {href && <IconChevronRight size={18} />}
     </>
   );
-  return href
-    ? <a class="next-card" href={href}>{body}</a>
-    : <div class="next-card done">{body}</div>;
+  return href ? (
+    <a class="next-card" href={href}>
+      {body}
+    </a>
+  ) : (
+    <div class="next-card done">{body}</div>
+  );
 }
 
-export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fuelingTip?: string | null; date?: string }) {
+export function NextStepCard({
+  step,
+  fuelingTip,
+  date,
+}: {
+  step: NextStep;
+  fuelingTip?: string | null;
+  date?: string;
+}) {
   const [waterBusy, setWaterBusy] = useState(false);
   const [waterDone, setWaterDone] = useState(false);
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (doneTimer.current) clearTimeout(doneTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (doneTimer.current) clearTimeout(doneTimer.current);
+    },
+    [],
+  );
 
   async function onQuickWater() {
     if (waterBusy) return;
@@ -72,38 +93,69 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
   }
 
   const activeDate = date ?? queryDate();
-  const postWorkoutHref = activeDate && activeDate !== todayLocal()
-    ? `/comida?slot=post_entreno&date=${activeDate}`
-    : '/comida?slot=post_entreno';
+  const postWorkoutHref =
+    activeDate && activeDate !== todayLocal()
+      ? `/comida?slot=post_entreno&date=${activeDate}`
+      : '/comida?slot=post_entreno';
 
   let card: ComponentChildren;
   switch (step.kind) {
     case 'perfil':
-      card = <Shell href="/perfil/cuerpo" icon={<IconUser size={22} />}><strong>Completa tu perfil</strong> para calcular tus metas</Shell>;
+      card = (
+        <Shell href="/perfil/cuerpo" icon={<IconUser size={22} />}>
+          <strong>Completa tu perfil</strong> para calcular tus metas
+        </Shell>
+      );
       break;
     case 'checkin':
-      card = <Shell href={step.href} icon={<IconMoon size={22} />}><strong>Check-in matutino:</strong> ánimo, sueño, energía y dolor en 10 segundos</Shell>;
+      card = (
+        <Shell href={step.href} icon={<IconMoon size={22} />}>
+          <strong>Check-in matutino:</strong> ánimo, sueño, energía y dolor en 10 segundos
+        </Shell>
+      );
       break;
     case 'comida':
-      card = <Shell href={step.href} icon={<IconUtensils size={22} />}><strong>Registra tu primera comida</strong> del día</Shell>;
+      card = (
+        <Shell href={step.href} icon={<IconUtensils size={22} />}>
+          <strong>Registra tu primera comida</strong> del día
+        </Shell>
+      );
       break;
     case 'cerrar':
-      card = <Shell href={step.href} icon={<IconSparkles size={22} />}><strong>Cierra tu día:</strong> te faltan {step.proteinG} g de proteína. Te sugiero qué comer</Shell>;
+      card = (
+        <Shell href={step.href} icon={<IconSparkles size={22} />}>
+          <strong>Cierra tu día:</strong> te faltan {step.proteinG} g de proteína. Te sugiero qué comer
+        </Shell>
+      );
       break;
     case 'entreno':
       card = (
         <Shell href={step.href} icon={<IconSparkles size={22} />}>
-          {step.suggestion
-            ? <><strong>{step.suggestion.title}</strong> · <span class="muted">{step.suggestion.summary}</span></>
-            : <><strong>¿Qué entreno hoy?</strong> Sugerencia según tu sueño y carga</>}
+          {step.suggestion ? (
+            <>
+              <strong>{step.suggestion.title}</strong> · <span class="muted">{step.suggestion.summary}</span>
+            </>
+          ) : (
+            <>
+              <strong>¿Qué entreno hoy?</strong> Sugerencia según tu sueño y carga
+            </>
+          )}
         </Shell>
       );
       break;
     case 'toca':
-      card = <Shell href={step.href} icon={<IconPlay size={22} />}><strong>Hoy toca:</strong> {step.text}</Shell>;
+      card = (
+        <Shell href={step.href} icon={<IconPlay size={22} />}>
+          <strong>Hoy toca:</strong> {step.text}
+        </Shell>
+      );
       break;
     default:
-      card = <Shell icon={<IconCheck size={22} />}><strong>Todo al día.</strong> Buen trabajo.</Shell>;
+      card = (
+        <Shell icon={<IconCheck size={22} />}>
+          <strong>Todo al día.</strong> Buen trabajo.
+        </Shell>
+      );
   }
   return (
     <>
@@ -121,7 +173,9 @@ export function NextStepCard({ step, fuelingTip, date }: { step: NextStep; fueli
             >
               {waterDone ? `+${fmtVolume(500, getUnits())} ✓` : `+${fmtVolume(500, getUnits())}`}
             </button>
-            <a class="chip" href={postWorkoutHref}>Registrar post-entreno</a>
+            <a class="chip" href={postWorkoutHref}>
+              Registrar post-entreno
+            </a>
           </div>
         </div>
       )}

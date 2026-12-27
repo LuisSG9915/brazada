@@ -23,7 +23,9 @@ function parseSeedCatalog(): CatalogExercise[] {
   const sql6 = readFileSync('migrations/0006_exercise_images.sql', 'utf8');
   const map = new Map<string, CatalogExercise>();
 
-  for (const m of sql4.matchAll(/INSERT INTO exercises \(id, owner_user_id, name, muscle_groups\) VALUES \('([^']+)', NULL, '([^']+)', '([^']+)'\);/g)) {
+  for (const m of sql4.matchAll(
+    /INSERT INTO exercises \(id, owner_user_id, name, muscle_groups\) VALUES \('([^']+)', NULL, '([^']+)', '([^']+)'\);/g,
+  )) {
     map.set(m[1], {
       id: m[1],
       name: m[2].replace(/''/g, "'"),
@@ -44,7 +46,9 @@ function parseSeedCatalog(): CatalogExercise[] {
     const ex = map.get(m[2]);
     if (ex) ex.place = m[1];
   }
-  for (const m of sql6.matchAll(/UPDATE exercises SET name = '((?:[^']|'')*)', place = '([^']+)', images = '([^']+)', source_ref = '[^']+' WHERE id = '([^']+)';/g)) {
+  for (const m of sql6.matchAll(
+    /UPDATE exercises SET name = '((?:[^']|'')*)', place = '([^']+)', images = '([^']+)', source_ref = '[^']+' WHERE id = '([^']+)';/g,
+  )) {
     const ex = map.get(m[4]);
     if (ex) {
       ex.name = m[1].replace(/''/g, "'");
@@ -52,7 +56,9 @@ function parseSeedCatalog(): CatalogExercise[] {
       ex.images = JSON.parse(m[3]);
     }
   }
-  for (const m of sql6.matchAll(/INSERT INTO exercises \(id, owner_user_id, name, muscle_groups, place, images, source_ref\) VALUES \('([^']+)', NULL, '((?:[^']|'')*)', '([^']+)', '([^']+)', '([^']+)', '[^']+'\);/g)) {
+  for (const m of sql6.matchAll(
+    /INSERT INTO exercises \(id, owner_user_id, name, muscle_groups, place, images, source_ref\) VALUES \('([^']+)', NULL, '((?:[^']|'')*)', '([^']+)', '([^']+)', '([^']+)', '[^']+'\);/g,
+  )) {
     map.set(m[1], {
       id: m[1],
       name: m[2].replace(/''/g, "'"),
@@ -149,7 +155,15 @@ it('validateSuggestedWorkout rechaza violaciones a las restricciones duras', () 
       total_distance_m: 1000,
       rationale_es: 'test',
       swim_blocks: [
-        { block: 'principal', reps: 5, distance_m: 200, stroke: 'crol', rest_s: 20, send_off_s: null, equipment: ['paletas'] },
+        {
+          block: 'principal',
+          reps: 5,
+          distance_m: 200,
+          stroke: 'crol',
+          rest_s: 20,
+          send_off_s: null,
+          equipment: ['paletas'],
+        },
       ],
     },
     { poolLengthM: 25, constraints, allowedExerciseIds: new Set(), maxSwimVolumeM: 2000 },
@@ -201,7 +215,13 @@ const FIXTURE: CatalogExercise[] = [
   { id: 'fx_Band_Pull_Apart', name: 'Band pull apart', muscle_groups: ['espalda'], place: 'ligas', images: [] },
   { id: 'fx_Hip_Lift_with_Band', name: 'Hip lift con liga', muscle_groups: ['gluteo'], place: 'ligas', images: [] },
   { id: 'ex_remo_barra', name: 'Remo con barra', muscle_groups: ['espalda'], place: 'barra', images: [] },
-  { id: 'fx_Dumbbell_Squat', name: 'Sentadilla con mancuernas', muscle_groups: ['pierna'], place: 'mancuernas', images: [] },
+  {
+    id: 'fx_Dumbbell_Squat',
+    name: 'Sentadilla con mancuernas',
+    muscle_groups: ['pierna'],
+    place: 'mancuernas',
+    images: [],
+  },
   { id: 'ex_jalon_pecho', name: 'Jalón al pecho', muscle_groups: ['espalda'], place: 'poleas', images: [] },
 ];
 
@@ -214,7 +234,11 @@ const calm = () =>
   }).constraints;
 
 it('con allowedPlaces {casa, ligas} no aparece ningún ejercicio de mancuernas ni barra', () => {
-  const opts = filterGymTemplates(calm(), { mode: 'gym', duration_min: 45, allowedPlaces: new Set(['casa', 'ligas']) }, FIXTURE);
+  const opts = filterGymTemplates(
+    calm(),
+    { mode: 'gym', duration_min: 45, allowedPlaces: new Set(['casa', 'ligas']) },
+    FIXTURE,
+  );
   expect(opts.length).toBeGreaterThan(0);
   const byId = new Map(FIXTURE.map((e) => [e.id, e]));
   const places = opts.flatMap((o) => o.resolved.gym_exercises!.map((e) => byId.get(e.exercise_id)!.place));
@@ -232,7 +256,9 @@ it('allowedPlaces manda sobre place en isExerciseAllowed', () => {
 it('sin allowedPlaces, place gimnasio legado incluye barra, maquinas y poleas', () => {
   const c = calm();
   for (const p of ['barra', 'maquinas', 'poleas']) {
-    expect(isExerciseAllowed({ id: 'x', name: 'x', muscle_groups: [], place: p, images: [] }, c, 'gimnasio')).toBe(true);
+    expect(isExerciseAllowed({ id: 'x', name: 'x', muscle_groups: [], place: p, images: [] }, c, 'gimnasio')).toBe(
+      true,
+    );
   }
   const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, place: 'gimnasio' }, FIXTURE);
   const ids = opts.flatMap((o) => o.resolved.gym_exercises!.map((e) => e.exercise_id));
@@ -268,7 +294,12 @@ it('90 min suma un ejercicio y con volume_factor 0.7 el extra también reduce se
   const tpl = GYM_TEMPLATES.find((t) => t.id === 'gym_hombro_core')!;
   const c = calm();
   const run = (durationMin: number, volume_factor = 1) =>
-    resolveGymTemplate(tpl, { durationMin, constraints: { ...c, volume_factor }, place: 'cualquiera', catalog: FIXTURE })!.gym_exercises!;
+    resolveGymTemplate(tpl, {
+      durationMin,
+      constraints: { ...c, volume_factor },
+      place: 'cualquiera',
+      catalog: FIXTURE,
+    })!.gym_exercises!;
   const e45 = run(45);
   const e90 = run(90);
   expect(e90.length).toBe(e45.length + 1);
@@ -304,7 +335,9 @@ it('protectShoulders evita plantillas de empuje/tracción superior y ejercicios 
   const c = calm();
   const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, protectShoulders: true }, CATALOG);
   expect(opts.length).toBeGreaterThan(0);
-  expect(opts.some((o) => o.template.id === 'gym_empuje_tren_sup' || o.template.id === 'gym_traccion_espalda')).toBe(false);
+  expect(opts.some((o) => o.template.id === 'gym_empuje_tren_sup' || o.template.id === 'gym_traccion_espalda')).toBe(
+    false,
+  );
   expect(['gym_pierna_potencia', 'gym_core_movilidad', 'gym_casa_fuerza_core']).toContain(opts[0].template.id);
   const byId = new Map(CATALOG.map((e) => [e.id, e]));
   const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -403,12 +436,17 @@ it('los ejercicios nuevos respetan el dolor de hombro, rodilla y espalda', () =>
   const at = (id: string) => ({ id, name: 'x', muscle_groups: ['core'], place: 'casa', images: [] });
   const base = calm();
   for (const [codes, ids] of [
-    [['sin_empuje_hombro', 'evitar_pecho_hombro'], AVOID_SHOULDER], [['sin_impacto_pierna'], AVOID_KNEE], [['sin_carga_axial'], AVOID_BACK],
+    [['sin_empuje_hombro', 'evitar_pecho_hombro'], AVOID_SHOULDER],
+    [['sin_impacto_pierna'], AVOID_KNEE],
+    [['sin_carga_axial'], AVOID_BACK],
   ] as const) {
     expect(ids.size).toBeGreaterThan(0);
     for (const code of codes) {
       const c = { ...base, codes: [code] } as typeof base;
-      expect([...ids].filter((id) => isExerciseAllowed(at(id), c)), code).toEqual([]);
+      expect(
+        [...ids].filter((id) => isExerciseAllowed(at(id), c)),
+        code,
+      ).toEqual([]);
     }
   }
 });
@@ -421,19 +459,39 @@ it('los estiramientos se miden en segundos', () => {
 
 it('con dolor de espalda o rodilla no se sugieren los nuevos que cargan esa zona', () => {
   const at = (id: string) => ({ id, name: 'x', muscle_groups: ['core'], place: 'casa', images: [] });
-  const allowed = (code: string, ids: string[]) => ids.filter((id) => isExerciseAllowed(at(id), { ...calm(), codes: [code] } as ReturnType<typeof calm>));
-  expect(allowed('sin_carga_axial', ['fx_Dumbbell_One-Arm_Shoulder_Press', 'fx_Seated_Dumbbell_Press', 'fx_Trap_Bar_Deadlift', 'fx_Barbell_Lunge'])).toEqual([]);
-  expect(allowed('sin_impacto_pierna', [
-    'fx_Cable_Crunch', 'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench', 'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
-    'fx_Standing_Cable_Lift', 'fx_Hack_Squat', 'fx_Kneeling_High_Pulley_Row',
-  ])).toEqual([]);
-  expect(allowed('sin_empuje_hombro', ['fx_Front_Barbell_Squat', 'fx_Leverage_Shoulder_Press', 'fx_Dip_Machine'])).toEqual([]);
+  const allowed = (code: string, ids: string[]) =>
+    ids.filter((id) => isExerciseAllowed(at(id), { ...calm(), codes: [code] } as ReturnType<typeof calm>));
+  expect(
+    allowed('sin_carga_axial', [
+      'fx_Dumbbell_One-Arm_Shoulder_Press',
+      'fx_Seated_Dumbbell_Press',
+      'fx_Trap_Bar_Deadlift',
+      'fx_Barbell_Lunge',
+    ]),
+  ).toEqual([]);
+  expect(
+    allowed('sin_impacto_pierna', [
+      'fx_Cable_Crunch',
+      'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench',
+      'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
+      'fx_Standing_Cable_Lift',
+      'fx_Hack_Squat',
+      'fx_Kneeling_High_Pulley_Row',
+    ]),
+  ).toEqual([]);
+  expect(
+    allowed('sin_empuje_hombro', ['fx_Front_Barbell_Squat', 'fx_Leverage_Shoulder_Press', 'fx_Dip_Machine']),
+  ).toEqual([]);
 });
 
 it('la explicación con jerga de la IA se cambia por la nuestra', async () => {
   const { plainRationale } = await import('../../src/shared/workout-templates');
   const nuestra = 'Esta semana entrenaste bastante más de lo habitual.';
-  for (const t of ['Se elige técnica con RPE 4 porque la carga aguda (300) es elevada respecto a la crónica (195) y el strain es alto.', 'ACWR de 1.6.', 'Tu Hooper subió.']) {
+  for (const t of [
+    'Se elige técnica con RPE 4 porque la carga aguda (300) es elevada respecto a la crónica (195) y el strain es alto.',
+    'ACWR de 1.6.',
+    'Tu Hooper subió.',
+  ]) {
     expect(plainRationale(t, nuestra)).toBe(nuestra);
   }
   const clara = 'Dormiste bien y ayer descansaste: hoy toca trabajar con ritmo.';

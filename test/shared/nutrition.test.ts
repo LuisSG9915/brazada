@@ -16,7 +16,15 @@ it('nutrientes nulos o ausentes cuentan como 0', () => {
 });
 
 it('recipePer100 reparte por el rendimiento cocinado', () => {
-  expect(recipePer100([{ per100: { kcal: 250 }, grams: 1000 }, { per100: { kcal: 77 }, grams: 500 }], 1800).kcal).toBe(160.3);
+  expect(
+    recipePer100(
+      [
+        { per100: { kcal: 250 }, grams: 1000 },
+        { per100: { kcal: 77 }, grams: 500 },
+      ],
+      1800,
+    ).kcal,
+  ).toBe(160.3);
 });
 
 it('sumNutrients suma todos los campos', () => {

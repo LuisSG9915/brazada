@@ -2,7 +2,10 @@ import type { DayValue } from '../../shared/history';
 import { localDb } from './local';
 
 export type HistoryMetric = 'peso' | 'entreno' | 'sueno' | 'proteina' | 'kcal';
-type Dated = { id: string; local_date: string; updated_at?: string; deleted_at?: string | null } & Record<string, unknown>;
+type Dated = { id: string; local_date: string; updated_at?: string; deleted_at?: string | null } & Record<
+  string,
+  unknown
+>;
 
 const alive = async (t: string) => ((await localDb.table(t).toArray()) as Dated[]).filter((r) => !r.deleted_at);
 
@@ -12,7 +15,9 @@ export async function loadHistory(metric: HistoryMetric): Promise<DayValue[]> {
   const add = (date: string, v: number) => days.set(date, (days.get(date) ?? 0) + v);
   if (metric === 'peso') {
     // El último peso del día gana, igual que en Progreso.
-    const rows = (await alive('body_metric')).filter((r) => r.weight_kg != null).sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)));
+    const rows = (await alive('body_metric'))
+      .filter((r) => r.weight_kg != null)
+      .sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)));
     for (const r of rows) days.set(r.local_date, Number(r.weight_kg));
   } else if (metric === 'entreno') {
     for (const r of await alive('workout')) add(r.local_date, Number(r.duration_min) || 0);
@@ -32,16 +37,32 @@ export async function loadHistory(metric: HistoryMetric): Promise<DayValue[]> {
 /** Días de un mes con comidas y con entrenos. */
 export async function loadMonth(month: string): Promise<{ meals: Set<string>; workouts: Set<string> }> {
   const read = async (t: 'meal' | 'workout') =>
-    new Set(((await localDb.table(t).where('local_date').between(`${month}-01`, `${month}-31`, true, true).toArray()) as Dated[]).filter((r) => !r.deleted_at).map((r) => r.local_date));
+    new Set(
+      (
+        (await localDb
+          .table(t)
+          .where('local_date')
+          .between(`${month}-01`, `${month}-31`, true, true)
+          .toArray()) as Dated[]
+      )
+        .filter((r) => !r.deleted_at)
+        .map((r) => r.local_date),
+    );
   const [meals, workouts] = await Promise.all([read('meal'), read('workout')]);
   return { meals, workouts };
 }
 
 /** Mes del primer registro; null sin registros. */
 export async function firstMonth(): Promise<string | null> {
-  const firsts = await Promise.all(['meal', 'workout'].map(async (t) => {
-    const r = (await localDb.table(t).orderBy('local_date').filter((x: Dated) => !x.deleted_at).first()) as Dated | undefined;
-    return r?.local_date.slice(0, 7);
-  }));
+  const firsts = await Promise.all(
+    ['meal', 'workout'].map(async (t) => {
+      const r = (await localDb
+        .table(t)
+        .orderBy('local_date')
+        .filter((x: Dated) => !x.deleted_at)
+        .first()) as Dated | undefined;
+      return r?.local_date.slice(0, 7);
+    }),
+  );
   return firsts.filter((m): m is string => !!m).sort()[0] ?? null;
 }

@@ -23,15 +23,27 @@ let filters: any[];
 let sources: any[];
 
 function installContext(state: 'running' | 'suspended' = 'running') {
-  oscs = []; gains = []; filters = []; sources = [];
+  oscs = [];
+  gains = [];
+  filters = [];
+  sources = [];
   ctx = {
     state,
     currentTime: 10,
     sampleRate: 44100,
     destination: { id: 'dest' },
-    resume: vi.fn(async () => { ctx.state = 'running'; }),
+    resume: vi.fn(async () => {
+      ctx.state = 'running';
+    }),
     createOscillator: vi.fn(() => {
-      const o: any = { type: 'sine', frequency: makeParam(0), start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+      const o: any = {
+        type: 'sine',
+        frequency: makeParam(0),
+        start: vi.fn(),
+        stop: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      };
       oscs.push(o);
       return o;
     }),
@@ -41,23 +53,41 @@ function installContext(state: 'running' | 'suspended' = 'running') {
       return g;
     }),
     createBiquadFilter: vi.fn(() => {
-      const f: any = { type: 'lowpass', frequency: makeParam(0), Q: makeParam(1), connect: vi.fn(), disconnect: vi.fn() };
+      const f: any = {
+        type: 'lowpass',
+        frequency: makeParam(0),
+        Q: makeParam(1),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      };
       filters.push(f);
       return f;
     }),
     createBuffer: vi.fn((_ch: number, len: number) => ({ getChannelData: () => new Float32Array(len), length: len })),
     createBufferSource: vi.fn(() => {
-      const s: any = { buffer: null, loop: false, start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+      const s: any = {
+        buffer: null,
+        loop: false,
+        start: vi.fn(),
+        stop: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      };
       sources.push(s);
       return s;
     }),
   };
-  vi.stubGlobal('AudioContext', function MockAudioContext() { return ctx; } as any);
+  vi.stubGlobal('AudioContext', function MockAudioContext() {
+    return ctx;
+  } as any);
   resetAudioContext();
 }
 
 beforeEach(() => installContext());
-afterEach(() => { vi.unstubAllGlobals(); resetAudioContext(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetAudioContext();
+});
 
 const rampTargets = (p: Param) => p.linearRampToValueAtTime.mock.calls.map((c) => c[0] as number);
 
@@ -66,7 +96,13 @@ it('sin Web Audio todo es inofensivo', async () => {
   resetAudioContext();
   const s = createBreathSound();
   expect(await s.prepare()).toBe(false);
-  expect(() => { s.start(); s.update(0.5, 'inhale'); s.setMuted(true); s.bell('start'); s.stop(); }).not.toThrow();
+  expect(() => {
+    s.start();
+    s.update(0.5, 'inhale');
+    s.setMuted(true);
+    s.bell('start');
+    s.stop();
+  }).not.toThrow();
 });
 
 it('prepare reanuda un contexto suspendido (se llama desde el toque de Empezar)', async () => {
@@ -113,7 +149,11 @@ it('update lleva tono, volumen y filtro a los objetivos con suavizado (sin salto
   const t = soundTargets(1, 'inhale');
   expect(oscs[0].frequency.setTargetAtTime).toHaveBeenCalledWith(t.rootHz, expect.any(Number), expect.any(Number));
   expect(oscs[1].frequency.setTargetAtTime).toHaveBeenCalledWith(t.fifthHz, expect.any(Number), expect.any(Number));
-  expect(filters[0].frequency.setTargetAtTime).toHaveBeenCalledWith(t.noiseCutoffHz, expect.any(Number), expect.any(Number));
+  expect(filters[0].frequency.setTargetAtTime).toHaveBeenCalledWith(
+    t.noiseCutoffHz,
+    expect.any(Number),
+    expect.any(Number),
+  );
   const tc = oscs[0].frequency.setTargetAtTime.mock.calls[0][2];
   expect(tc).toBeGreaterThanOrEqual(0.05);
   expect(oscs[0].frequency.setValueAtTime).not.toHaveBeenCalledWith(t.rootHz, expect.anything()); // nada de saltos

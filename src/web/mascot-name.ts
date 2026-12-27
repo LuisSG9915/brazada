@@ -23,7 +23,9 @@ export function cacheMascotName(name: string): void {
   try {
     if (clean !== DEFAULT_MASCOT_NAME) localStorage.setItem(KEY, clean);
     else localStorage.removeItem(KEY);
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 export function setMascotName(name: string): void {

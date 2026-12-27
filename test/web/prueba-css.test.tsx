@@ -17,12 +17,17 @@ const apiJson = vi.fn(async (_p: string, init?: RequestInit) => {
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
 import { PruebaCSS } from '../../src/web/screens/PruebaCSS';
 
-beforeEach(() => { latest = null; history = []; apiJson.mockClear(); });
+beforeEach(() => {
+  latest = null;
+  history = [];
+  apiJson.mockClear();
+});
 const type = (label: RegExp, v: string) => fireEvent.input(screen.getByLabelText(label), { target: { value: v } });
 
 it('calcula el ritmo en vivo, guarda en segundos y muestra las zonas', async () => {
   render(<PruebaCSS />);
-  type(/400 m/, '6:40'); type(/200 m/, '3:10');
+  type(/400 m/, '6:40');
+  type(/200 m/, '3:10');
   expect(await screen.findByText('1:45', { selector: 'strong' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
   await waitFor(() => expect(screen.getByText(/Guardado/)).toBeTruthy());
@@ -33,7 +38,8 @@ it('calcula el ritmo en vivo, guarda en segundos y muestra las zonas', async () 
 
 it('tiempos imposibles muestran el error y no guardan', async () => {
   render(<PruebaCSS />);
-  type(/400 m/, '6:00'); type(/200 m/, '3:10');
+  type(/400 m/, '6:00');
+  type(/200 m/, '3:10');
   expect((await screen.findByRole('alert')).textContent).toMatch(/más del doble/);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
   expect(apiJson.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'POST')).toBe(false);
@@ -41,7 +47,8 @@ it('tiempos imposibles muestran el error y no guardan', async () => {
 
 it('texto que no es tiempo pide el formato minutos:segundos', async () => {
   render(<PruebaCSS />);
-  type(/400 m/, 'rápido'); type(/200 m/, '3:10');
+  type(/400 m/, 'rápido');
+  type(/200 m/, '3:10');
   fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
   expect((await screen.findByRole('alert')).textContent).toMatch(/minutos:segundos/);
 });
@@ -51,10 +58,7 @@ it('muestra evolución histórica con tendencia en s/100 m y aviso suave si pasa
   const dOld = addDays(today, -90);
   const dLast = addDays(today, -50);
   latest = { id: 'c2', local_date: dLast, t400_s: 392, t200_s: 188, css_pace_100_s: 102 };
-  history = [
-    latest,
-    { id: 'c1', local_date: dOld, t400_s: 404, t200_s: 192, css_pace_100_s: 106 },
-  ];
+  history = [latest, { id: 'c1', local_date: dOld, t400_s: 404, t200_s: 192, css_pace_100_s: 106 }];
   render(<PruebaCSS />);
   expect(await screen.findByText(/Han pasado más de 6 semanas: buen momento para repetir tu prueba CSS/)).toBeTruthy();
   const evo = screen.getByLabelText('Evolución de tu ritmo');

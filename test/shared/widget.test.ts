@@ -48,7 +48,9 @@ it('modo suave: sin kcal ni racha en el widget', () => {
 });
 
 it('sin meta ni energía los campos quedan en null', () => {
-  const p = widgetPayload(input({ kcalRemaining: null, proteinRemainingG: null, waterTargetMl: null, energyScore: null, energyLevel: null }));
+  const p = widgetPayload(
+    input({ kcalRemaining: null, proteinRemainingG: null, waterTargetMl: null, energyScore: null, energyLevel: null }),
+  );
   expect(p.kcal_remaining).toBeNull();
   expect(p.protein_remaining_g).toBeNull();
   expect(p.water_target_ml).toBeNull();

@@ -5,33 +5,75 @@ import { isSundayWindowPossibleUtc, loadWeeklyReview, runWeeklyReview } from '..
 import type { PushPayload, PushSubscriptionRow } from '../../src/worker/push/webpush';
 
 const NOW = '2026-12-09T12:00:00Z';
-const testEnv = () => ({ ...env,
+const testEnv = () => ({
+  ...env,
   VAPID_PUBLIC_KEY: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-  VAPID_PRIVATE_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', VAPID_SUBJECT: 'mailto:x@x.com' });
+  VAPID_PRIVATE_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  VAPID_SUBJECT: 'mailto:x@x.com',
+});
 let n = 0;
 async function user(u: string, o: { tz?: string; sub?: boolean; meals?: string[]; remindersOff?: boolean } = {}) {
-  const stmts = [env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(u, `${u}@x.com`, o.tz ?? 'America/Mexico_City', NOW)];
-  if (o.sub !== false) stmts.push(env.DB.prepare('INSERT INTO push_subscriptions (id,user_id,endpoint,p256dh,auth) VALUES (?,?,?,?,?)').bind(`ps_${u}`, u, `https://push.example/${u}`, 'BAAA', 'AAAA'));
-  if (o.remindersOff) stmts.push(env.DB.prepare("INSERT INTO meal_reminders (user_id,enabled,desayuno_time,comida_time,cena_time,updated_at) VALUES (?,0,'11:00','16:00','21:30',?)").bind(u, NOW));
+  const stmts = [
+    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(
+      u,
+      `${u}@x.com`,
+      o.tz ?? 'America/Mexico_City',
+      NOW,
+    ),
+  ];
+  if (o.sub !== false)
+    stmts.push(
+      env.DB.prepare('INSERT INTO push_subscriptions (id,user_id,endpoint,p256dh,auth) VALUES (?,?,?,?,?)').bind(
+        `ps_${u}`,
+        u,
+        `https://push.example/${u}`,
+        'BAAA',
+        'AAAA',
+      ),
+    );
+  if (o.remindersOff)
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO meal_reminders (user_id,enabled,desayuno_time,comida_time,cena_time,updated_at) VALUES (?,0,'11:00','16:00','21:30',?)",
+      ).bind(u, NOW),
+    );
   for (const d of o.meals ?? []) {
     const id = `m${++n}`;
-    stmts.push(env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)").bind(id, u, d, NOW, NOW));
-    stmts.push(env.DB.prepare('INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,500,30,10,5,?)').bind(`i${n}`, id, u, 'usda_171287', NOW));
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)",
+      ).bind(id, u, d, NOW, NOW),
+    );
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,500,30,10,5,?)',
+      ).bind(`i${n}`, id, u, 'usda_171287', NOW),
+    );
   }
   await env.DB.batch(stmts);
 }
 const sent: { to: string; p: PushPayload }[] = [];
-const send = async (sub: PushSubscriptionRow, p: PushPayload) => { sent.push({ to: sub.endpoint, p }); return { ok: true, status: 201, gone: false }; };
+const send = async (sub: PushSubscriptionRow, p: PushPayload) => {
+  sent.push({ to: sub.endpoint, p });
+  return { ok: true, status: 201, gone: false };
+};
 /** Domingo 2026-12-13 20:05 en Ciudad de México = 2026-12-14T02:05Z. */
 const SUN = new Date('2026-12-14T02:05:00Z');
 const WEEK = ['2026-12-08', '2026-12-09', '2026-12-11'];
 
-beforeEach(async () => { await resetDb(); sent.length = 0; });
+beforeEach(async () => {
+  await resetDb();
+  sent.length = 0;
+});
 
 it('domingo 20:05 local: manda la revisión una sola vez por semana', async () => {
   await user('u1', { meals: WEEK });
   expect(await runWeeklyReview(testEnv(), SUN, send)).toEqual({ sent: 1, pruned: 0 });
-  expect(sent[0].p).toMatchObject({ url: '/revision', tag: 'brazada-week', body: expect.stringContaining('3/7 días registrados') });
+  expect(sent[0].p).toMatchObject({
+    url: '/revision',
+    tag: 'brazada-week',
+    body: expect.stringContaining('3/7 días registrados'),
+  });
   expect(await runWeeklyReview(testEnv(), new Date('2026-12-14T02:20:00Z'), send)).toEqual({ sent: 0, pruned: 0 });
   expect(sent).toHaveLength(1);
 });
@@ -69,7 +111,10 @@ it('suscripción expirada se elimina y no se registra como enviado', async () =>
 
 it('sin VAPID no hace nada', async () => {
   await user('u1', { meals: WEEK });
-  expect(await runWeeklyReview({ ...env, VAPID_PUBLIC_KEY: undefined } as any, SUN, send)).toEqual({ sent: 0, pruned: 0 });
+  expect(await runWeeklyReview({ ...env, VAPID_PUBLIC_KEY: undefined } as any, SUN, send)).toEqual({
+    sent: 0,
+    pruned: 0,
+  });
 });
 
 it('cortocircuita sin tocar D1 fuera de la ventana UTC posible de domingo 20-21 h', async () => {
@@ -92,11 +137,21 @@ it('cortocircuita sin tocar D1 fuera de la ventana UTC posible de domingo 20-21 
 it('loadWeeklyReview enriquece con sueño promedio, metros nadados, peso EMA y acción sugerida', async () => {
   await user('u_rich', { meals: WEEK });
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-08',6.0,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-10',6.4,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,distance_m,duration_min,updated_at) VALUES ('sw1','u_rich','2026-12-09','swim',1800,45,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_old','u_rich','2026-12-01',80.0,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_new','u_rich','2026-12-12',79.2,?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-08',6.0,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO wellness (user_id,local_date,sleep_h,updated_at) VALUES ('u_rich','2026-12-10',6.4,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,distance_m,duration_min,updated_at) VALUES ('sw1','u_rich','2026-12-09','swim',1800,45,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_old','u_rich','2026-12-01',80.0,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('w_new','u_rich','2026-12-12',79.2,?)",
+    ).bind(NOW),
   ]);
 
   const r = await loadWeeklyReview(env.DB, 'u_rich', '2026-12-13');
@@ -113,7 +168,9 @@ it('loadWeeklyReview enriquece con sueño promedio, metros nadados, peso EMA y a
 
 it('modo suave: el aviso semanal no lleva conteos', async () => {
   await user('u1', { meals: WEEK });
-  await env.DB.prepare("INSERT INTO profiles (user_id,ed_screen_positive,updated_at) VALUES ('u1',1,?)").bind(NOW).run();
+  await env.DB.prepare("INSERT INTO profiles (user_id,ed_screen_positive,updated_at) VALUES ('u1',1,?)")
+    .bind(NOW)
+    .run();
   await runWeeklyReview(testEnv(), SUN, send);
   expect(sent).toHaveLength(1);
   expect(sent[0].p.body).not.toMatch(/\d/);

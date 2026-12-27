@@ -34,7 +34,12 @@ async function hmac(keyBytes: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuf
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
 
-async function decryptWebPush(body: Uint8Array, uaPriv: CryptoKey, uaPub: Uint8Array<ArrayBuffer>, authSecret: Uint8Array<ArrayBuffer>) {
+async function decryptWebPush(
+  body: Uint8Array,
+  uaPriv: CryptoKey,
+  uaPub: Uint8Array<ArrayBuffer>,
+  authSecret: Uint8Array<ArrayBuffer>,
+) {
   const salt = toBuf(body.subarray(0, 16));
   const idlen = body[20];
   const asPub = toBuf(body.subarray(21, 21 + idlen));

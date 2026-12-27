@@ -18,12 +18,32 @@ type Question = { key: 'sleep' | 'energy' | 'pain'; title: string; options: Opti
  * preparación del día sigan funcionando sin las 4 preguntas largas.
  */
 const QUESTIONS: Question[] = [
-  { key: 'sleep', title: '¿Cómo dormiste?', options: [
-    { value: 6, emoji: '😴', label: 'Mal' }, { value: 4, emoji: '🙂', label: 'Regular' }, { value: 2, emoji: '😄', label: 'Bien' }] },
-  { key: 'energy', title: '¿Y tu energía?', options: [
-    { value: 6, emoji: '🪫', label: 'Baja' }, { value: 4, emoji: '🙂', label: 'Normal' }, { value: 2, emoji: '⚡', label: 'Alta' }] },
-  { key: 'pain', title: '¿Algún dolor o molestia?', options: [
-    { value: 2, emoji: '👍', label: 'No' }, { value: 5, emoji: '🤕', label: 'Sí' }] },
+  {
+    key: 'sleep',
+    title: '¿Cómo dormiste?',
+    options: [
+      { value: 6, emoji: '😴', label: 'Mal' },
+      { value: 4, emoji: '🙂', label: 'Regular' },
+      { value: 2, emoji: '😄', label: 'Bien' },
+    ],
+  },
+  {
+    key: 'energy',
+    title: '¿Y tu energía?',
+    options: [
+      { value: 6, emoji: '🪫', label: 'Baja' },
+      { value: 4, emoji: '🙂', label: 'Normal' },
+      { value: 2, emoji: '⚡', label: 'Alta' },
+    ],
+  },
+  {
+    key: 'pain',
+    title: '¿Algún dolor o molestia?',
+    options: [
+      { value: 2, emoji: '👍', label: 'No' },
+      { value: 5, emoji: '🤕', label: 'Sí' },
+    ],
+  },
 ];
 const PAIN_YES = 5;
 // El lado importa (sobre todo en nadadores): cada zona con lado va por separado.
@@ -63,7 +83,13 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   const d = queryDate();
   const backHref = d ? `/?date=${d}` : '/';
 
-  async function persist(sleep: number, energy: number, soreness: number, painRegions: string | null, zones: string[] = []) {
+  async function persist(
+    sleep: number,
+    energy: number,
+    soreness: number,
+    painRegions: string | null,
+    zones: string[] = [],
+  ) {
     if (saving) return;
     setSaving(true);
     const date = d ?? todayLocal();
@@ -76,14 +102,18 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
     if (prev?.sleep_stages !== undefined) stages.sleep_stages = prev.sleep_stages;
     await save('wellness', {
       local_date: date,
-      sleep_quality: sleep, fatigue: energy, stress: NEUTRAL_STRESS, soreness,
+      sleep_quality: sleep,
+      fatigue: energy,
+      stress: NEUTRAL_STRESS,
+      soreness,
       sleep_h: prev?.sleep_h ?? null,
       bed_time: prev?.bed_time ?? null,
       wake_time: prev?.wake_time ?? null,
       resting_hr: roundOptInt(prev?.resting_hr) ?? null,
       hrv_ms: prev?.hrv_ms ?? null,
       ...stages,
-      pain_regions: painRegions, source: 'manual',
+      pain_regions: painRegions,
+      source: 'manual',
       ...(mood != null ? { mood } : {}),
     });
     setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
@@ -112,39 +142,93 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   async function savePain() {
     if (!canSavePain || saving) return;
     const cfg = INTENSITY_CONFIG[intensity];
-    const entries = PAIN_ZONES
-      .filter((z) => selectedZones.includes(z.id))
-      .map((z) => ({ region: z.region, level: cfg.level }));
+    const entries = PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => ({
+      region: z.region,
+      level: cfg.level,
+    }));
     const painRegions = entries.length ? JSON.stringify(entries) : null;
-    await persist(answers.sleep!, answers.energy!, cfg.soreness, painRegions,
-      PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => z.label));
+    await persist(
+      answers.sleep!,
+      answers.energy!,
+      cfg.soreness,
+      painRegions,
+      PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => z.label),
+    );
   }
 
   return (
     <main class="screen-enter checkin-quick">
       <header class="subbar">
-        <a class="back-btn" href={backHref} aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack(backHref); }}><IconBack size={20} /></a>
-        <div class="subbar-title"><h1>Check-in</h1></div>
+        <a
+          class="back-btn"
+          href={backHref}
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            navigateBack(backHref);
+          }}
+        >
+          <IconBack size={20} />
+        </a>
+        <div class="subbar-title">
+          <h1>Check-in</h1>
+        </div>
       </header>
       <div class="hero-top">
         <div class="checkin-halo" data-mood={String(mood ?? 0)}>
           <Mascot
-            mood={saving ? 'happy' : mood === 1 ? 'sleepy' : mood === 2 ? 'rest' : mood === 3 ? 'swim' : mood === 4 ? 'happy' : mood === 5 ? 'celebrating' : 'swim'}
+            mood={
+              saving
+                ? 'happy'
+                : mood === 1
+                  ? 'sleepy'
+                  : mood === 2
+                    ? 'rest'
+                    : mood === 3
+                      ? 'swim'
+                      : mood === 4
+                        ? 'happy'
+                        : mood === 5
+                          ? 'celebrating'
+                          : 'swim'
+            }
             name={getMascotName()}
           />
         </div>
-        <p class="mascot-bubble">{saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Unos toques y listo.'}</p>
+        <p class="mascot-bubble">
+          {saving ? '¡Listo! Guardando…' : hasPain ? 'Indica dónde duele y guarda.' : 'Unos toques y listo.'}
+        </p>
       </div>
-      <div class="quick-steps" role="progressbar" aria-label="Preguntas respondidas" aria-valuemin={0} aria-valuemax={3} aria-valuenow={answered}>
-        {[0, 1, 2].map((i) => <span key={i} class={i < answered ? 'on' : ''} />)}
+      <div
+        class="quick-steps"
+        role="progressbar"
+        aria-label="Preguntas respondidas"
+        aria-valuemin={0}
+        aria-valuemax={3}
+        aria-valuenow={answered}
+      >
+        {[0, 1, 2].map((i) => (
+          <span key={i} class={i < answered ? 'on' : ''} />
+        ))}
       </div>
       <fieldset class="card quick-q" disabled={saving}>
-        <legend>¿Cómo te sientes? <span class="muted">(opcional)</span></legend>
+        <legend>
+          ¿Cómo te sientes? <span class="muted">(opcional)</span>
+        </legend>
         <div class="mood-opts">
           {MOODS.map((m) => (
-            <button key={m.value} type="button" class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
-              aria-pressed={mood === m.value} aria-label={`¿Cómo te sientes? ${m.label}`} onClick={() => setMood(m.value)}>
-              <span class="mood-emoji" aria-hidden="true">{m.emoji}</span>
+            <button
+              key={m.value}
+              type="button"
+              class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
+              aria-pressed={mood === m.value}
+              aria-label={`¿Cómo te sientes? ${m.label}`}
+              onClick={() => setMood(m.value)}
+            >
+              <span class="mood-emoji" aria-hidden="true">
+                {m.emoji}
+              </span>
               <span class="mood-label">{m.label}</span>
             </button>
           ))}
@@ -155,9 +239,17 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
           <legend>{q.title}</legend>
           <div class={`quick-opts n${q.options.length}`}>
             {q.options.map((o) => (
-              <button key={o.value} type="button" class={answers[q.key] === o.value ? 'quick-opt on' : 'quick-opt'}
-                aria-pressed={answers[q.key] === o.value} aria-label={`${q.title} ${o.label}`} onClick={() => void pick(q.key, o.value)}>
-                <span class="quick-emoji" aria-hidden="true">{o.emoji}</span>
+              <button
+                key={o.value}
+                type="button"
+                class={answers[q.key] === o.value ? 'quick-opt on' : 'quick-opt'}
+                aria-pressed={answers[q.key] === o.value}
+                aria-label={`${q.title} ${o.label}`}
+                onClick={() => void pick(q.key, o.value)}
+              >
+                <span class="quick-emoji" aria-hidden="true">
+                  {o.emoji}
+                </span>
                 <span>{o.label}</span>
               </button>
             ))}
@@ -204,13 +296,23 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
                 {PAIN_ZONES.map((z) => {
                   const on = selectedZones.includes(z.id);
                   return (
-                    <button key={z.id} type="button" class={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggleZone(z.id)}>
+                    <button
+                      key={z.id}
+                      type="button"
+                      class={on ? 'chip on' : 'chip'}
+                      aria-pressed={on}
+                      onClick={() => toggleZone(z.id)}
+                    >
                       {z.label}
                     </button>
                   );
                 })}
-                <button type="button" class={selectedZones.length === 0 ? 'chip on' : 'chip'}
-                  aria-pressed={selectedZones.length === 0} onClick={() => setSelectedZones([])}>
+                <button
+                  type="button"
+                  class={selectedZones.length === 0 ? 'chip on' : 'chip'}
+                  aria-pressed={selectedZones.length === 0}
+                  onClick={() => setSelectedZones([])}
+                >
                   General
                 </button>
               </div>
@@ -226,14 +328,24 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
               <p class="muted pain-detail-label-next">Intensidad</p>
               <div class="chips" role="group" aria-label="Intensidad del dolor">
                 {(['leve', 'fuerte'] as const).map((levelKey) => (
-                  <button key={levelKey} type="button" class={intensity === levelKey ? 'chip on' : 'chip'}
-                    aria-pressed={intensity === levelKey} onClick={() => setIntensity(levelKey)}>
+                  <button
+                    key={levelKey}
+                    type="button"
+                    class={intensity === levelKey ? 'chip on' : 'chip'}
+                    aria-pressed={intensity === levelKey}
+                    onClick={() => setIntensity(levelKey)}
+                  >
                     {INTENSITY_CONFIG[levelKey].label}
                   </button>
                 ))}
               </div>
               <div class="pain-detail-actions">
-                <button type="button" class="btn primary full" disabled={saving || !canSavePain} onClick={() => void savePain()}>
+                <button
+                  type="button"
+                  class="btn primary full"
+                  disabled={saving || !canSavePain}
+                  onClick={() => void savePain()}
+                >
                   Guardar
                 </button>
               </div>
@@ -241,7 +353,9 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
           )}
         </fieldset>
       ))}
-      <button type="button" class="link quick-more" onClick={onMore}>Más detalle: horas, captura del reloj, zonas de dolor y peso</button>
+      <button type="button" class="link quick-more" onClick={onMore}>
+        Más detalle: horas, captura del reloj, zonas de dolor y peso
+      </button>
     </main>
   );
 }

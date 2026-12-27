@@ -67,7 +67,11 @@ export function createBreathSound(): BreathSound {
   const disconnectBed = (n: Nodes) => {
     for (const node of [n.root, n.fifth, n.toneGain, n.fifthGain, n.noise, n.filter, n.noiseGain]) {
       if (!node) continue;
-      try { node.disconnect(); } catch { /* ya desconectado */ }
+      try {
+        node.disconnect();
+      } catch {
+        /* ya desconectado */
+      }
     }
   };
 
@@ -99,15 +103,26 @@ export function createBreathSound(): BreathSound {
     }
     for (const src of [root, fifth, noise]) {
       if (!src) continue;
-      try { src.stop(end); } catch { /* ya detenido */ }
-    }
-    setTimeout(() => {
-      if (nodes?.gen !== bedGen) return;
-      for (const node of [root, fifth, toneGain, fifthGain, noise, filter, noiseGain]) {
-        if (!node) continue;
-        try { node.disconnect(); } catch { /* ya desconectado */ }
+      try {
+        src.stop(end);
+      } catch {
+        /* ya detenido */
       }
-    }, (FADE_OUT_S + 0.2) * 1000);
+    }
+    setTimeout(
+      () => {
+        if (nodes?.gen !== bedGen) return;
+        for (const node of [root, fifth, toneGain, fifthGain, noise, filter, noiseGain]) {
+          if (!node) continue;
+          try {
+            node.disconnect();
+          } catch {
+            /* ya desconectado */
+          }
+        }
+      },
+      (FADE_OUT_S + 0.2) * 1000,
+    );
   };
 
   const attachBed = (n: Nodes, ctx: AudioContext) => {
@@ -155,7 +170,16 @@ export function createBreathSound(): BreathSound {
   };
 
   const applyTargets = (ctx: AudioContext) => {
-    if (!nodes || !nodes.root || !nodes.fifth || !nodes.toneGain || !nodes.fifthGain || !nodes.filter || !nodes.noiseGain) return;
+    if (
+      !nodes ||
+      !nodes.root ||
+      !nodes.fifth ||
+      !nodes.toneGain ||
+      !nodes.fifthGain ||
+      !nodes.filter ||
+      !nodes.noiseGain
+    )
+      return;
     const t = soundTargets(lastLevel, lastType, mode);
     const now = ctx.currentTime;
     nodes.root.frequency.setTargetAtTime(t.rootHz, now, SMOOTH_TC);
@@ -185,7 +209,9 @@ export function createBreathSound(): BreathSound {
         osc.start(t);
         osc.stop(t + spec.decayS + 0.05);
       }
-    } catch { /* sin audio */ }
+    } catch {
+      /* sin audio */
+    }
   };
 
   const ensureNodes = (ctx: AudioContext): Nodes => {
@@ -254,7 +280,9 @@ export function createBreathSound(): BreathSound {
         } else {
           attachBed(n, ctx);
         }
-      } catch { /* sin audio */ }
+      } catch {
+        /* sin audio */
+      }
     },
 
     update(level, type) {
@@ -265,14 +293,20 @@ export function createBreathSound(): BreathSound {
       if (!nodes || !ctx) return;
       try {
         applyTargets(ctx);
-      } catch { /* sin audio */ }
+      } catch {
+        /* sin audio */
+      }
     },
 
     setMuted(next) {
       muted = next;
       const ctx = getContext();
       if (!nodes || !ctx) return;
-      try { rampMaster(nodes, ctx, next ? 0 : 1, MUTE_S); } catch { /* sin audio */ }
+      try {
+        rampMaster(nodes, ctx, next ? 0 : 1, MUTE_S);
+      } catch {
+        /* sin audio */
+      }
     },
 
     bell(kind) {
@@ -297,14 +331,27 @@ export function createBreathSound(): BreathSound {
         const end = ctx.currentTime + FADE_OUT_S + 0.05;
         for (const src of [n.root, n.fifth, n.noise]) {
           if (!src) continue;
-          try { src.stop(end); } catch { /* ya detenido */ }
+          try {
+            src.stop(end);
+          } catch {
+            /* ya detenido */
+          }
         }
-        setTimeout(() => {
-          if (stopGen < generation - 10) return;
-          disconnectBed(n);
-          try { n.master.disconnect(); } catch { /* ya desconectado */ }
-        }, (FADE_OUT_S + 0.2) * 1000);
-      } catch { /* sin audio */ }
+        setTimeout(
+          () => {
+            if (stopGen < generation - 10) return;
+            disconnectBed(n);
+            try {
+              n.master.disconnect();
+            } catch {
+              /* ya desconectado */
+            }
+          },
+          (FADE_OUT_S + 0.2) * 1000,
+        );
+      } catch {
+        /* sin audio */
+      }
     },
   };
 }

@@ -43,10 +43,9 @@ export async function embedFoodText(ai: Ai | undefined | null, text: string): Pr
   const trimmed = text.normalize('NFC').trim();
   if (!ai || !trimmed) return null;
   try {
-    const res = await (ai as { run: (model: string, input: unknown) => Promise<unknown> }).run(
-      FOOD_EMBEDDING_MODEL,
-      { text: [trimmed] },
-    );
+    const res = await (ai as { run: (model: string, input: unknown) => Promise<unknown> }).run(FOOD_EMBEDDING_MODEL, {
+      text: [trimmed],
+    });
     return extractVector(res);
   } catch {
     return null;
@@ -98,13 +97,17 @@ export async function searchFoodsSemantic(
       ...rankedIds,
     );
   } else {
-    rows = (await env.DB.prepare(
-      `SELECT ${FOOD_COLS}
+    rows = (
+      await env.DB.prepare(
+        `SELECT ${FOOD_COLS}
          FROM foods f
         WHERE f.id IN (${placeholders})
           AND f.owner_user_id IS NULL
           AND (f.review_status IS NULL OR f.review_status = 'aprobado')`,
-    ).bind(...rankedIds).all<FoodHit>()).results;
+      )
+        .bind(...rankedIds)
+        .all<FoodHit>()
+    ).results;
   }
 
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -162,7 +165,9 @@ export async function backfillFoodEmbeddings(
       WHERE fe.food_id IS NULL OR fe.embedded_at < f.updated_at
       ORDER BY f.owner_user_id IS NOT NULL, f.rowid
       LIMIT ?`,
-  ).bind(Math.max(1, Math.min(100, Math.floor(batch)))).all<EmbeddableFood & { updated_at: string }>();
+  )
+    .bind(Math.max(1, Math.min(100, Math.floor(batch))))
+    .all<EmbeddableFood & { updated_at: string }>();
   if (foods.length === 0) return 0;
 
   const items = foods

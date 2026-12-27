@@ -3,14 +3,26 @@ import { kcalBand, sceneProps, sceneTime } from '../../src/shared/scene';
 import { toRange } from '../../src/shared/kcal-range';
 
 it('el cielo sigue la hora; un día pasado queda en la tarde', () => {
-  expect([4, 5, 11, 12, 18, 19, 23, 0].map((h) => sceneTime(h, true)))
-    .toEqual(['night', 'dawn', 'dawn', 'afternoon', 'afternoon', 'night', 'night', 'night']);
+  expect([4, 5, 11, 12, 18, 19, 23, 0].map((h) => sceneTime(h, true))).toEqual([
+    'night',
+    'dawn',
+    'dawn',
+    'afternoon',
+    'afternoon',
+    'night',
+    'night',
+    'night',
+  ]);
   expect(sceneTime(23, false)).toBe('afternoon');
 });
 
 it('los elementos salen de registros reales; el sueño del reloj no es un check-in', () => {
   expect(sceneProps({})).toEqual({ food: false, workout: false, recovery: false });
-  expect(sceneProps({ meals: [{}], workouts: [{}], wellness: { hooper: null } })).toEqual({ food: true, workout: true, recovery: false });
+  expect(sceneProps({ meals: [{}], workouts: [{}], wellness: { hooper: null } })).toEqual({
+    food: true,
+    workout: true,
+    recovery: false,
+  });
   expect(sceneProps({ wellness: { hooper: null, mood: 3 } }).recovery).toBe(true);
   expect(sceneProps({ wellness: { hooper: 12 } }).recovery).toBe(true);
 });

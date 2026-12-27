@@ -10,26 +10,76 @@ import { localDb } from '../../src/web/db/local';
 import { readActive } from '../../src/web/rutina-player';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 
-const FRAMES = { toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] as any };
-const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const FRAMES = {
+  toFake: [
+    'Date',
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+    'performance',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+  ] as any,
+};
+const advance = (ms: number) =>
+  act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
 const tapBtn = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
-const ex = (exercise_id: string, name: string, over: object = {}) => ({ exercise_id, name, images: [], sets: 2, reps: 10, rir: 2, rest_s: 45, ...over });
-const visibility = (v: 'visible' | 'hidden') => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: v }); document.dispatchEvent(new Event('visibilitychange')); };
+const ex = (exercise_id: string, name: string, over: object = {}) => ({
+  exercise_id,
+  name,
+  images: [],
+  sets: 2,
+  reps: 10,
+  rir: 2,
+  rest_s: 45,
+  ...over,
+});
+const visibility = (v: 'visible' | 'hidden') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: v });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
 async function open(gym_exercises: object[], more: object = {}) {
-  await localDb.meta.put({ key: 'workout_draft', value: { date: '2026-12-10', workout: {
-    kind: 'gym', activity: 'casa', template_id: 't', title: 'Rutina', focus: 'casa', estimated_duration_min: 30, target_rpe: 5, rationale_es: 'ok', gym_exercises, ...more } } });
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: {
+      date: '2026-12-10',
+      workout: {
+        kind: 'gym',
+        activity: 'casa',
+        template_id: 't',
+        title: 'Rutina',
+        focus: 'casa',
+        estimated_duration_min: 30,
+        target_rpe: 5,
+        rationale_es: 'ok',
+        gym_exercises,
+        ...more,
+      },
+    },
+  });
   const v = render(<ReproductorRutina />);
   await screen.findByRole('heading', { level: 2 });
   return v;
 }
 const scroll = vi.fn();
 beforeEach(async () => {
-  localStorage.clear(); sessionStorage.clear(); cues.side.mockClear(); scroll.mockClear();
+  localStorage.clear();
+  sessionStorage.clear();
+  cues.side.mockClear();
+  scroll.mockClear();
   vi.stubGlobal('scrollTo', scroll);
   await Promise.all(localDb.tables.map((t) => t.clear()));
   history.replaceState(null, '', '/entreno/guiado');
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); visibility('visible'); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  visibility('visible');
+});
 
 describe('volver arriba al cambiar lo que toca', () => {
   it('sube una vez por cambio y no al abrir', async () => {
@@ -194,7 +244,14 @@ describe('cambio de lado en ejercicios por tiempo', () => {
   });
   it('un estiramiento del calentamiento avisa una vez a la mitad y dura lo mismo', async () => {
     vi.useFakeTimers(FRAMES);
-    const warm = { exercise_id: 'fx_Ankle_On_The_Knee', name: 'Tobillo sobre rodilla', images: [], place: null, work_s: 30, rest_s: 0 };
+    const warm = {
+      exercise_id: 'fx_Ankle_On_The_Knee',
+      name: 'Tobillo sobre rodilla',
+      images: [],
+      place: null,
+      work_s: 30,
+      rest_s: 0,
+    };
     await open([ex('a', 'Remo')], { warmup_block: { duration_min: 1, exercises: [warm] } });
     tapBtn(/Empezar 30 s/);
     await advance(14_000);
@@ -223,7 +280,13 @@ describe('cambio de lado en ejercicios por tiempo', () => {
 
 it('en libras el título, el campo y la nota dicen el mismo peso', async () => {
   localStorage.setItem('brazada.units', 'imperial');
-  await open([ex('a', 'Press', { place: 'mancuernas', weight_kg: 63.73, progression_note: 'La vez pasada 3×12 con 61.23 kg → 63.73 kg' })]);
+  await open([
+    ex('a', 'Press', {
+      place: 'mancuernas',
+      weight_kg: 63.73,
+      progression_note: 'La vez pasada 3×12 con 61.23 kg → 63.73 kg',
+    }),
+  ]);
   expect(document.querySelector('.player-target')?.textContent).toBe('10 reps · 140 lb');
   expect((screen.getByLabelText('Lb') as HTMLInputElement).value).toBe('140');
   expect(screen.getByText('La vez pasada 3×12 con 135 lb → 140 lb')).toBeTruthy();

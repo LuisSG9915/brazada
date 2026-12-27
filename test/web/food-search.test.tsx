@@ -19,9 +19,23 @@ vi.mock('../../src/web/components/NuevoAlimento', () => ({
 import { FoodSearch } from '../../src/web/components/FoodSearch';
 import { localDb } from '../../src/web/db/local';
 
-const pan = { id: 'p1', name_es: 'Pan tostado clásico', brand: 'Bimbo', barcode: '7501055300075', kcal: 380, protein_g: 10, carbs_g: 70, fat_g: 5, default_portion_g: null, portion_label: null };
+const pan = {
+  id: 'p1',
+  name_es: 'Pan tostado clásico',
+  brand: 'Bimbo',
+  barcode: '7501055300075',
+  kcal: 380,
+  protein_g: 10,
+  carbs_g: 70,
+  fat_g: 5,
+  default_portion_g: null,
+  portion_label: null,
+};
 
-beforeEach(async () => { apiJson.mockReset(); await localDb.foods.clear(); });
+beforeEach(async () => {
+  apiJson.mockReset();
+  await localDb.foods.clear();
+});
 
 async function scan() {
   fireEvent.click(screen.getByRole('button', { name: 'Escanear' }));
@@ -65,9 +79,42 @@ it('in_review muestra aviso y botón Crear alimento', async () => {
 
 it('marca como estimados los platillos globales sin verificar y no los alimentos propios', async () => {
   apiJson.mockResolvedValueOnce([
-    { id: 'mx_mollete', name_es: 'Mollete', kcal: 246, protein_g: 11, carbs_g: 27, fat_g: 10, default_portion_g: 120, portion_label: '1 pieza', verified: 0, owner: 'global' },
-    { id: 'usda_manzana', name_es: 'Manzana', kcal: 52, protein_g: 0.3, carbs_g: 14, fat_g: 0.2, default_portion_g: 180, portion_label: '1 pieza', verified: 1, owner: 'global' },
-    { id: 'mio', name_es: 'Mi pan', kcal: 250, protein_g: 8, carbs_g: 40, fat_g: 4, default_portion_g: 30, portion_label: '1 rebanada', verified: 0, owner: 'mio' },
+    {
+      id: 'mx_mollete',
+      name_es: 'Mollete',
+      kcal: 246,
+      protein_g: 11,
+      carbs_g: 27,
+      fat_g: 10,
+      default_portion_g: 120,
+      portion_label: '1 pieza',
+      verified: 0,
+      owner: 'global',
+    },
+    {
+      id: 'usda_manzana',
+      name_es: 'Manzana',
+      kcal: 52,
+      protein_g: 0.3,
+      carbs_g: 14,
+      fat_g: 0.2,
+      default_portion_g: 180,
+      portion_label: '1 pieza',
+      verified: 1,
+      owner: 'global',
+    },
+    {
+      id: 'mio',
+      name_es: 'Mi pan',
+      kcal: 250,
+      protein_g: 8,
+      carbs_g: 40,
+      fat_g: 4,
+      default_portion_g: 30,
+      portion_label: '1 rebanada',
+      verified: 0,
+      owner: 'mio',
+    },
   ]);
   render(<FoodSearch onPick={vi.fn()} />);
   fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
@@ -81,8 +128,30 @@ it('marca como estimados los platillos globales sin verificar y no los alimentos
 it('avisa cuando un resultado contiene un alérgeno del perfil', async () => {
   await localDb.table('profile').put({ id: 'profile', allergies: '["leche"]' });
   apiJson.mockResolvedValueOnce([
-    { id: 'queso', name_es: 'Queso panela', kcal: 240, protein_g: 18, carbs_g: 3, fat_g: 18, default_portion_g: 30, portion_label: '1 rebanada', verified: 1, owner: 'global' },
-    { id: 'manzana', name_es: 'Manzana', kcal: 52, protein_g: 0.3, carbs_g: 14, fat_g: 0.2, default_portion_g: 180, portion_label: '1 pieza', verified: 1, owner: 'global' },
+    {
+      id: 'queso',
+      name_es: 'Queso panela',
+      kcal: 240,
+      protein_g: 18,
+      carbs_g: 3,
+      fat_g: 18,
+      default_portion_g: 30,
+      portion_label: '1 rebanada',
+      verified: 1,
+      owner: 'global',
+    },
+    {
+      id: 'manzana',
+      name_es: 'Manzana',
+      kcal: 52,
+      protein_g: 0.3,
+      carbs_g: 14,
+      fat_g: 0.2,
+      default_portion_g: 180,
+      portion_label: '1 pieza',
+      verified: 1,
+      owner: 'global',
+    },
   ]);
   render(<FoodSearch onPick={vi.fn()} />);
   fireEvent.input(screen.getByLabelText('Buscar alimento'), { target: { value: 'pan' } });
@@ -155,14 +224,21 @@ const type = (value: string) => fireEvent.input(screen.getByLabelText('Buscar al
 it('busca al escribir, una sola vez y sin pedir la búsqueda con IA', async () => {
   apiJson.mockReset().mockResolvedValue([pan]);
   render(<FoodSearch onPick={vi.fn()} />);
-  type('p'); type('pa'); type('pan');
+  type('p');
+  type('pa');
+  type('pan');
   expect(await screen.findByText(/Pan tostado clásico/)).toBeTruthy();
   expect(apiJson.mock.calls.map((c: any[]) => c[0])).toEqual(['/api/foods?q=pan&parcial=1']);
 });
 
 it('una respuesta vieja no pisa a la nueva ni aparece tras vaciar el campo', async () => {
   const pending: Record<string, (v: unknown) => void> = {};
-  apiJson.mockReset().mockImplementation((url: string) => new Promise((r) => { pending[url] = r; }));
+  apiJson.mockReset().mockImplementation(
+    (url: string) =>
+      new Promise((r) => {
+        pending[url] = r;
+      }),
+  );
   render(<FoodSearch onPick={vi.fn()} />);
   type('pan');
   await waitFor(() => expect(pending['/api/foods?q=pan&parcial=1']).toBeTruthy());

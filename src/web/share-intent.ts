@@ -27,7 +27,12 @@ const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform
  * Lo compartido es input no confiable: se valida forma y tamaño aunque Android ya lo haya filtrado.
  */
 export async function storeShared(r: Shared): Promise<boolean> {
-  if (r.kind === 'image' && typeof r.dataUrl === 'string' && r.dataUrl.length <= MAX_DATA_URL && JPEG_DATA_URL.test(r.dataUrl)) {
+  if (
+    r.kind === 'image' &&
+    typeof r.dataUrl === 'string' &&
+    r.dataUrl.length <= MAX_DATA_URL &&
+    JPEG_DATA_URL.test(r.dataUrl)
+  ) {
     if (typeof caches === 'undefined') return false;
     const blob = await (await fetch(r.dataUrl)).blob();
     const cache = await caches.open(SHARE_CACHE);
@@ -50,7 +55,9 @@ export function installNativeShare(navigate: (path: string) => void): () => void
     try {
       const r = await ShareIntent.consume();
       if (alive && (await storeShared(r))) navigate('/compartir');
-    } catch { /* sin plugin (web) o sin almacenamiento */ }
+    } catch {
+      /* sin plugin (web) o sin almacenamiento */
+    }
   };
   void check();
   const handle = ShareIntent.addListener('shared', () => void check());

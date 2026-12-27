@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
-import { deletePendingAi, enqueuePendingAi, listPendingAi, localDb, PendingAiFullError, save, updatePendingAi, type PendingAiEntry } from '../db/local';
+import {
+  deletePendingAi,
+  enqueuePendingAi,
+  listPendingAi,
+  localDb,
+  PendingAiFullError,
+  save,
+  updatePendingAi,
+  type PendingAiEntry,
+} from '../db/local';
 import { processPendingAi, syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { startRecording, voiceSupported, type Recording } from '../voice';
@@ -9,12 +18,27 @@ import { newId } from '../../shared/ids';
 import type { QuickLogDraft } from '../../worker/ai/quick-log';
 import { useBackHandler } from '../back';
 
-const ACTIVITY: Record<string, string> = { natacion: 'Natación', fuerza: 'Fuerza', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', futbol: 'Fútbol', otro: 'Entreno' };
+const ACTIVITY: Record<string, string> = {
+  natacion: 'Natación',
+  fuerza: 'Fuerza',
+  caminata: 'Caminata',
+  carrera: 'Carrera',
+  bici: 'Bici',
+  futbol: 'Fútbol',
+  otro: 'Entreno',
+};
 const REGION: Record<string, string> = {
-  hombro_izq: 'Hombro izquierdo', hombro_der: 'Hombro derecho', cuello: 'Cuello', espalda_baja: 'Espalda baja',
-  rodilla_izq: 'Rodilla izquierda', rodilla_der: 'Rodilla derecha',
-  tobillo_izq: 'Tobillo izquierdo', tobillo_der: 'Tobillo derecho',
-  pantorrilla_izq: 'Pantorrilla izquierda', pantorrilla_der: 'Pantorrilla derecha', otro: 'Otro',
+  hombro_izq: 'Hombro izquierdo',
+  hombro_der: 'Hombro derecho',
+  cuello: 'Cuello',
+  espalda_baja: 'Espalda baja',
+  rodilla_izq: 'Rodilla izquierda',
+  rodilla_der: 'Rodilla derecha',
+  tobillo_izq: 'Tobillo izquierdo',
+  tobillo_der: 'Tobillo derecho',
+  pantorrilla_izq: 'Pantorrilla izquierda',
+  pantorrilla_der: 'Pantorrilla derecha',
+  otro: 'Otro',
 };
 const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 
@@ -22,7 +46,15 @@ const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 export const DAY_CHANGED_EVENT = 'brazada:day-changed';
 
 /** «Dictar entreno o agua»: una frase mezclada se vuelve borradores que se confirman de un toque. */
-export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg: string) => void; onBack?: () => void }) {
+export function QuickLog({
+  date,
+  onDone,
+  onBack,
+}: {
+  date: string;
+  onDone: (msg: string) => void;
+  onBack?: () => void;
+}) {
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<QuickLogDraft | null>(null);
   const [minutes, setMinutes] = useState('');
@@ -40,10 +72,15 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
     try {
       const rows = await listPendingAi(undefined, 'quick_log');
       if (alive.current) setPending(rows);
-    } catch { /* sin almacenamiento */ }
+    } catch {
+      /* sin almacenamiento */
+    }
   }
   useEffect(() => {
-    void refreshPending().then(() => processPendingAi()).then(() => refreshPending()).catch(() => undefined);
+    void refreshPending()
+      .then(() => processPendingAi())
+      .then(() => refreshPending())
+      .catch(() => undefined);
   }, []);
 
   async function saveForLater() {
@@ -77,20 +114,29 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
     if (active?.id === id) setActive(null);
     await refreshPending();
   }
-  useBackHandler(!!draft, () => { setDraft(null); setActive(null); });
+  useBackHandler(!!draft, () => {
+    setDraft(null);
+    setActive(null);
+  });
   // Al cerrar la hoja se apaga el micrófono: si no, seguiría grabando hasta el corte automático.
-  useEffect(() => () => {
-    alive.current = false;
-    rec.current?.cancel();
-    rec.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      alive.current = false;
+      rec.current?.cancel();
+      rec.current = null;
+    },
+    [],
+  );
 
   async function mic() {
     setError('');
     try {
       if (!rec.current) {
         const started = await startRecording(() => void mic());
-        if (!alive.current) { started.cancel(); return; }
+        if (!alive.current) {
+          started.cancel();
+          return;
+        }
         rec.current = started;
         setRecording(true);
         return;
@@ -100,7 +146,10 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
       setRecording(false);
       setBusy(true);
       const audio = await current.stop();
-      const r = await apiJson<{ text?: string }>('/api/meals/transcribe', { method: 'POST', body: JSON.stringify({ audio }) });
+      const r = await apiJson<{ text?: string }>('/api/meals/transcribe', {
+        method: 'POST',
+        body: JSON.stringify({ audio }),
+      });
       if (r.text) setText((t) => `${t} ${r.text}`.trim());
       else setError('No te escuché bien. Escríbelo o intenta de nuevo.');
     } catch {
@@ -110,15 +159,30 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
   }
 
   async function interpret() {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { await saveForLater(); return; }
-    setBusy(true); setError('');
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      await saveForLater();
+      return;
+    }
+    setBusy(true);
+    setError('');
     try {
-      const r = await apiJson<QuickLogDraft & { error?: string; crisis?: 'crisis' | 'alimentacion'; message?: string }>('/api/ai/quick-log', { method: 'POST', body: JSON.stringify({ text }) });
-      if (r.crisis && r.message) setError(r.message + (r.crisis === 'crisis' ? ' Si estás en peligro inmediato, llama al 911.' : ''));
+      const r = await apiJson<QuickLogDraft & { error?: string; crisis?: 'crisis' | 'alimentacion'; message?: string }>(
+        '/api/ai/quick-log',
+        { method: 'POST', body: JSON.stringify({ text }) },
+      );
+      if (r.crisis && r.message)
+        setError(r.message + (r.crisis === 'crisis' ? ' Si estás en peligro inmediato, llama al 911.' : ''));
       else if (r.error) setError('No entendí. Prueba con: "nadé 1500 en 40 min y tomé 500 ml".');
-      else { setDraft(r); setMinutes(r.workout?.duration_min ? String(r.workout.duration_min) : ''); }
+      else {
+        setDraft(r);
+        setMinutes(r.workout?.duration_min ? String(r.workout.duration_min) : '');
+      }
     } catch {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { setBusy(false); await saveForLater(); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setBusy(false);
+        await saveForLater();
+        return;
+      }
       setError('Necesitas señal para interpretar el dictado.');
     }
     setBusy(false);
@@ -128,13 +192,25 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
     if (!draft) return;
     const w = draft.workout;
     const dur = Number(minutes);
-    if (w && !(dur > 0)) { setError('Escribe cuántos minutos duró el entreno.'); return; }
-    setBusy(true); setError('');
+    if (w && !(dur > 0)) {
+      setError('Escribe cuántos minutos duró el entreno.');
+      return;
+    }
+    setBusy(true);
+    setError('');
     try {
       if (w) {
         await save('workout', {
-          id: newId(), local_date: targetDate, started_at: null, kind: KIND[w.activity] ?? 'other', activity: w.activity,
-          stroke: w.stroke, duration_min: dur, distance_m: w.distance_m, rpe: w.rpe, source: 'manual',
+          id: newId(),
+          local_date: targetDate,
+          started_at: null,
+          kind: KIND[w.activity] ?? 'other',
+          activity: w.activity,
+          stroke: w.stroke,
+          duration_min: dur,
+          distance_m: w.distance_m,
+          rpe: w.rpe,
+          source: 'manual',
         });
       }
       if (draft.water_ml) await addWater(targetDate, draft.water_ml);
@@ -144,9 +220,18 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
         const prev = await localDb.table('wellness').get(targetDate);
         const base = prev && !prev.deleted_at ? prev : { source: 'manual' };
         let old: { region: string; level: number }[] = [];
-        try { old = JSON.parse(base.pain_regions ?? '[]'); } catch { /* se reemplaza */ }
+        try {
+          old = JSON.parse(base.pain_regions ?? '[]');
+        } catch {
+          /* se reemplaza */
+        }
         const merged = [...old.filter((o) => !draft.pain.some((p) => p.region === o.region)), ...draft.pain];
-        await save('wellness', { ...base, deleted_at: null, local_date: targetDate, pain_regions: JSON.stringify(merged) });
+        await save('wellness', {
+          ...base,
+          deleted_at: null,
+          local_date: targetDate,
+          pain_regions: JSON.stringify(merged),
+        });
       }
       if (active) await deletePendingAi(active.id).catch(() => undefined);
       void syncNow().catch(() => undefined);
@@ -178,24 +263,53 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
                       </div>
                     </div>
                     <div class="chips">
-                      {entry.status === 'ready' && <button type="button" class="btn primary" onClick={() => review(entry)}>Revisar</button>}
-                      {entry.status === 'error' && <button type="button" class="btn" onClick={() => void retry(entry)}>Reintentar</button>}
-                      <button type="button" class="link alert" onClick={() => void discard(entry.id)}>Descartar</button>
+                      {entry.status === 'ready' && (
+                        <button type="button" class="btn primary" onClick={() => review(entry)}>
+                          Revisar
+                        </button>
+                      )}
+                      {entry.status === 'error' && (
+                        <button type="button" class="btn" onClick={() => void retry(entry)}>
+                          Reintentar
+                        </button>
+                      )}
+                      <button type="button" class="link alert" onClick={() => void discard(entry.id)}>
+                        Descartar
+                      </button>
                     </div>
                   </li>
                 ))}
               </ul>
             </section>
           )}
-          <label>Cuéntame en una frase
-            <textarea rows={3} maxLength={500} value={text} placeholder="Nadé 1500 crol en 40 min moderado, tomé 500 ml y me molesta el hombro"
-              onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <label>
+            Cuéntame en una frase
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={text}
+              placeholder="Nadé 1500 crol en 40 min moderado, tomé 500 ml y me molesta el hombro"
+              onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+            />
           </label>
-          {voiceSupported() && <button type="button" class="btn full" disabled={busy} onClick={() => void mic()}>{recording ? 'Detener' : 'Dictar'}</button>}
-          <button type="button" class="btn primary full" disabled={busy || recording || text.trim().length < 3} onClick={() => void interpret()}>
+          {voiceSupported() && (
+            <button type="button" class="btn full" disabled={busy} onClick={() => void mic()}>
+              {recording ? 'Detener' : 'Dictar'}
+            </button>
+          )}
+          <button
+            type="button"
+            class="btn primary full"
+            disabled={busy || recording || text.trim().length < 3}
+            onClick={() => void interpret()}
+          >
             {busy ? 'Un momento…' : 'Interpretar'}
           </button>
-          {onBack && <button type="button" class="btn full" disabled={busy} onClick={onBack}>Volver</button>}
+          {onBack && (
+            <button type="button" class="btn full" disabled={busy} onClick={onBack}>
+              Volver
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -203,19 +317,58 @@ export function QuickLog({ date, onDone, onBack }: { date: string; onDone: (msg:
             {draft.workout && (
               <li>
                 <strong>{ACTIVITY[draft.workout.activity]}</strong>
-                {draft.workout.distance_m ? ` · ${draft.workout.distance_m} m` : ''}{draft.workout.stroke ? `${draft.workout.distance_m ? ' ' : ' · '}${draft.workout.stroke}` : ''}
-                <label>Minutos<input type="number" inputMode="numeric" min="1" value={minutes} onInput={(e) => setMinutes((e.target as HTMLInputElement).value)} /></label>
+                {draft.workout.distance_m ? ` · ${draft.workout.distance_m} m` : ''}
+                {draft.workout.stroke ? `${draft.workout.distance_m ? ' ' : ' · '}${draft.workout.stroke}` : ''}
+                <label>
+                  Minutos
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    value={minutes}
+                    onInput={(e) => setMinutes((e.target as HTMLInputElement).value)}
+                  />
+                </label>
               </li>
             )}
-            {draft.water_ml != null && <li><strong>Agua</strong> · {draft.water_ml} ml</li>}
-            {draft.pain.map((p) => <li key={p.region}><strong>{REGION[p.region]}</strong> · molestia {p.level}/10
-              <button type="button" class="link alert" onClick={() => setDraft({ ...draft, pain: draft.pain.filter((x) => x !== p) })}>Quitar</button></li>)}
+            {draft.water_ml != null && (
+              <li>
+                <strong>Agua</strong> · {draft.water_ml} ml
+              </li>
+            )}
+            {draft.pain.map((p) => (
+              <li key={p.region}>
+                <strong>{REGION[p.region]}</strong> · molestia {p.level}/10
+                <button
+                  type="button"
+                  class="link alert"
+                  onClick={() => setDraft({ ...draft, pain: draft.pain.filter((x) => x !== p) })}
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
           </ul>
-          <button type="button" class="btn primary full" disabled={busy} onClick={() => void confirm()}>Guardar todo</button>
-          <button type="button" class="btn full" onClick={() => { setDraft(null); setActive(null); }}>Corregir frase</button>
+          <button type="button" class="btn primary full" disabled={busy} onClick={() => void confirm()}>
+            Guardar todo
+          </button>
+          <button
+            type="button"
+            class="btn full"
+            onClick={() => {
+              setDraft(null);
+              setActive(null);
+            }}
+          >
+            Corregir frase
+          </button>
         </>
       )}
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

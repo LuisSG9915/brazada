@@ -3,9 +3,34 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/preact';
 import { slotForTime } from '../../src/web/slots';
 
-const tortilla = { name_es: 'Tortilla de maíz', food_id: 'usda_2707823', grams: 60, ai_grams: 60, confidence: 0.9,
-  nutrients: { kcal: 130.8, protein_g: 3.4, carbs_g: 26.8, fat_g: 1.7, fiber_g: 3.8, sodium_mg: 27, potassium_mg: 111.6, magnesium_mg: 43.2, calcium_mg: 48.6, iron_mg: 0.7 } };
-const misterio = { name_es: 'salsa misteriosa', food_id: null, grams: 30, ai_grams: 30, confidence: 0.4, nutrients: null, flag: 'sin_coincidencia' };
+const tortilla = {
+  name_es: 'Tortilla de maíz',
+  food_id: 'usda_2707823',
+  grams: 60,
+  ai_grams: 60,
+  confidence: 0.9,
+  nutrients: {
+    kcal: 130.8,
+    protein_g: 3.4,
+    carbs_g: 26.8,
+    fat_g: 1.7,
+    fiber_g: 3.8,
+    sodium_mg: 27,
+    potassium_mg: 111.6,
+    magnesium_mg: 43.2,
+    calcium_mg: 48.6,
+    iron_mg: 0.7,
+  },
+};
+const misterio = {
+  name_es: 'salsa misteriosa',
+  food_id: null,
+  grams: 30,
+  ai_grams: 30,
+  confidence: 0.4,
+  nutrients: null,
+  flag: 'sin_coincidencia',
+};
 
 let parseResult: any;
 let recipesResult: any[] = [];
@@ -15,8 +40,15 @@ let foodsResult: any[] = [];
 const barcodeResult = {
   status: 'found',
   food: {
-    id: 'off_7501', name_es: 'Yogurt griego natural', kcal: 59, protein_g: 10, carbs_g: 3.6, fat_g: 0.4,
-    default_portion_g: 150, portion_label: '1 vaso', barcode: '7501000111209',
+    id: 'off_7501',
+    name_es: 'Yogurt griego natural',
+    kcal: 59,
+    protein_g: 10,
+    carbs_g: 3.6,
+    fat_g: 0.4,
+    default_portion_g: 150,
+    portion_label: '1 vaso',
+    barcode: '7501000111209',
   },
 };
 const apiJson = vi.fn(async (path: string, _init?: RequestInit): Promise<any> => {
@@ -114,9 +146,20 @@ it('guardar crea meal + items conservando ai_grams', async () => {
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   const [[e1, meal], [e2, item]] = save.mock.calls as any[];
   expect(e1).toBe('meal');
-  expect(meal).toMatchObject({ input_mode: 'text', raw_input: '2 tortillas', slot: expect.any(String), local_date: expect.any(String) });
+  expect(meal).toMatchObject({
+    input_mode: 'text',
+    raw_input: '2 tortillas',
+    slot: expect.any(String),
+    local_date: expect.any(String),
+  });
   expect(e2).toBe('meal_item');
-  expect(item).toMatchObject({ meal_id: meal.id, food_id: 'usda_2707823', grams: 75, ai_grams: 60, ai_confidence: 0.9 });
+  expect(item).toMatchObject({
+    meal_id: meal.id,
+    food_id: 'usda_2707823',
+    grams: 75,
+    ai_grams: 60,
+    ai_confidence: 0.9,
+  });
   expect(item.kcal).toBeCloseTo(163.5, 1);
 });
 
@@ -125,7 +168,9 @@ it('guardar como receta crea recipe con rendimiento = suma de gramos', async () 
   fireEvent.click(screen.getByLabelText('Guardar también como receta'));
   fireEvent.input(screen.getByLabelText('Nombre de la receta'), { target: { value: 'Tacos de la casa' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('recipe', expect.objectContaining({ name: 'Tacos de la casa', yield_g: 60 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('recipe', expect.objectContaining({ name: 'Tacos de la casa', yield_g: 60 })),
+  );
   expect(save).toHaveBeenCalledWith('recipe_item', expect.objectContaining({ food_id: 'usda_2707823', grams: 60 }));
 });
 
@@ -160,7 +205,13 @@ it('gramos vacíos al salir del campo vuelven a 1 y 5000 se limita a 2000', asyn
 });
 
 it('pestaña Foto comprime la imagen, la analiza y guarda la comida en modo photo', async () => {
-  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_1', photo_key: 'u1/abc.webp' };
+  parseResult = {
+    items: [tortilla],
+    hidden_additions: [],
+    question: null,
+    ai_run_id: 'run_1',
+    photo_key: 'u1/abc.webp',
+  };
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
   const file = new File(['abc'], 'plato.jpg', { type: 'image/jpeg' });
@@ -181,12 +232,17 @@ it('pestaña Foto comprime la imagen, la analiza y guarda la comida en modo phot
   });
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({
-    input_mode: 'photo',
-    raw_input: 'sin aceite',
-    photo_key: 'u1/abc.webp',
-    ai_run_id: 'run_1',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal',
+      expect.objectContaining({
+        input_mode: 'photo',
+        raw_input: 'sin aceite',
+        photo_key: 'u1/abc.webp',
+        ai_run_id: 'run_1',
+      }),
+    ),
+  );
 });
 
 it('error al comprimir foto muestra mensaje en pantalla', async () => {
@@ -199,12 +255,25 @@ it('error al comprimir foto muestra mensaje en pantalla', async () => {
 });
 
 it('pestaña Repetir lista Mis recetas, agrega una con recipe_id y permite eliminarla', async () => {
-  recipesResult = [{
-    id: 'rec_1',
-    name: 'Avena nocturna',
-    yield_g: 250,
-    per100: { kcal: 140, protein_g: 8, carbs_g: 20, fat_g: 3, fiber_g: 3, sodium_mg: 40, potassium_mg: 150, magnesium_mg: 30, calcium_mg: 90, iron_mg: 1 },
-  }];
+  recipesResult = [
+    {
+      id: 'rec_1',
+      name: 'Avena nocturna',
+      yield_g: 250,
+      per100: {
+        kcal: 140,
+        protein_g: 8,
+        carbs_g: 20,
+        fat_g: 3,
+        fiber_g: 3,
+        sodium_mg: 40,
+        potassium_mg: 150,
+        magnesium_mg: 30,
+        calcium_mg: 90,
+        iron_mg: 1,
+      },
+    },
+  ];
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
   const btn = await screen.findByRole('button', { name: /^Avena nocturna/ });
@@ -212,9 +281,17 @@ it('pestaña Repetir lista Mis recetas, agrega una con recipe_id y permite elimi
   expect(screen.getByLabelText('Gramos de Avena nocturna')).toBeTruthy();
   expect(screen.queryByLabelText('Guardar también como receta')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({
-    recipe_id: 'rec_1', food_id: null, grams: 250, kcal: 350,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal_item',
+      expect.objectContaining({
+        recipe_id: 'rec_1',
+        food_id: null,
+        grams: 250,
+        kcal: 350,
+      }),
+    ),
+  );
 
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar receta Avena nocturna' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('recipe', 'rec_1'));
@@ -232,8 +309,26 @@ it('modo edición carga comida existente, modifica gramos, quita un ítem y guar
     cooking_method: 'asado',
     ai_run_id: null,
     items: [
-      { id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 60, ai_grams: 60, ai_confidence: 0.9, nutrients: tortilla.nutrients },
-      { id: 'mi_2', food_id: 'usda_171287', recipe_id: null, name_es: 'Huevo entero crudo', grams: 100, ai_grams: null, ai_confidence: null, nutrients: { ...tortilla.nutrients, kcal: 143, protein_g: 12.6 } },
+      {
+        id: 'mi_1',
+        food_id: 'usda_2707823',
+        recipe_id: null,
+        name_es: 'Tortilla de maíz',
+        grams: 60,
+        ai_grams: 60,
+        ai_confidence: 0.9,
+        nutrients: tortilla.nutrients,
+      },
+      {
+        id: 'mi_2',
+        food_id: 'usda_171287',
+        recipe_id: null,
+        name_es: 'Huevo entero crudo',
+        grams: 100,
+        ai_grams: null,
+        ai_confidence: null,
+        nutrients: { ...tortilla.nutrients, kcal: 143, protein_g: 12.6 },
+      },
     ],
   };
   const onDone = vi.fn();
@@ -244,7 +339,10 @@ it('modo edición carga comida existente, modifica gramos, quita un ítem y guar
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z' }));
+  expect(save).toHaveBeenCalledWith(
+    'meal',
+    expect.objectContaining({ id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z' }),
+  );
   expect(remove).toHaveBeenCalledWith('meal_item', 'mi_2');
   expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ id: 'mi_1', meal_id: 'm_edit', grams: 90 }));
 });
@@ -278,7 +376,9 @@ it('pending_ai lista para confirmar carga ítems en el editor y se borra al guar
   fireEvent.click(screen.getByRole('button', { name: 'Revisar y guardar' }));
   expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ ai_run_id: 'run_off', slot: 'desayuno' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ ai_run_id: 'run_off', slot: 'desayuno' })),
+  );
   await waitFor(async () => expect(await localDb.pending_ai.get('pai_1')).toBeUndefined());
 });
 
@@ -313,7 +413,12 @@ it('acceso directo a Código de barras abre Camara en modo scan y agrega el alim
 
 it('bloquea doble envío en Guardar comida mientras está guardando', async () => {
   let resolveSave!: () => void;
-  save.mockImplementationOnce(() => new Promise<void>((r) => { resolveSave = r; }));
+  save.mockImplementationOnce(
+    () =>
+      new Promise<void>((r) => {
+        resolveSave = r;
+      }),
+  );
   await parse();
   const btn = screen.getByRole('button', { name: 'Guardar comida' }) as HTMLButtonElement;
   fireEvent.click(btn);
@@ -348,14 +453,20 @@ it('pestaña Foto ofrece Tomar foto y Elegir de galería (input#meal-photo)', ()
 });
 
 it('Tomar foto abre la cámara, muestra la vista previa y analiza esa imagen sin otro toque', async () => {
-  parseResult = { items: [tortilla], hidden_additions: [], question: null, ai_run_id: 'run_2', photo_key: 'u1/cam.webp' };
+  parseResult = {
+    items: [tortilla],
+    hidden_additions: [],
+    question: null,
+    ai_run_id: 'run_2',
+    photo_key: 'u1/cam.webp',
+  };
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Foto' }));
   expect(screen.queryByTestId('camara')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Tomar foto' }));
   fireEvent.click(screen.getByText('mock-foto'));
   expect(screen.queryByTestId('camara')).toBeNull();
-  const img = await screen.findByAltText('Vista previa de la comida') as HTMLImageElement;
+  const img = (await screen.findByAltText('Vista previa de la comida')) as HTMLImageElement;
   expect(img.src).toBe('data:image/webp;base64,CAM1');
   expect(await screen.findByText('Tortilla de maíz')).toBeTruthy();
   const call = [...apiJson.mock.calls].reverse().find(([path]) => path === '/api/meals/parse');
@@ -363,7 +474,11 @@ it('Tomar foto abre la cámara, muestra la vista previa y analiza esa imagen sin
 });
 
 it('avisa cuando la interpretación ya trae porciones ajustadas por calibración', async () => {
-  parseResult = { items: [{ ...tortilla, grams: 48, ai_grams: 60, calibrated: true }], hidden_additions: [], question: null };
+  parseResult = {
+    items: [{ ...tortilla, grams: 48, ai_grams: 60, calibrated: true }],
+    hidden_additions: [],
+    question: null,
+  };
   await parse();
   expect(await screen.findByText(/Ajustamos algunas porciones/)).toBeTruthy();
 });
@@ -377,7 +492,9 @@ it('un resultado nuevo sin origen se guarda como texto y ningún botón queda ma
   expect(screen.getByRole('button', { name: 'Menos' }).getAttribute('aria-pressed')).toBe('true');
   parseResult = { items: [tortilla], hidden_additions: [], question: null };
   fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }));
-  await waitFor(() => expect((screen.getByLabelText('Gramos de Tortilla de maíz') as HTMLInputElement).value).toBe('60'));
+  await waitFor(() =>
+    expect((screen.getByLabelText('Gramos de Tortilla de maíz') as HTMLInputElement).value).toBe('60'),
+  );
   expect(screen.getByRole('button', { name: 'Menos' }).getAttribute('aria-pressed')).toBe('false');
   expect(screen.getByRole('button', { name: 'Más' }).getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
@@ -413,10 +530,29 @@ it('guarda grams_source: contado, ajustado y escrito', async () => {
 
 it('editar una comida calibrada muestra rango y conserva el factor', async () => {
   mealDetailResult = {
-    id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z', slot: 'comida', input_mode: 'text',
-    raw_input: 'tortillas', photo_key: null, cooking_method: null, ai_run_id: null,
-    items: [{ id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 120, ai_grams: 100,
-      ai_confidence: 0.9, cal_factor: 1.2, grams_source: 'texto', nutrients: tortilla.nutrients }],
+    id: 'm_edit',
+    local_date: '2026-12-08',
+    eaten_at: '2026-12-08T14:00:00Z',
+    slot: 'comida',
+    input_mode: 'text',
+    raw_input: 'tortillas',
+    photo_key: null,
+    cooking_method: null,
+    ai_run_id: null,
+    items: [
+      {
+        id: 'mi_1',
+        food_id: 'usda_2707823',
+        recipe_id: null,
+        name_es: 'Tortilla de maíz',
+        grams: 120,
+        ai_grams: 100,
+        ai_confidence: 0.9,
+        cal_factor: 1.2,
+        grams_source: 'texto',
+        nutrients: tortilla.nutrients,
+      },
+    ],
   };
   render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
   expect(await screen.findByRole('heading', { name: 'Editar comida' })).toBeTruthy();
@@ -428,10 +564,27 @@ it('editar una comida calibrada muestra rango y conserva el factor', async () =>
 
 it('una comida de foto vieja sin grams_source carga como foto y se guarda como foto', async () => {
   mealDetailResult = {
-    id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z', slot: 'comida', input_mode: 'photo',
-    raw_input: null, photo_key: 'u1/x.webp', cooking_method: null, ai_run_id: null,
-    items: [{ id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 60, ai_grams: 60,
-      ai_confidence: 0.9, nutrients: tortilla.nutrients }],
+    id: 'm_edit',
+    local_date: '2026-12-08',
+    eaten_at: '2026-12-08T14:00:00Z',
+    slot: 'comida',
+    input_mode: 'photo',
+    raw_input: null,
+    photo_key: 'u1/x.webp',
+    cooking_method: null,
+    ai_run_id: null,
+    items: [
+      {
+        id: 'mi_1',
+        food_id: 'usda_2707823',
+        recipe_id: null,
+        name_es: 'Tortilla de maíz',
+        grams: 60,
+        ai_grams: 60,
+        ai_confidence: 0.9,
+        nutrients: tortilla.nutrients,
+      },
+    ],
   };
   render(<NuevaComida editId="m_edit" onDone={vi.fn()} />);
   expect(await screen.findByRole('heading', { name: 'Editar comida' })).toBeTruthy();
@@ -442,20 +595,56 @@ it('una comida de foto vieja sin grams_source carga como foto y se guarda como f
 });
 
 it('una receta agregada a mano se guarda como persona', async () => {
-  recipesResult = [{ id: 'rec_1', name: 'Avena nocturna', yield_g: 250,
-    per100: { kcal: 140, protein_g: 8, carbs_g: 20, fat_g: 3, fiber_g: 3, sodium_mg: 40, potassium_mg: 150, magnesium_mg: 30, calcium_mg: 90, iron_mg: 1 } }];
+  recipesResult = [
+    {
+      id: 'rec_1',
+      name: 'Avena nocturna',
+      yield_g: 250,
+      per100: {
+        kcal: 140,
+        protein_g: 8,
+        carbs_g: 20,
+        fat_g: 3,
+        fiber_g: 3,
+        sodium_mg: 40,
+        potassium_mg: 150,
+        magnesium_mg: 30,
+        calcium_mg: 90,
+        iron_mg: 1,
+      },
+    },
+  ];
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Avena nocturna/ }));
   expect(total()).toMatch(/^350 kcal/);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ recipe_id: 'rec_1', grams_source: 'persona' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal_item',
+      expect.objectContaining({ recipe_id: 'rec_1', grams_source: 'persona' }),
+    ),
+  );
 });
 
 it('una plantilla estimada conserva origen, confianza y factor', async () => {
   await localDb.foods.put({ id: 'usda_2707823', name_es: 'Tortilla de maíz', ...tortilla.nutrients } as any);
-  templatesResult = [{ label: 'Tortillas', times: 3, items: [
-    { food_id: 'usda_2707823', recipe_id: null, grams: 60, grams_source: 'foto', ai_confidence: 0.6, cal_factor: 1.1 }] }];
+  templatesResult = [
+    {
+      label: 'Tortillas',
+      times: 3,
+      items: [
+        {
+          food_id: 'usda_2707823',
+          recipe_id: null,
+          grams: 60,
+          grams_source: 'foto',
+          ai_confidence: 0.6,
+          cal_factor: 1.1,
+        },
+      ],
+    },
+  ];
   render(<NuevaComida />);
   fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Tortillas/ }));
@@ -466,12 +655,29 @@ it('una plantilla estimada conserva origen, confianza y factor', async () => {
 });
 
 const ajustada = (over: Record<string, unknown> = {}) => ({
-  id: 'mi_1', food_id: 'usda_2707823', recipe_id: null, name_es: 'Tortilla de maíz', grams: 75, ai_grams: 100,
-  ai_confidence: 0.9, cal_factor: null, grams_source: 'ajuste', nutrients: tortilla.nutrients, ...over,
+  id: 'mi_1',
+  food_id: 'usda_2707823',
+  recipe_id: null,
+  name_es: 'Tortilla de maíz',
+  grams: 75,
+  ai_grams: 100,
+  ai_confidence: 0.9,
+  cal_factor: null,
+  grams_source: 'ajuste',
+  nutrients: tortilla.nutrients,
+  ...over,
 });
 const comidaAjustada = (input_mode: string, item: Record<string, unknown>) => ({
-  id: 'm_edit', local_date: '2026-12-08', eaten_at: '2026-12-08T14:00:00Z', slot: 'comida', input_mode,
-  raw_input: 'tortillas', photo_key: null, cooking_method: null, ai_run_id: null, items: [item],
+  id: 'm_edit',
+  local_date: '2026-12-08',
+  eaten_at: '2026-12-08T14:00:00Z',
+  slot: 'comida',
+  input_mode,
+  raw_input: 'tortillas',
+  photo_key: null,
+  cooking_method: null,
+  ai_run_id: null,
+  items: [item],
 });
 
 it('reabrir una comida ajustada: Menos sigue activo y al tocarlo vuelve a la estimación', async () => {
@@ -523,12 +729,35 @@ it('un peso que escribió la persona no ofrece Menos ni Más', async () => {
 });
 
 // Aclarar qué platillo es después de una foto
-const guisado = { ...tortilla, name_es: 'Pollo guisado', food_id: 'usda_172389', food_name: 'Muslo de pollo guisado', grams: 220, ai_grams: 220, confidence: 0.62, grams_source: 'foto' };
-const atun = { ...tortilla, name_es: 'Atún a la mexicana', food_id: 'mx_atun_mexicana', food_name: 'Atún a la mexicana', grams: 210, ai_grams: 210, confidence: 0.9, grams_source: 'foto', ref: 0 };
+const guisado = {
+  ...tortilla,
+  name_es: 'Pollo guisado',
+  food_id: 'usda_172389',
+  food_name: 'Muslo de pollo guisado',
+  grams: 220,
+  ai_grams: 220,
+  confidence: 0.62,
+  grams_source: 'foto',
+};
+const atun = {
+  ...tortilla,
+  name_es: 'Atún a la mexicana',
+  food_id: 'mx_atun_mexicana',
+  food_name: 'Atún a la mexicana',
+  grams: 210,
+  ai_grams: 210,
+  confidence: 0.9,
+  grams_source: 'foto',
+  ref: 0,
+};
 const PREGUNTA = '¿Es correcto «Pollo guisado»? Si no, escribe qué es.';
 const ALGO_MAL = { name: '¿Algo no es correcto?' };
-const parseBodies = () => apiJson.mock.calls.filter(([p]) => p === '/api/meals/parse').map(([, init]) => JSON.parse(String(init!.body)));
-const fallaParse = (err: unknown) => apiJson.mockImplementationOnce(async () => { throw err; });
+const parseBodies = () =>
+  apiJson.mock.calls.filter(([p]) => p === '/api/meals/parse').map(([, init]) => JSON.parse(String(init!.body)));
+const fallaParse = (err: unknown) =>
+  apiJson.mockImplementationOnce(async () => {
+    throw err;
+  });
 
 async function elegirFoto() {
   const file = new File(['abc'], 'plato.jpg', { type: 'image/jpeg' });
@@ -545,7 +774,8 @@ async function analizarFoto(result: any, nota = '') {
   await screen.findByRole('button', { name: /^(Volver a analizar|Analizar foto)$/ });
   await waitFor(() => expect(parseBodies()).toHaveLength(1));
 }
-const escribir = (t: string) => fireEvent.input(screen.getByLabelText('Responder aclaración'), { target: { value: t } });
+const escribir = (t: string) =>
+  fireEvent.input(screen.getByLabelText('Responder aclaración'), { target: { value: t } });
 const enviar = () => fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
 const nota = () => (screen.getByLabelText('Nota opcional') as HTMLInputElement).value;
 
@@ -561,9 +791,27 @@ it('con texto o al editar una comida guardada no se ofrece aclarar la foto', asy
   expect(screen.queryByRole('button', ALGO_MAL)).toBeNull();
   cleanup();
   mealDetailResult = {
-    id: 'm_edit', local_date: '2026-12-09', eaten_at: '2026-12-09T14:00:00Z', slot: 'comida', input_mode: 'photo', raw_input: null,
-    photo_key: 'u1/abc.webp', cooking_method: null, ai_run_id: null,
-    items: [{ id: 'i1', food_id: 'usda_172389', recipe_id: null, name_es: 'Muslo de pollo guisado', grams: 220, ai_grams: 220, ai_confidence: 0.6, nutrients: tortilla.nutrients }],
+    id: 'm_edit',
+    local_date: '2026-12-09',
+    eaten_at: '2026-12-09T14:00:00Z',
+    slot: 'comida',
+    input_mode: 'photo',
+    raw_input: null,
+    photo_key: 'u1/abc.webp',
+    cooking_method: null,
+    ai_run_id: null,
+    items: [
+      {
+        id: 'i1',
+        food_id: 'usda_172389',
+        recipe_id: null,
+        name_es: 'Muslo de pollo guisado',
+        grams: 220,
+        ai_grams: 220,
+        ai_confidence: 0.6,
+        nutrients: tortilla.nutrients,
+      },
+    ],
   };
   render(<NuevaComida editId="m_edit" />);
   await screen.findByText('Muslo de pollo guisado');
@@ -596,20 +844,43 @@ it('aclarar cambia el platillo y guarda la foto y lo que la IA propuso primero',
   expect(screen.queryByText('Pollo guisado')).toBeNull();
   expect(screen.queryByLabelText('Responder aclaración')).toBeNull();
   expect(parseBodies()[1]).toMatchObject({
-    image: 'data:image/webp;base64,AAAA', text: 'es atún',
-    refine: { previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }], correction: 'es atún', has_photo: true },
+    image: 'data:image/webp;base64,AAAA',
+    text: 'es atún',
+    refine: {
+      previous_items: [{ ref: 0, name_es: 'Pollo guisado', grams: 220 }],
+      correction: 'es atún',
+      has_photo: true,
+    },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/abc.webp', raw_input: 'es atún' })));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({
-    food_id: 'mx_atun_mexicana', grams: 210, ai_name: 'Pollo guisado', ai_food_id: 'usda_172389',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal',
+      expect.objectContaining({ photo_key: 'u1/abc.webp', raw_input: 'es atún' }),
+    ),
+  );
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal_item',
+      expect.objectContaining({
+        food_id: 'mx_atun_mexicana',
+        grams: 210,
+        ai_name: 'Pollo guisado',
+        ai_food_id: 'usda_172389',
+      }),
+    ),
+  );
 });
 
 it('una aclaración solo de cantidades no reenvía la foto al modelo', async () => {
   await analizarFoto({ items: [guisado], question: PREGUNTA });
   await screen.findByText(PREGUNTA);
-  parseResult = { items: [{ ...guisado, grams: 110, ai_grams: 110, ref: 0 }], hidden_additions: [], question: null, ai_run_id: 'run_2' };
+  parseResult = {
+    items: [{ ...guisado, grams: 110, ai_grams: 110, ref: 0 }],
+    hidden_additions: [],
+    question: null,
+    ai_run_id: 'run_2',
+  };
   escribir('la mitad');
   enviar();
   await waitFor(() => expect(parseBodies()).toHaveLength(2));
@@ -634,7 +905,12 @@ it('lo que la persona agregó sigue en la lista después de aclarar', async () =
 it.each([
   ['error de red', () => fallaParse(new Error('red'))],
   ['límite diario', () => fallaParse(Object.assign(new Error('429'), { status: 429 }))],
-  ['sin alimentos', () => { parseResult = { items: [], hidden_additions: [], question: null, error: 'no_entendido' }; }],
+  [
+    'sin alimentos',
+    () => {
+      parseResult = { items: [], hidden_additions: [], question: null, error: 'no_entendido' };
+    },
+  ],
 ])('una aclaración fallida no cambia nada y se puede reintentar: %s', async (_caso, falla) => {
   await analizarFoto({ items: [guisado], question: PREGUNTA }, 'sin aceite');
   await screen.findByText(PREGUNTA);
@@ -642,7 +918,9 @@ it.each([
   escribir('es atún');
   enviar();
   await waitFor(() => expect(parseBodies()).toHaveLength(2));
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false),
+  );
   expect(screen.getByText('Pollo guisado')).toBeTruthy();
   expect(screen.getByText(PREGUNTA)).toBeTruthy();
   expect(nota()).toBe('sin aceite');
@@ -656,8 +934,19 @@ it.each([
 });
 
 it.each([
-  ['elegir otra foto', async () => { compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB'); await elegirFoto(); }],
-  ['quitar la foto', async () => { fireEvent.click(screen.getByRole('button', { name: 'Quitar foto' })); }],
+  [
+    'elegir otra foto',
+    async () => {
+      compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB');
+      await elegirFoto();
+    },
+  ],
+  [
+    'quitar la foto',
+    async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar foto' }));
+    },
+  ],
 ])('%s quita la pregunta y el enlace de la anterior', async (_caso, cambiar) => {
   await analizarFoto({ items: [guisado], question: PREGUNTA });
   await screen.findByText(PREGUNTA);
@@ -670,7 +959,12 @@ it('el editor queda deshabilitado mientras llega la aclaración', async () => {
   await analizarFoto({ items: [guisado] });
   fireEvent.click(await screen.findByRole('button', ALGO_MAL));
   let responder!: (v: any) => void;
-  apiJson.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
+  apiJson.mockImplementationOnce(
+    () =>
+      new Promise((ok) => {
+        responder = ok;
+      }),
+  );
   escribir('es atún');
   enviar();
   const editor = () => screen.getByLabelText(/^Gramos de/).closest('fieldset')!;
@@ -684,12 +978,19 @@ it('un nombre muy largo de la IA se guarda recortado a 200', async () => {
   await analizarFoto({ items: [{ ...guisado, name_es: 'a'.repeat(300) }] });
   await screen.findByRole('button', ALGO_MAL);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ ai_name: 'a'.repeat(200) })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ ai_name: 'a'.repeat(200) })),
+  );
 });
 
 it('un resultado en cola de una versión anterior se abre, se aclara y se guarda', async () => {
   await enqueuePendingAi({
-    id: 'pai_2', local_date: '2026-12-09', slot: 'comida', photo_data_url: 'data:image/webp;base64,COLA', photo_mime: 'image/webp', status: 'ready',
+    id: 'pai_2',
+    local_date: '2026-12-09',
+    slot: 'comida',
+    photo_data_url: 'data:image/webp;base64,COLA',
+    photo_mime: 'image/webp',
+    status: 'ready',
     result: { items: [tortilla], hidden_additions: [], question: null, photo_key: 'u1/cola.webp' },
   } as any);
   render(<NuevaComida />);
@@ -698,7 +999,12 @@ it('un resultado en cola de una versión anterior se abre, se aclara y se guarda
   expect(screen.queryByText(/Calculado con/)).toBeNull();
   expect(screen.getByRole('button', ALGO_MAL)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal_item', expect.objectContaining({ ai_name: 'Tortilla de maíz', ai_food_id: 'usda_2707823' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'meal_item',
+      expect.objectContaining({ ai_name: 'Tortilla de maíz', ai_food_id: 'usda_2707823' }),
+    ),
+  );
 });
 
 it('si la foto no dio alimentos, aclarar manda la lista vacía', async () => {
@@ -710,7 +1016,9 @@ it('si la foto no dio alimentos, aclarar manda la lista vacía', async () => {
   await screen.findByText('Atún a la mexicana');
   expect(parseBodies()[1].refine).toEqual({ previous_items: [], correction: 'es atún', has_photo: false });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })),
+  );
 });
 
 it('si la foto no dio alimentos y se agregó uno a mano, aclarar avisa que falta guardar la foto', async () => {
@@ -723,9 +1031,14 @@ it('si la foto no dio alimentos y se agregó uno a mano, aclarar avisa que falta
   escribir('es atún');
   enviar();
   await screen.findByText('Atún a la mexicana');
-  expect(parseBodies()[1].refine).toMatchObject({ previous_items: [{ ref: 0, name_es: 'Yogurt griego natural' }], has_photo: false });
+  expect(parseBodies()[1].refine).toMatchObject({
+    previous_items: [{ ref: 0, name_es: 'Yogurt griego natural' }],
+    has_photo: false,
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })),
+  );
 });
 
 it('si una aclaración guardó la foto pero no dio alimentos, la siguiente no la vuelve a subir', async () => {
@@ -735,13 +1048,17 @@ it('si una aclaración guardó la foto pero no dio alimentos, la siguiente no la
   escribir('es atún');
   enviar();
   await waitFor(() => expect(parseBodies()).toHaveLength(2));
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false),
+  );
   parseResult = { items: [{ ...atun, ref: null }], hidden_additions: [], question: null };
   enviar();
   await screen.findByText('Atún a la mexicana');
   expect(parseBodies()[2].refine.has_photo).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Guardar comida' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('meal', expect.objectContaining({ photo_key: 'u1/segunda.webp' })),
+  );
 });
 
 it('la pregunta no tapa el aviso de porciones ajustadas', async () => {
@@ -770,7 +1087,9 @@ it('cambiar el alimento de la pregunta de Tali Fitness la cierra', async () => {
 });
 
 it('usar una comida repetida quita la pregunta de la foto', async () => {
-  templatesResult = [{ label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] }];
+  templatesResult = [
+    { label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] },
+  ];
   await analizarFoto({ items: [guisado], question: '¿Maíz o harina?' });
   await screen.findByText('¿Maíz o harina?');
   fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
@@ -780,28 +1099,52 @@ it('usar una comida repetida quita la pregunta de la foto', async () => {
 });
 
 it.each([
-  ['una comida repetida', async () => {
-    fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Lo de siempre/ }));
-    await waitFor(() => expect(screen.queryByText('Pollo guisado')).toBeNull());
-  }],
-  ['un resultado de la cola', async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Revisar y guardar' }));
-    await screen.findByText('Tortilla de maíz');
-  }],
-  ['otra foto', async () => {
-    compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB');
-    await elegirFoto();
-    await waitFor(() => expect((screen.getByAltText('Vista previa de la comida') as HTMLImageElement).src).toContain('BBBB'));
-  }],
+  [
+    'una comida repetida',
+    async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Repetir' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Lo de siempre/ }));
+      await waitFor(() => expect(screen.queryByText('Pollo guisado')).toBeNull());
+    },
+  ],
+  [
+    'un resultado de la cola',
+    async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Revisar y guardar' }));
+      await screen.findByText('Tortilla de maíz');
+    },
+  ],
+  [
+    'otra foto',
+    async () => {
+      compressMealPhoto.mockResolvedValue('data:image/webp;base64,BBBB');
+      await elegirFoto();
+      await waitFor(() =>
+        expect((screen.getByAltText('Vista previa de la comida') as HTMLImageElement).src).toContain('BBBB'),
+      );
+    },
+  ],
 ])('una aclaración que llega tarde se ignora si ya se abrió %s', async (_caso, cambiar) => {
-  templatesResult = [{ label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] }];
-  await enqueuePendingAi({ id: 'pai_3', local_date: '2026-12-09', slot: 'comida', text: '2 tortillas', status: 'ready',
-    result: { items: [tortilla], hidden_additions: [], question: null } } as any);
+  templatesResult = [
+    { label: 'Lo de siempre', times: 3, items: [{ food_id: 'usda_2707823', recipe_id: null, grams: 60 }] },
+  ];
+  await enqueuePendingAi({
+    id: 'pai_3',
+    local_date: '2026-12-09',
+    slot: 'comida',
+    text: '2 tortillas',
+    status: 'ready',
+    result: { items: [tortilla], hidden_additions: [], question: null },
+  } as any);
   await analizarFoto({ items: [guisado] });
   fireEvent.click(await screen.findByRole('button', ALGO_MAL));
   let responder!: (v: any) => void;
-  apiJson.mockImplementationOnce(() => new Promise((ok) => { responder = ok; }));
+  apiJson.mockImplementationOnce(
+    () =>
+      new Promise((ok) => {
+        responder = ok;
+      }),
+  );
   escribir('es atún');
   enviar();
   await waitFor(() => expect(parseBodies()).toHaveLength(2));
@@ -815,9 +1158,27 @@ it.each([
 
 it('al editar una comida, la pregunta sobre una foto nueva sí se muestra', async () => {
   mealDetailResult = {
-    id: 'm_edit', local_date: '2026-12-09', eaten_at: '2026-12-09T14:00:00Z', slot: 'comida', input_mode: 'manual', raw_input: null,
-    photo_key: null, cooking_method: null, ai_run_id: null,
-    items: [{ id: 'i1', food_id: 'usda_172389', recipe_id: null, name_es: 'Muslo de pollo guisado', grams: 220, ai_grams: null, ai_confidence: null, nutrients: tortilla.nutrients }],
+    id: 'm_edit',
+    local_date: '2026-12-09',
+    eaten_at: '2026-12-09T14:00:00Z',
+    slot: 'comida',
+    input_mode: 'manual',
+    raw_input: null,
+    photo_key: null,
+    cooking_method: null,
+    ai_run_id: null,
+    items: [
+      {
+        id: 'i1',
+        food_id: 'usda_172389',
+        recipe_id: null,
+        name_es: 'Muslo de pollo guisado',
+        grams: 220,
+        ai_grams: null,
+        ai_confidence: null,
+        nutrients: tortilla.nutrients,
+      },
+    ],
   };
   parseResult = { items: [tortilla], hidden_additions: [], question: '¿Maíz o harina?' };
   render(<NuevaComida editId="m_edit" />);
@@ -847,7 +1208,9 @@ it('?captura=foto abre la cámara una sola vez y conserva la fecha', async () =>
 it('?captura=voz deja listo el campo de texto y no graba solo', async () => {
   history.replaceState(null, '', '/comida/nueva?captura=voz');
   render(<NuevaComida />);
-  await waitFor(() => expect(document.activeElement?.closest('form')?.contains(screen.getByLabelText('¿Qué comiste?'))).toBe(true));
+  await waitFor(() =>
+    expect(document.activeElement?.closest('form')?.contains(screen.getByLabelText('¿Qué comiste?'))).toBe(true),
+  );
   expect(screen.queryByText('Detener')).toBeNull();
   expect(location.search).toBe('');
   history.replaceState(null, '', '/');

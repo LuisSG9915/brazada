@@ -1,7 +1,27 @@
 import 'fake-indexeddb/auto';
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ENTITIES, localDb, save, remove, restore, getRejected, localKey, enqueuePendingAi, listPendingAi, updatePendingAi, deletePendingAi, clearLocalData } from '../../src/web/db/local';
-import { syncNow, processPendingAi, stopAutoSync, SyncAuthError, AUTH_EXPIRED_EVENT, SYNC_LOCK_NAME } from '../../src/web/db/sync';
+import {
+  ENTITIES,
+  localDb,
+  save,
+  remove,
+  restore,
+  getRejected,
+  localKey,
+  enqueuePendingAi,
+  listPendingAi,
+  updatePendingAi,
+  deletePendingAi,
+  clearLocalData,
+} from '../../src/web/db/local';
+import {
+  syncNow,
+  processPendingAi,
+  stopAutoSync,
+  SyncAuthError,
+  AUTH_EXPIRED_EVENT,
+  SYNC_LOCK_NAME,
+} from '../../src/web/db/sync';
 
 type Sent = { cursor: string | null; mutations: any[] };
 
@@ -11,9 +31,18 @@ function fakeServer(opts: { reject?: string[]; changes?: any[]; cursor?: string 
   const fn = vi.fn(async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Sent;
     calls.push(body);
-    const rejected = body.mutations.filter((m) => opts.reject?.includes(m.id)).map((m) => ({ id: m.id, reason: 'id_ajeno' }));
+    const rejected = body.mutations
+      .filter((m) => opts.reject?.includes(m.id))
+      .map((m) => ({ id: m.id, reason: 'id_ajeno' }));
     const applied = body.mutations.filter((m) => !opts.reject?.includes(m.id)).map((m) => m.id);
-    return new Response(JSON.stringify({ applied, rejected, changes: calls.length === 1 ? opts.changes ?? [] : [], cursor: opts.cursor ?? 'c1' }));
+    return new Response(
+      JSON.stringify({
+        applied,
+        rejected,
+        changes: calls.length === 1 ? (opts.changes ?? []) : [],
+        cursor: opts.cursor ?? 'c1',
+      }),
+    );
   });
   return { fn, calls };
 }
@@ -31,7 +60,13 @@ afterEach(() => {
 });
 
 it('save escribe local, pone updated_at y encola', async () => {
-  await save('meal', { id: 'm1', slot: 'comida', eaten_at: '2026-12-09T20:00:00.000Z', input_mode: 'manual', local_date: '2026-12-09' });
+  await save('meal', {
+    id: 'm1',
+    slot: 'comida',
+    eaten_at: '2026-12-09T20:00:00.000Z',
+    input_mode: 'manual',
+    local_date: '2026-12-09',
+  });
   const row = await localDb.table('meal').get('m1');
   expect(row.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   expect(await localDb.outbox.count()).toBe(1);
@@ -49,7 +84,13 @@ it('save y syncNow vacía la cola', async () => {
 
 it('fetch falla → la cola se conserva y syncNow lanza', async () => {
   await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
-  await expect(syncNow(vi.fn(async () => { throw new TypeError('offline'); }) as any)).rejects.toThrow();
+  await expect(
+    syncNow(
+      vi.fn(async () => {
+        throw new TypeError('offline');
+      }) as any,
+    ),
+  ).rejects.toThrow();
   expect(await localDb.outbox.count()).toBe(1);
 });
 
@@ -60,7 +101,13 @@ it('respuesta no OK conserva la cola', async () => {
 });
 
 it('rejected sale de la cola y se guarda en meta.rejected', async () => {
-  await save('meal', { id: 'bad', slot: 'comida', eaten_at: '2026-12-09T20:00:00.000Z', input_mode: 'manual', local_date: '2026-12-09' });
+  await save('meal', {
+    id: 'bad',
+    slot: 'comida',
+    eaten_at: '2026-12-09T20:00:00.000Z',
+    input_mode: 'manual',
+    local_date: '2026-12-09',
+  });
   await syncNow(fakeServer({ reject: ['bad'] }).fn as any);
   expect(await localDb.outbox.count()).toBe(0);
   expect(await getRejected()).toEqual([expect.objectContaining({ id: 'bad', entity: 'meal', reason: 'id_ajeno' })]);
@@ -69,28 +116,37 @@ it('rejected sale de la cola y se guarda en meta.rejected', async () => {
 it('changes más nuevos sobrescriben local; más viejos no', async () => {
   await localDb.table('meal').put({ id: 'm1', slot: 'comida', updated_at: '2026-12-09T10:00:00.000Z' });
   await localDb.table('meal').put({ id: 'm2', slot: 'comida', updated_at: '2026-12-09T10:00:00.000Z' });
-  await syncNow(fakeServer({ changes: [
-    { entity: 'meal', data: { id: 'm1', slot: 'cena', updated_at: '2026-12-09T11:00:00.000Z' } },
-    { entity: 'meal', data: { id: 'm2', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
-    { entity: 'meal', data: { id: 'm3', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
-  ] }).fn as any);
+  await syncNow(
+    fakeServer({
+      changes: [
+        { entity: 'meal', data: { id: 'm1', slot: 'cena', updated_at: '2026-12-09T11:00:00.000Z' } },
+        { entity: 'meal', data: { id: 'm2', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
+        { entity: 'meal', data: { id: 'm3', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
+      ],
+    }).fn as any,
+  );
   expect((await localDb.table('meal').get('m1')).slot).toBe('cena');
   expect((await localDb.table('meal').get('m2')).slot).toBe('comida');
   expect((await localDb.table('meal').get('m3')).slot).toBe('cena');
 });
 
 it('wellness y profile reciben su clave local (local_date / "profile")', async () => {
-  await syncNow(fakeServer({ changes: [
-    { entity: 'wellness', data: { local_date: '2026-12-09', fatigue: 3, updated_at: '2026-12-09T11:00:00.000Z' } },
-    { entity: 'profile', data: { sex: 'M', updated_at: '2026-12-09T11:00:00.000Z' } },
-  ] }).fn as any);
+  await syncNow(
+    fakeServer({
+      changes: [
+        { entity: 'wellness', data: { local_date: '2026-12-09', fatigue: 3, updated_at: '2026-12-09T11:00:00.000Z' } },
+        { entity: 'profile', data: { sex: 'M', updated_at: '2026-12-09T11:00:00.000Z' } },
+      ],
+    }).fn as any,
+  );
   expect(await localDb.table('wellness').get('2026-12-09')).toMatchObject({ fatigue: 3 });
   expect(await localDb.table('profile').get('profile')).toMatchObject({ sex: 'M' });
   expect(localKey('wellness', { local_date: 'x' })).toBe('x');
 });
 
 it('120 pendientes → lotes de ≤50', async () => {
-  for (let i = 0; i < 120; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  for (let i = 0; i < 120; i++)
+    await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   const { fn, calls } = fakeServer();
   const r = await syncNow(fn as any);
   expect(calls.map((c) => c.mutations.length)).toEqual([50, 50, 20]);
@@ -98,7 +154,13 @@ it('120 pendientes → lotes de ≤50', async () => {
 });
 
 it('remove marca deleted_at local y encola delete', async () => {
-  await save('meal', { id: 'm1', slot: 'comida', eaten_at: '2026-12-09T20:00:00.000Z', input_mode: 'manual', local_date: '2026-12-09' });
+  await save('meal', {
+    id: 'm1',
+    slot: 'comida',
+    eaten_at: '2026-12-09T20:00:00.000Z',
+    input_mode: 'manual',
+    local_date: '2026-12-09',
+  });
   await remove('meal', 'm1');
   expect((await localDb.table('meal').get('m1')).deleted_at).toBeTruthy();
   const ops = (await localDb.outbox.toArray()).map((m) => m.op);
@@ -111,18 +173,31 @@ it('save sin id lanza', async () => {
 
 it('valores derivados del servidor con el mismo updated_at reemplazan la fila local si no hay pendientes', async () => {
   await localDb.table('workout').put({ id: 'w1', rpe: 6, load_srpe: null, updated_at: '2026-12-09T10:00:00.000Z' });
-  await syncNow(fakeServer({ changes: [
-    { entity: 'workout', data: { id: 'w1', rpe: 6, load_srpe: 312, updated_at: '2026-12-09T10:00:00.000Z' } },
-  ] }).fn as any);
+  await syncNow(
+    fakeServer({
+      changes: [
+        { entity: 'workout', data: { id: 'w1', rpe: 6, load_srpe: 312, updated_at: '2026-12-09T10:00:00.000Z' } },
+      ],
+    }).fn as any,
+  );
   expect((await localDb.table('workout').get('w1')).load_srpe).toBe(312);
 });
 
 it('no pisa una fila cuya edición sigue en cola (va en el lote siguiente)', async () => {
-  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
-  await save('meal', { id: 'm1', slot: 'cena', eaten_at: '2026-12-09T20:00:00.000Z', input_mode: 'manual', local_date: '2026-12-09' });
+  for (let i = 0; i < 50; i++)
+    await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await save('meal', {
+    id: 'm1',
+    slot: 'cena',
+    eaten_at: '2026-12-09T20:00:00.000Z',
+    input_mode: 'manual',
+    local_date: '2026-12-09',
+  });
   const pendingAt = (await localDb.table('meal').get('m1')).updated_at;
   const seenSlots: string[] = [];
-  const { fn } = fakeServer({ changes: [{ entity: 'meal', data: { id: 'm1', slot: 'comida', updated_at: pendingAt } }] });
+  const { fn } = fakeServer({
+    changes: [{ entity: 'meal', data: { id: 'm1', slot: 'comida', updated_at: pendingAt } }],
+  });
   const wrapped = vi.fn(async (u: string, i: RequestInit) => {
     seenSlots.push((await localDb.table('meal').get('m1')).slot);
     return fn(u, i);
@@ -133,17 +208,29 @@ it('no pisa una fila cuya edición sigue en cola (va en el lote siguiente)', asy
 
 it('si aplicar cambios falla, el cursor no avanza', async () => {
   const spy = vi.spyOn(localDb.table('meal'), 'bulkPut').mockRejectedValueOnce(new Error('disco lleno'));
-  await expect(syncNow(fakeServer({ cursor: 'c9', changes: [
-    { entity: 'meal', data: { id: 'mx', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } },
-  ] }).fn as any)).rejects.toThrow('disco lleno');
+  await expect(
+    syncNow(
+      fakeServer({
+        cursor: 'c9',
+        changes: [{ entity: 'meal', data: { id: 'mx', slot: 'cena', updated_at: '2026-12-09T09:00:00.000Z' } }],
+      }).fn as any,
+    ),
+  ).rejects.toThrow('disco lleno');
   spy.mockRestore();
   expect(await localDb.meta.get('cursor')).toBeUndefined();
 });
 
 it('no pisa una edición offline pendiente en outbox aunque el reloj local esté atrasado (local < incoming)', async () => {
-  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  for (let i = 0; i < 50; i++)
+    await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   await localDb.table('meal').put({ id: 'm1', slot: 'cena', updated_at: '2026-12-09T08:00:00.000Z' });
-  await localDb.outbox.add({ id: 'm1', entity: 'meal', op: 'upsert', data: { id: 'm1', slot: 'cena' }, updated_at: '2026-12-09T08:00:00.000Z' });
+  await localDb.outbox.add({
+    id: 'm1',
+    entity: 'meal',
+    op: 'upsert',
+    data: { id: 'm1', slot: 'cena' },
+    updated_at: '2026-12-09T08:00:00.000Z',
+  });
   const seenSlots: string[] = [];
   const { fn } = fakeServer({
     changes: [{ entity: 'meal', data: { id: 'm1', slot: 'desayuno', updated_at: '2026-12-09T12:00:00.000Z' } }],
@@ -158,8 +245,15 @@ it('no pisa una edición offline pendiente en outbox aunque el reloj local esté
 });
 
 it('outbox pendiente de otra entidad con el mismo id no bloquea aplicar cambio del servidor', async () => {
-  for (let i = 0; i < 50; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
-  await localDb.outbox.add({ id: '2026-12-09', entity: 'wellness', op: 'upsert', data: { local_date: '2026-12-09' }, updated_at: '2026-12-09T08:00:00.000Z' });
+  for (let i = 0; i < 50; i++)
+    await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  await localDb.outbox.add({
+    id: '2026-12-09',
+    entity: 'wellness',
+    op: 'upsert',
+    data: { local_date: '2026-12-09' },
+    updated_at: '2026-12-09T08:00:00.000Z',
+  });
   await localDb.table('meal').put({ id: '2026-12-09', slot: 'comida', updated_at: '2026-12-09T08:00:00.000Z' });
   const { fn } = fakeServer({
     changes: [{ entity: 'meal', data: { id: '2026-12-09', slot: 'cena', updated_at: '2026-12-09T12:00:00.000Z' } }],
@@ -180,7 +274,9 @@ it('serializa llamadas paralelas a syncNow con lock en memoria cuando no existe 
     sentCounts.push(body.mutations.length);
     await new Promise((r) => setTimeout(r, 20));
     inFlight--;
-    return new Response(JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }));
+    return new Response(
+      JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }),
+    );
   });
 
   const [r1, r2] = await Promise.all([syncNow(fetchFn as any), syncNow(fetchFn as any)]);
@@ -193,7 +289,10 @@ it('usa navigator.locks.request("brazada-sync") cuando Web Locks API está dispo
   await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   let chain: Promise<unknown> = Promise.resolve();
   const request = vi.fn((name: string, cb: () => Promise<unknown>) => {
-    const run = chain.then(() => cb(), () => cb());
+    const run = chain.then(
+      () => cb(),
+      () => cb(),
+    );
     chain = run.catch(() => undefined);
     return run;
   });
@@ -211,7 +310,8 @@ it('usa navigator.locks.request("brazada-sync") cuando Web Locks API está dispo
 });
 
 it('401 detiene el bucle, conserva outbox, emite evento y redirige a /login fuera de /login', async () => {
-  for (let i = 0; i < 60; i++) await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
+  for (let i = 0; i < 60; i++)
+    await save('water_log', { id: `w${i}`, ml: 1, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   const assign = vi.fn();
   vi.stubGlobal('location', { pathname: '/', assign });
   const expired = vi.fn();
@@ -258,7 +358,13 @@ it('pending_ai helpers encolan, listan, actualizan, borran y se limpian con clea
   await deletePendingAi('p1');
   expect(await listPendingAi()).toEqual([]);
 
-  await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'cena', photo_data_url: 'data:image/webp;base64,AA', photo_mime: 'image/webp' });
+  await enqueuePendingAi({
+    id: 'p2',
+    local_date: '2026-12-09',
+    slot: 'cena',
+    photo_data_url: 'data:image/webp;base64,AA',
+    photo_mime: 'image/webp',
+  });
   localStorage.setItem('brazada.movement_profile', 'gym');
   localStorage.setItem('brazada.movement_profile_hint_dismissed', 'deporte');
   await clearLocalData();
@@ -269,7 +375,10 @@ it('pending_ai helpers encolan, listan, actualizan, borran y se limpian con clea
 });
 
 it('clearLocalData borra el diagnóstico de Health Connect (meta y localStorage)', async () => {
-  await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 2, error: null, missingPermission: [], at: '2026-12-09T12:00:00.000Z' } });
+  await localDb.meta.put({
+    key: 'hc_diag',
+    value: { days: 1, samples: 2, error: null, missingPermission: [], at: '2026-12-09T12:00:00.000Z' },
+  });
   localStorage.setItem('hc_diag', '{"days":1}');
   localStorage.setItem('hc_last_sync', '123');
   localStorage.setItem('hc_backfilled_rhr', '1');
@@ -281,9 +390,29 @@ it('clearLocalData borra el diagnóstico de Health Connect (meta y localStorage)
 });
 
 it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola y respeta offline', async () => {
-  await enqueuePendingAi({ id: 'p1', local_date: '2026-12-09', slot: 'desayuno', text: '2 huevos', created_at: '2026-12-09T08:00:00.000Z' });
-  await enqueuePendingAi({ id: 'p2', local_date: '2026-12-09', slot: 'comida', text: 'falla', created_at: '2026-12-09T13:00:00.000Z' });
-  await enqueuePendingAi({ id: 'p3', local_date: '2026-12-09', slot: 'cena', photo_data_url: 'data:image/webp;base64,BBBB', photo_mime: 'image/webp', text: 'sin aceite', created_at: '2026-12-09T20:00:00.000Z' });
+  await enqueuePendingAi({
+    id: 'p1',
+    local_date: '2026-12-09',
+    slot: 'desayuno',
+    text: '2 huevos',
+    created_at: '2026-12-09T08:00:00.000Z',
+  });
+  await enqueuePendingAi({
+    id: 'p2',
+    local_date: '2026-12-09',
+    slot: 'comida',
+    text: 'falla',
+    created_at: '2026-12-09T13:00:00.000Z',
+  });
+  await enqueuePendingAi({
+    id: 'p3',
+    local_date: '2026-12-09',
+    slot: 'cena',
+    photo_data_url: 'data:image/webp;base64,BBBB',
+    photo_mime: 'image/webp',
+    text: 'sin aceite',
+    created_at: '2026-12-09T20:00:00.000Z',
+  });
 
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
   const offlineFetch = vi.fn();
@@ -294,15 +423,27 @@ it('processPendingAi procesa texto y foto, marca ready/error sin detener la cola
   const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     if (body.text === 'falla') return new Response('err', { status: 500 });
-    return new Response(JSON.stringify({ items: [{ name_es: body.image ? 'Plato' : 'Huevo', grams: 100 }], hidden_additions: [], question: null }));
+    return new Response(
+      JSON.stringify({
+        items: [{ name_es: body.image ? 'Plato' : 'Huevo', grams: 100 }],
+        hidden_additions: [],
+        question: null,
+      }),
+    );
   });
 
   const res = await processPendingAi(fetchFn as any);
   expect(res).toEqual({ processed: 3, ready: 2, failed: 1 });
   expect(fetchFn).toHaveBeenCalledTimes(3);
-  expect(await localDb.pending_ai.get('p1')).toMatchObject({ status: 'ready', result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Huevo' })] }) });
+  expect(await localDb.pending_ai.get('p1')).toMatchObject({
+    status: 'ready',
+    result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Huevo' })] }),
+  });
   expect(await localDb.pending_ai.get('p2')).toMatchObject({ status: 'error', error: expect.stringMatching(/500/) });
-  expect(await localDb.pending_ai.get('p3')).toMatchObject({ status: 'ready', result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Plato' })] }) });
+  expect(await localDb.pending_ai.get('p3')).toMatchObject({
+    status: 'ready',
+    result: expect.objectContaining({ items: [expect.objectContaining({ name_es: 'Plato' })] }),
+  });
 });
 
 it('syncNow ejecuta processPendingAi al final sin romper el sync si un ítem falla', async () => {
@@ -313,10 +454,14 @@ it('syncNow ejecuta processPendingAi al final sin romper el sync si un ítem fal
   const fetchFn = vi.fn(async (url: string, init: RequestInit) => {
     if (url === '/api/sync') {
       const body = JSON.parse(String(init.body)) as Sent;
-      return new Response(JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }));
+      return new Response(
+        JSON.stringify({ applied: body.mutations.map((m) => m.id), rejected: [], changes: [], cursor: 'c1' }),
+      );
     }
     if (url === '/api/meals/parse') {
-      return new Response(JSON.stringify({ items: [{ name_es: 'Tortilla', grams: 60 }], hidden_additions: [], question: null }));
+      return new Response(
+        JSON.stringify({ items: [{ name_es: 'Tortilla', grams: 60 }], hidden_additions: [], question: null }),
+      );
     }
     return new Response('not found', { status: 404 });
   });
@@ -330,7 +475,10 @@ it('si el servidor dice more=true, sigue pidiendo páginas hasta que termine', a
   let calls = 0;
   const fn = vi.fn(async () => {
     calls++;
-    return new Response(JSON.stringify({ applied: [], rejected: [], changes: [], cursor: `c${calls}`, more: calls < 3 }), { status: 200 });
+    return new Response(
+      JSON.stringify({ applied: [], rejected: [], changes: [], cursor: `c${calls}`, more: calls < 3 }),
+      { status: 200 },
+    );
   });
   const r = await syncNow(fn as any);
   expect(calls).toBe(3);
@@ -404,17 +552,27 @@ it('localDb contiene todas las entidades de ENTITIES y las 5 tablas auxiliares',
 it('una petición que no contesta se aborta, conserva la cola y suelta el candado', async () => {
   await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   const realSetTimeout = globalThis.setTimeout;
-  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: any, ms?: number, ...a: any[]) => realSetTimeout(fn, ms === 30_000 ? 20 : ms, ...a)) as any);
-  const hang = vi.fn((_u: string, init: RequestInit) => new Promise((_, reject) => {
-    init.signal!.addEventListener('abort', () => reject(new DOMException('abortado', 'AbortError')));
-  }));
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: any, ms?: number, ...a: any[]) =>
+    realSetTimeout(fn, ms === 30_000 ? 20 : ms, ...a)) as any);
+  const hang = vi.fn(
+    (_u: string, init: RequestInit) =>
+      new Promise((_, reject) => {
+        init.signal!.addEventListener('abort', () => reject(new DOMException('abortado', 'AbortError')));
+      }),
+  );
   await expect(syncNow(hang as any)).rejects.toThrow('abortado');
   expect(await localDb.outbox.count()).toBe(1);
   expect((await syncNow(fakeServer().fn as any)).sent).toBe(1);
 });
 
 it('reenviar con éxito quita el rechazo anterior', async () => {
-  await localDb.meta.put({ key: 'rejected', value: [{ id: 'w1', entity: 'water_log', reason: 'conflicto', at: 'x' }, { id: 'w2', entity: 'water_log', reason: 'conflicto', at: 'x' }] });
+  await localDb.meta.put({
+    key: 'rejected',
+    value: [
+      { id: 'w1', entity: 'water_log', reason: 'conflicto', at: 'x' },
+      { id: 'w2', entity: 'water_log', reason: 'conflicto', at: 'x' },
+    ],
+  });
   await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });
   await syncNow(fakeServer().fn as any);
   expect((await getRejected()).map((r) => r.id)).toEqual(['w2']);
@@ -422,9 +580,14 @@ it('reenviar con éxito quita el rechazo anterior', async () => {
 
 it('las sincronizaciones en espera comparten una sola corrida', async () => {
   let release!: () => void;
-  const gate = new Promise<void>((r) => { release = r; });
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
   const { fn } = fakeServer();
-  const slow = vi.fn(async (u: string, init: RequestInit) => { await gate; return fn(u, init); });
+  const slow = vi.fn(async (u: string, init: RequestInit) => {
+    await gate;
+    return fn(u, init);
+  });
   const first = syncNow(slow as any);
   await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
   await save('water_log', { id: 'w1', ml: 250, logged_at: '2026-12-09T20:00:00.000Z', local_date: '2026-12-09' });

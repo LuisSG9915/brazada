@@ -9,13 +9,26 @@ import { WATER_EVENT } from '../../src/web/water';
 
 const day = {
   date: '2026-12-09',
-  consumed: { kcal: 1500, protein_g: 106, carbs_g: 200, fat_g: 40, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, magnesium_mg: 0, calcium_mg: 0, iron_mg: 0 },
+  consumed: {
+    kcal: 1500,
+    protein_g: 106,
+    carbs_g: 200,
+    fat_g: 40,
+    fiber_g: 0,
+    sodium_mg: 0,
+    potassium_mg: 0,
+    magnesium_mg: 0,
+    calcium_mg: 0,
+    iron_mg: 0,
+  },
   water_ml: 750,
   water_logs: [{ id: 'wl1', ml: 250, logged_at: '2026-12-09T10:00:00Z' }],
   targets: { kcal: 2406, protein_g: 144, carbs_g: 314, fat_g: 64, water_ml: 3342 },
   remaining: { kcal: 906, protein_g: 38, carbs_g: 114, fat_g: 24 },
   avg7: { kcal: 2210, protein_g: 131.5 },
-  workouts: [], wellness: null, weight_kg: 80,
+  workouts: [],
+  wellness: null,
+  weight_kg: 80,
 };
 
 const apiJson = vi.fn();
@@ -31,7 +44,10 @@ vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false, 
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 const updateWidget = vi.fn(async (_p: { date: string; water_ml: number; [k: string]: unknown }) => {});
-vi.mock('../../src/web/widget', () => ({ updateWidget: (p: { date: string; water_ml: number; [k: string]: unknown }) => updateWidget(p), clearWidget: vi.fn(async () => {}) }));
+vi.mock('../../src/web/widget', () => ({
+  updateWidget: (p: { date: string; water_ml: number; [k: string]: unknown }) => updateWidget(p),
+  clearWidget: vi.fn(async () => {}),
+}));
 
 import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
@@ -69,7 +85,11 @@ it('un vaso de agua registrado desde la barra se suma sin recargar y se puede de
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   await screen.findByText('Faltan 38 g de proteína');
-  window.dispatchEvent(new CustomEvent(WATER_EVENT, { detail: { id: 'w9', ml: 250, logged_at: '2026-12-09T11:00:00Z', local_date: todayLocal() } }));
+  window.dispatchEvent(
+    new CustomEvent(WATER_EVENT, {
+      detail: { id: 'w9', ml: 250, logged_at: '2026-12-09T11:00:00Z', local_date: todayLocal() },
+    }),
+  );
   await waitFor(() => expect(screen.getByText(/Quitar último vaso \(−250 ml\)/)).toBeTruthy());
   fireEvent.click(await screen.findByRole('button', { name: 'Quitar último vaso de agua' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('water_log', 'w9'));
@@ -80,7 +100,9 @@ it('permite sumar un vaso de +250 ml en un toque desde la leyenda de Agua', asyn
   render(<Hoy />);
   await screen.findByText('Faltan 38 g de proteína');
   fireEvent.click(screen.getByRole('button', { name: 'Agregar 250 ml de agua' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, local_date: todayLocal() })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('water_log', expect.objectContaining({ ml: 250, local_date: todayLocal() })),
+  );
   await waitFor(() => expect(screen.getByText(/1000/)).toBeTruthy());
 });
 
@@ -94,8 +116,19 @@ it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono',
   const d = todayLocal();
   await localDb.foods.put({ id: 'f1', name_es: 'Huevo cocido' });
   await localDb.table('meal').put({ id: 'm_loc', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
-  await localDb.table('meal_item').put({ id: 'mi_loc', meal_id: 'm_loc', food_id: 'f1', grams: 100, kcal: 155, protein_g: 13, carbs_g: 1.1, fat_g: 11 });
-  await localDb.table('workout').put({ id: 'w_loc', local_date: d, kind: 'swim', duration_min: 40, rpe: 6, kcal_net: 250 });
+  await localDb.table('meal_item').put({
+    id: 'mi_loc',
+    meal_id: 'm_loc',
+    food_id: 'f1',
+    grams: 100,
+    kcal: 155,
+    protein_g: 13,
+    carbs_g: 1.1,
+    fat_g: 11,
+  });
+  await localDb
+    .table('workout')
+    .put({ id: 'w_loc', local_date: d, kind: 'swim', duration_min: 40, rpe: 6, kcal_net: 250 });
   await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 7.5, sleep_quality: 2, hooper: 10 });
   apiJson.mockRejectedValue(new TypeError('offline'));
 
@@ -108,8 +141,22 @@ it('sin conexión muestra comidas, entrenos y sueño guardados en el teléfono',
 
 it('con fases guardadas, la tarjeta de sueño muestra puntuación, hipnograma y % por fase y enlaza al detalle', async () => {
   const d = todayLocal();
-  const stages = [['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'], ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'], ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'], ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'], ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z']];
-  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 8, bed_time: '23:00', sleep_quality: 2, hooper: 10, sleep_stages: JSON.stringify(stages) });
+  const stages = [
+    ['awake', '2026-12-01T00:00:00Z', '2026-12-01T00:24:00Z'],
+    ['light', '2026-12-01T00:24:00Z', '2026-12-01T03:12:00Z'],
+    ['rem', '2026-12-01T03:12:00Z', '2026-12-01T04:48:00Z'],
+    ['deep', '2026-12-01T04:48:00Z', '2026-12-01T06:24:00Z'],
+    ['light', '2026-12-01T06:24:00Z', '2026-12-01T08:00:00Z'],
+  ];
+  await localDb.table('wellness').put({
+    id: d,
+    local_date: d,
+    sleep_h: 8,
+    bed_time: '23:00',
+    sleep_quality: 2,
+    hooper: 10,
+    sleep_stages: JSON.stringify(stages),
+  });
   apiJson.mockRejectedValue(new TypeError('offline'));
   render(<Hoy />);
   const card = await screen.findByRole('link', { name: /^Sueño de anoche: 8 h, puntuación \d+/ });
@@ -120,8 +167,13 @@ it('con fases guardadas, la tarjeta de sueño muestra puntuación, hipnograma y 
 
 it('con conexión también muestra la tarjeta con fases (vienen de la base local)', async () => {
   const d = todayLocal();
-  const stages = [['light', '2026-12-01T00:00:00Z', '2026-12-01T04:00:00Z'], ['deep', '2026-12-01T04:00:00Z', '2026-12-01T06:00:00Z']];
-  await localDb.table('wellness').put({ id: d, local_date: d, sleep_h: 6, bed_time: '23:00', hooper: 10, sleep_stages: JSON.stringify(stages) });
+  const stages = [
+    ['light', '2026-12-01T00:00:00Z', '2026-12-01T04:00:00Z'],
+    ['deep', '2026-12-01T04:00:00Z', '2026-12-01T06:00:00Z'],
+  ];
+  await localDb
+    .table('wellness')
+    .put({ id: d, local_date: d, sleep_h: 6, bed_time: '23:00', hooper: 10, sleep_stages: JSON.stringify(stages) });
   apiJson.mockResolvedValue({ ...day, date: d, wellness: { hooper: 10, sleep_h: 6, sleep_quality: null } });
   render(<Hoy />);
   expect(await screen.findByRole('link', { name: /^Sueño de anoche: 6 h/ })).toBeTruthy();
@@ -138,8 +190,20 @@ it('sin sinc de fases la tarjeta de sueño sigue siendo la línea simple', async
 
 it('sin modo detalle el entreno no muestra RPE ni calidad de sueño', async () => {
   apiJson.mockResolvedValue({
-    ...day, wellness: { hooper: 12, sleep_h: 7.5, sleep_quality: 2 },
-    workouts: [{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: 250, duration_min: 8, rpe: 5, load_srpe: 40, kcal_net: 55.2 }],
+    ...day,
+    wellness: { hooper: 12, sleep_h: 7.5, sleep_quality: 2 },
+    workouts: [
+      {
+        id: 'w1',
+        kind: 'swim',
+        stroke: 'crol',
+        distance_m: 250,
+        duration_min: 8,
+        rpe: 5,
+        load_srpe: 40,
+        kcal_net: 55.2,
+      },
+    ],
   });
   render(<Hoy />);
   expect((await screen.findByText(/Natación \(crol\)/)).textContent).not.toMatch(/RPE/);
@@ -150,7 +214,18 @@ it('lista los entrenos del día con estilo y distancia y permite eliminar uno', 
   localStorage.setItem('brazada.detail_mode', '1');
   apiJson.mockResolvedValue({
     ...day,
-    workouts: [{ id: 'w1', kind: 'swim', stroke: 'crol', distance_m: 250, duration_min: 8, rpe: 5, load_srpe: 40, kcal_net: 55.2 }],
+    workouts: [
+      {
+        id: 'w1',
+        kind: 'swim',
+        stroke: 'crol',
+        distance_m: 250,
+        duration_min: 8,
+        rpe: 5,
+        load_srpe: 40,
+        kcal_net: 55.2,
+      },
+    ],
   });
   render(<Hoy />);
   expect((await screen.findByText(/Natación \(crol\)/)).textContent).toMatch(/250 m · 8 min.*RPE 5.*55 kcal/);
@@ -159,7 +234,10 @@ it('lista los entrenos del día con estilo y distancia y permite eliminar uno', 
 });
 
 it('avisa cuando hay registros que el servidor rechazó', async () => {
-  await localDb.meta.put({ key: 'rejected', value: [{ id: 'x', entity: 'meal_item', reason: 'datos_invalidos', at: 'now' }] });
+  await localDb.meta.put({
+    key: 'rejected',
+    value: [{ id: 'x', entity: 'meal_item', reason: 'datos_invalidos', at: 'now' }],
+  });
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   expect(await screen.findByText(/1 registro no se pudo guardar/)).toBeTruthy();
@@ -176,7 +254,17 @@ it('muestra el sueño de anoche', async () => {
 it('lista las comidas del día con miniatura, enlace Editar y botón Quitar', async () => {
   apiJson.mockResolvedValue({
     ...day,
-    meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-09T14:00:00Z', photo_key: 'u1/abc.webp', kcal: 420, protein_g: 32, items: ['Pollo', 'Arroz'] }],
+    meals: [
+      {
+        id: 'm1',
+        slot: 'comida',
+        eaten_at: '2026-12-09T14:00:00Z',
+        photo_key: 'u1/abc.webp',
+        kcal: 420,
+        protein_g: 32,
+        items: ['Pollo', 'Arroz'],
+      },
+    ],
   });
   render(<Hoy />);
   const img = (await screen.findByAltText('Comida')) as HTMLImageElement;
@@ -201,10 +289,14 @@ it('navega al día anterior y bloquea avanzar al futuro desde Hoy', async () => 
 });
 
 const planProfile = (activities: string[], entry: Record<string, unknown>) => ({
-  activities, equipment: { natacion: [], gimnasio: [], casa: [] }, onboarding_state: 'done', updated_at: 'x',
+  activities,
+  equipment: { natacion: [], gimnasio: [], casa: [] },
+  onboarding_state: 'done',
+  updated_at: 'x',
   week: Array.from({ length: 7 }, () => entry),
 });
-const withProfile = (p: unknown, d: unknown = day) => apiJson.mockImplementation(async (path: string) => (path === '/api/training-profile' ? p : d));
+const withProfile = (p: unknown, d: unknown = day) =>
+  apiJson.mockImplementation(async (path: string) => (path === '/api/training-profile' ? p : d));
 
 it('Hoy muestra "Hoy: natación · con entrenador · 60 min" según el horario', async () => {
   localStorage.clear();
@@ -225,17 +317,37 @@ it('Hoy muestra "Hoy: descanso" y nada de alberca para un usuario solo de camina
 
 it('Hoy marca el plan como hecho si hay un entreno de esa actividad en el día', async () => {
   localStorage.clear();
-  withProfile(planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 45, coach: false }),
-    { ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }] });
+  withProfile(planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 45, coach: false }), {
+    ...day,
+    workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }],
+  });
   render(<Hoy />);
   expect(await screen.findByText('Hoy: gimnasio · 45 min · ✓ hecho')).toBeTruthy();
 });
 
 it('cada entreno de Hoy despliega sus series', async () => {
   localStorage.clear();
-  await localDb.exercises.put({ id: 'ex_sentadilla', name: 'Sentadilla', muscle_groups: [], place: 'barra', images: [] } as any);
-  await localDb.table('gym_set').put({ id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'ex_sentadilla', reps: 10, weight_kg: 60, rir: 2, updated_at: 'x' });
-  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }] });
+  await localDb.exercises.put({
+    id: 'ex_sentadilla',
+    name: 'Sentadilla',
+    muscle_groups: [],
+    place: 'barra',
+    images: [],
+  } as any);
+  await localDb.table('gym_set').put({
+    id: 'g1',
+    workout_id: 'w1',
+    ord: 1,
+    exercise_id: 'ex_sentadilla',
+    reps: 10,
+    weight_kg: 60,
+    rir: 2,
+    updated_at: 'x',
+  });
+  apiJson.mockResolvedValue({
+    ...day,
+    workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', duration_min: 40, rpe: 6, kcal_net: null }],
+  });
   render(<Hoy />);
   fireEvent.click(await screen.findByText('Ver series'));
   expect(screen.getByText('Sentadilla · 10 × 60 kg')).toBeTruthy();
@@ -256,11 +368,23 @@ it('stale-while-revalidate: pinta datos locales de Dexie antes de que responda l
   const d = todayLocal();
   await localDb.foods.put({ id: 'f_swr', name_es: 'Avena local' });
   await localDb.table('meal').put({ id: 'm_swr', local_date: d, eaten_at: `${d}T08:00:00Z`, slot: 'desayuno' });
-  await localDb.table('meal_item').put({ id: 'mi_swr', meal_id: 'm_swr', food_id: 'f_swr', grams: 50, kcal: 190, protein_g: 7, carbs_g: 32, fat_g: 3.5 });
+  await localDb.table('meal_item').put({
+    id: 'mi_swr',
+    meal_id: 'm_swr',
+    food_id: 'f_swr',
+    grams: 50,
+    kcal: 190,
+    protein_g: 7,
+    carbs_g: 32,
+    fat_g: 3.5,
+  });
 
   let resolveServer!: (v: unknown) => void;
   apiJson.mockImplementation((path: string) => {
-    if (path === `/api/day/${d}`) return new Promise((r) => { resolveServer = r; });
+    if (path === `/api/day/${d}`)
+      return new Promise((r) => {
+        resolveServer = r;
+      });
     return Promise.resolve(null);
   });
 
@@ -274,7 +398,17 @@ it('stale-while-revalidate: pinta datos locales de Dexie antes de que responda l
   resolveServer({
     ...day,
     date: d,
-    meals: [{ id: 'm_srv', slot: 'comida', eaten_at: `${d}T14:00:00Z`, photo_key: null, kcal: 500, protein_g: 40, items: ['Salmón fresco'] }],
+    meals: [
+      {
+        id: 'm_srv',
+        slot: 'comida',
+        eaten_at: `${d}T14:00:00Z`,
+        photo_key: null,
+        kcal: 500,
+        protein_g: 40,
+        items: ['Salmón fresco'],
+      },
+    ],
   });
   expect(await screen.findByText(/Salmón fresco/)).toBeTruthy();
 });
@@ -285,8 +419,14 @@ it('cancela respuestas viejas al cambiar de fecha rápido', async () => {
   let resolveToday!: (v: unknown) => void;
   let resolveYesterday!: (v: unknown) => void;
   apiJson.mockImplementation((path: string) => {
-    if (path === `/api/day/${today}`) return new Promise((r) => { resolveToday = r; });
-    if (path === `/api/day/${yesterday}`) return new Promise((r) => { resolveYesterday = r; });
+    if (path === `/api/day/${today}`)
+      return new Promise((r) => {
+        resolveToday = r;
+      });
+    if (path === `/api/day/${yesterday}`)
+      return new Promise((r) => {
+        resolveYesterday = r;
+      });
     return Promise.resolve(null);
   });
 
@@ -303,14 +443,34 @@ it('cancela respuestas viejas al cambiar de fecha rápido', async () => {
   resolveYesterday({
     ...day,
     date: yesterday,
-    meals: [{ id: 'm_y', slot: 'cena', eaten_at: `${yesterday}T20:00:00Z`, photo_key: null, kcal: 300, protein_g: 25, items: ['Cena de ayer'] }],
+    meals: [
+      {
+        id: 'm_y',
+        slot: 'cena',
+        eaten_at: `${yesterday}T20:00:00Z`,
+        photo_key: null,
+        kcal: 300,
+        protein_g: 25,
+        items: ['Cena de ayer'],
+      },
+    ],
   });
   expect(await screen.findByText(/Cena de ayer/)).toBeTruthy();
 
   resolveToday({
     ...day,
     date: today,
-    meals: [{ id: 'm_t', slot: 'desayuno', eaten_at: `${today}T09:00:00Z`, photo_key: null, kcal: 200, protein_g: 10, items: ['Respuesta vieja de hoy'] }],
+    meals: [
+      {
+        id: 'm_t',
+        slot: 'desayuno',
+        eaten_at: `${today}T09:00:00Z`,
+        photo_key: null,
+        kcal: 200,
+        protein_g: 10,
+        items: ['Respuesta vieja de hoy'],
+      },
+    ],
   });
   await new Promise((r) => setTimeout(r, 20));
   expect(screen.getByText(/Cena de ayer/)).toBeTruthy();
@@ -381,7 +541,10 @@ it('sodio sin conexión: lo decide el alimento guardado en el teléfono, o la ú
   apiJson.mockRejectedValue(new TypeError('offline'));
   const d = todayLocal();
   const item = { kcal: 500, protein_g: 20, carbs_g: 50, fat_g: 20, sodium_mg: 300 };
-  await localDb.foods.bulkPut([{ id: 'con', name_es: 'Huevo', sodium_mg: 120 }, { id: 'sin', name_es: 'Torta', sodium_mg: null }]);
+  await localDb.foods.bulkPut([
+    { id: 'con', name_es: 'Huevo', sodium_mg: 120 },
+    { id: 'sin', name_es: 'Torta', sodium_mg: null },
+  ]);
   await localDb.table('meal').put({ id: 'm', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
   const ver = async (texto: string) => {
     const { unmount } = render(<Hoy />);
@@ -423,7 +586,16 @@ it('sin pasos usa minutos activos y no dice 0 pasos', async () => {
 });
 
 it('sin active_min ni steps (día viejo o sin red) suma minutos de los entrenos del día', async () => {
-  mockApi({ ...todayDay(), workouts: [{ id: 'w1', kind: 'gym', duration_min: 12.4, rpe: null, kcal_net: null }, { id: 'w2', kind: 'other', duration_min: 3, rpe: null, kcal_net: null }] }, TP_VACIO);
+  mockApi(
+    {
+      ...todayDay(),
+      workouts: [
+        { id: 'w1', kind: 'gym', duration_min: 12.4, rpe: null, kcal_net: null },
+        { id: 'w2', kind: 'other', duration_min: 3, rpe: null, kcal_net: null },
+      ],
+    },
+    TP_VACIO,
+  );
   render(<Hoy />);
   expect(await screen.findByText(/15 de 20 min activos/)).toBeTruthy();
   expect(screen.queryByText(/pasos/)).toBeNull();
@@ -448,7 +620,9 @@ it('sin perfil guardado ni entrenamiento cargado no hay tarjeta y la mascota que
   mockApi({ ...todayDay(), steps: 7200, active_min: 30, sessions_week: 2 }, null);
   const { container } = render(<Hoy />);
   await screen.findByText('Faltan 38 g de proteína');
-  await waitFor(() => expect(apiJson.mock.calls.filter((c) => c[0] === '/api/training-profile').length).toBeGreaterThanOrEqual(2));
+  await waitFor(() =>
+    expect(apiJson.mock.calls.filter((c) => c[0] === '/api/training-profile').length).toBeGreaterThanOrEqual(2),
+  );
   await new Promise((r) => setTimeout(r, 0));
   expect(container.querySelector('.movement-goal')).toBeNull();
   expect(container.querySelector('.mascot-swim')).not.toBeNull();
@@ -463,7 +637,8 @@ it('sin caché usa el perfil de movimiento de la base local', async () => {
 
 it('sin conexión cuenta los entrenos de la semana (lunes a hoy, sin borrados) desde la base local', async () => {
   localStorage.setItem('brazada.movement_profile', 'gym');
-  const today = todayLocal(), monday = mondayOf(today);
+  const today = todayLocal(),
+    monday = mondayOf(today);
   const w = { kind: 'gym', duration_min: 40 };
   await localDb.table('workout').bulkPut([
     { ...w, id: 'a', local_date: monday },
@@ -487,9 +662,36 @@ it('sin conexión conserva los pasos del último día guardado', async () => {
 
 // Día de 500, 700 y 600 kcal estimadas: 1800 kcal con rango 1550–2050.
 const rangeMeals = [
-  { id: 'r1', slot: 'desayuno', eaten_at: '2026-12-09T08:00:00Z', photo_key: null, kcal: 500, protein_g: 20, items: ['Avena'], kcal_err: 125 },
-  { id: 'r2', slot: 'comida', eaten_at: '2026-12-09T14:00:00Z', photo_key: null, kcal: 700, protein_g: 30, items: ['Tacos'], kcal_err: 175 },
-  { id: 'r3', slot: 'cena', eaten_at: '2026-12-09T20:00:00Z', photo_key: null, kcal: 600, protein_g: 25, items: ['Sopa'], kcal_err: 150 },
+  {
+    id: 'r1',
+    slot: 'desayuno',
+    eaten_at: '2026-12-09T08:00:00Z',
+    photo_key: null,
+    kcal: 500,
+    protein_g: 20,
+    items: ['Avena'],
+    kcal_err: 125,
+  },
+  {
+    id: 'r2',
+    slot: 'comida',
+    eaten_at: '2026-12-09T14:00:00Z',
+    photo_key: null,
+    kcal: 700,
+    protein_g: 30,
+    items: ['Tacos'],
+    kcal_err: 175,
+  },
+  {
+    id: 'r3',
+    slot: 'cena',
+    eaten_at: '2026-12-09T20:00:00Z',
+    photo_key: null,
+    kcal: 600,
+    protein_g: 25,
+    items: ['Sopa'],
+    kcal_err: 150,
+  },
 ];
 const rangeDay = (target: number) => ({
   ...day,
@@ -543,11 +745,30 @@ it('rango: sin meta el centro muestra lo consumido con ≈', async () => {
 
 it('rango: sin conexión, las mismas comidas en la base local dan los mismos textos', async () => {
   const d = todayLocal();
-  const slots = [['r1', 'desayuno', 500], ['r2', 'comida', 700], ['r3', 'cena', 600]] as const;
+  const slots = [
+    ['r1', 'desayuno', 500],
+    ['r2', 'comida', 700],
+    ['r3', 'cena', 600],
+  ] as const;
   for (const [id, slot, kcal] of slots) {
-    await localDb.table('meal').put({ id, local_date: d, eaten_at: `${d}T1${slots.findIndex((s) => s[0] === id)}:00:00Z`, slot, input_mode: 'text' });
+    await localDb.table('meal').put({
+      id,
+      local_date: d,
+      eaten_at: `${d}T1${slots.findIndex((s) => s[0] === id)}:00:00Z`,
+      slot,
+      input_mode: 'text',
+    });
     await localDb.table('meal_item').put({
-      id: `i_${id}`, meal_id: id, grams: 100, ai_grams: 100, ai_confidence: 0.9, grams_source: 'texto', kcal, protein_g: 10, carbs_g: 10, fat_g: 5,
+      id: `i_${id}`,
+      meal_id: id,
+      grams: 100,
+      ai_grams: 100,
+      ai_confidence: 0.9,
+      grams_source: 'texto',
+      kcal,
+      protein_g: 10,
+      carbs_g: 10,
+      fat_g: 5,
     });
   }
   await localDb.meta.put({ key: `day:${d}`, value: { ...rangeDay(2200), date: d } });
@@ -562,20 +783,38 @@ it('rango: sin conexión, las mismas comidas en la base local dan los mismos tex
 it('el chip de ánimo guarda el ánimo del día sin tocar sueño ni vitales', async () => {
   const d = todayLocal();
   await localDb.table('wellness').put({
-    id: d, local_date: d, sleep_h: 7.5, resting_hr: 54, hrv_ms: 61, source: 'health_connect',
+    id: d,
+    local_date: d,
+    sleep_h: 7.5,
+    resting_hr: 54,
+    hrv_ms: 61,
+    source: 'health_connect',
     updated_at: `${d}T08:00:00.000Z`,
   });
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   fireEvent.click(await screen.findByRole('button', { name: 'Bien' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    local_date: d, mood: 4, mood_note: '', sleep_h: 7.5, resting_hr: 54, hrv_ms: 61, source: 'health_connect',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'wellness',
+      expect.objectContaining({
+        local_date: d,
+        mood: 4,
+        mood_note: '',
+        sleep_h: 7.5,
+        resting_hr: 54,
+        hrv_ms: 61,
+        source: 'health_connect',
+      }),
+    ),
+  );
 });
 
 it('el ánimo guardado se marca como elegido y la nota se guarda al salir del campo', async () => {
   const d = todayLocal();
-  await localDb.table('wellness').put({ id: d, local_date: d, mood: 2, mood_note: 'día pesado', updated_at: `${d}T08:00:00.000Z` });
+  await localDb
+    .table('wellness')
+    .put({ id: d, local_date: d, mood: 2, mood_note: 'día pesado', updated_at: `${d}T08:00:00.000Z` });
   apiJson.mockResolvedValue({ ...day, wellness: { hooper: null, sleep_h: null, mood: 2 } });
   render(<Hoy />);
   // Con ánimo ya elegido la tarjeta se resume; "Cambiar" reabre los emojis.
@@ -586,9 +825,16 @@ it('el ánimo guardado se marca como elegido y la nota se guarda al salir del ca
   expect(note.value).toBe('día pesado');
   fireEvent.input(note, { target: { value: 'día pesado, pero mejor' } });
   fireEvent.blur(note);
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    local_date: d, mood: 2, mood_note: 'día pesado, pero mejor',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'wellness',
+      expect.objectContaining({
+        local_date: d,
+        mood: 2,
+        mood_note: 'día pesado, pero mejor',
+      }),
+    ),
+  );
 });
 
 it('la mascota de Hoy muestra los accesorios del progreso cacheado sin red', async () => {
@@ -604,7 +850,12 @@ it('la mascota de Hoy muestra los accesorios del progreso cacheado sin red', asy
 it('energía: con 5 días de base muestra puntaje y nivel sin red', async () => {
   const today = todayLocal();
   await localDb.table('wellness').bulkPut([
-    ...Array.from({ length: 5 }, (_, i) => ({ id: addDays(today, -1 - i), local_date: addDays(today, -1 - i), hrv_ms: 60, resting_hr: 55 })),
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: addDays(today, -1 - i),
+      local_date: addDays(today, -1 - i),
+      hrv_ms: 60,
+      resting_hr: 55,
+    })),
     { id: today, local_date: today, hrv_ms: 80, resting_hr: 50, sleep_h: 8, stress: 2, fatigue: 2, mood: 4 },
   ]);
   apiJson.mockRejectedValue(new TypeError('offline'));
@@ -636,8 +887,9 @@ it('rango: una respuesta guardada sin kcal_err se ve igual que hoy', async () =>
 it('el widget solo recibe el día de hoy, no los días pasados que se consultan', async () => {
   const today = todayLocal();
   updateWidget.mockClear();
-  apiJson.mockImplementation(async (path: string) => (path.startsWith('/api/day/')
-    ? { ...day, date: path.slice(-10), water_ml: path.endsWith(today) ? 750 : 111 } : null));
+  apiJson.mockImplementation(async (path: string) =>
+    path.startsWith('/api/day/') ? { ...day, date: path.slice(-10), water_ml: path.endsWith(today) ? 750 : 111 } : null,
+  );
   render(<Hoy />);
   await waitFor(() => expect(updateWidget).toHaveBeenCalled());
   fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
@@ -651,14 +903,19 @@ it('el widget solo recibe el día de hoy, no los días pasados que se consultan'
 it('el widget recibe metas, ánimo, nivel y accesorios, y no se reenvía si nada cambia', async () => {
   updateWidget.mockClear();
   await localDb.meta.put({ key: 'mascot:peak_xp', value: 500 });
-  apiJson.mockImplementation(async (path: string) => (path.startsWith('/api/day/') ? { ...day, date: path.slice(-10) } : null));
+  apiJson.mockImplementation(async (path: string) =>
+    path.startsWith('/api/day/') ? { ...day, date: path.slice(-10) } : null,
+  );
   render(<Hoy />);
   await waitFor(() => expect(updateWidget).toHaveBeenCalled());
   await new Promise((r) => setTimeout(r, 80));
   // Nunca pasa por el nivel 1 mientras carga el progreso.
   expect(updateWidget.mock.calls.every(([p]) => p.level === 3)).toBe(true);
   expect(updateWidget.mock.calls.at(-1)![0]).toMatchObject({
-    kcal_target: day.targets.kcal, protein_target_g: day.targets.protein_g, mood: expect.any(String), gear: ['headband', 'coffee'],
+    kcal_target: day.targets.kcal,
+    protein_target_g: day.targets.protein_g,
+    mood: expect.any(String),
+    gear: ['headband', 'coffee'],
   });
   const n = updateWidget.mock.calls.length;
   window.dispatchEvent(new Event('brazada:tali'));
@@ -669,18 +926,32 @@ it('el widget recibe metas, ánimo, nivel y accesorios, y no se reenvía si nada
 
 it('el aviso de rechazados dice qué registro falló y de qué día', async () => {
   await localDb.table('meal').put({ id: 'm9', local_date: '2026-12-09' });
-  await localDb.meta.put({ key: 'rejected', value: [{ id: 'i9', entity: 'workout', reason: 'datos_invalidos', at: 'now' }, { id: 'm9', entity: 'meal', reason: 'datos_invalidos', at: 'now' }] });
+  await localDb.meta.put({
+    key: 'rejected',
+    value: [
+      { id: 'i9', entity: 'workout', reason: 'datos_invalidos', at: 'now' },
+      { id: 'm9', entity: 'meal', reason: 'datos_invalidos', at: 'now' },
+    ],
+  });
   apiJson.mockResolvedValue(day);
   render(<Hoy />);
   expect(await screen.findByText(/^Comida · /)).toBeTruthy();
-  expect([...document.querySelectorAll('.rejected-list li')].map((li) => li.textContent)).toEqual(['Entreno', expect.stringMatching(/^Comida · 9/)]);
+  expect([...document.querySelectorAll('.rejected-list li')].map((li) => li.textContent)).toEqual([
+    'Entreno',
+    expect.stringMatching(/^Comida · 9/),
+  ]);
 });
 
 it('la lista de comidas va justo después de la tarjeta de nutrición', async () => {
-  apiJson.mockResolvedValue({ ...day, meals: [{ id: 'm1', slot: 'comida', kcal: 500, protein_g: 30, items: ['Arroz'], photo_key: null }] });
+  apiJson.mockResolvedValue({
+    ...day,
+    meals: [{ id: 'm1', slot: 'comida', kcal: 500, protein_g: 30, items: ['Arroz'], photo_key: null }],
+  });
   render(<Hoy />);
   const comidas = await screen.findByRole('region', { name: 'Comidas' });
-  expect(comidas.compareDocumentPosition(document.querySelector('.pillars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    comidas.compareDocumentPosition(document.querySelector('.pillars')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it('el promedio de 7 días va dentro de Nutrición: sin kcal en modo suave y oculto sin historial', async () => {
@@ -692,7 +963,9 @@ it('el promedio de 7 días va dentro de Nutrición: sin kcal en modo suave y ocu
 
   localStorage.setItem('brazada.gentle_mode', '1');
   const second = render(<Hoy />);
-  expect((await screen.findByLabelText('Metas principales')).textContent).toMatch(/Promedio de 7 días: 131\.5 g de proteína/);
+  expect((await screen.findByLabelText('Metas principales')).textContent).toMatch(
+    /Promedio de 7 días: 131\.5 g de proteína/,
+  );
   second.unmount();
   localStorage.removeItem('brazada.gentle_mode');
 
@@ -723,7 +996,9 @@ it('una comida que aún no sube sigue visible aunque el servidor responda sin el
   const d = todayLocal();
   await localDb.foods.put({ id: 'f1', name_es: 'Huevo cocido' });
   await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
-  await localDb.table('meal_item').put({ id: 'i1', meal_id: 'm1', food_id: 'f1', grams: 100, kcal: 155, protein_g: 13 });
+  await localDb
+    .table('meal_item')
+    .put({ id: 'i1', meal_id: 'm1', food_id: 'f1', grams: 100, kcal: 155, protein_g: 13 });
   await localDb.outbox.add({ id: 'm1', entity: 'meal', op: 'upsert', data: {}, updated_at: `${d}T13:00:00Z` });
   apiJson.mockResolvedValue({ ...day, date: d, meals: [] });
   render(<Hoy />);
@@ -736,7 +1011,10 @@ it('un rechazo se explica sin códigos, enlaza a corregir y se puede reenviar', 
   const d = todayLocal();
   await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida' });
   await localDb.table('meal_item').put({ id: 'i1', meal_id: 'm1', food_id: 'f1', grams: 100 });
-  await localDb.meta.put({ key: 'rejected', value: [{ id: 'i1', entity: 'meal_item', reason: 'padre_inexistente', at: 'now' }] });
+  await localDb.meta.put({
+    key: 'rejected',
+    value: [{ id: 'i1', entity: 'meal_item', reason: 'padre_inexistente', at: 'now' }],
+  });
   apiJson.mockResolvedValue({ ...day, date: d });
   render(<Hoy />);
   const alert = await screen.findByRole('alert');
@@ -748,8 +1026,24 @@ it('un rechazo se explica sin códigos, enlaza a corregir y se puede reenviar', 
 
 it('quitar una comida se puede deshacer', async () => {
   const d = todayLocal();
-  await localDb.table('meal').put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida', deleted_at: 'x' });
-  apiJson.mockResolvedValue({ ...day, date: d, meals: [{ id: 'm1', slot: 'comida', eaten_at: `${d}T13:00:00Z`, photo_key: null, kcal: 155, protein_g: 13, items: ['Huevo'] }] });
+  await localDb
+    .table('meal')
+    .put({ id: 'm1', local_date: d, eaten_at: `${d}T13:00:00Z`, slot: 'comida', deleted_at: 'x' });
+  apiJson.mockResolvedValue({
+    ...day,
+    date: d,
+    meals: [
+      {
+        id: 'm1',
+        slot: 'comida',
+        eaten_at: `${d}T13:00:00Z`,
+        photo_key: null,
+        kcal: 155,
+        protein_g: 13,
+        items: ['Huevo'],
+      },
+    ],
+  });
   render(<Hoy />);
   fireEvent.click(await screen.findByRole('button', { name: 'Eliminar comida Comida' }));
   await waitFor(() => expect(remove).toHaveBeenCalledWith('meal', 'm1'));
@@ -764,7 +1058,9 @@ it('Tali y el siguiente paso piden lo mismo, y el ánimo no se pregunta dos vece
   expect(container.querySelector('.mascot-bubble')!.textContent).toBe('Empecemos por cómo amaneciste.');
   expect(container.querySelector('.mood-card')).toBeNull();
   // Va justo después del resumen, antes de los anillos.
-  expect(next.compareDocumentPosition(container.querySelector('.vitals-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    next.compareDocumentPosition(container.querySelector('.vitals-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   unmount();
   apiJson.mockResolvedValue({ ...day, meals: [], wellness: { hooper: 12, sleep_h: null } });
   const again = render(<Hoy />);
@@ -774,7 +1070,9 @@ it('Tali y el siguiente paso piden lo mismo, y el ánimo no se pregunta dos vece
 });
 
 it('en iPhone, instalar se propone después del primer registro', async () => {
-  const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
+  const ua = vi
+    .spyOn(navigator, 'userAgent', 'get')
+    .mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
   apiJson.mockResolvedValue({ ...day, meals: [] });
   const first = render(<Hoy />);
   await screen.findByText(/Mostrando|Nutrición/);
@@ -788,7 +1086,12 @@ it('en iPhone, instalar se propone después del primer registro', async () => {
 });
 
 describe('«Hoy toca»: el entreno planeado sin hacer', () => {
-  const ready = { ...day, wellness: { sleep_h: 7.5 }, meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-10T19:00:00Z', items: [] }], remaining: null };
+  const ready = {
+    ...day,
+    wellness: { sleep_h: 7.5 },
+    meals: [{ id: 'm1', slot: 'comida', eaten_at: '2026-12-10T19:00:00Z', items: [] }],
+    remaining: null,
+  };
   const gym = planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 60, coach: false });
   const step = () => document.querySelector('.next-card')?.textContent ?? '';
   const open = async (p: unknown, d: unknown) => {
@@ -814,7 +1117,10 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
   });
 
   it('una caminata no da por hecho el gimnasio', async () => {
-    await open(gym, { ...ready, workouts: [{ id: 'w1', kind: 'other', activity: 'caminata', duration_min: 30, rpe: 3, kcal_net: null }] });
+    await open(gym, {
+      ...ready,
+      workouts: [{ id: 'w1', kind: 'other', activity: 'caminata', duration_min: 30, rpe: 3, kcal_net: null }],
+    });
     await waitFor(() => expect(step()).toContain('Hoy toca: gimnasio'));
   });
 
@@ -826,29 +1132,65 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
 
   it('en descanso planeado, una sugerencia de descanso no queda como pendiente', async () => {
     const rest = { id: 's', kind: 'rest', title: 'Descanso o recuperación activa', summary: 'suave', accepted: null };
-    await open(planProfile(['gimnasio'], { activity: 'descanso', minutes: 60, coach: false }), { ...ready, workout_suggestion: rest });
+    await open(planProfile(['gimnasio'], { activity: 'descanso', minutes: 60, coach: false }), {
+      ...ready,
+      workout_suggestion: rest,
+    });
     await waitFor(() => expect(step()).toContain('Todo al día'));
   });
 
-  it.each([[18, 'Hoy toca: gimnasio'], [20, 'Cierra tu día']])('con el entreno pendiente, a las %i h: %s', async (hour, text) => {
+  it.each([
+    [18, 'Hoy toca: gimnasio'],
+    [20, 'Cierra tu día'],
+  ])('con el entreno pendiente, a las %i h: %s', async (hour, text) => {
     const spy = vi.spyOn(Date.prototype, 'getHours').mockReturnValue(hour);
     try {
       await open(gym, { ...ready, remaining: { kcal: 600, protein_g: 40 } });
       await waitFor(() => expect(step()).toContain(text));
-    } finally { spy.mockRestore(); }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
 it('cada entreno de Hoy se puede corregir y repetir, y lo rechazado lleva a corregirlo', async () => {
-  await localDb.table('workout').put({ id: 'w1', local_date: '2026-12-09', kind: 'gym', activity: 'fuerza', title: 'Mi pecho', duration_min: 40, updated_at: 'x' });
+  await localDb.table('workout').put({
+    id: 'w1',
+    local_date: '2026-12-09',
+    kind: 'gym',
+    activity: 'fuerza',
+    title: 'Mi pecho',
+    duration_min: 40,
+    updated_at: 'x',
+  });
   await localDb.table('gym_set').clear();
-  await localDb.table('gym_set').put({ id: 'g1', workout_id: 'w1', ord: 1, exercise_id: 'ex_sentadilla', reps: 10, weight_kg: 60, updated_at: 'x' });
-  await localDb.meta.put({ key: 'rejected', value: [{ id: 'g1', entity: 'gym_set', reason: 'datos_invalidos', at: 'now' }] });
-  apiJson.mockResolvedValue({ ...day, workouts: [{ id: 'w1', kind: 'gym', activity: 'fuerza', title: 'Mi pecho', duration_min: 40, rpe: 6, kcal_net: null }] });
+  await localDb.table('gym_set').put({
+    id: 'g1',
+    workout_id: 'w1',
+    ord: 1,
+    exercise_id: 'ex_sentadilla',
+    reps: 10,
+    weight_kg: 60,
+    updated_at: 'x',
+  });
+  await localDb.meta.put({
+    key: 'rejected',
+    value: [{ id: 'g1', entity: 'gym_set', reason: 'datos_invalidos', at: 'now' }],
+  });
+  apiJson.mockResolvedValue({
+    ...day,
+    workouts: [
+      { id: 'w1', kind: 'gym', activity: 'fuerza', title: 'Mi pecho', duration_min: 40, rpe: 6, kcal_net: null },
+    ],
+  });
   render(<Hoy />);
-  expect((await screen.findByRole('link', { name: 'Corregir entreno Mi pecho' })).getAttribute('href')).toMatch(/^\/entreno\/editar\/w1/);
+  expect((await screen.findByRole('link', { name: 'Corregir entreno Mi pecho' })).getAttribute('href')).toMatch(
+    /^\/entreno\/editar\/w1/,
+  );
   expect(await screen.findByRole('button', { name: 'Repetir' })).toBeTruthy();
-  await waitFor(() => expect(document.querySelector('.rejected-list a')?.getAttribute('href')).toBe('/entreno/editar/w1'));
+  await waitFor(() =>
+    expect(document.querySelector('.rejected-list a')?.getAttribute('href')).toBe('/entreno/editar/w1'),
+  );
 });
 
 it('Hoy muestra las semanas de entreno cumplidas y la meta de días de su propia semana', async () => {
@@ -856,12 +1198,27 @@ it('Hoy muestra las semanas de entreno cumplidas y la meta de días de su propia
   const monday = mondayOf(t);
   await localDb.table('workout').clear();
   await localDb.meta.delete('training_week_targets');
-  for (const k of [-2, -1]) for (const d of [0, 2]) await localDb.table('workout').put({ id: `sem${k}${d}`, local_date: addDays(monday, 7 * k + d), kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: 'x' });
-  const tp = { ...TP_VACIO, activities: ['gimnasio'], week: TP_VACIO.week.map((d: any, i: number) => (i === 0 || i === 2 ? { ...d, activity: 'gimnasio' } : d)) };
+  for (const k of [-2, -1])
+    for (const d of [0, 2])
+      await localDb.table('workout').put({
+        id: `sem${k}${d}`,
+        local_date: addDays(monday, 7 * k + d),
+        kind: 'gym',
+        activity: 'fuerza',
+        duration_min: 40,
+        updated_at: 'x',
+      });
+  const tp = {
+    ...TP_VACIO,
+    activities: ['gimnasio'],
+    week: TP_VACIO.week.map((d: any, i: number) => (i === 0 || i === 2 ? { ...d, activity: 'gimnasio' } : d)),
+  };
   localStorage.setItem('brazada.training_profile', JSON.stringify(tp));
   mockApi({ ...todayDay(), sessions_week: 0 }, tp);
   render(<Hoy />);
-  expect((await screen.findByRole('link', { name: 'Constancia: 2 semanas cumplidas' })).getAttribute('href')).toBe('/progreso');
+  expect((await screen.findByRole('link', { name: 'Constancia: 2 semanas cumplidas' })).getAttribute('href')).toBe(
+    '/progreso',
+  );
   expect(await screen.findByText(/de 2 días con entreno esta semana/)).toBeTruthy();
 });
 
@@ -869,7 +1226,10 @@ it('sin semana configurada, Hoy cuenta días igual que Progreso', async () => {
   const t = todayLocal();
   await localDb.table('workout').clear();
   await localDb.meta.delete('training_week_targets');
-  for (const id of ['d1', 'd2']) await localDb.table('workout').put({ id, local_date: t, kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: 'x' });
+  for (const id of ['d1', 'd2'])
+    await localDb
+      .table('workout')
+      .put({ id, local_date: t, kind: 'gym', activity: 'fuerza', duration_min: 40, updated_at: 'x' });
   localStorage.setItem('brazada.movement_profile', 'gym');
   localStorage.setItem('brazada.training_profile', JSON.stringify(TP_VACIO));
   mockApi({ ...todayDay(), sessions_week: 2 }, TP_VACIO);
@@ -881,7 +1241,17 @@ it('pregunta si el entreno registrado es el mismo que marcó el reloj, también 
   const d = todayLocal();
   await localDb.table('workout').bulkPut([
     { id: 'm1', local_date: d, kind: 'other', activity: 'caminata', duration_min: 30, rpe: 4, source: 'manual' },
-    { id: 'd1', local_date: d, kind: 'other', activity: 'caminata', duration_min: 32, distance_m: 2600, started_at: `${d}T14:02:00Z`, source: 'health_connect', external_id: 'hc' },
+    {
+      id: 'd1',
+      local_date: d,
+      kind: 'other',
+      activity: 'caminata',
+      duration_min: 32,
+      distance_m: 2600,
+      started_at: `${d}T14:02:00Z`,
+      source: 'health_connect',
+      external_id: 'hc',
+    },
   ]);
   apiJson.mockRejectedValue(new TypeError('offline'));
   render(<Hoy />);

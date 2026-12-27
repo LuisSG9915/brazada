@@ -21,11 +21,16 @@ it('una pregunta sugerida se envía con clave de idempotencia y muestra la respu
   apiJson.mockResolvedValue({ answer: 'Vas bien esta semana.' });
   render(<Coach />);
   clickSuggestion();
-  await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/ai/coach', expect.objectContaining({
-    method: 'POST',
-    body: expect.stringContaining('¿Cómo voy esta semana?'),
-    headers: expect.objectContaining({ 'idempotency-key': expect.any(String) }),
-  })));
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith(
+      '/api/ai/coach',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('¿Cómo voy esta semana?'),
+        headers: expect.objectContaining({ 'idempotency-key': expect.any(String) }),
+      }),
+    ),
+  );
   expect(await screen.findByText('Vas bien esta semana.')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Tali responde' })).toBeTruthy();
   expect(screen.getByText(/Preguntaste: ¿Cómo voy esta semana\?/)).toBeTruthy();
@@ -41,7 +46,11 @@ it('escribir la pregunta y pulsar Preguntar también funciona', async () => {
 
 it('muestra el estado de carga mientras responde', async () => {
   let resolve!: (v: unknown) => void;
-  apiJson.mockReturnValue(new Promise((r) => { resolve = r; }));
+  apiJson.mockReturnValue(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
   render(<Coach />);
   clickSuggestion();
   expect(screen.getByRole('status').textContent).toContain('Revisando tus datos');

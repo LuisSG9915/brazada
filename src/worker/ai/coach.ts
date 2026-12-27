@@ -18,7 +18,10 @@ import { runAi } from './run';
 export const coachInput = z.object({
   question: z.string().trim().min(3).max(500),
   /** Últimos turnos del hilo (el cliente manda a lo sumo 3). Es dato no confiable: se usa solo como contexto. */
-  history: z.array(z.object({ q: z.string().trim().max(500), a: z.string().trim().max(1500) })).max(3).optional(),
+  history: z
+    .array(z.object({ q: z.string().trim().max(500), a: z.string().trim().max(1500) }))
+    .max(3)
+    .optional(),
   date: z.string().refine(isLocalDate, { message: 'fecha_invalida' }).optional(),
 });
 
@@ -34,9 +37,14 @@ export const coachJsonSchema = {
 
 /** Nombre de la mascota apto para el prompt: solo letras, números y espacios (lo escribe el usuario). */
 export const safeCoachName = (raw: string | null | undefined): string =>
-  (raw ?? '').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 20) || 'Tali';
+  (raw ?? '')
+    .replace(/[^\p{L}\p{N} ]/gu, '')
+    .trim()
+    .slice(0, 20) || 'Tali';
 
-const coachSystem = (name: string) => `Eres ${name}, el coach de la app Tali Fitness (nutrición, natación, gimnasio y recuperación). Respondes en español, breve y claro (máximo unas 120 palabras), sin jerga innecesaria.
+const coachSystem = (
+  name: string,
+) => `Eres ${name}, el coach de la app Tali Fitness (nutrición, natación, gimnasio y recuperación). Respondes en español, breve y claro (máximo unas 120 palabras), sin jerga innecesaria.
 
 Reglas estrictas:
 - Usa SOLO las cifras del contexto. No inventes datos, fechas, alimentos ni diagnósticos.
@@ -53,7 +61,11 @@ Reglas estrictas:
 
 const SEX_LABEL: Record<string, string> = { M: 'hombre', F: 'mujer' };
 const GOAL_LABEL: Record<string, string> = {
-  perder: 'perder peso', mantener: 'mantener', recomposicion: 'recomposición corporal', ganar: 'ganar músculo', rendimiento: 'rendimiento',
+  perder: 'perder peso',
+  mantener: 'mantener',
+  recomposicion: 'recomposición corporal',
+  ganar: 'ganar músculo',
+  rendimiento: 'rendimiento',
 };
 const KIND_LABEL: Record<string, string> = { swim: 'natación', gym: 'gimnasio', other: 'otro entreno' };
 
@@ -62,8 +74,10 @@ const fmt = (v: number | null | undefined, suffix = '') => (v == null ? '–' : 
 
 type DayRow = {
   local_date: string;
-  kcal: number | null; protein_g: number | null;
-  target_kcal: number | null; target_protein_g: number | null;
+  kcal: number | null;
+  protein_g: number | null;
+  target_kcal: number | null;
+  target_protein_g: number | null;
   workouts: string[];
   wellness: Record<string, number | null>;
 };
@@ -72,15 +86,20 @@ type DayRow = {
 function readinessLine({ date, has_checkin, readiness, constraints }: SuggestionContext): string {
   if (!has_checkin && !readiness.last_workout) return 'Recuperación para entrenar: sin datos suficientes.';
   const reasons = [...constraints.labels_es, ...constraints.biofeedback_notes];
-  return `Recuperación para entrenar (${date}): RPE máximo ${constraints.rpe_max}, volumen ${Math.round(constraints.volume_factor * 100)} % de lo habitual. `
-    + `${has_checkin ? '' : 'Sin check-in ni datos del reloj de ese día. '}`
-    + (reasons.length ? `Avisos: ${reasons.join('; ')}.` : 'Sin avisos.');
+  return (
+    `Recuperación para entrenar (${date}): RPE máximo ${constraints.rpe_max}, volumen ${Math.round(constraints.volume_factor * 100)} % de lo habitual. ` +
+    `${has_checkin ? '' : 'Sin check-in ni datos del reloj de ese día. '}` +
+    (reasons.length ? `Avisos: ${reasons.join('; ')}.` : 'Sin avisos.')
+  );
 }
 
 /** Plan multi-semana activo: semana, foco, avance y sesiones pendientes (mismo cálculo que la pantalla Plan). */
 function planLine(
-  plans: PlanRow[], training: TrainingProfile | null, date: string,
-  workouts: { local_date: string; activity: string | null }[], programRows: ProgramWorkoutRow[],
+  plans: PlanRow[],
+  training: TrainingProfile | null,
+  date: string,
+  workouts: { local_date: string; activity: string | null }[],
+  programRows: ProgramWorkoutRow[],
 ): string {
   const plan = activePlan(plans, date);
   if (!plan) return 'Plan de entrenamiento: ninguno activo.';
@@ -97,8 +116,10 @@ function planLine(
   const pending = view.days
     .filter((d) => d.date >= date && !d.done && d.session && d.session.activity !== 'descanso')
     .map((d) => `${d.date} ${d.session!.activity} ${d.session!.minutes} min`);
-  return `${name}, semana ${view.week} de ${plan.weeks} (del ${plan.start_date} al ${end}). ${view.focus ? `${FOCUS_LABEL[view.focus]}. ` : ''}`
-    + `${view.doneCount} de ${view.plannedCount} sesiones hechas esta semana.${pending.length ? ` Pendientes: ${pending.join(', ')}.` : ''}`;
+  return (
+    `${name}, semana ${view.week} de ${plan.weeks} (del ${plan.start_date} al ${end}). ${view.focus ? `${FOCUS_LABEL[view.focus]}. ` : ''}` +
+    `${view.doneCount} de ${view.plannedCount} sesiones hechas esta semana.${pending.length ? ` Pendientes: ${pending.join(', ')}.` : ''}`
+  );
 }
 
 /**
@@ -106,45 +127,59 @@ function planLine(
  * metas, entrenos, sueño, VFC/FC, Hooper/ánimo, peso, TDEE, carga, recuperación y plan activo).
  * Sin datos clínicos (alergias, condiciones, medicamentos) ni ciclo menstrual: no se envían.
  */
-async function buildCoachContext(db: D1Database, userId: string, date: string, tz: string): Promise<{ text: string; safety: CoachSafety }> {
+async function buildCoachContext(
+  db: D1Database,
+  userId: string,
+  date: string,
+  tz: string,
+): Promise<{ text: string; safety: CoachSafety }> {
   const q = scoped(db, userId);
   const start = addDays(date, -27);
 
-  const [suggestion, [perDay, targets, workouts, wellness, weight, tdee, profile, topFoods, plans]] = await Promise.all([loadSuggestionContext(db, userId, date), db.batch([
-    q.stmt(
-      `SELECT m.local_date AS local_date, SUM(mi.kcal) AS kcal, SUM(mi.protein_g) AS protein_g
+  const [suggestion, [perDay, targets, workouts, wellness, weight, tdee, profile, topFoods, plans]] = await Promise.all(
+    [
+      loadSuggestionContext(db, userId, date),
+      db.batch([
+        q.stmt(
+          `SELECT m.local_date AS local_date, SUM(mi.kcal) AS kcal, SUM(mi.protein_g) AS protein_g
          FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
         WHERE mi.user_id = :uid AND m.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
           AND m.local_date BETWEEN ? AND ?
         GROUP BY m.local_date`,
-      start, date,
-    ),
-    q.stmt(
-      'SELECT local_date, kcal, protein_g FROM daily_targets WHERE user_id = :uid AND local_date BETWEEN ? AND ?',
-      start, date,
-    ),
-    q.stmt(
-      `SELECT local_date, kind, activity, duration_min, rpe, load_srpe, kcal_net, distance_m FROM workouts
+          start,
+          date,
+        ),
+        q.stmt(
+          'SELECT local_date, kcal, protein_g FROM daily_targets WHERE user_id = :uid AND local_date BETWEEN ? AND ?',
+          start,
+          date,
+        ),
+        q.stmt(
+          `SELECT local_date, kind, activity, duration_min, rpe, load_srpe, kcal_net, distance_m FROM workouts
         WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL ORDER BY local_date, id`,
-      start, date,
-    ),
-    q.stmt(
-      `SELECT local_date, sleep_h, resting_hr, hrv_ms, hooper, stress, fatigue, mood, sleep_quality FROM wellness
+          start,
+          date,
+        ),
+        q.stmt(
+          `SELECT local_date, sleep_h, resting_hr, hrv_ms, hooper, stress, fatigue, mood, sleep_quality FROM wellness
         WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL`,
-      start, date,
-    ),
-    q.stmt(
-      `SELECT weight_kg, local_date FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL
+          start,
+          date,
+        ),
+        q.stmt(
+          `SELECT weight_kg, local_date FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL
          AND local_date <= ? ORDER BY local_date DESC, updated_at DESC LIMIT 1`,
-      date,
-    ),
-    q.stmt(
-      `SELECT tdee_kcal FROM tdee_estimates WHERE user_id = :uid AND method = 'adaptive' AND tdee_kcal IS NOT NULL
+          date,
+        ),
+        q.stmt(
+          `SELECT tdee_kcal FROM tdee_estimates WHERE user_id = :uid AND method = 'adaptive' AND tdee_kcal IS NOT NULL
         ORDER BY week_start DESC LIMIT 1`,
-    ),
-    q.stmt('SELECT sex, birth_date, goal, ed_screen_positive, conditions, height_cm FROM profiles WHERE user_id = :uid'),
-    q.stmt(
-      `SELECT COALESCE(f.name_es, r.name) AS name, COUNT(*) AS n
+        ),
+        q.stmt(
+          'SELECT sex, birth_date, goal, ed_screen_positive, conditions, height_cm FROM profiles WHERE user_id = :uid',
+        ),
+        q.stmt(
+          `SELECT COALESCE(f.name_es, r.name) AS name, COUNT(*) AS n
          FROM meal_items mi
          JOIN meals m ON m.id = mi.meal_id
          LEFT JOIN foods f ON f.id = mi.food_id
@@ -152,31 +187,53 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
         WHERE mi.user_id = :uid AND m.user_id = :uid AND mi.deleted_at IS NULL AND m.deleted_at IS NULL
           AND m.local_date BETWEEN ? AND ?
         GROUP BY name ORDER BY n DESC, name LIMIT 8`,
-      start, date,
-    ),
-    q.stmt(
-      `SELECT id, name, goal, start_date, weeks, days_per_week, status, program, program_days FROM plans
+          start,
+          date,
+        ),
+        q.stmt(
+          `SELECT id, name, goal, start_date, weeks, days_per_week, status, program, program_days FROM plans
         WHERE user_id = :uid AND status = 'activo' AND deleted_at IS NULL`,
-    ),
-  ])]);
+        ),
+      ]),
+    ],
+  );
 
   const rows = new Map<string, DayRow>();
   const day = (d: string) => {
     let row = rows.get(d);
-    if (!row) { row = { local_date: d, kcal: null, protein_g: null, target_kcal: null, target_protein_g: null, workouts: [], wellness: {} }; rows.set(d, row); }
+    if (!row) {
+      row = {
+        local_date: d,
+        kcal: null,
+        protein_g: null,
+        target_kcal: null,
+        target_protein_g: null,
+        workouts: [],
+        wellness: {},
+      };
+      rows.set(d, row);
+    }
     return row;
   };
   for (const r of perDay.results as { local_date: string; kcal: number | null; protein_g: number | null }[]) {
     const row = day(r.local_date);
-    row.kcal = r.kcal; row.protein_g = r.protein_g;
+    row.kcal = r.kcal;
+    row.protein_g = r.protein_g;
   }
   for (const r of targets.results as { local_date: string; kcal: number | null; protein_g: number | null }[]) {
     const row = day(r.local_date);
-    row.target_kcal = r.kcal; row.target_protein_g = r.protein_g;
+    row.target_kcal = r.kcal;
+    row.target_protein_g = r.protein_g;
   }
   const workoutRows = workouts.results as {
-    local_date: string; kind: string; activity: string | null; duration_min: number;
-    rpe: number | null; load_srpe: number | null; kcal_net: number | null; distance_m: number | null;
+    local_date: string;
+    kind: string;
+    activity: string | null;
+    duration_min: number;
+    rpe: number | null;
+    load_srpe: number | null;
+    kcal_net: number | null;
+    distance_m: number | null;
   }[];
   for (const w of workoutRows) {
     const parts = [KIND_LABEL[w.kind] ?? w.kind];
@@ -192,18 +249,36 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
     day(local_date).wellness = w;
   }
 
-  const p = (profile.results[0] as {
-    sex: string | null; birth_date: string | null; goal: string | null;
-    ed_screen_positive: number | null; conditions: string | null; height_cm: number | null;
-  } | undefined) ?? null;
+  const p =
+    (profile.results[0] as
+      | {
+          sex: string | null;
+          birth_date: string | null;
+          goal: string | null;
+          ed_screen_positive: number | null;
+          conditions: string | null;
+          height_cm: number | null;
+        }
+      | undefined) ?? null;
   const w = (weight.results[0] as { weight_kg: number; local_date: string } | undefined) ?? null;
   const t = (tdee.results[0] as { tdee_kcal: number } | undefined) ?? null;
 
-  const acwr = computeEwmaAcwr(workoutRows.map((x) => ({
-    local_date: x.local_date, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe,
-  })), date).acwr;
+  const acwr = computeEwmaAcwr(
+    workoutRows.map((x) => ({
+      local_date: x.local_date,
+      duration_min: x.duration_min,
+      rpe: x.rpe,
+      load_srpe: x.load_srpe,
+    })),
+    date,
+  ).acwr;
   const strain = computeMonotonyStrain(
-    workoutRows.map((x) => ({ local_date: x.local_date, duration_min: x.duration_min, rpe: x.rpe, load_srpe: x.load_srpe })),
+    workoutRows.map((x) => ({
+      local_date: x.local_date,
+      duration_min: x.duration_min,
+      rpe: x.rpe,
+      load_srpe: x.load_srpe,
+    })),
     date,
   );
 
@@ -212,7 +287,10 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
     const row = rows.get(d)!;
     const bits: string[] = [];
     if (row.kcal != null || row.protein_g != null) {
-      const kcal = row.kcal != null ? `${Math.round(row.kcal)}${row.target_kcal != null ? `/${Math.round(row.target_kcal)}` : ''} kcal` : null;
+      const kcal =
+        row.kcal != null
+          ? `${Math.round(row.kcal)}${row.target_kcal != null ? `/${Math.round(row.target_kcal)}` : ''} kcal`
+          : null;
       const prot = row.protein_g != null ? `${Math.round(row.protein_g)} g prot` : null;
       if (kcal) bits.push(kcal);
       if (prot) bits.push(prot);
@@ -230,19 +308,31 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
   });
 
   const head: string[] = [];
-  head.push(p ? `Perfil: ${p.sex ? SEX_LABEL[p.sex] ?? p.sex : 'sin sexo'}, ${ageFromBirthDate(p.birth_date, date) != null ? `${ageFromBirthDate(p.birth_date, date)} años` : 'edad desconocida'}, objetivo: ${p.goal ? GOAL_LABEL[p.goal] ?? p.goal : 'sin objetivo'}.` : 'Perfil: sin datos.');
+  head.push(
+    p
+      ? `Perfil: ${p.sex ? (SEX_LABEL[p.sex] ?? p.sex) : 'sin sexo'}, ${ageFromBirthDate(p.birth_date, date) != null ? `${ageFromBirthDate(p.birth_date, date)} años` : 'edad desconocida'}, objetivo: ${p.goal ? (GOAL_LABEL[p.goal] ?? p.goal) : 'sin objetivo'}.`
+      : 'Perfil: sin datos.',
+  );
   const safety = coachSafety(p, w?.weight_kg ?? null, date);
   head.push(safety.line);
   head.push(w ? `Peso más reciente: ${r1(w.weight_kg)} kg (${w.local_date}).` : 'Peso: sin registros.');
   head.push(t ? `TDEE adaptativo: ${Math.round(t.tdee_kcal)} kcal/día.` : 'TDEE: sin estimación.');
-  head.push(`Carga (4 semanas): ACWR ${acwr != null ? r1(acwr) : 'sin datos suficientes'}; monotonía ${r1(strain.monotony)}, strain ${strain.strain} (7 días).`);
+  head.push(
+    `Carga (4 semanas): ACWR ${acwr != null ? r1(acwr) : 'sin datos suficientes'}; monotonía ${r1(strain.monotony)}, strain ${strain.strain} (7 días).`,
+  );
   head.push(readinessLine(suggestion));
   const planRows = plans.results as PlanRow[];
   const current = activePlan(planRows, date);
   // El avance de un programa sale de todos sus entrenos, no solo de los últimos 28 días.
-  const programRows = current && programOf(current)
-    ? await q.all<ProgramWorkoutRow>('SELECT id, rpe FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND local_date >= ? AND substr(id, 1, ?) = ?', current.start_date, current.id.length + 2, `${current.id}_s`)
-    : [];
+  const programRows =
+    current && programOf(current)
+      ? await q.all<ProgramWorkoutRow>(
+          'SELECT id, rpe FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND local_date >= ? AND substr(id, 1, ?) = ?',
+          current.start_date,
+          current.id.length + 2,
+          `${current.id}_s`,
+        )
+      : [];
   head.push(planLine(planRows, suggestion.training, date, workoutRows, programRows));
 
   const foods = (topFoods.results as { name: string | null; n: number }[]).filter((f) => f.name);
@@ -253,7 +343,9 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
   const text = [
     `Contexto real del usuario, últimos 28 días hasta ${date} (zona ${tz}).`,
     ...head,
-    dates.length ? `Días con datos:\n${lines.join('\n')}` : 'El usuario no tiene días con datos registrados en este periodo.',
+    dates.length
+      ? `Días con datos:\n${lines.join('\n')}`
+      : 'El usuario no tiene días con datos registrados en este periodo.',
     foodLine,
   ].join('\n');
   return { text, safety };
@@ -261,7 +353,11 @@ async function buildCoachContext(db: D1Database, userId: string, date: string, t
 
 /** Historial acotado y sin los marcadores de bloque, para que no pueda cerrar ni abrir secciones del prompt. */
 function historyBlock(history: { q: string; a: string }[]): string {
-  const clean = (t: string) => t.replace(/<<<|>>>/g, '').replace(/\s+/g, ' ').trim();
+  const clean = (t: string) =>
+    t
+      .replace(/<<<|>>>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   const turns = history.slice(-3).filter((h) => clean(h.q));
   if (turns.length === 0) return '';
   return `\n\n<<<HISTORIAL>>>\n${turns.map((h) => `Usuario: ${clean(h.q)}\nCoach: ${clean(h.a)}`).join('\n')}\n<<<FIN>>>`;
@@ -273,8 +369,13 @@ function historyBlock(history: { q: string; a: string }[]): string {
  */
 export async function coachAnswer(
   deps: { env: Env; userId: string; provider?: AiProvider },
-  question: string, date?: string, history: { q: string; a: string }[] = [],
-): Promise<{ answer: string; crisis?: 'crisis' | 'alimentacion' } | { error: 'cuota_ia' | 'no_entendido' | 'consentimiento_requerido' }> {
+  question: string,
+  date?: string,
+  history: { q: string; a: string }[] = [],
+): Promise<
+  | { answer: string; crisis?: 'crisis' | 'alimentacion' }
+  | { error: 'cuota_ia' | 'no_entendido' | 'consentimiento_requerido' }
+> {
   const { env, userId } = deps;
   // Crisis: respuesta fija determinista, sin modelo y sin gastar cuota de IA.
   const kind = crisisKind(question) ?? history.map((h) => crisisKind(h.q)).find((k) => k) ?? null;
@@ -282,17 +383,25 @@ export async function coachAnswer(
   // El Coach lee datos de salud y los manda a la IA: exige consentimiento (la crisis de arriba no).
   if (!(await hasHealthConsent(env.DB, userId))) return { error: 'consentimiento_requerido' };
   const user = await env.DB.prepare('SELECT tz FROM users WHERE id = ?').bind(userId).first<{ tz: string }>();
-  const mascot = await env.DB.prepare('SELECT mascot_name FROM profiles WHERE user_id = ?').bind(userId).first<{ mascot_name: string | null }>();
+  const mascot = await env.DB.prepare('SELECT mascot_name FROM profiles WHERE user_id = ?')
+    .bind(userId)
+    .first<{ mascot_name: string | null }>();
   const tz = user?.tz ?? 'America/Mexico_City';
   const refDate = date ?? localDate(new Date().toISOString(), tz);
   const { text: context, safety } = await buildCoachContext(env.DB, userId, refDate, tz);
   const res = await runAi(
     { env, userId, kind: 'coach', provider: deps.provider },
-    { system: coachSystem(safeCoachName(mascot?.mascot_name)), user: `${context}${historyBlock(history)}\n\n<<<PREGUNTA>>>\n${question}\n<<<FIN>>>`, jsonSchema: { name: 'coach', schema: coachJsonSchema } },
+    {
+      system: coachSystem(safeCoachName(mascot?.mascot_name)),
+      user: `${context}${historyBlock(history)}\n\n<<<PREGUNTA>>>\n${question}\n<<<FIN>>>`,
+      jsonSchema: { name: 'coach', schema: coachJsonSchema },
+    },
     coachOutput,
   );
   if (!res.ok) return { error: res.error };
   const guarded = guardCoachAnswer(res.data.answer, safety.floor, safety.blocked);
-  const allergies = await env.DB.prepare('SELECT allergies FROM profiles WHERE user_id = ?').bind(userId).first<{ allergies: string | null }>();
+  const allergies = await env.DB.prepare('SELECT allergies FROM profiles WHERE user_id = ?')
+    .bind(userId)
+    .first<{ allergies: string | null }>();
   return { answer: guarded + allergenNote(guarded, allergies?.allergies ?? null) };
 }

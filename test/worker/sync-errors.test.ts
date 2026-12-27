@@ -5,8 +5,20 @@ import { applyMutations } from '../../src/worker/sync/apply';
 
 const T = '2026-12-09T12:00:00.000Z';
 const workout = (id: string) => ({
-  id, entity: 'workout', op: 'upsert', updated_at: T,
-  data: { id, local_date: '2026-12-09', kind: 'swim', duration_min: 30, rpe: 5, source: 'huawei', external_id: 'hw-1', updated_at: T },
+  id,
+  entity: 'workout',
+  op: 'upsert',
+  updated_at: T,
+  data: {
+    id,
+    local_date: '2026-12-09',
+    kind: 'swim',
+    duration_min: 30,
+    rpe: 5,
+    source: 'huawei',
+    external_id: 'hw-1',
+    updated_at: T,
+  },
 });
 
 beforeEach(async () => {
@@ -26,7 +38,10 @@ it('violación de restricción (determinista) → rechazo terminal "conflicto"',
 it('error transitorio de D1 → applyMutations lanza (no se descarta la mutación)', async () => {
   const flaky = new Proxy(env.DB, {
     get(target, prop) {
-      if (prop === 'prepare') return () => { throw new Error('D1_ERROR: Network connection lost.'); };
+      if (prop === 'prepare')
+        return () => {
+          throw new Error('D1_ERROR: Network connection lost.');
+        };
       const v = (target as any)[prop];
       return typeof v === 'function' ? v.bind(target) : v;
     },
@@ -39,7 +54,8 @@ it('la ruta responde 5xx ante error transitorio (el cliente conserva la cola)', 
   await env.DB.prepare('ALTER TABLE workouts RENAME TO workouts_tmp').run();
   try {
     const res = await SELF.fetch('https://x/api/sync', {
-      method: 'POST', headers: { cookie: 'sid=s_u1', 'content-type': 'application/json' },
+      method: 'POST',
+      headers: { cookie: 'sid=s_u1', 'content-type': 'application/json' },
       body: JSON.stringify({ cursor: null, mutations: [workout('w1')] }),
     });
     expect(res.status).toBeGreaterThanOrEqual(500);

@@ -1,7 +1,11 @@
 import { parseCsv, insertFoodSql } from './seed-lib';
 
 export type MxRecipe = {
-  slug: string; name_es: string; aliases: string; yield_g: number; portion_label: string;
+  slug: string;
+  name_es: string;
+  aliases: string;
+  yield_g: number;
+  portion_label: string;
   ingredients: { food: string; grams: number }[];
 };
 
@@ -14,18 +18,26 @@ const MICROS = ['fiber_g', 'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_m
 
 /** `Nombre:gramos; Nombre:gramos` → lista. Corta en el último `:` para tolerar nombres con `:`. */
 function parseIngredients(text: string): MxRecipe['ingredients'] {
-  return text.split(';').map((p) => p.trim()).filter(Boolean).map((p) => {
-    const i = p.lastIndexOf(':');
-    const grams = Number(p.slice(i + 1));
-    if (i < 0 || !(grams > 0)) throw new Error(`ingrediente mal formado: "${p}"`);
-    return { food: p.slice(0, i).trim(), grams };
-  });
+  return text
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const i = p.lastIndexOf(':');
+      const grams = Number(p.slice(i + 1));
+      if (i < 0 || !(grams > 0)) throw new Error(`ingrediente mal formado: "${p}"`);
+      return { food: p.slice(0, i).trim(), grams };
+    });
 }
 
 export function parseRecipes(csv: string): MxRecipe[] {
   return parseCsv(csv).map((r) => ({
-    slug: r.slug, name_es: r.name_es, aliases: r.aliases, yield_g: Number(r.yield_g),
-    portion_label: r.portion_label, ingredients: parseIngredients(r.ingredients),
+    slug: r.slug,
+    name_es: r.name_es,
+    aliases: r.aliases,
+    yield_g: Number(r.yield_g),
+    portion_label: r.portion_label,
+    ingredients: parseIngredients(r.ingredients),
   }));
 }
 
@@ -46,11 +58,23 @@ export function composeDish(recipe: MxRecipe, foods: Map<string, Record<string, 
   }
   const per100 = (k: string) => (Number.isNaN(total[k]) ? '' : round2((total[k] * 100) / recipe.yield_g));
   return {
-    id: `mx_${recipe.slug}`, name_es: recipe.name_es, aliases: recipe.aliases, source: 'usda', source_ref: `receta:${recipe.slug}`,
-    kcal: per100('kcal'), protein_g: per100('protein_g'), carbs_g: per100('carbs_g'), fat_g: per100('fat_g'),
-    fiber_g: per100('fiber_g'), sodium_mg: '', potassium_mg: per100('potassium_mg'), magnesium_mg: per100('magnesium_mg'),
-    calcium_mg: per100('calcium_mg'), iron_mg: per100('iron_mg'),
-    default_portion_g: String(recipe.yield_g), portion_label: recipe.portion_label,
+    id: `mx_${recipe.slug}`,
+    name_es: recipe.name_es,
+    aliases: recipe.aliases,
+    source: 'usda',
+    source_ref: `receta:${recipe.slug}`,
+    kcal: per100('kcal'),
+    protein_g: per100('protein_g'),
+    carbs_g: per100('carbs_g'),
+    fat_g: per100('fat_g'),
+    fiber_g: per100('fiber_g'),
+    sodium_mg: '',
+    potassium_mg: per100('potassium_mg'),
+    magnesium_mg: per100('magnesium_mg'),
+    calcium_mg: per100('calcium_mg'),
+    iron_mg: per100('iron_mg'),
+    default_portion_g: String(recipe.yield_g),
+    portion_label: recipe.portion_label,
   };
 }
 
@@ -67,13 +91,20 @@ const ALIAS_FIXES: Record<string, string> = {
 };
 
 export function buildMxSql(
-  recipesCsv: string, seedCsv: string, opts: { source?: string; aliasFixes?: Record<string, string>; estimated?: boolean } = {},
+  recipesCsv: string,
+  seedCsv: string,
+  opts: { source?: string; aliasFixes?: Record<string, string>; estimated?: boolean } = {},
 ): string {
   const foods = new Map(parseCsv(seedCsv).map((r) => [r.name_es, r]));
-  const lines = [`-- Generado por scripts/build-mx-recipes.ts desde ${opts.source ?? 'data/mx-recipes.csv'}. No editar a mano.`];
+  const lines = [
+    `-- Generado por scripts/build-mx-recipes.ts desde ${opts.source ?? 'data/mx-recipes.csv'}. No editar a mano.`,
+  ];
   for (const [id, aliases] of Object.entries(opts.aliasFixes ?? ALIAS_FIXES)) {
-    lines.push(`UPDATE foods SET aliases = '${aliases}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${id}';`);
+    lines.push(
+      `UPDATE foods SET aliases = '${aliases}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${id}';`,
+    );
   }
-  for (const recipe of parseRecipes(recipesCsv)) lines.push(insertFoodSql(composeDish(recipe, foods), MX_UPDATED_AT, { estimated: opts.estimated }));
+  for (const recipe of parseRecipes(recipesCsv))
+    lines.push(insertFoodSql(composeDish(recipe, foods), MX_UPDATED_AT, { estimated: opts.estimated }));
   return lines.join('\n') + '\n';
 }

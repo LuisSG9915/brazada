@@ -10,8 +10,23 @@ import { FIRST_TURNS, type TurnMove } from './moves3';
 import { SIDE_STRETCHES, TURN_STRETCHES } from './stretches';
 
 export type Move = SideMove | TurnMove;
-export const SIDE_MOVES: Record<string, SideMove> = { ...FIRST_MOVES, ...MORE_MOVES, ...SIDE_STRETCHES, ...DUMBBELL_SIDE, ...HOME_SIDE, ...GYM_SIDE, ...CABLE_SIDE };
-export const TURN_MOVES: Record<string, TurnMove> = { ...FIRST_TURNS, ...TURN_STRETCHES, ...DUMBBELL_TURN, ...HOME_TURN, ...GYM_TURN, ...CABLE_TURN };
+export const SIDE_MOVES: Record<string, SideMove> = {
+  ...FIRST_MOVES,
+  ...MORE_MOVES,
+  ...SIDE_STRETCHES,
+  ...DUMBBELL_SIDE,
+  ...HOME_SIDE,
+  ...GYM_SIDE,
+  ...CABLE_SIDE,
+};
+export const TURN_MOVES: Record<string, TurnMove> = {
+  ...FIRST_TURNS,
+  ...TURN_STRETCHES,
+  ...DUMBBELL_TURN,
+  ...HOME_TURN,
+  ...GYM_TURN,
+  ...CABLE_TURN,
+};
 export const MOVES: Record<string, Move> = { ...SIDE_MOVES, ...TURN_MOVES };
 
 /** Animación del ejercicio, o undefined si solo tiene fotos. */
@@ -37,11 +52,26 @@ function drawSide(m: SideMove, s: number, power: number): string {
   const p = m.pose(s);
   const side = m.working?.(s) ?? 'near';
   // Cada músculo va justo encima de la parte que lo lleva, para que nada lo tape.
-  const muscles = (wanted: (k: Muscle) => boolean) => m.muscles.filter(wanted).map((k) => drawMuscle(p, k, power, side)).join('');
+  const muscles = (wanted: (k: Muscle) => boolean) =>
+    m.muscles
+      .filter(wanted)
+      .map((k) => drawMuscle(p, k, power, side))
+      .join('');
   const ofFarLeg = (k: Muscle) => side === 'far' && (k === 'cuadriceps' || k === 'femoral');
   const ofArm = (k: Muscle) => k === 'triceps' || k === 'biceps' || k === 'hombro' || k === 'antebrazo';
-  return (m.behind?.(p, s) ?? '') + drawArm(p, true) + drawLeg(p, true) + muscles(ofFarLeg) + drawTrunk(p) + drawLeg(p, false)
-    + muscles((k) => !ofFarLeg(k) && !ofArm(k)) + (m.front?.(p, s) ?? '') + drawArm(p, false) + muscles(ofArm) + (m.top?.(p, s) ?? '');
+  return (
+    (m.behind?.(p, s) ?? '') +
+    drawArm(p, true) +
+    drawLeg(p, true) +
+    muscles(ofFarLeg) +
+    drawTrunk(p) +
+    drawLeg(p, false) +
+    muscles((k) => !ofFarLeg(k) && !ofArm(k)) +
+    (m.front?.(p, s) ?? '') +
+    drawArm(p, false) +
+    muscles(ofArm) +
+    (m.top?.(p, s) ?? '')
+  );
 }
 
 /** Contenido del SVG en el segundo `t`. */

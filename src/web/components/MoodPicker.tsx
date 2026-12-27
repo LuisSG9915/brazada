@@ -37,33 +37,43 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
     setNote('');
     setEditing(false);
     savedNote.current = null;
-    void localDb.table('wellness').get(date).then((row) => {
-      if (!alive || !row || row.deleted_at) return;
-      const m = row.mood == null ? null : Number(row.mood);
-      const n = typeof row.mood_note === 'string' ? row.mood_note : '';
-      setMood(m != null && m >= 1 && m <= 5 ? m : null);
-      setNote(n);
-      savedNote.current = n;
-    }).catch(() => undefined);
-    return () => { alive = false; };
+    void localDb
+      .table('wellness')
+      .get(date)
+      .then((row) => {
+        if (!alive || !row || row.deleted_at) return;
+        const m = row.mood == null ? null : Number(row.mood);
+        const n = typeof row.mood_note === 'string' ? row.mood_note : '';
+        setMood(m != null && m >= 1 && m <= 5 ? m : null);
+        setNote(n);
+        savedNote.current = n;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [date]);
 
   /** `mood_note` es KEEP_IF_NULL: un null conserva la nota vieja, así que limpiarla manda ''. */
   function persist(patch: { mood?: number; mood_note: string }) {
-    queue.current = queue.current.then(async () => {
-      const prev = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
-      await save('wellness', {
-        ...(prev ?? {}),
-        local_date: date,
-        ...patch,
-        source: typeof prev?.source === 'string' ? prev.source : 'manual',
-        deleted_at: null,
+    queue.current = queue.current
+      .then(async () => {
+        const prev = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
+        await save('wellness', {
+          ...(prev ?? {}),
+          local_date: date,
+          ...patch,
+          source: typeof prev?.source === 'string' ? prev.source : 'manual',
+          deleted_at: null,
+        });
+        if (shownDate.current === date) savedNote.current = patch.mood_note;
+        window.dispatchEvent(new CustomEvent(MOOD_SAVED_EVENT, { detail: date }));
+        // Fuera de la fila: con mala señal, sincronizar no debe frenar el siguiente guardado.
+        void syncNow().catch(() => undefined);
+      })
+      .catch((e) => {
+        console.error('ánimo: no se pudo guardar', e);
       });
-      if (shownDate.current === date) savedNote.current = patch.mood_note;
-      window.dispatchEvent(new CustomEvent(MOOD_SAVED_EVENT, { detail: date }));
-      // Fuera de la fila: con mala señal, sincronizar no debe frenar el siguiente guardado.
-      void syncNow().catch(() => undefined);
-    }).catch((e) => { console.error('ánimo: no se pudo guardar', e); });
   }
 
   const current = MOODS.find((m) => m.value === mood);
@@ -72,27 +82,39 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
     <section class="card mood-card" aria-label="Ánimo del día">
       {current && !editing ? (
         <div class="mood-summary">
-          <h2>Hoy te sientes: <span aria-hidden="true">{current.emoji}</span> {current.label}</h2>
-          <button type="button" class="btn-link" onClick={() => setEditing(true)}>Cambiar</button>
-        </div>
-      ) : <>
-      <h2>{compact ? 'Pregunta del día: ¿cómo te sientes?' : '¿Cómo te sientes?'}</h2>
-      <div class="mood-opts" role="group" aria-label="Elige cómo te sientes">
-        {MOODS.map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
-            aria-pressed={mood === m.value}
-            aria-label={m.label}
-            onClick={() => { setMood(m.value); setEditing(false); persist({ mood: m.value, mood_note: note.trim() }); }}
-          >
-            <span class="mood-emoji" aria-hidden="true">{m.emoji}</span>
-            <span class="mood-label">{m.label}</span>
+          <h2>
+            Hoy te sientes: <span aria-hidden="true">{current.emoji}</span> {current.label}
+          </h2>
+          <button type="button" class="btn-link" onClick={() => setEditing(true)}>
+            Cambiar
           </button>
-        ))}
-      </div>
-      </>}
+        </div>
+      ) : (
+        <>
+          <h2>{compact ? 'Pregunta del día: ¿cómo te sientes?' : '¿Cómo te sientes?'}</h2>
+          <div class="mood-opts" role="group" aria-label="Elige cómo te sientes">
+            {MOODS.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                class={mood === m.value ? 'mood-opt on' : 'mood-opt'}
+                aria-pressed={mood === m.value}
+                aria-label={m.label}
+                onClick={() => {
+                  setMood(m.value);
+                  setEditing(false);
+                  persist({ mood: m.value, mood_note: note.trim() });
+                }}
+              >
+                <span class="mood-emoji" aria-hidden="true">
+                  {m.emoji}
+                </span>
+                <span class="mood-label">{m.label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {mood != null && (
         <div class="mood-note-field">
           <label for={noteId}>Nota (opcional)</label>

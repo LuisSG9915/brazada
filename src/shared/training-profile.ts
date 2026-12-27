@@ -58,6 +58,10 @@ export function allowedPlaces(p: TrainingProfile, activity: 'gimnasio' | 'casa')
   return new Set(['casa', ...(activity === 'gimnasio' ? p.equipment.gimnasio : p.equipment.casa)]);
 }
 
-export function removeEquipment(p: TrainingProfile, place: 'natacion' | 'gimnasio' | 'casa', item: string): TrainingProfile {
+export function removeEquipment(
+  p: TrainingProfile,
+  place: 'natacion' | 'gimnasio' | 'casa',
+  item: string,
+): TrainingProfile {
   return { ...p, equipment: { ...p.equipment, [place]: p.equipment[place].filter((i) => i !== item) } };
 }

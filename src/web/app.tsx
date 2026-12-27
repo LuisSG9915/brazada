@@ -75,10 +75,14 @@ export function initSession(): Promise<void> {
       // Viaje con la app abierta: al volver a primer plano se detecta la zona nueva.
       const onVis = () => {
         if (document.visibilityState === 'visible') uxReturn();
-        if (document.visibilityState === 'visible' && deviceTzChanged(userId)) void applyTz({ ...me, tz: getUserTz() }).catch(() => undefined);
+        if (document.visibilityState === 'visible' && deviceTzChanged(userId))
+          void applyTz({ ...me, tz: getUserTz() }).catch(() => undefined);
       };
       document.addEventListener('visibilitychange', onVis);
-      stopTzWatch = () => { document.removeEventListener('visibilitychange', onVis); stopTzWatch = null; };
+      stopTzWatch = () => {
+        document.removeEventListener('visibilitychange', onVis);
+        stopTzWatch = null;
+      };
     })
     .catch(() => undefined);
 }
@@ -151,8 +155,11 @@ function QuickActionCoordinator() {
     if (quick !== 'water' && quick !== 'voice') return;
     route(stripQuickParam(url), true);
     if (quick === 'water') {
-      void toast.logWater(queryDate() ?? todayLocal())
-        .then(() => { void syncNow().catch(() => undefined); })
+      void toast
+        .logWater(queryDate() ?? todayLocal())
+        .then(() => {
+          void syncNow().catch(() => undefined);
+        })
         .catch(() => undefined);
     } else if (quick === 'voice') {
       setVoiceOpen(true);
@@ -163,15 +170,28 @@ function QuickActionCoordinator() {
     <>
       {voiceOpen && (
         <div class="sheet-backdrop" onClick={() => setVoiceOpen(false)}>
-          <div ref={voiceDialogRef} class="sheet" role="dialog" aria-modal="true" aria-label="Dictar entreno o agua" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={voiceDialogRef}
+            class="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Dictar entreno o agua"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div class="sheet-head">
               <strong>Dictar entreno o agua</strong>
-              <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setVoiceOpen(false)}>×</button>
+              <button type="button" class="sheet-close" aria-label="Cerrar" onClick={() => setVoiceOpen(false)}>
+                ×
+              </button>
             </div>
             <QuickLog
               date={queryDate() ?? todayLocal()}
               onBack={() => setVoiceOpen(false)}
-              onDone={(msg) => { setVoiceOpen(false); toast.show(msg); }}
+              onDone={(msg) => {
+                setVoiceOpen(false);
+                toast.show(msg);
+              }}
             />
           </div>
         </div>
@@ -183,12 +203,27 @@ function QuickActionCoordinator() {
 
 function LoginRoute() {
   const { route } = useLocation();
-  return <Login onDone={() => { void initSession(); route('/', true); }} />;
+  return (
+    <Login
+      onDone={() => {
+        void initSession();
+        route('/', true);
+      }}
+    />
+  );
 }
 
 function PerfilRoute() {
   const { params } = useRoute();
-  return <Perfil seccion={params.seccion} onLogout={() => { resetSession(); location.replace('/login'); }} />;
+  return (
+    <Perfil
+      seccion={params.seccion}
+      onLogout={() => {
+        resetSession();
+        location.replace('/login');
+      }}
+    />
+  );
 }
 
 function NuevaComidaRoute() {
@@ -207,7 +242,9 @@ function NuevoEntrenoRoute() {
 function EditarEntrenoRoute(props: { id?: string }) {
   const { params } = useRoute();
   const id = props.id ?? params.id;
-  return <EditarEntreno key={id} id={id} onDone={() => navigateBack(parentRouteFor(location.pathname, location.search))} />;
+  return (
+    <EditarEntreno key={id} id={id} onDone={() => navigateBack(parentRouteFor(location.pathname, location.search))} />
+  );
 }
 
 function RutinaRoute(props: { id?: string }) {
@@ -265,7 +302,14 @@ function CompartirRoute() {
 }
 
 function NotFound() {
-  return <main><h1>No encontramos esa pantalla</h1><p><a href="/">Volver a hoy</a></p></main>;
+  return (
+    <main>
+      <h1>No encontramos esa pantalla</h1>
+      <p>
+        <a href="/">Volver a hoy</a>
+      </p>
+    </main>
+  );
 }
 
 export function App() {
@@ -280,7 +324,11 @@ export function App() {
   useEffect(() => {
     if (!import.meta.env.PROD || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     let cleanup: (() => void) | undefined;
-    void watchSwUpdates((fn) => setActivateSw(() => fn)).then((c) => { cleanup = c; }).catch(() => undefined);
+    void watchSwUpdates((fn) => setActivateSw(() => fn))
+      .then((c) => {
+        cleanup = c;
+      })
+      .catch(() => undefined);
     return () => cleanup?.();
   }, []);
 
@@ -294,59 +342,63 @@ export function App() {
       {activateSw && (
         <div class="banner sw-banner" role="status">
           <span>Hay una versión nueva de Tali Fitness.</span>
-          <button type="button" class="btn primary" onClick={() => activateSw()}>Actualizar</button>
+          <button type="button" class="btn primary" onClick={() => activateSw()}>
+            Actualizar
+          </button>
         </div>
       )}
-      <a class="skip-link" href="#contenido">Saltar al contenido</a>
+      <a class="skip-link" href="#contenido">
+        Saltar al contenido
+      </a>
       <ScreenErrorBoundary>
         <ErrorBoundary>
           <div id="contenido" tabIndex={-1}>
-          <Router>
-          <Route path="/" component={Hoy} />
-          <Route path="/login" component={LoginRoute} />
-          <Route path="/privacidad" component={Privacidad} />
-          <Route path="/salud" component={AvisoSalud} />
-          <Route path="/consentimiento" component={Consentimiento} />
-          <Route path="/perfil" component={PerfilRoute} />
-          <Route path="/perfil/:seccion" component={PerfilRoute} />
-          <Route path="/comida" component={NuevaComidaRoute} />
-          <Route path="/comida/nueva" component={NuevaComidaRoute} />
-          <Route path="/comida/editar/:id" component={EditarComidaRoute} />
-          <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
-          <Route path="/entreno/sugerido" component={EjercicioRoute} />
-          <Route path="/entreno/sesion/:id" component={SesionEntrenoRoute} />
-          <Route path="/entreno/ejercicio/:id" component={FichaEjercicioRoute} />
-          <Route path="/entreno/editar/:id" component={EditarEntrenoRoute} />
-          <Route path="/entreno/rutina/:id" component={RutinaRoute} />
-          <Route path="/entreno/historial" component={HistorialEntrenos} />
-          <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
-          <Route path="/entreno/piscina" component={ReproductorRutinaRoute} />
-          <Route path="/checkin" component={CheckInRoute} />
-          <Route path="/bienvenida" component={BienvenidaRoute} />
-          <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
-          <Route path="/descubre" component={Descubre} />
-          <Route path="/progreso" component={Progreso} />
-          <Route path="/progreso/musculatura" component={Musculatura} />
-          <Route path="/cerrar-dia" component={CerrarDiaRoute} />
-          <Route path="/revision" component={Revision} />
-          <Route path="/prueba-css" component={PruebaCSS} />
-          <Route path="/hallazgos" component={Hallazgos} />
-          <Route path="/sueno" component={Sueno} />
-          <Route path="/revisar" component={RevisarAlimentos} />
-          <Route path="/uso" component={MedicionUx} />
-          <Route path="/compartir" component={CompartirRoute} />
-          <Route path="/coach" component={Coach} />
-          <Route path="/plan" component={PlanRoute} />
-          <Route path="/ciclo" component={Ciclo} />
-          <Route path="/medicamentos" component={Medicamentos} />
-          <Route path="/medidas" component={Medidas} />
-          <Route path="/metas" component={Metas} />
-          <Route path="/habitos" component={Habitos} />
-          <Route path="/historial" component={MiHistorial} />
-          <Route path="/respiracion" component={Respiracion} />
-          <Route path="/buenas-noches" component={BuenasNoches} />
-          <Route default component={NotFound} />
-          </Router>
+            <Router>
+              <Route path="/" component={Hoy} />
+              <Route path="/login" component={LoginRoute} />
+              <Route path="/privacidad" component={Privacidad} />
+              <Route path="/salud" component={AvisoSalud} />
+              <Route path="/consentimiento" component={Consentimiento} />
+              <Route path="/perfil" component={PerfilRoute} />
+              <Route path="/perfil/:seccion" component={PerfilRoute} />
+              <Route path="/comida" component={NuevaComidaRoute} />
+              <Route path="/comida/nueva" component={NuevaComidaRoute} />
+              <Route path="/comida/editar/:id" component={EditarComidaRoute} />
+              <Route path="/entreno/nuevo" component={NuevoEntrenoRoute} />
+              <Route path="/entreno/sugerido" component={EjercicioRoute} />
+              <Route path="/entreno/sesion/:id" component={SesionEntrenoRoute} />
+              <Route path="/entreno/ejercicio/:id" component={FichaEjercicioRoute} />
+              <Route path="/entreno/editar/:id" component={EditarEntrenoRoute} />
+              <Route path="/entreno/rutina/:id" component={RutinaRoute} />
+              <Route path="/entreno/historial" component={HistorialEntrenos} />
+              <Route path="/entreno/guiado" component={ReproductorRutinaRoute} />
+              <Route path="/entreno/piscina" component={ReproductorRutinaRoute} />
+              <Route path="/checkin" component={CheckInRoute} />
+              <Route path="/bienvenida" component={BienvenidaRoute} />
+              <Route path="/bienvenida/semana" component={BienvenidaSemanaRoute} />
+              <Route path="/descubre" component={Descubre} />
+              <Route path="/progreso" component={Progreso} />
+              <Route path="/progreso/musculatura" component={Musculatura} />
+              <Route path="/cerrar-dia" component={CerrarDiaRoute} />
+              <Route path="/revision" component={Revision} />
+              <Route path="/prueba-css" component={PruebaCSS} />
+              <Route path="/hallazgos" component={Hallazgos} />
+              <Route path="/sueno" component={Sueno} />
+              <Route path="/revisar" component={RevisarAlimentos} />
+              <Route path="/uso" component={MedicionUx} />
+              <Route path="/compartir" component={CompartirRoute} />
+              <Route path="/coach" component={Coach} />
+              <Route path="/plan" component={PlanRoute} />
+              <Route path="/ciclo" component={Ciclo} />
+              <Route path="/medicamentos" component={Medicamentos} />
+              <Route path="/medidas" component={Medidas} />
+              <Route path="/metas" component={Metas} />
+              <Route path="/habitos" component={Habitos} />
+              <Route path="/historial" component={MiHistorial} />
+              <Route path="/respiracion" component={Respiracion} />
+              <Route path="/buenas-noches" component={BuenasNoches} />
+              <Route default component={NotFound} />
+            </Router>
           </div>
         </ErrorBoundary>
       </ScreenErrorBoundary>

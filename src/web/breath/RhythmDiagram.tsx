@@ -37,8 +37,7 @@ function buildSegments(phases: readonly Phase[]): Segment[] {
       i += 1;
       continue;
     }
-    const kind: Segment['kind'] =
-      p.type === 'exhale' ? 'exhale' : p.type === 'hold' ? 'hold' : 'inhale';
+    const kind: Segment['kind'] = p.type === 'exhale' ? 'exhale' : p.type === 'hold' ? 'hold' : 'inhale';
     out.push({
       kind,
       ms: p.ms,
@@ -64,14 +63,8 @@ export function RhythmDiagram({ phases, compact = false }: { phases: readonly Ph
     <div class={compact ? 'breath-diagram compact' : 'breath-diagram'} role="img" aria-label={aria}>
       <div class="breath-diagram-bars" aria-hidden="true">
         {segments.map((s, idx) => (
-          <span
-            key={idx}
-            class={`breath-seg breath-seg-${s.kind}`}
-            style={{ flexGrow: s.ms }}
-          >
-            {s.topupPct !== undefined && (
-              <span class="breath-seg-notch" style={{ left: `${s.topupPct}%` }} />
-            )}
+          <span key={idx} class={`breath-seg breath-seg-${s.kind}`} style={{ flexGrow: s.ms }}>
+            {s.topupPct !== undefined && <span class="breath-seg-notch" style={{ left: `${s.topupPct}%` }} />}
           </span>
         ))}
       </div>

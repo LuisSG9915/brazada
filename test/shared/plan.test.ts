@@ -3,7 +3,14 @@ import { activePlan, planEnd, planWeek, weekFocus, weekNumberFor, type PlanRow }
 import type { TrainingProfile } from '../../src/shared/training-profile';
 
 const plan = (o: Partial<PlanRow> = {}): PlanRow => ({
-  id: 'p1', name: 'Plan', goal: null, start_date: '2026-12-07', weeks: 4, days_per_week: 3, status: 'activo', ...o,
+  id: 'p1',
+  name: 'Plan',
+  goal: null,
+  start_date: '2026-12-07',
+  weeks: 4,
+  days_per_week: 3,
+  status: 'activo',
+  ...o,
 });
 
 const PERFIL: TrainingProfile = {
@@ -107,7 +114,10 @@ it('planWeek usa bloques de 7 días desde el inicio, aunque empiece a media sema
     expect(v.days[0].date).toBe('2026-12-16');
     expect(v.days[6].date).toBe('2026-12-22');
   }
-  expect(planWeek(PERFIL, p, '2026-12-23', [])).toMatchObject({ week: 2, days: [{ date: '2026-12-23' }, {}, {}, {}, {}, {}, {}] });
+  expect(planWeek(PERFIL, p, '2026-12-23', [])).toMatchObject({
+    week: 2,
+    days: [{ date: '2026-12-23' }, {}, {}, {}, {}, {}, {}],
+  });
 });
 
 it('planWeek: days_per_week es el tope; las sesiones hechas tienen prioridad', () => {

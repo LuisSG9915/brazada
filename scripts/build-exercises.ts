@@ -13,7 +13,10 @@ const fedb = JSON.parse(readFileSync('data/fedb/exercises.json', 'utf8')) as Fed
 const map = readFileSync('data/exercise-map.csv', 'utf8');
 const map2 = readFileSync('data/exercise-map-2.csv', 'utf8');
 writeFileSync('migrations/0054_exercises_2.sql', buildExerciseSql2(map2, fedb));
-writeFileSync('src/shared/exercise-meta.ts', buildExerciseMeta(map2, readFileSync('data/exercise-level.csv', 'utf8'), fedb));
+writeFileSync(
+  'src/shared/exercise-meta.ts',
+  buildExerciseMeta(map2, readFileSync('data/exercise-level.csv', 'utf8'), fedb),
+);
 console.log('migrations/0054_exercises_2.sql y src/shared/exercise-meta.ts escritos');
 
 if (process.argv.includes('--images')) {

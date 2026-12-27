@@ -10,13 +10,15 @@ const body = z.object({
   cursor: z.string().refine(isIsoDateTime).nullable(),
   /** Entidades que conoce el cliente; ausente en versiones anteriores a los hábitos. */
   entities: z.array(z.string().max(40)).max(100).optional(),
-  mutations: z.array(z.object({
-    id: z.string(),
-    entity: z.string(),
-    op: z.string(),
-    data: z.record(z.string(), z.unknown()),
-    updated_at: z.string(),
-  })),
+  mutations: z.array(
+    z.object({
+      id: z.string(),
+      entity: z.string(),
+      op: z.string(),
+      data: z.record(z.string(), z.unknown()),
+      updated_at: z.string(),
+    }),
+  ),
 });
 
 export const syncRoutes = new Hono<AppEnv>();
@@ -28,8 +30,17 @@ syncRoutes.post('/', async (c) => {
   }
   const parsed = body.safeParse(raw);
   if (!parsed.success) return c.json({ error: 'peticion_invalida' }, 400);
-  const { applied, rejected, stale } = await applyMutations(c.env.DB, c.var.userId, parsed.data.mutations as Mutation[]);
-  const { changes, cursor, more } = await changesSince(c.env.DB, c.var.userId, parsed.data.cursor, parsed.data.entities);
+  const { applied, rejected, stale } = await applyMutations(
+    c.env.DB,
+    c.var.userId,
+    parsed.data.mutations as Mutation[],
+  );
+  const { changes, cursor, more } = await changesSince(
+    c.env.DB,
+    c.var.userId,
+    parsed.data.cursor,
+    parsed.data.entities,
+  );
   // Lo que perdió el last-write-wins vuelve con la fila ganadora aunque su synced_at quede antes del cursor.
   const winners = await staleRows(c.env.DB, c.var.userId, stale);
   return c.json({ applied, rejected, changes: [...changes, ...winners], cursor: cursor || parsed.data.cursor, more });

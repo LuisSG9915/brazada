@@ -1,9 +1,23 @@
 import { it, expect } from 'vitest';
-import { trendRange, shiftPeriod, shiftMonths, meanClock, aggregateTrend, type TrendRow } from '../../src/shared/sleep-trends';
+import {
+  trendRange,
+  shiftPeriod,
+  shiftMonths,
+  meanClock,
+  aggregateTrend,
+  type TrendRow,
+} from '../../src/shared/sleep-trends';
 
 const m = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
 const st = [m('awake', 0, 24), m('light', 24, 192), m('rem', 192, 288), m('deep', 288, 384), m('light', 384, 480)];
-const row = (date: string, over: Partial<TrendRow> = {}): TrendRow => ({ date, sleep_h: 8, bed_time: '23:00', wake_time: '07:00', stages: st, ...over });
+const row = (date: string, over: Partial<TrendRow> = {}): TrendRow => ({
+  date,
+  sleep_h: 8,
+  bed_time: '23:00',
+  wake_time: '07:00',
+  stages: st,
+  ...over,
+});
 
 it('rangos: semana lun-dom, mes natural, año con 12 claves', () => {
   expect(trendRange('week', '2026-12-09')).toMatchObject({ start: '2026-12-07', end: '2026-12-13' });
@@ -42,7 +56,11 @@ it('aggregateTrend semana: buckets por día, promedios y fases', () => {
 });
 
 it('aggregateTrend año: promedia por mes y sin datos no inventa nada', () => {
-  const r = aggregateTrend([row('2026-03-01', { sleep_h: 7 }), row('2026-03-15', { sleep_h: 8 })], 'year', '2026-06-01');
+  const r = aggregateTrend(
+    [row('2026-03-01', { sleep_h: 7 }), row('2026-03-15', { sleep_h: 8 })],
+    'year',
+    '2026-06-01',
+  );
   expect(r.buckets[2]).toMatchObject({ key: '2026-03', sleep_h: 7.5, nights: 2 });
   expect(r.buckets[0].sleep_h).toBeNull();
   const empty = aggregateTrend([], 'month', '2026-12-09').summary;
@@ -53,11 +71,22 @@ it('aggregateTrend: FC en reposo y VFC (incluye filas sin sueño; no cuentan com
   const rows = [
     row('2026-12-07', { resting_hr: 60, hrv_ms: 40, spo2_pct: 96 }),
     row('2026-12-08', { resting_hr: 64, hrv_ms: 44.5, spo2_pct: 97.5 }),
-    { date: '2026-12-09', sleep_h: null, bed_time: null, wake_time: null, stages: [], resting_hr: 62, hrv_ms: null } as TrendRow,
+    {
+      date: '2026-12-09',
+      sleep_h: null,
+      bed_time: null,
+      wake_time: null,
+      stages: [],
+      resting_hr: 62,
+      hrv_ms: null,
+    } as TrendRow,
   ];
   const r = aggregateTrend(rows, 'week', '2026-12-09');
   expect(r.summary).toMatchObject({ nights: 2, avgHr: 62, avgHrv: 42.3, avgSpo2: 96.8 });
   expect(r.buckets[2]).toMatchObject({ nights: 0, sleep_h: null, hr: 62, hrv: null });
   expect(r.buckets[0]).toMatchObject({ hr: 60, hrv: 40 });
-  expect(aggregateTrend([row('2026-12-07')], 'week', '2026-12-09').summary).toMatchObject({ avgHr: null, avgHrv: null });
+  expect(aggregateTrend([row('2026-12-07')], 'week', '2026-12-09').summary).toMatchObject({
+    avgHr: null,
+    avgHrv: null,
+  });
 });

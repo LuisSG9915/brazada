@@ -1,11 +1,19 @@
 import { it, expect, describe } from 'vitest';
 import {
-  CYCLE_MAX_DAYS, CYCLE_MIN_DAYS, cyclePhase, cycleSummary, periodStarts, type CycleLogRow,
+  CYCLE_MAX_DAYS,
+  CYCLE_MIN_DAYS,
+  cyclePhase,
+  cycleSummary,
+  periodStarts,
+  type CycleLogRow,
 } from '../../src/shared/cycle';
 import { addDays } from '../../src/shared/dates';
 
-const log = (local_date: string, flow: number | null, extra: Partial<CycleLogRow> = {}): CycleLogRow =>
-  ({ local_date, flow, ...extra });
+const log = (local_date: string, flow: number | null, extra: Partial<CycleLogRow> = {}): CycleLogRow => ({
+  local_date,
+  flow,
+  ...extra,
+});
 
 it('el rango válido de ciclos es de 21 a 45 días', () => {
   expect(CYCLE_MIN_DAYS).toBe(21);
@@ -14,9 +22,12 @@ it('el rango válido de ciclos es de 21 a 45 días', () => {
 
 it('periodStarts agrupa días consecutivos con flujo y abre tanda tras un hueco', () => {
   const logs = [
-    log('2026-11-02', 3), log('2026-11-01', 2), log('2026-11-03', 1), // mismo periodo, desordenado
+    log('2026-11-02', 3),
+    log('2026-11-01', 2),
+    log('2026-11-03', 1), // mismo periodo, desordenado
     log('2026-11-05', 0), // sin sangrado: no cuenta
-    log('2026-11-29', 2), log('2026-11-30', 1),
+    log('2026-11-29', 2),
+    log('2026-11-30', 1),
     log('2026-12-01', 0, { deleted_at: '2026-12-02T00:00:00Z' }), // borrado: no cuenta
   ];
   expect(periodStarts(logs)).toEqual(['2026-11-01', '2026-11-29']);
@@ -37,8 +48,11 @@ it('cycleSummary: promedio, min/max, próximo periodo y día del ciclo', () => {
 
 it('ciclos fuera de 21–45 días no cuentan para el promedio', () => {
   const logs = [
-    log('2026-10-01', 2), log('2026-10-05', 2), // 4 días: inválido
-    log('2026-11-01', 2), log('2026-11-29', 2), log('2026-12-27', 2), // 27, 28 y 29
+    log('2026-10-01', 2),
+    log('2026-10-05', 2), // 4 días: inválido
+    log('2026-11-01', 2),
+    log('2026-11-29', 2),
+    log('2026-12-27', 2), // 27, 28 y 29
   ];
   const s = cycleSummary(logs, '2026-12-27');
   expect(s.avgLength).toBe(28); // (27+28+28)/3 ≈ 27.7
@@ -61,7 +75,14 @@ it('cyclePhase reparte menstruación, folicular, ovulación y lutea', () => {
 
 it('sin registros: resumen vacío', () => {
   expect(cycleSummary([], '2026-12-27')).toEqual({
-    starts: [], avgLength: null, min: null, max: null, nextPeriod: null, daysLate: null, dayOfCycle: null, phase: null,
+    starts: [],
+    avgLength: null,
+    min: null,
+    max: null,
+    nextPeriod: null,
+    daysLate: null,
+    dayOfCycle: null,
+    phase: null,
   });
 });
 

@@ -7,7 +7,15 @@ import { todayLocal } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
 import { CYCLE_ENERGY_NOTE } from '../../shared/mood-support';
 import {
-  CYCLE_MAX_DAYS, CYCLE_SYMPTOMS, CYCLEDisclaimer, FLOW_LABEL, PHASE_LABEL, cycleSummary, amenorrheaDays, AMENORRHEA_NOTE, type CycleLogRow,
+  CYCLE_MAX_DAYS,
+  CYCLE_SYMPTOMS,
+  CYCLEDisclaimer,
+  FLOW_LABEL,
+  PHASE_LABEL,
+  cycleSummary,
+  amenorrheaDays,
+  AMENORRHEA_NOTE,
+  type CycleLogRow,
 } from '../../shared/cycle';
 import { IconBack, IconChevronLeft, IconChevronRight } from '../components/Icons';
 
@@ -45,20 +53,31 @@ export function Ciclo() {
     setLogs(rows.filter((l) => !l.deleted_at));
   }
 
-  useEffect(() => { void reload().catch(() => undefined); }, []);
   useEffect(() => {
-    void localDb.table('profile').get('profile').then((row) => setDeficitGoal(row?.goal === 'perder' || row?.goal === 'recomposicion')).catch(() => undefined);
+    void reload().catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    void localDb
+      .table('profile')
+      .get('profile')
+      .then((row) => setDeficitGoal(row?.goal === 'perder' || row?.goal === 'recomposicion'))
+      .catch(() => undefined);
   }, []);
 
   // El borrador del día elegido sale del registro guardado (si lo hay).
   useEffect(() => {
     const l = logs.find((x) => x.local_date === selected);
-    if (!l) { setDraft(emptyDraft()); return; }
+    if (!l) {
+      setDraft(emptyDraft());
+      return;
+    }
     let symptoms: string[] = [];
     try {
       const parsed = JSON.parse(l.symptoms ?? '[]');
       if (Array.isArray(parsed)) symptoms = parsed.filter((s): s is string => typeof s === 'string');
-    } catch { /* JSON inválido: empieza limpio */ }
+    } catch {
+      /* JSON inválido: empieza limpio */
+    }
     setDraft({ flow: l.flow ?? null, symptoms, notes: l.notes ?? '' });
   }, [selected, logs]);
 
@@ -102,36 +121,70 @@ export function Ciclo() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/'); }}>
+        <a
+          class="back-btn"
+          href="/"
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/');
+          }}
+        >
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Ciclo</h1></div>
+        <div class="subbar-title">
+          <h1>Ciclo</h1>
+        </div>
       </header>
 
       <section class="card" aria-label="Resumen del ciclo">
         <h2>Resumen</h2>
         {summary.starts.length === 0 ? (
-          <p class="muted">Aún no hay días de sangrado registrados. Marca los días en el calendario para ver la estimación.</p>
+          <p class="muted">
+            Aún no hay días de sangrado registrados. Marca los días en el calendario para ver la estimación.
+          </p>
         ) : (
           <>
             {summary.dayOfCycle != null && (
-              <p>Día <strong class="num">{summary.dayOfCycle}</strong> del ciclo
-                {summary.phase ? <> · {PHASE_LABEL[summary.phase]}</> : null}</p>
+              <p>
+                Día <strong class="num">{summary.dayOfCycle}</strong> del ciclo
+                {summary.phase ? <> · {PHASE_LABEL[summary.phase]}</> : null}
+              </p>
             )}
             {summary.avgLength != null ? (
               <p class="muted">
                 Ciclos de <span class="num">{summary.min}</span> a <span class="num">{summary.max}</span> días ·
                 promedio <span class="num">{summary.avgLength}</span> días
-                {summary.nextPeriod && !stale ? (late > 0
-                  ? <> · se esperaba el {formatShortDateEs(summary.nextPeriod)}, hace <span class="num">{late}</span> {late === 1 ? 'día' : 'días'}</>
-                  : <> · próximo periodo estimado: {formatShortDateEs(summary.nextPeriod)}</>) : null}
+                {summary.nextPeriod && !stale ? (
+                  late > 0 ? (
+                    <>
+                      {' '}
+                      · se esperaba el {formatShortDateEs(summary.nextPeriod)}, hace <span class="num">{late}</span>{' '}
+                      {late === 1 ? 'día' : 'días'}
+                    </>
+                  ) : (
+                    <> · próximo periodo estimado: {formatShortDateEs(summary.nextPeriod)}</>
+                  )
+                ) : null}
               </p>
             ) : (
               <p class="muted">Con dos periodos registrados calculo tu promedio y el próximo periodo estimado.</p>
             )}
-            {amenorrheaDays(logs, today) != null && <p class="banner banner-alert" role="note">{AMENORRHEA_NOTE}</p>}
-            {(stale || late >= 14) && deficitGoal && <p class="muted" role="note">{CYCLE_ENERGY_NOTE}</p>}
-            {stale && <p class="muted">Más de {CYCLE_MAX_DAYS} días sin un inicio registrado. Revisa si falta alguno en el calendario.</p>}
+            {amenorrheaDays(logs, today) != null && (
+              <p class="banner banner-alert" role="note">
+                {AMENORRHEA_NOTE}
+              </p>
+            )}
+            {(stale || late >= 14) && deficitGoal && (
+              <p class="muted" role="note">
+                {CYCLE_ENERGY_NOTE}
+              </p>
+            )}
+            {stale && (
+              <p class="muted">
+                Más de {CYCLE_MAX_DAYS} días sin un inicio registrado. Revisa si falta alguno en el calendario.
+              </p>
+            )}
           </>
         )}
         <p class="muted ciclo-disclaimer">{CYCLEDisclaimer}</p>
@@ -139,28 +192,49 @@ export function Ciclo() {
 
       <section class="card" aria-label="Calendario del ciclo">
         <div class="ciclo-month-nav">
-          <button type="button" class="icon-btn" aria-label="Mes anterior" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Mes anterior"
+            onClick={() => setMonth((m) => shiftMonth(m, -1))}
+          >
             <IconChevronLeft size={20} />
           </button>
           <h2>{monthTitle(month)}</h2>
-          <button type="button" class="icon-btn" aria-label="Mes siguiente" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Mes siguiente"
+            onClick={() => setMonth((m) => shiftMonth(m, 1))}
+          >
             <IconChevronRight size={20} />
           </button>
         </div>
         <div class="ciclo-cal" role="grid" aria-label={`Días de ${monthTitle(month)}`}>
-          {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i} class="ciclo-dow" aria-hidden="true">{d}</span>)}
-          {Array.from({ length: firstWeekday }, (_, i) => <span key={`p${i}`} aria-hidden="true" />)}
+          {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => (
+            <span key={i} class="ciclo-dow" aria-hidden="true">
+              {d}
+            </span>
+          ))}
+          {Array.from({ length: firstWeekday }, (_, i) => (
+            <span key={`p${i}`} aria-hidden="true" />
+          ))}
           {days.map((d) => {
             const log = logByDate.get(d);
             const hasFlow = log != null && log.flow != null && log.flow > 0;
             const hasNotes = log != null && (log.flow != null || log.symptoms || log.notes);
             return (
-              <button key={d} type="button"
+              <button
+                key={d}
+                type="button"
                 class={`ciclo-day${hasFlow ? ' flow' : hasNotes ? ' spot' : ''}${d === selected ? ' sel' : ''}${d === today ? ' today' : ''}`}
                 aria-pressed={d === selected}
                 aria-label={`${formatShortDateEs(d)}: ${hasFlow ? `sangrado (${FLOW_LABEL[log!.flow!]})` : hasNotes ? 'con notas' : 'sin registro'}`}
-                onClick={() => setSelected(d)}>
-                <span class="num" aria-hidden="true">{Number(d.slice(8))}</span>
+                onClick={() => setSelected(d)}
+              >
+                <span class="num" aria-hidden="true">
+                  {Number(d.slice(8))}
+                </span>
               </button>
             );
           })}
@@ -177,8 +251,13 @@ export function Ciclo() {
           <legend>Sangrado</legend>
           <div class="chips" role="group" aria-label="Nivel de sangrado">
             {[0, 1, 2, 3, 4].map((v) => (
-              <button key={v} type="button" class={draft.flow === v ? 'chip on' : 'chip'} aria-pressed={draft.flow === v}
-                onClick={() => setDraft((d) => ({ ...d, flow: d.flow === v ? null : v }))}>
+              <button
+                key={v}
+                type="button"
+                class={draft.flow === v ? 'chip on' : 'chip'}
+                aria-pressed={draft.flow === v}
+                onClick={() => setDraft((d) => ({ ...d, flow: d.flow === v ? null : v }))}
+              >
                 {FLOW_LABEL[v]}
               </button>
             ))}
@@ -188,8 +267,13 @@ export function Ciclo() {
           <legend>Síntomas</legend>
           <div class="chips" role="group" aria-label="Síntomas">
             {CYCLE_SYMPTOMS.map((s) => (
-              <button key={s.id} type="button" class={draft.symptoms.includes(s.id) ? 'chip on' : 'chip'} aria-pressed={draft.symptoms.includes(s.id)}
-                onClick={() => toggleSymptom(s.id)}>
+              <button
+                key={s.id}
+                type="button"
+                class={draft.symptoms.includes(s.id) ? 'chip on' : 'chip'}
+                aria-pressed={draft.symptoms.includes(s.id)}
+                onClick={() => toggleSymptom(s.id)}
+              >
                 {s.label}
               </button>
             ))}
@@ -197,11 +281,18 @@ export function Ciclo() {
         </fieldset>
         <div class="ciclo-field">
           <label for="ciclo-notes">Notas</label>
-          <textarea id="ciclo-notes" rows={2} maxLength={2000} value={draft.notes}
+          <textarea
+            id="ciclo-notes"
+            rows={2}
+            maxLength={2000}
+            value={draft.notes}
             placeholder="Algo que quieras recordar de este día"
-            onInput={(e) => setDraft((d) => ({ ...d, notes: (e.target as HTMLTextAreaElement).value }))} />
+            onInput={(e) => setDraft((d) => ({ ...d, notes: (e.target as HTMLTextAreaElement).value }))}
+          />
         </div>
-        <button type="button" class="btn primary full" disabled={busy} onClick={() => void saveDay()}>Guardar día</button>
+        <button type="button" class="btn primary full" disabled={busy} onClick={() => void saveDay()}>
+          Guardar día
+        </button>
       </section>
     </main>
   );

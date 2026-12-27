@@ -6,7 +6,17 @@ vi.mock('../../src/web/api', () => ({ apiJson: () => reply(), apiFetch: vi.fn() 
 import { Hallazgos } from '../../src/web/screens/Hallazgos';
 
 it('muestra cada hallazgo con su detalle y la nota de que no son causas', async () => {
-  reply = async () => ({ days_logged: 50, findings: [{ id: 'entreno_calorias', title: 'Comes más los días que entrenas', detail: 'Los días con entreno promedias 2400 kcal.', samples: 40 }] });
+  reply = async () => ({
+    days_logged: 50,
+    findings: [
+      {
+        id: 'entreno_calorias',
+        title: 'Comes más los días que entrenas',
+        detail: 'Los días con entreno promedias 2400 kcal.',
+        samples: 40,
+      },
+    ],
+  });
   render(<Hallazgos />);
   expect(await screen.findByText('Comes más los días que entrenas')).toBeTruthy();
   expect(screen.getByText('Basado en 40 días.')).toBeTruthy();
@@ -25,7 +35,9 @@ const setOnline = (v: boolean) => Object.defineProperty(navigator, 'onLine', { v
 
 it('sin conexión', async () => {
   setOnline(false);
-  reply = async () => { throw new Error('offline'); };
+  reply = async () => {
+    throw new Error('offline');
+  };
   render(<Hallazgos />);
   expect(await screen.findByText('Sin conexión')).toBeTruthy();
   setOnline(true);
@@ -34,7 +46,10 @@ it('sin conexión', async () => {
 it('con señal pero con error del servidor: lo dice distinto y ofrece Reintentar', async () => {
   setOnline(true);
   let n = 0;
-  reply = async () => { if (n++ === 0) throw new Error('500'); return { days_logged: 3, findings: [] }; };
+  reply = async () => {
+    if (n++ === 0) throw new Error('500');
+    return { days_logged: 3, findings: [] };
+  };
   render(<Hallazgos />);
   expect(await screen.findByText('No pudimos cargar tus patrones')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -45,8 +60,20 @@ it('muestra la categoría de los nuevos hallazgos (sueño, entreno, micronutrien
   reply = async () => ({
     days_logged: 35,
     findings: [
-      { id: 'cena_tardia_sueno', category: 'sueno', title: 'Cuando cenas tarde duermes menos', detail: 'Detalle sueño.', samples: 20 },
-      { id: 'micronutrientes_bajos', category: 'micronutrientes', title: 'Algunos micronutrientes estuvieron bajos esta semana', detail: 'Detalle micros.', samples: 7 },
+      {
+        id: 'cena_tardia_sueno',
+        category: 'sueno',
+        title: 'Cuando cenas tarde duermes menos',
+        detail: 'Detalle sueño.',
+        samples: 20,
+      },
+      {
+        id: 'micronutrientes_bajos',
+        category: 'micronutrientes',
+        title: 'Algunos micronutrientes estuvieron bajos esta semana',
+        detail: 'Detalle micros.',
+        samples: 7,
+      },
     ],
   });
   render(<Hallazgos />);

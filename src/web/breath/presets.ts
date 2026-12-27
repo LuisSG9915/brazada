@@ -18,10 +18,18 @@ export type BreathPrefs = {
 export type BreathPreset = { id: string; name: string; phases: Phase[] };
 
 function read(key: string): unknown {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
 }
 function write(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 const isSoundscape = (v: unknown): v is SoundscapeId =>

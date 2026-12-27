@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dayRange, effectiveSource, isWide, itemError, kcalLabel, mealError, rangeText, remainingLabel, toRange,
+  dayRange,
+  effectiveSource,
+  isWide,
+  itemError,
+  kcalLabel,
+  mealError,
+  rangeText,
+  remainingLabel,
+  toRange,
   type RangeItem,
 } from '../../src/shared/kcal-range';
 
 const taco = { kcal: 729, grams: 300, ai_grams: 300, ai_confidence: 0.9, grams_source: 'cuenta' } as const;
-const dia = dayRange([{ kcal: 500, kcal_err: 125 }, { kcal: 700, kcal_err: 175 }, { kcal: 600, kcal_err: 150 }])!;
+const dia = dayRange([
+  { kcal: 500, kcal_err: 125 },
+  { kcal: 700, kcal_err: 175 },
+  { kcal: 600, kcal_err: 150 },
+])!;
 
 describe('effectiveSource', () => {
   it('deduce el origen cuando falta grams_source', () => {
@@ -20,7 +32,9 @@ describe('effectiveSource', () => {
     expect(effectiveSource({ kcal: 100, grams: 250, ai_grams: 100 }, 'photo')).toBe('persona');
   });
   it('respeta cal_factor al comparar', () => {
-    expect(effectiveSource({ kcal: 1, grams: 120, ai_grams: 100, cal_factor: 1.2, grams_source: 'texto' })).toBe('texto');
+    expect(effectiveSource({ kcal: 1, grams: 120, ai_grams: 100, cal_factor: 1.2, grams_source: 'texto' })).toBe(
+      'texto',
+    );
   });
   it('ajuste y persona no se revisan contra ai_grams', () => {
     expect(effectiveSource({ kcal: 1, grams: 50, ai_grams: 100, grams_source: 'ajuste' })).toBe('ajuste');
@@ -28,7 +42,9 @@ describe('effectiveSource', () => {
   });
   it('una estimación recortada al tope de gramos sigue siendo estimación', () => {
     expect(effectiveSource({ kcal: 1, grams: 2000, ai_grams: 2500, grams_source: 'foto' })).toBe('foto');
-    expect(effectiveSource({ kcal: 1, grams: 2000, ai_grams: 1800, cal_factor: 1.2, grams_source: 'texto' })).toBe('texto');
+    expect(effectiveSource({ kcal: 1, grams: 2000, ai_grams: 1800, cal_factor: 1.2, grams_source: 'texto' })).toBe(
+      'texto',
+    );
     expect(effectiveSource({ kcal: 1, grams: 1500, ai_grams: 2500, grams_source: 'foto' })).toBe('persona');
   });
   it('tolerancia: max(1 g, 2 %)', () => {
@@ -41,8 +57,12 @@ describe('effectiveSource', () => {
 
 describe('itemError', () => {
   it('ejemplos del plan', () => {
-    expect(itemError({ kcal: 400, grams: 100, ai_grams: 100, ai_confidence: 0.6, grams_source: 'foto' })).toBeCloseTo(180);
-    expect(itemError({ kcal: 400, grams: 120, ai_grams: 100, ai_confidence: 0.6, cal_factor: 1.2, grams_source: 'foto' })).toBeCloseTo(100);
+    expect(itemError({ kcal: 400, grams: 100, ai_grams: 100, ai_confidence: 0.6, grams_source: 'foto' })).toBeCloseTo(
+      180,
+    );
+    expect(
+      itemError({ kcal: 400, grams: 120, ai_grams: 100, ai_confidence: 0.6, cal_factor: 1.2, grams_source: 'foto' }),
+    ).toBeCloseTo(100);
   });
   const base = { kcal: 1000, grams: 100, ai_grams: 100 };
   const casos: [RangeItem['grams_source'], number, number, number, number][] = [
@@ -61,9 +81,15 @@ describe('itemError', () => {
     expect(e(null)).toBeCloseTo(1000 * sin);
   });
   it('cal_factor limita foto/texto a 0.25 pero no sube otros', () => {
-    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: null, grams_source: 'texto' })).toBeCloseTo(250);
-    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: 0.9, grams_source: 'texto' })).toBeCloseTo(250);
-    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: 0.9, grams_source: 'cuenta' })).toBeCloseTo(200);
+    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: null, grams_source: 'texto' })).toBeCloseTo(
+      250,
+    );
+    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: 0.9, grams_source: 'texto' })).toBeCloseTo(
+      250,
+    );
+    expect(itemError({ ...base, grams: 110, cal_factor: 1.1, ai_confidence: 0.9, grams_source: 'cuenta' })).toBeCloseTo(
+      200,
+    );
   });
   it('usa inputMode para el origen deducido', () => {
     const i = { kcal: 1000, grams: 100, ai_grams: 100, ai_confidence: 0.9 };
@@ -87,7 +113,12 @@ describe('mealError y dayRange', () => {
   });
   it('null sin comidas o con kcal_err faltante', () => {
     expect(dayRange([{ kcal: 500, kcal_err: 125 }, { kcal: 700 }])).toBeNull();
-    expect(dayRange([{ kcal: 500, kcal_err: 125 }, { kcal: 700, kcal_err: null }])).toBeNull();
+    expect(
+      dayRange([
+        { kcal: 500, kcal_err: 125 },
+        { kcal: 700, kcal_err: null },
+      ]),
+    ).toBeNull();
     expect(dayRange([])).toBeNull();
   });
 });

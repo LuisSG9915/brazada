@@ -119,8 +119,9 @@ export function normalizeMuscleGroups(raw: string[] | string | null | undefined)
 }
 
 function monthNameEs(ym: string): string {
-  const name = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', month: 'long' })
-    .format(new Date(`${ym}-01T00:00:00Z`));
+  const name = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', month: 'long' }).format(
+    new Date(`${ym}-01T00:00:00Z`),
+  );
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
@@ -135,7 +136,11 @@ function prevMonth(ym: string): string {
   return d.toISOString().slice(0, 7);
 }
 
-export function periodWindow(today: string, period: MusclePeriod, offset: 0 | 1): { from: string; to: string; label: string } {
+export function periodWindow(
+  today: string,
+  period: MusclePeriod,
+  offset: 0 | 1,
+): { from: string; to: string; label: string } {
   if (period === 'day') {
     const d = offset === 0 ? today : addDays(today, -1);
     const prefix = offset === 0 ? 'Hoy' : 'Ayer';
@@ -184,14 +189,21 @@ const ACTIVITY_LABELS: Record<string, string> = {
   otro: 'Movimiento',
 };
 
-function calmNote(label: string, level: HeatLevel, lastDate: string | null, today: string, period: MusclePeriod): string {
-  const when = lastDate == null
-    ? ''
-    : lastDate === today
-      ? 'Hoy'
-      : lastDate === addDays(today, -1)
-        ? 'Ayer'
-        : `El ${formatShortDateEs(lastDate)}`;
+function calmNote(
+  label: string,
+  level: HeatLevel,
+  lastDate: string | null,
+  today: string,
+  period: MusclePeriod,
+): string {
+  const when =
+    lastDate == null
+      ? ''
+      : lastDate === today
+        ? 'Hoy'
+        : lastDate === addDays(today, -1)
+          ? 'Ayer'
+          : `El ${formatShortDateEs(lastDate)}`;
 
   if (level === 0) {
     return period === 'day'
@@ -220,11 +232,18 @@ function buildBubble(
   totalSeries: number,
   muscles: Record<MuscleGroup, MuscleEntry>,
 ): string {
-  const periodPhrase = period === 'day'
-    ? (offset === 0 ? 'hoy' : 'ayer')
-    : period === 'week'
-      ? (offset === 0 ? 'esta semana' : 'la semana pasada')
-      : (offset === 0 ? 'este mes' : 'el mes pasado');
+  const periodPhrase =
+    period === 'day'
+      ? offset === 0
+        ? 'hoy'
+        : 'ayer'
+      : period === 'week'
+        ? offset === 0
+          ? 'esta semana'
+          : 'la semana pasada'
+        : offset === 0
+          ? 'este mes'
+          : 'el mes pasado';
 
   if (totalSeries === 0) {
     return `Sin sesiones registradas ${periodPhrase}. Descansar también es parte del ritmo; cuando te apetezca, aquí te acompaño.`;
@@ -256,18 +275,19 @@ export function computeMuscleSnapshot(input: {
 }): MuscleSnapshot {
   const { today, period, offset, workouts, gymSets, swimSets, exercises } = input;
   const win = periodWindow(today, period, offset);
-  const activeWorkouts = workouts.filter(
-    (w) => !w.deleted_at && w.local_date >= win.from && w.local_date <= win.to,
-  );
+  const activeWorkouts = workouts.filter((w) => !w.deleted_at && w.local_date >= win.from && w.local_date <= win.to);
   const byId = new Map(activeWorkouts.map((w) => [w.id, w]));
   const exMap = new Map(exercises.map((e) => [e.id, e]));
 
-  const raw: Record<MuscleGroup, {
-    weight: number;
-    sessions: Set<string>;
-    lastDate: string | null;
-    chips: Map<string, number>;
-  }> = {
+  const raw: Record<
+    MuscleGroup,
+    {
+      weight: number;
+      sessions: Set<string>;
+      lastDate: string | null;
+      chips: Map<string, number>;
+    }
+  > = {
     pecho: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
     espalda: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
     hombro: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
@@ -327,20 +347,18 @@ export function computeMuscleSnapshot(input: {
 
     if (w.kind === 'swim') {
       const sets = swimByWorkout.get(w.id) ?? [];
-      const dist = Number(w.distance_m) || sets.reduce((sum, s) => sum + (Number(s.reps) || 1) * (Number(s.distance_m) || 0), 0);
+      const dist =
+        Number(w.distance_m) || sets.reduce((sum, s) => sum + (Number(s.reps) || 1) * (Number(s.distance_m) || 0), 0);
       const mins = Math.round(Number(w.duration_min) || 0);
-      const chip = dist > 0
-        ? `Natación · ${dist.toLocaleString('es-MX')} m`
-        : `Alberca · ${mins || 30} min`;
+      const chip = dist > 0 ? `Natación · ${dist.toLocaleString('es-MX')} m` : `Alberca · ${mins || 30} min`;
 
       if (sets.length > 0) {
         const unitWeight = Math.max(0.5, Math.min(1.5, sets.length > 8 ? 0.5 : 1));
         for (const s of sets) {
           const stroke = s.stroke ? fold(s.stroke) : 'default';
           const weights = SWIM_WEIGHTS[stroke] ?? SWIM_WEIGHTS.default;
-          const setChip = s.stroke && s.distance_m
-            ? `Alberca ${s.stroke} · ${(Number(s.reps) || 1) * Number(s.distance_m)} m`
-            : chip;
+          const setChip =
+            s.stroke && s.distance_m ? `Alberca ${s.stroke} · ${(Number(s.reps) || 1) * Number(s.distance_m)} m` : chip;
           for (const [g, wt] of Object.entries(weights) as [MuscleGroup, number][]) {
             addContribution(g, unitWeight * wt, w, setChip);
           }

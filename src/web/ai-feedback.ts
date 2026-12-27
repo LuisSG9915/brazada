@@ -10,7 +10,9 @@ export function recordAiFeedback(runId: string, ok: boolean): void {
     const keys = Object.keys(map);
     for (const k of keys.slice(0, Math.max(0, keys.length - MAX))) delete map[k];
     localStorage.setItem(KEY, JSON.stringify(map));
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 export function getAiFeedback(runId: string): boolean | null {

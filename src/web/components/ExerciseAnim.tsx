@@ -7,7 +7,17 @@ const FRAME_S = 1 / 32;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Movimiento completo en bucle. Con movimiento reducido espera a que la persona lo pida; fuera de pantalla se detiene. */
-export function ExerciseAnim({ move, name, paused = false, holding = false }: { move: Move; name: string; paused?: boolean; holding?: boolean }) {
+export function ExerciseAnim({
+  move,
+  name,
+  paused = false,
+  holding = false,
+}: {
+  move: Move;
+  name: string;
+  paused?: boolean;
+  holding?: boolean;
+}) {
   /** Con el tiempo de la serie corriendo, una postura que se aguanta no se mueve. */
   const steady = holding && move.steadyAt != null;
   const [playing, setPlaying] = useState(() => !reducedMotion());
@@ -68,8 +78,14 @@ export function ExerciseAnim({ move, name, paused = false, holding = false }: { 
         <p>{phase}</p>
         {!paused && !steady && (
           <>
-            <button type="button" aria-pressed={slow} aria-label={`Lento: ${name}`} onClick={() => setSlow(!slow)}>Lento</button>
-            <button type="button" aria-label={`${playing ? 'Pausar' : 'Ver'} movimiento de ${name}`} onClick={() => setPlaying(!playing)}>
+            <button type="button" aria-pressed={slow} aria-label={`Lento: ${name}`} onClick={() => setSlow(!slow)}>
+              Lento
+            </button>
+            <button
+              type="button"
+              aria-label={`${playing ? 'Pausar' : 'Ver'} movimiento de ${name}`}
+              onClick={() => setPlaying(!playing)}
+            >
               {playing ? '❚❚' : '▶'}
             </button>
           </>

@@ -59,9 +59,7 @@ describe('detectComboSuggestions', () => {
 
     const res = detectComboSuggestions({
       meals,
-      existingRecipes: [
-        { id: 'r1', name: 'Mi post-entreno', is_combo: 1, food_ids: ['f_yogurt', 'f_platano'] },
-      ],
+      existingRecipes: [{ id: 'r1', name: 'Mi post-entreno', is_combo: 1, food_ids: ['f_yogurt', 'f_platano'] }],
     });
     expect(res).toEqual([]);
   });

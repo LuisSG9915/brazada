@@ -9,10 +9,16 @@ it('lunes de la semana', () => {
 });
 
 it('tendencia: interpola los días sin pesaje y aplica α = 0.1', () => {
-  const t = trendSeries([{ date: '2026-12-01', kg: 80 }, { date: '2026-12-03', kg: 82 }], '2026-12-05');
+  const t = trendSeries(
+    [
+      { date: '2026-12-01', kg: 80 },
+      { date: '2026-12-03', kg: 82 },
+    ],
+    '2026-12-05',
+  );
   expect(t.get('2026-12-01')).toBe(80);
-  expect(t.get('2026-12-02')).toBeCloseTo(80.1, 5);   // crudo interpolado 81
-  expect(t.get('2026-12-03')).toBeCloseTo(80.29, 5);  // crudo 82
+  expect(t.get('2026-12-02')).toBeCloseTo(80.1, 5); // crudo interpolado 81
+  expect(t.get('2026-12-03')).toBeCloseTo(80.29, 5); // crudo 82
   expect(t.get('2026-12-04')).toBeCloseTo(80.29 + 0.1 * (82 - 80.29), 5); // sin pesajes después: mantiene 82
   expect(t.has('2026-11-30')).toBe(false);
 });
@@ -48,24 +54,55 @@ it('confianza según semanas válidas', () => {
 });
 
 const profile = { sex: 'M' as const, heightCm: 178, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
-const swim: WorkoutInput & { srpe: number } = { kind: 'swim', rpe: 6, durationMin: 60, movingMin: 45, stroke: 'crol', srpe: 360 };
+const swim: WorkoutInput & { srpe: number } = {
+  kind: 'swim',
+  rpe: 6,
+  durationMin: 60,
+  movingMin: 45,
+  stroke: 'crol',
+  srpe: 360,
+};
 
 it('metas con TDEE adaptativo: sustituye la fórmula y suma solo el ejercicio del día', () => {
   const formula = dailyTargets({ profile, weightKg: 80, age: 35, workouts: [] });
   expect(formula.basis.tdee_source).toBe('formula');
-  const rest = dailyTargets({ profile, weightKg: 80, age: 35, workouts: [], adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 } });
+  const rest = dailyTargets({
+    profile,
+    weightKg: 80,
+    age: 35,
+    workouts: [],
+    adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 },
+  });
   expect(rest.kcal).toBe(2600);
   expect(rest.basis.tdee_source).toBe('adaptive');
-  const withSwim = dailyTargets({ profile, weightKg: 80, age: 35, workouts: [swim], adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 } });
+  const withSwim = dailyTargets({
+    profile,
+    weightKg: 80,
+    age: 35,
+    workouts: [swim],
+    adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 },
+  });
   const exercise = withSwim.basis.exercise_kcal as number;
   expect(withSwim.kcal).toBeCloseTo(2600 + exercise, -1);
   expect(withSwim.kcal).toBeGreaterThan(rest.kcal);
 });
 
 it('el ajuste por objetivo y el suelo de mantenimiento siguen aplicando con TDEE adaptativo', () => {
-  const lose = dailyTargets({ profile: { ...profile, goal: 'perder' }, weightKg: 80, age: 35, workouts: [], adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 } });
+  const lose = dailyTargets({
+    profile: { ...profile, goal: 'perder' },
+    weightKg: 80,
+    age: 35,
+    workouts: [],
+    adaptive: { tdeeKcal: 2800, exerciseAvgKcal: 200 },
+  });
   expect(lose.kcal).toBe(Math.round(2600 * 0.85));
-  const floor = dailyTargets({ profile, weightKg: 80, age: 35, workouts: [], adaptive: { tdeeKcal: 1300, exerciseAvgKcal: 900 } });
+  const floor = dailyTargets({
+    profile,
+    weightKg: 80,
+    age: 35,
+    workouts: [],
+    adaptive: { tdeeKcal: 1300, exerciseAvgKcal: 900 },
+  });
   expect(floor.kcal).toBe(1500);
   expect(floor.basis).toMatchObject({ safety_floor: 1500, safety_floor_applied: true });
 });

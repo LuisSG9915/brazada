@@ -115,9 +115,20 @@ export function useBreathRun(opts: {
   const phaseBarRef = useRef<HTMLDivElement | null>(null);
 
   const e = useRef<Engine>({
-    session: null, phases: [], base: [], doneMs: 0, doneCycles: 0, countdownEnd: 0, stage: 'idle',
-    tempo: 0, pending: null, pendingAfterCycle: 0, lastKey: -1, lastSoundAt: 0,
-    hiddenInCountdown: false, suppressInitialChime: false,
+    session: null,
+    phases: [],
+    base: [],
+    doneMs: 0,
+    doneCycles: 0,
+    countdownEnd: 0,
+    stage: 'idle',
+    tempo: 0,
+    pending: null,
+    pendingAfterCycle: 0,
+    lastKey: -1,
+    lastSoundAt: 0,
+    hiddenInCountdown: false,
+    suppressInitialChime: false,
   });
   const hapticsRef = useRef(opts.haptics);
   hapticsRef.current = opts.haptics;
@@ -132,7 +143,10 @@ export function useBreathRun(opts: {
   const onAutoPauseRef = useRef(opts.onAutoPause);
   onAutoPauseRef.current = opts.onAutoPause;
 
-  const setStageBoth = (s: RunStage) => { e.current.stage = s; setStage(s); };
+  const setStageBoth = (s: RunStage) => {
+    e.current.stage = s;
+    setStage(s);
+  };
 
   const summarize = (completed: boolean): RunSummary => {
     const r = e.current;
@@ -246,7 +260,10 @@ export function useBreathRun(opts: {
           r.session.start();
           st = r.session.state();
         }
-        if (st.done) { finish(true); return; }
+        if (st.done) {
+          finish(true);
+          return;
+        }
         const key = st.cycle * 16 + st.phaseIdx;
         if (key !== r.lastKey) {
           r.lastKey = key;
@@ -258,14 +275,17 @@ export function useBreathRun(opts: {
           }
         }
         const total = r.doneMs + r.session.plannedMs;
-        if ((soundscapeRef.current === 'oleaje' || soundscapeRef.current === 'acorde') && now - r.lastSoundAt >= SOUND_UPDATE_MS) {
+        if (
+          (soundscapeRef.current === 'oleaje' || soundscapeRef.current === 'acorde') &&
+          now - r.lastSoundAt >= SOUND_UPDATE_MS
+        ) {
           r.lastSoundAt = now;
           sound().update(st.level, st.phase.type);
         }
         const disp = displayPhaseProgress(r.phases, st.phaseIdx, st.phaseProgress);
         if (circleRef.current) circleRef.current.style.transform = `scale(${MIN_SCALE + SCALE_RANGE * st.level})`;
         if (haloRef.current) {
-          haloRef.current.style.transform = `scale(${0.86 + 0.30 * st.level})`;
+          haloRef.current.style.transform = `scale(${0.86 + 0.3 * st.level})`;
           haloRef.current.style.opacity = String(0.28 + 0.42 * st.level);
         }
         if (ringRef.current && total > 0) {
@@ -317,8 +337,16 @@ export function useBreathRun(opts: {
     const mode = soundPrefRef.current;
     r.session = createSession({ phases, totalMs });
     Object.assign(r, {
-      phases, base: phases, doneMs: 0, doneCycles: 0, tempo: 0, pending: null,
-      pendingAfterCycle: 0, lastKey: -1, lastSoundAt: 0, hiddenInCountdown: false,
+      phases,
+      base: phases,
+      doneMs: 0,
+      doneCycles: 0,
+      tempo: 0,
+      pending: null,
+      pendingAfterCycle: 0,
+      lastKey: -1,
+      lastSoundAt: 0,
+      hiddenInCountdown: false,
       suppressInitialChime: false,
     });
     soundscapeRef.current = mode;
@@ -327,11 +355,13 @@ export function useBreathRun(opts: {
     if (mode !== 'silencio') {
       lastActiveSoundscapeRef.current = mode;
       // Llamado dentro del toque de arranque: permite desbloquear Web Audio en iOS/WebView.
-      void sound().prepare().then((ok) => {
-        if (e.current.stage !== 'idle' && e.current.stage !== 'done' && soundscapeRef.current !== 'silencio') {
-          setAudioBlocked(!ok);
-        }
-      });
+      void sound()
+        .prepare()
+        .then((ok) => {
+          if (e.current.stage !== 'idle' && e.current.stage !== 'done' && soundscapeRef.current !== 'silencio') {
+            setAudioBlocked(!ok);
+          }
+        });
     }
     r.countdownEnd = performance.now() + COUNTDOWN_MS;
     setBase(phases);
@@ -377,9 +407,11 @@ export function useBreathRun(opts: {
       return;
     }
     lastActiveSoundscapeRef.current = mode;
-    void sound().prepare().then((ok) => {
-      if (soundscapeRef.current === mode) setAudioBlocked(!ok);
-    });
+    void sound()
+      .prepare()
+      .then((ok) => {
+        if (soundscapeRef.current === mode) setAudioBlocked(!ok);
+      });
     if (e.current.stage === 'running') {
       sound().setMuted(false);
       sound().setMode(mode);
@@ -396,7 +428,12 @@ export function useBreathRun(opts: {
   };
 
   // Al salir de la pantalla no queda sonando nada.
-  useEffect(() => () => { soundRef.current?.stop(); }, []);
+  useEffect(
+    () => () => {
+      soundRef.current?.stop();
+    },
+    [],
+  );
 
   const reset = () => {
     e.current.session = null;

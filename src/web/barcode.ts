@@ -6,7 +6,10 @@ let override: Detector | null = null;
 let cached: Promise<Detector> | null = null;
 
 /** Solo pruebas: fija el detector que devuelve `getDetector` (null para quitarlo). */
-export function setDetectorForTests(d: Detector | null) { override = d; cached = null; }
+export function setDetectorForTests(d: Detector | null) {
+  override = d;
+  cached = null;
+}
 
 type NativeCtor = {
   new (opts: { formats: string[] }): Detector;
@@ -33,6 +36,9 @@ async function load(): Promise<Detector> {
 /** Detector de códigos de producto: nativo si existe, si no el respaldo ZXing cargado al primer uso. */
 export function getDetector(): Promise<Detector> {
   if (override) return Promise.resolve(override);
-  cached ??= load().catch((e) => { cached = null; throw e; });
+  cached ??= load().catch((e) => {
+    cached = null;
+    throw e;
+  });
   return cached;
 }

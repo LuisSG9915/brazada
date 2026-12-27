@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { plugin, state } = vi.hoisted(() => ({
   plugin: {
-    status: vi.fn(), requestBackground: vi.fn(), enable: vi.fn(async () => undefined), disable: vi.fn(async () => undefined), runNow: vi.fn(async () => undefined),
+    status: vi.fn(),
+    requestBackground: vi.fn(),
+    enable: vi.fn(async () => undefined),
+    disable: vi.fn(async () => undefined),
+    runNow: vi.fn(async () => undefined),
   },
   state: { native: true },
 }));
@@ -13,7 +17,10 @@ vi.mock('@capacitor/core', () => ({
 
 import { disableHcBackground, enableHcBackground, rearmHcBackground } from '../../src/web/health-bg';
 
-beforeEach(() => { vi.clearAllMocks(); state.native = true; });
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.native = true;
+});
 
 describe('sync de Health Connect en segundo plano (puente web)', () => {
   it('pide el permiso y solo entonces programa el trabajo', async () => {

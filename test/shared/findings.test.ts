@@ -4,7 +4,10 @@ import { addDays } from '../../src/shared/dates';
 
 const START = '2026-09-14'; // lunes
 const build = (n: number, f: (i: number, date: string) => Partial<FindingDay>): FindingDay[] =>
-  Array.from({ length: n }, (_, i) => { const date = addDays(START, i); return { date, kcal: 2000, protein_g: 120, meals: 3, workouts: 0, sleep_h: null, ...f(i, date) }; });
+  Array.from({ length: n }, (_, i) => {
+    const date = addDays(START, i);
+    return { date, kcal: 2000, protein_g: 120, meals: 3, workouts: 0, sleep_h: null, ...f(i, date) };
+  });
 const ids = (d: FindingDay[]) => findPatterns(d).map((f) => f.id);
 
 it('sin datos o sin diferencias no inventa nada', () => {
@@ -25,7 +28,10 @@ it('días de entreno vs. sin entreno: exige muestra y diferencia real', () => {
 });
 
 it('entrenar y comer menos se redacta al revés', () => {
-  expect(findPatterns(build(40, (i) => (i % 2 ? { workouts: 1, kcal: 1600 } : {}))).find((x) => x.id === 'entreno_calorias')!.title).toBe('Comes menos los días que entrenas');
+  expect(
+    findPatterns(build(40, (i) => (i % 2 ? { workouts: 1, kcal: 1600 } : {}))).find((x) => x.id === 'entreno_calorias')!
+      .title,
+  ).toBe('Comes menos los días que entrenas');
 });
 
 it('días sin registro no cuentan como 0 kcal', () => {

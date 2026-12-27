@@ -5,9 +5,21 @@ import { animationOf, totalSeconds, type Move } from './index';
  * No se puede deducir del avance: el thruster pasa por -1 y es una sola repetición; el swing no, y son dos.
  */
 const REP_ENDS: Record<string, number[]> = {};
-const each = (ends: number[], ...ids: string[]) => { for (const id of ids) REP_ENDS[id] = ends; };
-each([3, 6], 'fx_Alternating_Renegade_Row', 'fx_Alternate_Hammer_Curl', 'fx_Dumbbell_Alternate_Bicep_Curl', 'fx_Alternate_Incline_Dumbbell_Curl',
-  'fx_Cross_Body_Hammer_Curl', 'fx_Alternating_Deltoid_Raise', 'ex_kettlebell_swing', 'fx_Spider_Crawl', 'fx_Cross-Body_Crunch');
+const each = (ends: number[], ...ids: string[]) => {
+  for (const id of ids) REP_ENDS[id] = ends;
+};
+each(
+  [3, 6],
+  'fx_Alternating_Renegade_Row',
+  'fx_Alternate_Hammer_Curl',
+  'fx_Dumbbell_Alternate_Bicep_Curl',
+  'fx_Alternate_Incline_Dumbbell_Curl',
+  'fx_Cross_Body_Hammer_Curl',
+  'fx_Alternating_Deltoid_Raise',
+  'ex_kettlebell_swing',
+  'fx_Spider_Crawl',
+  'fx_Cross-Body_Crunch',
+);
 each([4, 9], 'ex_zancadas', 'fx_Dumbbell_Lunges', 'fx_Dumbbell_Rear_Lunge', 'fx_Barbell_Lunge');
 each([3, 7], 'ex_bird_dog', 'fx_Dead_Bug');
 each([2, 5], 'fx_Russian_Twist', 'fx_Alternate_Heel_Touchers', 'fx_Isometric_Wipers', 'fx_Medicine_Ball_Full_Twist');
@@ -50,9 +62,13 @@ export function rhythmOf(id: string): Rhythm {
   const ends = (REP_ENDS[id] ?? [move.timeline.length - 1]).map((i) => until[i]!);
   const text = move.timeline.map((p) => p[3]).join(' ');
   const change = 'cambia de (pierna|brazo|lado|mano|pie\\b)';
-  const sides: Sides = SAME_SET.has(id) ? null
-    : ONE_SIDED.has(id) || new RegExp(`(Al terminar|Luego),? ${change}`).test(text) ? 'after'
-      : new RegExp(`A la mitad, ${change}`).test(text) ? 'half' : null;
+  const sides: Sides = SAME_SET.has(id)
+    ? null
+    : ONE_SIDED.has(id) || new RegExp(`(Al terminar|Luego),? ${change}`).test(text)
+      ? 'after'
+      : new RegExp(`A la mitad, ${change}`).test(text)
+        ? 'half'
+        : null;
   return { move, cycle, ends, sides };
 }
 
@@ -64,7 +80,10 @@ export function repAt(r: Rhythm, t: number): { done: number; part: number } {
   // Tras la última marca del ciclo no queda nada: la siguiente empieza al dar la vuelta.
   const from = passed ? r.ends[passed - 1]! : 0;
   const to = r.ends[passed] ?? r.cycle;
-  return { done: loops * r.ends.length + passed, part: to > from ? Math.min(1, Math.max(0, within - from) / (to - from)) : 0 };
+  return {
+    done: loops * r.ends.length + passed,
+    part: to > from ? Math.min(1, Math.max(0, within - from) / (to - from)) : 0,
+  };
 }
 
 /** Segundos que dura, en promedio, una repetición. */

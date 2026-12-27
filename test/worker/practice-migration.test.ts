@@ -11,7 +11,14 @@ const find = (prefix: string) => {
 const run = (m: Migration) => env.DB.batch(m.queries.map((q) => env.DB.prepare(q)));
 
 const T = '2026-12-10T00:00:00.000Z';
-const legacy = (id: string, user: string, kind: string, pattern: string, minutes: number, extra: { deleted?: string; synced?: string } = {}) =>
+const legacy = (
+  id: string,
+  user: string,
+  kind: string,
+  pattern: string,
+  minutes: number,
+  extra: { deleted?: string; synced?: string } = {},
+) =>
   env.DB.prepare(
     'INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at,deleted_at,synced_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
   ).bind(id, user, '2026-12-10', kind, pattern, minutes, T, T, extra.deleted ?? null, extra.synced ?? null);
@@ -45,7 +52,15 @@ describe('migración 0043_practice_v2', () => {
       expect(r.local_date).toBe('2026-12-10');
       expect(r.logged_at).toBe(T);
       expect(r.updated_at).toBe(T);
-      for (const col of ['duration_sec', 'cycles', 'rate_guided', 'mood_before', 'mood_after', 'trigger_context', 'custom_phases']) {
+      for (const col of [
+        'duration_sec',
+        'cycles',
+        'rate_guided',
+        'mood_before',
+        'mood_after',
+        'trigger_context',
+        'custom_phases',
+      ]) {
         expect(r[col], col).toBeNull();
       }
     }
@@ -68,18 +83,28 @@ describe('migración 0043_practice_v2', () => {
     await env.DB.prepare(
       `INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,duration_sec,cycles,rate_guided,mood_before,mood_after,trigger_context,custom_phases,logged_at,updated_at)
        VALUES ('n1','u1','2026-12-19','respiracion','libre',2,120,12,6,4,2,'sos',?, ?, ?)`,
-    ).bind('[{"type":"inhale","ms":4000},{"type":"exhale","ms":6000}]', T, T).run();
-    await env.DB.prepare("INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at) VALUES ('n2','u1','2026-12-19','pausa','suspiro',1,?,?)")
-      .bind(T, T).run();
+    )
+      .bind('[{"type":"inhale","ms":4000},{"type":"exhale","ms":6000}]', T, T)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO practice_logs (id,user_id,local_date,kind,pattern,minutes,logged_at,updated_at) VALUES ('n2','u1','2026-12-19','pausa','suspiro',1,?,?)",
+    )
+      .bind(T, T)
+      .run();
     await env.DB.prepare("UPDATE practice_logs SET mood_after = 3 WHERE id = 'a'").run();
-    expect(await env.DB.prepare("SELECT mood_after FROM practice_logs WHERE id='a'").first()).toEqual({ mood_after: 3 });
+    expect(await env.DB.prepare("SELECT mood_after FROM practice_logs WHERE id='a'").first()).toEqual({
+      mood_after: 3,
+    });
   });
 
   it('los CHECK nuevos rechazan valores fuera de cota', async () => {
     await migrateOverLegacyData();
     const ins = (cols: string, vals: unknown[]) =>
-      env.DB.prepare(`INSERT INTO practice_logs (id,user_id,local_date,logged_at,updated_at,minutes,${cols}) VALUES ('z','u1','2026-12-19',?,?,1,${vals.map(() => '?').join(',')})`)
-        .bind(T, T, ...vals).run();
+      env.DB.prepare(
+        `INSERT INTO practice_logs (id,user_id,local_date,logged_at,updated_at,minutes,${cols}) VALUES ('z','u1','2026-12-19',?,?,1,${vals.map(() => '?').join(',')})`,
+      )
+        .bind(T, T, ...vals)
+        .run();
     await expect(ins('kind,pattern', ['meditacion', 'caja'])).rejects.toThrow();
     await expect(ins('kind,pattern', ['respiracion', ''])).rejects.toThrow();
     await expect(ins('kind,pattern', ['respiracion', 'x'.repeat(33)])).rejects.toThrow();

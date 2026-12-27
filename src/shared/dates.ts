@@ -1,7 +1,8 @@
 /** Fecha local YYYY-MM-DD de un instante en la zona `tz`. */
 export function localDate(instantIso: string, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(new Date(instantIso));
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(instantIso),
+  );
 }
 
 export function addDays(date: string, n: number): string {

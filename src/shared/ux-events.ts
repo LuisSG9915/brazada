@@ -18,8 +18,11 @@ export const UX_EVENTS = {
 export type UxEvent = keyof typeof UX_EVENTS;
 
 export function isUxPair(event: unknown, bucket: unknown): event is UxEvent {
-  return typeof event === 'string' && Object.hasOwn(UX_EVENTS, event)
-    && (UX_EVENTS[event as UxEvent] as readonly unknown[]).includes(bucket);
+  return (
+    typeof event === 'string' &&
+    Object.hasOwn(UX_EVENTS, event) &&
+    (UX_EVENTS[event as UxEvent] as readonly unknown[]).includes(bucket)
+  );
 }
 
 export function secondsBucket(ms: number): (typeof SEGUNDOS)[number] {

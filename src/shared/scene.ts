@@ -12,7 +12,8 @@ export function sceneTime(hour: number, isToday: boolean): SceneTime {
 }
 
 type SceneDay = {
-  meals?: readonly unknown[]; workouts?: readonly unknown[];
+  meals?: readonly unknown[];
+  workouts?: readonly unknown[];
   wellness?: { hooper?: number | null; mood?: number | null; fatigue?: number | null; stress?: number | null } | null;
 };
 
@@ -26,7 +27,11 @@ export function sceneProps({ meals, workouts, wellness: w }: SceneDay): ScenePro
 }
 
 /** `range` solo si el día tiene un rango ancho; si la meta cae dentro, una cifra exacta engañaría. */
-export function kcalBand(consumed: number, target: number | null, range: KcalRange | null): { value: string; label: string } {
+export function kcalBand(
+  consumed: number,
+  target: number | null,
+  range: KcalRange | null,
+): { value: string; label: string } {
   const show = (n: number) => (range ? `≈${Math.round(n / 50) * 50}` : String(Math.round(n)));
   if (target == null) return { value: show(consumed), label: 'kcal consumidas' };
   if (range && range.low <= target && target <= range.high) return { value: 'Cerca', label: 'de tu meta de kcal' };

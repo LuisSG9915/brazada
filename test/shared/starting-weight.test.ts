@@ -6,10 +6,20 @@ import type { SuggestedGymExercise, SuggestedWorkout } from '../../src/shared/wo
 const DATE = '2026-12-23';
 const calm = { hold: false, pain: false, shortSleep: false, deload: false };
 const man: StartingContext = { date: DATE, lifts: [], bodyKg: 80, sex: 'M', beginner: true, reduce: calm };
-const log = (exercise_id: string, date: string, weight_kg: number | null, reps = 10, rir: number | null = 2): LiftLog =>
-  ({ exercise_id, date, sets: Array(3).fill({ reps, weight_kg, rir }) });
+const log = (
+  exercise_id: string,
+  date: string,
+  weight_kg: number | null,
+  reps = 10,
+  rir: number | null = 2,
+): LiftLog => ({ exercise_id, date, sets: Array(3).fill({ reps, weight_kg, rir }) });
 const one = (id: string, ctx: Partial<StartingContext> = {}, ex: Partial<SuggestedGymExercise> = {}) => {
-  const w = { kind: 'gym', gym_exercises: [{ exercise_id: id, name: id, images: [], sets: 3, reps: 10, rir: 2, rest_s: 60, weight_kg: null, ...ex }] };
+  const w = {
+    kind: 'gym',
+    gym_exercises: [
+      { exercise_id: id, name: id, images: [], sets: 3, reps: 10, rir: 2, rest_s: 60, weight_kg: null, ...ex },
+    ],
+  };
   return withStartingWeights(w as unknown as SuggestedWorkout, { ...man, ...ctx }).gym_exercises![0];
 };
 const est = (...a: Parameters<typeof one>) => one(...a).est_weight_kg;
@@ -67,21 +77,27 @@ it('cada aviso del día baja el peso, con piso de 0.7', () => {
 });
 it('con peso de la progresión, planchas, peso corporal o equipo sin referencia no hay estimación', () => {
   expect(est('ex_press_banca', {}, { weight_kg: 40 })).toBeUndefined();
-  for (const id of ['ex_plancha', 'ex_dominadas', 'ex_lagartijas', 'fx_Smith_Machine_Squat', 'own_123']) expect(est(id)).toBeUndefined();
+  for (const id of ['ex_plancha', 'ex_dominadas', 'ex_lagartijas', 'fx_Smith_Machine_Squat', 'own_123'])
+    expect(est(id)).toBeUndefined();
 });
 it('recalcula: quita una estimación anterior que ya no aplica', () => {
   expect(one('ex_press_banca', { bodyKg: null }, { est_weight_kg: 30 })).not.toHaveProperty('est_weight_kg');
 });
 it('todo ejercicio con proporción existe en el catálogo', () => {
-  const sql = readdirSync('migrations').map((f) => readFileSync(`migrations/${f}`, 'utf8')).join('\n');
+  const sql = readdirSync('migrations')
+    .map((f) => readFileSync(`migrations/${f}`, 'utf8'))
+    .join('\n');
   expect(Object.keys(LOAD).filter((id) => !sql.includes(`'${id}'`))).toEqual([]);
 });
 
 it('el swing no sirve de referencia para otros ejercicios', () => {
-  expect(est('ex_peso_muerto', { lifts: [log('ex_kettlebell_swing', '2026-12-16', 24, 20)] })).toBe(est('ex_peso_muerto'));
+  expect(est('ex_peso_muerto', { lifts: [log('ex_kettlebell_swing', '2026-12-16', 24, 20)] })).toBe(
+    est('ex_peso_muerto'),
+  );
 });
 it('una serie larga no infla la conversión: cuenta como de 12', () => {
-  const at = (reps: number) => est('ex_press_banca', { lifts: [log('fx_Barbell_Incline_Bench_Press_-_Medium_Grip', '2026-12-16', 25, reps, 0)] });
+  const at = (reps: number) =>
+    est('ex_press_banca', { lifts: [log('fx_Barbell_Incline_Bench_Press_-_Medium_Grip', '2026-12-16', 25, reps, 0)] });
   expect(at(30)).toBe(at(12));
 });
 it('un parecido antiguo también baja', () => {
@@ -94,8 +110,11 @@ it('dos parecidos el mismo día dan lo mismo en cualquier orden: gana el mismo e
     ['ex_sentadilla', log('ex_prensa', day, 160), log('ex_sentadilla_goblet', day, 12)],
     ['ex_press_inclinado', log('ex_press_banca', day, 60), log('fx_Dumbbell_Bench_Press', day, 14)],
     ['fx_Front_Barbell_Squat', log('ex_sentadilla', day, 60), log('ex_prensa', day, 160)],
-  ] as const) expect(est(target, { lifts: [a, b] })).toBe(est(target, { lifts: [b, a] }));
-  expect(est('ex_press_inclinado', { lifts: [log('ex_press_banca', day, 60), log('fx_Dumbbell_Bench_Press', day, 14)] })).toBe(10);
+  ] as const)
+    expect(est(target, { lifts: [a, b] })).toBe(est(target, { lifts: [b, a] }));
+  expect(
+    est('ex_press_inclinado', { lifts: [log('ex_press_banca', day, 60), log('fx_Dumbbell_Bench_Press', day, 14)] }),
+  ).toBe(10);
 });
 it('desde el propio registro: marca el origen y respeta el peso exacto, también barras ligeras', () => {
   const ex = one('ex_curl_martillo', { lifts: [log('ex_curl_martillo', '2026-12-16', 4.54)] });

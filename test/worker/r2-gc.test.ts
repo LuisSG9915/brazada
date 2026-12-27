@@ -78,11 +78,7 @@ describe('runR2OrphanGc', () => {
 
     const res = await runR2OrphanGc({ DB: env.DB, PHOTOS: r2.bucket }, { now: NOW });
     expect(res).toEqual({ scanned: 6, deleted: 3, skipped: 3, truncated: false });
-    expect([...r2.store.keys()].sort()).toEqual([
-      'labels/u1/label-live.webp',
-      'u1/live.webp',
-      'u1/orphan-fresh.webp',
-    ]);
+    expect([...r2.store.keys()].sort()).toEqual(['labels/u1/label-live.webp', 'u1/live.webp', 'u1/orphan-fresh.webp']);
   });
 
   it('pagina correctamente y respeta maxPages cuando el bucket es grande', async () => {
@@ -108,7 +104,10 @@ describe('runR2OrphanGc', () => {
 describe('AI Gateway cache options', () => {
   it('omite opciones cuando AI_GATEWAY_ID está vacío y agrega cf-aig-cache-ttl cuando se configura', async () => {
     expect(buildGatewayOptions('', { cacheTtl: 3600 })).toBeUndefined();
-    expect(buildGatewayOptions('brazada')).toEqual({ gateway: { id: 'brazada' }, extraHeaders: { 'cf-aig-collect-log-payload': 'false' } });
+    expect(buildGatewayOptions('brazada')).toEqual({
+      gateway: { id: 'brazada' },
+      extraHeaders: { 'cf-aig-collect-log-payload': 'false' },
+    });
     expect(buildGatewayOptions('brazada', { cacheTtl: 3600 })).toEqual({
       gateway: { id: 'brazada', cacheTtl: 3600 },
       extraHeaders: { 'cf-aig-collect-log-payload': 'false', 'cf-aig-cache-ttl': '3600' },

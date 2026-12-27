@@ -2,11 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
-import {
-  defaultTrainingProfile,
-  removeEquipment,
-  type TrainingProfile,
-} from '../../shared/training-profile';
+import { defaultTrainingProfile, removeEquipment, type TrainingProfile } from '../../shared/training-profile';
 import { trainingProfileInput } from '../../shared/training-profile-schema';
 
 export const trainingRoutes = new Hono<AppEnv>();
@@ -42,7 +38,14 @@ async function save(db: D1Database, userId: string, p: Omit<TrainingProfile, 'up
        ON CONFLICT(user_id) DO UPDATE SET activities = excluded.activities, equipment = excluded.equipment,
          week = excluded.week, onboarding_state = excluded.onboarding_state, updated_at = excluded.updated_at`,
     )
-    .bind(userId, JSON.stringify(p.activities), JSON.stringify(p.equipment), JSON.stringify(p.week), p.onboarding_state, updated_at)
+    .bind(
+      userId,
+      JSON.stringify(p.activities),
+      JSON.stringify(p.equipment),
+      JSON.stringify(p.week),
+      p.onboarding_state,
+      updated_at,
+    )
     .run();
   return { ...p, updated_at };
 }
@@ -68,7 +71,10 @@ trainingRoutes.post('/remove-equipment', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = removeInput.safeParse(body);
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
-  const current = (await loadTrainingProfile(c.env.DB, c.var.userId)) ?? { ...defaultTrainingProfile(), updated_at: '' };
+  const current = (await loadTrainingProfile(c.env.DB, c.var.userId)) ?? {
+    ...defaultTrainingProfile(),
+    updated_at: '',
+  };
   const next = removeEquipment(current, parsed.data.place, parsed.data.item);
   const { updated_at: _u, ...rest } = next;
   return c.json(await save(c.env.DB, c.var.userId, rest));

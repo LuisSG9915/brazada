@@ -1,17 +1,46 @@
 import { fold, singular } from './food-query';
 
 export type Protein =
-  | 'pollo' | 'pavo' | 'res' | 'cerdo' | 'pescado' | 'atun' | 'salmon' | 'tilapia' | 'mojarra' | 'sardina'
-  | 'mariscos' | 'huevo' | 'carne';
+  | 'pollo'
+  | 'pavo'
+  | 'res'
+  | 'cerdo'
+  | 'pescado'
+  | 'atun'
+  | 'salmon'
+  | 'tilapia'
+  | 'mojarra'
+  | 'sardina'
+  | 'mariscos'
+  | 'huevo'
+  | 'carne';
 
 /** Palabra (sin acentos, en singular) → proteína que nombra. */
 const WORDS = new Map<string, Protein>([
-  ['pollo', 'pollo'], ['pechuga', 'pollo'], ['pavo', 'pavo'],
-  ['res', 'res'], ['bistec', 'res'], ['bistece', 'res'], ['biste', 'res'], ['arrachera', 'res'],
-  ['cerdo', 'cerdo'], ['puerco', 'cerdo'], ['jamon', 'cerdo'], ['chorizo', 'cerdo'], ['tocino', 'cerdo'], ['carnita', 'cerdo'],
-  ['pescado', 'pescado'], ['atun', 'atun'], ['salmon', 'salmon'], ['tilapia', 'tilapia'], ['mojarra', 'mojarra'], ['sardina', 'sardina'],
-  ['marisco', 'mariscos'], ['camaron', 'mariscos'],
-  ['huevo', 'huevo'], ['carne', 'carne'],
+  ['pollo', 'pollo'],
+  ['pechuga', 'pollo'],
+  ['pavo', 'pavo'],
+  ['res', 'res'],
+  ['bistec', 'res'],
+  ['bistece', 'res'],
+  ['biste', 'res'],
+  ['arrachera', 'res'],
+  ['cerdo', 'cerdo'],
+  ['puerco', 'cerdo'],
+  ['jamon', 'cerdo'],
+  ['chorizo', 'cerdo'],
+  ['tocino', 'cerdo'],
+  ['carnita', 'cerdo'],
+  ['pescado', 'pescado'],
+  ['atun', 'atun'],
+  ['salmon', 'salmon'],
+  ['tilapia', 'tilapia'],
+  ['mojarra', 'mojarra'],
+  ['sardina', 'sardina'],
+  ['marisco', 'mariscos'],
+  ['camaron', 'mariscos'],
+  ['huevo', 'huevo'],
+  ['carne', 'carne'],
 ]);
 
 /** Nombres genéricos y lo que pueden ser. */
@@ -26,21 +55,29 @@ const BRIDGES = new Set('es era eran son fue de del con el la los las un una lle
 
 /** Palabras que nombran una proteína y no están negadas ("sin carne", "no es pollo", "ni res"). */
 function affirmed(text: string): string[] {
-  return fold(text).split(/[^\p{L}\p{N}\s]+/u).flatMap((part) => {
-    // Tras una proteína negada solo sigue negado lo que se une con "de": "no es carne de res".
-    let state: 'no' | 'negado' | 'tras proteína' = 'no';
-    return (part.match(/[\p{L}\p{N}]+/gu) ?? []).map(singular).filter((w) => {
-      if (NEGATIONS.has(w)) { state = 'negado'; return false; }
-      if (WORDS.has(w)) {
-        if (state !== 'negado') { state = 'no'; return true; }
-        state = 'tras proteína';
+  return fold(text)
+    .split(/[^\p{L}\p{N}\s]+/u)
+    .flatMap((part) => {
+      // Tras una proteína negada solo sigue negado lo que se une con "de": "no es carne de res".
+      let state: 'no' | 'negado' | 'tras proteína' = 'no';
+      return (part.match(/[\p{L}\p{N}]+/gu) ?? []).map(singular).filter((w) => {
+        if (NEGATIONS.has(w)) {
+          state = 'negado';
+          return false;
+        }
+        if (WORDS.has(w)) {
+          if (state !== 'negado') {
+            state = 'no';
+            return true;
+          }
+          state = 'tras proteína';
+          return false;
+        }
+        if (state === 'tras proteína') state = w === 'de' ? 'negado' : 'no';
+        else if (!BRIDGES.has(w)) state = 'no';
         return false;
-      }
-      if (state === 'tras proteína') state = w === 'de' ? 'negado' : 'no';
-      else if (!BRIDGES.has(w)) state = 'no';
-      return false;
+      });
     });
-  });
 }
 
 /** Proteínas que menciona un nombre. Lo negado no cuenta. */

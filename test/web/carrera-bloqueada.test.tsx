@@ -9,33 +9,74 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock('@capacitor/core', async (orig) => ({
   ...(await orig<any>()),
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: (n: string) => n === 'RestTimer' },
+  Capacitor: {
+    isNativePlatform: () => true,
+    getPlatform: () => 'android',
+    isPluginAvailable: (n: string) => n === 'RestTimer',
+  },
   registerPlugin: (name: string) => (name === 'RestTimer' ? { sync: native.sync, stop: native.stop } : {}),
 }));
-vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: vi.fn() } }));
+vi.mock('@capacitor/local-notifications', () => ({
+  LocalNotifications: { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: vi.fn() },
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { localDb } from '../../src/web/db/local';
 import { ContinuarRutina } from '../../src/web/components/RutinaPendiente';
-import { ACTIVE_KEY, asSummary, catchUpLegs, playerSteps, readActive, writeActive, type ActiveRoutine } from '../../src/web/rutina-player';
+import {
+  ACTIVE_KEY,
+  asSummary,
+  catchUpLegs,
+  playerSteps,
+  readActive,
+  writeActive,
+  type ActiveRoutine,
+} from '../../src/web/rutina-player';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 import { todayLocal } from '../../src/web/today';
 
-const step = (name: string, work_s: number) => ({ exercise_id: name, name, images: [], place: null, work_s, rest_s: 0 });
-const workout = { kind: 'sport', activity: 'carrera', template_id: 'prog:x:1', title: 'Correr', focus: '', estimated_duration_min: 4, target_rpe: 5, rationale_es: '',
-  interval_steps: [step('Camina', 60), step('Corre suave', 90), step('Camina lento', 60)] } as any;
+const step = (name: string, work_s: number) => ({
+  exercise_id: name,
+  name,
+  images: [],
+  place: null,
+  work_s,
+  rest_s: 0,
+});
+const workout = {
+  kind: 'sport',
+  activity: 'carrera',
+  template_id: 'prog:x:1',
+  title: 'Correr',
+  focus: '',
+  estimated_duration_min: 4,
+  target_rpe: 5,
+  rationale_es: '',
+  interval_steps: [step('Camina', 60), step('Corre suave', 90), step('Camina lento', 60)],
+} as any;
 const draft = { date: todayLocal(), workout };
 const visibility = (v: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: v });
   document.dispatchEvent(new Event('visibilitychange'));
 };
-const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+const flush = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
 /** La app congelada: pasa el tiempo sin que corra ningún temporizador, y al volver llega un solo tic. */
 const frozen = async (ms: number) => {
-  await act(async () => { vi.setSystemTime(Date.now() + ms); vi.advanceTimersByTime(250); });
+  await act(async () => {
+    vi.setSystemTime(Date.now() + ms);
+    vi.advanceTimersByTime(250);
+  });
   await flush();
 };
-const pass = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await flush(); };
+const pass = async (ms: number) => {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+  await flush();
+};
 const last = () => native.sync.mock.calls.at(-1)![0];
 
 async function start() {
@@ -48,11 +89,17 @@ async function start() {
 }
 
 beforeEach(async () => {
-  localStorage.clear(); sessionStorage.clear();
-  native.sync.mockClear(); native.stop.mockClear();
+  localStorage.clear();
+  sessionStorage.clear();
+  native.sync.mockClear();
+  native.stop.mockClear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); visibility('visible'); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  visibility('visible');
+});
 
 it('catchUpLegs encadena cada tramo desde el fin del anterior', () => {
   const s = playerSteps(workout);
@@ -183,7 +230,9 @@ describe('carrera con la app congelada', () => {
 
   it('pausar cuando el tramo ya venció pasa al que toca y sí queda en pausa', async () => {
     await start();
-    act(() => { vi.setSystemTime(Date.now() + 60_100); });
+    act(() => {
+      vi.setSystemTime(Date.now() + 60_100);
+    });
     fireEvent.click(screen.getByRole('button', { name: /Pausar/ }));
     await flush();
     expect(screen.getByText('Tramo 2 de 3')).toBeTruthy();
@@ -210,12 +259,26 @@ describe('carrera con la app cerrada a la mitad', () => {
     visibility('hidden');
     await flush();
     vi.useRealTimers();
-    const row = (await vi.waitFor(async () => { const r = await readActive(); expect(r?.state.timedEndAtMs).toBeTruthy(); return r!; })) as ActiveRoutine;
+    const row = (await vi.waitFor(async () => {
+      const r = await readActive();
+      expect(r?.state.timedEndAtMs).toBeTruthy();
+      return r!;
+    })) as ActiveRoutine;
     cleanup();
     visibility('visible');
     const back = sinceKill;
     const shift = (v: number | null | undefined) => (v == null ? v : v - back);
-    await writeActive({ ...row, savedAtMs: Date.now() - back, state: { ...row.state, startedAtMs: Date.now() - back - 30_000, sessionStartedAtMs: shift(row.state.sessionStartedAtMs), elapsedBaseMs: 0, timedEndAtMs: Date.now() - back + 30_000 } });
+    await writeActive({
+      ...row,
+      savedAtMs: Date.now() - back,
+      state: {
+        ...row.state,
+        startedAtMs: Date.now() - back - 30_000,
+        sessionStartedAtMs: shift(row.state.sessionStartedAtMs),
+        elapsedBaseMs: 0,
+        timedEndAtMs: Date.now() - back + 30_000,
+      },
+    });
     history.replaceState(null, '', '/entreno/guiado?continuar=1');
     render(<ReproductorRutina />);
   }
@@ -227,7 +290,13 @@ describe('carrera con la app cerrada a la mitad', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sí, ponerme al día' }));
     expect(await screen.findByText('Tramo 2 de 3')).toBeTruthy();
     expect(screen.queryByText(/¿Seguiste corriendo\?/)).toBeNull();
-    const s = (await vi.waitFor(async () => { const r = (await localDb.meta.get(ACTIVE_KEY))!.value as ActiveRoutine; expect(r.state.exIdx).toBe(1); return r; })).state;
+    const s = (
+      await vi.waitFor(async () => {
+        const r = (await localDb.meta.get(ACTIVE_KEY))!.value as ActiveRoutine;
+        expect(r.state.exIdx).toBe(1);
+        return r;
+      })
+    ).state;
     expect(s.paused).toBe(false);
     expect(s.elapsedBaseMs).toBeGreaterThan(88_000);
     expect(s.elapsedBaseMs).toBeLessThan(95_000);
@@ -254,7 +323,11 @@ describe('carrera con la app cerrada a la mitad', () => {
     await killed(600_000);
     await screen.findByText(/¿Seguiste corriendo\?/);
     cleanup();
-    render(<LocationProvider><ContinuarRutina /></LocationProvider>);
+    render(
+      <LocationProvider>
+        <ContinuarRutina />
+      </LocationProvider>,
+    );
     expect(await screen.findByText(/Continuar rutina/)).toBeTruthy();
   });
 
@@ -263,7 +336,11 @@ describe('carrera con la app cerrada a la mitad', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'No, seguir donde iba' }));
     await vi.waitFor(async () => expect((await readActive())!.state.awayLeg).toBeNull());
     cleanup();
-    render(<LocationProvider><ContinuarRutina /></LocationProvider>);
+    render(
+      <LocationProvider>
+        <ContinuarRutina />
+      </LocationProvider>,
+    );
     expect(await screen.findByText(/Continuar rutina/)).toBeTruthy();
   });
 
@@ -296,7 +373,12 @@ describe('carrera con la app cerrada a la mitad', () => {
 describe('Android mantiene viva la carrera', () => {
   it('pide el servicio por lo que falta de toda la carrera y actualiza el tramo aunque esté oculta', async () => {
     await start();
-    expect(last()).toMatchObject({ state: 'rest', alert: true, title: 'Camina · Tramo 1 de 3', endTitle: 'Terminaste la carrera' });
+    expect(last()).toMatchObject({
+      state: 'rest',
+      alert: true,
+      title: 'Camina · Tramo 1 de 3',
+      endTitle: 'Terminaste la carrera',
+    });
     expect(last().remainingMs).toBeGreaterThan(209_000);
     expect(last().remainingMs).toBeLessThanOrEqual(210_000);
     visibility('hidden');
@@ -324,7 +406,8 @@ describe('Android mantiene viva la carrera', () => {
   it('si la terminaste antes con la pantalla bloqueada, para de inmediato', async () => {
     await start();
     visibility('hidden');
-    await pass(60_500); await pass(90_500);
+    await pass(60_500);
+    await pass(90_500);
     native.stop.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Terminar antes' }));
     await flush();

@@ -80,7 +80,9 @@ describe('deriva intra-sesión de ritmo', () => {
     ])!;
     expect(stable.status).toBe('estable');
 
-    expect(computeSessionPaceDrift([{ ord: 1, block: 'principal', reps: 4, distance_m: 100, avg_pace_100_s: 105 }])).toBeNull();
+    expect(
+      computeSessionPaceDrift([{ ord: 1, block: 'principal', reps: 4, distance_m: 100, avg_pace_100_s: 105 }]),
+    ).toBeNull();
   });
 });
 
@@ -108,19 +110,13 @@ describe('CSS pasivo cuando la prueba tiene >6 semanas o no existe', () => {
       duration_min: 42,
       avg_hr: 146,
       swolf: 43,
-      sets: [
-        { ord: 1, block: 'principal', reps: 5, distance_m: 200, stroke: 'crol', avg_pace_100_s: 105 },
-      ],
+      sets: [{ ord: 1, block: 'principal', reps: 5, distance_m: 200, stroke: 'crol', avg_pace_100_s: 105 }],
     },
   ];
 
   it('no activa CSS pasivo si la prueba formal tiene <=42 días', () => {
     expect(isCssTestStale({ local_date: '2026-11-10', css_pace_100_s: 102 }, '2026-12-10')).toBe(false);
-    const res = estimatePassiveCss(
-      recentSessions,
-      { local_date: '2026-11-10', css_pace_100_s: 102 },
-      '2026-12-10',
-    );
+    const res = estimatePassiveCss(recentSessions, { local_date: '2026-11-10', css_pace_100_s: 102 }, '2026-12-10');
     expect(res).toMatchObject({
       needed: false,
       estimated_css_100_s: null,
@@ -133,11 +129,7 @@ describe('CSS pasivo cuando la prueba tiene >6 semanas o no existe', () => {
     expect(isCssTestStale({ local_date: '2026-10-01', css_pace_100_s: 108 }, '2026-12-10')).toBe(true);
     expect(isCssTestStale(null, '2026-12-10')).toBe(true);
 
-    const res = estimatePassiveCss(
-      recentSessions,
-      { local_date: '2026-10-01', css_pace_100_s: 108 },
-      '2026-12-10',
-    );
+    const res = estimatePassiveCss(recentSessions, { local_date: '2026-10-01', css_pace_100_s: 108 }, '2026-12-10');
     // Top 50% de [103, 105] es 103 => 103 / 1.03 = 100.0
     expect(res).toMatchObject({
       needed: true,
@@ -215,10 +207,18 @@ describe('resumen humano en español y reporte completo', () => {
 
 describe('calibración de send_off_s y ritmo con zonas porcentuales de CSS', () => {
   it('calibrateSendOffS usa zonas porcentuales y redondea a múltiplos de 5 s', () => {
-    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'aerobico', restS: 15, cssPace100s: 100 })).toBe(125); // 107 + 15 = 122 -> 125
-    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'umbral', restS: 15, cssPace100s: 100 })).toBe(115); // 100 + 15 = 115
-    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'rapido', restS: 20, cssPace100s: 100 })).toBe(115); // 95 + 20 = 115
-    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'aerobico', restS: 15, cssPace100s: null })).toBeNull();
+    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'aerobico', restS: 15, cssPace100s: 100 })).toBe(
+      125,
+    ); // 107 + 15 = 122 -> 125
+    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'umbral', restS: 15, cssPace100s: 100 })).toBe(
+      115,
+    ); // 100 + 15 = 115
+    expect(calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'rapido', restS: 20, cssPace100s: 100 })).toBe(
+      115,
+    ); // 95 + 20 = 115
+    expect(
+      calibrateSendOffS({ distanceM: 100, stroke: 'crol', zone: 'aerobico', restS: 15, cssPace100s: null }),
+    ).toBeNull();
   });
 
   it('estimateSwimDuration ajusta el ritmo por RPE usando zonas porcentuales cuando hay CSS', () => {

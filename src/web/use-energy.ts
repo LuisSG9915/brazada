@@ -16,16 +16,31 @@ export function useEnergy(date: string, refresh?: unknown): EnergyResult | null 
   useEffect(() => {
     let alive = true;
     async function load() {
-      const rows = await localDb.table('wellness').where('local_date').between(addDays(date, -ENERGY_BASE_DAYS), date, true, true).toArray();
+      const rows = await localDb
+        .table('wellness')
+        .where('local_date')
+        .between(addDays(date, -ENERGY_BASE_DAYS), date, true, true)
+        .toArray();
       if (!alive) return;
       const live = rows.filter((r) => !r.deleted_at) as EnergyDay[];
       const today = live.find((r) => r.local_date === date) ?? null;
-      setEntry({ date, result: energyFor(today, live.filter((r) => r.local_date !== date)) });
+      setEntry({
+        date,
+        result: energyFor(
+          today,
+          live.filter((r) => r.local_date !== date),
+        ),
+      });
     }
-    const reload = () => void load().catch(() => { if (alive) setEntry(null); });
+    const reload = () =>
+      void load().catch(() => {
+        if (alive) setEntry(null);
+      });
     reload();
     // Se recalcula al guardar ánimo o al cambiar el día (check-in, dictado, ingesta).
-    const onChange = (e: Event) => { if ((e as CustomEvent<string>).detail === date) reload(); };
+    const onChange = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === date) reload();
+    };
     window.addEventListener(MOOD_SAVED_EVENT, onChange);
     window.addEventListener(DAY_CHANGED_EVENT, onChange);
     return () => {

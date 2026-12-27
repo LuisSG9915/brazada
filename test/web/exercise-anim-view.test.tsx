@@ -4,10 +4,20 @@ import { ExerciseImages } from '../../src/web/components/ExerciseImages';
 
 const PHOTOS = ['/a.jpg', '/b.jpg'];
 const drawing = (c: Element) => c.querySelector('svg')!.innerHTML;
-const run = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const run = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setInterval', 'clearInterval', 'Date'] }); });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setInterval', 'clearInterval', 'Date'],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it('muestra el movimiento en lugar de las fotos y cambia el texto de la fase', () => {
   const { container } = render(<ExerciseImages id="ex_plancha" name="Plancha" images={PHOTOS} />);
@@ -47,7 +57,11 @@ it('la rutina en pausa la detiene y esconde sus controles', () => {
 });
 
 it('con movimiento reducido empieza quieta y se reproduce al tocarla', () => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   const { container } = render(<ExerciseImages id="ex_plancha" name="Plancha" images={PHOTOS} />);
   const held = drawing(container);
   run(2000);
@@ -59,7 +73,16 @@ it('con movimiento reducido empieza quieta y se reproduce al tocarla', () => {
 
 it('fuera de pantalla no gasta batería', () => {
   let seen: (e: { isIntersecting: boolean }[]) => void = () => undefined;
-  vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof seen) { seen = cb; } observe() {} disconnect() {} });
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(cb: typeof seen) {
+        seen = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   const { container } = render(<ExerciseImages id="ex_plancha" name="Plancha" images={PHOTOS} />);
   const held = drawing(container);
   run(2000);
@@ -82,7 +105,9 @@ it('la ficha deja ver las fotos y volver; sin fotos no lo ofrece', () => {
 });
 
 it('un ejercicio sin animación conserva sus fotos', () => {
-  const { container } = render(<ExerciseImages id="sin_animacion" name="Ejercicio con fotos" images={PHOTOS} photosToggle />);
+  const { container } = render(
+    <ExerciseImages id="sin_animacion" name="Ejercicio con fotos" images={PHOTOS} photosToggle />,
+  );
   expect(container.querySelectorAll('img')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Ver animación' })).toBeNull();
 });

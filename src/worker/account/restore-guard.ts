@@ -11,7 +11,8 @@ const PAGE = 500;
  * marcador en R2 (que no se restaura con D1): aquí se vuelve a borrar toda cuenta que tenga marcador y exista de nuevo.
  */
 export async function reapplyDeletions(
-  env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket; FOODS_INDEX?: VectorizeIndex }, now = new Date(),
+  env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket; FOODS_INDEX?: VectorizeIndex },
+  now = new Date(),
 ): Promise<{ reapplied: number; expired: number }> {
   if (!env.PHOTOS) return { reapplied: 0, expired: 0 };
   let cursor: string | undefined;
@@ -32,7 +33,10 @@ export async function reapplyDeletions(
       const up = obj.uploaded instanceof Date ? obj.uploaded.getTime() : new Date(obj.uploaded).getTime();
       if (Number.isFinite(up) && now.getTime() - up > MARKER_RETENTION_MS) old.push(obj.key);
     }
-    if (old.length) { await env.PHOTOS.delete(old); expired += old.length; }
+    if (old.length) {
+      await env.PHOTOS.delete(old);
+      expired += old.length;
+    }
     if (!page.truncated || !page.cursor) break;
     cursor = page.cursor;
   }

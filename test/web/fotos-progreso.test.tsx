@@ -13,7 +13,8 @@ vi.mock('../../src/web/image', () => ({ compressMealPhoto: vi.fn(async () => 'da
 const P = (id: string, local_date: string, pose = 'frente') => ({ id, local_date, pose, ext: 'webp' });
 let state: { consent: boolean; photos: ReturnType<typeof P>[] };
 beforeEach(async () => {
-  apiJson.mockReset(); apiFetch.mockReset();
+  apiJson.mockReset();
+  apiFetch.mockReset();
   apiJson.mockImplementation(async (_p: string, init?: RequestInit) => (init?.method ? { ok: true } : state));
   await localDb.table('body_metric').clear();
 });
@@ -33,7 +34,10 @@ it('sin permiso no deja subir; al aceptar se activa', async () => {
 });
 
 it('compara la primera con la última y muestra el peso de cada día', async () => {
-  state = { consent: true, photos: [P('a', '2026-01-01'), P('b', '2026-02-01'), P('c', '2026-03-02'), P('d', '2026-03-02', 'lado')] };
+  state = {
+    consent: true,
+    photos: [P('a', '2026-01-01'), P('b', '2026-02-01'), P('c', '2026-03-02'), P('d', '2026-03-02', 'lado')],
+  };
   await localDb.table('body_metric').put({ id: 'w', local_date: '2026-01-01', weight_kg: 82, updated_at: 'x' });
   render(<ProgressPhotos />);
   expect(await screen.findByText(/60 días/)).toBeTruthy();
@@ -47,7 +51,9 @@ it('avisa antes de reemplazar, guarda y conserva la foto si falla la red', async
   render(<ProgressPhotos />);
   fireEvent.input(await screen.findByLabelText('Fecha'), { target: { value: '2026-01-01' } });
   fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-01-01' } });
-  fireEvent.change(screen.getByLabelText('Elegir foto'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
+  fireEvent.change(screen.getByLabelText('Elegir foto'), {
+    target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] },
+  });
   expect(await screen.findByText(/la reemplaza/)).toBeTruthy();
   apiJson.mockRejectedValueOnce(new Error('red'));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar foto' }));

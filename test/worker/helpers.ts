@@ -2,9 +2,53 @@ import { env } from 'cloudflare:test';
 import { vi } from 'vitest';
 
 const USER_TABLES = [
-  'idempotency_keys', 'pending_deletions', 'client_errors', 'ux_counters', 'auth_ip_requests', 'passkeys', 'webauthn_challenges', 'sessions', 'auth_codes', 'push_subscriptions', 'reminder_logs', 'weekly_review_logs', 'meal_reminders', 'profiles', 'body_metrics',
-  'meal_items', 'meals', 'recipe_items', 'recipes', 'water_logs', 'portion_calibration', 'swim_sets', 'gym_sets', 'benchmarks',
-  'workouts', 'plans', 'wellness', 'day_status', 'goals', 'week_goals', 'habit_logs', 'habits', 'routines', 'progress_photos', 'cycle_logs', 'practice_logs', 'medication_logs', 'medications', 'daily_targets', 'tdee_estimates', 'ai_runs', 'suggestions', 'integrations', 'training_profiles', 'daily_steps', 'daily_energy', 'users',
+  'idempotency_keys',
+  'pending_deletions',
+  'client_errors',
+  'ux_counters',
+  'auth_ip_requests',
+  'passkeys',
+  'webauthn_challenges',
+  'sessions',
+  'auth_codes',
+  'push_subscriptions',
+  'reminder_logs',
+  'weekly_review_logs',
+  'meal_reminders',
+  'profiles',
+  'body_metrics',
+  'meal_items',
+  'meals',
+  'recipe_items',
+  'recipes',
+  'water_logs',
+  'portion_calibration',
+  'swim_sets',
+  'gym_sets',
+  'benchmarks',
+  'workouts',
+  'plans',
+  'wellness',
+  'day_status',
+  'goals',
+  'week_goals',
+  'habit_logs',
+  'habits',
+  'routines',
+  'progress_photos',
+  'cycle_logs',
+  'practice_logs',
+  'medication_logs',
+  'medications',
+  'daily_targets',
+  'tdee_estimates',
+  'ai_runs',
+  'suggestions',
+  'integrations',
+  'training_profiles',
+  'daily_steps',
+  'daily_energy',
+  'users',
 ];
 
 /** El plugin de Vitest no aísla D1 entre tests: limpia datos de usuario, conserva catálogo global. */
@@ -18,9 +62,13 @@ export async function resetDb() {
 
 /** Marca días como completos (solo esos ajustan metas y TDEE). */
 export async function markComplete(userId: string, ...dates: string[]) {
-  await env.DB.batch(dates.map((d) => env.DB.prepare(
-    "INSERT OR REPLACE INTO day_status (id, user_id, local_date, updated_at) VALUES (?, ?, ?, '2026-01-01T00:00:00Z')",
-  ).bind(`dia_${d}`, userId, d)));
+  await env.DB.batch(
+    dates.map((d) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO day_status (id, user_id, local_date, updated_at) VALUES (?, ?, ?, '2026-01-01T00:00:00Z')",
+      ).bind(`dia_${d}`, userId, d),
+    ),
+  );
 }
 
 /** IA falsa que devuelve siempre el mismo embedding. */

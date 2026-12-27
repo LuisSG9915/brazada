@@ -1,14 +1,92 @@
 /** Contexto clínico opcional del perfil: alergias, condiciones y medicamentos. */
 
 export const ALLERGY_OPTIONS = [
-  { id: 'leche', label: 'Leche', keywords: ['leche', 'queso', 'yogur', 'yogurt', 'crema', 'mantequilla', 'requesón', 'requeson', 'caseína', 'caseina', 'lactosa', 'panela', 'oaxaca', 'manchego'] },
+  {
+    id: 'leche',
+    label: 'Leche',
+    keywords: [
+      'leche',
+      'queso',
+      'yogur',
+      'yogurt',
+      'crema',
+      'mantequilla',
+      'requesón',
+      'requeson',
+      'caseína',
+      'caseina',
+      'lactosa',
+      'panela',
+      'oaxaca',
+      'manchego',
+    ],
+  },
   { id: 'huevo', label: 'Huevo', keywords: ['huevo', 'clara', 'yema', 'mayonesa'] },
-  { id: 'trigo', label: 'Trigo / gluten', keywords: ['trigo', 'pan', 'bolillo', 'harina', 'pasta', 'fideo', 'galleta', 'pastel', 'torta', 'pizza', 'cereal', 'cuscús', 'cuscus', 'cebada', 'centeno'] },
+  {
+    id: 'trigo',
+    label: 'Trigo / gluten',
+    keywords: [
+      'trigo',
+      'pan',
+      'bolillo',
+      'harina',
+      'pasta',
+      'fideo',
+      'galleta',
+      'pastel',
+      'torta',
+      'pizza',
+      'cereal',
+      'cuscús',
+      'cuscus',
+      'cebada',
+      'centeno',
+    ],
+  },
   { id: 'soya', label: 'Soya', keywords: ['soya', 'soja', 'tofu', 'edamame', 'tempeh'] },
   { id: 'cacahuate', label: 'Cacahuate', keywords: ['cacahuate', 'maní', 'mani'] },
-  { id: 'nueces', label: 'Nueces y frutos secos', keywords: ['nuez', 'nueces', 'almendra', 'pistache', 'avellana', 'pecana', 'anacardo', 'marañón', 'maranon'] },
-  { id: 'pescado', label: 'Pescado', keywords: ['pescado', 'atún', 'atun', 'salmón', 'salmon', 'tilapia', 'mojarra', 'bacalao', 'sardina', 'trucha', 'huachinango', 'mero', 'anchoa'] },
-  { id: 'mariscos', label: 'Mariscos', keywords: ['camarón', 'camaron', 'pulpo', 'calamar', 'almeja', 'ostión', 'ostion', 'mejillón', 'mejillon', 'cangrejo', 'langosta', 'marisco'] },
+  {
+    id: 'nueces',
+    label: 'Nueces y frutos secos',
+    keywords: ['nuez', 'nueces', 'almendra', 'pistache', 'avellana', 'pecana', 'anacardo', 'marañón', 'maranon'],
+  },
+  {
+    id: 'pescado',
+    label: 'Pescado',
+    keywords: [
+      'pescado',
+      'atún',
+      'atun',
+      'salmón',
+      'salmon',
+      'tilapia',
+      'mojarra',
+      'bacalao',
+      'sardina',
+      'trucha',
+      'huachinango',
+      'mero',
+      'anchoa',
+    ],
+  },
+  {
+    id: 'mariscos',
+    label: 'Mariscos',
+    keywords: [
+      'camarón',
+      'camaron',
+      'pulpo',
+      'calamar',
+      'almeja',
+      'ostión',
+      'ostion',
+      'mejillón',
+      'mejillon',
+      'cangrejo',
+      'langosta',
+      'marisco',
+    ],
+  },
   { id: 'ajonjoli', label: 'Ajonjolí', keywords: ['ajonjolí', 'ajonjoli', 'sésamo', 'sesamo'] },
 ] as const;
 
@@ -31,7 +109,11 @@ const CONDITION_IDS = new Set<string>(CONDITION_OPTIONS.map((o) => o.id));
 function parseIds<T extends string>(raw: unknown, allowed: Set<string>): T[] {
   let v: unknown = raw;
   if (typeof raw === 'string') {
-    try { v = JSON.parse(raw); } catch { return []; }
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return [];
+    }
   }
   if (!Array.isArray(v)) return [];
   const out: T[] = [];
@@ -66,7 +148,11 @@ export function conditionLabel(id: string): string {
   return CONDITION_OPTIONS.find((o) => o.id === id)?.label ?? id;
 }
 
-const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
 
 function hasKeyword(text: string, kw: string): boolean {
   const k = normalize(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

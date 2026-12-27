@@ -17,7 +17,17 @@ it.each<[string, number[]]>([
 });
 
 it.each([
-  '', 'pollo', '2 tacos grandes', '250 ml de leche', '8 oz de carne', '2 galletas', '3 guayabas', '0 g de azúcar', 'un filete chico', 'x200 g', '1/0 kg',
+  '',
+  'pollo',
+  '2 tacos grandes',
+  '250 ml de leche',
+  '8 oz de carne',
+  '2 galletas',
+  '3 guayabas',
+  '0 g de azúcar',
+  'un filete chico',
+  'x200 g',
+  '1/0 kg',
 ])('sin peso dicho: %s', (text) => {
   expect(statedWeights(text)).toEqual([]);
 });

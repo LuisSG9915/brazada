@@ -2,7 +2,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { cmToFtIn, fmtLength, fmtVolume, fmtWeight, ftInToCm, lbToKg, kgToLb, weightIn, weightOut } from '../../src/shared/units';
+import {
+  cmToFtIn,
+  fmtLength,
+  fmtVolume,
+  fmtWeight,
+  ftInToCm,
+  lbToKg,
+  kgToLb,
+  weightIn,
+  weightOut,
+} from '../../src/shared/units';
 import { getUnits, inputToKgText, kgTextToInput, setUnits } from '../../src/web/units';
 import { HeightField, WeightField } from '../../src/web/components/UnitFields';
 import { ThemeCard } from '../../src/web/components/ThemeCard';
@@ -39,18 +49,30 @@ describe('conversiones', () => {
 describe('preferencia', () => {
   it('por defecto métrica; imperial se guarda y métrica la borra', () => {
     expect(getUnits()).toBe('metric');
-    setUnits('imperial'); expect(getUnits()).toBe('imperial');
-    setUnits('metric'); expect(localStorage.getItem('brazada.units')).toBeNull();
+    setUnits('imperial');
+    expect(getUnits()).toBe('imperial');
+    setUnits('metric');
+    expect(localStorage.getItem('brazada.units')).toBeNull();
   });
 });
 
 function Harness({ kg0 = '' }: { kg0?: string }) {
   const [kg, setKg] = useState(kg0);
-  return (<><WeightField id="w" value={kg} onValue={setKg} /><output data-testid="kg">{kg}</output></>);
+  return (
+    <>
+      <WeightField id="w" value={kg} onValue={setKg} />
+      <output data-testid="kg">{kg}</output>
+    </>
+  );
 }
 function HHarness() {
   const [cm, setCm] = useState('');
-  return (<><HeightField id="h" value={cm} onValue={setCm} /><output data-testid="cm">{cm}</output></>);
+  return (
+    <>
+      <HeightField id="h" value={cm} onValue={setCm} />
+      <output data-testid="cm">{cm}</output>
+    </>
+  );
 }
 
 describe('campos con unidades', () => {

@@ -32,7 +32,10 @@ describe('isIsoDateTime y validación de fechas', () => {
   });
 
   it('rechaza fechas calendario imposibles como 2026-02-31 en schemas con date', () => {
-    expect(waterLogSchema.safeParse({ id: 'w1', local_date: '2026-02-31', ml: 250, logged_at: ISO, updated_at: ISO }).success).toBe(false);
+    expect(
+      waterLogSchema.safeParse({ id: 'w1', local_date: '2026-02-31', ml: 250, logged_at: ISO, updated_at: ISO })
+        .success,
+    ).toBe(false);
     expect(wellnessSchema.safeParse({ local_date: '2026-02-29', updated_at: ISO }).success).toBe(false);
     expect(wellnessSchema.safeParse({ local_date: '2024-02-29', updated_at: ISO }).success).toBe(true);
     expect(profileSchema.safeParse({ birth_date: '1991-02-30', updated_at: ISO }).success).toBe(false);
@@ -74,13 +77,35 @@ describe('wellnessSchema fases de sueño y límites', () => {
   it('rechaza minutos, despertares, sleep_stages y pain_regions fuera de límite', () => {
     expect(wellnessSchema.safeParse({ local_date: '2026-12-09', deep_min: -1, updated_at: ISO }).success).toBe(false);
     expect(wellnessSchema.safeParse({ local_date: '2026-12-09', rem_min: 1441, updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', light_min: 12.5, updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', awake_min: 1500, updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', awakenings: 201, updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', sleep_stages: 'no-es-json', updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', sleep_stages: JSON.stringify([['nap', ISO, ISO]]), updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', sleep_stages: JSON.stringify([['deep', '2026-02-31T00:00:00Z', ISO]]), updated_at: ISO }).success).toBe(false);
-    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', pain_regions: 'x'.repeat(2001), updated_at: ISO }).success).toBe(false);
+    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', light_min: 12.5, updated_at: ISO }).success).toBe(
+      false,
+    );
+    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', awake_min: 1500, updated_at: ISO }).success).toBe(
+      false,
+    );
+    expect(wellnessSchema.safeParse({ local_date: '2026-12-09', awakenings: 201, updated_at: ISO }).success).toBe(
+      false,
+    );
+    expect(
+      wellnessSchema.safeParse({ local_date: '2026-12-09', sleep_stages: 'no-es-json', updated_at: ISO }).success,
+    ).toBe(false);
+    expect(
+      wellnessSchema.safeParse({
+        local_date: '2026-12-09',
+        sleep_stages: JSON.stringify([['nap', ISO, ISO]]),
+        updated_at: ISO,
+      }).success,
+    ).toBe(false);
+    expect(
+      wellnessSchema.safeParse({
+        local_date: '2026-12-09',
+        sleep_stages: JSON.stringify([['deep', '2026-02-31T00:00:00Z', ISO]]),
+        updated_at: ISO,
+      }).success,
+    ).toBe(false);
+    expect(
+      wellnessSchema.safeParse({ local_date: '2026-12-09', pain_regions: 'x'.repeat(2001), updated_at: ISO }).success,
+    ).toBe(false);
   });
 });
 
@@ -97,10 +122,21 @@ describe('mealItemSchema exclusividad food_id / recipe_id', () => {
 
 describe('cotas numéricas y longitudes máximas', () => {
   it('waterLogSchema.ml', () => {
-    expect(waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 0, logged_at: ISO, updated_at: ISO }).success).toBe(false);
-    expect(waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: -250, logged_at: ISO, updated_at: ISO }).success).toBe(false);
-    expect(waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 10_001, logged_at: ISO, updated_at: ISO }).success).toBe(false);
-    expect(waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 500, logged_at: ISO, updated_at: ISO }).success).toBe(true);
+    expect(
+      waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 0, logged_at: ISO, updated_at: ISO }).success,
+    ).toBe(false);
+    expect(
+      waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: -250, logged_at: ISO, updated_at: ISO })
+        .success,
+    ).toBe(false);
+    expect(
+      waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 10_001, logged_at: ISO, updated_at: ISO })
+        .success,
+    ).toBe(false);
+    expect(
+      waterLogSchema.safeParse({ id: 'w1', local_date: '2026-12-09', ml: 500, logged_at: ISO, updated_at: ISO })
+        .success,
+    ).toBe(true);
   });
 
   it('workoutSchema.duration_min y notes', () => {
@@ -133,7 +169,9 @@ describe('cotas numéricas y longitudes máximas', () => {
     expect(profileSchema.safeParse({ protein_g_per_kg: 4.5, updated_at: ISO }).success).toBe(false);
     expect(profileSchema.safeParse({ pool_length_m: 0, updated_at: ISO }).success).toBe(false);
     expect(profileSchema.safeParse({ pool_length_m: -25, updated_at: ISO }).success).toBe(false);
-    expect(profileSchema.safeParse({ height_cm: 178, protein_g_per_kg: 1.8, pool_length_m: 25, updated_at: ISO }).success).toBe(true);
+    expect(
+      profileSchema.safeParse({ height_cm: 178, protein_g_per_kg: 1.8, pool_length_m: 25, updated_at: ISO }).success,
+    ).toBe(true);
   });
 
   it('swimSetSchema, gymSetSchema y mealSchema.raw_input', () => {
@@ -150,8 +188,10 @@ describe('cotas numéricas y longitudes máximas', () => {
     expect(gymSetSchema.safeParse({ ...gymBase, rir: 11 }).success).toBe(false);
     expect(gymSetSchema.safeParse({ ...gymBase, rpe: 11 }).success).toBe(false);
     expect(gymSetSchema.safeParse({ ...gymBase, reps: 10, weight_kg: 60, rir: 2, rpe: 8 }).success).toBe(true);
-    for (const ok of [1, 3600]) expect(gymSetSchema.parse({ ...gymBase, block: 'cardio', duration_s: ok }).duration_s).toBe(ok);
-    for (const bad of [0, 3601, 1.5]) expect(gymSetSchema.safeParse({ ...gymBase, duration_s: bad }).success).toBe(false);
+    for (const ok of [1, 3600])
+      expect(gymSetSchema.parse({ ...gymBase, block: 'cardio', duration_s: ok }).duration_s).toBe(ok);
+    for (const bad of [0, 3601, 1.5])
+      expect(gymSetSchema.safeParse({ ...gymBase, duration_s: bad }).success).toBe(false);
     expect(gymSetSchema.safeParse({ ...gymBase, block: 'otro' }).success).toBe(false);
 
     const mealBase = { id: 'm1', eaten_at: ISO, slot: 'comida', input_mode: 'text', updated_at: ISO };

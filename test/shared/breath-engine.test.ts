@@ -3,13 +3,20 @@ import { createSession, cycleMs, stateAt, plannedCycles } from '../../src/shared
 import type { Phase } from '../../src/shared/breath/phases';
 
 const CAJA: Phase[] = [
-  { type: 'inhale', ms: 4000 }, { type: 'hold', ms: 4000 },
-  { type: 'exhale', ms: 4000 }, { type: 'hold', ms: 4000 },
+  { type: 'inhale', ms: 4000 },
+  { type: 'hold', ms: 4000 },
+  { type: 'exhale', ms: 4000 },
+  { type: 'hold', ms: 4000 },
 ];
 const SUSPIRO: Phase[] = [
-  { type: 'inhale', ms: 2000 }, { type: 'inhale_topup', ms: 1000 }, { type: 'exhale', ms: 6000 },
+  { type: 'inhale', ms: 2000 },
+  { type: 'inhale_topup', ms: 1000 },
+  { type: 'exhale', ms: 6000 },
 ];
-const SUAVE: Phase[] = [{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 6000 }];
+const SUAVE: Phase[] = [
+  { type: 'inhale', ms: 4000 },
+  { type: 'exhale', ms: 6000 },
+];
 
 describe('stateAt: fases y nivel de pulmón', () => {
   it('cycleMs suma las fases', () => {
@@ -83,7 +90,16 @@ describe('ciclos planificados y cierre', () => {
   it('redondea la duración pedida a ciclos completos (mínimo 1)', () => {
     expect(plannedCycles(SUAVE, 60_000)).toBe(6);
     expect(plannedCycles(CAJA, 60_000)).toBe(4); // 3.75 → 4
-    expect(plannedCycles([{ type: 'inhale', ms: 4000 }, { type: 'hold', ms: 7000 }, { type: 'exhale', ms: 8000 }], 60_000)).toBe(3);
+    expect(
+      plannedCycles(
+        [
+          { type: 'inhale', ms: 4000 },
+          { type: 'hold', ms: 7000 },
+          { type: 'exhale', ms: 8000 },
+        ],
+        60_000,
+      ),
+    ).toBe(3);
     expect(plannedCycles(CAJA, 1000)).toBe(1);
   });
 
@@ -108,7 +124,12 @@ describe('ciclos planificados y cierre', () => {
 describe('createSession: reloj, pausa y extensión', () => {
   const clock = () => {
     let t = 1000;
-    return { now: () => t, advance: (ms: number) => { t += ms; } };
+    return {
+      now: () => t,
+      advance: (ms: number) => {
+        t += ms;
+      },
+    };
   };
 
   it('mide con el reloj inyectado y no corre antes de empezar', () => {

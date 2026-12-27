@@ -27,13 +27,15 @@ const mockedAiEnv = () => ({
 async function login(userId: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(userId, `${userId}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
 
-const get = (path: string, h?: { cookie: string }) =>
-  SELF.fetch(`https://x${path}`, { headers: h });
+const get = (path: string, h?: { cookie: string }) => SELF.fetch(`https://x${path}`, { headers: h });
 
 const post = (path: string, body: unknown, h?: { cookie: string }) =>
   worker.fetch(
@@ -63,10 +65,14 @@ it('POST /api/suggestions/workout persiste en suggestions y GET /workout + /api/
   const h = await login('u1');
   await env.DB.prepare(
     "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,pool_length_m,updated_at) VALUES ('u1','M','1991-03-15',178,'rendimiento',1.8,25,?)",
-  ).bind(NOW).run();
+  )
+    .bind(NOW)
+    .run();
   await env.DB.prepare(
     "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('bm1','u1',?,78,?)",
-  ).bind(D, NOW).run();
+  )
+    .bind(D, NOW)
+    .run();
 
   const initial = await (await get(`/api/suggestions/workout?date=${D}`, h)).json<any>();
   expect(initial.suggestion).toBeNull();
@@ -96,7 +102,9 @@ it('IA que viola restricciones (paletas con dolor de hombro >= 4) se rechaza y c
   await login('u1');
   await env.DB.prepare(
     "INSERT INTO wellness (user_id,local_date,sleep_h,sleep_quality,fatigue,stress,soreness,hooper,pain_regions,updated_at) VALUES ('u1',?,7.5,2,2,2,3,9,?,?)",
-  ).bind(D, JSON.stringify([{ region: 'hombro_der', level: 5 }]), NOW).run();
+  )
+    .bind(D, JSON.stringify([{ region: 'hombro_der', level: 5 }]), NOW)
+    .run();
 
   const unsafeProvider: AiProvider = {
     name: 'fake',
@@ -109,7 +117,16 @@ it('IA que viola restricciones (paletas con dolor de hombro >= 4) se rechaza y c
           target_rpe: 6,
           rationale_es: 'Con paletas.',
           blocks: [
-            { block: 'principal', reps: 6, distance_m: 200, stroke: 'mariposa', rest_s: 20, send_off_s: null, equipment: ['paletas'], notes: null },
+            {
+              block: 'principal',
+              reps: 6,
+              distance_m: 200,
+              stroke: 'mariposa',
+              rest_s: 20,
+              send_off_s: null,
+              equipment: ['paletas'],
+              notes: null,
+            },
           ],
         }),
         inputTokens: 100,
@@ -191,7 +208,9 @@ it('si falla la IA o hay error de proveedor hace fallback determinístico sin er
 it('PATCH /api/suggestions/:id actualiza accepted y aísla por usuario', async () => {
   const h1 = await login('u1');
   const h2 = await login('u2');
-  const created = await (await post('/api/suggestions/workout', { date: D, mode: 'swim', duration_min: 30 }, h1)).json<any>();
+  const created = await (
+    await post('/api/suggestions/workout', { date: D, mode: 'swim', duration_min: 30 }, h1)
+  ).json<any>();
 
   const p1 = await patch(`/api/suggestions/${created.id}`, { accepted: 1 }, h1);
   expect(p1.status).toBe(200);
@@ -204,12 +223,26 @@ it('PATCH /api/suggestions/:id actualiza accepted y aísla por usuario', async (
 it('la prueba CSS entra al prompt de natación como ritmos por 100 m; sin prueba va null', async () => {
   await login('u1');
   const prompts: any[] = [];
-  const spy: AiProvider = { name: 'fake', model: 'm', async complete(req) { prompts.push(JSON.parse(req.user)); return { text: '{}' }; } };
-  const run = () => generateWorkoutSuggestion({ env, userId: 'u1', provider: spy }, { date: D, mode: 'swim', duration_min: 45, focus: 'auto', place: 'cualquiera' });
+  const spy: AiProvider = {
+    name: 'fake',
+    model: 'm',
+    async complete(req) {
+      prompts.push(JSON.parse(req.user));
+      return { text: '{}' };
+    },
+  };
+  const run = () =>
+    generateWorkoutSuggestion(
+      { env, userId: 'u1', provider: spy },
+      { date: D, mode: 'swim', duration_min: 45, focus: 'auto', place: 'cualquiera' },
+    );
   await run();
   expect(prompts.at(-1).ritmos_100m_s).toBeNull();
-  await env.DB.prepare("INSERT INTO benchmarks (id,user_id,protocol,result,local_date) VALUES ('b1','u1','css_400_200',?,?)")
-    .bind(JSON.stringify({ t400_s: 400, t200_s: 190, css_pace_100_s: 105 }), '2026-12-01').run();
+  await env.DB.prepare(
+    "INSERT INTO benchmarks (id,user_id,protocol,result,local_date) VALUES ('b1','u1','css_400_200',?,?)",
+  )
+    .bind(JSON.stringify({ t400_s: 400, t200_s: 190, css_pace_100_s: 105 }), '2026-12-01')
+    .run();
   await run();
   expect(prompts.at(-1).ritmos_100m_s).toEqual({ rapido: 100, umbral: 105, aerobico: 112, tecnica: 117 });
 });
@@ -257,8 +290,18 @@ it('calentamiento e intervalos no cambian el historial de pesas, las series efec
   tp.activities = ['gimnasio'];
   await env.DB.prepare(
     'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
-  ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW).run();
-  const set = (id: string, ord: number, ex: string, reps: number | null, kg: number | null, block: string | null, s: number | null) =>
+  )
+    .bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW)
+    .run();
+  const set = (
+    id: string,
+    ord: number,
+    ex: string,
+    reps: number | null,
+    kg: number | null,
+    block: string | null,
+    s: number | null,
+  ) =>
     env.DB.prepare(
       "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,block,duration_s,updated_at) VALUES (?,'w1','u1',?,?,?,?,?,?,?,?)",
     ).bind(id, ord, ex, reps, kg, reps == null ? null : 2, block, s, NOW);
@@ -270,7 +313,13 @@ it('calentamiento e intervalos no cambian el historial de pesas, las series efec
   ]);
   const snap = async () => {
     const c = await loadSuggestionContext(env.DB, 'u1', D);
-    return { weekly: c.weekly_sets_by_muscle, history: [...c.gym_history], sessions: [...(c.gym_sessions ?? [])], readiness: c.readiness, constraints: c.constraints };
+    return {
+      weekly: c.weekly_sets_by_muscle,
+      history: [...c.gym_history],
+      sessions: [...(c.gym_sessions ?? [])],
+      readiness: c.readiness,
+      constraints: c.constraints,
+    };
   };
   const before = await snap();
   await env.DB.batch([
@@ -285,10 +334,15 @@ it('estirar ayer no cuenta como fuerza ni cambia el estado de hoy', async () => 
   await login('u1');
   await env.DB.prepare(
     "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-09','2026-12-09T18:00:00Z','gym',45,'fuerza',?)",
-  ).bind(NOW).run();
-  const add = (id: string, exercise: string) => env.DB.prepare(
-    "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',1,?,30,NULL,2,?)",
-  ).bind(id, exercise, NOW).run();
+  )
+    .bind(NOW)
+    .run();
+  const add = (id: string, exercise: string) =>
+    env.DB.prepare(
+      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'w1','u1',1,?,30,NULL,2,?)",
+    )
+      .bind(id, exercise, NOW)
+      .run();
   await add('s1', 'fx_Dynamic_Chest_Stretch');
   const stretched = await loadSuggestionContext(env.DB, 'u1', D);
   expect(stretched.readiness.gym_upper_push_yesterday).toBe(false);
@@ -304,23 +358,34 @@ it('la IA no recibe estiramientos, ni ejercicios de experto si es principiante',
   tp.week[3] = { activity: 'gimnasio', minutes: 60, coach: false };
   await env.DB.prepare(
     'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
-  ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW).run();
+  )
+    .bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', NOW)
+    .run();
   // Con historial de un ejercicio de experto y un estiramiento: ambos entrarían a la lista si no se filtraran.
   const gym = (i: number) => [
     env.DB.prepare(
       "INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,activity,updated_at) VALUES (?,'u1',?,?,'gym',45,'fuerza',?)",
     ).bind(`w${i}`, `2026-11-${20 + i}`, `2026-11-${20 + i}T18:00:00Z`, NOW),
-    ...['fx_Front_Barbell_Squat', 'fx_Childs_Pose'].map((ex, k) => env.DB.prepare(
-      "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,?,10,20,2,?)",
-    ).bind(`g${i}_${k}`, `w${i}`, k + 1, ex, NOW)),
+    ...['fx_Front_Barbell_Squat', 'fx_Childs_Pose'].map((ex, k) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,?,'u1',?,?,10,20,2,?)",
+      ).bind(`g${i}_${k}`, `w${i}`, k + 1, ex, NOW),
+    ),
   ];
   const allowed = async () => {
     let ids: string[] = [];
-    const spy: AiProvider = { name: 'fake', model: 'm', async complete(req) {
-      ids = JSON.parse(req.user).allowed_exercises.map((e: { id: string }) => e.id);
-      return { text: '{}' };
-    } };
-    await generateWorkoutSuggestion({ env, userId: 'u1', provider: spy }, { date: D, mode: 'gym', duration_min: 60, focus: 'auto', place: 'cualquiera' });
+    const spy: AiProvider = {
+      name: 'fake',
+      model: 'm',
+      async complete(req) {
+        ids = JSON.parse(req.user).allowed_exercises.map((e: { id: string }) => e.id);
+        return { text: '{}' };
+      },
+    };
+    await generateWorkoutSuggestion(
+      { env, userId: 'u1', provider: spy },
+      { date: D, mode: 'gym', duration_min: 60, focus: 'auto', place: 'cualquiera' },
+    );
     expect(ids.length).toBeGreaterThan(0);
     return ids;
   };
@@ -460,7 +525,14 @@ it('getTodayWorkoutSuggestion no recarga el contexto dos veces al regenerar por 
   await env.DB.batch([
     env.DB.prepare(
       'INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES (?,?,?,?,?,?)',
-    ).bind('u1', JSON.stringify(tp.activities), JSON.stringify(tp.equipment), JSON.stringify(tp.week), 'done', '2026-12-10T10:00:00Z'),
+    ).bind(
+      'u1',
+      JSON.stringify(tp.activities),
+      JSON.stringify(tp.equipment),
+      JSON.stringify(tp.week),
+      'done',
+      '2026-12-10T10:00:00Z',
+    ),
     env.DB.prepare(
       "INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES ('s_old','u1',?,'suggest_workout','{}',?,NULL,'2026-12-10T08:00:00Z')",
     ).bind(D, JSON.stringify({ source: 'deterministic', workout: { kind: 'rest', title: 'Old' } })),

@@ -10,11 +10,11 @@ export type ReminderSlot = (typeof REMINDER_SLOTS)[number];
 
 /** Ventanas locales para push contextuales F5a (minutos desde medianoche). */
 const DAY_CLOSE_FROM_MIN = 19 * 60 + 30; // 19:30
-const DAY_CLOSE_TO_MIN = 20 * 60 + 30;   // 20:30
+const DAY_CLOSE_TO_MIN = 20 * 60 + 30; // 20:30
 const DAY_CLOSE_MIN_MISSING_PROTEIN_G = 25;
 
 const TDEE_FRIDAY_FROM_MIN = 8 * 60 + 30; // 08:30
-const TDEE_FRIDAY_TO_MIN = 9 * 60 + 30;   // 09:30
+const TDEE_FRIDAY_TO_MIN = 9 * 60 + 30; // 09:30
 
 export const DEFAULT_REMINDERS = {
   enabled: true,
@@ -238,26 +238,45 @@ export async function runMealReminders(
         env.DB.prepare(
           'SELECT 1 FROM meals WHERE user_id = ? AND local_date = ? AND slot = ? AND deleted_at IS NULL LIMIT 1',
         ).bind(u.user_id, today, slot),
-        env.DB.prepare(
-          'SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = ?',
-        ).bind(u.user_id, today, slot),
+        env.DB.prepare('SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = ?').bind(
+          u.user_id,
+          today,
+          slot,
+        ),
       ]);
       if (loggedMealRes.results.length > 0 || alreadySentRes.results.length > 0) continue;
 
-      await deliverAndLog(u, today, slot, u.gentle ? { ...GENTLE_MESSAGE, tag: SLOT_MESSAGES[slot].tag } : SLOT_MESSAGES[slot], prunedEndpoints);
+      await deliverAndLog(
+        u,
+        today,
+        slot,
+        u.gentle ? { ...GENTLE_MESSAGE, tag: SLOT_MESSAGES[slot].tag } : SLOT_MESSAGES[slot],
+        prunedEndpoints,
+      );
     }
 
     // Entreno: solo los días planeados y si aún no hay ninguno registrado. Apagado mientras no se elija una hora.
     const trainMin = hhmmToMin(u.entreno_time);
     if (trainMin != null && nowMin >= trainMin && nowMin < trainMin + 60) {
       const [trained, alreadySent] = await env.DB.batch([
-        env.DB.prepare('SELECT 1 FROM workouts WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL LIMIT 1').bind(u.user_id, today),
-        env.DB.prepare("SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = 'entreno'").bind(u.user_id, today),
+        env.DB.prepare(
+          'SELECT 1 FROM workouts WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL LIMIT 1',
+        ).bind(u.user_id, today),
+        env.DB.prepare("SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = 'entreno'").bind(
+          u.user_id,
+          today,
+        ),
       ]);
       if (trained.results.length === 0 && alreadySent.results.length === 0) {
         const training = await loadDayTraining(env.DB, u.user_id, today, await loadTrainingProfile(env.DB, u.user_id));
         if (training && dayEntryOf(training)?.activity !== 'descanso') {
-          await deliverAndLog(u, today, 'entreno', { ...TRAINING_MESSAGE, url: training.kind === 'program' ? '/plan' : '/entreno/sugerido' }, prunedEndpoints);
+          await deliverAndLog(
+            u,
+            today,
+            'entreno',
+            { ...TRAINING_MESSAGE, url: training.kind === 'program' ? '/plan' : '/entreno/sugerido' },
+            prunedEndpoints,
+          );
         }
       }
     }
@@ -268,21 +287,21 @@ export async function runMealReminders(
     // Push contextual F5a: cierre de día (~19:30 local) si ya registró al menos 1 comida hoy y le faltan >= 25 g de proteína.
     if (nowMin >= DAY_CLOSE_FROM_MIN && nowMin < DAY_CLOSE_TO_MIN) {
       const [alreadyRes, dayStatsRes, targetRes, profileRes, weightRes] = await env.DB.batch([
-        env.DB.prepare(
-          "SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = 'cierre_dia'",
-        ).bind(u.user_id, today),
+        env.DB.prepare("SELECT 1 FROM reminder_logs WHERE user_id = ? AND local_date = ? AND slot = 'cierre_dia'").bind(
+          u.user_id,
+          today,
+        ),
         env.DB.prepare(
           `SELECT COUNT(DISTINCT m.id) AS meal_count, COALESCE(SUM(mi.protein_g), 0) AS protein_g
              FROM meals m
              LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = m.user_id AND mi.deleted_at IS NULL
             WHERE m.user_id = ? AND m.local_date = ? AND m.deleted_at IS NULL`,
         ).bind(u.user_id, today),
-        env.DB.prepare(
-          'SELECT protein_g FROM daily_targets WHERE user_id = ? AND local_date = ?',
-        ).bind(u.user_id, today),
-        env.DB.prepare(
-          'SELECT protein_g_per_kg FROM profiles WHERE user_id = ?',
-        ).bind(u.user_id),
+        env.DB.prepare('SELECT protein_g FROM daily_targets WHERE user_id = ? AND local_date = ?').bind(
+          u.user_id,
+          today,
+        ),
+        env.DB.prepare('SELECT protein_g_per_kg FROM profiles WHERE user_id = ?').bind(u.user_id),
         env.DB.prepare(
           `SELECT weight_kg FROM body_metrics
             WHERE user_id = ? AND local_date <= ? AND deleted_at IS NULL AND weight_kg IS NOT NULL
@@ -347,9 +366,7 @@ export async function runMealReminders(
             body: 'Llevas 1 pesaje esta semana; registra otro para calibrar tu gasto semanal.',
             url: '/progreso',
             tag: 'brazada-tdee-viernes',
-            actions: [
-              { action: 'log_weight', title: 'Registrar peso', url: '/progreso' },
-            ],
+            actions: [{ action: 'log_weight', title: 'Registrar peso', url: '/progreso' }],
           },
           prunedEndpoints,
         );

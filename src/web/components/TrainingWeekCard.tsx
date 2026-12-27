@@ -10,7 +10,8 @@ import { todayLocal } from '../today';
 const DISTANCE: Record<WeekDistance, string> = { nado: 'Nado', carrera: 'Carrera', caminata: 'Caminata', bici: 'Bici' };
 
 /** «2 de 4 días con entreno» o, con una meta semanal, «2 de 4 entrenos». */
-export const weekGoalText = (s: Pick<WeekStreak, 'done' | 'target' | 'by'>): string => `${s.done} de ${s.target} ${s.by === 'dias' ? 'días con entreno' : 'entrenos'}`;
+export const weekGoalText = (s: Pick<WeekStreak, 'done' | 'target' | 'by'>): string =>
+  `${s.done} de ${s.target} ${s.by === 'dias' ? 'días con entreno' : 'entrenos'}`;
 export const weeksText = (n: number): string => (n === 1 ? 'semana cumplida' : 'semanas cumplidas');
 
 /** Entreno de la semana en Progreso, de lunes a hoy. `version` cambia cuando llegan datos nuevos. */
@@ -35,7 +36,9 @@ export function TrainingWeekCard({ version }: { version?: unknown }) {
       const full = await loadWeekSummary(workouts, today, true);
       if (!off) setState({ streak, sum: full });
     })().catch(() => undefined);
-    return () => { off = true; };
+    return () => {
+      off = true;
+    };
   }, [version, synced]);
 
   const gentle = isGentleMode();
@@ -45,32 +48,67 @@ export function TrainingWeekCard({ version }: { version?: unknown }) {
   return (
     <section class="card" aria-label="Esta semana">
       <h2>Esta semana</h2>
-      {sum && (sum.now.sessions === 0
-        ? <p>Aún no hay entrenos esta semana.</p>
-        : (
+      {sum &&
+        (sum.now.sessions === 0 ? (
+          <p>Aún no hay entrenos esta semana.</p>
+        ) : (
           <dl class="week-stats">
-            <dt>Sesiones</dt><dd class="num">{sum.now.sessions}</dd>
-            <dt>Tiempo</dt><dd class="num">{formatHours(sum.now.minutes / 60)}</dd>
-            {sum.distances.flatMap(([k, m]) => [<dt key={k}>{DISTANCE[k]}</dt>, <dd key={`${k}-m`} class="num">{distanceLabel(m, k === 'nado')}</dd>])}
+            <dt>Sesiones</dt>
+            <dd class="num">{sum.now.sessions}</dd>
+            <dt>Tiempo</dt>
+            <dd class="num">{formatHours(sum.now.minutes / 60)}</dd>
+            {sum.distances.flatMap(([k, m]) => [
+              <dt key={k}>{DISTANCE[k]}</dt>,
+              <dd key={`${k}-m`} class="num">
+                {distanceLabel(m, k === 'nado')}
+              </dd>,
+            ])}
           </dl>
         ))}
       {!gentle && streak && (
-        <p>{streak.done >= streak.target ? <strong>Semana cumplida</strong> : <span class="num">{weekGoalText(streak)}</span>}
-          {streak.weeks > 0 && <span class="muted"> · Racha: <span class="num">{streak.weeks}</span> {weeksText(streak.weeks)}</span>}</p>
+        <p>
+          {streak.done >= streak.target ? (
+            <strong>Semana cumplida</strong>
+          ) : (
+            <span class="num">{weekGoalText(streak)}</span>
+          )}
+          {streak.weeks > 0 && (
+            <span class="muted">
+              {' '}
+              · Racha: <span class="num">{streak.weeks}</span> {weeksText(streak.weeks)}
+            </span>
+          )}
+        </p>
       )}
-      {usual && <p class="muted">Lo habitual: <span class="num">{usual.sessions}</span> {usual.sessions === 1 ? 'sesión' : 'sesiones'} y <span class="num">{usual.minutes}</span> min por semana</p>}
+      {usual && (
+        <p class="muted">
+          Lo habitual: <span class="num">{usual.sessions}</span> {usual.sessions === 1 ? 'sesión' : 'sesiones'} y{' '}
+          <span class="num">{usual.minutes}</span> min por semana
+        </p>
+      )}
       {sum && sum.now.sessions > 0 && lifted && (
         <>
           <h3 class="sublabel">Series por músculo</h3>
           <dl class="week-stats">
-            {sum.muscles.filter((m) => m.sets > 0 || !gentle).flatMap((m) => [<dt key={m.id}>{m.name}</dt>,
-              <dd key={`${m.id}-n`} class="num">{m.sets}{!gentle && m.usual > 0 && <span class="muted"> · habitual {m.usual}</span>}</dd>])}
+            {sum.muscles
+              .filter((m) => m.sets > 0 || !gentle)
+              .flatMap((m) => [
+                <dt key={m.id}>{m.name}</dt>,
+                <dd key={`${m.id}-n`} class="num">
+                  {m.sets}
+                  {!gentle && m.usual > 0 && <span class="muted"> · habitual {m.usual}</span>}
+                </dd>,
+              ])}
           </dl>
           <p class="muted">Cada serie cuenta en su músculo principal.</p>
         </>
       )}
       {sum && !lifted && sum.bare > 0 && <p class="muted">Tus pesas de esta semana no tienen series registradas.</p>}
-      {sum?.now.sessions === 0 && <a class="link" href="/entreno/sugerido">Ver qué toca hoy</a>}
+      {sum?.now.sessions === 0 && (
+        <a class="link" href="/entreno/sugerido">
+          Ver qué toca hoy
+        </a>
+      )}
     </section>
   );
 }

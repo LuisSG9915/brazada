@@ -11,15 +11,33 @@ it('"pieza" no sirve si la porción es de taza', () => {
   expect(gramsFromCount(3, 'pieza', { portion_g: 158, portion_label: '1 taza', portions: [] })).toBeNull();
 });
 it('usa la medida extra con esa unidad', () => {
-  expect(gramsFromCount(2, 'platos', { portion_g: 240, portion_label: '1 taza', portions: [{ label: '1 plato', grams: 350 }] })).toBe(700);
+  expect(
+    gramsFromCount(2, 'platos', {
+      portion_g: 240,
+      portion_label: '1 taza',
+      portions: [{ label: '1 plato', grams: 350 }],
+    }),
+  ).toBe(700);
 });
 it('fracciones: gramos de una unidad = medida entre cantidad', () => {
   expect(gramsFromCount(1, 'pieza', { portion_g: 50, portion_label: '1/4 pieza', portions: [] })).toBe(200);
-  expect(gramsFromCount(2, 'piezas', { portion_g: 280, portion_label: '3 piezas', portions: [] })).toBeCloseTo(186.67, 1);
+  expect(gramsFromCount(2, 'piezas', { portion_g: 280, portion_label: '3 piezas', portions: [] })).toBeCloseTo(
+    186.67,
+    1,
+  );
   expect(gramsFromCount(1, 'pieza', { portion_g: 120, portion_label: '1/2 taza', portions: [] })).toBeNull();
 });
 it('entre medidas con la misma unidad gana la primera', () => {
-  expect(gramsFromCount(2, 'taco', { portion_g: 100, portion_label: '1 taco', portions: [{ label: '1 taco grande', grams: 150 }, { label: '1 taco', grams: 90 }] })).toBe(200);
+  expect(
+    gramsFromCount(2, 'taco', {
+      portion_g: 100,
+      portion_label: '1 taco',
+      portions: [
+        { label: '1 taco grande', grams: 150 },
+        { label: '1 taco', grams: 90 },
+      ],
+    }),
+  ).toBe(200);
 });
 it('unidad con acento o mayúsculas coincide', () => {
   expect(gramsFromCount(2, 'Órdenes', { portion_g: 150, portion_label: '1 orden', portions: [] })).toBe(300);
@@ -70,7 +88,19 @@ it('"litro" es una unidad contable del catálogo', () => {
 });
 
 it('un recipiente o porción servida no es una pieza', () => {
-  for (const u of ['plato', 'Platos', 'platillo', 'taza', 'tazón', 'tazones', 'vaso', 'bowl', 'porción', 'porciones', 'litros']) {
+  for (const u of [
+    'plato',
+    'Platos',
+    'platillo',
+    'taza',
+    'tazón',
+    'tazones',
+    'vaso',
+    'bowl',
+    'porción',
+    'porciones',
+    'litros',
+  ]) {
     expect(isServingVessel(u), u).toBe(true);
   }
   for (const u of ['taco', 'pieza', 'cucharada', 'cucharaditas', 'rebanada', '', null, undefined]) {

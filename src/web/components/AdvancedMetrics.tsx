@@ -21,7 +21,11 @@ export function AdvancedMetrics() {
   const [css, setCss] = useState<CssLatest>(null);
   const [vo2, setVo2] = useState<{ value: number; date: string } | null>(null);
   const [zones, setZones] = useState<{ zones: number[]; date: string } | null>(null);
-  const [vfc, setVfc] = useState<{ hrv: number | null; rhr: number | null; date: string | null }>({ hrv: null, rhr: null, date: null });
+  const [vfc, setVfc] = useState<{ hrv: number | null; rhr: number | null; date: string | null }>({
+    hrv: null,
+    rhr: null,
+    date: null,
+  });
   const loadedRef = useRef(false);
 
   useEffect(() => {
@@ -58,59 +62,88 @@ export function AdvancedMetrics() {
         rhr: r?.resting_hr != null ? Number(r.resting_hr) : null,
         date: (h?.local_date ?? r?.local_date ?? null) as string | null,
       });
-    })().catch(() => undefined).finally(() => setLoaded(true));
+    })()
+      .catch(() => undefined)
+      .finally(() => setLoaded(true));
   }, [open]);
 
   return (
     <details class="card adv-metrics" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>Métricas avanzadas (VO₂, CSS, zonas y VFC)</summary>
-      {open && (!loaded ? (
-        <p class="muted" role="status">Cargando…</p>
-      ) : (
-        <div class="adv-grid">
-          <div>
-            <h3>Velocidad crítica (<Jargon term="CSS" />)</h3>
-            {css ? (
-              <p><span class="num">{fmtMmSs(css.css_pace_100_s)}</span> /100 m · {formatShortDateEs(css.local_date)}</p>
-            ) : (
-              <p class="muted">Todavía no hiciste la prueba CSS.</p>
-            )}
-            <p><a href="/prueba-css">Hacer la prueba o ver tu evolución →</a></p>
-          </div>
-          <div>
-            <h3>VO₂ máximo</h3>
-            {vo2 ? (
-              <p><span class="num">{vo2.value.toFixed(1)}</span> ml/kg/min · {formatShortDateEs(vo2.date)}</p>
-            ) : (
-              <p class="muted">Tu reloj aún no ha reportado VO₂ máximo.</p>
-            )}
-          </div>
-          <div>
-            <h3>Zonas de frecuencia cardíaca</h3>
-            {zones ? (
-              <ul class="adv-zones">
-                {zones.zones.map((z, i) => (z > 0 ? <li key={i}>{ZONE_LABELS[i]}: <span class="num">{Math.round(z)}</span> min</li> : null))}
-                <li class="muted">Entreno del {formatShortDateEs(zones.date)}</li>
-              </ul>
-            ) : (
-              <p class="muted">No hay un entreno con zonas registradas.</p>
-            )}
-          </div>
-          <div>
-            <h3><Jargon term="VFC" /> / <Jargon term="FC en reposo" /></h3>
-            {vfc.hrv != null || vfc.rhr != null ? (
+      {open &&
+        (!loaded ? (
+          <p class="muted" role="status">
+            Cargando…
+          </p>
+        ) : (
+          <div class="adv-grid">
+            <div>
+              <h3>
+                Velocidad crítica (<Jargon term="CSS" />)
+              </h3>
+              {css ? (
+                <p>
+                  <span class="num">{fmtMmSs(css.css_pace_100_s)}</span> /100 m · {formatShortDateEs(css.local_date)}
+                </p>
+              ) : (
+                <p class="muted">Todavía no hiciste la prueba CSS.</p>
+              )}
               <p>
-                {vfc.hrv != null ? <>VFC <span class="num">{Math.round(vfc.hrv)}</span> ms</> : null}
-                {vfc.hrv != null && vfc.rhr != null ? <> · </> : null}
-                {vfc.rhr != null ? <>FC en reposo <span class="num">{vfc.rhr}</span> lpm</> : null}
-                {vfc.date ? <span class="muted"> · {formatShortDateEs(vfc.date)}</span> : null}
+                <a href="/prueba-css">Hacer la prueba o ver tu evolución →</a>
               </p>
-            ) : (
-              <p class="muted">Aún no hay VFC ni FC en reposo registradas.</p>
-            )}
+            </div>
+            <div>
+              <h3>VO₂ máximo</h3>
+              {vo2 ? (
+                <p>
+                  <span class="num">{vo2.value.toFixed(1)}</span> ml/kg/min · {formatShortDateEs(vo2.date)}
+                </p>
+              ) : (
+                <p class="muted">Tu reloj aún no ha reportado VO₂ máximo.</p>
+              )}
+            </div>
+            <div>
+              <h3>Zonas de frecuencia cardíaca</h3>
+              {zones ? (
+                <ul class="adv-zones">
+                  {zones.zones.map((z, i) =>
+                    z > 0 ? (
+                      <li key={i}>
+                        {ZONE_LABELS[i]}: <span class="num">{Math.round(z)}</span> min
+                      </li>
+                    ) : null,
+                  )}
+                  <li class="muted">Entreno del {formatShortDateEs(zones.date)}</li>
+                </ul>
+              ) : (
+                <p class="muted">No hay un entreno con zonas registradas.</p>
+              )}
+            </div>
+            <div>
+              <h3>
+                <Jargon term="VFC" /> / <Jargon term="FC en reposo" />
+              </h3>
+              {vfc.hrv != null || vfc.rhr != null ? (
+                <p>
+                  {vfc.hrv != null ? (
+                    <>
+                      VFC <span class="num">{Math.round(vfc.hrv)}</span> ms
+                    </>
+                  ) : null}
+                  {vfc.hrv != null && vfc.rhr != null ? <> · </> : null}
+                  {vfc.rhr != null ? (
+                    <>
+                      FC en reposo <span class="num">{vfc.rhr}</span> lpm
+                    </>
+                  ) : null}
+                  {vfc.date ? <span class="muted"> · {formatShortDateEs(vfc.date)}</span> : null}
+                </p>
+              ) : (
+                <p class="muted">Aún no hay VFC ni FC en reposo registradas.</p>
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
     </details>
   );
 }

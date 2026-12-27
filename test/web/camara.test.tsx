@@ -31,7 +31,10 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get: () => 4 });
 });
-afterEach(() => { setDetectorForTests(null); vi.restoreAllMocks(); });
+afterEach(() => {
+  setDetectorForTests(null);
+  vi.restoreAllMocks();
+});
 
 it('scan: dos lecturas iguales seguidas llaman onCode una sola vez', async () => {
   mockCamera(async () => stream);
@@ -62,7 +65,9 @@ it('scan: ignora códigos con verificador inválido', async () => {
 });
 
 it('permiso negado en scan: permite escribir el código a mano', async () => {
-  mockCamera(async () => { throw new DOMException('no', 'NotAllowedError'); });
+  mockCamera(async () => {
+    throw new DOMException('no', 'NotAllowedError');
+  });
   const onCode = vi.fn();
   render(<Camara mode="scan" onCode={onCode} onClose={vi.fn()} />);
   const input = await screen.findByLabelText('Código de barras');
@@ -75,7 +80,9 @@ it('permiso negado en scan: permite escribir el código a mano', async () => {
 });
 
 it('permiso negado en photo: muestra selector de archivo y elegir llama onPhoto', async () => {
-  mockCamera(async () => { throw new DOMException('no', 'NotAllowedError'); });
+  mockCamera(async () => {
+    throw new DOMException('no', 'NotAllowedError');
+  });
   const onPhoto = vi.fn();
   render(<Camara mode="photo" onPhoto={onPhoto} onClose={vi.fn()} />);
   await waitFor(() => expect(document.body.querySelector('input[type=file]')).not.toBeNull());
@@ -100,7 +107,11 @@ it('cerrar detiene la cámara y llama onClose', async () => {
 
 it('se monta en document.body (portal), no dentro del contenedor', () => {
   mockCamera(async () => stream);
-  const { container } = render(<div class="tab-panel"><Camara mode="scan" onCode={vi.fn()} onClose={vi.fn()} /></div>);
+  const { container } = render(
+    <div class="tab-panel">
+      <Camara mode="scan" onCode={vi.fn()} onClose={vi.fn()} />
+    </div>,
+  );
   const dialog = screen.getByRole('dialog');
   expect(dialog.parentElement).toBe(document.body);
   expect(container.contains(dialog)).toBe(false);

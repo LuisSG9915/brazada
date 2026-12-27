@@ -14,7 +14,16 @@ import { Mascot } from '../components/Mascot';
 import { isGentleMode } from '../gentle-mode';
 import { canAskRestAlerts, stopRestTimer, syncRestTimer } from '../rest-timer';
 import { requestReminderPermission } from '../local-reminders';
-import { CHANGE_SIDE, TEMPO_LABEL, countInCue, loadTempo, rhythmPhrases, saveTempo, sideCue, type Tempo } from '../rhythm-cues';
+import {
+  CHANGE_SIDE,
+  TEMPO_LABEL,
+  countInCue,
+  loadTempo,
+  rhythmPhrases,
+  saveTempo,
+  sideCue,
+  type Tempo,
+} from '../rhythm-cues';
 import { rhythmOf, type Sides } from '../exercise-anim/reps';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
 import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
@@ -22,7 +31,16 @@ import { SwapExercise } from '../components/SwapExercise';
 import { replaceExercise, swapExercise } from '../../shared/exercise-swap';
 import type { SuggestedGymExercise, SuggestedWorkout } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
-import { IconBack, IconCheck, IconPause, IconPlay, IconRefresh, IconSkipForward, IconVolume, IconVolumeOff } from '../components/Icons';
+import {
+  IconBack,
+  IconCheck,
+  IconPause,
+  IconPlay,
+  IconRefresh,
+  IconSkipForward,
+  IconVolume,
+  IconVolumeOff,
+} from '../components/Icons';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { scheduleWatchMerge } from '../health-connect';
 import { ReproductorPiscina } from './ReproductorPiscina';
@@ -57,12 +75,48 @@ import { rampSets, type RampSet } from '../ramp-sets';
 import { BuscarEjercicio } from '../components/BuscarEjercicio';
 import { saveRoutine } from '../db/routines';
 import { buildExercise, routineFromLogged } from '../own-routine';
-import { addSet, appendExercise, canPair, doneBefore, isChange, linkPair, nextPos, pairAt, restAfter, skipInPair, type Pos } from '../superset';
 import {
-  ACTIVE_KEY, awayLegOf, blockEntry, catchUpLegs, SOUND_LABEL, SOUND_ORDER, clearActive, formatClock, freezeState, isGuided, nearestEffort, n,
-  readActive, readPersistedState, sessionDone, sessionKeyFor, writeActive,
-  isSameStep, isTimedStep, loggedSummary, playerSteps, stepLabel,
-  type AwayLeg, type CaughtLegs, type Draft, type LoggedEntry, type Phase, type PlayerStep,
+  addSet,
+  appendExercise,
+  canPair,
+  doneBefore,
+  isChange,
+  linkPair,
+  nextPos,
+  pairAt,
+  restAfter,
+  skipInPair,
+  type Pos,
+} from '../superset';
+import {
+  ACTIVE_KEY,
+  awayLegOf,
+  blockEntry,
+  catchUpLegs,
+  SOUND_LABEL,
+  SOUND_ORDER,
+  clearActive,
+  formatClock,
+  freezeState,
+  isGuided,
+  nearestEffort,
+  n,
+  readActive,
+  readPersistedState,
+  sessionDone,
+  sessionKeyFor,
+  writeActive,
+  isSameStep,
+  isTimedStep,
+  loggedSummary,
+  playerSteps,
+  stepLabel,
+  type AwayLeg,
+  type CaughtLegs,
+  type Draft,
+  type LoggedEntry,
+  type Phase,
+  type PlayerStep,
 } from '../rutina-player';
 
 /** « · 10 kg» si es dato de la persona, « · ~10 kg» si lo estimó la app. */
@@ -82,8 +136,12 @@ function diffText(next: string, last: string): string {
   return d ? ` (${d > 0 ? '+' : '−'}${Math.abs(d)})` : '';
 }
 
-const markText = (m: Mark) => (m.mode === 'weight' && m.weight_kg != null ? `${fmtWeight(m.weight_kg, getUnits())} × ${m.reps}`
-  : m.mode === 'time' ? `${m.reps} s` : `${m.reps} reps`);
+const markText = (m: Mark) =>
+  m.mode === 'weight' && m.weight_kg != null
+    ? `${fmtWeight(m.weight_kg, getUnits())} × ${m.reps}`
+    : m.mode === 'time'
+      ? `${m.reps} s`
+      : `${m.reps} reps`;
 
 /** Cómo se reparte un ejercicio por tiempo: `after`, la meta es de cada lado; `half`, se cambia a la mitad. Los intervalos no llevan lados. */
 function sidesOf(s: PlayerStep): Sides {
@@ -93,7 +151,8 @@ function sidesOf(s: PlayerStep): Sides {
   return own && s.block === 'calentamiento' ? 'half' : own;
 }
 /** Segundos que faltan al llegar a la mitad; null si el paso es tan corto que avisar estorba. */
-const halfLeftOf = (total: number): number | null => (Number.isFinite(total) && total >= 10 ? total - Math.floor(total / 2) : null);
+const halfLeftOf = (total: number): number | null =>
+  Number.isFinite(total) && total >= 10 ? total - Math.floor(total / 2) : null;
 /** Lo que dura en pantalla «Cambia de lado». */
 const SIDE_NOTE_S = 4;
 
@@ -101,37 +160,88 @@ const SIDE_NOTE_S = 4;
 const LATE_LEG_MS = 5_000;
 
 /** Corrige la serie recién hecha. Se aplica al salir del campo: un «1» a medio escribir no debe quedar guardado. */
-function FixLast({ last, timed, onChange, onEditing }: {
-  last: LoggedEntry; timed: boolean; onChange: (change: { reps?: string; weight?: string }) => void; onEditing?: (editing: boolean) => void;
+function FixLast({
+  last,
+  timed,
+  onChange,
+  onEditing,
+}: {
+  last: LoggedEntry;
+  timed: boolean;
+  onChange: (change: { reps?: string; weight?: string }) => void;
+  onEditing?: (editing: boolean) => void;
 }) {
   const [reps, setReps] = useState(last.reps);
   const [weight, setWeight] = useState(kgTextToInput(last.weight_kg));
-  useEffect(() => { setReps(last.reps); }, [last.reps]);
+  useEffect(() => {
+    setReps(last.reps);
+  }, [last.reps]);
   const kg = kgTextToInput(last.weight_kg);
-  const step = (by: number) => onChange({ reps: String(Math.min(1000, Math.max(1, (Number(last.reps) || 0) + by * (timed ? 5 : 1)))) });
+  const step = (by: number) =>
+    onChange({ reps: String(Math.min(1000, Math.max(1, (Number(last.reps) || 0) + by * (timed ? 5 : 1)))) });
   const unit = timed ? 'segundos' : 'repeticiones';
   return (
     <>
-    <div class="rest-weight">
-      <button type="button" class="btn" aria-label={`Menos ${unit}`} onClick={() => step(-1)}>−</button>
-      <strong class="num" aria-live="polite">{`Hiciste ${last.reps || 0} ${timed ? 's' : Number(last.reps) === 1 ? 'rep' : 'reps'}`}</strong>
-      <button type="button" class="btn" aria-label={`Más ${unit}`} onClick={() => step(1)}>+</button>
-    </div>
-    <details class="player-fix">
-      <summary>{Number(kg) > 0 ? <><span class="num">{`${kg} ${weightUnit(getUnits())}`}</span> · </> : timed ? null : 'Sin peso · '}<span class="link">Corregir</span></summary>
-      <div class="player-inputs grid2">
-        <div>
-          <label for="fx-reps">{timed ? 'Segundos hechos' : 'Repeticiones hechas'}</label>
-          <input id="fx-reps" type="number" inputMode="numeric" value={reps} onInput={(e) => setReps((e.target as HTMLInputElement).value)} onFocus={() => onEditing?.(true)}
-            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (!(Number(v) > 0)) setReps(last.reps); else if (v !== last.reps) onChange({ reps: v }); onEditing?.(false); }} />
-        </div>
-        <div>
-          <label for="fx-kg">Peso usado ({weightUnit(getUnits())})</label>
-          <input id="fx-kg" type="number" inputMode="decimal" step="any" value={weight} onInput={(e) => setWeight((e.target as HTMLInputElement).value)} onFocus={() => onEditing?.(true)}
-            onBlur={(e) => { const v = (e.target as HTMLInputElement).value; if (v !== kgTextToInput(last.weight_kg)) onChange({ weight: v }); onEditing?.(false); }} />
-        </div>
+      <div class="rest-weight">
+        <button type="button" class="btn" aria-label={`Menos ${unit}`} onClick={() => step(-1)}>
+          −
+        </button>
+        <strong
+          class="num"
+          aria-live="polite"
+        >{`Hiciste ${last.reps || 0} ${timed ? 's' : Number(last.reps) === 1 ? 'rep' : 'reps'}`}</strong>
+        <button type="button" class="btn" aria-label={`Más ${unit}`} onClick={() => step(1)}>
+          +
+        </button>
       </div>
-    </details>
+      <details class="player-fix">
+        <summary>
+          {Number(kg) > 0 ? (
+            <>
+              <span class="num">{`${kg} ${weightUnit(getUnits())}`}</span> ·{' '}
+            </>
+          ) : timed ? null : (
+            'Sin peso · '
+          )}
+          <span class="link">Corregir</span>
+        </summary>
+        <div class="player-inputs grid2">
+          <div>
+            <label for="fx-reps">{timed ? 'Segundos hechos' : 'Repeticiones hechas'}</label>
+            <input
+              id="fx-reps"
+              type="number"
+              inputMode="numeric"
+              value={reps}
+              onInput={(e) => setReps((e.target as HTMLInputElement).value)}
+              onFocus={() => onEditing?.(true)}
+              onBlur={(e) => {
+                const v = (e.target as HTMLInputElement).value;
+                if (!(Number(v) > 0)) setReps(last.reps);
+                else if (v !== last.reps) onChange({ reps: v });
+                onEditing?.(false);
+              }}
+            />
+          </div>
+          <div>
+            <label for="fx-kg">Peso usado ({weightUnit(getUnits())})</label>
+            <input
+              id="fx-kg"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              value={weight}
+              onInput={(e) => setWeight((e.target as HTMLInputElement).value)}
+              onFocus={() => onEditing?.(true)}
+              onBlur={(e) => {
+                const v = (e.target as HTMLInputElement).value;
+                if (v !== kgTextToInput(last.weight_kg)) onChange({ weight: v });
+                onEditing?.(false);
+              }}
+            />
+          </div>
+        </div>
+      </details>
     </>
   );
 }
@@ -139,7 +249,13 @@ function FixLast({ last, timed, onChange, onEditing }: {
 /** Segundos para colocarse antes de que una plancha empiece a contar. */
 const PREP_S = 5;
 
-export function ReproductorRutina({ onDone = () => { if (typeof location !== 'undefined') location.assign('/'); } }: { onDone?: () => void }) {
+export function ReproductorRutina({
+  onDone = () => {
+    if (typeof location !== 'undefined') location.assign('/');
+  },
+}: {
+  onDone?: () => void;
+}) {
   const [swimDraft, setSwimDraft] = useState<Draft | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -221,13 +337,22 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   useEffect(() => {
     if (sound !== 'voice' || exercises.length === 0) return;
     void prefetchClips([
-      '3', '2', '1', '¡Vamos!', ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []), 'Rutina terminada. Buen trabajo.',
+      '3',
+      '2',
+      '1',
+      '¡Vamos!',
+      ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []),
+      'Rutina terminada. Buen trabajo.',
       ...(exercises.some((s) => sidesOf(s)) ? [CHANGE_SIDE] : []),
-      ...exercises.filter((s) => s.block !== 'intervalo').flatMap((s) => [
-        ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
-        ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
-        `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`, ...(s.superset_next ? ['Descansa 15 segundos.'] : []), `Sigue ${s.name}.`,
-      ]),
+      ...exercises
+        .filter((s) => s.block !== 'intervalo')
+        .flatMap((s) => [
+          ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
+          ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
+          `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`,
+          ...(s.superset_next ? ['Descansa 15 segundos.'] : []),
+          `Sigue ${s.name}.`,
+        ]),
     ]);
   }, [exercises, sound, tempo]);
 
@@ -241,11 +366,23 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     let active = true;
     const ids = [...new Set(exercises.filter((s) => !s.block).map((s) => s.exercise_id))];
     if (ids.length > 1) {
-      void localDb.exercises.bulkGet(ids).then((rows) => {
-        if (active) setMuscles(new Map(rows.flatMap((e) => (e && Array.isArray(e.muscle_groups) ? [[String(e.id), e.muscle_groups.map(String)] as const] : []))));
-      }).catch(() => undefined);
+      void localDb.exercises
+        .bulkGet(ids)
+        .then((rows) => {
+          if (active)
+            setMuscles(
+              new Map(
+                rows.flatMap((e) =>
+                  e && Array.isArray(e.muscle_groups) ? [[String(e.id), e.muscle_groups.map(String)] as const] : [],
+                ),
+              ),
+            );
+        })
+        .catch(() => undefined);
     }
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [exercises]);
 
   const completeRef = useRef<() => void>(() => {});
@@ -314,8 +451,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const nextReps = String(targetEx.reps);
     setRepsInput(nextReps);
     setEditing(false);
-    setWeightInput(prev ? prev.next_weight ?? kgTextToInput(prev.weight_kg)
-      : targetEx.weight_kg != null ? plannedWeight({ ...targetEx, weight_kg: targetEx.weight_kg }) : startingWeight(targetEx)?.input ?? '');
+    setWeightInput(
+      prev
+        ? (prev.next_weight ?? kgTextToInput(prev.weight_kg))
+        : targetEx.weight_kg != null
+          ? plannedWeight({ ...targetEx, weight_kg: targetEx.weight_kg })
+          : (startingWeight(targetEx)?.input ?? ''),
+    );
     setNextWeight(null);
     setRampDone([]);
     setTypingWeight(false);
@@ -355,7 +497,13 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setSetIdx(saved.setIdx);
           setPaused(Boolean(saved.paused));
           setStartedAtMs(startMs);
-          setSessionStartedAtMs(typeof saved.sessionStartedAtMs === 'number' ? saved.sessionStartedAtMs : (totalMs > 0 ? now - totalMs : null));
+          setSessionStartedAtMs(
+            typeof saved.sessionStartedAtMs === 'number'
+              ? saved.sessionStartedAtMs
+              : totalMs > 0
+                ? now - totalMs
+                : null,
+          );
           setElapsedBaseMs(baseMs);
           setElapsedSec(Math.floor(totalMs / 1000));
           setLogged(saved.logged);
@@ -372,14 +520,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           setRestTotal(saved.restTotal ?? 60);
           setRestEndAtMs(saved.restEndAtMs ?? null);
           setRestLeft(saved.restLeft ?? 0);
-          setSummaryFrom(saved.summaryFrom
-            ?? (saved.logged.filter((l) => isSameStep(l, steps[saved.exIdx]!)).length > saved.setIdx ? 'rest' : 'work'));
+          setSummaryFrom(
+            saved.summaryFrom ??
+              (saved.logged.filter((l) => isSameStep(l, steps[saved.exIdx]!)).length > saved.setIdx ? 'rest' : 'work'),
+          );
           setAwayLeg(awayLegOf(d, found!, resume?.savedAtMs ?? now));
           setCaught(saved.caught ?? null);
           setDurationMin(saved.durationMin ?? '');
           setRpe(saved.rpe ?? nearestEffort(d.workout.target_rpe));
           // La versión anterior dejaba aquí el nombre de la rutina; ahora tiene su propio campo.
-          setNotes(saved.notes === d.workout.title ? '' : saved.notes ?? '');
+          setNotes(saved.notes === d.workout.title ? '' : (saved.notes ?? ''));
         } else {
           setStartedAtMs(Date.now());
           setElapsedBaseMs(0);
@@ -404,20 +554,76 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       draft,
       savedAtMs: Date.now(),
       state: {
-        phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs, logged, repsInput, weightInput, nextWeight,
-        rampDone, hr: hr.stats, timedRunning, timedSide, firstSide, timedLeft, timedEndAtMs, restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
+        phase,
+        exIdx,
+        setIdx,
+        paused,
+        startedAtMs,
+        sessionStartedAtMs,
+        elapsedBaseMs,
+        logged,
+        repsInput,
+        weightInput,
+        nextWeight,
+        rampDone,
+        hr: hr.stats,
+        timedRunning,
+        timedSide,
+        firstSide,
+        timedLeft,
+        timedEndAtMs,
+        restLeft,
+        restTotal,
+        restEndAtMs,
+        durationMin,
+        rpe,
+        notes,
+        summaryFrom,
+        awayLeg,
+        caught,
       },
     }).catch(() => undefined);
   };
-  useEffect(() => persistRef.current(), [
-    loaded, draft, phase, exIdx, setIdx, paused, startedAtMs, sessionStartedAtMs, elapsedBaseMs,
-    logged, repsInput, weightInput, nextWeight, rampDone, hr.stats, timedRunning, timedSide, firstSide, timedLeft, timedEndAtMs,
-    restLeft, restTotal, restEndAtMs, durationMin, rpe, notes, summaryFrom, awayLeg, caught,
-    // En una serie larga no cambia nada más: sin esto se perdería su tiempo.
-    Math.floor(elapsedSec / 10),
-  ]);
+  useEffect(
+    () => persistRef.current(),
+    [
+      loaded,
+      draft,
+      phase,
+      exIdx,
+      setIdx,
+      paused,
+      startedAtMs,
+      sessionStartedAtMs,
+      elapsedBaseMs,
+      logged,
+      repsInput,
+      weightInput,
+      nextWeight,
+      rampDone,
+      hr.stats,
+      timedRunning,
+      timedSide,
+      firstSide,
+      timedLeft,
+      timedEndAtMs,
+      restLeft,
+      restTotal,
+      restEndAtMs,
+      durationMin,
+      rpe,
+      notes,
+      summaryFrom,
+      awayLeg,
+      caught,
+      // En una serie larga no cambia nada más: sin esto se perdería su tiempo.
+      Math.floor(elapsedSec / 10),
+    ],
+  );
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') persistRef.current(); };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') persistRef.current();
+    };
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
   }, []);
@@ -435,7 +641,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     let active = true;
     const acquire = async () => {
       try {
-        const wl = (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+        const wl = (
+          navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
+        ).wakeLock;
         if (wl && active) sentinel = await wl.request('screen');
       } catch {
         // Wake Lock no disponible o rechazado
@@ -582,7 +790,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   function togglePause() {
     const now = Date.now();
     // El tramo ya venció: primero se pone al día, o quedaría en pausa con cero segundos.
-    if (legDue(now)) { applyLegs(timedEndAtMs!, now, { pause: true }); return; }
+    if (legDue(now)) {
+      applyLegs(timedEndAtMs!, now, { pause: true });
+      return;
+    }
     // «Seguir» también contesta si siguió corriendo con la app cerrada: no.
     setAwayLeg(null);
     if (!paused) {
@@ -611,7 +822,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     }
   }
 
-  const nextStepFor = (curEx: number, curSet: number): Pos | null => nextPos(exercises, { exIdx: curEx, setIdx: curSet });
+  const nextStepFor = (curEx: number, curSet: number): Pos | null =>
+    nextPos(exercises, { exIdx: curEx, setIdx: curSet });
   const warmups = () => draft?.workout.warmup_block?.exercises.length ?? 0;
 
   function putDraft(changed: Draft) {
@@ -667,8 +879,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   /** «Corre suave, 1 minuto 30 segundos». */
   function announceLeg(step: PlayerStep, seconds: number) {
-    const m = Math.floor(seconds / 60), s = seconds % 60;
-    const span = [m ? `${m} ${m === 1 ? 'minuto' : 'minutos'}` : '', s ? `${s} segundos` : ''].filter(Boolean).join(' ');
+    const m = Math.floor(seconds / 60),
+      s = seconds % 60;
+    const span = [m ? `${m} ${m === 1 ? 'minuto' : 'minutos'}` : '', s ? `${s} segundos` : '']
+      .filter(Boolean)
+      .join(' ');
     setAnnouncement(`${step.name}, ${span}.`);
     speakEs(`${step.name}, ${span}`, sound, audioProfile);
   }
@@ -732,14 +947,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   /** Segundos hechos del paso cronometrado actual (0 si no ha empezado). */
   function timedDoneSec(step: PlayerStep): number {
-    const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
+    const left =
+      timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
     return Math.max(0, step.reps - left);
   }
 
   /** Segundos aguantados en una plancha. Sin haber usado el cronómetro, lo que diga el campo. */
   function heldSec(): number {
     const goal = Math.max(1, Number(repsInput) || ex!.reps);
-    const left = timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
+    const left =
+      timedRunning && timedEndAtMs != null ? Math.max(0, Math.ceil((timedEndAtMs - Date.now()) / 1000)) : timedLeft;
     // En marcha siempre es lo aguantado: un toque justo al empezar no vale la meta completa.
     // Un segundo lado que no llegó a empezar no se da por completo.
     const held = timedRunning ? Math.max(1, goal - left) : left < goal ? goal - left : timedSide === 2 ? 0 : goal;
@@ -753,14 +970,24 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
 
   /** ¿Hay un tramo de carrera en marcha cuyo tiempo ya pasó? */
-  const legDue = (now: number) => phase === 'work' && !paused && timedRunning && ex?.block === 'intervalo' && timedEndAtMs != null && timedEndAtMs <= now;
+  const legDue = (now: number) =>
+    phase === 'work' &&
+    !paused &&
+    timedRunning &&
+    ex?.block === 'intervalo' &&
+    timedEndAtMs != null &&
+    timedEndAtMs <= now;
 
   /**
    * Cierra los tramos vencidos y sigue en el que toca por hora: con la app dormida la carrera no se detuvo.
    * `base` es el tiempo de sesión en `now`; `before`, lo registrado antes del tramo en curso;
    * `left`, los segundos que le faltaban la última vez que la app estuvo despierta.
    */
-  function applyLegs(endAtMs: number, now: number, { base = getCurrentElapsedMs(now), before = logged, left: leftBefore = timedLeft, pause = false } = {}) {
+  function applyLegs(
+    endAtMs: number,
+    now: number,
+    { base = getCurrentElapsedMs(now), before = logged, left: leftBefore = timedLeft, pause = false } = {},
+  ) {
     const r = catchUpLegs(exercises, exIdx, endAtMs, now);
     const elapsedAt = (t: number) => Math.max(0, base - (now - t));
     const all = [...before, ...r.entries];
@@ -770,10 +997,19 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     // Un cambio a tiempo no se avisa. Tarde, sí: nadie sabe si la persona lo corrió.
     const late = r.entries.length > 1 || (r.entries.length === 1 && now - endAtMs > LATE_LEG_MS);
     // Varias siestas sin que nadie mire son un solo aviso.
-    if (caught?.unseen && caught.at === before.length && (late || unseen)) setCaught({ ...caught, legs: caught.legs + r.entries.length, at: all.length, unseen });
+    if (caught?.unseen && caught.at === before.length && (late || unseen))
+      setCaught({ ...caught, legs: caught.legs + r.entries.length, at: all.length, unseen });
     else if (late) {
       const had = Math.min(exercises[exIdx]!.reps, Math.max(1, leftBefore));
-      setCaught({ legs: r.entries.length, at: all.length, logged: before, exIdx, left: had, elapsedMs: elapsedAt(endAtMs - had * 1000), unseen });
+      setCaught({
+        legs: r.entries.length,
+        at: all.length,
+        logged: before,
+        exIdx,
+        left: had,
+        elapsedMs: elapsedAt(endAtMs - had * 1000),
+        unseen,
+      });
     } else setCaught(null);
     setExIdx(r.exIdx);
     setSetIdx(0);
@@ -820,18 +1056,27 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     // Desde el resumen, lo que se alcanzó a hacer de ese tramo ya está registrado: se cambia por el tramo completo.
     const before = phase !== 'work' && summaryFrom === 'rest' ? logged.slice(0, -1) : logged;
     applyLegs(awayLeg.endAtMs, now, {
-      base: elapsedBaseMs + Math.max(0, now - awayLeg.savedAtMs), before, left: Math.ceil((awayLeg.endAtMs - awayLeg.savedAtMs) / 1000),
+      base: elapsedBaseMs + Math.max(0, now - awayLeg.savedAtMs),
+      before,
+      left: Math.ceil((awayLeg.endAtMs - awayLeg.savedAtMs) / 1000),
     });
   }
 
   function completeCurrentSet() {
     if (!ex) return;
-    if (legDue(Date.now())) { applyLegs(timedEndAtMs!, Date.now()); return; }
+    if (legDue(Date.now())) {
+      applyLegs(timedEndAtMs!, Date.now());
+      return;
+    }
     setAwayLeg(null);
     setCaught(null);
-    if (prepSec() > 0) { skipPrep(); return; }
+    if (prepSec() > 0) {
+      skipPrep();
+      return;
+    }
     // «Empezar ya» se vuelve «Terminé la serie» en el mismo lugar: un toque tardío o doble no cierra la plancha recién empezada.
-    if (timed && !ex.block && timedEndAtMs != null && Date.now() < timedEndAtMs - timedGoalRef.current * 1000 + 1000) return;
+    if (timed && !ex.block && timedEndAtMs != null && Date.now() < timedEndAtMs - timedGoalRef.current * 1000 + 1000)
+      return;
     if (sides === 'after' && timedSide === 1 && timedRunning) {
       // Terminó este lado antes de tiempo: todavía falta el otro.
       const held = heldSec();
@@ -846,15 +1091,17 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       goToNextAfterRest(false);
       return;
     }
-    const entry: LoggedEntry = ex.block ? blockEntry(ex, setIdx, doneSec) : {
-      exercise_id: ex.exercise_id,
-      name: ex.name,
-      reps: timed ? String(heldSec()) : repsInput.trim() || String(ex.reps),
-      weight_kg: inputToKgText(weightInput.trim()),
-      // El esfuerzo se pregunta en el descanso.
-      rir: '',
-      ...((a) => (a == null ? {} : { slot: exIdx - a, round: setIdx }))(pairAt(exercises, exIdx)),
-    };
+    const entry: LoggedEntry = ex.block
+      ? blockEntry(ex, setIdx, doneSec)
+      : {
+          exercise_id: ex.exercise_id,
+          name: ex.name,
+          reps: timed ? String(heldSec()) : repsInput.trim() || String(ex.reps),
+          weight_kg: inputToKgText(weightInput.trim()),
+          // El esfuerzo se pregunta en el descanso.
+          rir: '',
+          ...((a) => (a == null ? {} : { slot: exIdx - a, round: setIdx }))(pairAt(exercises, exIdx)),
+        };
     const nextLogged = [...logged, entry];
     setLogged(nextLogged);
     setTimedRunning(false);
@@ -902,7 +1149,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setSetIdx(next.setIdx);
     // El peso elegido va con su serie: en una superserie la siguiente del mismo ejercicio no es la que toca ahora.
     const keep = nextWeight != null && !ex?.block && setIdx + 1 < (ex?.sets ?? 0);
-    const history = keep ? logged.map((l, i) => (i === logged.length - 1 ? { ...l, next_weight: nextWeight } : l)) : logged;
+    const history = keep
+      ? logged.map((l, i) => (i === logged.length - 1 ? { ...l, next_weight: nextWeight } : l))
+      : logged;
     if (keep) setLogged(history);
     loadInputsFor(nextEx, history);
     // Ejercicio nuevo: hay que cambiar de lugar o de peso, así que espera a la persona.
@@ -917,7 +1166,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     setAnnouncement(`${stepLabel(exercises, next.exIdx, next.setIdx)}: ${nextEx.name}.`);
   }
   // Si el descanso terminó en segundo plano, un 3-2-1 al volver taparía la pantalla de quien ya hizo la serie.
-  advanceRestRef.current = () => goToNextAfterRest(true, restSpokenRef.current === 1, restEndAtMs != null && Date.now() - restEndAtMs > 1000);
+  advanceRestRef.current = () =>
+    goToNextAfterRest(true, restSpokenRef.current === 1, restEndAtMs != null && Date.now() - restEndAtMs > 1000);
 
   function skipExercise() {
     stopSpeech();
@@ -931,10 +1181,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
       putDraft({ ...draft, workout, skipped_sets: (draft.skipped_sets ?? 0) + ex.sets - setIdx });
       if (!to) {
         // El ejercicio saltado pudo salir de la rutina: se queda en la última serie hecha.
-        const steps = playerSteps(workout), last = logged[logged.length - 1];
+        const steps = playerSteps(workout),
+          last = logged[logged.length - 1];
         const at = last ? steps.map((s) => isSameStep(last, s)).lastIndexOf(true) : -1;
         setExIdx(at >= 0 ? at : steps.length - 1);
-        setSetIdx(at >= 0 ? last!.round ?? 0 : 0);
+        setSetIdx(at >= 0 ? (last!.round ?? 0) : 0);
         setRestLeft(0);
         enterSummary(at >= 0 ? 'rest' : 'work');
         return;
@@ -990,7 +1241,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     const paired = pairAt(exercises, swapAt.exIdx) != null;
     const idx = swapAt.exIdx - warmups();
     // En una superserie ocupa el mismo lugar: partirlo en dos rompería la alternancia.
-    const changed: Draft = { ...draft, workout: paired ? replaceExercise(draft.workout, idx, next) : swapExercise(draft.workout, idx, swapAt.done, next) };
+    const changed: Draft = {
+      ...draft,
+      workout: paired ? replaceExercise(draft.workout, idx, next) : swapExercise(draft.workout, idx, swapAt.done, next),
+    };
     putDraft(changed);
     setNextWeight(null);
     if (phase === 'work') {
@@ -1024,14 +1278,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   }
 
   /** Se lee en voz del lector y se ve bajo los botones, hasta la siguiente serie. */
-  const tellAdded = (msg: string) => { setAnnouncement(msg); setAddedMsg({ msg, at: logged.length }); };
+  const tellAdded = (msg: string) => {
+    setAnnouncement(msg);
+    setAddedMsg({ msg, at: logged.length });
+  };
 
-  const plusAdded = (d: Draft, list: [string, number][]) => list.reduce((m, [id, k]) => ({ ...m, [id]: (m[id] ?? 0) + k }), { ...d.added });
+  const plusAdded = (d: Draft, list: [string, number][]) =>
+    list.reduce((m, [id, k]) => ({ ...m, [id]: (m[id] ?? 0) + k }), { ...d.added });
 
   function addOneSet() {
     if (!draft || !ex || ex.block) return;
     const { workout, added } = addSet(draft.workout, exIdx - warmups());
-    putDraft({ ...draft, workout, added: plusAdded(draft, added.map((e) => [e.exercise_id, 1])) });
+    putDraft({
+      ...draft,
+      workout,
+      added: plusAdded(
+        draft,
+        added.map((e) => [e.exercise_id, 1]),
+      ),
+    });
     if (phase === 'summary') continueWith(workout);
     tellAdded(added.length > 1 ? 'Agregaste una vuelta.' : `Agregaste una serie de ${added[0]?.name ?? ex.name}.`);
   }
@@ -1060,7 +1325,9 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     } catch {
       closeAdd();
       tellAdded('No se pudo agregar el ejercicio. Intenta de nuevo.');
-    } finally { addingRef.current = false; }
+    } finally {
+      addingRef.current = false;
+    }
   }
 
   /** Lo que se hizo hoy, como rutina propia. No termina ni guarda el entreno. */
@@ -1068,7 +1335,10 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (!draft || routineSaved.current) return;
     routineSaved.current = true;
     try {
-      await saveRoutine({ name: draft.workout.title, exercises: routineFromLogged(draft.workout, logged) }, { rename: true });
+      await saveRoutine(
+        { name: draft.workout.title, exercises: routineFromLogged(draft.workout, logged) },
+        { rename: true },
+      );
       setRoutineMsg('Guardada en Mis rutinas.');
     } catch (e) {
       routineSaved.current = false;
@@ -1180,8 +1450,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   /** Con menos del 70 % hecho, el entreno se guarda pero la sesión del programa sigue pendiente. */
   const programDone = draft?.workout.interval_steps
-    // Por tiempo: un tramo cortado a los pocos segundos no cuenta como entero.
-    ? logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
+    ? // Por tiempo: un tramo cortado a los pocos segundos no cuenta como entero.
+      logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
     : draft != null && sessionDone(draft, logged);
 
   async function saveWorkout(e: Event) {
@@ -1204,48 +1474,61 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     let committed = false;
     try {
       const run = draft.workout.activity === 'carrera';
-      const id = draft.program && programDone ? programWorkoutId(draft.program.planId, draft.program.session, newId().slice(-8)) : newId();
+      const id =
+        draft.program && programDone
+          ? programWorkoutId(draft.program.planId, draft.program.session, newId().slice(-8))
+          : newId();
       const workoutDate = draft.date ?? queryDate() ?? todayLocal();
       // Una sola transacción: si algo falla no queda un entreno a medias ni se duplica al reintentar.
-      await localDb.transaction('rw', [localDb.table('workout'), localDb.table('gym_set'), localDb.outbox, localDb.meta], async () => {
-        await save('workout', {
-          id,
-          local_date: workoutDate,
-          // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
-          started_at: workoutDate === todayLocal() && sessionStartedAtMs != null ? new Date(sessionStartedAtMs).toISOString() : null,
-          kind: run ? 'other' : 'gym',
-          activity: run ? 'carrera' : draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
-          stroke: null,
-          duration_min: dur,
-          moving_min: null,
-          distance_m: null,
-          avg_hr: null,
-          ...sessionHr(hr.stats, elapsedSec),
-          swolf: null,
-          kcal_device: null,
-          rpe,
-          title: draft.workout.title.slice(0, 120) || null,
-          notes: notes.trim() || null,
-          source: 'manual',
-        });
-        let ord = 0;
-        for (const s of run ? [] : logged) {
-          await save('gym_set', {
-            id: newId(),
-            workout_id: id,
-            ord: ++ord,
-            exercise_id: s.exercise_id,
-            reps: n(s.reps),
-            weight_kg: n(s.weight_kg),
-            rir: n(s.rir),
-            ...(s.block ? { block: s.block, duration_s: s.duration_s, ...(s.rounds ? { rounds: s.rounds } : {}) } : {}),
+      await localDb.transaction(
+        'rw',
+        [localDb.table('workout'), localDb.table('gym_set'), localDb.outbox, localDb.meta],
+        async () => {
+          await save('workout', {
+            id,
+            local_date: workoutDate,
+            // Solo con hora real si la sesión es de hoy: permite fusionarla con el entreno del reloj.
+            started_at:
+              workoutDate === todayLocal() && sessionStartedAtMs != null
+                ? new Date(sessionStartedAtMs).toISOString()
+                : null,
+            kind: run ? 'other' : 'gym',
+            activity: run ? 'carrera' : draft.workout.activity === 'casa' ? 'casa' : 'fuerza',
+            stroke: null,
+            duration_min: dur,
+            moving_min: null,
+            distance_m: null,
+            avg_hr: null,
+            ...sessionHr(hr.stats, elapsedSec),
+            swolf: null,
+            kcal_device: null,
+            rpe,
+            title: draft.workout.title.slice(0, 120) || null,
+            notes: notes.trim() || null,
+            source: 'manual',
           });
-        }
-        await localDb.meta.delete('workout_draft');
-        await localDb.meta.delete(ACTIVE_KEY);
-      });
+          let ord = 0;
+          for (const s of run ? [] : logged) {
+            await save('gym_set', {
+              id: newId(),
+              workout_id: id,
+              ord: ++ord,
+              exercise_id: s.exercise_id,
+              reps: n(s.reps),
+              weight_kg: n(s.weight_kg),
+              rir: n(s.rir),
+              ...(s.block
+                ? { block: s.block, duration_s: s.duration_s, ...(s.rounds ? { rounds: s.rounds } : {}) }
+                : {}),
+            });
+          }
+          await localDb.meta.delete('workout_draft');
+          await localDb.meta.delete(ACTIVE_KEY);
+        },
+      );
       committed = true;
-      if (workoutDate === todayLocal() && sessionStartedAtMs != null) scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
+      if (workoutDate === todayLocal() && sessionStartedAtMs != null)
+        scheduleWatchMerge(getUserTz(), sessionStartedAtMs);
       clearSession();
       void syncNow().catch(() => undefined);
       setCelebration('workout');
@@ -1289,8 +1572,14 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   useEffect(() => {
     if (phase !== 'summary' || !draft) return;
     let active = true;
-    loadRecap(logged, draft.date ?? queryDate() ?? todayLocal()).then((r) => { if (active) setRecap(r); }).catch(() => undefined);
-    return () => { active = false; };
+    loadRecap(logged, draft.date ?? queryDate() ?? todayLocal())
+      .then((r) => {
+        if (active) setRecap(r);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [phase, draft, logged]);
 
   const isActiveWorkout = Boolean(draft && ex && !swimDraft && phase !== 'summary');
@@ -1310,56 +1599,80 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (shownRef.current === now) return;
     shownRef.current = now;
     const at = document.activeElement;
-    const typing = at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement || (at instanceof HTMLInputElement && at.type !== 'checkbox' && at.type !== 'radio');
+    const typing =
+      at instanceof HTMLTextAreaElement ||
+      at instanceof HTMLSelectElement ||
+      (at instanceof HTMLInputElement && at.type !== 'checkbox' && at.type !== 'radio');
     if (!first && !typing && !swapAt && !adding) window.scrollTo(0, 0);
   }, [loaded, phase, exIdx, setIdx]);
 
   // Notificación de la rutina (Android): cuenta atrás del descanso y aviso al terminar con el teléfono bloqueado.
   const restNext = phase === 'rest' ? nextStepFor(exIdx, setIdx) : null;
   const restNextEx = restNext ? exercises[restNext.exIdx] : null;
-  const restNextLast = restNext && restNextEx && restNext.setIdx > 0 ? [...logged].reverse().find((l) => isSameStep(l, restNextEx)) : undefined;
-  const restNextWeight = restNext && restNextEx && !isTimedStep(restNextEx)
-    ? restNextLast
-      ? ((w) => (Number(w) > 0 ? ` · ${w} ${weightUnit(getUnits())}` : ''))((restNext.exIdx === exIdx ? nextWeight : restNextLast.next_weight) ?? kgTextToInput(restNextLast.weight_kg))
-      : weightLabel(restNextEx)
-    : '';
+  const restNextLast =
+    restNext && restNextEx && restNext.setIdx > 0
+      ? [...logged].reverse().find((l) => isSameStep(l, restNextEx))
+      : undefined;
+  const restNextWeight =
+    restNext && restNextEx && !isTimedStep(restNextEx)
+      ? restNextLast
+        ? ((w) => (Number(w) > 0 ? ` · ${w} ${weightUnit(getUnits())}` : ''))(
+            (restNext.exIdx === exIdx ? nextWeight : restNextLast.next_weight) ?? kgTextToInput(restNextLast.weight_kg),
+          )
+        : weightLabel(restNextEx)
+      : '';
   const changing = phase === 'rest' && isChange(exercises, { exIdx, setIdx });
-  const restNextText = restNext && restNextEx ? `${restNextEx.name} · ${stepLabel(exercises, restNext.exIdx, restNext.setIdx)}${restNextWeight}` : '';
+  const restNextText =
+    restNext && restNextEx
+      ? `${restNextEx.name} · ${stepLabel(exercises, restNext.exIdx, restNext.setIdx)}${restNextWeight}`
+      : '';
   const notifyText = phase === 'rest' ? restNextText : ex ? `${ex.name} · ${stepLabel(exercises, exIdx, setIdx)}` : '';
-  const notifyTitle = phase !== 'rest' ? (paused ? 'Rutina en pausa' : 'Rutina en curso')
-    : `${changing ? 'Cambio' : 'Descanso'}${paused ? ` en pausa · ${formatClock(restLeft)}` : ''}`;
+  const notifyTitle =
+    phase !== 'rest'
+      ? paused
+        ? 'Rutina en pausa'
+        : 'Rutina en curso'
+      : `${changing ? 'Cambio' : 'Descanso'}${paused ? ` en pausa · ${formatClock(restLeft)}` : ''}`;
   /** Fin de toda la carrera. Con el servicio activo hasta entonces, Android no duerme la app entre tramos y la voz sigue. */
-  const runEndAtMs = phase === 'work' && ex?.block === 'intervalo' && timedRunning && !paused && timedEndAtMs != null
-    ? timedEndAtMs + exercises.slice(exIdx + 1).reduce((a, s) => a + s.reps * 1000, 0) : null;
+  const runEndAtMs =
+    phase === 'work' && ex?.block === 'intervalo' && timedRunning && !paused && timedEndAtMs != null
+      ? timedEndAtMs + exercises.slice(exIdx + 1).reduce((a, s) => a + s.reps * 1000, 0)
+      : null;
   useEffect(() => {
     if (!loaded || !isActiveWorkout) return;
     if (phase === 'rest' && !paused && restEndAtMs == null) return;
     let active = true;
-    void (runEndAtMs != null ? syncRestTimer({
-      state: 'rest',
-      remainingMs: Math.max(0, runEndAtMs - Date.now()),
-      title: notifyText,
-      text: 'El reloj marca lo que falta para terminar la carrera',
-      endTitle: 'Terminaste la carrera',
-      endText: 'Abre la app para guardarla',
-      alert: true,
-      mute: sound === 'mute',
-    }) : syncRestTimer({
-      state: phase !== 'rest' ? 'work' : paused ? 'paused' : 'rest',
-      remainingMs: phase === 'rest' && !paused && restEndAtMs != null ? Math.max(0, restEndAtMs - Date.now()) : 0,
-      title: notifyTitle,
-      text: notifyText,
-      endTitle: '¡Vamos! Terminó el descanso',
-      endText: restNextText,
-      // Los tramos arrancan solos aunque la app esté oculta: ahí sigue guiando la voz.
-      alert: !restNextEx?.block,
-      mute: sound === 'mute',
-    })).then((owns) => {
+    void (
+      runEndAtMs != null
+        ? syncRestTimer({
+            state: 'rest',
+            remainingMs: Math.max(0, runEndAtMs - Date.now()),
+            title: notifyText,
+            text: 'El reloj marca lo que falta para terminar la carrera',
+            endTitle: 'Terminaste la carrera',
+            endText: 'Abre la app para guardarla',
+            alert: true,
+            mute: sound === 'mute',
+          })
+        : syncRestTimer({
+            state: phase !== 'rest' ? 'work' : paused ? 'paused' : 'rest',
+            remainingMs: phase === 'rest' && !paused && restEndAtMs != null ? Math.max(0, restEndAtMs - Date.now()) : 0,
+            title: notifyTitle,
+            text: notifyText,
+            endTitle: '¡Vamos! Terminó el descanso',
+            endText: restNextText,
+            // Los tramos arrancan solos aunque la app esté oculta: ahí sigue guiando la voz.
+            alert: !restNextEx?.block,
+            mute: sound === 'mute',
+          })
+    ).then((owns) => {
       if (!active) return;
       nativeRestRef.current = owns && runEndAtMs == null;
       nativeRunRef.current = owns ? runEndAtMs : null;
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [loaded, isActiveWorkout, phase, paused, restEndAtMs, runEndAtMs, notifyTitle, notifyText, sound, askRestAlert]);
 
   useEffect(() => {
@@ -1368,9 +1681,15 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return () => {
       nativeRestRef.current = false;
       // Solo si llegó a su hora: terminada antes, el servicio seguiría contando y avisaría de más.
-      const alertDue = nativeRunRef.current != null && Date.now() >= nativeRunRef.current - 1000 && document.visibilityState === 'hidden';
+      const alertDue =
+        nativeRunRef.current != null &&
+        Date.now() >= nativeRunRef.current - 1000 &&
+        document.visibilityState === 'hidden';
       nativeRunRef.current = null;
-      if (!alertDue) { void stopRestTimer(); return; }
+      if (!alertDue) {
+        void stopRestTimer();
+        return;
+      }
       // Terminó la carrera con el teléfono bloqueado: parar ya borraría el aviso que la persona aún no ve.
       const onVis = () => {
         if (document.visibilityState !== 'visible') return;
@@ -1428,9 +1747,8 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (!loaded || !isActiveWorkout || !draft || !ex) return;
     const next = nextStepFor(exIdx, setIdx);
     const upcoming = next ? exercises[next.exIdx] : null;
-    const title = phase === 'rest'
-      ? `${changing ? 'Cambio' : 'Descanso'} · Sigue ${upcoming?.name ?? ex.name}`
-      : mediaTitle(ex);
+    const title =
+      phase === 'rest' ? `${changing ? 'Cambio' : 'Descanso'} · Sigue ${upcoming?.name ?? ex.name}` : mediaTitle(ex);
     updateWorkoutMediaSession({
       title,
       artist: draft.workout.title,
@@ -1454,14 +1772,29 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     return (
       <main class="screen-enter">
         <header class="subbar">
-          <a class="back-btn" href="/entreno/sugerido" aria-label="Volver" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/entreno/sugerido'); }}><IconBack size={20} /></a>
+          <a
+            class="back-btn"
+            href="/entreno/sugerido"
+            aria-label="Volver"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              navigateBack('/entreno/sugerido');
+            }}
+          >
+            <IconBack size={20} />
+          </a>
           <div class="subbar-title">
             <h1>Rutina guiada</h1>
           </div>
         </header>
         <section class="card">
           <p>No hay una rutina de ejercicios cargada para reproducir.</p>
-          <p><a class="btn primary full" href="/entreno/sugerido">Ir a sugerencia de hoy</a></p>
+          <p>
+            <a class="btn primary full" href="/entreno/sugerido">
+              Ir a sugerencia de hoy
+            </a>
+          </p>
         </section>
       </main>
     );
@@ -1469,17 +1802,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
   const awayNote = awayLeg && (paused || phase === 'summary') && (
     <div role="group" aria-labelledby="pl-away">
-      <p id="pl-away"><strong>La app se cerró durante la carrera.</strong> ¿Seguiste corriendo?</p>
+      <p id="pl-away">
+        <strong>La app se cerró durante la carrera.</strong> ¿Seguiste corriendo?
+      </p>
       <div class="item-row">
-        <button type="button" class="btn" onClick={resumeAway}>Sí, ponerme al día</button>
-        <button type="button" class="btn" onClick={() => setAwayLeg(null)}>{phase === 'summary' ? 'No' : 'No, seguir donde iba'}</button>
+        <button type="button" class="btn" onClick={resumeAway}>
+          Sí, ponerme al día
+        </button>
+        <button type="button" class="btn" onClick={() => setAwayLeg(null)}>
+          {phase === 'summary' ? 'No' : 'No, seguir donde iba'}
+        </button>
       </div>
     </div>
   );
   const caughtNote = caught && caught.at === logged.length && (
     <p role="status">
       Contamos {caught.legs === 1 ? '1 tramo que terminó' : `${caught.legs} tramos que pasaron`} con la app dormida.{' '}
-      <button type="button" class="link" onClick={undoCaught}>{caught.legs === 1 ? 'No lo hice' : 'No los hice'}</button>
+      <button type="button" class="link" onClick={undoCaught}>
+        {caught.legs === 1 ? 'No lo hice' : 'No los hice'}
+      </button>
     </p>
   );
   const totalSets = exercises.reduce((s, e) => s + e.sets, 0);
@@ -1492,8 +1833,16 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   /** Segundos para colocarse, según el último pulso del reloj. */
   const prep = timedRunning && !ex.block ? Math.max(0, timedLeft - timedGoalRef.current) : 0;
   const halfLeft = sides === 'half' ? halfLeftOf(ex.block ? ex.reps : timedGoalRef.current) : null;
-  const sideNote = sides === 'after' ? `Lado ${timedSide} de 2`
-    : halfLeft == null ? null : timedLeft > halfLeft ? 'Lado 1 de 2' : timedLeft > halfLeft - SIDE_NOTE_S ? 'Cambia de lado' : 'Lado 2 de 2';
+  const sideNote =
+    sides === 'after'
+      ? `Lado ${timedSide} de 2`
+      : halfLeft == null
+        ? null
+        : timedLeft > halfLeft
+          ? 'Lado 1 de 2'
+          : timedLeft > halfLeft - SIDE_NOTE_S
+            ? 'Cambia de lado'
+            : 'Lado 2 de 2';
   const gentle = isGentleMode();
   const sameNext = nextStep != null && nextStep.exIdx === exIdx;
   const tail = logged[logged.length - 1];
@@ -1513,19 +1862,35 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
     if (weight != null) setNextWeight(effort ? nextSetWeight(weight, effort, ex, getUnits()) : null);
   };
   /** El peso que de verdad se va a anotar; con «~» mientras sea la estimación de la app. */
-  const nowWeight = Number(weightInput) > 0
-    ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}` : '';
+  const nowWeight =
+    Number(weightInput) > 0
+      ? ` · ${ex.weight_kg == null && startingWeight(ex)?.input === weightInput ? '~' : ''}${weightInput} ${weightUnit(getUnits())}`
+      : '';
   if (!typingWeight) rampWeight.current = weightInput;
   const pairStart = pairAt(exercises, exIdx);
-  const planned = (s: PlayerStep) => (s.weight_kg != null ? plannedWeight({ ...s, weight_kg: s.weight_kg }) : startingWeight(s)?.input ?? '');
+  const planned = (s: PlayerStep) =>
+    s.weight_kg != null ? plannedWeight({ ...s, weight_kg: s.weight_kg }) : (startingWeight(s)?.input ?? '');
   // En una superserie las de los dos van antes de empezar: entre uno y otro no hay tiempo.
-  const ramp: (RampSet & { of?: string })[] = phase !== 'work' || setIdx > 0 || (pairStart != null && pairStart !== exIdx) ? [] : [
-    ...rampSets(ex, rampWeight.current, logged, getUnits()),
-    ...(pairStart === exIdx ? rampSets(exercises[exIdx + 1]!, planned(exercises[exIdx + 1]!), logged, getUnits()).map((x) => ({ ...x, of: exercises[exIdx + 1]!.name })) : []),
-  ];
-  const partner = phase === 'work' && setIdx === 0 && (pairStart === exIdx || canPair(exercises, exIdx, muscles)) ? exercises[exIdx + 1]! : null;
-  const nextRamp = phase === 'rest' && nextEx && nextStep?.setIdx === 0 && !changing
-    ? rampSets(nextEx, planned(nextEx), logged, getUnits()) : [];
+  const ramp: (RampSet & { of?: string })[] =
+    phase !== 'work' || setIdx > 0 || (pairStart != null && pairStart !== exIdx)
+      ? []
+      : [
+          ...rampSets(ex, rampWeight.current, logged, getUnits()),
+          ...(pairStart === exIdx
+            ? rampSets(exercises[exIdx + 1]!, planned(exercises[exIdx + 1]!), logged, getUnits()).map((x) => ({
+                ...x,
+                of: exercises[exIdx + 1]!.name,
+              }))
+            : []),
+        ];
+  const partner =
+    phase === 'work' && setIdx === 0 && (pairStart === exIdx || canPair(exercises, exIdx, muscles))
+      ? exercises[exIdx + 1]!
+      : null;
+  const nextRamp =
+    phase === 'rest' && nextEx && nextStep?.setIdx === 0 && !changing
+      ? rampSets(nextEx, planned(nextEx), logged, getUnits())
+      : [];
   const rampText = (r: RampSet) => `${r.weight} ${weightUnit(getUnits())} × ${r.reps}`;
   if (phase === 'rest' && hr.bpm != null) {
     if (restPeak.current.rest !== logged.length) restPeak.current = { rest: logged.length, bpm: 0 };
@@ -1535,19 +1900,34 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
   const hrTotal = phase === 'summary' ? sessionHr(hr.stats, elapsedSec) : null;
   const strength = exercises.filter((e) => !e.block);
   const hasBlocks = strength.length !== exercises.length;
-  const blockBadge = ex.block === 'intervalo' ? 'Carrera' : ex.block === 'calentamiento' ? 'Calentamiento' : ex.block === 'cardio' ? 'Cardio'
-    : pairStart != null ? `Superserie · ${exIdx - pairStart + 1} de 2` : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
+  const blockBadge =
+    ex.block === 'intervalo'
+      ? 'Carrera'
+      : ex.block === 'calentamiento'
+        ? 'Calentamiento'
+        : ex.block === 'cardio'
+          ? 'Cardio'
+          : pairStart != null
+            ? `Superserie · ${exIdx - pairStart + 1} de 2`
+            : `Ejercicio ${strength.indexOf(ex) + 1} de ${strength.length}`;
 
   return (
     <main class="screen-enter player-shell">
       <header class="subbar">
-        <button type="button" class="back-btn" aria-label={phase === 'summary' ? 'Volver a la rutina' : 'Salir de la rutina'} disabled={busy} onClick={requestExit}>
+        <button
+          type="button"
+          class="back-btn"
+          aria-label={phase === 'summary' ? 'Volver a la rutina' : 'Salir de la rutina'}
+          disabled={busy}
+          onClick={requestExit}
+        >
           <IconBack size={20} />
         </button>
         <div class="subbar-title">
           <h1>{draft.workout.title}</h1>
           <p class="subbar-sub num">
-            {phase === 'summary' ? 'Resumen' : `${hasBlocks ? 'Paso' : 'Serie'} ${currentSetNumber} de ${totalSets}`} · {formatClock(elapsedSec)}
+            {phase === 'summary' ? 'Resumen' : `${hasBlocks ? 'Paso' : 'Serie'} ${currentSetNumber} de ${totalSets}`} ·{' '}
+            {formatClock(elapsedSec)}
           </p>
         </div>
         <details class="player-menu">
@@ -1558,17 +1938,41 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <div class="player-menu-body">
             <div class="chips" role="group" aria-label="Avisos">
               {SOUND_ORDER.map((m) => (
-                <button key={m} type="button" class={sound === m ? 'chip on' : 'chip'} aria-pressed={sound === m} onClick={() => chooseSound(m)}>{SOUND_LABEL[m]}</button>
+                <button
+                  key={m}
+                  type="button"
+                  class={sound === m ? 'chip on' : 'chip'}
+                  aria-pressed={sound === m}
+                  onClick={() => chooseSound(m)}
+                >
+                  {SOUND_LABEL[m]}
+                </button>
               ))}
             </div>
-            <p class="sublabel" id="pl-tempo">Ritmo del conteo</p>
+            <p class="sublabel" id="pl-tempo">
+              Ritmo del conteo
+            </p>
             <div class="chips" role="group" aria-labelledby="pl-tempo">
               {(Object.keys(TEMPO_LABEL) as Tempo[]).map((t) => (
-                <button key={t} type="button" class={tempo === t ? 'chip on' : 'chip'} aria-pressed={tempo === t} onClick={() => chooseTempo(t)}>{TEMPO_LABEL[t]}</button>
+                <button
+                  key={t}
+                  type="button"
+                  class={tempo === t ? 'chip on' : 'chip'}
+                  aria-pressed={tempo === t}
+                  onClick={() => chooseTempo(t)}
+                >
+                  {TEMPO_LABEL[t]}
+                </button>
               ))}
             </div>
-            <label class="switch-row"><input type="checkbox" checked={audioProfile === 'pool'} onChange={toggleAudioProfile} /> Silbato fuerte, para alberca o lugares ruidosos</label>
-            <label class="switch-row"><input type="checkbox" checked={mediaKeys} onChange={toggleMediaKeys} /> Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)</label>
+            <label class="switch-row">
+              <input type="checkbox" checked={audioProfile === 'pool'} onChange={toggleAudioProfile} /> Silbato fuerte,
+              para alberca o lugares ruidosos
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" checked={mediaKeys} onChange={toggleMediaKeys} /> Controlar con audífonos y
+              pantalla bloqueada (pausa la música de otras apps)
+            </label>
           </div>
         </details>
       </header>
@@ -1577,24 +1981,51 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
         <div class="player-progress-bar" style={{ width: `${phase === 'summary' ? 100 : progressPct}%` }} />
       </div>
 
-      <div class="sr" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+      <div class="sr" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
 
       {phase !== 'summary' && <HeartRatePill hr={hr} />}
 
       {swapAt && exercises[swapAt.exIdx] && (
-        <SwapExercise date={draft.date ?? queryDate() ?? todayLocal()} workout={draft.workout} current={exercises[swapAt.exIdx]!}
-          left={exercises[swapAt.exIdx]!.sets - swapAt.done} onPick={pickSwap} onClose={closeSwap} />
+        <SwapExercise
+          date={draft.date ?? queryDate() ?? todayLocal()}
+          workout={draft.workout}
+          current={exercises[swapAt.exIdx]!}
+          left={exercises[swapAt.exIdx]!.sets - swapAt.done}
+          onPick={pickSwap}
+          onClose={closeSwap}
+        />
       )}
 
-      {adding && <BuscarEjercicio exclude={exercises.map((e) => e.exercise_id)} onPick={(e) => void addExercise(e.id)} onClose={closeAdd} />}
+      {adding && (
+        <BuscarEjercicio
+          exclude={exercises.map((e) => e.exercise_id)}
+          onPick={(e) => void addExercise(e.id)}
+          onClose={closeAdd}
+        />
+      )}
 
       {confirmExit && phase !== 'summary' && (
         <section class="card player-exit-card" role="alert">
-          <p><strong>¿Salir de la rutina?</strong> {logged.length === 0 ? `Llevas ${spanEs(blockSec())} de este paso.` : hasBlocks ? `Llevas ${loggedSummary(logged)}.` : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}</p>
+          <p>
+            <strong>¿Salir de la rutina?</strong>{' '}
+            {logged.length === 0
+              ? `Llevas ${spanEs(blockSec())} de este paso.`
+              : hasBlocks
+                ? `Llevas ${loggedSummary(logged)}.`
+                : `Llevas ${logged.length} ${logged.length === 1 ? 'serie registrada' : 'series registradas'}.`}
+          </p>
           <div class="item-row">
-            <button type="button" class="btn primary" onClick={stay}>Seguir entrenando</button>
-            <button type="button" class="btn" onClick={finishEarly}>Terminar y revisar</button>
-            <button type="button" class="link alert" onClick={discard}>Salir sin guardar</button>
+            <button type="button" class="btn primary" onClick={stay}>
+              Seguir entrenando
+            </button>
+            <button type="button" class="btn" onClick={finishEarly}>
+              Terminar y revisar
+            </button>
+            <button type="button" class="link alert" onClick={discard}>
+              Salir sin guardar
+            </button>
           </div>
         </section>
       )}
@@ -1609,39 +2040,66 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           <h2>{ex.name}</h2>
 
           <p class="player-target num">
-            {ex.block ? spanEs(ex.reps) : timed ? `${ex.reps} s${sides === 'after' ? ' por lado' : ''}` : `${ex.reps} reps${nowWeight}`}
+            {ex.block
+              ? spanEs(ex.reps)
+              : timed
+                ? `${ex.reps} s${sides === 'after' ? ' por lado' : ''}`
+                : `${ex.reps} reps${nowWeight}`}
           </p>
 
           {partner && (
             <div class="player-pair">
-              {pairStart === exIdx
-                ? <p><strong>Superserie con {partner.name}.</strong> Haces una serie de cada uno y descansas al final de la vuelta.</p>
-                : null}
-              <button type="button" class="link" onClick={() => {
-                const on = pairStart !== exIdx;
-                putDraft({ ...draft, workout: linkPair(draft.workout, exIdx - warmups(), on) });
-                setRampDone([]);
-                setAnnouncement(on ? `Superserie con ${partner.name}.` : 'Superserie separada.');
-              }}>{pairStart === exIdx ? 'Separar' : `Alternar con ${partner.name} (superserie)`}</button>
+              {pairStart === exIdx ? (
+                <p>
+                  <strong>Superserie con {partner.name}.</strong> Haces una serie de cada uno y descansas al final de la
+                  vuelta.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  const on = pairStart !== exIdx;
+                  putDraft({ ...draft, workout: linkPair(draft.workout, exIdx - warmups(), on) });
+                  setRampDone([]);
+                  setAnnouncement(on ? `Superserie con ${partner.name}.` : 'Superserie separada.');
+                }}
+              >
+                {pairStart === exIdx ? 'Separar' : `Alternar con ${partner.name} (superserie)`}
+              </button>
             </div>
           )}
 
           {ramp.length > 0 && (
             <div class="player-ramp" role="group" aria-labelledby="pl-ramp">
-              <p id="pl-ramp"><strong>Antes, aproximación</strong> <span class="muted">opcional, no se registra</span></p>
+              <p id="pl-ramp">
+                <strong>Antes, aproximación</strong> <span class="muted">opcional, no se registra</span>
+              </p>
               <div>
                 {ramp.map((r, i) => {
                   const on = rampDone.includes(i);
-                  return (<Fragment key={i}>
-                    {r.of && !ramp[i - 1]?.of && <span class="muted">{r.of}</span>}
-                    <button type="button" class={on ? 'chip on num' : 'chip num'} aria-pressed={on} aria-label={r.of ? `${r.of}: ${rampText(r)}` : undefined}
-                      onClick={() => setRampDone(on ? rampDone.filter((x) => x !== i) : [...rampDone, i])}>
-                      {on && <IconCheck size={16} />}<span>{rampText(r)}</span>
-                    </button>
-                  </Fragment>);
+                  return (
+                    <Fragment key={i}>
+                      {r.of && !ramp[i - 1]?.of && <span class="muted">{r.of}</span>}
+                      <button
+                        type="button"
+                        class={on ? 'chip on num' : 'chip num'}
+                        aria-pressed={on}
+                        aria-label={r.of ? `${r.of}: ${rampText(r)}` : undefined}
+                        onClick={() => setRampDone(on ? rampDone.filter((x) => x !== i) : [...rampDone, i])}
+                      >
+                        {on && <IconCheck size={16} />}
+                        <span>{rampText(r)}</span>
+                      </button>
+                    </Fragment>
+                  );
                 })}
               </div>
-              {ramp.every((_, i) => rampDone.includes(i)) && <p class="muted" role="status">Descansa cerca de 1 minuto y empieza la serie 1.</p>}
+              {ramp.every((_, i) => rampDone.includes(i)) && (
+                <p class="muted" role="status">
+                  Descansa cerca de 1 minuto y empieza la serie 1.
+                </p>
+              )}
             </div>
           )}
 
@@ -1649,13 +2107,25 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
           {caughtNote}
 
           {timed ? (
-            <TimedStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} paused={paused} holding={timedRunning && prep === 0} note={timedRunning && prep === 0 ? sideNote : null}
-              part={timedRunning || paused ? Math.max(0, 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps)) : 0}>
+            <TimedStage
+              key={`${exIdx}-${setIdx}-${ex.exercise_id}`}
+              id={ex.exercise_id}
+              name={ex.name}
+              images={ex.images}
+              paused={paused}
+              holding={timedRunning && prep === 0}
+              note={timedRunning && prep === 0 ? sideNote : null}
+              part={timedRunning || paused ? Math.max(0, 1 - timedLeft / Math.max(1, Number(repsInput) || ex.reps)) : 0}
+            >
               <div class="player-clock num">{formatClock(Math.min(timedLeft, timedGoalRef.current))}</div>
               {!timedRunning ? (
                 <button type="button" class="btn primary" onClick={startTimedExercise}>
                   <IconPlay size={17} />
-                  <span>{paused ? 'Seguir' : `Empezar ${ex.block === 'intervalo' ? spanEs(ex.reps) : `${Number(repsInput) || ex.reps} s`}`}</span>
+                  <span>
+                    {paused
+                      ? 'Seguir'
+                      : `Empezar ${ex.block === 'intervalo' ? spanEs(ex.reps) : `${Number(repsInput) || ex.reps} s`}`}
+                  </span>
                 </button>
               ) : (
                 <button type="button" class="btn" onClick={togglePause}>
@@ -1663,49 +2133,117 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                   <span>{paused ? 'Seguir' : 'Pausar'}</span>
                 </button>
               )}
-              {prep > 0 && !paused && <CountIn left={prep} label={timedSide === 2 ? 'Cambia de lado' : `Colócate: ${ex.name}`} onPause={() => {
-                // El segundo toque de «Terminé este lado» cae sobre la cuenta que acaba de abrirse.
-                if (timedSide === 1 || Date.now() - secondSideAtRef.current > 600) togglePause();
-              }} onSkip={skipPrep} />}
+              {prep > 0 && !paused && (
+                <CountIn
+                  left={prep}
+                  label={timedSide === 2 ? 'Cambia de lado' : `Colócate: ${ex.name}`}
+                  onPause={() => {
+                    // El segundo toque de «Terminé este lado» cae sobre la cuenta que acaba de abrirse.
+                    if (timedSide === 1 || Date.now() - secondSideAtRef.current > 600) togglePause();
+                  }}
+                  onSkip={skipPrep}
+                />
+              )}
             </TimedStage>
           ) : (
-            <RepStage key={`${exIdx}-${setIdx}-${ex.exercise_id}`} id={ex.exercise_id} name={ex.name} images={ex.images} target={ex.reps}
-              start={entry} kick={kick} tempo={tempo} paused={paused || confirmExit} sound={sound} profile={audioProfile} onWaiting={setWaiting}
-              onBegin={() => { if (paused) togglePause(); doneBtn.current?.focus({ preventScroll: true }); }} onPause={togglePause} onMilestone={setAnnouncement} />
+            <RepStage
+              key={`${exIdx}-${setIdx}-${ex.exercise_id}`}
+              id={ex.exercise_id}
+              name={ex.name}
+              images={ex.images}
+              target={ex.reps}
+              start={entry}
+              kick={kick}
+              tempo={tempo}
+              paused={paused || confirmExit}
+              sound={sound}
+              profile={audioProfile}
+              onWaiting={setWaiting}
+              onBegin={() => {
+                if (paused) togglePause();
+                doneBtn.current?.focus({ preventScroll: true });
+              }}
+              onPause={togglePause}
+              onMilestone={setAnnouncement}
+            />
           )}
 
-          <button ref={doneBtn} type="button" class={(timed ? timedRunning : !waiting) ? 'btn primary full' : 'btn full'} onClick={completeCurrentSet}>
+          <button
+            ref={doneBtn}
+            type="button"
+            class={(timed ? timedRunning : !waiting) ? 'btn primary full' : 'btn full'}
+            onClick={completeCurrentSet}
+          >
             <IconCheck size={18} />
-            <span>{prep > 0 ? 'Empezar ya' : sides === 'after' && timedSide === 1 && timedRunning ? 'Terminé este lado' : !ex.block ? 'Terminé la serie' : timedLeft < ex.reps ? 'Terminar antes' : ex.block === 'intervalo' ? 'Saltar tramo' : ex.block === 'cardio' ? 'Saltar intervalo' : 'Saltar paso'}</span>
+            <span>
+              {prep > 0
+                ? 'Empezar ya'
+                : sides === 'after' && timedSide === 1 && timedRunning
+                  ? 'Terminé este lado'
+                  : !ex.block
+                    ? 'Terminé la serie'
+                    : timedLeft < ex.reps
+                      ? 'Terminar antes'
+                      : ex.block === 'intervalo'
+                        ? 'Saltar tramo'
+                        : ex.block === 'cardio'
+                          ? 'Saltar intervalo'
+                          : 'Saltar paso'}
+            </span>
           </button>
 
           {!ex.block && (
             <details class="player-fix">
-              <summary>Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span> <span class="link">Corregir</span></summary>
+              <summary>
+                Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span>{' '}
+                <span class="link">Corregir</span>
+              </summary>
               <div class="player-inputs grid2">
                 <div>
                   <label for="pl-reps">{timed ? 'Seg' : 'Reps'}</label>
-                  <input id="pl-reps" type="number" inputMode="numeric" value={repsInput} disabled={timed && timedRunning}
+                  <input
+                    id="pl-reps"
+                    type="number"
+                    inputMode="numeric"
+                    value={repsInput}
+                    disabled={timed && timedRunning}
                     onInput={(e) => {
                       const v = (e.target as HTMLInputElement).value;
                       setRepsInput(v);
                       // Lo escrito manda: ya no se promedia con lo que marcó el cronómetro.
                       if (timed && !timedRunning) resetSide();
                       if (timed && !timedRunning) setTimedLeft(Math.max(1, Number(v) || ex.reps));
-                    }} />
+                    }}
+                  />
                 </div>
                 <div>
                   <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
-                  <input id="pl-kg" type="number" inputMode="decimal" step="any" placeholder="0" value={weightInput}
-                    onFocus={() => setTypingWeight(true)} onBlur={() => setTypingWeight(false)}
-                    onInput={(e) => setWeightInput((e.target as HTMLInputElement).value)} />
+                  <input
+                    id="pl-kg"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    placeholder="0"
+                    value={weightInput}
+                    onFocus={() => setTypingWeight(true)}
+                    onBlur={() => setTypingWeight(false)}
+                    onInput={(e) => setWeightInput((e.target as HTMLInputElement).value)}
+                  />
                 </div>
               </div>
             </details>
           )}
 
           {askRestAlert && ex.block === 'intervalo' && !timedRunning && (
-            <button type="button" class="btn full" onClick={() => { void requestReminderPermission().catch(() => false).then(() => setAskRestAlert(false)); }}>
+            <button
+              type="button"
+              class="btn full"
+              onClick={() => {
+                void requestReminderPermission()
+                  .catch(() => false)
+                  .then(() => setAskRestAlert(false));
+              }}
+            >
               Avisarme con el teléfono bloqueado
             </button>
           )}
@@ -1734,7 +2272,11 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             )}
           </div>
 
-          {!ex.block && !timed && ex.rir > 0 && <p class="muted">Termina cuando sientas que podrías hacer {ex.rir === 1 ? 'una más' : `unas ${ex.rir} más`}.</p>}
+          {!ex.block && !timed && ex.rir > 0 && (
+            <p class="muted">
+              Termina cuando sientas que podrías hacer {ex.rir === 1 ? 'una más' : `unas ${ex.rir} más`}.
+            </p>
+          )}
           {ex.progression_note && <p class="muted sugg-progression">{progressionText(ex)}</p>}
           {!ex.block && <StartingWeight ex={ex} />}
           {ex.notes && <p class="sugg-note">{ex.notes}</p>}
@@ -1750,24 +2292,63 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
             <div class="player-clock num">{formatClock(restLeft)}</div>
           </StageRing>
-          {hr.bpm != null && <p class="rest-hr num">Pulso {hr.bpm}{hrDrop > 0 ? ` · bajó ${hrDrop}` : ''}</p>}
-          {nextStep && nextEx && nextStep.setIdx > 0 && !isTimedStep(nextEx) && tempo !== 'off' && !paused && !editing && !reducedMotion() && restLeft > 0 && restLeft <= 3 && <CountIn left={restLeft} label={nextEx.name} onPause={togglePause} />}
+          {hr.bpm != null && (
+            <p class="rest-hr num">
+              Pulso {hr.bpm}
+              {hrDrop > 0 ? ` · bajó ${hrDrop}` : ''}
+            </p>
+          )}
+          {nextStep &&
+            nextEx &&
+            nextStep.setIdx > 0 &&
+            !isTimedStep(nextEx) &&
+            tempo !== 'off' &&
+            !paused &&
+            !editing &&
+            !reducedMotion() &&
+            restLeft > 0 &&
+            restLeft <= 3 && <CountIn left={restLeft} label={nextEx.name} onPause={togglePause} />}
 
           {lastSet && (
             <div class="rest-last">
               <p id="pl-effort">¿Cómo estuvo la serie?</p>
               <div class="rest-effort" role="group" aria-labelledby="pl-effort">
                 {SET_EFFORTS.map(([e, label]) => (
-                  <button key={e} type="button" class={effort === e ? 'chip on' : 'chip'} aria-pressed={effort === e} onClick={() => chooseEffort(e)}>{label}</button>
+                  <button
+                    key={e}
+                    type="button"
+                    class={effort === e ? 'chip on' : 'chip'}
+                    aria-pressed={effort === e}
+                    onClick={() => chooseEffort(e)}
+                  >
+                    {label}
+                  </button>
                 ))}
               </div>
               <FixLast key={logged.length} last={lastSet} timed={timed} onChange={fixLast} onEditing={setEditing} />
               {setIdx + 1 < ex.sets && Number(lastWeight) > 0 && (
                 <div class="rest-weight">
                   <span>Siguiente serie{sameNext ? '' : ` de ${ex.name}`}</span>
-                  <button type="button" class="btn" aria-label="Menos peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits()))}>−</button>
-                  <strong class="num" aria-live="polite">{upcomingWeight} {weightUnit(getUnits())}{diffText(upcomingWeight, lastWeight)}</strong>
-                  <button type="button" class="btn" aria-label="Más peso" onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits()))}>+</button>
+                  <button
+                    type="button"
+                    class="btn"
+                    aria-label="Menos peso"
+                    onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits()))}
+                  >
+                    −
+                  </button>
+                  <strong class="num" aria-live="polite">
+                    {upcomingWeight} {weightUnit(getUnits())}
+                    {diffText(upcomingWeight, lastWeight)}
+                  </strong>
+                  <button
+                    type="button"
+                    class="btn"
+                    aria-label="Más peso"
+                    onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits()))}
+                  >
+                    +
+                  </button>
                 </div>
               )}
             </div>
@@ -1784,31 +2365,43 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
                     ? `${nextEx.reps} s${sidesOf(nextEx) === 'after' ? ' por lado' : ''}`
                     : `${nextEx.reps} reps${sameNext ? '' : `${restNextWeight}${!restNextLast && startingWeight(nextEx) && nextEx.weight_kg == null ? ' estimado' : ''}`}`}
                 </p>
-                {nextRamp.length > 0 && <p class="num muted">Antes, aproximación: {nextRamp.map((r) => rampText(r).replace(/ /g, '\u00a0')).join(' · ')}</p>}
+                {nextRamp.length > 0 && (
+                  <p class="num muted">
+                    Antes, aproximación: {nextRamp.map((r) => rampText(r).replace(/ /g, '\u00a0')).join(' · ')}
+                  </p>
+                )}
               </div>
-              {!nextEx.block && <button type="button" class="link" aria-label={`Cambiar ${nextEx.name}`} onClick={openSwap}>Cambiar</button>}
+              {!nextEx.block && (
+                <button type="button" class="link" aria-label={`Cambiar ${nextEx.name}`} onClick={openSwap}>
+                  Cambiar
+                </button>
+              )}
             </div>
           )}
 
           <div class="item-row">
-            {nextStep && <button
-              type="button"
-              class="btn"
-              onClick={() => {
-                setRestLeft((r) => r + 15);
-                setRestTotal((t) => t + 15);
-                restSpokenRef.current = null;
-                if (!paused) {
-                  setRestEndAtMs((end) => (end != null ? end + 15_000 : Date.now() + (restLeft + 15) * 1000));
-                }
-              }}
-            >
-              +15 s
-            </button>}
-            {nextStep && <button type="button" class="btn" onClick={togglePause}>
-              {paused ? <IconPlay size={16} /> : <IconPause size={16} />}
-              <span>{paused ? 'Seguir' : 'Pausar'}</span>
-            </button>}
+            {nextStep && (
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setRestLeft((r) => r + 15);
+                  setRestTotal((t) => t + 15);
+                  restSpokenRef.current = null;
+                  if (!paused) {
+                    setRestEndAtMs((end) => (end != null ? end + 15_000 : Date.now() + (restLeft + 15) * 1000));
+                  }
+                }}
+              >
+                +15 s
+              </button>
+            )}
+            {nextStep && (
+              <button type="button" class="btn" onClick={togglePause}>
+                {paused ? <IconPlay size={16} /> : <IconPause size={16} />}
+                <span>{paused ? 'Seguir' : 'Pausar'}</span>
+              </button>
+            )}
             <button type="button" class="btn" onClick={goBackStep}>
               Anterior
             </button>
@@ -1816,18 +2409,41 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           {!ex.block && (
             <div class="grid2">
-              <button type="button" class="btn" onClick={addOneSet}>{pairStart != null ? '+ Vuelta' : '+ Serie'}</button>
-              <button type="button" class="btn" onClick={openAdd}>+ Ejercicio</button>
+              <button type="button" class="btn" onClick={addOneSet}>
+                {pairStart != null ? '+ Vuelta' : '+ Serie'}
+              </button>
+              <button type="button" class="btn" onClick={openAdd}>
+                + Ejercicio
+              </button>
             </div>
           )}
-          {addedMsg?.at === logged.length && <p class="muted" aria-hidden="true">{addedMsg.msg}</p>}
+          {addedMsg?.at === logged.length && (
+            <p class="muted" aria-hidden="true">
+              {addedMsg.msg}
+            </p>
+          )}
 
-          <button type="button" class="btn primary full" onClick={() => { stopSpeech(); goToNextAfterRest(); }}>
+          <button
+            type="button"
+            class="btn primary full"
+            onClick={() => {
+              stopSpeech();
+              goToNextAfterRest();
+            }}
+          >
             <IconSkipForward size={17} />
             <span>{nextStep ? 'Saltar descanso' : 'Ver resumen'}</span>
           </button>
           {askRestAlert && (
-            <button type="button" class="btn full" onClick={() => { void requestReminderPermission().catch(() => false).then(() => setAskRestAlert(false)); }}>
+            <button
+              type="button"
+              class="btn full"
+              onClick={() => {
+                void requestReminderPermission()
+                  .catch(() => false)
+                  .then(() => setAskRestAlert(false));
+              }}
+            >
               Avisarme con el teléfono bloqueado
             </button>
           )}
@@ -1840,41 +2456,90 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
             <Mascot mood="celebrating" size={112} />
             <h2>¡Rutina terminada!</h2>
             {recap && recap.kg > 0 && !gentle && (
-              <p class="recap-kg"><strong class="num">{Math.round(weightOut(recap.kg, getUnits())).toLocaleString('es-MX')} {weightUnit(getUnits())}</strong><span class="muted">{recap.pairs ? 'movidos, sumando las dos manos' : 'movidos, según lo que anotaste'}</span></p>
+              <p class="recap-kg">
+                <strong class="num">
+                  {Math.round(weightOut(recap.kg, getUnits())).toLocaleString('es-MX')} {weightUnit(getUnits())}
+                </strong>
+                <span class="muted">
+                  {recap.pairs ? 'movidos, sumando las dos manos' : 'movidos, según lo que anotaste'}
+                </span>
+              </p>
             )}
             <p class="muted">
-              Completaste {hasBlocks ? loggedSummary(logged) : <><strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}</>} en{' '}
-              <strong class="num">{formatClock(elapsedSec)}</strong>.
+              Completaste{' '}
+              {hasBlocks ? (
+                loggedSummary(logged)
+              ) : (
+                <>
+                  <strong class="num">{logged.length}</strong> {logged.length === 1 ? 'serie' : 'series'}
+                </>
+              )}{' '}
+              en <strong class="num">{formatClock(elapsedSec)}</strong>.
             </p>
             {awayNote}
             {caughtNote}
-            {hrTotal && <p class="muted">Pulso medio <strong class="num">{hrTotal.avg_hr}</strong>, máximo <strong class="num">{hrTotal.max_hr}</strong> lpm.</p>}
+            {hrTotal && (
+              <p class="muted">
+                Pulso medio <strong class="num">{hrTotal.avg_hr}</strong>, máximo{' '}
+                <strong class="num">{hrTotal.max_hr}</strong> lpm.
+              </p>
+            )}
             {recap && !gentle && recap.marks.length > 0 && (
               <ul class="recap-marks" aria-label="Marcas nuevas">
-                {recap.marks.map((m) => <li key={m.name}><strong>Marca nueva</strong> {m.name}: <span class="num">{markText(m)}</span></li>)}
+                {recap.marks.map((m) => (
+                  <li key={m.name}>
+                    <strong>Marca nueva</strong> {m.name}: <span class="num">{markText(m)}</span>
+                  </li>
+                ))}
               </ul>
             )}
             {recap && recap.muscles.length > 0 && (
               <ul class="recap-muscles" aria-label="Músculos trabajados">
                 {recap.muscles.map((m) => (
-                  <li key={m.name}><span>{m.name[0]!.toUpperCase() + m.name.slice(1)}</span>{!gentle && <span class="muted num">{m.sets} {m.sets === 1 ? 'serie' : 'series'}</span>}
-                    <i style={{ width: `${Math.round((m.sets / recap.muscles[0]!.sets) * 100)}%` }} aria-hidden="true" /></li>
+                  <li key={m.name}>
+                    <span>{m.name[0]!.toUpperCase() + m.name.slice(1)}</span>
+                    {!gentle && (
+                      <span class="muted num">
+                        {m.sets} {m.sets === 1 ? 'serie' : 'series'}
+                      </span>
+                    )}
+                    <i
+                      style={{ width: `${Math.round((m.sets / recap.muscles[0]!.sets) * 100)}%` }}
+                      aria-hidden="true"
+                    />
+                  </li>
                 ))}
               </ul>
             )}
-            {finalSet && <>
-              <p class="muted">Última serie: {finalSet.name}</p>
-              <FixLast key={logged.length} last={finalSet} timed={isTimedExercise({ id: finalSet.exercise_id, name: finalSet.name })} onChange={fixLast} />
-            </>}
+            {finalSet && (
+              <>
+                <p class="muted">Última serie: {finalSet.name}</p>
+                <FixLast
+                  key={logged.length}
+                  last={finalSet}
+                  timed={isTimedExercise({ id: finalSet.exercise_id, name: finalSet.name })}
+                  onChange={fixLast}
+                />
+              </>
+            )}
             {!nextStep && !ex.block && (
               <div class="grid2">
                 {summaryFrom === 'rest' && finalSet && isSameStep(finalSet, ex) && (
-                  <button type="button" class="btn" onClick={addOneSet}>{pairStart != null ? '+ Vuelta' : '+ Serie'}</button>
+                  <button type="button" class="btn" onClick={addOneSet}>
+                    {pairStart != null ? '+ Vuelta' : '+ Serie'}
+                  </button>
                 )}
-                <button type="button" class="btn" onClick={openAdd}>+ Ejercicio</button>
+                <button type="button" class="btn" onClick={openAdd}>
+                  + Ejercicio
+                </button>
               </div>
             )}
-            {draft.program && !programDone && <p role="status">Hiciste menos del 70 % de la sesión. Se guarda el entreno, pero la sesión sigue pendiente en tu programa.</p>}
+            {draft.program && !programDone && (
+              <p role="status">
+                Hiciste menos del 70 % de la sesión. Se guarda el entreno, pero la sesión sigue pendiente en tu
+                programa.
+              </p>
+            )}
             <label for="pl-dur">Duración (min)</label>
             <input
               id="pl-dur"
@@ -1891,27 +2556,56 @@ export function ReproductorRutina({ onDone = () => { if (typeof location !== 'un
 
           <section class="card">
             <label for="pl-notes">Notas</label>
-            <textarea id="pl-notes" rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} />
-            {logged.some((l) => !l.block) && !draft.workout.interval_steps && (
-              routineMsg ? <p role="status">{routineMsg}</p> : <button type="button" class="link" onClick={() => void keepAsRoutine()}>Guardar como rutina nueva</button>
-            )}
+            <textarea
+              id="pl-notes"
+              rows={2}
+              value={notes}
+              onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)}
+            />
+            {logged.some((l) => !l.block) &&
+              !draft.workout.interval_steps &&
+              (routineMsg ? (
+                <p role="status">{routineMsg}</p>
+              ) : (
+                <button type="button" class="link" onClick={() => void keepAsRoutine()}>
+                  Guardar como rutina nueva
+                </button>
+              ))}
           </section>
 
-          {error && <p class="error" role="alert">{error}</p>}
+          {error && (
+            <p class="error" role="alert">
+              {error}
+            </p>
+          )}
           <button class="btn primary full" disabled={busy}>
             <IconCheck size={18} />
             <span>{busy ? 'Guardando…' : 'Guardar entreno'}</span>
           </button>
           {confirmExit ? (
             <section class="card player-exit-card" role="alert">
-              <p><strong>¿Descartar el entreno?</strong> {logged.length === 1 ? 'Se borra la serie registrada.' : `Se borran las ${logged.length} series registradas.`}</p>
+              <p>
+                <strong>¿Descartar el entreno?</strong>{' '}
+                {logged.length === 1
+                  ? 'Se borra la serie registrada.'
+                  : `Se borran las ${logged.length} series registradas.`}
+              </p>
               <div class="item-row">
-                <button type="button" class="btn primary" onClick={() => setConfirmExit(false)}>Seguir aquí</button>
-                <button type="button" class="link alert" onClick={discard}>Sí, descartar</button>
+                <button type="button" class="btn primary" onClick={() => setConfirmExit(false)}>
+                  Seguir aquí
+                </button>
+                <button type="button" class="link alert" onClick={discard}>
+                  Sí, descartar
+                </button>
               </div>
             </section>
           ) : (
-            <button type="button" class="link" disabled={busy} onClick={() => (logged.length ? setConfirmExit(true) : discard())}>
+            <button
+              type="button"
+              class="link"
+              disabled={busy}
+              onClick={() => (logged.length ? setConfirmExit(true) : discard())}
+            >
               Descartar entreno
             </button>
           )}

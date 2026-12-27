@@ -2,11 +2,24 @@ import { useEffect, useState } from 'preact/hooks';
 import { formatShortDateEs } from '../../shared/dates';
 import type { PlanRow } from '../../shared/plan';
 import {
-  DEFAULT_PROGRAM_DAYS, PROGRAMS, PROGRAM_IDS, isProgramDay, programProgress, programWeek, spanEs, type ProgramId,
+  DEFAULT_PROGRAM_DAYS,
+  PROGRAMS,
+  PROGRAM_IDS,
+  isProgramDay,
+  programProgress,
+  programWeek,
+  spanEs,
+  type ProgramId,
 } from '../../shared/programs';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { save } from '../db/local';
-import { loadProgramSession, planWorkouts, prepareProgramSession, startProgram, type WorkoutLite } from '../db/programs';
+import {
+  loadProgramSession,
+  planWorkouts,
+  prepareProgramSession,
+  startProgram,
+  type WorkoutLite,
+} from '../db/programs';
 import { syncNow } from '../db/sync';
 import { refreshLocalReminders } from '../local-reminders';
 import { todayLocal } from '../today';
@@ -25,8 +38,13 @@ function DayPicker({ value, onChange }: { value: string; onChange: (v: string) =
       <legend>Qué días</legend>
       <div class="chips">
         {DAYS.map((name, i) => {
-          const d = String(i + 1), on = value.includes(d);
-          return <button key={d} type="button" class={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggle(d)}>{name}</button>;
+          const d = String(i + 1),
+            on = value.includes(d);
+          return (
+            <button key={d} type="button" class={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggle(d)}>
+              {name}
+            </button>
+          );
         })}
       </div>
       <p class="muted field-hint">Lo mejor son 3 días, con uno de descanso entre ellos.</p>
@@ -35,21 +53,43 @@ function DayPicker({ value, onChange }: { value: string; onChange: (v: string) =
 }
 
 /** Programa activo: avance, siguiente sesión y botón para hacerla guiada. */
-export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
-  plan: PlanRow; program: ProgramId; busy: boolean; onArchive: () => void; onStart: (href: string) => void;
+export function ActiveProgram({
+  plan,
+  program,
+  busy,
+  onArchive,
+  onStart,
+}: {
+  plan: PlanRow;
+  program: ProgramId;
+  busy: boolean;
+  onArchive: () => void;
+  onStart: (href: string) => void;
 }) {
-  const today = todayLocal(), info = PROGRAMS[program];
+  const today = todayLocal(),
+    info = PROGRAMS[program];
   const [workouts, setWorkouts] = useState<WorkoutLite[] | null>(null);
   const [days, setDays] = useState(plan.program_days || DEFAULT_PROGRAM_DAYS);
   const [picked, setPicked] = useState<number | null>(null);
   const [data, setData] = useState<{ workout: SuggestedWorkout; blocked: string | null } | null>(null);
-  useEffect(() => { void planWorkouts(plan, today).then(setWorkouts).catch(() => setWorkouts([])); }, [plan.id, today]);
+  useEffect(() => {
+    void planWorkouts(plan, today)
+      .then(setWorkouts)
+      .catch(() => setWorkouts([]));
+  }, [plan.id, today]);
   const progress = workouts && programProgress(plan.id, program, workouts);
-  const session = progress ? picked ?? progress.next : null;
+  const session = progress ? (picked ?? progress.next) : null;
   useEffect(() => {
     let off = false;
-    if (session) void loadProgramSession(program, session, today).then((d) => { if (!off) setData(d); }).catch(() => undefined);
-    return () => { off = true; };
+    if (session)
+      void loadProgramSession(program, session, today)
+        .then((d) => {
+          if (!off) setData(d);
+        })
+        .catch(() => undefined);
+    return () => {
+      off = true;
+    };
   }, [program, session, today]);
   const guidedStart = useGuidedStart();
   if (!progress) return null;
@@ -73,18 +113,38 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
       {guidedStart.dialog}
       <div class="section-head">
         <h2>{plan.name}</h2>
-        {session && <span class="count-pill">Semana {programWeek(session)} de {info.weeks}</span>}
+        {session && (
+          <span class="count-pill">
+            Semana {programWeek(session)} de {info.weeks}
+          </span>
+        )}
       </div>
       <progress max={progress.total} value={progress.done} aria-label="Avance del programa" />
-      <p class="muted"><span class="num">{progress.done}</span> de <span class="num">{progress.total}</span> sesiones · empezaste el {formatShortDateEs(plan.start_date)}</p>
+      <p class="muted">
+        <span class="num">{progress.done}</span> de <span class="num">{progress.total}</span> sesiones · empezaste el{' '}
+        {formatShortDateEs(plan.start_date)}
+      </p>
 
-      {!progress.next && <p><strong>¡Terminaste el programa!</strong> Archívalo para empezar otro.</p>}
+      {!progress.next && (
+        <p>
+          <strong>¡Terminaste el programa!</strong> Archívalo para empezar otro.
+        </p>
+      )}
       {session && data && (
         <>
-          <h3>Sesión {session} · ~{data.workout.estimated_duration_min} min</h3>
-          {doneToday ? <p>✓ Ya hiciste la sesión de hoy. Descansa antes de la siguiente.</p>
-            : !isProgramDay(days, today) && <p class="muted">Hoy no es día de programa. Puedes adelantarla si ayer descansaste.</p>}
-          {progress.repeat && picked == null && <p>La última vez se sintió muy dura. Repítela: así avanzas más seguro.</p>}
+          <h3>
+            Sesión {session} · ~{data.workout.estimated_duration_min} min
+          </h3>
+          {doneToday ? (
+            <p>✓ Ya hiciste la sesión de hoy. Descansa antes de la siguiente.</p>
+          ) : (
+            !isProgramDay(days, today) && (
+              <p class="muted">Hoy no es día de programa. Puedes adelantarla si ayer descansaste.</p>
+            )
+          )}
+          {progress.repeat && picked == null && (
+            <p>La última vez se sintió muy dura. Repítela: así avanzas más seguro.</p>
+          )}
           <p>{data.workout.rationale_es}</p>
           {data.workout.gym_exercises && (
             <ol class="sugg-ex-list">
@@ -92,7 +152,9 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
                 <li key={ex.exercise_id} class="sugg-ex-card">
                   <div class="sugg-ex-head">
                     <strong>{ex.name}</strong>
-                    <span class="num">{ex.sets} × {ex.exercise_id === 'ex_colgarse' ? spanEs(ex.reps) : ex.reps}</span>
+                    <span class="num">
+                      {ex.sets} × {ex.exercise_id === 'ex_colgarse' ? spanEs(ex.reps) : ex.reps}
+                    </span>
                   </div>
                   <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                   <HowToSteps id={ex.exercise_id} name={ex.name} />
@@ -101,24 +163,53 @@ export function ActiveProgram({ plan, program, busy, onArchive, onStart }: {
               ))}
             </ol>
           )}
-          {data.blocked
-            ? <p class="error" role="status">{data.blocked}</p>
-            : <button type="button" class={doneToday ? 'btn full' : 'btn primary full'} disabled={busy} onClick={() => void guidedStart.start(data.workout, () => void start())}><IconPlay size={17} /><span>Empezar sesión {session}</span></button>}
-          <p class="muted">Para si sientes dolor en el pecho, mareo o falta de aire fuera de lo normal, y busca atención médica.</p>
+          {data.blocked ? (
+            <p class="error" role="status">
+              {data.blocked}
+            </p>
+          ) : (
+            <button
+              type="button"
+              class={doneToday ? 'btn full' : 'btn primary full'}
+              disabled={busy}
+              onClick={() => void guidedStart.start(data.workout, () => void start())}
+            >
+              <IconPlay size={17} />
+              <span>Empezar sesión {session}</span>
+            </button>
+          )}
+          <p class="muted">
+            Para si sientes dolor en el pecho, mareo o falta de aire fuera de lo normal, y busca atención médica.
+          </p>
         </>
       )}
 
       <details class="more">
         <summary>Cambiar días o sesión</summary>
         <DayPicker value={days} onChange={(v) => void changeDays(v)} />
-        {!days && <p class="error" role="alert">Elige al menos un día.</p>}
+        {!days && (
+          <p class="error" role="alert">
+            Elige al menos un día.
+          </p>
+        )}
         <label for="program-session">Sesión</label>
-        <select id="program-session" value={String(session ?? '')} onChange={(e) => setPicked(Number((e.target as HTMLSelectElement).value) || null)}>
+        <select
+          id="program-session"
+          value={String(session ?? '')}
+          onChange={(e) => setPicked(Number((e.target as HTMLSelectElement).value) || null)}
+        >
           {!session && <option value="">Programa terminado</option>}
-          {Array.from({ length: progress.total }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Sesión {n} · semana {programWeek(n)}{n === progress.next ? ' (sigue)' : ''}</option>)}
+          {Array.from({ length: progress.total }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              Sesión {n} · semana {programWeek(n)}
+              {n === progress.next ? ' (sigue)' : ''}
+            </option>
+          ))}
         </select>
         <p class="muted field-hint">Si dejaste de entrenar más de dos semanas, repite una sesión anterior.</p>
-        <button type="button" class="btn full" disabled={busy} onClick={onArchive}>Archivar programa</button>
+        <button type="button" class="btn full" disabled={busy} onClick={onArchive}>
+          Archivar programa
+        </button>
       </details>
     </section>
   );
@@ -132,13 +223,18 @@ export function ProgramPicker({ hasPlan, onStarted }: { hasPlan: boolean; onStar
   const [error, setError] = useState('');
   async function start() {
     if (!chosen || !days || busy) return;
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
       await startProgram(chosen, days, todayLocal());
       setChosen(null);
       onStarted();
       sync();
-    } catch { setError('No se pudo guardar. Intenta de nuevo.'); } finally { setBusy(false); }
+    } catch {
+      setError('No se pudo guardar. Intenta de nuevo.');
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <section class="card" aria-label="Programas para empezar">
@@ -149,14 +245,31 @@ export function ProgramPicker({ hasPlan, onStarted }: { hasPlan: boolean; onStar
           <div key={id} class="program-option">
             <h3>{p.name}</h3>
             <p>{p.summary}</p>
-            <p class="muted">{p.weeks} semanas · 3 sesiones por semana · Necesitas: {p.needs}</p>
-            {chosen === id ? <>
-              <DayPicker value={days} onChange={setDays} />
-              <p class="muted">Si tienes una enfermedad del corazón, estás embarazada o llevas mucho sin moverte, consulta antes a un profesional de la salud.</p>
-              {hasPlan && <p>Tu plan actual se archivará.</p>}
-              {error && <p class="error" role="alert">{error}</p>}
-              <button type="button" class="btn primary full" disabled={busy || !days} onClick={() => void start()}>Empezar programa</button>
-            </> : <button type="button" class="btn full" onClick={() => setChosen(id)}>Elegir</button>}
+            <p class="muted">
+              {p.weeks} semanas · 3 sesiones por semana · Necesitas: {p.needs}
+            </p>
+            {chosen === id ? (
+              <>
+                <DayPicker value={days} onChange={setDays} />
+                <p class="muted">
+                  Si tienes una enfermedad del corazón, estás embarazada o llevas mucho sin moverte, consulta antes a un
+                  profesional de la salud.
+                </p>
+                {hasPlan && <p>Tu plan actual se archivará.</p>}
+                {error && (
+                  <p class="error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button type="button" class="btn primary full" disabled={busy || !days} onClick={() => void start()}>
+                  Empezar programa
+                </button>
+              </>
+            ) : (
+              <button type="button" class="btn full" onClick={() => setChosen(id)}>
+                Elegir
+              </button>
+            )}
           </div>
         );
       })}

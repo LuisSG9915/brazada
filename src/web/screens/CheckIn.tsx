@@ -29,21 +29,38 @@ type ParsedSleep = {
 };
 
 const SCALES: [key: 'sleep_quality' | 'fatigue' | 'stress' | 'soreness', label: string][] = [
-  ['sleep_quality', 'Calidad del sueño'], ['fatigue', 'Fatiga'], ['stress', 'Estrés'], ['soreness', 'Dolor muscular'],
+  ['sleep_quality', 'Calidad del sueño'],
+  ['fatigue', 'Fatiga'],
+  ['stress', 'Estrés'],
+  ['soreness', 'Dolor muscular'],
 ];
 const REGIONS: [string, string][] = [
-  ['hombro_izq', 'Hombro izquierdo'], ['hombro_der', 'Hombro derecho'], ['cuello', 'Cuello'],
-  ['espalda_baja', 'Espalda baja'], ['rodilla_izq', 'Rodilla izquierda'], ['rodilla_der', 'Rodilla derecha'],
-  ['tobillo_izq', 'Tobillo izquierdo'], ['tobillo_der', 'Tobillo derecho'],
-  ['pantorrilla_izq', 'Pantorrilla izquierda'], ['pantorrilla_der', 'Pantorrilla derecha'], ['otro', 'Otro'],
+  ['hombro_izq', 'Hombro izquierdo'],
+  ['hombro_der', 'Hombro derecho'],
+  ['cuello', 'Cuello'],
+  ['espalda_baja', 'Espalda baja'],
+  ['rodilla_izq', 'Rodilla izquierda'],
+  ['rodilla_der', 'Rodilla derecha'],
+  ['tobillo_izq', 'Tobillo izquierdo'],
+  ['tobillo_der', 'Tobillo derecho'],
+  ['pantorrilla_izq', 'Pantorrilla izquierda'],
+  ['pantorrilla_der', 'Pantorrilla derecha'],
+  ['otro', 'Otro'],
 ];
 const INT_STAGE_KEYS = ['deep_min', 'rem_min', 'light_min', 'awake_min', 'awakenings'] as const;
 const roundOptInt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : v);
 
 export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () => void; detailed?: boolean }) {
-  const [showDetail, setShowDetail] = useState(() => detailed || new URLSearchParams(location.search).get('detalle') === '1');
+  const [showDetail, setShowDetail] = useState(
+    () => detailed || new URLSearchParams(location.search).get('detalle') === '1',
+  );
   useBackHandler(!detailed && showDetail, () => setShowDetail(false));
-  const [scores, setScores] = useState<Record<string, number | null>>({ sleep_quality: null, fatigue: null, stress: null, soreness: null });
+  const [scores, setScores] = useState<Record<string, number | null>>({
+    sleep_quality: null,
+    fatigue: null,
+    stress: null,
+    soreness: null,
+  });
   const [sleep, setSleep] = useState('');
   const [bed, setBed] = useState('');
   const [wake, setWake] = useState('');
@@ -67,48 +84,61 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
     const off = () => setIsOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
   }, []);
 
   useEffect(() => {
     if (!showDetail) return;
     let alive = true;
     const date = queryDate() ?? todayLocal();
-    void localDb.table('wellness').get(date).then((row) => {
-      if (!alive || !row || row.deleted_at) return;
-      const e = edited.current;
-      if (row.bed_time && !e.has('bed')) setBed((cur) => cur || String(row.bed_time));
-      if (row.wake_time && !e.has('wake')) setWake((cur) => cur || String(row.wake_time));
-      if (row.sleep_h != null && !e.has('sleep')) setSleep((cur) => cur || String(row.sleep_h));
-      if (row.resting_hr != null && !e.has('restingHr')) setRestingHr((cur) => cur || String(row.resting_hr));
-      if (row.hrv_ms != null && !e.has('hrvMs')) setHrvMs((cur) => cur || String(row.hrv_ms));
-      setScores((cur) => ({
-        sleep_quality: cur.sleep_quality ?? (row.sleep_quality != null ? Number(row.sleep_quality) : null),
-        fatigue: cur.fatigue ?? (row.fatigue != null ? Number(row.fatigue) : null),
-        stress: cur.stress ?? (row.stress != null ? Number(row.stress) : null),
-        soreness: cur.soreness ?? (row.soreness != null ? Number(row.soreness) : null),
-      }));
-      if (typeof row.pain_regions === 'string' && !e.has('pain')) {
-        try {
-          const list = JSON.parse(row.pain_regions) as { region?: string; level?: number }[];
-          if (Array.isArray(list)) {
-            setPain((cur) => {
-              if (Object.keys(cur).length) return cur;
-              const next: Record<string, string> = {};
-              for (const item of list) {
-                if (item.region && item.level != null && item.level > 0) next[item.region] = String(item.level);
-              }
-              return next;
-            });
+    void localDb
+      .table('wellness')
+      .get(date)
+      .then((row) => {
+        if (!alive || !row || row.deleted_at) return;
+        const e = edited.current;
+        if (row.bed_time && !e.has('bed')) setBed((cur) => cur || String(row.bed_time));
+        if (row.wake_time && !e.has('wake')) setWake((cur) => cur || String(row.wake_time));
+        if (row.sleep_h != null && !e.has('sleep')) setSleep((cur) => cur || String(row.sleep_h));
+        if (row.resting_hr != null && !e.has('restingHr')) setRestingHr((cur) => cur || String(row.resting_hr));
+        if (row.hrv_ms != null && !e.has('hrvMs')) setHrvMs((cur) => cur || String(row.hrv_ms));
+        setScores((cur) => ({
+          sleep_quality: cur.sleep_quality ?? (row.sleep_quality != null ? Number(row.sleep_quality) : null),
+          fatigue: cur.fatigue ?? (row.fatigue != null ? Number(row.fatigue) : null),
+          stress: cur.stress ?? (row.stress != null ? Number(row.stress) : null),
+          soreness: cur.soreness ?? (row.soreness != null ? Number(row.soreness) : null),
+        }));
+        if (typeof row.pain_regions === 'string' && !e.has('pain')) {
+          try {
+            const list = JSON.parse(row.pain_regions) as { region?: string; level?: number }[];
+            if (Array.isArray(list)) {
+              setPain((cur) => {
+                if (Object.keys(cur).length) return cur;
+                const next: Record<string, string> = {};
+                for (const item of list) {
+                  if (item.region && item.level != null && item.level > 0) next[item.region] = String(item.level);
+                }
+                return next;
+              });
+            }
+          } catch {
+            /* ignorar JSON malformado */
           }
-        } catch { /* ignorar JSON malformado */ }
-      }
-    }).catch(() => undefined);
-    return () => { alive = false; };
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [showDetail]);
 
   async function analyzeShot(dataUrl: string) {
-    setAnalyzing(true); setShotError(''); setShotNote('');
+    setAnalyzing(true);
+    setShotError('');
+    setShotNote('');
     try {
       const r = await apiJson<ParsedSleep>('/api/wellness/parse-sleep', {
         method: 'POST',
@@ -116,14 +146,32 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       });
       if (r.error === 'no_entendido') {
         setExtracted(null);
-        setShotError(r.note || 'No pudimos leer el sueño en esa captura. Intenta con otra imagen más clara o llena los datos a mano.');
+        setShotError(
+          r.note ||
+            'No pudimos leer el sueño en esa captura. Intenta con otra imagen más clara o llena los datos a mano.',
+        );
         return;
       }
-      if (r.bed_time) { edited.current.add('bed'); setBed(r.bed_time); }
-      if (r.wake_time) { edited.current.add('wake'); setWake(r.wake_time); }
-      if (r.sleep_h != null) { edited.current.add('sleep'); setSleep(String(r.sleep_h)); }
-      if (r.resting_hr != null) { edited.current.add('restingHr'); setRestingHr(String(r.resting_hr)); }
-      if (r.hrv_ms != null) { edited.current.add('hrvMs'); setHrvMs(String(r.hrv_ms)); }
+      if (r.bed_time) {
+        edited.current.add('bed');
+        setBed(r.bed_time);
+      }
+      if (r.wake_time) {
+        edited.current.add('wake');
+        setWake(r.wake_time);
+      }
+      if (r.sleep_h != null) {
+        edited.current.add('sleep');
+        setSleep(String(r.sleep_h));
+      }
+      if (r.resting_hr != null) {
+        edited.current.add('restingHr');
+        setRestingHr(String(r.resting_hr));
+      }
+      if (r.hrv_ms != null) {
+        edited.current.add('hrvMs');
+        setHrvMs(String(r.hrv_ms));
+      }
       setSource('screenshot');
       setExtracted(r);
       setShotNote(r.note ?? '');
@@ -144,7 +192,10 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    setCompressing(true); setShotError(''); setShotNote(''); setExtracted(null);
+    setCompressing(true);
+    setShotError('');
+    setShotNote('');
+    setExtracted(null);
     let dataUrl: string;
     try {
       dataUrl = await compressScreenshot(file);
@@ -188,20 +239,31 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
     };
     const sleepVal = sleep.trim()
       ? Number(sleep)
-      : (ed.has('sleep') ? computed : (computed ?? (prev?.sleep_h as number | null | undefined) ?? null));
+      : ed.has('sleep')
+        ? computed
+        : (computed ?? (prev?.sleep_h as number | null | undefined) ?? null);
     const bedVal = bed || (ed.has('bed') ? null : ((prev?.bed_time as string | null | undefined) ?? null));
     const wakeVal = wake || (ed.has('wake') ? null : ((prev?.wake_time as string | null | undefined) ?? null));
-    const rhrVal = rhrNum != null && Number.isFinite(rhrNum)
-      ? Math.round(rhrNum)
-      : (ed.has('restingHr') ? null : ((roundOptInt(prev?.resting_hr) as number | null | undefined) ?? null));
-    const hrvVal = hrvNum != null && Number.isFinite(hrvNum)
-      ? hrvNum
-      : (ed.has('hrvMs') ? null : ((prev?.hrv_ms as number | null | undefined) ?? null));
+    const rhrVal =
+      rhrNum != null && Number.isFinite(rhrNum)
+        ? Math.round(rhrNum)
+        : ed.has('restingHr')
+          ? null
+          : ((roundOptInt(prev?.resting_hr) as number | null | undefined) ?? null);
+    const hrvVal =
+      hrvNum != null && Number.isFinite(hrvNum)
+        ? hrvNum
+        : ed.has('hrvMs')
+          ? null
+          : ((prev?.hrv_ms as number | null | undefined) ?? null);
     const painVal = regions.length
       ? JSON.stringify(regions)
-      : (ed.has('pain') ? null : ((prev?.pain_regions as string | null | undefined) ?? null));
+      : ed.has('pain')
+        ? null
+        : ((prev?.pain_regions as string | null | undefined) ?? null);
     await save('wellness', {
-      local_date: date, ...mergedScores,
+      local_date: date,
+      ...mergedScores,
       sleep_h: sleepVal,
       bed_time: bedVal,
       wake_time: wakeVal,
@@ -211,7 +273,8 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       pain_regions: painVal,
       source,
     });
-    if (weight) await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
+    if (weight)
+      await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
     void syncNow().catch(() => undefined);
     onDone();
   }
@@ -257,7 +320,13 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
               <IconCamera size={20} />
               <label for="sleep-shot">Subir captura de Health Connect (opcional)</label>
             </div>
-            <input id="sleep-shot" type="file" accept="image/*" onChange={onPickScreenshot} disabled={!isOnline || compressing || analyzing} />
+            <input
+              id="sleep-shot"
+              type="file"
+              accept="image/*"
+              onChange={onPickScreenshot}
+              disabled={!isOnline || compressing || analyzing}
+            />
           </div>
           {!isOnline && (
             <p class="banner offline">
@@ -269,26 +338,56 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
             <div class="photo-preview sleep-preview">
               <img src={shotDataUrl} alt="Captura del análisis de sueño" />
               <div class="item-row">
-                <button type="button" class="link alert" onClick={clearScreenshot}>Quitar captura</button>
+                <button type="button" class="link alert" onClick={clearScreenshot}>
+                  Quitar captura
+                </button>
                 {shotError && isOnline && !analyzing && (
-                  <button type="button" class="link" onClick={() => void analyzeShot(shotDataUrl)}>Reintentar</button>
+                  <button type="button" class="link" onClick={() => void analyzeShot(shotDataUrl)}>
+                    Reintentar
+                  </button>
                 )}
               </div>
             </div>
           )}
           {(compressing || analyzing) && (
-            <p class="muted field-hint" role="status">{compressing ? 'Preparando captura…' : 'Leyendo análisis de sueño…'}</p>
+            <p class="muted field-hint" role="status">
+              {compressing ? 'Preparando captura…' : 'Leyendo análisis de sueño…'}
+            </p>
           )}
-          {shotError && <p class="error" role="alert">{shotError}</p>}
+          {shotError && (
+            <p class="error" role="alert">
+              {shotError}
+            </p>
+          )}
           {extracted && (
             <div class="estimate-pill sleep-extracted" role="status">
               <p>
                 <strong>Detectado:</strong>{' '}
                 {extracted.sleep_h != null ? <span class="num">{formatHours(extracted.sleep_h)}</span> : null}
-                {extracted.bed_time && extracted.wake_time ? <span> ({extracted.bed_time}–{extracted.wake_time})</span> : null}
-                {extracted.score != null ? <span> · Puntaje <span class="num">{extracted.score}</span></span> : null}
-                {extracted.resting_hr != null ? <span> · FC reposo <span class="num">{extracted.resting_hr}</span> lpm</span> : null}
-                {extracted.hrv_ms != null ? <span> · VFC <span class="num">{extracted.hrv_ms}</span> ms</span> : null}
+                {extracted.bed_time && extracted.wake_time ? (
+                  <span>
+                    {' '}
+                    ({extracted.bed_time}–{extracted.wake_time})
+                  </span>
+                ) : null}
+                {extracted.score != null ? (
+                  <span>
+                    {' '}
+                    · Puntaje <span class="num">{extracted.score}</span>
+                  </span>
+                ) : null}
+                {extracted.resting_hr != null ? (
+                  <span>
+                    {' '}
+                    · FC reposo <span class="num">{extracted.resting_hr}</span> lpm
+                  </span>
+                ) : null}
+                {extracted.hrv_ms != null ? (
+                  <span>
+                    {' '}
+                    · VFC <span class="num">{extracted.hrv_ms}</span> ms
+                  </span>
+                ) : null}
               </p>
               {stages.length > 0 && <p class="sleep-stages">{stages.join(' · ')}</p>}
               {shotNote && <p class="muted">{shotNote}</p>}
@@ -296,24 +395,88 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
             </div>
           )}
           <div class="grid2">
-            <div><label for="bed">Me dormí a las</label>
-              <input id="bed" type="time" value={bed} onInput={(e) => { edited.current.add('bed'); setBed((e.target as HTMLInputElement).value); }} /></div>
-            <div><label for="wake">Desperté a las</label>
-              <input id="wake" type="time" value={wake} onInput={(e) => { edited.current.add('wake'); setWake((e.target as HTMLInputElement).value); }} /></div>
+            <div>
+              <label for="bed">Me dormí a las</label>
+              <input
+                id="bed"
+                type="time"
+                value={bed}
+                onInput={(e) => {
+                  edited.current.add('bed');
+                  setBed((e.target as HTMLInputElement).value);
+                }}
+              />
+            </div>
+            <div>
+              <label for="wake">Desperté a las</label>
+              <input
+                id="wake"
+                type="time"
+                value={wake}
+                onInput={(e) => {
+                  edited.current.add('wake');
+                  setWake((e.target as HTMLInputElement).value);
+                }}
+              />
+            </div>
           </div>
-          {computed != null && <p class="num sleep-total"><IconMoon size={16} />Dormiste {formatHours(computed)}</p>}
+          {computed != null && (
+            <p class="num sleep-total">
+              <IconMoon size={16} />
+              Dormiste {formatHours(computed)}
+            </p>
+          )}
           <label for="sleep">Horas que marca mi reloj (opcional)</label>
-          <input id="sleep" type="number" inputMode="decimal" step="any" min="0" max="16" value={sleep} placeholder="7.2"
-            onInput={(e) => { edited.current.add('sleep'); setSleep((e.target as HTMLInputElement).value); }} />
+          <input
+            id="sleep"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            min="0"
+            max="16"
+            value={sleep}
+            placeholder="7.2"
+            onInput={(e) => {
+              edited.current.add('sleep');
+              setSleep((e.target as HTMLInputElement).value);
+            }}
+          />
           <details class="more" open={Boolean(restingHr || hrvMs)}>
             <summary>FC en reposo y VFC (opcional)</summary>
             <div class="grid2">
-              <div><label for="rhr">FC en reposo (lpm)</label>
-                <input id="rhr" type="number" inputMode="numeric" min="25" max="140" value={restingHr} placeholder="54"
-                  onInput={(e) => { edited.current.add('restingHr'); setRestingHr((e.target as HTMLInputElement).value); }} /></div>
-              <div><label for="hrv">VFC / HRV (ms)</label>
-                <input id="hrv" type="number" inputMode="decimal" step="any" min="1" max="300" value={hrvMs} placeholder="48"
-                  onInput={(e) => { edited.current.add('hrvMs'); setHrvMs((e.target as HTMLInputElement).value); }} /></div>
+              <div>
+                <label for="rhr">FC en reposo (lpm)</label>
+                <input
+                  id="rhr"
+                  type="number"
+                  inputMode="numeric"
+                  min="25"
+                  max="140"
+                  value={restingHr}
+                  placeholder="54"
+                  onInput={(e) => {
+                    edited.current.add('restingHr');
+                    setRestingHr((e.target as HTMLInputElement).value);
+                  }}
+                />
+              </div>
+              <div>
+                <label for="hrv">VFC / HRV (ms)</label>
+                <input
+                  id="hrv"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="1"
+                  max="300"
+                  value={hrvMs}
+                  placeholder="48"
+                  onInput={(e) => {
+                    edited.current.add('hrvMs');
+                    setHrvMs((e.target as HTMLInputElement).value);
+                  }}
+                />
+              </div>
             </div>
             <p class="muted field-hint">{GLOSSARY.VFC}</p>
           </details>
@@ -328,8 +491,14 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
               <div class="scale">
                 {[1, 2, 3, 4, 5, 6, 7].map((v) => (
                   <label key={v} class={scores[key] === v ? 'on' : ''}>
-                    <input type="radio" name={key} value={v} aria-label={`${label}: ${v}`} checked={scores[key] === v}
-                      onChange={() => setScores({ ...scores, [key]: v })} />
+                    <input
+                      type="radio"
+                      name={key}
+                      value={v}
+                      aria-label={`${label}: ${v}`}
+                      checked={scores[key] === v}
+                      onChange={() => setScores({ ...scores, [key]: v })}
+                    />
                     <span class="num">{v}</span>
                   </label>
                 ))}
@@ -342,9 +511,22 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
           <h2>Dolor (0 a 10)</h2>
           <div class="grid2">
             {REGIONS.map(([r, label]) => (
-              <div key={r}><label for={`p-${r}`}>{label}</label>
-                <input id={`p-${r}`} type="number" inputMode="numeric" min="0" max="10" value={pain[r] ?? ''} placeholder="0"
-                  onInput={(e) => { edited.current.add('pain'); setPain({ ...pain, [r]: (e.target as HTMLInputElement).value }); }} /></div>
+              <div key={r}>
+                <label for={`p-${r}`}>{label}</label>
+                <input
+                  id={`p-${r}`}
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="10"
+                  value={pain[r] ?? ''}
+                  placeholder="0"
+                  onInput={(e) => {
+                    edited.current.add('pain');
+                    setPain({ ...pain, [r]: (e.target as HTMLInputElement).value });
+                  }}
+                />
+              </div>
             ))}
           </div>
         </section>

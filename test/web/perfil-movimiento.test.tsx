@@ -4,12 +4,21 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const apiFetch = vi.fn(async () => new Response(null, { status: 204 }));
 const apiJson = vi.fn();
-vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: (...a: any[]) => (apiJson as any)(...a) }));
+vi.mock('../../src/web/api', () => ({
+  apiFetch: (...a: any[]) => (apiFetch as any)(...a),
+  apiJson: (...a: any[]) => (apiJson as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 const patchProfile = vi.fn();
 vi.mock('../../src/web/db/preferences', async (orig) => {
   const m = await orig<any>();
-  return { ...m, patchProfile: (...a: any[]) => { patchProfile(...a); return m.patchProfile(...a); } };
+  return {
+    ...m,
+    patchProfile: (...a: any[]) => {
+      patchProfile(...a);
+      return m.patchProfile(...a);
+    },
+  };
 });
 
 import { Perfil } from '../../src/web/screens/Perfil';
@@ -29,7 +38,12 @@ async function settle() {
 const DISMISS = 'brazada.movement_profile_hint_dismissed';
 
 async function workout(id: string, activity: string, daysAgo: number, deleted = false) {
-  await localDb.table('workout').put({ id, activity, local_date: addDays(todayLocal(), -daysAgo), deleted_at: deleted ? '2026-12-01T00:00:00Z' : null });
+  await localDb.table('workout').put({
+    id,
+    activity,
+    local_date: addDays(todayLocal(), -daysAgo),
+    deleted_at: deleted ? '2026-12-01T00:00:00Z' : null,
+  });
 }
 
 beforeEach(async () => {
@@ -120,8 +134,11 @@ it('sin perfil guardado y sin entrenamiento cargado: sin aviso ni radio marcado'
 it('sin perfil guardado, con entrenamiento cargado se infiere: Gimnasio marcado, sin aviso', async () => {
   await localDb.table('profile').put({ id: 'profile' });
   cacheMovementProfile(null);
-  apiJson.mockImplementation(async (url: string) => url === '/api/training-profile'
-    ? { ...defaultTrainingProfile(), activities: ['gimnasio'], onboarding_state: 'done', updated_at: 'x' } : undefined);
+  apiJson.mockImplementation(async (url: string) =>
+    url === '/api/training-profile'
+      ? { ...defaultTrainingProfile(), activities: ['gimnasio'], onboarding_state: 'done', updated_at: 'x' }
+      : undefined,
+  );
   await workout('w1', 'fuerza', 1);
   await workout('w2', 'fuerza', 2);
   render(<Perfil seccion="entrenamiento" />);

@@ -12,7 +12,11 @@ const DEFAULT_TZ = 'America/Mexico_City';
 
 type RecipeRow = { id: string; name: string; yield_g: number; notes: string | null; is_combo: number | null };
 type RecipeItemRow = {
-  id: string; recipe_id: string; food_id: string; grams: number; name_es: string;
+  id: string;
+  recipe_id: string;
+  food_id: string;
+  grams: number;
+  name_es: string;
 } & Partial<Record<NutrientKey, number | null>>;
 
 recipeRoutes.get('/', async (c) => {
@@ -38,24 +42,33 @@ recipeRoutes.get('/', async (c) => {
     byRecipe.set(r.recipe_id, list);
   }
 
-  return c.json(recipes.map((r) => {
-    const rows = byRecipe.get(r.id) ?? [];
-    const per100 = r.yield_g > 0 && rows.length > 0
-      ? recipePer100(rows.map((i) => ({ per100: i, grams: i.grams })), r.yield_g)
-      : zeroNutrients();
-    return {
-      id: r.id,
-      name: r.name,
-      yield_g: r.yield_g,
-      notes: r.notes,
-      is_combo: r.is_combo,
-      per100,
-      items: rows.map((i) => ({
-        id: i.id, food_id: i.food_id, name_es: i.name_es, grams: i.grams,
-        per100: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, i[k] ?? 0])),
-      })),
-    };
-  }));
+  return c.json(
+    recipes.map((r) => {
+      const rows = byRecipe.get(r.id) ?? [];
+      const per100 =
+        r.yield_g > 0 && rows.length > 0
+          ? recipePer100(
+              rows.map((i) => ({ per100: i, grams: i.grams })),
+              r.yield_g,
+            )
+          : zeroNutrients();
+      return {
+        id: r.id,
+        name: r.name,
+        yield_g: r.yield_g,
+        notes: r.notes,
+        is_combo: r.is_combo,
+        per100,
+        items: rows.map((i) => ({
+          id: i.id,
+          food_id: i.food_id,
+          name_es: i.name_es,
+          grams: i.grams,
+          per100: Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, i[k] ?? 0])),
+        })),
+      };
+    }),
+  );
 });
 
 type MealComboRow = {

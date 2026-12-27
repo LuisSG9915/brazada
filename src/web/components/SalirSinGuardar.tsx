@@ -17,10 +17,22 @@ function LeaveDialog({ onStay, onExit }: { onStay: () => void; onExit: () => voi
   useBackHandler(true, onStay);
   return (
     <div class="modal-backdrop" onClick={onStay}>
-      <div ref={ref} class="vestidor" role="dialog" aria-modal="true" aria-label="¿Salir sin guardar los cambios?" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={ref}
+        class="vestidor"
+        role="dialog"
+        aria-modal="true"
+        aria-label="¿Salir sin guardar los cambios?"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2>¿Salir sin guardar los cambios?</h2>
-        <button type="button" class="btn primary full" onClick={onStay}>Seguir editando</button>
-        <button type="button" class="link alert" onClick={onExit}>Salir sin guardar</button>
+        <button type="button" class="btn primary full" onClick={onStay}>
+          Seguir editando
+        </button>
+        <button type="button" class="link alert" onClick={onExit}>
+          Salir sin guardar
+        </button>
       </div>
     </div>
   );

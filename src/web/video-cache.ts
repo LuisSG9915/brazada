@@ -26,10 +26,7 @@ async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
 }
 
 /** Construye una respuesta 200 o 206/416 (HTTP Range de un solo rango) a partir de una respuesta completa en caché. */
-export async function synthesizeRangeResponse(
-  full: Response,
-  rangeHeader: string | null,
-): Promise<Response> {
+export async function synthesizeRangeResponse(full: Response, rangeHeader: string | null): Promise<Response> {
   if (!rangeHeader) {
     const headers = new Headers(full.headers);
     headers.set('accept-ranges', 'bytes');
@@ -152,9 +149,7 @@ export async function prefetchVideos(exerciseIds: string[]): Promise<void> {
       ),
     ];
     for (let i = 0; i < urls.length; i += PREFETCH_BATCH_SIZE) {
-      await Promise.allSettled(
-        urls.slice(i, i + PREFETCH_BATCH_SIZE).map((url) => fetchAndCache(url, cache)),
-      );
+      await Promise.allSettled(urls.slice(i, i + PREFETCH_BATCH_SIZE).map((url) => fetchAndCache(url, cache)));
     }
     await trimCache(cache, VIDEO_CACHE_MAX).catch(() => undefined);
   } catch {

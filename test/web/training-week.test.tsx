@@ -1,7 +1,14 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/preact';
-vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => { throw new Error('offline'); }), apiFetch: vi.fn(async () => { throw new Error('offline'); }) }));
+vi.mock('../../src/web/api', () => ({
+  apiJson: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+  apiFetch: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+}));
 import { addDays } from '../../src/shared/dates';
 import { mondayOf } from '../../src/shared/tdee';
 import { defaultTrainingProfile } from '../../src/shared/training-profile';
@@ -19,10 +26,24 @@ import { setSyncStatus } from '../../src/web/sync-status';
 const today = todayLocal();
 const MON = mondayOf(today);
 let n = 0;
-const W = (date: string, over = {}) => { const id = `w${++n}`; return localDb.table('workout').put({ id, local_date: date, kind: 'gym', activity: 'fuerza', duration_min: 60, source: 'manual', ...over }).then(() => id); };
+const W = (date: string, over = {}) => {
+  const id = `w${++n}`;
+  return localDb
+    .table('workout')
+    .put({ id, local_date: date, kind: 'gym', activity: 'fuerza', duration_min: 60, source: 'manual', ...over })
+    .then(() => id);
+};
 const setProfile = (days: number) => {
   const p = defaultTrainingProfile();
-  localStorage.setItem(TP_CACHE_KEY, JSON.stringify({ ...p, activities: ['gimnasio'], week: p.week.map((d, i) => (i < days ? { ...d, activity: 'gimnasio' } : d)), updated_at: 'x' }));
+  localStorage.setItem(
+    TP_CACHE_KEY,
+    JSON.stringify({
+      ...p,
+      activities: ['gimnasio'],
+      week: p.week.map((d, i) => (i < days ? { ...d, activity: 'gimnasio' } : d)),
+      updated_at: 'x',
+    }),
+  );
 };
 const card = () => screen.findByRole('region', { name: 'Esta semana' });
 const saved = async () => (await localDb.meta.get(TARGETS_KEY))?.value;
@@ -37,10 +58,25 @@ beforeEach(async () => {
 
 it('muestra sesiones, tiempo, meta, racha, lo habitual y series por músculo', async () => {
   setProfile(1);
-  await localDb.exercises.put({ id: 'ex_press_banca', name: 'Press de banca', muscle_groups: ['pecho'], place: 'barra', images: [] } as any);
+  await localDb.exercises.put({
+    id: 'ex_press_banca',
+    name: 'Press de banca',
+    muscle_groups: ['pecho'],
+    place: 'barra',
+    images: [],
+  } as any);
   for (const k of [-3, -2, -1]) await W(addDays(MON, 7 * k));
   const id = await W(today, { duration_min: 75 });
-  await localDb.table('gym_set').bulkPut([1, 2].map((i) => ({ id: `s${i}`, workout_id: id, ord: i, exercise_id: 'ex_press_banca', reps: 8, weight_kg: 60 })));
+  await localDb.table('gym_set').bulkPut(
+    [1, 2].map((i) => ({
+      id: `s${i}`,
+      workout_id: id,
+      ord: i,
+      exercise_id: 'ex_press_banca',
+      reps: 8,
+      weight_kg: 60,
+    })),
+  );
   render(<TrainingWeekCard />);
   const c = await card();
   await waitFor(() => expect(c.textContent).toContain('Pecho2'));
@@ -106,7 +142,15 @@ it('la insignia dice semanas y no aparece en cero', () => {
 
 it('cumplir la meta semanal no deshace la semana ni la racha', async () => {
   setProfile(0);
-  await localDb.table('goal').put({ id: 'g', kind: 'weekly', target_value: 1, target_weeks: 3, start_value: 0, start_date: addDays(MON, -21), completed_at: null });
+  await localDb.table('goal').put({
+    id: 'g',
+    kind: 'weekly',
+    target_value: 1,
+    target_weeks: 3,
+    start_value: 0,
+    start_date: addDays(MON, -21),
+    completed_at: null,
+  });
   for (const k of [-2, -1, 0]) await W(addDays(MON, 7 * k));
   expect((await loadTrainingWeek(today)).streak).toMatchObject({ weeks: 3, target: 1, by: 'entrenos' });
   expect((await loadGoals(today)).justReached).toHaveLength(1);
@@ -123,7 +167,9 @@ it('se actualiza cuando termina una sincronización', async () => {
 
 it('una sesión solo de estiramientos o bloques no dice que faltan series', async () => {
   const id = await W(today);
-  await localDb.table('gym_set').put({ id: 'b', workout_id: id, ord: 1, exercise_id: 'x', reps: null, block: 'cardio', duration_s: 30 });
+  await localDb
+    .table('gym_set')
+    .put({ id: 'b', workout_id: id, ord: 1, exercise_id: 'x', reps: null, block: 'cardio', duration_s: 30 });
   render(<TrainingWeekCard />);
   const c = await card();
   await waitFor(() => expect(c.textContent).toContain('Sesiones1'));

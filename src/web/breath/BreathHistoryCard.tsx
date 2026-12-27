@@ -19,7 +19,9 @@ const fmtDelta = (d: number): string => (d > 0 ? `+${d}` : d < 0 ? `−${Math.ab
 
 function patternTitle(pattern: string): string {
   if (pattern === 'libre') return 'Modo libre';
-  return (BREATH_PATTERNS as Record<string, { label: string } | undefined>)[pattern as CatalogPatternId]?.label ?? pattern;
+  return (
+    (BREATH_PATTERNS as Record<string, { label: string } | undefined>)[pattern as CatalogPatternId]?.label ?? pattern
+  );
 }
 
 /**
@@ -37,8 +39,17 @@ export function BreathHistoryCard({ refreshKey }: { refreshKey: number }) {
     const weekStart = addDays(date, -6);
 
     void Promise.all([
-      table.where('local_date').aboveOrEqual(weekStart).toArray().catch(() => []),
-      table.orderBy('local_date').reverse().limit(30).toArray().catch(() => []),
+      table
+        .where('local_date')
+        .aboveOrEqual(weekStart)
+        .toArray()
+        .catch(() => []),
+      table
+        .orderBy('local_date')
+        .reverse()
+        .limit(30)
+        .toArray()
+        .catch(() => []),
     ])
       .then(([weekRows, recentRows]) => {
         if (!alive) return;
@@ -55,7 +66,9 @@ export function BreathHistoryCard({ refreshKey }: { refreshKey: number }) {
         if (alive) setLoading(false);
       });
 
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [date, refreshKey]);
 
   const { week, recent } = snapshot;

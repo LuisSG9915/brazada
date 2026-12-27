@@ -19,7 +19,8 @@ export function fmtGoalValue(kind: Goal['kind'], v: number): string {
 }
 
 export function goalTitle({ goal: g, exerciseName }: GoalView): string {
-  if (g.kind === 'weekly') return `${g.target_value} ${g.target_value === 1 ? 'entreno' : 'entrenos'} por semana, ${fmtGoalValue('weekly', g.target_weeks ?? 1)}`;
+  if (g.kind === 'weekly')
+    return `${g.target_value} ${g.target_value === 1 ? 'entreno' : 'entrenos'} por semana, ${fmtGoalValue('weekly', g.target_weeks ?? 1)}`;
   const v = fmtGoalValue(g.kind, g.target_value);
   if (g.kind === 'strength') return `${exerciseName ?? 'Fuerza'} ${v} × ${g.target_reps}`;
   if (g.kind === 'measure') return `${MEASURES.find((m) => m.key === g.metric)?.label ?? 'Medida'} ${v}`;
@@ -29,16 +30,21 @@ export function goalTitle({ goal: g, exerciseName }: GoalView): string {
 }
 
 /** Cifra final: en las semanales la meta son las semanas, no los entrenos. */
-export const goalEnd = (g: Goal) => (g.kind === 'weekly' ? g.target_weeks ?? 1 : g.target_value);
+export const goalEnd = (g: Goal) => (g.kind === 'weekly' ? (g.target_weeks ?? 1) : g.target_value);
 
 /** «Vas en 70 kg · Faltan 10 kg». */
 export function goalStatus({ goal: g, progress: p }: GoalView, week: number): string {
-  if (g.kind === 'weekly') return `${p.current} de ${fmtGoalValue('weekly', goalEnd(g))} · Esta semana: ${week} de ${g.target_value}`;
+  if (g.kind === 'weekly')
+    return `${p.current} de ${fmtGoalValue('weekly', goalEnd(g))} · Esta semana: ${week} de ${g.target_value}`;
   const left = Math.abs(g.target_value - p.current);
-  const gap = g.kind === 'swim_pace' ? `${Math.max(1, Math.round(paceOut(left)))} s` : fmtGoalValue(g.kind, Math.round(left * 10) / 10);
+  const gap =
+    g.kind === 'swim_pace'
+      ? `${Math.max(1, Math.round(paceOut(left)))} s`
+      : fmtGoalValue(g.kind, Math.round(left * 10) / 10);
   if (p.current === 0) return 'Aún sin registros';
   return `Vas en ${fmtGoalValue(g.kind, p.current)} · Faltan ${gap}`;
 }
 
 const year = (d: string) => d.slice(0, 4);
-export const fmtGoalDate = (d: string, today: string) => `${formatShortDateEs(d)}${year(d) === year(today) ? '' : ` ${year(d)}`}`;
+export const fmtGoalDate = (d: string, today: string) =>
+  `${formatShortDateEs(d)}${year(d) === year(today) ? '' : ` ${year(d)}`}`;

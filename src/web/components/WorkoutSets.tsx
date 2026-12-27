@@ -9,7 +9,12 @@ type Row = Record<string, unknown>;
 export type SetPart = { title: string | null; items: string[] };
 
 const BLOCK_TITLE: Record<string, string> = { calentamiento: 'Calentamiento', principal: 'Pesas', cardio: 'Cardio' };
-export const SWIM_BLOCK: Record<string, string> = { calentamiento: 'Calentamiento', tecnica: 'Técnica', principal: 'Principal', afloje: 'Afloje' };
+export const SWIM_BLOCK: Record<string, string> = {
+  calentamiento: 'Calentamiento',
+  tecnica: 'Técnica',
+  principal: 'Principal',
+  afloje: 'Afloje',
+};
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const byOrd = (a: Row, b: Row) => Number(a.ord) - Number(b.ord);
 
@@ -45,17 +50,22 @@ export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string
       const secs = run.map((x) => num(x.duration_s)).filter((s): s is number => s != null);
       const planned = num(run[0].rounds);
       // Seguido y sin rondas recetadas: 20 minutos no son «1 intervalo · 1200 s».
-      text = !planned && secs.every((s) => s >= 60) ? `${name} · ${Math.round(secs.reduce((a, s) => a + s, 0) / 60)} min` : `${name} · ${secs.length}${planned ? ` de ${planned}` : ''} ${secs.length === 1 && !planned ? 'intervalo' : 'intervalos'} · ${secs.join(', ')} s`;
+      text =
+        !planned && secs.every((s) => s >= 60)
+          ? `${name} · ${Math.round(secs.reduce((a, s) => a + s, 0) / 60)} min`
+          : `${name} · ${secs.length}${planned ? ` de ${planned}` : ''} ${secs.length === 1 && !planned ? 'intervalo' : 'intervalos'} · ${secs.join(', ')} s`;
     } else if (block === 'calentamiento') {
       text = `${name} · ${run.map((x) => num(x.duration_s)).join(', ')} s`;
     } else {
       const timed = isTimedExercise({ id, name });
-      text = `${name} · ${run.map((x) => {
-        const reps = num(x.reps);
-        const kg = num(x.weight_kg);
-        if (timed) return `${reps} s`;
-        return kg != null ? `${reps} × ${fmtWeight(kg, units)}` : String(reps);
-      }).join(', ')}`;
+      text = `${name} · ${run
+        .map((x) => {
+          const reps = num(x.reps);
+          const kg = num(x.weight_kg);
+          if (timed) return `${reps} s`;
+          return kg != null ? `${reps} × ${fmtWeight(kg, units)}` : String(reps);
+        })
+        .join(', ')}`;
     }
     const title = hasBlocks ? BLOCK_TITLE[block] : null;
     const last = parts[parts.length - 1];
@@ -96,26 +106,38 @@ export function WorkoutSets({ workoutId, actions }: { workoutId: string; actions
       setParts(summarizeSets(gym, swim, names, getUnits()));
       setCanRepeat(gym.some((g) => (!g.block || g.block === 'principal') && Number(g.reps) > 0));
     })().catch(() => undefined);
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [workoutId]);
   if (!parts.length) return null;
   return (
     <>
-    <details class="more workout-sets">
-      <summary>Ver series</summary>
-      {parts.map((p, i) => (
-        <div key={i} class="workout-sets-part">
-          {p.title && <p class="sublabel">{p.title}</p>}
-          <ul>{p.items.map((t, k) => <li key={k} class="num">{t}</li>)}</ul>
+      <details class="more workout-sets">
+        <summary>Ver series</summary>
+        {parts.map((p, i) => (
+          <div key={i} class="workout-sets-part">
+            {p.title && <p class="sublabel">{p.title}</p>}
+            <ul>
+              {p.items.map((t, k) => (
+                <li key={k} class="num">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </details>
+      {actions && canRepeat && (
+        <div class="goal-actions">
+          <button type="button" class="btn" onClick={() => actions.onRepeat(workoutId)}>
+            Repetir
+          </button>
+          <button type="button" class="btn" onClick={() => actions.onSaveRoutine(workoutId)}>
+            Guardar como rutina
+          </button>
         </div>
-      ))}
-    </details>
-    {actions && canRepeat && (
-      <div class="goal-actions">
-        <button type="button" class="btn" onClick={() => actions.onRepeat(workoutId)}>Repetir</button>
-        <button type="button" class="btn" onClick={() => actions.onSaveRoutine(workoutId)}>Guardar como rutina</button>
-      </div>
-    )}
+      )}
     </>
   );
 }

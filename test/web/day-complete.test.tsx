@@ -2,13 +2,20 @@ import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/preact';
 
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => { throw new Error('sin red'); }) }));
+vi.mock('../../src/web/db/sync', () => ({
+  syncNow: vi.fn(async () => {
+    throw new Error('sin red');
+  }),
+}));
 
 import { localDb } from '../../src/web/db/local';
 import { DayCompleteToggle } from '../../src/web/components/DayCompleteToggle';
 
 const D = '2026-12-09';
-beforeEach(async () => { await localDb.table('day_status').clear(); await localDb.outbox.clear(); });
+beforeEach(async () => {
+  await localDb.table('day_status').clear();
+  await localDb.outbox.clear();
+});
 
 it('sin conexión guarda la marca, la encola y se puede deshacer', async () => {
   render(<DayCompleteToggle date={D} />);
@@ -18,7 +25,10 @@ it('sin conexión guarda la marca, la encola y se puede deshacer', async () => {
   await vi.waitFor(() => expect((undo as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(undo);
   await screen.findByRole('button', { name: /Ya registré todo/, pressed: false });
-  expect((await localDb.outbox.toArray()).map((m) => [m.entity, m.op])).toEqual([['day_status', 'upsert'], ['day_status', 'delete']]);
+  expect((await localDb.outbox.toArray()).map((m) => [m.entity, m.op])).toEqual([
+    ['day_status', 'upsert'],
+    ['day_status', 'delete'],
+  ]);
 });
 
 it('un día sin comidas no se puede marcar', () => {

@@ -7,12 +7,17 @@ const JSON_PATH = 'data/usda/fndds-json/surveyDownload.json';
 
 const nut = (number: string, amount: number) => ({ nutrient: { number }, amount });
 const sample = (fdcId: number, portions: { portionDescription: string; gramWeight: number }[]): SurveyFood => ({
-  fdcId, description: `Comida ${fdcId}`, foodPortions: portions,
+  fdcId,
+  description: `Comida ${fdcId}`,
+  foodPortions: portions,
   foodNutrients: [nut('208', 100), nut('203', 5), nut('205', 10), nut('204', 4), nut('307', 321)],
 });
 
 it('pickPortion: medida exacta × factor 1', () => {
-  const f = sample(1, [{ portionDescription: '1 item, any size', gramWeight: 125 }, { portionDescription: 'Quantity not specified', gramWeight: 99 }]);
+  const f = sample(1, [
+    { portionDescription: '1 item, any size', gramWeight: 125 },
+    { portionDescription: 'Quantity not specified', gramWeight: 99 },
+  ]);
   expect(pickPortion(f, '1 item, any size', 1)).toBe(125);
 });
 
@@ -27,7 +32,14 @@ it('pickPortion: sin la medida lanza con el fdcId', () => {
 });
 
 it('buildUsdaRow: id, source_ref, sodio real y micros vacíos si faltan', () => {
-  const map = { fdc_id: '4', name_es: 'X', aliases: 'a|b', portion_label: '1 pieza', usda_portion: '1 cup', factor: '1' };
+  const map = {
+    fdc_id: '4',
+    name_es: 'X',
+    aliases: 'a|b',
+    portion_label: '1 pieza',
+    usda_portion: '1 cup',
+    factor: '1',
+  };
   const r = buildUsdaRow(sample(4, [{ portionDescription: '1 cup', gramWeight: 200 }]), map);
   expect(r.id).toBe('usda_4');
   expect(r.source).toBe('usda');
@@ -40,7 +52,8 @@ it('buildUsdaRow: id, source_ref, sodio real y micros vacíos si faltan', () => 
 });
 
 it('buildMxUsdaSql con tres alimentos de ejemplo', () => {
-  const csv = 'fdc_id,name_es,aliases,portion_label,usda_portion,factor\n' +
+  const csv =
+    'fdc_id,name_es,aliases,portion_label,usda_portion,factor\n' +
     '10,Uno,u|v,1 plato,1 cup,1.5\n11,Dos,,1 pieza,1 item,1\n';
   const sql = buildMxUsdaSql(csv, [
     sample(10, [{ portionDescription: '1 cup', gramWeight: 100 }]),
@@ -64,8 +77,17 @@ it('la migración actualiza aliases del taco con queso', () => {
 });
 
 const GRAMS: Record<string, number> = {
-  2707129: 367.5, 2705512: 324, 2708530: 100, 2708529: 100, 2708532: 100, 2708521: 105,
-  2708583: 125, 2708586: 175, 2710044: 143, 2707343: 180, 2708597: 140,
+  2707129: 367.5,
+  2705512: 324,
+  2708530: 100,
+  2708529: 100,
+  2708532: 100,
+  2708521: 105,
+  2708583: 125,
+  2708586: 175,
+  2710044: 143,
+  2707343: 180,
+  2708597: 140,
 };
 
 it('gramos de la porción de la migración coinciden con la tabla', () => {

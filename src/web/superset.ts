@@ -12,11 +12,15 @@ const PLAIN_REST_S = 60;
 
 /** Índice del primero de la pareja a la que pertenece `i`, o null si va solo. */
 export function pairAt(steps: PlayerStep[], i: number): number | null {
-  const starts = (k: number) => Boolean(steps[k]?.superset_next && steps[k + 1] && !steps[k]!.block && !steps[k + 1]!.block);
+  const starts = (k: number) =>
+    Boolean(steps[k]?.superset_next && steps[k + 1] && !steps[k]!.block && !steps[k + 1]!.block);
   // De izquierda a derecha: el segundo de una pareja no puede abrir otra.
   let k = 0;
   while (k <= i) {
-    if (!starts(k)) { k++; continue; }
+    if (!starts(k)) {
+      k++;
+      continue;
+    }
     if (i <= k + 1) return k;
     k += 2;
   }
@@ -38,7 +42,12 @@ export function nextPos(steps: PlayerStep[], { exIdx, setIdx }: Pos): Pos | null
 /** Series anteriores a `at`, en el orden en que se hacen. */
 export function doneBefore(steps: PlayerStep[], at: Pos): number {
   let n = 0;
-  for (let p: Pos | null = { exIdx: 0, setIdx: 0 }; p && (p.exIdx !== at.exIdx || p.setIdx !== at.setIdx); p = nextPos(steps, p)) n++;
+  for (
+    let p: Pos | null = { exIdx: 0, setIdx: 0 };
+    p && (p.exIdx !== at.exIdx || p.setIdx !== at.setIdx);
+    p = nextPos(steps, p)
+  )
+    n++;
   return n;
 }
 
@@ -73,18 +82,26 @@ export function canPair(steps: PlayerStep[], i: number, muscles: Map<string, str
 
 /** `idx` es la posición dentro de las pesas, sin contar el calentamiento. */
 export function linkPair(w: SuggestedWorkout, idx: number, on: boolean): SuggestedWorkout {
-  return { ...w, gym_exercises: (w.gym_exercises ?? []).map((e, i) => {
-    if (i !== idx) return e;
-    const { superset_next: _, ...rest } = e;
-    return on ? { ...rest, superset_next: true } : rest;
-  }) };
+  return {
+    ...w,
+    gym_exercises: (w.gym_exercises ?? []).map((e, i) => {
+      if (i !== idx) return e;
+      const { superset_next: _, ...rest } = e;
+      return on ? { ...rest, superset_next: true } : rest;
+    }),
+  };
 }
 
 /**
  * Salta uno de la pareja: se queda con las series hechas (o sale de la rutina si no hizo ninguna) y el otro sigue.
  * `exIdx` y `to` cuentan todos los pasos; `warmups` son los que van antes de las pesas.
  */
-export function skipInPair(w: SuggestedWorkout, exIdx: number, warmups: number, done: number): { workout: SuggestedWorkout; to: Pos | null } {
+export function skipInPair(
+  w: SuggestedWorkout,
+  exIdx: number,
+  warmups: number,
+  done: number,
+): { workout: SuggestedWorkout; to: Pos | null } {
   const list = w.gym_exercises ?? [];
   const idx = exIdx - warmups;
   const a = pairAt(list, idx);
@@ -106,11 +123,22 @@ export function skipInPair(w: SuggestedWorkout, exIdx: number, warmups: number, 
  * Una serie más de `idx` (posición dentro de las pesas). En pareja es una vuelta: suma a los dos;
  * si uno se cortó antes, solo al otro, para no revivir el que se saltó. `added` = a cuáles.
  */
-export function addSet(w: SuggestedWorkout, idx: number): { workout: SuggestedWorkout; added: { exercise_id: string; name: string }[] } {
+export function addSet(
+  w: SuggestedWorkout,
+  idx: number,
+): { workout: SuggestedWorkout; added: { exercise_id: string; name: string }[] } {
   const list = w.gym_exercises ?? [];
   const a = pairAt(list, idx);
-  const both = a == null ? [idx] : list[a]!.sets === list[a + 1]!.sets ? [a, a + 1] : [list[a]!.sets > list[a + 1]!.sets ? a : a + 1];
-  return { workout: { ...w, gym_exercises: list.map((e, i) => (both.includes(i) ? { ...e, sets: e.sets + 1 } : e)) }, added: both.flatMap((i) => (list[i] ? [{ exercise_id: list[i]!.exercise_id, name: list[i]!.name }] : [])) };
+  const both =
+    a == null
+      ? [idx]
+      : list[a]!.sets === list[a + 1]!.sets
+        ? [a, a + 1]
+        : [list[a]!.sets > list[a + 1]!.sets ? a : a + 1];
+  return {
+    workout: { ...w, gym_exercises: list.map((e, i) => (both.includes(i) ? { ...e, sets: e.sets + 1 } : e)) },
+    added: both.flatMap((i) => (list[i] ? [{ exercise_id: list[i]!.exercise_id, name: list[i]!.name }] : [])),
+  };
 }
 
 /** Un ejercicio más al final de las pesas, antes del cardio. */

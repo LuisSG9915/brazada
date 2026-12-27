@@ -10,7 +10,10 @@ export type ReviewItem = FoodHit & { source: string; created_by_email: string; l
 
 /** Revisor = correo de la sesión incluido en REVIEWER_EMAILS (lista separada por comas, sin distinguir mayúsculas). */
 export async function isReviewer(env: Env, userId: string): Promise<boolean> {
-  const list = (env.REVIEWER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const list = (env.REVIEWER_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
   if (!list.length) return false;
   const u = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first<{ email: string }>();
   return !!u && list.includes(u.email.trim().toLowerCase());
@@ -32,7 +35,8 @@ reviewRoutes.get('/', async (c) => {
     `SELECT ${FOOD_COLS}, f.source, f.label_photo_key, u.email AS created_by_email
      FROM foods f JOIN users u ON u.id = f.created_by
      WHERE f.owner_user_id IS NULL AND f.review_status = 'pendiente'
-     ORDER BY f.updated_at ASC, f.id`).all<FoodHit & { source: string; label_photo_key: string | null; created_by_email: string }>();
+     ORDER BY f.updated_at ASC, f.id`,
+  ).all<FoodHit & { source: string; label_photo_key: string | null; created_by_email: string }>();
   const items: ReviewItem[] = results.map(({ label_photo_key, ...rest }) => ({
     ...rest,
     label_photo_url: label_photo_key ? `/api/foods/review/photo/${encodeURIComponent(label_photo_key)}` : null,
@@ -58,13 +62,16 @@ reviewRoutes.post('/:id', async (c) => {
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const id = c.req.param('id');
   const cur = await c.env.DB.prepare(
-    `SELECT barcode FROM foods WHERE id = ? AND owner_user_id IS NULL AND review_status = 'pendiente'`)
-    .bind(id).first<{ barcode: string | null }>();
+    `SELECT barcode FROM foods WHERE id = ? AND owner_user_id IS NULL AND review_status = 'pendiente'`,
+  )
+    .bind(id)
+    .first<{ barcode: string | null }>();
   if (!cur) return c.json({ error: 'no_encontrado' }, 404);
 
   const { action, values } = body.data;
   const stamp = `reviewed_by = ?, reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
-  let sql: string; let binds: unknown[];
+  let sql: string;
+  let binds: unknown[];
   if (action === 'ocultar') {
     sql = `UPDATE foods SET review_status = 'oculto', ${stamp} WHERE id = ?`;
     binds = [c.var.userId, id];
@@ -78,7 +85,9 @@ reviewRoutes.post('/:id', async (c) => {
     sql = `UPDATE foods SET review_status = 'aprobado', ${stamp} WHERE id = ?`;
     binds = [c.var.userId, id];
   }
-  const r = await c.env.DB.prepare(`${sql} AND review_status = 'pendiente' AND owner_user_id IS NULL`).bind(...binds).run();
+  const r = await c.env.DB.prepare(`${sql} AND review_status = 'pendiente' AND owner_user_id IS NULL`)
+    .bind(...binds)
+    .run();
   if (!r.meta.changes) return c.json({ error: 'no_encontrado' }, 404);
   const food = await c.env.DB.prepare(`SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ?`).bind(id).first<FoodHit>();
   return c.json(food);

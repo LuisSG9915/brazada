@@ -4,7 +4,8 @@ import { dailyTargets } from '../../src/shared/targets';
 
 describe('IMC bajo bloquea déficit', () => {
   it('bmiOf', () => expect(bmiOf(50, 175)).toBeCloseTo(16.3, 1));
-  it('bloquea perder con IMC < 18.5', () => expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, bmi: 17 })).toBe('bajo_peso'));
+  it('bloquea perder con IMC < 18.5', () =>
+    expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, bmi: 17 })).toBe('bajo_peso'));
   it('permite perder con IMC normal o desconocido', () => {
     expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, bmi: 24 })).toBeNull();
     expect(goalBlockedReason('perder', { age: 30, edScreenPositive: false, bmi: null })).toBeNull();
@@ -13,7 +14,8 @@ describe('IMC bajo bloquea déficit', () => {
 
 describe('renal en metas', () => {
   const base = { sex: 'M' as const, heightCm: 175, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
-  const run = (conditions: string | null) => dailyTargets({ profile: { ...base, conditions }, weightKg: 80, age: 35, workouts: [] });
+  const run = (conditions: string | null) =>
+    dailyTargets({ profile: { ...base, conditions }, weightKg: 80, age: 35, workouts: [] });
   it('limita proteína y quita meta de agua', () => {
     const r = run(JSON.stringify(['renal']));
     expect(r.protein_g).toBe(64);

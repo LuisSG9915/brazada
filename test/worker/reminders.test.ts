@@ -3,28 +3,36 @@ import { it, expect, beforeEach, vi } from 'vitest';
 import { resetDb } from './helpers';
 import worker, { purgeExpiredAuth } from '../../src/worker/index';
 import { runMealReminders } from '../../src/worker/push/reminders';
-import {
-  MAX_PUSH_SUBSCRIPTIONS,
-  PUSH_TEST_MAX_REQUESTS,
-  resetPushTestRateLimit,
-} from '../../src/worker/push/routes';
+import { MAX_PUSH_SUBSCRIPTIONS, PUSH_TEST_MAX_REQUESTS, resetPushTestRateLimit } from '../../src/worker/push/routes';
 import type { PushPayload, PushSubscriptionRow } from '../../src/worker/push/webpush';
 
 const NOW = '2026-12-10T12:00:00Z';
 
 async function login(userId: string, tz = 'America/Mexico_City') {
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(userId, `${userId}@x.com`, tz, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare('INSERT INTO users (id,email,tz,created_at) VALUES (?,?,?,?)').bind(
+      userId,
+      `${userId}@x.com`,
+      tz,
+      NOW,
+    ),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
 
 async function addSub(userId: string, endpoint = `https://push.example/${userId}`) {
-  await env.DB.prepare(
-    'INSERT INTO push_subscriptions (id,user_id,endpoint,p256dh,auth) VALUES (?,?,?,?,?)',
-  )
-    .bind(`ps_${userId}_${endpoint.slice(-4)}`, userId, endpoint, 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'AAAAAAAAAAAAAAAAAAAAAA')
+  await env.DB.prepare('INSERT INTO push_subscriptions (id,user_id,endpoint,p256dh,auth) VALUES (?,?,?,?,?)')
+    .bind(
+      `ps_${userId}_${endpoint.slice(-4)}`,
+      userId,
+      endpoint,
+      'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      'AAAAAAAAAAAAAAAAAAAAAA',
+    )
     .run();
 }
 
@@ -100,7 +108,9 @@ it('poda suscripciones expiradas (410) de push_subscriptions', async () => {
   const r = await runMealReminders(testEnv(), new Date('2026-12-10T17:05:00Z'), fakeSend);
   expect(r).toEqual({ checkedUsers: 1, sent: 0, pruned: 1 });
 
-  const left = await env.DB.prepare('SELECT count(*) AS n FROM push_subscriptions WHERE user_id = ?').bind('u1').first<any>();
+  const left = await env.DB.prepare('SELECT count(*) AS n FROM push_subscriptions WHERE user_id = ?')
+    .bind('u1')
+    .first<any>();
   expect(left.n).toBe(0);
 });
 
@@ -113,7 +123,13 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
 
   const s0 = await (await SELF.fetch('https://x/api/push/settings', { headers: h1 })).json<any>();
   expect(s0.subscribed).toBe(false);
-  expect(s0.reminders).toEqual({ enabled: true, desayuno_time: '11:00', comida_time: '16:00', cena_time: '21:30', entreno_time: null });
+  expect(s0.reminders).toEqual({
+    enabled: true,
+    desayuno_time: '11:00',
+    comida_time: '16:00',
+    cena_time: '21:30',
+    entreno_time: null,
+  });
 
   const subRes = await SELF.fetch('https://x/api/push/subscribe', {
     method: 'POST',
@@ -132,7 +148,13 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
   const remRes = await SELF.fetch('https://x/api/push/reminders', {
     method: 'POST',
     headers: { ...h1, 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null, entreno_time: '18:00' }),
+    body: JSON.stringify({
+      enabled: true,
+      desayuno_time: '10:30',
+      comida_time: '15:30',
+      cena_time: null,
+      entreno_time: '18:00',
+    }),
   });
   expect(remRes.status).toBe(200);
   // Una app anterior no manda entreno_time: se conserva.
@@ -144,7 +166,13 @@ it('rutas /api/push: requiere sesión, suscribe, guarda horarios y desuscribe', 
 
   const s1 = await (await SELF.fetch('https://x/api/push/settings', { headers: h1 })).json<any>();
   expect(s1.subscribed).toBe(true);
-  expect(s1.reminders).toEqual({ enabled: true, desayuno_time: '10:30', comida_time: '15:30', cena_time: null, entreno_time: '18:00' });
+  expect(s1.reminders).toEqual({
+    enabled: true,
+    desayuno_time: '10:30',
+    comida_time: '15:30',
+    cena_time: null,
+    entreno_time: '18:00',
+  });
 
   const unsubRes = await SELF.fetch('https://x/api/push/unsubscribe', {
     method: 'POST',
@@ -356,14 +384,20 @@ it('purgeExpiredAuth elimina sessions y auth_codes expirados y conserva los vige
   await login('u1');
   await env.DB.batch([
     env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES ('s_exp','u1','2026-12-01T00:00:00Z')"),
-    env.DB.prepare("INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h1','2026-12-01T00:00:00Z',?)").bind(NOW),
-    env.DB.prepare("INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h2','2999-01-01T00:00:00Z',?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h1','2026-12-01T00:00:00Z',?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO auth_codes (email,code_hash,expires_at,created_at) VALUES ('u1@x.com','h2','2999-01-01T00:00:00Z',?)",
+    ).bind(NOW),
   ]);
 
   await purgeExpiredAuth(env.DB, '2026-12-10T09:00:00Z');
 
   const sess = (await env.DB.prepare('SELECT id FROM sessions').all<{ id: string }>()).results.map((r) => r.id);
-  const codes = (await env.DB.prepare('SELECT code_hash FROM auth_codes').all<{ code_hash: string }>()).results.map((r) => r.code_hash);
+  const codes = (await env.DB.prepare('SELECT code_hash FROM auth_codes').all<{ code_hash: string }>()).results.map(
+    (r) => r.code_hash,
+  );
   expect(sess).toEqual(['s_u1']);
   expect(codes).toEqual(['h2']);
 });
@@ -377,10 +411,7 @@ it('worker onError devuelve JSON uniforme 500 { error: error_interno }', async (
       },
     },
   };
-  const res = await worker.fetch(
-    new Request('https://x/api/me', { headers: { cookie: 'sid=any' } }),
-    brokenEnv as any,
-  );
+  const res = await worker.fetch(new Request('https://x/api/me', { headers: { cookie: 'sid=any' } }), brokenEnv as any);
   expect(res.status).toBe(500);
   expect(await res.json()).toEqual({ error: 'error_interno' });
 });
@@ -389,12 +420,21 @@ it('modo suave: aviso neutro en horarios de comida, sin proteína faltante ni pe
   await login('u1');
   await addSub('u1');
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO profiles (user_id,protein_g_per_kg,ed_screen_positive,updated_at) VALUES ('u1',1.8,1,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',70,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1','2026-12-10','2026-12-10T20:00:00Z','comida','manual',?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO profiles (user_id,protein_g_per_kg,ed_screen_positive,updated_at) VALUES ('u1',1.8,1,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-08',70,?)",
+    ).bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1','2026-12-10','2026-12-10T20:00:00Z','comida','manual',?)",
+    ).bind(NOW),
   ]);
   const sent: PushPayload[] = [];
-  const send = async (_: PushSubscriptionRow, p: PushPayload) => { sent.push(p); return { ok: true, status: 201, gone: false }; };
+  const send = async (_: PushSubscriptionRow, p: PushPayload) => {
+    sent.push(p);
+    return { ok: true, status: 201, gone: false };
+  };
   await runMealReminders(testEnv(), new Date('2026-12-10T17:05:00Z'), send); // 11:05, desayuno
   await runMealReminders(testEnv(), new Date('2026-12-11T01:35:00Z'), send); // jueves 19:35, cierre
   await runMealReminders(testEnv(), new Date('2026-12-11T14:35:00Z'), send); // viernes 08:35, pesaje
@@ -404,18 +444,31 @@ it('modo suave: aviso neutro en horarios de comida, sin proteína faltante ni pe
 });
 
 it('entreno: avisa solo el día planeado, una vez, y no si ya entrenó; el modo suave también lo recibe', async () => {
-  await login('u1'); await addSub('u1');
+  await login('u1');
+  await addSub('u1');
   const send = vi.fn(async (_s: PushSubscriptionRow, _p: PushPayload) => ({ ok: true, status: 201, gone: false }));
-  const tick = async (iso: string) => { send.mockClear(); await runMealReminders(testEnv(), new Date(iso), send); return send.mock.calls.map((c) => c[1].url); };
+  const tick = async (iso: string) => {
+    send.mockClear();
+    await runMealReminders(testEnv(), new Date(iso), send);
+    return send.mock.calls.map((c) => c[1].url);
+  };
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO meal_reminders (user_id, enabled, desayuno_time, comida_time, cena_time, entreno_time, updated_at) VALUES ('u1',1,NULL,NULL,NULL,'18:00',?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO meal_reminders (user_id, enabled, desayuno_time, comida_time, cena_time, entreno_time, updated_at) VALUES ('u1',1,NULL,NULL,NULL,'18:00',?)",
+    ).bind(NOW),
     env.DB.prepare("INSERT INTO profiles (user_id, ed_screen_positive, updated_at) VALUES ('u1',1,?)").bind(NOW),
-    env.DB.prepare("INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,program,program_days,updated_at) VALUES ('p1','u1','x','2026-12-07',9,3,'activo','cero_a_5k','135',?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,program,program_days,updated_at) VALUES ('p1','u1','x','2026-12-07',9,3,'activo','cero_a_5k','135',?)",
+    ).bind(NOW),
   ]);
   // 18:05 en CDMX = 00:05 UTC del día siguiente. El 10 fue jueves; el 11, viernes.
   expect(await tick('2026-12-11T00:05:00Z')).toEqual([]);
   expect(await tick('2026-12-12T00:05:00Z')).toEqual(['/plan']);
   expect(await tick('2026-12-12T00:20:00Z')).toEqual([]);
-  await env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at) VALUES ('w','u1','2026-12-14','other',30,?)").bind(NOW).run();
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,updated_at) VALUES ('w','u1','2026-12-14','other',30,?)",
+  )
+    .bind(NOW)
+    .run();
   expect(await tick('2026-12-15T00:05:00Z')).toEqual([]);
 });

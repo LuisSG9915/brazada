@@ -34,7 +34,12 @@ type CacheableAiRequest = AiRequest & GatewayCacheOptions;
 export function buildGatewayOptions(
   gatewayId: string | undefined,
   cache?: GatewayCacheOptions,
-): { gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string }; extraHeaders?: Record<string, string> } | undefined {
+):
+  | {
+      gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string };
+      extraHeaders?: Record<string, string>;
+    }
+  | undefined {
   const id = gatewayId?.trim();
   if (!id) return undefined;
   const gateway: { id: string; cacheTtl?: number; skipCache?: boolean; cacheKey?: string } = { id };
@@ -73,11 +78,17 @@ export function workersAi(
           ]
         : req.user;
       const body = {
-        messages: [{ role: 'system', content: req.system }, { role: 'user', content }],
+        messages: [
+          { role: 'system', content: req.system },
+          { role: 'user', content },
+        ],
         max_completion_tokens: WORKERS_AI_MAX_TOKENS[tier],
         reasoning_effort: tier === 'strong' ? 'high' : 'none',
         response_format: req.jsonSchema
-          ? { type: 'json_schema', json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: true } }
+          ? {
+              type: 'json_schema',
+              json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: true },
+            }
           : { type: 'json_object' },
       };
       const cacheOpts: GatewayCacheOptions | undefined =

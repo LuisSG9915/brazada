@@ -33,7 +33,13 @@ export const GEAR_ZONES: readonly { zone: GearZone; label: string }[] = [
 ];
 
 /** Accesorios en orden de desbloqueo (dibujo SVG propio en Mascot.tsx). */
-export const MASCOT_GEAR: readonly { gear: MascotGear; level: number; zone: GearZone; label: string; optIn?: boolean }[] = [
+export const MASCOT_GEAR: readonly {
+  gear: MascotGear;
+  level: number;
+  zone: GearZone;
+  label: string;
+  optIn?: boolean;
+}[] = [
   { gear: 'goggles', level: 2, zone: 'frente', label: 'Lentes de natación' },
   { gear: 'coffee', level: 2, zone: 'mano', label: 'Café de olla' },
   { gear: 'headband', level: 3, zone: 'frente', label: 'Banda deportiva' },
@@ -62,11 +68,13 @@ export function wornGear(level: number, choice: GearChoice): MascotGear[] {
  */
 export function mascotXp(totals: MascotTotals): number {
   const atLeast0 = (n: number | undefined) => Math.max(0, Math.floor(n ?? 0));
-  return 2 * atLeast0(totals.logged_days)
-    + 5 * atLeast0(totals.workouts)
-    + Math.floor(Math.max(0, totals.swim_m) / 100)
-    + 8 * atLeast0(totals.best_streak)
-    + 20 * atLeast0(totals.week_streak);
+  return (
+    2 * atLeast0(totals.logged_days) +
+    5 * atLeast0(totals.workouts) +
+    Math.floor(Math.max(0, totals.swim_m) / 100) +
+    8 * atLeast0(totals.best_streak) +
+    20 * atLeast0(totals.week_streak)
+  );
 }
 
 export type MascotState = {

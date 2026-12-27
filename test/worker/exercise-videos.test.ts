@@ -143,7 +143,13 @@ describe('exerciseVideoRoutes', () => {
     const { bucket } = fakeVideoBucket({ [SAMPLE_KEY]: SAMPLE_BYTES });
     const app = makeApp(bucket);
 
-    for (const invalid of ['..%2Fsecret.mp4', '../secret.mp4', 'sin-hash.mp4', 'UPPER-12345678.mp4', 'bad-1234567.mp4']) {
+    for (const invalid of [
+      '..%2Fsecret.mp4',
+      '../secret.mp4',
+      'sin-hash.mp4',
+      'UPPER-12345678.mp4',
+      'bad-1234567.mp4',
+    ]) {
       const res = await app.request(`/ex-video/${invalid}`);
       expect(res.status).toBe(404);
     }

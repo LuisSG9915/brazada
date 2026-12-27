@@ -36,46 +36,67 @@ export const STRESS_HIGH = 6;
 export const MOOD_LOW = 2;
 export const SHORT_SLEEP_H = 6;
 
-const inRange = (v: number | null, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const inRange = (v: number | null, lo: number, hi: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 export function recommend(i: RecommenderInput): Recommendation {
   const stressed = inRange(i.stress, STRESS_HIGH, 7);
   const lowMood = inRange(i.mood, 1, MOOD_LOW);
   if (stressed || lowMood) {
     return {
-      ...SOS, showSupport: lowMood,
+      ...SOS,
+      showSupport: lowMood,
       reason: stressed
         ? 'Se nota tensión hoy. Un suspiro fisiológico de 90 segundos puede ayudarte a soltar.'
         : 'Hoy no ha sido un día fácil. Noventa segundos de respiración lenta pueden acompañarte.',
     };
   }
-  if (typeof i.minutesSinceWorkout === 'number' && i.minutesSinceWorkout >= 0 && i.minutesSinceWorkout <= POST_WORKOUT_WINDOW_MIN) {
+  if (
+    typeof i.minutesSinceWorkout === 'number' &&
+    i.minutesSinceWorkout >= 0 &&
+    i.minutesSinceWorkout <= POST_WORKOUT_WINDOW_MIN
+  ) {
     return {
-      patternId: 'bajar', minutes: 3, trigger: 'post_workout', showSupport: false,
+      patternId: 'bajar',
+      minutes: 3,
+      trigger: 'post_workout',
+      showSupport: false,
       reason: 'Acabas de entrenar. Exhalar más largo que inhalar ayuda a bajar el ritmo.',
     };
   }
   const hour = Number.isFinite(i.hour) ? i.hour : 12;
   if (hour >= 21 || hour < 5) {
     return {
-      patternId: '478', minutes: 3, trigger: 'night', showSupport: false,
+      patternId: '478',
+      minutes: 3,
+      trigger: 'night',
+      showSupport: false,
       reason: 'Ya es de noche. Un ritmo largo para ir soltando antes de dormir.',
     };
   }
   if (inRange(i.sleepH, 0.1, SHORT_SLEEP_H - 0.001) && hour < 14) {
     return {
-      patternId: 'coherente', minutes: 5, trigger: 'sleep', showSupport: false,
+      patternId: 'coherente',
+      minutes: 5,
+      trigger: 'sleep',
+      showSupport: false,
       reason: 'Dormiste poco anoche. Cinco minutos de respiración pausada para arrancar con calma.',
     };
   }
   if (i.energyLevel === 'baja') {
     return {
-      patternId: 'suave', minutes: 3, trigger: 'manual', showSupport: false,
+      patternId: 'suave',
+      minutes: 3,
+      trigger: 'manual',
+      showSupport: false,
       reason: 'Tu energía va baja. Un ratito de respiración suave puede acompañarte.',
     };
   }
   return {
-    patternId: 'coherente', minutes: 5, trigger: 'manual', showSupport: false,
+    patternId: 'coherente',
+    minutes: 5,
+    trigger: 'manual',
+    showSupport: false,
     reason: 'Un rato de respiración pausada para equilibrarte.',
   };
 }

@@ -12,13 +12,26 @@ import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { MOOD_LOW, SOS, type Suggestion } from '../../shared/breath/recommender';
 import { useSuggestion } from '../breath/use-suggestion';
 import {
-  BREATH_PATTERNS, PATTERN_IDS, airwayHint, boxPhases, type BreathIntent, type CatalogPatternId, type PatternId,
+  BREATH_PATTERNS,
+  PATTERN_IDS,
+  airwayHint,
+  boxPhases,
+  type BreathIntent,
+  type CatalogPatternId,
+  type PatternId,
 } from '../../shared/breath/patterns';
 import { phasesError, serializePhases, type Phase, type PhaseType } from '../../shared/breath/phases';
 import { SOUNDSCAPE_LABEL } from '../../shared/breath/sound';
 import { hapticsSupported } from '../breath/haptics';
 import {
-  MAX_PRESETS, MAX_PRESET_NAME, addPreset, deletePreset, loadPresets, loadPrefs, renamePreset, savePrefs,
+  MAX_PRESETS,
+  MAX_PRESET_NAME,
+  addPreset,
+  deletePreset,
+  loadPresets,
+  loadPrefs,
+  renamePreset,
+  savePrefs,
   type BreathPreset,
 } from '../breath/presets';
 import { useBreathRun, type RunSummary } from '../breath/use-run';
@@ -28,7 +41,13 @@ import { BreathSettingsSheet, MoodRow } from '../breath/BreathSettingsSheet';
 import { BreathSessionView } from '../breath/BreathSessionView';
 
 const INTENT_LABEL: Record<BreathIntent, string> = {
-  calmar: 'Calmar', dormir: 'Dormir', energia: 'Energía', enfoque: 'Enfoque', recuperar: 'Recuperar', equilibrio: 'Equilibrio', libre: 'Libre',
+  calmar: 'Calmar',
+  dormir: 'Dormir',
+  energia: 'Energía',
+  enfoque: 'Enfoque',
+  recuperar: 'Recuperar',
+  equilibrio: 'Equilibrio',
+  libre: 'Libre',
 };
 const CATALOG_ORDER: CatalogPatternId[] = ['suave', 'suspiro', 'caja', '478', 'coherente', 'bajar', 'activacion'];
 const DURATIONS = [1, 1.5, 3, 5, 10];
@@ -56,9 +75,7 @@ function toFree(phases: Phase[]): Free {
     hold: phases[1]?.type === 'hold' ? phases[1].ms / 1000 : 0,
     exhale: ms('exhale'),
     holdEmpty:
-      phases[phases.length - 1]?.type === 'hold' &&
-      phases.length > 2 &&
-      phases[phases.length - 2]?.type === 'exhale'
+      phases[phases.length - 1]?.type === 'hold' && phases.length > 2 && phases[phases.length - 2]?.type === 'exhale'
         ? phases[phases.length - 1].ms / 1000
         : 0,
   };
@@ -109,7 +126,9 @@ export function Respiracion() {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const row = useRef<Record<string, unknown> | null>(null);
 
-  useEffect(() => { void isConfirmedAdultProfile().then(setAdult); }, []);
+  useEffect(() => {
+    void isConfirmedAdultProfile().then(setAdult);
+  }, []);
   useEffect(() => {
     if (adult !== 'loading' && adult !== true && patternId === 'activacion') {
       setPatternId('caja');
@@ -117,13 +136,16 @@ export function Respiracion() {
   }, [adult, patternId]);
 
   const catalog = patternId === 'libre' ? null : BREATH_PATTERNS[patternId];
-  const phases: Phase[] = patternId === 'libre' ? freePhases(free) : patternId === 'caja' ? boxPhases(boxSec) : catalog!.phases;
+  const phases: Phase[] =
+    patternId === 'libre' ? freePhases(free) : patternId === 'caja' ? boxPhases(boxSec) : catalog!.phases;
   const error = phasesError(phases);
   const custom = patternId === 'libre' || (patternId === 'caja' && boxSec !== 4);
   const maxMin = catalog?.maxMinutes;
   const durations = DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
   // El tope del patrón (p. ej. activación: 1 min) vale venga la duración de un chip o de la URL.
-  useEffect(() => { if (maxMin !== undefined && minutes > maxMin) setMinutes(maxMin); }, [maxMin, minutes]);
+  useEffect(() => {
+    if (maxMin !== undefined && minutes > maxMin) setMinutes(maxMin);
+  }, [maxMin, minutes]);
   const needsAck = !!catalog?.safety;
   const night = !!catalog?.night;
   // Fail-closed: `activacion` requiere edad adulta confirmada (`adult === true`).
@@ -133,7 +155,11 @@ export function Respiracion() {
   const run = useBreathRun({
     haptics: prefs.haptics && hapticsSupported(),
     soundscape: prefs.soundscape,
-    onFinish: (s) => { setControls(false); setSummary(s); void persist(s); },
+    onFinish: (s) => {
+      setControls(false);
+      setSummary(s);
+      void persist(s);
+    },
     onAutoPause: () => setControls(true),
   });
   useWakeLock(run.stage === 'countdown' || run.stage === 'running' || run.stage === 'paused');
@@ -283,10 +309,17 @@ export function Respiracion() {
   if (run.stage === 'done' && summary) {
     const short = summary.activeMs < MIN_SAVE_MS;
     const mins = Math.round(summary.activeMs / 6000) / 10;
-    const rate = summary.cycles > 0 && summary.cycleMs > 0 ? Math.round((summary.cycles / (summary.cycleMs / 60000)) * 10) / 10 : 0;
+    const rate =
+      summary.cycles > 0 && summary.cycleMs > 0
+        ? Math.round((summary.cycles / (summary.cycleMs / 60000)) * 10) / 10
+        : 0;
     return (
       <main class="screen-enter">
-        <header class="subbar"><div class="subbar-title"><h1>Respiración</h1></div></header>
+        <header class="subbar">
+          <div class="subbar-title">
+            <h1>Respiración</h1>
+          </div>
+        </header>
         <section class="card breath-summary" aria-label="Resumen de la sesión">
           <h2>{short ? 'Sesión muy corta' : summary.completed ? 'Sesión completada' : 'Sesión registrada'}</h2>
           {short ? (
@@ -294,18 +327,39 @@ export function Respiracion() {
           ) : (
             <>
               <dl class="breath-stats">
-                <div><dt>Ciclos</dt><dd class="num">{summary.cycles}</dd></div>
-                <div><dt>Minutos</dt><dd class="num">{mins}</dd></div>
-                <div><dt>Ritmo guiado</dt><dd class="num">{rate} resp/min</dd></div>
+                <div>
+                  <dt>Ciclos</dt>
+                  <dd class="num">{summary.cycles}</dd>
+                </div>
+                <div>
+                  <dt>Minutos</dt>
+                  <dd class="num">{mins}</dd>
+                </div>
+                <div>
+                  <dt>Ritmo guiado</dt>
+                  <dd class="num">{rate} resp/min</dd>
+                </div>
               </dl>
               <h3>¿Cómo te sientes ahora?</h3>
               <MoodRow label="Cómo te sientes ahora" value={moodAfter} onPick={(v) => void pickMoodAfter(v)} />
-              {moodBefore && moodAfter && <p class="status-ok" role="status">Ánimo {moodBefore} → {moodAfter}</p>}
+              {moodBefore && moodAfter && (
+                <p class="status-ok" role="status">
+                  Ánimo {moodBefore} → {moodAfter}
+                </p>
+              )}
               {saved && <p class="muted">Guardada en tu teléfono.</p>}
             </>
           )}
           <div class="row breath-actions">
-            <button type="button" class="btn primary" onClick={() => { run.reset(); setMoodBefore(null); setTrigger('manual'); }}>
+            <button
+              type="button"
+              class="btn primary"
+              onClick={() => {
+                run.reset();
+                setMoodBefore(null);
+                setTrigger('manual');
+              }}
+            >
               Listo
             </button>
             <button
@@ -337,10 +391,20 @@ export function Respiracion() {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver" onClick={(e) => { e.preventDefault(); navigateBack('/'); }}>
+        <a
+          class="back-btn"
+          href="/"
+          aria-label="Volver"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/');
+          }}
+        >
           <IconBack size={20} />
         </a>
-        <div class="subbar-title"><h1>Respiración</h1></div>
+        <div class="subbar-title">
+          <h1>Respiración</h1>
+        </div>
         {!heroIsSos && (
           <button
             type="button"
@@ -362,7 +426,11 @@ export function Respiracion() {
           </div>
           <p>{suggestion.reason}</p>
           <RhythmDiagram phases={BREATH_PATTERNS[suggestion.patternId].phases} compact />
-          {suggestion.showSupport && <p class="muted breath-crisis" role="note">{CRISIS_RESOURCES_LINE}</p>}
+          {suggestion.showSupport && (
+            <p class="muted breath-crisis" role="note">
+              {CRISIS_RESOURCES_LINE}
+            </p>
+          )}
           <div class="row breath-actions">
             <button
               type="button"
@@ -450,7 +518,10 @@ export function Respiracion() {
                 type="button"
                 class={boxSec === s ? 'chip on' : 'chip'}
                 aria-pressed={boxSec === s}
-                onClick={() => { setBoxSec(s); setTrigger('manual'); }}
+                onClick={() => {
+                  setBoxSec(s);
+                  setTrigger('manual');
+                }}
               >
                 {s} s
               </button>
@@ -461,14 +532,18 @@ export function Respiracion() {
         {patternId === 'libre' && (
           <div class="breath-free">
             <RhythmDiagram phases={phases} />
-            {([
-              ['inhale', 'Inhala', 2, 15],
-              ['hold', 'Sostén lleno', 0, 20],
-              ['exhale', 'Exhala', 2, 20],
-              ['holdEmpty', 'Sostén vacío', 0, 20],
-            ] as const).map(([k, label, min, max]) => (
+            {(
+              [
+                ['inhale', 'Inhala', 2, 15],
+                ['hold', 'Sostén lleno', 0, 20],
+                ['exhale', 'Exhala', 2, 20],
+                ['holdEmpty', 'Sostén vacío', 0, 20],
+              ] as const
+            ).map(([k, label, min, max]) => (
               <label key={k} class="breath-slider">
-                <span>{label} <span class="num">{free[k]} s</span></span>
+                <span>
+                  {label} <span class="num">{free[k]} s</span>
+                </span>
                 <input
                   type="range"
                   min={min}
@@ -495,12 +570,7 @@ export function Respiracion() {
                 aria-label="Nombre del ritmo"
                 onInput={(e) => setPresetName((e.target as HTMLInputElement).value)}
               />
-              <button
-                type="button"
-                class="btn"
-                disabled={!!error || presetsFull}
-                onClick={handleSavePreset}
-              >
+              <button type="button" class="btn" disabled={!!error || presetsFull} onClick={handleSavePreset}>
                 Guardar ritmo
               </button>
             </div>
@@ -533,7 +603,10 @@ export function Respiracion() {
                         <button
                           type="button"
                           class="chip breath-preset-use"
-                          onClick={() => { setFree(toFree(p.phases)); setTrigger('manual'); }}
+                          onClick={() => {
+                            setFree(toFree(p.phases));
+                            setTrigger('manual');
+                          }}
                         >
                           {p.name}
                         </button>
@@ -542,7 +615,10 @@ export function Respiracion() {
                             type="button"
                             class="chip"
                             aria-label={`Renombrar ${p.name}`}
-                            onClick={() => { setEditingPresetId(p.id); setEditingPresetName(p.name); }}
+                            onClick={() => {
+                              setEditingPresetId(p.id);
+                              setEditingPresetName(p.name);
+                            }}
                           >
                             Renombrar
                           </button>
@@ -569,7 +645,11 @@ export function Respiracion() {
           <div class="breath-safety">
             <p>{catalog.safety}</p>
             <label class="breath-vibrate">
-              <input type="checkbox" checked={acked} onChange={(e) => setAcked((e.target as HTMLInputElement).checked)} />
+              <input
+                type="checkbox"
+                checked={acked}
+                onChange={(e) => setAcked((e.target as HTMLInputElement).checked)}
+              />
               Lo entiendo
             </label>
           </div>
@@ -585,7 +665,10 @@ export function Respiracion() {
               type="button"
               class={minutes === m ? 'chip on' : 'chip'}
               aria-pressed={minutes === m}
-              onClick={() => { setMinutes(m); setTrigger('manual'); }}
+              onClick={() => {
+                setMinutes(m);
+                setTrigger('manual');
+              }}
             >
               {durationLabel(m)}
             </button>
@@ -602,7 +685,11 @@ export function Respiracion() {
             Ajustes y ánimo
           </button>
         </div>
-        {showMoodCrisis && <p class="muted breath-crisis" role="note">{CRISIS_RESOURCES_LINE}</p>}
+        {showMoodCrisis && (
+          <p class="muted breath-crisis" role="note">
+            {CRISIS_RESOURCES_LINE}
+          </p>
+        )}
         <div class="row breath-actions">
           <button type="button" class="btn primary full" disabled={!canStart} onClick={() => beginSession()}>
             Empezar

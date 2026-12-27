@@ -49,7 +49,13 @@ import { sleepScore, regularity, scoreBand } from '../../src/shared/sleep';
 describe('puntuación de sueño', () => {
   const seg = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
   // 8 h: 5% despierto, 20% REM, 20% profundo, resto ligero
-  const good = [seg('awake', 0, 24), seg('light', 24, 192), seg('rem', 192, 288), seg('deep', 288, 384), seg('light', 384, 480)];
+  const good = [
+    seg('awake', 0, 24),
+    seg('light', 24, 192),
+    seg('rem', 192, 288),
+    seg('deep', 288, 384),
+    seg('light', 384, 480),
+  ];
   const bad = [seg('awake', 0, 40), seg('light', 40, 220), seg('rem', 220, 240)]; // 4 h, sin profundo, poco REM
 
   it('noche buena puntúa alto y mala puntúa bajo', () => {
@@ -83,8 +89,12 @@ import { scoreWithHistory } from '../../src/shared/sleep';
 it('scoreWithHistory: promedio de noches previas (≥3) y actual con regularidad', () => {
   const m = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
   const st = [m('awake', 0, 24), m('light', 24, 192), m('rem', 192, 288), m('deep', 288, 384), m('light', 384, 480)];
-  const rows = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']
-    .map((date) => ({ date, sleep_h: 8, bed_time: '23:00', stages: st }));
+  const rows = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'].map((date) => ({
+    date,
+    sleep_h: 8,
+    bed_time: '23:00',
+    stages: st,
+  }));
   const r = scoreWithHistory(rows, '2026-12-09');
   expect(r.nights).toBe(4);
   expect(r.avg).toBeGreaterThanOrEqual(90);
@@ -117,7 +127,15 @@ import { scoreAll } from '../../src/shared/sleep';
 import { weekOf } from '../../src/shared/dates';
 
 it('weekOf: lunes a domingo, también si date cae en domingo o lunes', () => {
-  expect(weekOf('2026-12-09')).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']);
+  expect(weekOf('2026-12-09')).toEqual([
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-13',
+  ]);
   expect(weekOf('2026-12-13')[0]).toBe('2026-12-07');
   expect(weekOf('2026-12-07')[6]).toBe('2026-12-13');
   expect(weekOf('2026-12-30')[6]).toBe('2027-01-03');
@@ -126,7 +144,10 @@ it('weekOf: lunes a domingo, también si date cae en domingo o lunes', () => {
 it('scoreAll: puntúa por fecha y deja null sin fases', () => {
   const m = (stage: any, a: number, b: number) => ({ stage, start: a * 60_000, end: b * 60_000 });
   const st = [m('awake', 0, 24), m('light', 24, 192), m('rem', 192, 288), m('deep', 288, 384), m('light', 384, 480)];
-  const r = scoreAll([{ date: '2026-12-08', sleep_h: 8, bed_time: '23:00', stages: st }, { date: '2026-12-09', sleep_h: 7, bed_time: null, stages: [] }]);
+  const r = scoreAll([
+    { date: '2026-12-08', sleep_h: 8, bed_time: '23:00', stages: st },
+    { date: '2026-12-09', sleep_h: 7, bed_time: null, stages: [] },
+  ]);
   expect(r['2026-12-08']?.score).toBeGreaterThan(80);
   expect(r['2026-12-09']).toBeNull();
 });

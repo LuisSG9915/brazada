@@ -40,11 +40,7 @@ export function uniqueUploadTargets(rows: VideoCsvRow[]): UploadTarget[] {
     const key = videoObjectKey(row.slug, row.sha256);
     const existing = seen.get(key);
     if (existing) {
-      if (
-        existing.sha256 !== row.sha256 ||
-        existing.source !== row.source ||
-        existing.source_ref !== row.source_ref
-      ) {
+      if (existing.sha256 !== row.sha256 || existing.source !== row.source || existing.source_ref !== row.source_ref) {
         throw new Error(
           `Conflicto para ${key}: (${existing.source}:${existing.source_ref}:${existing.sha256}) vs (${row.source}:${row.source_ref}:${row.sha256})`,
         );

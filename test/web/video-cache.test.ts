@@ -10,11 +10,7 @@ import { videoOf } from '../../src/shared/exercise-videos';
 
 const SAMPLE_BYTES = new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 
-function videoResponse(
-  bytes: Uint8Array = SAMPLE_BYTES,
-  contentType = 'video/mp4',
-  status = 200,
-): Response {
+function videoResponse(bytes: Uint8Array = SAMPLE_BYTES, contentType = 'video/mp4', status = 200): Response {
   const copy = new Uint8Array(bytes);
   return new Response(copy, {
     status,
@@ -149,10 +145,13 @@ describe('handleVideoFetch', () => {
 
   it('no guarda respuestas 200 text/html (fallback SPA)', async () => {
     const mem = createMemoryCache();
-    const fetcher = vi.fn(async () => new Response('<html>SPA</html>', {
-      status: 200,
-      headers: { 'content-type': 'text/html; charset=utf-8' },
-    }));
+    const fetcher = vi.fn(
+      async () =>
+        new Response('<html>SPA</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    );
 
     const req = new Request(`${window.location.origin}/ex-video/missing-12345678.mp4`);
     const res = await handleVideoFetch(req, mem.cache, fetcher as unknown as typeof fetch);
@@ -288,18 +287,10 @@ describe('prefetchVideos', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     // ex_pullover y fx_Straight-Arm_Pulldown comparten straight-arm-lat-pull-down-fa032c54.mp4
-    await prefetchVideos([
-      'ex_pullover',
-      'fx_Straight-Arm_Pulldown',
-      'ex_sin_video',
-      'ex_press_banca',
-    ]);
+    await prefetchVideos(['ex_pullover', 'fx_Straight-Arm_Pulldown', 'ex_sin_video', 'ex_press_banca']);
 
     const requested = fetchMock.mock.calls.map((c) => c[0]);
-    expect(requested).toEqual([
-      videoOf('ex_pullover')!.url,
-      videoOf('ex_press_banca')!.url,
-    ]);
+    expect(requested).toEqual([videoOf('ex_pullover')!.url, videoOf('ex_press_banca')!.url]);
     expect(events[0]).toBe('delete');
     expect(mem.has(videoOf('ex_pullover')!.url)).toBe(true);
     expect(mem.has(videoOf('ex_press_banca')!.url)).toBe(true);
@@ -312,11 +303,14 @@ describe('prefetchVideos', () => {
     const putSpy = vi.spyOn(mem.cache, 'put');
     const url = videoOf('ex_press_banca')!.url;
     vi.stubGlobal('caches', { open: vi.fn(async () => mem.cache) });
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      await mem.cache.put(`${window.location.origin}${url}`, videoResponse());
-      putSpy.mockClear();
-      return videoResponse();
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await mem.cache.put(`${window.location.origin}${url}`, videoResponse());
+        putSpy.mockClear();
+        return videoResponse();
+      }),
+    );
 
     await prefetchVideos(['ex_press_banca']);
     expect(putSpy).not.toHaveBeenCalled();
@@ -325,10 +319,16 @@ describe('prefetchVideos', () => {
   it('no guarda respuestas no-video/*', async () => {
     const mem = createMemoryCache();
     vi.stubGlobal('caches', { open: vi.fn(async () => mem.cache) });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>SPA</html>', {
-      status: 200,
-      headers: { 'content-type': 'text/html' },
-    })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('<html>SPA</html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          }),
+      ),
+    );
 
     await prefetchVideos(['ex_press_banca']);
     expect(mem.keys()).toEqual([]);
@@ -337,9 +337,12 @@ describe('prefetchVideos', () => {
   it('nunca lanza si fetch falla o caches no existe', async () => {
     const mem = createMemoryCache();
     vi.stubGlobal('caches', { open: vi.fn(async () => mem.cache) });
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      throw new Error('network down');
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('network down');
+      }),
+    );
     await expect(prefetchVideos(['ex_press_banca'])).resolves.toBeUndefined();
 
     vi.stubGlobal('caches', undefined);

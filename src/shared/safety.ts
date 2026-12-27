@@ -101,4 +101,5 @@ export function edRescreenDue(edScreenAt: string | null | undefined, now: Date):
 }
 
 export const ED_SUPPORT_MESSAGE =
-  'Tus respuestas sugieren que sería bueno hablar con un profesional de la salud (psicólogo/a, psiquiatra o nutriólogo/a con experiencia en trastornos de la conducta alimentaria). No calcularemos metas para bajar de peso; la app puede ayudarte a mantener hábitos y entrenar. ' + CRISIS_RESOURCES_LINE;
+  'Tus respuestas sugieren que sería bueno hablar con un profesional de la salud (psicólogo/a, psiquiatra o nutriólogo/a con experiencia en trastornos de la conducta alimentaria). No calcularemos metas para bajar de peso; la app puede ayudarte a mantener hábitos y entrenar. ' +
+  CRISIS_RESOURCES_LINE;

@@ -21,7 +21,11 @@ function readSaved(): string[] {
 }
 
 function writeSaved(ids: string[]): void {
-  try { localStorage.setItem(SAVED_KEY, JSON.stringify(ids)); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(ids));
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 function PostcardArt({ kind, title }: { kind: Postcard['art']; title: string }) {
@@ -36,16 +40,61 @@ function PostcardArt({ kind, title }: { kind: Postcard['art']; title: string }) 
           </linearGradient>
         </defs>
         <rect width="320" height="92" fill={`url(#${id}-g)`} />
-        <line x1="0" y1="28" x2="320" y2="28" stroke="#fffdf9" stroke-width="1.6" stroke-dasharray="6 4" opacity="0.68" />
-        <line x1="0" y1="62" x2="320" y2="62" stroke="#fffdf9" stroke-width="1.6" stroke-dasharray="6 4" opacity="0.68" />
+        <line
+          x1="0"
+          y1="28"
+          x2="320"
+          y2="28"
+          stroke="#fffdf9"
+          stroke-width="1.6"
+          stroke-dasharray="6 4"
+          opacity="0.68"
+        />
+        <line
+          x1="0"
+          y1="62"
+          x2="320"
+          y2="62"
+          stroke="#fffdf9"
+          stroke-width="1.6"
+          stroke-dasharray="6 4"
+          opacity="0.68"
+        />
         <g transform="translate(256 46)">
-          <path d="M-12 3 C-12 -10, 12 -10, 12 3 C12 10, -12 10, -12 3 Z" fill="#faf0e2" stroke="#28221e" stroke-width="1.2" />
+          <path
+            d="M-12 3 C-12 -10, 12 -10, 12 3 C12 10, -12 10, -12 3 Z"
+            fill="#faf0e2"
+            stroke="#28221e"
+            stroke-width="1.2"
+          />
           <path d="M-8 -5 C-13 -12, -7 -14, -4 -9 Z" fill="#5e8d68" />
           <path d="M8 -5 C13 -12, 7 -14, 4 -9 Z" fill="#5e8d68" />
-          <rect x="-8" y="-3" width="6.5" height="5" rx="2.5" fill="#fffdf9" fill-opacity="0.72" stroke="#3d405b" stroke-width="1.3" />
-          <rect x="1.5" y="-3" width="6.5" height="5" rx="2.5" fill="#fffdf9" fill-opacity="0.72" stroke="#3d405b" stroke-width="1.3" />
+          <rect
+            x="-8"
+            y="-3"
+            width="6.5"
+            height="5"
+            rx="2.5"
+            fill="#fffdf9"
+            fill-opacity="0.72"
+            stroke="#3d405b"
+            stroke-width="1.3"
+          />
+          <rect
+            x="1.5"
+            y="-3"
+            width="6.5"
+            height="5"
+            rx="2.5"
+            fill="#fffdf9"
+            fill-opacity="0.72"
+            stroke="#3d405b"
+            stroke-width="1.3"
+          />
         </g>
-        <text x="16" y="51" class="postcard-art-text">{title}</text>
+        <text x="16" y="51" class="postcard-art-text">
+          {title}
+        </text>
       </svg>
     );
   }
@@ -61,7 +110,9 @@ function PostcardArt({ kind, title }: { kind: Postcard['art']; title: string }) 
         <rect width="320" height="92" fill={`url(#${id}-w)`} />
         <circle cx="268" cy="30" r="14" fill="#fff6df" opacity="0.85" />
         <path d="M0 68 Q95 44 190 64 T320 56 V92 H0 Z" fill="#8fa88b" opacity="0.82" />
-        <text x="16" y="48" class="postcard-art-text">{title}</text>
+        <text x="16" y="48" class="postcard-art-text">
+          {title}
+        </text>
       </svg>
     );
   }
@@ -76,7 +127,9 @@ function PostcardArt({ kind, title }: { kind: Postcard['art']; title: string }) 
       <rect width="320" height="92" fill={`url(#${id}-d)`} />
       <path d="M254 68 C246 48, 256 28, 272 24 C272 44, 266 60, 254 68 Z" fill="#4f6f52" opacity="0.85" />
       <path d="M262 68 C276 54, 286 38, 284 22 C270 30, 262 46, 262 68 Z" fill="#8fb392" opacity="0.85" />
-      <text x="16" y="51" class="postcard-art-text">{title}</text>
+      <text x="16" y="51" class="postcard-art-text">
+        {title}
+      </text>
     </svg>
   );
 }
@@ -131,10 +184,14 @@ export function PostalesCard({ totals }: { totals: Progress['totals'] }) {
     <section class="card" aria-label="Tus postales">
       <div class="section-head">
         <h2>Tus postales</h2>
-        <span class="muted num">{cards.length} {cards.length === 1 ? 'recuerdo' : 'recuerdos'}</span>
+        <span class="muted num">
+          {cards.length} {cards.length === 1 ? 'recuerdo' : 'recuerdos'}
+        </span>
       </div>
       {cards.length === 0 ? (
-        <p class="muted">Tus primeras postales aparecerán aquí conforme sumes días tranquilos de comida, agua o movimiento.</p>
+        <p class="muted">
+          Tus primeras postales aparecerán aquí conforme sumes días tranquilos de comida, agua o movimiento.
+        </p>
       ) : (
         <div class="postcards-list">
           {cards.map((c) => {

@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { strengthHistories, type StrengthSet, isUnusualWeight, usualWeight } from '../../src/shared/strength';
 
-const W = [['a', '2026-10-01'], ['b', '2026-11-01'], ['c', '2026-12-01']].map(([id, local_date]) => ({ id: id!, local_date: local_date! }));
-const set = (workout_id: string, reps: number, weight_kg: number | null, extra: Partial<StrengthSet> = {}): StrengthSet => ({ workout_id, exercise_id: 'x', reps, weight_kg, ...extra });
-const one = (sets: StrengthSet[], name = 'Sentadilla', w: Parameters<typeof strengthHistories>[0] = W) => strengthHistories(w, sets, () => name).get('x');
+const W = [
+  ['a', '2026-10-01'],
+  ['b', '2026-11-01'],
+  ['c', '2026-12-01'],
+].map(([id, local_date]) => ({ id: id!, local_date: local_date! }));
+const set = (
+  workout_id: string,
+  reps: number,
+  weight_kg: number | null,
+  extra: Partial<StrengthSet> = {},
+): StrengthSet => ({ workout_id, exercise_id: 'x', reps, weight_kg, ...extra });
+const one = (sets: StrengthSet[], name = 'Sentadilla', w: Parameters<typeof strengthHistories>[0] = W) =>
+  strengthHistories(w, sets, () => name).get('x');
 
 it('récord de peso y 1RM estimado pueden ser de días distintos', () => {
   const h = one([set('a', 10, 70), set('b', 1, 80), set('c', 5, 60)])!;
@@ -23,22 +33,35 @@ it('mismo peso con más repeticiones es récord; igualar no', () => {
   expect(one([set('a', 5, 60)])!.isNew).toBe(false);
 });
 it('sin peso cuenta repeticiones, sin sumar RIR; las planchas, segundos', () => {
-  expect(one([set('a', 8, null, { rir: 5 }), set('b', 10, 0)])).toMatchObject({ mode: 'reps', record: { value: 10 }, e1rm: null });
+  expect(one([set('a', 8, null, { rir: 5 }), set('b', 10, 0)])).toMatchObject({
+    mode: 'reps',
+    record: { value: 10 },
+    e1rm: null,
+  });
   expect(one([set('a', 45, null)], 'Plancha lateral')).toMatchObject({ mode: 'time', record: { value: 45 } });
 });
 it('ignora calentamiento, cardio, series borradas y entrenos borrados', () => {
-  const bad = [set('a', 5, 99, { block: 'calentamiento' }), set('a', 5, 99, { duration_s: 30 }), set('a', 5, 99, { deleted_at: 'x' }), set('z', 5, 99)];
+  const bad = [
+    set('a', 5, 99, { block: 'calentamiento' }),
+    set('a', 5, 99, { duration_s: 30 }),
+    set('a', 5, 99, { deleted_at: 'x' }),
+    set('z', 5, 99),
+  ];
   expect(one(bad)).toBeUndefined();
   expect(one([set('a', 5, 99)], 'x', [{ ...W[0]!, deleted_at: 'x' }])).toBeUndefined();
 });
 it('estirar no tiene récords ni aparece en Tu fuerza', () => {
-  const sets = [set('a', 10, null, { exercise_id: 'fx_Arm_Circles' }), set('b', 12, null, { exercise_id: 'fx_Arm_Circles' })];
+  const sets = [
+    set('a', 10, null, { exercise_id: 'fx_Arm_Circles' }),
+    set('b', 12, null, { exercise_id: 'fx_Arm_Circles' }),
+  ];
   expect(strengthHistories(W, sets, () => 'Círculos de brazos').size).toBe(0);
 });
 
 describe('aviso de peso fuera de lo habitual', () => {
   const W = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, local_date: `2026-12-0${i + 1}` }));
-  const S = (kgs: number[]) => kgs.map((kg, i) => ({ workout_id: `w${i}`, exercise_id: 'ex_press_banca', reps: 8, weight_kg: kg }));
+  const S = (kgs: number[]) =>
+    kgs.map((kg, i) => ({ workout_id: `w${i}`, exercise_id: 'ex_press_banca', reps: 8, weight_kg: kg }));
   it('compara con la mediana reciente: un error anterior no lo valida', () => {
     const usual = usualWeight(W(5), S([60, 60, 600, 62.5, 60]), 'ex_press_banca');
     expect(usual).toBe(60);
@@ -52,4 +75,3 @@ describe('aviso de peso fuera de lo habitual', () => {
   });
   it('no se compara consigo mismo', () => expect(usualWeight(W(1), S([600]), 'ex_press_banca', 'w0')).toBeNull());
 });
-

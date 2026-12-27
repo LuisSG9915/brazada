@@ -26,7 +26,7 @@ benchmarkRoutes.get('/swim-analytics', async (c) => {
   if (queryToday !== undefined && !isLocalDate(queryToday)) {
     return c.json({ error: 'fecha_invalida' }, 400);
   }
-  const today = queryToday ?? await userToday(c.env.DB, c.var.userId);
+  const today = queryToday ?? (await userToday(c.env.DB, c.var.userId));
   const [sessions, cssHistory] = await Promise.all([
     loadSwimAnalyticsSessions(c.env.DB, c.var.userId, today),
     loadCssHistory(c.env.DB, c.var.userId, 1),
@@ -49,8 +49,11 @@ benchmarkRoutes.post('/css', async (c) => {
   if (bad) return c.json({ error: 'tiempos_invalidos', message: bad }, 400);
   const css = cssPace100({ t400_s, t200_s });
   const id = newId();
-  const date = body.data.date ?? await userToday(c.env.DB, c.var.userId);
-  await c.env.DB.prepare('INSERT INTO benchmarks (id, user_id, workout_id, protocol, result, local_date) VALUES (?, ?, NULL, ?, ?, ?)')
-    .bind(id, c.var.userId, CSS_PROTOCOL, JSON.stringify({ t400_s, t200_s, css_pace_100_s: css }), date).run();
+  const date = body.data.date ?? (await userToday(c.env.DB, c.var.userId));
+  await c.env.DB.prepare(
+    'INSERT INTO benchmarks (id, user_id, workout_id, protocol, result, local_date) VALUES (?, ?, NULL, ?, ?, ?)',
+  )
+    .bind(id, c.var.userId, CSS_PROTOCOL, JSON.stringify({ t400_s, t200_s, css_pace_100_s: css }), date)
+    .run();
   return c.json({ id, local_date: date, t400_s, t200_s, css_pace_100_s: css } satisfies CssResult, 201);
 });

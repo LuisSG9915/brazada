@@ -4,7 +4,13 @@ import { historyBuckets, monthAdd, monthDays } from '../../src/shared/history';
 
 it('periodos: semanas en 3 meses, meses en lo demás, sin inventar datos', () => {
   const today = '2026-12-21';
-  const d = [{ date: '2024-11-05', value: 80 }, { date: '2026-10-10', value: 70 }, { date: '2026-10-20', value: 72 }, { date: '2026-12-21', value: 69 }, { date: '2027-01-01', value: 1 }];
+  const d = [
+    { date: '2024-11-05', value: 80 },
+    { date: '2026-10-10', value: 70 },
+    { date: '2026-10-20', value: 72 },
+    { date: '2026-12-21', value: 69 },
+    { date: '2027-01-01', value: 1 },
+  ];
   const all = historyBuckets(d, 'todo', today, 'avg');
   expect(all).toHaveLength(26);
   expect(all[0]).toEqual({ key: '2024-11', value: 80 });

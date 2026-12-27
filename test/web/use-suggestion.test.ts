@@ -2,8 +2,11 @@ import { it, expect } from 'vitest';
 import { minutesSinceLastWorkout } from '../../src/web/breath/use-suggestion';
 
 const now = Date.parse('2026-12-19T18:00:00.000Z');
-const w = (startedMinAgo: number, dur: number, extra: Record<string, unknown> = {}) =>
-  ({ started_at: new Date(now - startedMinAgo * 60_000).toISOString(), duration_min: dur, ...extra });
+const w = (startedMinAgo: number, dur: number, extra: Record<string, unknown> = {}) => ({
+  started_at: new Date(now - startedMinAgo * 60_000).toISOString(),
+  duration_min: dur,
+  ...extra,
+});
 
 it('minutos desde el fin del último entreno de hoy', () => {
   expect(minutesSinceLastWorkout([w(90, 30)], now)).toBeCloseTo(60);

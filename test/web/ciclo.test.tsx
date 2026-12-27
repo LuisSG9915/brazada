@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async (_t: string, _r: Record<string, unknown>) => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 
@@ -39,7 +42,9 @@ it('con dos periodos muestra promedio, próximo periodo y día del ciclo', async
 
 it('guardar un día envía flujo, síntomas y notas reutilizando el id del registro', async () => {
   const today = todayLocal();
-  await localDb.table('cycle_log').put({ id: 'c_exist', local_date: today, notes: 'previo', updated_at: '2026-12-01T00:00:00Z' });
+  await localDb
+    .table('cycle_log')
+    .put({ id: 'c_exist', local_date: today, notes: 'previo', updated_at: '2026-12-01T00:00:00Z' });
   render(<Ciclo />);
   // Espera a que el registro cargue y el borrador del día se inicialice (nota previa visible).
   await waitFor(() => expect((screen.getByLabelText('Notas') as HTMLInputElement).value).toBe('previo'));
@@ -47,9 +52,18 @@ it('guardar un día envía flujo, síntomas y notas reutilizando el id del regis
   fireEvent.click(screen.getByRole('button', { name: 'Cólicos' }));
   fireEvent.input(screen.getByLabelText('Notas'), { target: { value: 'día difícil' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar día' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('cycle_log', expect.objectContaining({
-    id: 'c_exist', local_date: today, flow: 2, symptoms: '["colicos"]', notes: 'día difícil',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'cycle_log',
+      expect.objectContaining({
+        id: 'c_exist',
+        local_date: today,
+        flow: 2,
+        symptoms: '["colicos"]',
+        notes: 'día difícil',
+      }),
+    ),
+  );
 });
 
 it('un día nuevo se guarda con id propio y el sangrado se puede quitar', async () => {
@@ -58,9 +72,17 @@ it('un día nuevo se guarda con id propio y el sangrado se puede quitar', async 
   await screen.findByRole('button', { name: new RegExp(`${formatShortDateEs(today)}: sin registro`) });
   fireEvent.click(screen.getByRole('button', { name: 'Mucho más' })); // flujo 4
   fireEvent.click(screen.getByRole('button', { name: 'Guardar día' }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith('cycle_log', expect.objectContaining({
-    local_date: today, flow: 4, symptoms: null, notes: null,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'cycle_log',
+      expect.objectContaining({
+        local_date: today,
+        flow: 4,
+        symptoms: null,
+        notes: null,
+      }),
+    ),
+  );
   const savedId = (save.mock.calls[0][1] as Record<string, unknown>).id;
   expect(typeof savedId).toBe('string');
   expect(savedId).not.toBe('');
@@ -74,7 +96,9 @@ it('el calendario navega de mes y marca los días con sangrado', async () => {
   expect(container.querySelector('.ciclo-day.flow')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
   // El título cambia al mes anterior y hoy deja de estar en el mes mostrado.
-  await waitFor(() => expect(screen.queryByRole('button', { name: new RegExp(`${formatShortDateEs(today)}: sangrado`) })).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: new RegExp(`${formatShortDateEs(today)}: sangrado`) })).toBeNull(),
+  );
 });
 
 it('con retraso dice la fecha esperada y no muestra fase ni un próximo periodo ya pasado', async () => {

@@ -14,8 +14,12 @@ export const GOAL_RANGES: Record<Goal, RepRange> = {
 
 export type LoggedSet = { reps: number | null; weight_kg: number | null; rir: number | null };
 export type GymPrescription = {
-  sets: number; reps: number; rir: number; rest_s: number;
-  weight_kg: number | null; progression_note: string | null;
+  sets: number;
+  reps: number;
+  rir: number;
+  rest_s: number;
+  weight_kg: number | null;
+  progression_note: string | null;
   upgrade_ready?: boolean;
 };
 
@@ -44,10 +48,19 @@ export function isLb(kg: number): boolean {
  * Pesos que existen alrededor de `now`, en la unidad en que se anotó. En kilos, quien usa libras recibiría escalones que no
  * tiene: 9.07 kg (20 lb) bajaría a 8 kg, que no es ninguna mancuerna de libras. undefined sin saltos definidos.
  */
-export function weightGrid(place: string, now: number | null): { step: number; down: (kg: number) => number; up: (kg: number) => number; bar: number } | undefined {
+export function weightGrid(
+  place: string,
+  now: number | null,
+): { step: number; down: (kg: number) => number; up: (kg: number) => number; bar: number } | undefined {
   const kgStep = WEIGHT_STEP[place];
   if (kgStep === undefined) return undefined;
-  if (now == null || !isLb(now)) return { step: kgStep, down: (kg) => Math.floor(kg / kgStep + 1e-6) * kgStep, up: (kg) => kg + kgStep, bar: EMPTY_BAR_KG };
+  if (now == null || !isLb(now))
+    return {
+      step: kgStep,
+      down: (kg) => Math.floor(kg / kgStep + 1e-6) * kgStep,
+      up: (kg) => kg + kgStep,
+      bar: EMPTY_BAR_KG,
+    };
   const lb = WEIGHT_STEP_LB[place]!;
   const out = (v: number) => weightIn(v, 'imperial');
   return {
@@ -116,7 +129,8 @@ export function isTooHeavy(sets: readonly LoggedSet[], range: RepRange): boolean
 }
 
 /** ¿Logró las repeticiones en todas las series de trabajo, aunque fueran menos series? */
-export const didReps = (sets: readonly LoggedSet[], range: RepRange): boolean => isHeavyButDone(mainSets(sets).sets, range);
+export const didReps = (sets: readonly LoggedSet[], range: RepRange): boolean =>
+  isHeavyButDone(mainSets(sets).sets, range);
 
 /** Peso de la semana de descarga: 10 % menos, a un peso que exista, y con la barra nunca menos que la barra vacía. null sin saltos definidos. */
 export function deloadWeight(kg: number, place: string): number | null {
@@ -142,7 +156,11 @@ export function lighterWeight(target: number, now: number, place: string): numbe
 }
 
 export function nextGymPrescription(args: {
-  goal: Goal; place: string; last: LoggedSet[] | null; holdProgress: boolean; deload?: boolean;
+  goal: Goal;
+  place: string;
+  last: LoggedSet[] | null;
+  holdProgress: boolean;
+  deload?: boolean;
   /** La sesión anterior a `last`. */
   prev?: LoggedSet[] | null;
   /** Rango del ejercicio; por defecto, el del objetivo. */
@@ -159,9 +177,10 @@ export function nextGymPrescription(args: {
     return { ...base, reps: range.min, weight_kg: null, progression_note: null };
   }
 
-  const weights = WEIGHT_STEP[args.place] !== undefined
-    ? logged.map((s) => s.weight_kg).filter((w): w is number => w != null && Number.isFinite(w) && w > 0)
-    : [];
+  const weights =
+    WEIGHT_STEP[args.place] !== undefined
+      ? logged.map((s) => s.weight_kg).filter((w): w is number => w != null && Number.isFinite(w) && w > 0)
+      : [];
   const weight0 = weights.length > 0 ? Math.max(...weights) : null;
   const grid = weightGrid(args.place, weight0);
   const step = grid?.step;
@@ -172,7 +191,8 @@ export function nextGymPrescription(args: {
   const tooHeavy = weight0 != null && isTooHeavy(logged, range);
   const mean1rm = workingSets.reduce((sum, s) => sum + e1rmWithRir(s), 0) / workingSets.length;
   /** Repeticiones para el peso rebajado: cerca de lo que ya logra, dentro del rango. */
-  const fairReps = (kg: number) => Math.min(range.max, Math.max(range.min, Math.floor(30 * (mean1rm / kg - 1) - range.rir - 1)));
+  const fairReps = (kg: number) =>
+    Math.min(range.max, Math.max(range.min, Math.floor(30 * (mean1rm / kg - 1) - range.rir - 1)));
   const fair = tooHeavy ? lighterWeight(mean1rm / (1 + (range.min + range.rir) / 30), weight0, args.place) : null;
   // Con peso, la meta nunca baja del rango; si ni bajando alcanza, se queda en lo que pudo.
   const reps1 = weight0 != null && !tooHeavy ? Math.max(reps0, range.min) : reps0;
@@ -195,13 +215,19 @@ export function nextGymPrescription(args: {
   }
   if (fair != null && fair < weight0!) {
     return {
-      ...base, reps: fairReps(fair), weight_kg: fair,
+      ...base,
+      reps: fairReps(fair),
+      weight_kg: fair,
       progression_note: `La vez pasada ${workingSets.length}×${reps0} con ${fmt(weight0!)} kg → ${fmt(fair)} kg, para llegar a ${fairReps(fair)} reps`,
     };
   }
   if (args.holdProgress) return repeat;
   const before = mainSets(args.prev ?? []);
-  const twice = isHeavyButDone(workingSets, range) && isHeavyButDone(before.sets, range) && before.weight === weight0 && before.best === reps0;
+  const twice =
+    isHeavyButDone(workingSets, range) &&
+    isHeavyButDone(before.sets, range) &&
+    before.weight === weight0 &&
+    before.best === reps0;
   if (!isCompleted(workingSets, range) && !twice) return repeat;
 
   const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';
@@ -218,7 +244,12 @@ export function nextGymPrescription(args: {
     if (weight0 == null) return { ...base, reps: range.max, weight_kg: null, progression_note: null };
     if (reps0 < repsBeforeJump(weight0, step, range)) {
       if (args.capReps) return { ...repeat, reps: range.max };
-      return { ...base, reps: reps0 + 1, weight_kg: weight0, progression_note: `${prefix} → ${reps0 + 1} reps: el siguiente peso aún queda lejos` };
+      return {
+        ...base,
+        reps: reps0 + 1,
+        weight_kg: weight0,
+        progression_note: `${prefix} → ${reps0 + 1} reps: el siguiente peso aún queda lejos`,
+      };
     }
     const w = grid!.up(weight0);
     const rirs = workingSets.map((s) => s.rir).filter((r): r is number => r != null);
@@ -232,14 +263,14 @@ export function nextGymPrescription(args: {
 const round5 = (n: number) => Math.round(n / 5) * 5;
 
 export function nextWalkMinutes(args: {
-  goal: Goal; dayMinutes: number;
-  lastWalks: { duration_min: number; rpe: number | null }[]; holdProgress: boolean;
+  goal: Goal;
+  dayMinutes: number;
+  lastWalks: { duration_min: number; rpe: number | null }[];
+  holdProgress: boolean;
 }): { minutes: number; pace: 'suave' | 'ligero' | 'rapido'; note: string | null } {
-  const defaultPace: 'suave' | 'ligero' =
-    args.goal === 'ganar' || args.goal === 'rendimiento' ? 'suave' : 'ligero';
+  const defaultPace: 'suave' | 'ligero' = args.goal === 'ganar' || args.goal === 'rendimiento' ? 'suave' : 'ligero';
   if (!args.lastWalks.length) {
-    const start = args.goal === 'perder' ? 40
-      : args.goal === 'mantener' || args.goal === 'recomposicion' ? 30 : 20;
+    const start = args.goal === 'perder' ? 40 : args.goal === 'mantener' || args.goal === 'recomposicion' ? 30 : 20;
     return { minutes: Math.min(start, args.dayMinutes), pace: defaultPace, note: null };
   }
   const avg = args.lastWalks.reduce((a, w) => a + w.duration_min, 0) / args.lastWalks.length;
@@ -250,15 +281,15 @@ export function nextWalkMinutes(args: {
   const grown = hold ? baseRounded : Math.max(round5(avg * 1.1), baseRounded);
   const minutes = Math.min(args.dayMinutes, grown);
   const lastTwo = args.lastWalks.slice(-2);
-  const rapido = !hold && lastTwo.length === 2 &&
-    lastTwo.every((w) => w.rpe != null && w.rpe <= 4);
+  const rapido = !hold && lastTwo.length === 2 && lastTwo.every((w) => w.rpe != null && w.rpe <= 4);
   const note = minutes > baseRounded ? `Subimos de ${baseRounded} a ${minutes} min` : null;
   return { minutes, pace: rapido ? 'rapido' : defaultPace, note };
 }
 
 /** Escala el volumen de referencia de natación (la última sesión sin entrenador cuando existe). */
 export function swimVolumeFactor(args: {
-  last: { distance_m: number; rpe: number | null; target_rpe: number } | null; holdProgress: boolean;
+  last: { distance_m: number; rpe: number | null; target_rpe: number } | null;
+  holdProgress: boolean;
 }): number {
   const l = args.last;
   if (args.holdProgress || !l || l.rpe == null) return 1;
@@ -303,7 +334,8 @@ export function isStalled(sessions: LoggedSet[][], range: RepRange = GOAL_RANGES
   if (sessions.length < 4) return false;
   const last = sessions.slice(0, 4).map(mainSets);
   if (last.some((s) => !s.sets.length || s.weight !== last[0]!.weight)) return false;
-  const score = (s: { sets: RealSet[] }) => s.sets.reduce((sum, x) => sum + x.reps + (x.rir ?? range.rir), 0) / s.sets.length;
+  const score = (s: { sets: RealSet[] }) =>
+    s.sets.reduce((sum, x) => sum + x.reps + (x.rir ?? range.rir), 0) / s.sets.length;
   return last.slice(0, 3).every((s) => !isHeavyButDone(s.sets, range) && score(s) <= score(last[3]!));
 }
 

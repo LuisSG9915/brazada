@@ -2,7 +2,9 @@
 export const MAX_RECORDING_MS = 45_000;
 
 export function voiceSupported(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+  return (
+    typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+  );
 }
 
 export type Recording = { stop: () => Promise<string>; cancel: () => void };
@@ -20,7 +22,9 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const rec = new MediaRecorder(stream);
   const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  rec.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
   const release = () => stream.getTracks().forEach((t) => t.stop());
   let settled = false;
   let cancelled = false;
@@ -48,7 +52,12 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
   });
   finished.catch(() => undefined);
   rec.start();
-  timer = setTimeout(() => { if (rec.state === 'recording') { rec.stop(); onAutoStop?.(); } }, MAX_RECORDING_MS);
+  timer = setTimeout(() => {
+    if (rec.state === 'recording') {
+      rec.stop();
+      onAutoStop?.();
+    }
+  }, MAX_RECORDING_MS);
   return {
     async stop() {
       clearTimeout(timer);

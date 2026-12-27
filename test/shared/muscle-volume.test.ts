@@ -87,7 +87,12 @@ describe('muscle-volume', () => {
 
   it('el cardio de máquina cuenta sobre todo en piernas y dice que es cardio', () => {
     const snap = computeMuscleSnapshot({
-      today: '2026-12-26', period: 'day', offset: 0, gymSets: [], swimSets: [], exercises: [],
+      today: '2026-12-26',
+      period: 'day',
+      offset: 0,
+      gymSets: [],
+      swimSets: [],
+      exercises: [],
       workouts: [{ id: 'e', local_date: '2026-12-26', kind: 'other', activity: 'cardio', duration_min: 36 }],
     });
     expect(snap.muscles.pierna.series).toBe(3);

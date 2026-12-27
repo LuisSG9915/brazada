@@ -7,24 +7,29 @@ import { workersAi } from './workers-ai';
 
 export type AiCtx = { env: Env; userId: string; kind: string; provider?: AiProvider };
 export type AiResult<T> =
-  | { ok: true; data: T; runId: string }
-  | { ok: false; error: 'no_entendido' | 'cuota_ia'; runId?: string };
+  { ok: true; data: T; runId: string } | { ok: false; error: 'no_entendido' | 'cuota_ia'; runId?: string };
 
 /** Cuota diaria de usos de IA del usuario (texto, visión y voz comparten el mismo contador `ai_runs`). */
 export async function aiQuota(env: Env, userId: string): Promise<{ exceeded: boolean; today: string }> {
   const user = await env.DB.prepare('SELECT tz, ai_daily_quota FROM users WHERE id = ?')
-    .bind(userId).first<{ tz: string; ai_daily_quota: number }>();
+    .bind(userId)
+    .first<{ tz: string; ai_daily_quota: number }>();
   const tz = user?.tz ?? 'America/Mexico_City';
   const quota = user?.ai_daily_quota ?? 60;
   const today = localDate(new Date().toISOString(), tz);
   const used = await env.DB.prepare(
     "SELECT count(*) n FROM ai_runs WHERE user_id = ? AND local_date = ? AND status != 'error'",
-  ).bind(userId, today).first<{ n: number }>();
+  )
+    .bind(userId, today)
+    .first<{ n: number }>();
   return { exceeded: (used?.n ?? 0) >= quota, today };
 }
 
 export async function runAi<T>(
-  ctx: AiCtx, req: AiRequest, schema: z.ZodType<T>, tiers: AiTier[] = ['standard', 'strong'],
+  ctx: AiCtx,
+  req: AiRequest,
+  schema: z.ZodType<T>,
+  tiers: AiTier[] = ['standard', 'strong'],
 ): Promise<AiResult<T>> {
   const { env, userId, kind } = ctx;
   const q = await aiQuota(env, userId);
@@ -47,8 +52,10 @@ export async function runAi<T>(
       outTok = out.outputTokens;
       try {
         const parsed = schema.safeParse(JSON.parse(extractJson(out.text)));
-        if (parsed.success) { status = 'ok'; data = parsed.data; }
-        else error = parsed.error.message;
+        if (parsed.success) {
+          status = 'ok';
+          data = parsed.data;
+        } else error = parsed.error.message;
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }
@@ -61,8 +68,23 @@ export async function runAi<T>(
     await env.DB.prepare(
       `INSERT INTO ai_runs (id,user_id,kind,provider,model,input_tokens,output_tokens,cost_usd,latency_ms,status,error,local_date,created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).bind(id, userId, kind, provider.name, provider.model, inTok ?? null, outTok ?? null, cost,
-      Date.now() - t0, status, error ? error.slice(0, 500) : null, today, new Date().toISOString()).run();
+    )
+      .bind(
+        id,
+        userId,
+        kind,
+        provider.name,
+        provider.model,
+        inTok ?? null,
+        outTok ?? null,
+        cost,
+        Date.now() - t0,
+        status,
+        error ? error.slice(0, 500) : null,
+        today,
+        new Date().toISOString(),
+      )
+      .run();
     lastRunId = id;
     if (status === 'ok') return { ok: true, data: data as T, runId: id };
     // Solo escala a 'strong' si la respuesta fue inválida; en errores de red/proveedor no reintenta con reasoning alto.

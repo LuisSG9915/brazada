@@ -4,13 +4,39 @@ import { KEEP_IF_NULL } from '../../shared/entity-constants';
 import { setUserTz } from '../today';
 
 export const ENTITIES: EntityName[] = [
-  'meal', 'meal_item', 'recipe', 'recipe_item', 'water_log', 'workout',
-  'swim_set', 'gym_set', 'wellness', 'body_metric', 'profile', 'plan', 'cycle_log', 'practice_log', 'medication', 'medication_log', 'day_status', 'goal', 'week_goal',
-  'habit', 'habit_log', 'routine',
+  'meal',
+  'meal_item',
+  'recipe',
+  'recipe_item',
+  'water_log',
+  'workout',
+  'swim_set',
+  'gym_set',
+  'wellness',
+  'body_metric',
+  'profile',
+  'plan',
+  'cycle_log',
+  'practice_log',
+  'medication',
+  'medication_log',
+  'day_status',
+  'goal',
+  'week_goal',
+  'habit',
+  'habit_log',
+  'routine',
 ];
 
 export type Row = Record<string, unknown> & { id: string; updated_at?: string; deleted_at?: string | null };
-export type OutboxEntry = { seq?: number; id: string; entity: EntityName; op: 'upsert' | 'delete'; data: Record<string, unknown>; updated_at: string };
+export type OutboxEntry = {
+  seq?: number;
+  id: string;
+  entity: EntityName;
+  op: 'upsert' | 'delete';
+  data: Record<string, unknown>;
+  updated_at: string;
+};
 export type MetaEntry = { key: string; value: unknown };
 export type RejectedEntry = { id: string; entity: EntityName; reason: string; at: string };
 export type PendingAiStatus = 'pending' | 'processing' | 'ready' | 'error';
@@ -41,10 +67,13 @@ export const MAX_PENDING_AI_ITEMS = 20;
 export const MAX_PENDING_AI_BYTES = 15_000_000;
 
 export class PendingAiFullError extends Error {
-  constructor() { super('La bandeja de pendientes está llena. Revisa o descarta algunos antes de agregar más.'); }
+  constructor() {
+    super('La bandeja de pendientes está llena. Revisa o descarta algunos antes de agregar más.');
+  }
 }
 
-const entryBytes = (e: Pick<PendingAiEntry, 'text' | 'photo_data_url'>) => (e.photo_data_url?.length ?? 0) + (e.text?.length ?? 0) * 2;
+const entryBytes = (e: Pick<PendingAiEntry, 'text' | 'photo_data_url'>) =>
+  (e.photo_data_url?.length ?? 0) + (e.text?.length ?? 0) * 2;
 
 class LocalDb extends Dexie {
   outbox!: Table<OutboxEntry, number>;
@@ -86,11 +115,17 @@ class LocalDb extends Dexie {
     this.version(4).stores(v4Stores);
     const v5Stores = { ...v4Stores, pending_ai: 'id, status, local_date, created_at' };
     this.version(5).stores(v5Stores);
-    this.version(6).stores(v5Stores).upgrade((tx) =>
-      tx.table('pending_ai').toCollection().modify((e: PendingAiEntry) => {
-        if (!e.kind) e.kind = 'meal';
-        if (e.attempts == null) e.attempts = 0;
-      }));
+    this.version(6)
+      .stores(v5Stores)
+      .upgrade((tx) =>
+        tx
+          .table('pending_ai')
+          .toCollection()
+          .modify((e: PendingAiEntry) => {
+            if (!e.kind) e.kind = 'meal';
+            if (e.attempts == null) e.attempts = 0;
+          }),
+      );
     // v7: tabla `plan` (planes multi-semana).
     const v7Stores = { ...v5Stores, plan: 'id, start_date, updated_at' };
     this.version(7).stores(v7Stores);
@@ -101,7 +136,11 @@ class LocalDb extends Dexie {
     const v9Stores = { ...v8Stores, practice_log: 'id, local_date, updated_at' };
     this.version(9).stores(v9Stores);
     // v10: tablas `medication` y `medication_log` (medicamentos y suplementos; el log se busca por medicamento).
-    const v10Stores = { ...v9Stores, medication: 'id, updated_at', medication_log: 'id, local_date, medication_id, updated_at' };
+    const v10Stores = {
+      ...v9Stores,
+      medication: 'id, updated_at',
+      medication_log: 'id, local_date, medication_id, updated_at',
+    };
     this.version(10).stores(v10Stores);
     // v11: tabla `day_status` (marca de «día completo»).
     const v11Stores = { ...v10Stores, day_status: 'id, local_date, updated_at' };
@@ -110,14 +149,22 @@ class LocalDb extends Dexie {
     const v12Stores = { ...v11Stores, goal: 'id, local_date, updated_at' };
     this.version(12).stores(v12Stores);
     // v13: tabla `week_goal` (metas de la semana) e índice para el historial de un ejercicio.
-    const v13Stores = { ...v12Stores, week_goal: 'id, week_start, updated_at', gym_set: 'id, workout_id, exercise_id, updated_at' };
+    const v13Stores = {
+      ...v12Stores,
+      week_goal: 'id, week_start, updated_at',
+      gym_set: 'id, workout_id, exercise_id, updated_at',
+    };
     this.version(13).stores(v13Stores);
     // v14: tablas `habit` y `habit_log`. El servidor no las mandaba a versiones anteriores: sin cursor, la siguiente
     // sincronización trae todo y no se pierden los hábitos creados en otro teléfono.
     const v14Stores = { ...v13Stores, habit: 'id, updated_at', habit_log: 'id, local_date, habit_id, updated_at' };
-    this.version(14).stores(v14Stores).upgrade((tx) => tx.table('meta').delete('cursor'));
+    this.version(14)
+      .stores(v14Stores)
+      .upgrade((tx) => tx.table('meta').delete('cursor'));
     // v15: tabla `routine` (rutinas propias), por la misma razón sin cursor.
-    this.version(15).stores({ ...v14Stores, routine: 'id, updated_at' }).upgrade((tx) => tx.table('meta').delete('cursor'));
+    this.version(15)
+      .stores({ ...v14Stores, routine: 'id, updated_at' })
+      .upgrade((tx) => tx.table('meta').delete('cursor'));
   }
 }
 
@@ -156,7 +203,11 @@ export async function save(entity: EntityName, data: Record<string, unknown>): P
 function requestBackgroundSync() {
   if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
   void navigator.serviceWorker.ready
-    .then((reg) => (reg as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register('brazada-sync'))
+    .then((reg) =>
+      (reg as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register(
+        'brazada-sync',
+      ),
+    )
     .catch(() => undefined);
 }
 
@@ -191,7 +242,10 @@ export async function requeueConsentRejected(): Promise<number> {
   let n = 0;
   for (const r of mine) {
     const row = await localDb.table(r.entity).get(r.id);
-    if (row && !(row as Row).deleted_at) { await save(r.entity, row as Record<string, unknown>); n++; }
+    if (row && !(row as Row).deleted_at) {
+      await save(r.entity, row as Record<string, unknown>);
+      n++;
+    }
   }
   await localDb.meta.put({ key: 'rejected', value: all.filter((r) => r.reason !== 'consentimiento_requerido') });
   return n;
@@ -241,8 +295,9 @@ export async function claimPendingAi(id: string): Promise<PendingAiEntry | null>
 
 /** Libera reclamos que quedaron colgados (la app murió a la mitad). */
 export async function releaseStalePendingAi(maxAgeMs = 2 * 60_000, now = Date.now()): Promise<number> {
-  const stale = (await localDb.pending_ai.where('status').equals('processing').toArray())
-    .filter((e) => !e.claimed_at || now - Date.parse(e.claimed_at) > maxAgeMs);
+  const stale = (await localDb.pending_ai.where('status').equals('processing').toArray()).filter(
+    (e) => !e.claimed_at || now - Date.parse(e.claimed_at) > maxAgeMs,
+  );
   for (const e of stale) await localDb.pending_ai.update(e.id, { status: 'pending', claimed_at: undefined });
   return stale.length;
 }
@@ -269,7 +324,9 @@ export async function clearLocalData(): Promise<void> {
     for (const k of Object.keys(sessionStorage)) {
       if (k.startsWith('brazada.')) sessionStorage.removeItem(k);
     }
-  } catch { /* almacenamiento no disponible */ }
+  } catch {
+    /* almacenamiento no disponible */
+  }
   setUserTz(null);
   // El widget vive fuera de la base local: sin esto seguiría mostrando los datos de la cuenta anterior.
   await import('../widget').then((m) => m.clearWidget()).catch(() => undefined);

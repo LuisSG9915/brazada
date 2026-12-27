@@ -31,7 +31,15 @@ vi.mock('@capgo/capacitor-health', () => ({ Health }));
 vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => apiFetch(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: (...a: any[]) => syncNow(...a) }));
 
-import { buildPayload, bridgeType, hcSync, autoSyncHealthConnect, loadHcDiag, startHealthConnectWatch, stopHealthConnectWatch } from '../../src/web/health-connect';
+import {
+  buildPayload,
+  bridgeType,
+  hcSync,
+  autoSyncHealthConnect,
+  loadHcDiag,
+  startHealthConnectWatch,
+  stopHealthConnectWatch,
+} from '../../src/web/health-connect';
 import { HealthConnectCard } from '../../src/web/components/HealthConnectCard';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
@@ -77,34 +85,85 @@ it('mapea tipos de Health Connect a los del puente', () => {
 it('arma el día: sueño por día de despertar, FC reposo, VFC promedio y entreno con FC', () => {
   const p = buildPayload('2026-12-09', TZ, {
     sleep: [
-      s({ startDate: '2026-12-09T05:40:00Z', endDate: '2026-12-09T12:55:00Z', stages: [{ stage: 'deep', durationMinutes: 85 }, { stage: 'light', durationMinutes: 200 }] }),
+      s({
+        startDate: '2026-12-09T05:40:00Z',
+        endDate: '2026-12-09T12:55:00Z',
+        stages: [
+          { stage: 'deep', durationMinutes: 85 },
+          { stage: 'light', durationMinutes: 200 },
+        ],
+      }),
       s({ startDate: '2026-12-09T20:00:00Z', endDate: '2026-12-09T20:30:00Z' }), // siesta corta, gana la larga
     ],
     restingHr: [{ startDate: '2026-12-09T14:00:00Z', endDate: '2026-12-09T14:00:00Z', value: 54.4 }] as any,
-    hrv: [{ startDate: '2026-12-09T10:00:00Z', value: 40 }, { startDate: '2026-12-09T11:00:00Z', value: 50 }] as any,
-    hr: [{ startDate: '2026-12-09T13:35:00Z', value: 130 }, { startDate: '2026-12-09T13:50:00Z', value: 150 }, { startDate: '2026-12-09T18:00:00Z', value: 60 }] as any,
-    workouts: [{ workoutType: 'swimmingPool', duration: 3120, totalDistance: 2000.4, totalEnergyBurned: 480, startDate: '2026-12-09T13:30:00Z', endDate: '2026-12-09T14:22:00Z', platformId: 'hc-1' }],
+    hrv: [
+      { startDate: '2026-12-09T10:00:00Z', value: 40 },
+      { startDate: '2026-12-09T11:00:00Z', value: 50 },
+    ] as any,
+    hr: [
+      { startDate: '2026-12-09T13:35:00Z', value: 130 },
+      { startDate: '2026-12-09T13:50:00Z', value: 150 },
+      { startDate: '2026-12-09T18:00:00Z', value: 60 },
+    ] as any,
+    workouts: [
+      {
+        workoutType: 'swimmingPool',
+        duration: 3120,
+        totalDistance: 2000.4,
+        totalEnergyBurned: 480,
+        startDate: '2026-12-09T13:30:00Z',
+        endDate: '2026-12-09T14:22:00Z',
+        platformId: 'hc-1',
+      },
+    ],
   } as any);
   expect(p).toEqual({
-    date: '2026-12-09', source: 'health_connect',
+    date: '2026-12-09',
+    source: 'health_connect',
     sleep: { start: '2026-12-09T05:40:00Z', end: '2026-12-09T12:55:00Z', deep_min: 85, light_min: 200 },
-    resting_hr: 54, hrv_ms: 45,
-    workouts: [{ external_id: 'hc-1', type: 'swim_pool', start: '2026-12-09T13:30:00Z', duration_s: 3120, distance_m: 2000, avg_hr: 140, max_hr: 150, kcal: 480 }],
+    resting_hr: 54,
+    hrv_ms: 45,
+    workouts: [
+      {
+        external_id: 'hc-1',
+        type: 'swim_pool',
+        start: '2026-12-09T13:30:00Z',
+        duration_s: 3120,
+        distance_m: 2000,
+        avg_hr: 140,
+        max_hr: 150,
+        kcal: 480,
+      },
+    ],
   });
 });
 
 it('sueño con fases: minutos por fase, despertares internos y segmentos', () => {
-  const seg = (stage: string, a: string, b: string, m: number) => ({ stage, startDate: a, endDate: b, durationMinutes: m });
+  const seg = (stage: string, a: string, b: string, m: number) => ({
+    stage,
+    startDate: a,
+    endDate: b,
+    durationMinutes: m,
+  });
   const p: any = buildPayload('2026-12-09', TZ, {
-    sleep: [s({ startDate: '2026-12-09T06:00:00Z', endDate: '2026-12-09T09:00:00Z', stages: [
-      seg('awake', '2026-12-09T06:00:00Z', '2026-12-09T06:05:00Z', 5),
-      seg('light', '2026-12-09T06:05:00Z', '2026-12-09T07:00:00Z', 55),
-      seg('awake', '2026-12-09T07:00:00Z', '2026-12-09T07:10:00Z', 10),
-      seg('deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z', 49.6),
-      seg('rem', '2026-12-09T08:00:00Z', '2026-12-09T08:55:00Z', 55.4),
-      seg('awake', '2026-12-09T08:55:00Z', '2026-12-09T09:00:00Z', 5),
-    ] })],
-    restingHr: [], hrv: [], hr: [], workouts: [],
+    sleep: [
+      s({
+        startDate: '2026-12-09T06:00:00Z',
+        endDate: '2026-12-09T09:00:00Z',
+        stages: [
+          seg('awake', '2026-12-09T06:00:00Z', '2026-12-09T06:05:00Z', 5),
+          seg('light', '2026-12-09T06:05:00Z', '2026-12-09T07:00:00Z', 55),
+          seg('awake', '2026-12-09T07:00:00Z', '2026-12-09T07:10:00Z', 10),
+          seg('deep', '2026-12-09T07:10:00Z', '2026-12-09T08:00:00Z', 49.6),
+          seg('rem', '2026-12-09T08:00:00Z', '2026-12-09T08:55:00Z', 55.4),
+          seg('awake', '2026-12-09T08:55:00Z', '2026-12-09T09:00:00Z', 5),
+        ],
+      }),
+    ],
+    restingHr: [],
+    hrv: [],
+    hr: [],
+    workouts: [],
   } as any);
   expect(p.sleep).toMatchObject({ deep_min: 50, rem_min: 55, light_min: 55, awake_min: 20, awakenings: 1 });
   expect(p.sleep.stages).toHaveLength(6);
@@ -116,7 +175,9 @@ it('sin datos del día → null', () => {
 });
 
 it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 52 }] : [],
@@ -133,7 +194,9 @@ it('hcSync sube los datos y ejecuta syncNow para bajarlos a Dexie inmediatamente
 });
 
 it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización ya subida', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -146,7 +209,9 @@ it('hcSync ignora un fallo transitorio de syncNow sin fallar la sincronización 
 });
 
 it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el error como diagnóstico', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   const nowIso = new Date().toISOString();
   Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
     samples: dataType === 'restingHeartRate' ? [{ startDate: nowIso, endDate: nowIso, value: 55 }] : [],
@@ -163,7 +228,9 @@ it('hcSync no llama syncNow si falla /api/integrations/health-sync y guarda el e
 });
 
 it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permisos faltantes', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.checkAuthorization.mockResolvedValue({
     readAuthorized: ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts'],
   });
@@ -180,7 +247,9 @@ it('hcSync guarda el diagnóstico en meta hc_diag y en localStorage, con permiso
 });
 
 it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');
   Health.isAvailable.mockResolvedValue({ available: true });
@@ -199,7 +268,9 @@ it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena l
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
 
   startHealthConnectWatch(TZ);
   window.dispatchEvent(new Event('online'));
@@ -226,7 +297,9 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
   Health.readSamples.mockResolvedValue({ samples: [] });
   Health.queryWorkouts.mockResolvedValue({ workouts: [] });
   apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
 
   startHealthConnectWatch(TZ);
   stopHealthConnectWatch();
@@ -236,7 +309,9 @@ it('stopHealthConnectWatch deja de reintentar', async () => {
 });
 
 it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar ahora', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const nowIso = new Date().toISOString();
@@ -254,7 +329,9 @@ it('HealthConnectCard dispara una sola llamada a syncNow al pulsar Sincronizar a
 });
 
 it('HealthConnectCard muestra los días con datos del reloj, el último error y ofrece Reintentar', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
   const today = todayLocal();
@@ -281,14 +358,30 @@ it('HealthConnectCard muestra los días con datos del reloj, el último error y 
 
 it('buildPayload incluye el último peso y los pasos del día', async () => {
   const { buildPayload } = await import('../../src/web/health-connect');
-  const at = (value: number, h: number) => ({ value, startDate: `2026-12-12T${h}:00:00Z`, endDate: `2026-12-12T${h}:00:00Z` }) as any;
+  const at = (value: number, h: number) =>
+    ({ value, startDate: `2026-12-12T${h}:00:00Z`, endDate: `2026-12-12T${h}:00:00Z` }) as any;
   const p = buildPayload('2026-12-12', 'America/Mexico_City', {
-    sleep: [], restingHr: [], hrv: [], hr: [], workouts: [], weight: [at(71, 14), at(70.4, 20)], steps: { '2026-12-12': 8123 },
+    sleep: [],
+    restingHr: [],
+    hrv: [],
+    hr: [],
+    workouts: [],
+    weight: [at(71, 14), at(70.4, 20)],
+    steps: { '2026-12-12': 8123 },
   });
   expect(p).toMatchObject({ weight_kg: 70.4, steps: 8123 });
 });
 
-const ALL = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps', 'calories'];
+const ALL = [
+  'sleep',
+  'restingHeartRate',
+  'heartRateVariability',
+  'heartRate',
+  'workouts',
+  'weight',
+  'steps',
+  'calories',
+];
 /** FC en reposo de hoy; la VFC falla como lo hace el plugin sin permiso. */
 function hrvFails() {
   const nowIso = new Date().toISOString();
@@ -300,7 +393,9 @@ function hrvFails() {
 }
 
 it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.isAvailable.mockResolvedValue({ available: true });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL.filter((t) => t !== 'heartRateVariability') });
   hrvFails();
@@ -312,7 +407,9 @@ it('un permiso negado no tumba el resto y la tarjeta dice cuál falta', async ()
 });
 
 it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la marca', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
   hrvFails();
   expect(await hcSync(TZ)).toMatchObject({ error: 'SecurityException', missingPermission: [] });
@@ -320,22 +417,42 @@ it('con permiso concedido, un fallo de lectura sigue siendo error y no avanza la
 });
 
 it('al conceder un permiso que faltaba se vuelve a leer el historial de 90 días', async () => {
-  localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
   localStorage.setItem('hc_last_sync', String(Date.now()));
-  await localDb.meta.put({ key: 'hc_diag', value: { days: 1, samples: 1, error: null, missingPermission: ['heartRateVariability'], at: 'x' } });
+  await localDb.meta.put({
+    key: 'hc_diag',
+    value: { days: 1, samples: 1, error: null, missingPermission: ['heartRateVariability'], at: 'x' },
+  });
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
   apiFetch.mockImplementation(async () => new Response('{}', { status: 200 }));
   await hcSync(TZ);
-  const oldest = Math.min(...Health.readSamples.mock.calls.filter(([o]) => o.dataType === 'heartRateVariability').map(([o]) => Date.parse(o.startDate)));
+  const oldest = Math.min(
+    ...Health.readSamples.mock.calls
+      .filter(([o]) => o.dataType === 'heartRateVariability')
+      .map(([o]) => Date.parse(o.startDate)),
+  );
   expect(Date.now() - oldest).toBeGreaterThan(85 * 86_400_000);
   expect(localStorage.getItem('hc_backfilled')).toBe('1');
 });
 
 /** Lecturas de FC cada `stepMin` minutos desde `start`. */
 const beats = (start: string, stepMin: number, values: number[]) =>
-  values.map((value, i) => { const t = new Date(Date.parse(start) + i * stepMin * 60_000).toISOString(); return { startDate: t, endDate: t, value }; }) as any[];
+  values.map((value, i) => {
+    const t = new Date(Date.parse(start) + i * stepMin * 60_000).toISOString();
+    return { startDate: t, endDate: t, value };
+  }) as any[];
 const NIGHT = { startDate: '2026-12-09T06:00:00Z', endDate: '2026-12-09T12:00:00Z' };
-const dayWith = (o: any) => buildPayload('2026-12-09', TZ, { sleep: [s(NIGHT)], restingHr: [], hrv: [], hr: [], workouts: [], ...o } as any) as any;
+const dayWith = (o: any) =>
+  buildPayload('2026-12-09', TZ, {
+    sleep: [s(NIGHT)],
+    restingHr: [],
+    hrv: [],
+    hr: [],
+    workouts: [],
+    ...o,
+  } as any) as any;
 
 it('sin FC en reposo del reloj, la estima con el percentil 20 de la FC durante el sueño', () => {
   // 21 lecturas, una por cubeta: 50..70; el percentil 20 es la quinta más baja (índice 4).
@@ -356,30 +473,49 @@ it('una ráfaga de lecturas pesa como una sola cubeta de 5 minutos', () => {
 
 it('ignora lecturas imposibles o fuera de la noche', () => {
   const ok = beats(NIGHT.startDate, 10, Array(20).fill(58));
-  const bad = [...beats('2026-12-09T09:30:00Z', 5, Array(20).fill(20)), ...beats('2026-12-09T12:00:00Z', 5, Array(20).fill(40))];
+  const bad = [
+    ...beats('2026-12-09T09:30:00Z', 5, Array(20).fill(20)),
+    ...beats('2026-12-09T12:00:00Z', 5, Array(20).fill(40)),
+  ];
   expect(dayWith({ nightHr: { '2026-12-09': [...ok, ...bad] } }).resting_hr).toBe(58);
 });
 
 it('no estima con menos de 12 cubetas ni con una siesta de menos de 3 horas', () => {
-  expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(11).fill(55)) } }).resting_hr).toBeUndefined();
+  expect(
+    dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(11).fill(55)) } }).resting_hr,
+  ).toBeUndefined();
   expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(12).fill(55)) } }).resting_hr).toBe(55);
   const nap = s({ startDate: '2026-12-09T20:00:00Z', endDate: '2026-12-09T22:59:00Z' });
-  expect(dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } }).resting_hr).toBeUndefined();
+  expect(
+    dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } }).resting_hr,
+  ).toBeUndefined();
 });
 
 /** Noche de 7 h que terminó hace una hora, con FC cada 10 min; `over` cambia lo que responde un tipo de dato. */
 function mockNight(over: Record<string, () => any[]> = {}) {
-  const end = Date.now() - 3_600_000, start = end - 7 * 3_600_000;
+  const end = Date.now() - 3_600_000,
+    start = end - 7 * 3_600_000;
   const night = { startDate: new Date(start).toISOString(), endDate: new Date(end).toISOString() };
-  const byType: Record<string, () => any[]> = { sleep: () => [s(night)], heartRate: () => beats(night.startDate, 10, Array(42).fill(52)), ...over };
+  const byType: Record<string, () => any[]> = {
+    sleep: () => [s(night)],
+    heartRate: () => beats(night.startDate, 10, Array(42).fill(52)),
+    ...over,
+  };
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: ALL });
-  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({ samples: byType[dataType]?.() ?? [] }));
+  Health.readSamples.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: byType[dataType]?.() ?? [],
+  }));
   apiFetch.mockImplementation(async () => new Response('{}', { status: 200 }));
   return night;
 }
 const sentBodies = () => apiFetch.mock.calls.map(([, o]) => JSON.parse(o.body));
 const hrReads = () => Health.readSamples.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'heartRate');
-const backfillDone = () => { localStorage.setItem('hc_backfilled', '1'); localStorage.setItem('hc_backfilled_rhr', '1'); localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]'); localStorage.setItem('hc_last_sync', String(Date.now())); };
+const backfillDone = () => {
+  localStorage.setItem('hc_backfilled', '1');
+  localStorage.setItem('hc_backfilled_rhr', '1');
+  localStorage.setItem('hc_backfilled_types', '["calories","oxygenSaturation"]');
+  localStorage.setItem('hc_last_sync', String(Date.now()));
+};
 
 it('hcSync lee la FC de la noche y manda la FC en reposo estimada', async () => {
   backfillDone();
@@ -391,7 +527,9 @@ it('hcSync lee la FC de la noche y manda la FC en reposo estimada', async () => 
 
 it('hcSync no lee la FC de la noche si el reloj ya dio la FC en reposo o falta el permiso', async () => {
   backfillDone();
-  const night = mockNight({ restingHeartRate: () => [{ startDate: night.endDate, endDate: night.endDate, value: 60 }] });
+  const night = mockNight({
+    restingHeartRate: () => [{ startDate: night.endDate, endDate: night.endDate, value: 60 }],
+  });
   await hcSync(TZ);
   expect(hrReads()).toHaveLength(0);
   mockNight();
@@ -401,7 +539,11 @@ it('hcSync no lee la FC de la noche si el reloj ya dio la FC en reposo o falta e
 });
 
 it('si falla la FC de la noche se sube el resto y el historial queda pendiente de estimar', async () => {
-  mockNight({ heartRate: () => { throw new Error('rate limited'); } });
+  mockNight({
+    heartRate: () => {
+      throw new Error('rate limited');
+    },
+  });
   expect(await hcSync(TZ)).toMatchObject({ days: 1, error: null });
   expect(sentBodies()[0].resting_hr).toBeUndefined();
   expect(localStorage.getItem('hc_backfilled')).toBe('1');
@@ -412,7 +554,13 @@ it('quien ya tenía el historial lo vuelve a leer una vez para estimar la FC en 
   backfillDone();
   localStorage.removeItem('hc_backfilled_rhr');
   mockNight();
-  const oldestSleep = () => Math.min(...Health.readSamples.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'sleep').map((o) => Date.parse(o.startDate)));
+  const oldestSleep = () =>
+    Math.min(
+      ...Health.readSamples.mock.calls
+        .map(([o]) => o)
+        .filter((o) => o.dataType === 'sleep')
+        .map((o) => Date.parse(o.startDate)),
+    );
   await hcSync(TZ);
   expect(Date.now() - oldestSleep()).toBeGreaterThan(85 * 86_400_000);
   Health.readSamples.mockClear();
@@ -423,7 +571,12 @@ it('quien ya tenía el historial lo vuelve a leer una vez para estimar la FC en 
 const androidApp = (oxygenDeclared?: boolean) => {
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');
-  bgStatus.mockResolvedValue({ available: true, enabled: false, granted: false, ...(oxygenDeclared == null ? {} : { oxygenDeclared }) });
+  bgStatus.mockResolvedValue({
+    available: true,
+    enabled: false,
+    granted: false,
+    ...(oxygenDeclared == null ? {} : { oxygenDeclared }),
+  });
 };
 const OXY = [...ALL, 'oxygenSaturation'];
 
@@ -438,11 +591,15 @@ it('un APK que no declara SpO₂ no la pide, no la lee ni la da por faltante', a
 
 it('hcSync manda SpO₂ de la noche y kcal activas del día', async () => {
   backfillDone();
-  const night = mockNight({ oxygenSaturation: () => [{ startDate: night.startDate, endDate: night.startDate, value: 96 }] });
+  const night = mockNight({
+    oxygenSaturation: () => [{ startDate: night.startDate, endDate: night.startDate, value: 96 }],
+  });
   androidApp(true);
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: OXY });
   const at = new Date().toISOString();
-  Health.queryAggregated.mockImplementation(async ({ dataType }: { dataType: string }) => ({ samples: dataType === 'calories' ? [{ startDate: at, endDate: at, value: 420.4 }] : [] }));
+  Health.queryAggregated.mockImplementation(async ({ dataType }: { dataType: string }) => ({
+    samples: dataType === 'calories' ? [{ startDate: at, endDate: at, value: 420.4 }] : [],
+  }));
   expect((await hcSync(TZ)).error).toBeNull();
   expect(sentBodies().find((b) => b.sleep)?.spo2_pct).toBe(96);
   expect(sentBodies().find((b) => b.active_kcal != null)?.active_kcal).toBe(420);
@@ -450,7 +607,11 @@ it('hcSync manda SpO₂ de la noche y kcal activas del día', async () => {
 
 it('si fallan SpO₂ y kcal activas, el resto se sincroniza', async () => {
   backfillDone();
-  mockNight({ oxygenSaturation: () => { throw new Error('x'); } });
+  mockNight({
+    oxygenSaturation: () => {
+      throw new Error('x');
+    },
+  });
   androidApp(true);
   Health.checkAuthorization.mockResolvedValue({ readAuthorized: OXY });
   Health.queryAggregated.mockRejectedValue(new Error('x'));
@@ -461,7 +622,14 @@ it('al conceder un dato nuevo lee su historial una sola vez', async () => {
   backfillDone();
   localStorage.removeItem('hc_backfilled_types');
   mockNight();
-  const span = () => Date.now() - Math.min(...Health.queryAggregated.mock.calls.map(([o]) => o).filter((o) => o.dataType === 'calories').map((o) => Date.parse(o.startDate)));
+  const span = () =>
+    Date.now() -
+    Math.min(
+      ...Health.queryAggregated.mock.calls
+        .map(([o]) => o)
+        .filter((o) => o.dataType === 'calories')
+        .map((o) => Date.parse(o.startDate)),
+    );
   await hcSync(TZ);
   expect(span()).toBeGreaterThan(85 * 86_400_000);
   Health.queryAggregated.mockClear();

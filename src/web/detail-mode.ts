@@ -13,8 +13,11 @@ export function isDetailMode(): boolean {
 /** Solo caché local (p. ej. al recibir el perfil del servidor). */
 export function cacheDetailMode(on: boolean): void {
   try {
-    if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY);
-  } catch { /* sin almacenamiento */ }
+    if (on) localStorage.setItem(KEY, '1');
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 export function setDetailMode(on: boolean): void {

@@ -16,7 +16,16 @@ const CHUNK_DAYS = 30;
 const SPO2_LIMIT = 50_000; // por ventana de 30 días: el reloj puede medir cada minuto
 const PARALLEL = 5;
 const AUTO_SYNC_MIN_MS = 6 * 3_600_000;
-const READ = ['sleep', 'restingHeartRate', 'heartRateVariability', 'heartRate', 'workouts', 'weight', 'steps', 'calories'] as const;
+const READ = [
+  'sleep',
+  'restingHeartRate',
+  'heartRateVariability',
+  'heartRate',
+  'workouts',
+  'weight',
+  'steps',
+  'calories',
+] as const;
 /** Datos que se sumaron cuando ya había gente sincronizando. */
 const LATER_TYPES = ['calories', 'oxygenSaturation'] as const;
 type ReadType = (typeof READ)[number] | 'oxygenSaturation';
@@ -46,8 +55,16 @@ export const HC_DIAG_KEY = 'hc_diag';
 
 /** Guarda el último resultado en Dexie y localStorage (el diagnóstico sobrevive al cierre de la pestaña). */
 export async function saveHcDiag(d: HcSyncResult): Promise<void> {
-  try { await localDb.meta.put({ key: HC_DIAG_KEY, value: d }); } catch { /* sin base local */ }
-  try { localStorage.setItem(HC_DIAG_KEY, JSON.stringify(d)); } catch { /* sin almacenamiento */ }
+  try {
+    await localDb.meta.put({ key: HC_DIAG_KEY, value: d });
+  } catch {
+    /* sin base local */
+  }
+  try {
+    localStorage.setItem(HC_DIAG_KEY, JSON.stringify(d));
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** Lee el último diagnóstico: primero Dexie, luego localStorage. null si nunca hubo sincronización. */
@@ -55,11 +72,15 @@ export async function loadHcDiag(): Promise<HcSyncResult | null> {
   try {
     const row = await localDb.meta.get(HC_DIAG_KEY);
     if (row?.value) return row.value as HcSyncResult;
-  } catch { /* sin base local */ }
+  } catch {
+    /* sin base local */
+  }
   try {
     const raw = localStorage.getItem(HC_DIAG_KEY);
     return raw ? (JSON.parse(raw) as HcSyncResult) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Permisos de lectura que el teléfono no ha concedido (falla abierta: lista vacía). */
@@ -68,13 +89,20 @@ async function missingReadPermissions(): Promise<string[]> {
     const types = await readTypes();
     const st = await Health.checkAuthorization({ read: types });
     return types.filter((t) => !st.readAuthorized.includes(t));
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 export const isHealthConnectHost = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
 export function lastSync(): number | null {
-  try { const v = Number(localStorage.getItem(LS_KEY)); return v > 0 ? v : null; } catch { return null; }
+  try {
+    const v = Number(localStorage.getItem(LS_KEY));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function hcStatus(): Promise<{ available: boolean; authorized: boolean; missing?: boolean }> {
@@ -109,7 +137,9 @@ export function bridgeType(t: string): string {
 }
 
 const dayIn = (instant: string, tz: string) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant));
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(instant),
+  );
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export interface DayData {
@@ -145,7 +175,10 @@ export function pickNight(sessions: HealthSample[]): HealthSample | undefined {
   let bestMs = -1;
   for (const g of groups) {
     const ms = g.reduce((a, s) => a + spanMs(s), 0);
-    if (ms > bestMs) { best = g; bestMs = ms; }
+    if (ms > bestMs) {
+      best = g;
+      bestMs = ms;
+    }
   }
   if (!best) return undefined;
   if (best.length === 1) return best[0];
@@ -153,12 +186,23 @@ export function pickNight(sessions: HealthSample[]): HealthSample | undefined {
   const stages: NonNullable<HealthSample['stages']> = [];
   best.forEach((s, i) => {
     if (i > 0 && withStages) {
-      const a = best![i - 1]!.endDate, b = s.startDate;
-      stages.push({ stage: 'awake', startDate: a, endDate: b, durationMinutes: Math.trunc((+new Date(b) - +new Date(a)) / 60000) });
+      const a = best![i - 1]!.endDate,
+        b = s.startDate;
+      stages.push({
+        stage: 'awake',
+        startDate: a,
+        endDate: b,
+        durationMinutes: Math.trunc((+new Date(b) - +new Date(a)) / 60000),
+      });
     }
     stages.push(...(s.stages ?? []));
   });
-  return { ...best[0]!, startDate: best[0]!.startDate, endDate: best[best.length - 1]!.endDate, ...(withStages ? { stages } : {}) };
+  return {
+    ...best[0]!,
+    startDate: best[0]!.startDate,
+    endDate: best[best.length - 1]!.endDate,
+    ...(withStages ? { stages } : {}),
+  };
 }
 
 const RHR_MIN_NIGHT_MS = 3 * 3_600_000; // menos es siesta
@@ -173,14 +217,16 @@ const NIGHT_HR_LIMIT = 50_000;
  */
 export function estimateRestingHr(night: HealthSample, samples: HealthSample[]): number | null {
   if (spanMs(night) < RHR_MIN_NIGHT_MS) return null;
-  const t0 = +new Date(night.startDate), t1 = +new Date(night.endDate);
+  const t0 = +new Date(night.startDate),
+    t1 = +new Date(night.endDate);
   const buckets = new Map<number, number[]>();
   for (const x of samples) {
     const t = +new Date(x.startDate);
     if (t < t0 || t >= t1 || x.value < 30 || x.value > 120) continue;
     const k = Math.floor((t - t0) / RHR_BUCKET_MS);
     const b = buckets.get(k);
-    if (b) b.push(x.value); else buckets.set(k, [x.value]);
+    if (b) b.push(x.value);
+    else buckets.set(k, [x.value]);
   }
   if (buckets.size < RHR_MIN_BUCKETS) return null;
   const means = [...buckets.values()].map(avg).sort((a, b) => a - b);
@@ -188,14 +234,20 @@ export function estimateRestingHr(night: HealthSample, samples: HealthSample[]):
 }
 
 /** Noches (por día local de despertar) cuya FC en reposo hay que estimar: de 3 h o más y sin dato del reloj ese día. */
-export function nightsToEstimate(tz: string, sleep: HealthSample[], restingHr: HealthSample[]): [string, HealthSample][] {
+export function nightsToEstimate(
+  tz: string,
+  sleep: HealthSample[],
+  restingHr: HealthSample[],
+): [string, HealthSample][] {
   const measured = new Set(restingHr.map((x) => dayIn(x.startDate, tz)));
   const byDay = new Map<string, HealthSample[]>();
   for (const x of sleep) {
     const day = dayIn(x.endDate, tz);
     if (!measured.has(day)) byDay.set(day, [...(byDay.get(day) ?? []), x]);
   }
-  return [...byDay].map(([day, xs]): [string, HealthSample] => [day, pickNight(xs)!]).filter(([, n]) => spanMs(n) >= RHR_MIN_NIGHT_MS);
+  return [...byDay]
+    .map(([day, xs]): [string, HealthSample] => [day, pickNight(xs)!])
+    .filter(([, n]) => spanMs(n) >= RHR_MIN_NIGHT_MS);
 }
 
 /** Arma el payload de ingest de un día local. null si no hay datos. */
@@ -208,13 +260,20 @@ export function buildPayload(date: string, tz: string, d: DayData) {
   if (sleep) {
     const st = sleep.stages ?? [];
     const mins = (k: string) => Math.round(st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0));
-    const deep = mins('deep'), rem = mins('rem'), light = mins('light'), awake = mins('awake');
+    const deep = mins('deep'),
+      rem = mins('rem'),
+      light = mins('light'),
+      awake = mins('awake');
     const segs = st.filter((x) => x.startDate && x.endDate && ['awake', 'rem', 'light', 'deep'].includes(x.stage));
-    const t0 = +new Date(sleep.startDate), t1 = +new Date(sleep.endDate);
+    const t0 = +new Date(sleep.startDate),
+      t1 = +new Date(sleep.endDate);
     // Despertar = fase "awake" dentro de la noche (no la del borde inicial ni final).
-    const awakenings = segs.filter((x) => x.stage === 'awake' && +new Date(x.startDate) > t0 && +new Date(x.endDate) < t1).length;
+    const awakenings = segs.filter(
+      (x) => x.stage === 'awake' && +new Date(x.startDate) > t0 && +new Date(x.endDate) < t1,
+    ).length;
     out.sleep = {
-      start: sleep.startDate, end: sleep.endDate,
+      start: sleep.startDate,
+      end: sleep.endDate,
       ...(deep > 0 ? { deep_min: deep } : {}),
       ...(rem > 0 ? { rem_min: rem } : {}),
       ...(light > 0 ? { light_min: light } : {}),
@@ -232,17 +291,27 @@ export function buildPayload(date: string, tz: string, d: DayData) {
   if (hrv.length) out.hrv_ms = Math.round(avg(hrv) * 10) / 10;
 
   // SpO₂: media de lo medido mientras dormía; fuera de 70-100 es error del sensor.
-  const oxygen = sleep ? (d.spo2 ?? []).filter((s) => {
-    const t = +new Date(s.startDate);
-    return t >= +new Date(sleep.startDate) && t < +new Date(sleep.endDate) && s.value >= 70 && s.value <= 100;
-  }).map((s) => s.value) : [];
+  const oxygen = sleep
+    ? (d.spo2 ?? [])
+        .filter((s) => {
+          const t = +new Date(s.startDate);
+          return t >= +new Date(sleep.startDate) && t < +new Date(sleep.endDate) && s.value >= 70 && s.value <= 100;
+        })
+        .map((s) => s.value)
+    : [];
   if (oxygen.length) out.spo2_pct = Math.round(avg(oxygen) * 10) / 10;
 
   const workouts = d.workouts
     .filter((w) => dayIn(w.startDate, tz) === date)
     .map((w) => {
-      const t0 = +new Date(w.startDate), t1 = +new Date(w.endDate);
-      const hr = d.hr.filter((s) => { const t = +new Date(s.startDate); return t >= t0 && t <= t1; }).map((s) => s.value);
+      const t0 = +new Date(w.startDate),
+        t1 = +new Date(w.endDate);
+      const hr = d.hr
+        .filter((s) => {
+          const t = +new Date(s.startDate);
+          return t >= t0 && t <= t1;
+        })
+        .map((s) => s.value);
       return {
         external_id: w.platformId || `${w.sourceId ?? 'hc'}:${w.startDate}`,
         type: bridgeType(w.workoutType),
@@ -263,14 +332,28 @@ export function buildPayload(date: string, tz: string, d: DayData) {
   const activeKcal = Math.round(d.activeKcal?.[date] ?? 0);
   if (activeKcal > 0) out.active_kcal = activeKcal;
 
-  return out.sleep || out.resting_hr != null || out.hrv_ms != null || workouts.length || weight || out.steps != null || out.active_kcal != null ? out : null;
+  return out.sleep ||
+    out.resting_hr != null ||
+    out.hrv_ms != null ||
+    workouts.length ||
+    weight ||
+    out.steps != null ||
+    out.active_kcal != null
+    ? out
+    : null;
 }
 
-async function readAll(dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariability' | 'weight' | 'oxygenSaturation', startDate: string, endDate: string, limit = 1000) {
+async function readAll(
+  dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariability' | 'weight' | 'oxygenSaturation',
+  startDate: string,
+  endDate: string,
+  limit = 1000,
+) {
   // Ventanas de 30 días: con limit 1000 un rango largo podría truncar muestras.
   const out: HealthSample[] = [];
   for (let t = +new Date(startDate); t < +new Date(endDate); t += CHUNK_DAYS * DAY_MS) {
-    const s = new Date(t).toISOString(), e = new Date(Math.min(t + CHUNK_DAYS * DAY_MS, +new Date(endDate))).toISOString();
+    const s = new Date(t).toISOString(),
+      e = new Date(Math.min(t + CHUNK_DAYS * DAY_MS, +new Date(endDate))).toISOString();
     out.push(...(await Health.readSamples({ dataType, startDate: s, endDate: e, limit, ascending: true })).samples);
   }
   return out;
@@ -279,7 +362,8 @@ async function readAll(dataType: 'sleep' | 'restingHeartRate' | 'heartRateVariab
 /** Ejecuta `fn` sobre `items` de a PARALLEL a la vez, conservando el orden. */
 async function inBatches<T, R>(items: T[], fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
-  for (let i = 0; i < items.length; i += PARALLEL) out.push(...(await Promise.all(items.slice(i, i + PARALLEL).map(fn))));
+  for (let i = 0; i < items.length; i += PARALLEL)
+    out.push(...(await Promise.all(items.slice(i, i + PARALLEL).map(fn))));
   return out;
 }
 
@@ -287,7 +371,13 @@ async function readWorkouts(startDate: string, endDate: string): Promise<Workout
   const all: Workout[] = [];
   let anchor: string | undefined;
   for (let i = 0; i < 50; i++) {
-    const r = await Health.queryWorkouts({ startDate, endDate, limit: 100, ascending: true, ...(anchor ? { anchor } : {}) });
+    const r = await Health.queryWorkouts({
+      startDate,
+      endDate,
+      limit: 100,
+      ascending: true,
+      ...(anchor ? { anchor } : {}),
+    });
     all.push(...r.workouts);
     if (!r.anchor || !r.workouts.length) break;
     anchor = r.anchor;
@@ -295,7 +385,12 @@ async function readWorkouts(startDate: string, endDate: string): Promise<Workout
   return all;
 }
 
-async function readDaily(dataType: 'steps' | 'calories', tz: string, startDate: string, endDate: string): Promise<Record<string, number>> {
+async function readDaily(
+  dataType: 'steps' | 'calories',
+  tz: string,
+  startDate: string,
+  endDate: string,
+): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   const r = await Health.queryAggregated({ dataType, startDate, endDate, bucket: 'day', aggregation: 'sum' });
   // Las cubetas pueden no arrancar a medianoche: se asignan al día de su punto medio.
@@ -319,16 +414,32 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
   // Un permiso recién concedido: su historial nunca se leyó, así que se vuelve a pedir completo.
   const before = (await loadHcDiag())?.missingPermission ?? [];
   if (before.some((t) => !missingPermission.includes(t))) {
-    try { localStorage.removeItem(LS_BACKFILL); } catch { /* sin almacenamiento */ }
+    try {
+      localStorage.removeItem(LS_BACKFILL);
+    } catch {
+      /* sin almacenamiento */
+    }
   }
   /** Sin permiso, esa lectura queda vacía y el resto se sincroniza; cualquier otro fallo es un error. */
-  const optional = <T,>(type: ReadType, read: Promise<T[]>): Promise<T[]> =>
-    read.catch((e) => { if (missingPermission.includes(type)) return []; throw e; });
+  const optional = <T>(type: ReadType, read: Promise<T[]>): Promise<T[]> =>
+    read.catch((e) => {
+      if (missingPermission.includes(type)) return [];
+      throw e;
+    });
   const baseBackfilled = (() => {
-    try { return localStorage.getItem(LS_BACKFILL) === '1' && localStorage.getItem(LS_RHR_BACKFILL) === '1'; } catch { return false; }
+    try {
+      return localStorage.getItem(LS_BACKFILL) === '1' && localStorage.getItem(LS_RHR_BACKFILL) === '1';
+    } catch {
+      return false;
+    }
   })();
   const typesDone = (() => {
-    try { const v = JSON.parse(localStorage.getItem(LS_TYPES_BACKFILL) ?? '[]'); return Array.isArray(v) ? v as string[] : []; } catch { return []; }
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_TYPES_BACKFILL) ?? '[]');
+      return Array.isArray(v) ? (v as string[]) : [];
+    } catch {
+      return [];
+    }
   })();
   const available = await readTypes();
   const laterTypes = LATER_TYPES.filter((t) => available.includes(t) && !missingPermission.includes(t));
@@ -351,35 +462,73 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
       optional('workouts', readWorkouts(start, end)),
     ]);
     // FC solo dentro de la ventana de cada entreno: el día entero son miles de muestras.
-    const hr = (await inBatches(workouts, (w) => optional('heartRate',
-      Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
-    ))).flat();
+    const hr = (
+      await inBatches(workouts, (w) =>
+        optional(
+          'heartRate',
+          Health.readSamples({
+            dataType: 'heartRate',
+            startDate: w.startDate,
+            endDate: w.endDate,
+            limit: 5000,
+            ascending: true,
+          }).then((r) => r.samples),
+        ),
+      )
+    ).flat();
 
     // FC de cada noche sin FC en reposo del reloj, para estimarla. Es un extra: si falla, el resto se sincroniza igual.
     const nightHr: Record<string, HealthSample[]> = {};
     if (!missingPermission.includes('heartRate')) {
       await inBatches(nightsToEstimate(tz, sleep, restingHr), async ([day, n]) => {
         try {
-          const r = await Health.readSamples({ dataType: 'heartRate', startDate: n.startDate, endDate: n.endDate, limit: NIGHT_HR_LIMIT, ascending: true });
+          const r = await Health.readSamples({
+            dataType: 'heartRate',
+            startDate: n.startDate,
+            endDate: n.endDate,
+            limit: NIGHT_HR_LIMIT,
+            ascending: true,
+          });
           // Al tope vendría solo el inicio de la noche: mejor no estimar.
           if (r.samples.length < NIGHT_HR_LIMIT) nightHr[day] = r.samples;
-        } catch { nightHrFailed = true; }
+        } catch {
+          nightHrFailed = true;
+        }
       });
     }
 
     // Sin permiso de peso o pasos, el resto se sincroniza igual.
     const weight = await readAll('weight', start, end).catch(() => []);
     // Cubetas de 24 h desde una medianoche local aproximada (hoy a esta hora, menos el tiempo transcurrido).
-    const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      .format(new Date(now)).split(':').map(Number);
+    const [h, m] = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .format(new Date(now))
+      .split(':')
+      .map(Number);
     const midnight = now - (h * 60 + m) * 60_000;
-    const steps = await readDaily('steps', tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(() => ({}));
+    const steps = await readDaily('steps', tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end).catch(
+      () => ({}),
+    );
     // Extras: si uno falla, el resto se sincroniza igual y su historial queda pendiente.
-    const extra = async <T,>(type: (typeof LATER_TYPES)[number], read: () => Promise<T>, empty: T): Promise<T> => {
+    const extra = async <T>(type: (typeof LATER_TYPES)[number], read: () => Promise<T>, empty: T): Promise<T> => {
       if (!laterTypes.includes(type)) return empty;
-      try { const r = await read(); laterRead.push(type); return r; } catch { return empty; }
+      try {
+        const r = await read();
+        laterRead.push(type);
+        return r;
+      } catch {
+        return empty;
+      }
     };
-    const activeKcal = await extra('calories', () => readDaily('calories', tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end), {});
+    const activeKcal = await extra(
+      'calories',
+      () => readDaily('calories', tz, new Date(midnight - windowDays * DAY_MS).toISOString(), end),
+      {},
+    );
     const spo2 = await extra('oxygenSaturation', () => readAll('oxygenSaturation', start, end, SPO2_LIMIT), []);
     const data: DayData = { sleep, restingHr, hrv, hr, nightHr, workouts, weight, steps, activeKcal, spo2 };
     samples = sleep.length + restingHr.length + hrv.length + hr.length + workouts.length + weight.length + spo2.length;
@@ -400,10 +549,13 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
   // La marca del último sync solo avanza si todo se subió: si no, la siguiente ventana dejaría huecos.
   if (!error) {
     try {
-      localStorage.setItem(LS_KEY, String(now)); localStorage.setItem(LS_BACKFILL, '1');
+      localStorage.setItem(LS_KEY, String(now));
+      localStorage.setItem(LS_BACKFILL, '1');
       if (!nightHrFailed) localStorage.setItem(LS_RHR_BACKFILL, '1');
       localStorage.setItem(LS_TYPES_BACKFILL, JSON.stringify([...new Set([...typesDone, ...laterRead])]));
-    } catch { /* sin almacenamiento */ }
+    } catch {
+      /* sin almacenamiento */
+    }
     await syncNow().catch(() => undefined);
   }
   const result: HcSyncResult = { days, samples, error, missingPermission, at: new Date().toISOString() };
@@ -421,13 +573,23 @@ export async function hcQuickSync(tz: string, sinceMs: number): Promise<number> 
   const end = new Date(now).toISOString();
   const workouts = await readWorkouts(start, end);
   if (!workouts.length) return 0;
-  const hr = (await inBatches(workouts, (w) =>
-    Health.readSamples({ dataType: 'heartRate', startDate: w.startDate, endDate: w.endDate, limit: 5000, ascending: true }).then((r) => r.samples),
-  )).flat();
+  const hr = (
+    await inBatches(workouts, (w) =>
+      Health.readSamples({
+        dataType: 'heartRate',
+        startDate: w.startDate,
+        endDate: w.endDate,
+        limit: 5000,
+        ascending: true,
+      }).then((r) => r.samples),
+    )
+  ).flat();
   const data: DayData = { sleep: [], restingHr: [], hrv: [], hr, workouts, weight: [], steps: {} };
   // El orden con la outbox no importa: el servidor fusiona tanto al ingerir como al sincronizar el guiado.
   const days = [...new Set(workouts.map((w) => dayIn(w.startDate, tz)))];
-  const payloads = days.map((day) => buildPayload(day, tz, data)).filter((p): p is Record<string, unknown> => p != null);
+  const payloads = days
+    .map((day) => buildPayload(day, tz, data))
+    .filter((p): p is Record<string, unknown> => p != null);
   await inBatches(payloads, async (p) => {
     const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
     if (!res.ok) throw new Error(`health-sync ${res.status}`);
@@ -466,8 +628,12 @@ let watchCleanup: (() => void) | null = null;
 export function startHealthConnectWatch(tz: string): void {
   watchTz = tz; // antes de salir: los vigías ya registrados deben usar la zona nueva
   if (watchCleanup || typeof window === 'undefined' || !isHealthConnectHost()) return;
-  const onOnline = () => { void autoSyncHealthConnect(watchTz); };
-  const onVis = () => { if (document.visibilityState === 'visible') void autoSyncHealthConnect(watchTz); };
+  const onOnline = () => {
+    void autoSyncHealthConnect(watchTz);
+  };
+  const onVis = () => {
+    if (document.visibilityState === 'visible') void autoSyncHealthConnect(watchTz);
+  };
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVis);
   watchCleanup = () => {
@@ -478,7 +644,9 @@ export function startHealthConnectWatch(tz: string): void {
 }
 
 /** Quita los reintentos registrados por `startHealthConnectWatch` (pruebas). */
-export function stopHealthConnectWatch(): void { watchCleanup?.(); }
+export function stopHealthConnectWatch(): void {
+  watchCleanup?.();
+}
 
 /** Al abrir la app: sincroniza en silencio si hay permiso y pasaron ≥6 h; deja vigías para los reintentos. */
 export async function autoSyncHealthConnect(tz: string): Promise<void> {
@@ -490,5 +658,7 @@ export async function autoSyncHealthConnect(tz: string): Promise<void> {
   try {
     const s = await hcStatus();
     if (s.available && s.authorized) await hcSync(tz);
-  } catch { /* silencioso */ }
+  } catch {
+    /* silencioso */
+  }
 }

@@ -22,7 +22,9 @@ export function getUserTz(): string {
       cachedTz = stored;
       return stored;
     }
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
   return DEFAULT_TZ;
 }
 
@@ -34,12 +36,16 @@ export function setUserTz(tz: string | null | undefined): void {
       if (tz && isValidTz(tz)) localStorage.setItem(TZ_KEY, next);
       else localStorage.removeItem(TZ_KEY);
     }
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** Hora local (0–23) en la zona dada; medianoche es 0. */
 export function hourInTz(tz = getUserTz(), now = new Date()): number {
-  const h = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).find((p) => p.type === 'hour')?.value;
+  const h = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(now)
+    .find((p) => p.type === 'hour')?.value;
   return Number(h) % 24;
 }
 

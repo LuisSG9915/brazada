@@ -39,14 +39,22 @@ function installMockAudioContext() {
     state: 'running',
     currentTime: 10,
     destination: {},
-    resume: vi.fn(async () => { ctx.state = 'running'; }),
+    resume: vi.fn(async () => {
+      ctx.state = 'running';
+    }),
     createOscillator: () => {
       const rec: MockOscRecord = { type: 'sine', freq: 0, startTime: 0, peakGain: 0 };
       const osc: any = {
-        get type() { return rec.type; },
-        set type(v: OscillatorType) { rec.type = v; },
+        get type() {
+          return rec.type;
+        },
+        set type(v: OscillatorType) {
+          rec.type = v;
+        },
         frequency: {
-          setValueAtTime: (freq: number) => { rec.freq = freq; },
+          setValueAtTime: (freq: number) => {
+            rec.freq = freq;
+          },
         },
         connect: (gainNode: any) => {
           gainNode._rec = rec;
@@ -80,7 +88,9 @@ function installMockAudioContext() {
       return gainNode;
     },
   };
-  vi.stubGlobal('AudioContext', function MockAudioContext() { return ctx; } as any);
+  vi.stubGlobal('AudioContext', function MockAudioContext() {
+    return ctx;
+  } as any);
   resetAudioContext();
   return { ctx, tones };
 }
@@ -173,7 +183,15 @@ const swimDraft: SwimDraft = {
     target_rpe: 6,
     rationale_es: 'ok',
     swim_blocks: [
-      { block: 'calentamiento', reps: 2, distance_m: 100, stroke: 'libre', rest_s: 15, send_off_s: null, equipment: [] },
+      {
+        block: 'calentamiento',
+        reps: 2,
+        distance_m: 100,
+        stroke: 'libre',
+        rest_s: 15,
+        send_off_s: null,
+        equipment: [],
+      },
       { block: 'principal', reps: 2, distance_m: 50, stroke: 'crol', rest_s: null, send_off_s: 60, equipment: [] },
     ],
   },
@@ -424,8 +442,20 @@ describe('ReproductorPiscina — Media Session y controles de audio/silbato', ()
   it('con reloj de salida, «siguiente» no da por hecho el bloque; en la última repetición sí lo cierra', async () => {
     const ms = installMockMediaSession();
     try {
-      const b = { block: 'principal', reps: 3, distance_m: 50, stroke: 'crol', rest_s: null, send_off_s: 60, equipment: [] };
-      const d = { ...swimDraft, date: '2026-12-01', workout: { ...swimDraft.workout, swim_blocks: [b, { ...b, reps: 1, distance_m: 100 }] } } as typeof swimDraft;
+      const b = {
+        block: 'principal',
+        reps: 3,
+        distance_m: 50,
+        stroke: 'crol',
+        rest_s: null,
+        send_off_s: 60,
+        equipment: [],
+      };
+      const d = {
+        ...swimDraft,
+        date: '2026-12-01',
+        workout: { ...swimDraft.workout, swim_blocks: [b, { ...b, reps: 1, distance_m: 100 }] },
+      } as typeof swimDraft;
       render(<ReproductorPiscina draft={d} onDone={vi.fn()} />);
       act(() => ms.trigger('play'));
       expect(await screen.findByText(/Rep 1\/3/)).toBeTruthy();

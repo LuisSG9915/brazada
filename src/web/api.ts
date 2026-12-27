@@ -14,6 +14,10 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 
 export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await apiFetch(path, init);
-  if (!res.ok) throw Object.assign(new Error(`api ${res.status}`), { status: res.status, body: await res.json().catch(() => null) });
+  if (!res.ok)
+    throw Object.assign(new Error(`api ${res.status}`), {
+      status: res.status,
+      body: await res.json().catch(() => null),
+    });
   return res.json() as Promise<T>;
 }

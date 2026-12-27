@@ -4,8 +4,17 @@ import type { DailyGoal } from '../../shared/movement-profile';
 export const fmtThousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** Meta de movimiento del día (pasos o minutos activos) o de la semana (entrenos). Sin jerga. */
-export function MovementGoalCard({ goal, steps, activeMin, sessionsWeek, by = 'entrenos' }: {
-  goal: DailyGoal; steps: number | null; activeMin: number; sessionsWeek: number;
+export function MovementGoalCard({
+  goal,
+  steps,
+  activeMin,
+  sessionsWeek,
+  by = 'entrenos',
+}: {
+  goal: DailyGoal;
+  steps: number | null;
+  activeMin: number;
+  sessionsWeek: number;
   /** Qué cuenta `sessionsWeek`: entrenos o días distintos con entreno. */
   by?: 'dias' | 'entrenos';
 }) {
@@ -21,5 +30,10 @@ export function MovementGoalCard({ goal, steps, activeMin, sessionsWeek, by = 'e
     text = `${fmtThousands(activeMin)} de ${fmtThousands(goal.active_min)} min activos`;
     done = activeMin >= goal.active_min;
   }
-  return <p class="card plan-line movement-goal" data-done={done ? '1' : '0'}>{text}{done ? ' · ✓' : ''}</p>;
+  return (
+    <p class="card plan-line movement-goal" data-done={done ? '1' : '0'}>
+      {text}
+      {done ? ' · ✓' : ''}
+    </p>
+  );
 }

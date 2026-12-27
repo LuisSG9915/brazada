@@ -7,7 +7,15 @@ import type { BreathPrefs } from './presets';
 
 const DISPLAY_ORDER: readonly SoundscapeId[] = ['silencio', ...SOUNDSCAPE_IDS.filter((id) => id !== 'silencio')];
 
-export function MoodRow({ label, value, onPick }: { label: string; value: number | null; onPick: (v: number | null) => void }) {
+export function MoodRow({
+  label,
+  value,
+  onPick,
+}: {
+  label: string;
+  value: number | null;
+  onPick: (v: number | null) => void;
+}) {
   return (
     <div class="breath-mood" role="group" aria-label={label}>
       {MOODS.map((m) => (
@@ -90,7 +98,9 @@ export function BreathSettingsSheet({
       const r = el.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    const onDown = (e: PointerEvent) => { pressedOutside = el.open && isOutside(e); };
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = el.open && isOutside(e);
+    };
     const onUp = (e: PointerEvent) => {
       if (pressedOutside && el.open && isOutside(e)) {
         pressedOutside = false;
@@ -180,9 +190,7 @@ export function BreathSettingsSheet({
               />
             </label>
           ) : (
-            <p class="muted breath-sheet-note">
-              Tu dispositivo no soporta vibración; usa sonido y revisa el volumen.
-            </p>
+            <p class="muted breath-sheet-note">Tu dispositivo no soporta vibración; usa sonido y revisa el volumen.</p>
           )}
           <label class="breath-switch-row">
             <span>Mostrar por dónde respirar</span>
@@ -197,10 +205,14 @@ export function BreathSettingsSheet({
         </div>
 
         <div class="breath-sheet-section">
-          <h3>¿Cómo llegas? <span class="muted">(opcional)</span></h3>
+          <h3>
+            ¿Cómo llegas? <span class="muted">(opcional)</span>
+          </h3>
           <MoodRow label="Cómo llegas" value={moodBefore} onPick={onMoodBefore} />
           {showCrisis && (
-            <p class="muted breath-crisis" role="note">{CRISIS_RESOURCES_LINE}</p>
+            <p class="muted breath-crisis" role="note">
+              {CRISIS_RESOURCES_LINE}
+            </p>
           )}
         </div>
 

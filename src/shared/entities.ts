@@ -13,7 +13,8 @@ import { GOAL_KINDS, goalShapeError } from './goals';
 import { WEEK_GOAL_KINDS, WEEK_GOAL_TEXT_MAX, weekGoalValid } from './week-goals';
 import type { SyncTable } from '../worker/db/scoped';
 
-const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+const ISO_DATETIME_RE =
+  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
 /** Valida marca de tiempo ISO-8601 con zona horaria y fecha real parseable. */
 export function isIsoDateTime(s: string): boolean {
@@ -33,17 +34,31 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const sourceStr = z.string().min(1).max(32).default('manual');
 const sleepStageTuple = z.tuple([z.enum(['awake', 'rem', 'light', 'deep']), iso, iso]);
 const sleepStagesSchema = z.array(sleepStageTuple).max(400);
-const sleepStagesJson = z.string().max(32_000).refine((s) => {
-  try {
-    return sleepStagesSchema.safeParse(JSON.parse(s)).success;
-  } catch {
-    return false;
-  }
-}, { message: 'sleep_stages_invalido' });
+const sleepStagesJson = z
+  .string()
+  .max(32_000)
+  .refine(
+    (s) => {
+      try {
+        return sleepStagesSchema.safeParse(JSON.parse(s)).success;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'sleep_stages_invalido' },
+  );
 
 const nutrients = {
-  kcal: opt(num), protein_g: opt(num), carbs_g: opt(num), fat_g: opt(num), fiber_g: opt(num),
-  sodium_mg: opt(num), potassium_mg: opt(num), magnesium_mg: opt(num), calcium_mg: opt(num), iron_mg: opt(num),
+  kcal: opt(num),
+  protein_g: opt(num),
+  carbs_g: opt(num),
+  fat_g: opt(num),
+  fiber_g: opt(num),
+  sodium_mg: opt(num),
+  potassium_mg: opt(num),
+  magnesium_mg: opt(num),
+  calcium_mg: opt(num),
+  iron_mg: opt(num),
 };
 
 export const mealSchema = z.object({
@@ -60,25 +75,27 @@ export const mealSchema = z.object({
   deleted_at: opt(iso),
 });
 
-export const mealItemSchema = z.object({
-  id,
-  meal_id: id,
-  food_id: opt(id),
-  recipe_id: opt(id),
-  grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
-  ai_grams: opt(num.min(0).max(10_000)),
-  ai_confidence: opt(num.min(0).max(1)),
-  /** Factor de calibración aplicado al proponer los gramos (null = sin calibrar). */
-  cal_factor: opt(num.min(0.5).max(2)),
-  /** De dónde salieron los gramos (null = fila anterior: se deduce). */
-  grams_source: opt(z.enum(GRAM_SOURCES)),
-  /** Nombre y alimento que la IA propuso primero (null = fila anterior o alimento que no vino de la IA). */
-  ai_name: opt(z.string().max(AI_NAME_MAX)),
-  ai_food_id: opt(id),
-  ...nutrients, // derivados en servidor
-  updated_at: iso,
-  deleted_at: opt(iso),
-}).refine((d) => (d.food_id != null) !== (d.recipe_id != null), { message: 'exactamente uno de food_id o recipe_id' });
+export const mealItemSchema = z
+  .object({
+    id,
+    meal_id: id,
+    food_id: opt(id),
+    recipe_id: opt(id),
+    grams: num.min(GRAMS_MIN).max(GRAMS_MAX),
+    ai_grams: opt(num.min(0).max(10_000)),
+    ai_confidence: opt(num.min(0).max(1)),
+    /** Factor de calibración aplicado al proponer los gramos (null = sin calibrar). */
+    cal_factor: opt(num.min(0.5).max(2)),
+    /** De dónde salieron los gramos (null = fila anterior: se deduce). */
+    grams_source: opt(z.enum(GRAM_SOURCES)),
+    /** Nombre y alimento que la IA propuso primero (null = fila anterior o alimento que no vino de la IA). */
+    ai_name: opt(z.string().max(AI_NAME_MAX)),
+    ai_food_id: opt(id),
+    ...nutrients, // derivados en servidor
+    updated_at: iso,
+    deleted_at: opt(iso),
+  })
+  .refine((d) => (d.food_id != null) !== (d.recipe_id != null), { message: 'exactamente uno de food_id o recipe_id' });
 
 export const recipeSchema = z.object({
   id,
@@ -252,7 +269,12 @@ export const practiceLogSchema = z.object({
   mood_after: opt(z.number().int().min(1).max(5)),
   trigger_context: opt(z.enum(['manual', 'post_workout', 'sleep', 'sos', 'night'])),
   /** Fases propias (solo `pattern: 'libre'`), JSON acotado: ver `breath/phases.ts`. */
-  custom_phases: opt(z.string().max(PHASE_LIMITS.maxJsonChars).refine((s) => parseCustomPhases(s) !== null, { message: 'custom_phases_invalido' })),
+  custom_phases: opt(
+    z
+      .string()
+      .max(PHASE_LIMITS.maxJsonChars)
+      .refine((s) => parseCustomPhases(s) !== null, { message: 'custom_phases_invalido' }),
+  ),
   logged_at: iso,
   updated_at: iso,
   deleted_at: opt(iso),
@@ -289,46 +311,52 @@ export const dayStatusSchema = z.object({
 });
 
 /** Meta medible: el avance no se guarda, se calcula desde los registros (shared/goals.ts). */
-export const goalSchema = z.object({
-  id,
-  kind: z.enum(GOAL_KINDS),
-  metric: opt(z.string().max(20)),
-  exercise_id: opt(id),
-  target_value: num,
-  target_reps: opt(z.number().int().min(1).max(100)),
-  target_weeks: opt(z.number().int().min(1).max(52)),
-  start_value: num.min(0).max(100_000),
-  start_date: date,
-  target_date: opt(date),
-  completed_at: opt(iso),
-  updated_at: iso,
-  deleted_at: opt(iso),
-}).refine((g) => goalShapeError(g) == null, { message: 'meta_invalida' });
+export const goalSchema = z
+  .object({
+    id,
+    kind: z.enum(GOAL_KINDS),
+    metric: opt(z.string().max(20)),
+    exercise_id: opt(id),
+    target_value: num,
+    target_reps: opt(z.number().int().min(1).max(100)),
+    target_weeks: opt(z.number().int().min(1).max(52)),
+    start_value: num.min(0).max(100_000),
+    start_date: date,
+    target_date: opt(date),
+    completed_at: opt(iso),
+    updated_at: iso,
+    deleted_at: opt(iso),
+  })
+  .refine((g) => goalShapeError(g) == null, { message: 'meta_invalida' });
 
 /** Meta de una semana: las medibles se cuentan desde los registros (shared/week-goals.ts); `done` solo aplica a las de texto. */
-export const weekGoalSchema = z.object({
-  id,
-  week_start: date,
-  kind: z.enum(WEEK_GOAL_KINDS),
-  target: opt(z.number().int().min(1).max(14)),
-  threshold: opt(num),
-  text: opt(z.string().max(WEEK_GOAL_TEXT_MAX)),
-  done: z.number().int().min(0).max(1).default(0),
-  updated_at: iso,
-  deleted_at: opt(iso),
-}).refine((g) => weekGoalValid(g), { message: 'meta_invalida' });
+export const weekGoalSchema = z
+  .object({
+    id,
+    week_start: date,
+    kind: z.enum(WEEK_GOAL_KINDS),
+    target: opt(z.number().int().min(1).max(14)),
+    threshold: opt(num),
+    text: opt(z.string().max(WEEK_GOAL_TEXT_MAX)),
+    done: z.number().int().min(0).max(1).default(0),
+    updated_at: iso,
+    deleted_at: opt(iso),
+  })
+  .refine((g) => weekGoalValid(g), { message: 'meta_invalida' });
 
-export const habitSchema = z.object({
-  id,
-  name: z.string().trim().min(1).max(HABIT_NAME_MAX),
-  kind: z.enum(HABIT_KINDS),
-  target: opt(num),
-  unit: opt(z.string().trim().max(HABIT_UNIT_MAX)),
-  source: z.enum(HABIT_SOURCES).default('manual'),
-  status: z.enum(['activo', 'archivado']).default('activo'),
-  updated_at: iso,
-  deleted_at: opt(iso),
-}).refine((h) => habitValid(h), { message: 'habito_invalido' });
+export const habitSchema = z
+  .object({
+    id,
+    name: z.string().trim().min(1).max(HABIT_NAME_MAX),
+    kind: z.enum(HABIT_KINDS),
+    target: opt(num),
+    unit: opt(z.string().trim().max(HABIT_UNIT_MAX)),
+    source: z.enum(HABIT_SOURCES).default('manual'),
+    status: z.enum(['activo', 'archivado']).default('activo'),
+    updated_at: iso,
+    deleted_at: opt(iso),
+  })
+  .refine((h) => habitValid(h), { message: 'habito_invalido' });
 
 export const habitLogSchema = z.object({
   id,
@@ -339,13 +367,15 @@ export const habitLogSchema = z.object({
   deleted_at: opt(iso),
 });
 
-export const routineSchema = z.object({
-  id,
-  name: z.string().trim().min(1).max(ROUTINE_NAME_MAX),
-  exercises: z.string().max(ROUTINE_JSON_MAX),
-  updated_at: iso,
-  deleted_at: opt(iso),
-}).refine((r) => parseRoutineExercises(r.exercises) != null, { message: 'rutina_invalida' });
+export const routineSchema = z
+  .object({
+    id,
+    name: z.string().trim().min(1).max(ROUTINE_NAME_MAX),
+    exercises: z.string().max(ROUTINE_JSON_MAX),
+    updated_at: iso,
+    deleted_at: opt(iso),
+  })
+  .refine((r) => parseRoutineExercises(r.exercises) != null, { message: 'rutina_invalida' });
 
 export const planSchema = z.object({
   id,

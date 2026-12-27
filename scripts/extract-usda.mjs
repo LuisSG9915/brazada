@@ -10,13 +10,46 @@ const SOURCES = [
 ];
 // SR Legacy usa ids nuevos (1008…); FNDDS usa números de nutriente (208…).
 const NUTRIENTS = {
-  1008: 'kcal', 208: 'kcal', 1003: 'protein_g', 203: 'protein_g', 1004: 'fat_g', 204: 'fat_g',
-  1005: 'carbs_g', 205: 'carbs_g', 1079: 'fiber_g', 291: 'fiber_g', 1093: 'sodium_mg', 307: 'sodium_mg',
-  1092: 'potassium_mg', 306: 'potassium_mg', 1090: 'magnesium_mg', 304: 'magnesium_mg',
-  1087: 'calcium_mg', 301: 'calcium_mg', 1089: 'iron_mg', 303: 'iron_mg',
+  1008: 'kcal',
+  208: 'kcal',
+  1003: 'protein_g',
+  203: 'protein_g',
+  1004: 'fat_g',
+  204: 'fat_g',
+  1005: 'carbs_g',
+  205: 'carbs_g',
+  1079: 'fiber_g',
+  291: 'fiber_g',
+  1093: 'sodium_mg',
+  307: 'sodium_mg',
+  1092: 'potassium_mg',
+  306: 'potassium_mg',
+  1090: 'magnesium_mg',
+  304: 'magnesium_mg',
+  1087: 'calcium_mg',
+  301: 'calcium_mg',
+  1089: 'iron_mg',
+  303: 'iron_mg',
 };
-const COLS = ['id', 'name_es', 'aliases', 'source', 'source_ref', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g',
-  'sodium_mg', 'potassium_mg', 'magnesium_mg', 'calcium_mg', 'iron_mg', 'default_portion_g', 'portion_label'];
+const COLS = [
+  'id',
+  'name_es',
+  'aliases',
+  'source',
+  'source_ref',
+  'kcal',
+  'protein_g',
+  'carbs_g',
+  'fat_g',
+  'fiber_g',
+  'sodium_mg',
+  'potassium_mg',
+  'magnesium_mg',
+  'calcium_mg',
+  'iron_mg',
+  'default_portion_g',
+  'portion_label',
+];
 
 const map = parseCsv(readFileSync('data/seed-map.csv', 'utf8'));
 const dup = map.map((r) => r.fdc_id).filter((id, i, a) => a.indexOf(id) !== i);
@@ -37,9 +70,20 @@ const out = [COLS.join(',')];
 const missing = [];
 for (const r of map) {
   const n = wanted.get(r.fdc_id);
-  if (n.kcal == null || n.protein_g == null || n.carbs_g == null || n.fat_g == null) { missing.push(r.fdc_id); continue; }
-  const row = { id: `usda_${r.fdc_id}`, name_es: r.name_es, aliases: r.aliases, source: 'usda', source_ref: r.fdc_id,
-    ...n, default_portion_g: r.default_portion_g, portion_label: r.portion_label };
+  if (n.kcal == null || n.protein_g == null || n.carbs_g == null || n.fat_g == null) {
+    missing.push(r.fdc_id);
+    continue;
+  }
+  const row = {
+    id: `usda_${r.fdc_id}`,
+    name_es: r.name_es,
+    aliases: r.aliases,
+    source: 'usda',
+    source_ref: r.fdc_id,
+    ...n,
+    default_portion_g: r.default_portion_g,
+    portion_label: r.portion_label,
+  };
   out.push(COLS.map((c) => esc(row[c])).join(','));
 }
 if (missing.length) throw new Error(`sin macros en USDA: ${missing.join(', ')}`);

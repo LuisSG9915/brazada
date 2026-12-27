@@ -48,7 +48,15 @@ export type AwayLeg = { endAtMs: number; savedAtMs: number };
  * Tramos contados por hora mientras la app estuvo dormida, y cómo quedar si no se hicieron: tramo, segundos que le faltaban y
  * tiempo de sesión al dormirse. Se muestra hasta el siguiente registro (`at`). `unseen`: se contaron con la pantalla oculta.
  */
-export type CaughtLegs = { legs: number; at: number; logged: LoggedEntry[]; exIdx: number; left: number; elapsedMs: number; unseen: boolean };
+export type CaughtLegs = {
+  legs: number;
+  at: number;
+  logged: LoggedEntry[];
+  exIdx: number;
+  left: number;
+  elapsedMs: number;
+  unseen: boolean;
+};
 
 export type PersistedPlayerState = {
   phase: Phase;
@@ -107,18 +115,34 @@ export const n = (v: string) => (v.trim() === '' ? null : Number(v));
 /** Calentamiento, pesas y cardio en un solo recorrido. Sin bloques son los ejercicios tal cual. */
 export function playerSteps(w: SuggestedWorkout): PlayerStep[] {
   const step = (block: TimedBlock, e: TimedExercise, sets: number): PlayerStep => ({
-    exercise_id: e.exercise_id, name: e.name, images: e.images, place: e.place, sets, reps: e.work_s, rir: 0, rest_s: e.rest_s,
-    block, ...(e.notes ? { notes: e.notes } : {}),
+    exercise_id: e.exercise_id,
+    name: e.name,
+    images: e.images,
+    place: e.place,
+    sets,
+    reps: e.work_s,
+    rir: 0,
+    rest_s: e.rest_s,
+    block,
+    ...(e.notes ? { notes: e.notes } : {}),
   });
   if (w.interval_steps) return w.interval_steps.map((e) => step('intervalo', e, 1));
   return [
     ...(w.warmup_block?.exercises ?? []).map((e) => step('calentamiento', e, 1)),
     ...(w.gym_exercises ?? []),
-    ...(w.cardio_block ? [{ ...step('cardio', w.cardio_block, w.cardio_block.rounds), progression_note: w.cardio_block.progression_note }] : []),
+    ...(w.cardio_block
+      ? [
+          {
+            ...step('cardio', w.cardio_block, w.cardio_block.rounds),
+            progression_note: w.cardio_block.progression_note,
+          },
+        ]
+      : []),
   ];
 }
 
-export const isTimedStep = (s: PlayerStep): boolean => Boolean(s.block) || isTimedExercise({ id: s.exercise_id, name: s.name });
+export const isTimedStep = (s: PlayerStep): boolean =>
+  Boolean(s.block) || isTimedExercise({ id: s.exercise_id, name: s.name });
 /** El mismo ejercicio puede estar en el calentamiento y en las pesas: son pasos distintos. */
 export const isSameStep = (a: Pick<LoggedEntry, 'exercise_id' | 'block'>, b: PlayerStep): boolean =>
   a.exercise_id === b.exercise_id && a.block === b.block;
@@ -128,7 +152,8 @@ export function stepLabel(steps: PlayerStep[], exIdx: number, setIdx: number): s
   const s = steps[exIdx];
   if (s.block === 'intervalo') return `Tramo ${exIdx + 1} de ${steps.length}`;
   if (s.block === 'cardio') return `Intervalo ${setIdx + 1} de ${s.sets}`;
-  if (s.block === 'calentamiento') return `Paso ${exIdx + 1} de ${steps.filter((x) => x.block === 'calentamiento').length}`;
+  if (s.block === 'calentamiento')
+    return `Paso ${exIdx + 1} de ${steps.filter((x) => x.block === 'calentamiento').length}`;
   return `Serie ${setIdx + 1} de ${s.sets}`;
 }
 
@@ -141,9 +166,13 @@ export function loggedSummary(logged: LoggedEntry[]): string {
   // Correr y caminar por tramos no lleva series.
   const legs = count('intervalo', 'tramo', 'tramos');
   if (legs) return legs;
-  return new Intl.ListFormat('es', { type: 'conjunction' }).format([
-    count(undefined, 'serie', 'series'), count('calentamiento', 'paso de calentamiento', 'pasos de calentamiento'), count('cardio', 'intervalo', 'intervalos'),
-  ].filter((x): x is string => x !== null));
+  return new Intl.ListFormat('es', { type: 'conjunction' }).format(
+    [
+      count(undefined, 'serie', 'series'),
+      count('calentamiento', 'paso de calentamiento', 'pasos de calentamiento'),
+      count('cardio', 'intervalo', 'intervalos'),
+    ].filter((x): x is string => x !== null),
+  );
 }
 
 export function sessionKeyFor(d: Draft): string {
@@ -151,17 +180,23 @@ export function sessionKeyFor(d: Draft): string {
   const id = d.workout.template_id || d.workout.title || 'rutina';
   const { warmup_block: warm, cardio_block: cardio } = d.workout;
   // Con bloques cambia el significado de exIdx: una sesión guardada sin ellos caería en otro ejercicio.
-  const blocks = warm || cardio
-    ? `.${(warm?.exercises ?? []).map((e) => e.exercise_id).join('+')}|${cardio ? `${cardio.exercise_id}x${cardio.rounds}x${cardio.work_s}` : ''}`
-    : '';
+  const blocks =
+    warm || cardio
+      ? `.${(warm?.exercises ?? []).map((e) => e.exercise_id).join('+')}|${cardio ? `${cardio.exercise_id}x${cardio.rounds}x${cardio.work_s}` : ''}`
+      : '';
   return `${PLAYER_STATE_PREFIX}${date}.${id}${blocks}`;
 }
 
 function validState(v: unknown): v is PersistedPlayerState {
   const p = v as Partial<PersistedPlayerState> | null;
-  return !!p && typeof p === 'object' && Array.isArray(p.logged)
-    && typeof p.exIdx === 'number' && typeof p.setIdx === 'number'
-    && (p.phase === 'work' || p.phase === 'rest' || p.phase === 'summary');
+  return (
+    !!p &&
+    typeof p === 'object' &&
+    Array.isArray(p.logged) &&
+    typeof p.exIdx === 'number' &&
+    typeof p.setIdx === 'number' &&
+    (p.phase === 'work' || p.phase === 'rest' || p.phase === 'summary')
+  );
 }
 
 /** Avance guardado por versiones anteriores. */
@@ -180,7 +215,8 @@ export const isGuided = (w?: SuggestedWorkout | null): boolean =>
 
 export async function readActive(): Promise<ActiveRoutine | null> {
   const row = (await localDb.meta.get(ACTIVE_KEY))?.value as Partial<ActiveRoutine> | undefined;
-  if (!row?.draft || !isGuided(row.draft.workout) || !validState(row.state) || typeof row.savedAtMs !== 'number') return null;
+  if (!row?.draft || !isGuided(row.draft.workout) || !validState(row.state) || typeof row.savedAtMs !== 'number')
+    return null;
   const { exIdx, setIdx } = row.state;
   return exIdx >= 0 && setIdx >= 0 && exIdx < playerSteps(row.draft.workout).length ? (row as ActiveRoutine) : null;
 }
@@ -204,7 +240,8 @@ export async function clearActive(): Promise<void> {
  */
 export function freezeState(s: PersistedPlayerState, savedAtMs: number, now: number): PersistedPlayerState {
   if (s.paused || s.phase === 'summary') return s;
-  const left = (end: number | null, at: number, fallback: number) => (end != null ? Math.max(0, Math.ceil((end - at) / 1000)) : fallback);
+  const left = (end: number | null, at: number, fallback: number) =>
+    end != null ? Math.max(0, Math.ceil((end - at) / 1000)) : fallback;
   return {
     ...s,
     paused: true,
@@ -219,7 +256,14 @@ export function freezeState(s: PersistedPlayerState, savedAtMs: number, now: num
 
 /** Registro de un paso cronometrado con los segundos hechos, aunque se haya cortado. */
 export const blockEntry = (step: PlayerStep, setIdx: number, doneSec: number): LoggedEntry => ({
-  exercise_id: step.exercise_id, name: step.name, reps: '', weight_kg: '', rir: '', block: step.block, duration_s: doneSec, round: setIdx,
+  exercise_id: step.exercise_id,
+  name: step.name,
+  reps: '',
+  weight_kg: '',
+  rir: '',
+  block: step.block,
+  duration_s: doneSec,
+  round: setIdx,
   ...(step.block === 'cardio' ? { rounds: step.sets } : {}),
 });
 
@@ -229,7 +273,8 @@ export const blockEntry = (step: PlayerStep, setIdx: number, doneSec: number): L
  */
 export function catchUpLegs(steps: PlayerStep[], exIdx: number, endAtMs: number, now: number) {
   const entries: LoggedEntry[] = [];
-  let at = exIdx, end = endAtMs;
+  let at = exIdx,
+    end = endAtMs;
   while (end <= now) {
     entries.push(blockEntry(steps[at]!, 0, steps[at]!.reps));
     const next = steps[at + 1];
@@ -242,9 +287,13 @@ export function catchUpLegs(steps: PlayerStep[], exIdx: number, endAtMs: number,
 
 /** Tramo de carrera que estaba en marcha en `state`, guardado en `savedAtMs`: al reabrir hay que preguntar si la persona siguió. */
 export function awayLegOf(draft: Draft, state: PersistedPlayerState, savedAtMs: number): AwayLeg | null {
-  const running = !state.paused && state.phase === 'work' && state.timedRunning && state.timedEndAtMs != null
-    && playerSteps(draft.workout)[state.exIdx]?.block === 'intervalo';
-  return running ? { endAtMs: state.timedEndAtMs!, savedAtMs } : state.awayLeg ?? null;
+  const running =
+    !state.paused &&
+    state.phase === 'work' &&
+    state.timedRunning &&
+    state.timedEndAtMs != null &&
+    playerSteps(draft.workout)[state.exIdx]?.block === 'intervalo';
+  return running ? { endAtMs: state.timedEndAtMs!, savedAtMs } : (state.awayLeg ?? null);
 }
 
 /** La misma rutina, abierta en su resumen para guardar lo hecho. */
@@ -258,7 +307,10 @@ export function asSummary(row: ActiveRoutine, now = Date.now()): ActiveRoutine {
     ...row,
     savedAtMs: now,
     state: {
-      ...s, phase: 'summary', paused: false, timedRunning: false,
+      ...s,
+      phase: 'summary',
+      paused: false,
+      timedRunning: false,
       ...(doneSec > 0 ? { logged: [...s.logged, blockEntry(step!, s.setIdx, doneSec)], restLeft: 0 } : {}),
       summaryFrom: s.phase === 'rest' || doneSec > 0 ? 'rest' : 'work',
       awayLeg: awayLegOf(row.draft, row.state, row.savedAtMs),
@@ -273,9 +325,13 @@ export function sessionDone(d: Pick<Draft, 'workout' | 'skipped_sets' | 'added'>
   const key = (s: Pick<LoggedEntry, 'exercise_id' | 'block'>) => `${s.block ?? ''}|${s.exercise_id}`;
   const asked = new Map<string, number>();
   for (const s of steps) asked.set(key(s), (asked.get(key(s)) ?? 0) + s.sets);
-  for (const [id, n] of Object.entries(d.added ?? {})) if (asked.has(`|${id}`)) asked.set(`|${id}`, Math.max(0, asked.get(`|${id}`)! - n));
+  for (const [id, n] of Object.entries(d.added ?? {}))
+    if (asked.has(`|${id}`)) asked.set(`|${id}`, Math.max(0, asked.get(`|${id}`)! - n));
   // Lo hecho de un ejercicio que se cambió a media superserie también vale.
-  const done = [...new Set(logged.map(key))].reduce((sum, k) => sum + Math.min(logged.filter((l) => key(l) === k).length, asked.get(k) ?? Infinity), 0);
+  const done = [...new Set(logged.map(key))].reduce(
+    (sum, k) => sum + Math.min(logged.filter((l) => key(l) === k).length, asked.get(k) ?? Infinity),
+    0,
+  );
   return done >= 0.7 * ([...asked.values()].reduce((a, b) => a + b, 0) + (d.skipped_sets ?? 0));
 }
 

@@ -7,14 +7,25 @@ import type { FoodDraft, LabelRead } from '../../shared/foods-api';
 type AiError = { ok: false; error: 'no_entendido' | 'cuota_ia' };
 
 /** Misma regla que parseMealInput.image. */
-export const imageSchema = z.string().regex(DATA_URL_IMAGE_RE).max(2_000_000).refine(isValidImageDataUrl, { message: 'imagen_invalida' });
+export const imageSchema = z
+  .string()
+  .regex(DATA_URL_IMAGE_RE)
+  .max(2_000_000)
+  .refine(isValidImageDataUrl, { message: 'imagen_invalida' });
 
 const num = z.number().finite().nullable();
 const labelOutput = z.object({
-  name_es: z.string().nullable(), brand: z.string().nullable(),
+  name_es: z.string().nullable(),
+  brand: z.string().nullable(),
   basis: z.enum(['100g', 'portion']),
-  portion_g: num, portion_label: z.string().nullable(),
-  kcal: num, protein_g: num, carbs_g: num, fat_g: num, fiber_g: num, sodium_mg: num,
+  portion_g: num,
+  portion_label: z.string().nullable(),
+  kcal: num,
+  protein_g: num,
+  carbs_g: num,
+  fat_g: num,
+  fiber_g: num,
+  sodium_mg: num,
 });
 
 const nullableNum = { type: ['number', 'null'] };
@@ -22,11 +33,31 @@ const nullableStr = { type: ['string', 'null'] };
 const labelJsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['name_es', 'brand', 'basis', 'portion_g', 'portion_label', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'sodium_mg'],
+  required: [
+    'name_es',
+    'brand',
+    'basis',
+    'portion_g',
+    'portion_label',
+    'kcal',
+    'protein_g',
+    'carbs_g',
+    'fat_g',
+    'fiber_g',
+    'sodium_mg',
+  ],
   properties: {
-    name_es: nullableStr, brand: nullableStr, basis: { type: 'string', enum: ['100g', 'portion'] },
-    portion_g: nullableNum, portion_label: nullableStr, kcal: nullableNum, protein_g: nullableNum,
-    carbs_g: nullableNum, fat_g: nullableNum, fiber_g: nullableNum, sodium_mg: nullableNum,
+    name_es: nullableStr,
+    brand: nullableStr,
+    basis: { type: 'string', enum: ['100g', 'portion'] },
+    portion_g: nullableNum,
+    portion_label: nullableStr,
+    kcal: nullableNum,
+    protein_g: nullableNum,
+    carbs_g: nullableNum,
+    fat_g: nullableNum,
+    fiber_g: nullableNum,
+    sodium_mg: nullableNum,
   },
 };
 
@@ -67,7 +98,11 @@ function toDraft(r: z.infer<typeof labelOutput>): FoodDraft {
     if (!hasPortion) return draft;
     factor = 100 / r.portion_g!;
   }
-  const put = (key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sodium_mg', v: number | null, max: number) => {
+  const put = (
+    key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sodium_mg',
+    v: number | null,
+    max: number,
+  ) => {
     if (v == null) return;
     const p = round1(v * factor);
     if (p >= 0 && p <= max) draft[key] = p;
@@ -111,7 +146,9 @@ export const portionInput = z.object({
 });
 const portionOutput = z.object({ grams: z.number().finite().min(1).max(2000) });
 const portionJsonSchema = {
-  type: 'object', additionalProperties: false, required: ['grams'],
+  type: 'object',
+  additionalProperties: false,
+  required: ['grams'],
   properties: { grams: { type: 'number', minimum: 1, maximum: 2000 } },
 };
 

@@ -28,8 +28,11 @@ export function applyTheme(pref: ThemePref = getThemePref()): void {
 
 export function setThemePref(pref: ThemePref): void {
   try {
-    if (pref === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, pref);
-  } catch { /* sin almacenamiento */ }
+    if (pref === 'auto') localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, pref);
+  } catch {
+    /* sin almacenamiento */
+  }
   applyTheme(pref);
 }
 

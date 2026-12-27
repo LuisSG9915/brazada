@@ -11,7 +11,13 @@ const dishes = recipes.map((r) => composeDish(r, foods));
 
 // kcal por porción, ya calculadas con data/seed-foods.csv
 const KCAL: Record<string, number> = {
-  torta_jamon: 551, mollete: 296, sope_pollo: 252, mole_pollo: 309, licuado_platano: 242, esquites: 292, enfrijoladas: 494,
+  torta_jamon: 551,
+  mollete: 296,
+  sope_pollo: 252,
+  mole_pollo: 309,
+  licuado_platano: 242,
+  esquites: 292,
+  enfrijoladas: 494,
 };
 
 it('los platillos calculados se generan como estimados (verified 0) cuando se pide', () => {
@@ -64,11 +70,43 @@ it('ingrediente inexistente lanza con su nombre', () => {
 });
 
 it('un micronutriente falta si falta en cualquier ingrediente', () => {
-  const base = { id: 'x', name_es: 'X', aliases: '', source: 'usda', source_ref: '1', kcal: '100', protein_g: '1', carbs_g: '1', fat_g: '1',
-    fiber_g: '2', sodium_mg: '5', potassium_mg: '', magnesium_mg: '10', calcium_mg: '10', iron_mg: '1', default_portion_g: '100', portion_label: '1' };
-  const map = new Map([['A', base], ['B', { ...base, fiber_g: '' }]]);
-  const d = composeDish({ slug: 't', name_es: 'T', aliases: '', yield_g: 100, portion_label: '1 plato',
-    ingredients: [{ food: 'A', grams: 50 }, { food: 'B', grams: 50 }] }, map);
+  const base = {
+    id: 'x',
+    name_es: 'X',
+    aliases: '',
+    source: 'usda',
+    source_ref: '1',
+    kcal: '100',
+    protein_g: '1',
+    carbs_g: '1',
+    fat_g: '1',
+    fiber_g: '2',
+    sodium_mg: '5',
+    potassium_mg: '',
+    magnesium_mg: '10',
+    calcium_mg: '10',
+    iron_mg: '1',
+    default_portion_g: '100',
+    portion_label: '1',
+  };
+  const map = new Map([
+    ['A', base],
+    ['B', { ...base, fiber_g: '' }],
+  ]);
+  const d = composeDish(
+    {
+      slug: 't',
+      name_es: 'T',
+      aliases: '',
+      yield_g: 100,
+      portion_label: '1 plato',
+      ingredients: [
+        { food: 'A', grams: 50 },
+        { food: 'B', grams: 50 },
+      ],
+    },
+    map,
+  );
   expect(d.fiber_g).toBe('');
   expect(d.potassium_mg).toBe('');
   expect(d.magnesium_mg).toBe('10');

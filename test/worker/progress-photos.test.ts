@@ -10,13 +10,20 @@ const keys = async () => (await env.PHOTOS.list()).objects.map((o) => o.key).fil
 
 function client(u: string) {
   const call = (method: string, path = '', body?: unknown) =>
-    SELF.fetch(`https://x/api/progress-photos${path}`, { method, headers: { cookie: `sid=s_${u}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    SELF.fetch(`https://x/api/progress-photos${path}`, {
+      method,
+      headers: { cookie: `sid=s_${u}`, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
   return { call, list: async () => (await call('GET')).json<any>() };
 }
 async function login(u: string, health = true) {
   await env.DB.batch([
     env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES (?,?,'2026-01-01T00:00:00Z')").bind(u, `${u}@x.com`),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${u}`,
+      u,
+    ),
     ...(health ? [grantConsent(u)] : []),
   ]);
   return client(u);
@@ -28,7 +35,8 @@ beforeEach(async () => {
 });
 
 it('exige el permiso de fotos y el de datos de salud', async () => {
-  const a = await login('u1'), b = await login('u2', false);
+  const a = await login('u1'),
+    b = await login('u2', false);
   expect((await a.call('POST', '', shot())).status).toBe(403);
   expect((await b.call('POST', '/consent', {})).status).toBe(403);
   expect((await a.call('POST', '/consent', {})).status).toBe(200);
@@ -38,7 +46,8 @@ it('exige el permiso de fotos y el de datos de salud', async () => {
 });
 
 it('sube, sirve sin caché, reemplaza la del mismo día y pose, y borra', async () => {
-  const a = await login('u1'), b = await login('u2');
+  const a = await login('u1'),
+    b = await login('u2');
   await a.call('POST', '/consent', {});
   const first = await (await a.call('POST', '', shot())).json<any>();
   const img = await a.call('GET', `/${first.id}/image`);
@@ -50,7 +59,10 @@ it('sube, sirve sin caché, reemplaza la del mismo día y pose, y borra', async 
   expect((await b.list()).photos).toEqual([]);
 
   const second = await (await a.call('POST', '', shot())).json<any>();
-  expect(await a.list()).toEqual({ consent: true, photos: [{ id: second.id, local_date: '2026-11-01', pose: 'frente', ext: 'webp' }] });
+  expect(await a.list()).toEqual({
+    consent: true,
+    photos: [{ id: second.id, local_date: '2026-11-01', pose: 'frente', ext: 'webp' }],
+  });
   await vi.waitFor(async () => expect(await keys()).toEqual([`u1/progress/${second.id}.webp`]));
   expect((await a.call('DELETE', `/${second.id}`)).status).toBe(200);
   expect(await keys()).toEqual([]);
@@ -60,10 +72,14 @@ it('rechaza fecha futura, contenido que no es imagen y pasar del máximo', async
   const a = await login('u1');
   await a.call('POST', '/consent', {});
   expect((await a.call('POST', '', shot({ local_date: '2999-01-01' }))).status).toBe(400);
-  expect((await a.call('POST', '', shot({ image: `data:image/webp;base64,${btoa('<html></html>')}` }))).status).toBe(400);
+  expect((await a.call('POST', '', shot({ image: `data:image/webp;base64,${btoa('<html></html>')}` }))).status).toBe(
+    400,
+  );
   expect((await a.call('POST', '', shot({ pose: 'otra' }))).status).toBe(400);
-  await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ${MAX_PROGRESS_PHOTOS})
-    INSERT INTO progress_photos SELECT 'p'||i, 'u1', date('2020-01-01', '+'||i||' days'), 'lado', 'u1/progress/p'||i, 'x' FROM n`).run();
+  await env.DB.prepare(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ${MAX_PROGRESS_PHOTOS})
+    INSERT INTO progress_photos SELECT 'p'||i, 'u1', date('2020-01-01', '+'||i||' days'), 'lado', 'u1/progress/p'||i, 'x' FROM n`,
+  ).run();
   expect((await a.call('POST', '', shot())).status).toBe(409);
   expect(await keys()).toEqual([]);
 });
@@ -71,7 +87,8 @@ it('rechaza fecha futura, contenido que no es imagen y pasar del máximo', async
 it('borrar todas retira el permiso y no toca otras fotos', async () => {
   const a = await login('u1');
   await a.call('POST', '/consent', {});
-  await a.call('POST', '', shot()); await a.call('POST', '', shot({ pose: 'lado' }));
+  await a.call('POST', '', shot());
+  await a.call('POST', '', shot({ pose: 'lado' }));
   await env.PHOTOS.put('u1/comida.webp', 'x');
   expect((await a.call('DELETE')).status).toBe(200);
   expect(await a.list()).toEqual({ consent: false, photos: [] });

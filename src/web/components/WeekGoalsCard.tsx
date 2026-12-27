@@ -2,11 +2,23 @@ import { useEffect, useState } from 'preact/hooks';
 import { mondayOf } from '../../shared/tdee';
 import { fmtVolume } from '../../shared/units';
 import {
-  MAX_WEEK_GOALS, THRESHOLD_RANGE, WEEK_GOAL_TEXT_MAX, isFoodWeekGoal, type WeekGoal, type WeekGoalKind,
+  MAX_WEEK_GOALS,
+  THRESHOLD_RANGE,
+  WEEK_GOAL_TEXT_MAX,
+  isFoodWeekGoal,
+  type WeekGoal,
+  type WeekGoalKind,
 } from '../../shared/week-goals';
 import { syncNow } from '../db/sync';
 import {
-  addWeekGoal, importLegacyGoals, loadWeekGoals, removeWeekGoal, suggestedThreshold, toggleWeekGoal, type WeekGoalInput, type WeekGoalView,
+  addWeekGoal,
+  importLegacyGoals,
+  loadWeekGoals,
+  removeWeekGoal,
+  suggestedThreshold,
+  toggleWeekGoal,
+  type WeekGoalInput,
+  type WeekGoalView,
 } from '../db/week-goals';
 import { isGentleMode } from '../gentle-mode';
 import { getUnits } from '../units';
@@ -21,7 +33,8 @@ export function weekGoalTitle(g: WeekGoal): string {
   if (g.kind === 'workouts') return many(n, 'entreno', 'entrenos');
   if (g.kind === 'complete_days') return `${many(n, 'día', 'días')} con todo lo que comes registrado`;
   if (g.kind === 'protein_days') return `${many(n, 'día', 'días')} con ${g.threshold} g de proteína`;
-  if (g.kind === 'water_days') return `${many(n, 'día', 'días')} con ${fmtVolume(g.threshold ?? 0, getUnits())} de agua`;
+  if (g.kind === 'water_days')
+    return `${many(n, 'día', 'días')} con ${fmtVolume(g.threshold ?? 0, getUnits())} de agua`;
   if (g.kind === 'sleep_nights') return `${many(n, 'noche', 'noches')} de ${g.threshold} h o más`;
   return g.text ?? '';
 }
@@ -30,10 +43,18 @@ function useWeekGoals(week: string, today: string, version?: unknown): WeekGoalV
   const [views, setViews] = useState<WeekGoalView[] | null>(null);
   useEffect(() => {
     let off = false;
-    const read = () => void loadWeekGoals(week, today).then((v) => { if (!off) setViews(v); }).catch(() => undefined);
+    const read = () =>
+      void loadWeekGoals(week, today)
+        .then((v) => {
+          if (!off) setViews(v);
+        })
+        .catch(() => undefined);
     read();
     window.addEventListener(WEEK_GOALS_EVENT, read);
-    return () => { off = true; window.removeEventListener(WEEK_GOALS_EVENT, read); };
+    return () => {
+      off = true;
+      window.removeEventListener(WEEK_GOALS_EVENT, read);
+    };
   }, [week, today, version]);
   return views;
 }
@@ -46,8 +67,28 @@ function LegacyGoals({ today }: { today: string }) {
     <div class="week-legacy">
       <p>Estas metas están solo en este teléfono: {texts.join(' · ')}</p>
       <div class="goal-actions">
-        <button type="button" class="btn" onClick={() => { setTexts([]); void importLegacyGoals(today).then(sync).catch(() => undefined); }}>Pasarlas a mi cuenta</button>
-        <button type="button" class="btn" onClick={() => { takeLegacyGoals(mondayOf(today)); setTexts([]); }}>Descartar</button>
+        <button
+          type="button"
+          class="btn"
+          onClick={() => {
+            setTexts([]);
+            void importLegacyGoals(today)
+              .then(sync)
+              .catch(() => undefined);
+          }}
+        >
+          Pasarlas a mi cuenta
+        </button>
+        <button
+          type="button"
+          class="btn"
+          onClick={() => {
+            takeLegacyGoals(mondayOf(today));
+            setTexts([]);
+          }}
+        >
+          Descartar
+        </button>
       </div>
     </div>
   );
@@ -74,27 +115,52 @@ export function WeekGoalsCard({ today, version }: { today: string; version?: unk
             ) : (
               <div class="goal-row">
                 <span>{weekGoalTitle(goal)}</span>
-                <progress max={goal.target ?? 1} value={Math.min(count, goal.target ?? 1)} aria-label={`Avance: ${weekGoalTitle(goal)}`} />
-                <p class="muted">{reached ? '✓ Cumplida · ' : ''}{count} de {goal.target}</p>
+                <progress
+                  max={goal.target ?? 1}
+                  value={Math.min(count, goal.target ?? 1)}
+                  aria-label={`Avance: ${weekGoalTitle(goal)}`}
+                />
+                <p class="muted">
+                  {reached ? '✓ Cumplida · ' : ''}
+                  {count} de {goal.target}
+                </p>
               </div>
             )}
           </li>
         ))}
       </ul>
-      {views.length > 0 && !isGentleMode() && <p class="muted">{done} de {views.length} cumplidas</p>}
-      <a class="btn full" href="/metas#semana">Cambiar metas de la semana</a>
+      {views.length > 0 && !isGentleMode() && (
+        <p class="muted">
+          {done} de {views.length} cumplidas
+        </p>
+      )}
+      <a class="btn full" href="/metas#semana">
+        Cambiar metas de la semana
+      </a>
     </section>
   );
 }
 
 const KINDS: [WeekGoalKind, string][] = [
-  ['workouts', 'Entrenar'], ['sleep_nights', 'Dormir lo suficiente'], ['water_days', 'Tomar agua'],
-  ['protein_days', 'Llegar a mi proteína'], ['complete_days', 'Registrar todo lo que como'], ['text', 'Otra (la marco yo)'],
+  ['workouts', 'Entrenar'],
+  ['sleep_nights', 'Dormir lo suficiente'],
+  ['water_days', 'Tomar agua'],
+  ['protein_days', 'Llegar a mi proteína'],
+  ['complete_days', 'Registrar todo lo que como'],
+  ['text', 'Otra (la marco yo)'],
 ];
 const THRESHOLD_LABEL: Partial<Record<WeekGoalKind, string>> = {
-  protein_days: 'Proteína por día (g)', water_days: 'Agua por día (ml)', sleep_nights: 'Horas por noche',
+  protein_days: 'Proteína por día (g)',
+  water_days: 'Agua por día (ml)',
+  sleep_nights: 'Horas por noche',
 };
-const DEFAULT_TARGET: Partial<Record<WeekGoalKind, string>> = { workouts: '3', sleep_nights: '5', water_days: '5', protein_days: '5', complete_days: '5' };
+const DEFAULT_TARGET: Partial<Record<WeekGoalKind, string>> = {
+  workouts: '3',
+  sleep_nights: '5',
+  water_days: '5',
+  protein_days: '5',
+  complete_days: '5',
+};
 
 /** Lista y alta de las metas de una semana. `suggestion`: acción que propone la revisión semanal. */
 export function WeekGoalsEditor({ week, today, suggestion }: { week: string; today: string; suggestion?: string }) {
@@ -107,21 +173,47 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
   const [error, setError] = useState('');
   useEffect(() => {
     let off = false;
-    setThreshold(''); setError(''); setTarget(DEFAULT_TARGET[kind] ?? '');
-    void suggestedThreshold(kind).then((v) => { if (!off && v != null) setThreshold(String(v)); }).catch(() => undefined);
-    return () => { off = true; };
+    setThreshold('');
+    setError('');
+    setTarget(DEFAULT_TARGET[kind] ?? '');
+    void suggestedThreshold(kind)
+      .then((v) => {
+        if (!off && v != null) setThreshold(String(v));
+      })
+      .catch(() => undefined);
+    return () => {
+      off = true;
+    };
   }, [kind]);
 
   async function add(input: WeekGoalInput) {
     setError('');
-    try { await addWeekGoal(week, input); setText(''); sync(); } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar. Intenta de nuevo.'); }
+    try {
+      await addWeekGoal(week, input);
+      setText('');
+      sync();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar. Intenta de nuevo.');
+    }
   }
   function submit(e: Event) {
     e.preventDefault();
-    if (kind === 'text') { void add({ kind, text }); return; }
-    const n = Number(target), min = Number(threshold.replace(',', '.')), range = THRESHOLD_RANGE[kind], top = kind === 'workouts' ? 14 : 7;
-    if (!Number.isInteger(n) || n < 1 || n > top) { setError(`Elige de 1 a ${top}.`); return; }
-    if (range && !(threshold && min >= range.min && min <= range.max)) { setError(`${THRESHOLD_LABEL[kind]}: entre ${range.min} y ${range.max}.`); return; }
+    if (kind === 'text') {
+      void add({ kind, text });
+      return;
+    }
+    const n = Number(target),
+      min = Number(threshold.replace(',', '.')),
+      range = THRESHOLD_RANGE[kind],
+      top = kind === 'workouts' ? 14 : 7;
+    if (!Number.isInteger(n) || n < 1 || n > top) {
+      setError(`Elige de 1 a ${top}.`);
+      return;
+    }
+    if (range && !(threshold && min >= range.min && min <= range.max)) {
+      setError(`${THRESHOLD_LABEL[kind]}: entre ${range.min} y ${range.max}.`);
+      return;
+    }
     void add({ kind, target: n, threshold: range ? min : null });
   }
 
@@ -133,33 +225,97 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
         <ul class="week-goals-list">
           {views.map(({ goal, count }) => (
             <li key={goal.id} class="week-goal-item">
-              <span>{weekGoalTitle(goal)}{count != null && today >= week && <span class="muted"> · {count} de {goal.target}</span>}</span>
-              <button type="button" class="btn" aria-label={`Quitar: ${weekGoalTitle(goal)}`} onClick={() => void removeWeekGoal(goal.id).then(sync)}>Quitar</button>
+              <span>
+                {weekGoalTitle(goal)}
+                {count != null && today >= week && (
+                  <span class="muted">
+                    {' '}
+                    · {count} de {goal.target}
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                class="btn"
+                aria-label={`Quitar: ${weekGoalTitle(goal)}`}
+                onClick={() => void removeWeekGoal(goal.id).then(sync)}
+              >
+                Quitar
+              </button>
             </li>
           ))}
         </ul>
       )}
-      {views.length >= MAX_WEEK_GOALS ? <p class="muted">Máximo {MAX_WEEK_GOALS} metas por semana.</p> : (
+      {views.length >= MAX_WEEK_GOALS ? (
+        <p class="muted">Máximo {MAX_WEEK_GOALS} metas por semana.</p>
+      ) : (
         <>
-          {suggestion && <button type="button" class="btn" onClick={() => void add({ kind: 'text', text: suggestion })}>Usar la acción sugerida como meta</button>}
+          {suggestion && (
+            <button type="button" class="btn" onClick={() => void add({ kind: 'text', text: suggestion })}>
+              Usar la acción sugerida como meta
+            </button>
+          )}
           <form noValidate onSubmit={submit}>
             <label for="wg-kind">Meta de la semana</label>
             <select id="wg-kind" value={kind} onChange={(e) => setKind(val(e) as WeekGoalKind)}>
-              {kinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {kinds.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
             </select>
-            {kind === 'text' ? <>
-              <label for="wg-text">Tu propia meta</label>
-              <input id="wg-text" type="text" maxLength={WEEK_GOAL_TEXT_MAX} value={text} onInput={(e) => setText(val(e))} />
-            </> : <>
-              <label for="wg-target">{kind === 'workouts' ? 'Entrenos en la semana' : kind === 'sleep_nights' ? 'Noches en la semana' : 'Días en la semana'}</label>
-              <input id="wg-target" type="number" inputMode="numeric" min={1} max={kind === 'workouts' ? 14 : 7} value={target} onInput={(e) => setTarget(val(e))} />
-              {THRESHOLD_LABEL[kind] && <>
-                <label for="wg-min">{THRESHOLD_LABEL[kind]}</label>
-                <input id="wg-min" type="number" inputMode="decimal" step="any" value={threshold} onInput={(e) => setThreshold(val(e))} />
-              </>}
-            </>}
-            {error && <p class="error" role="alert">{error}</p>}
-            <button type="submit" class="btn full">Añadir meta de la semana</button>
+            {kind === 'text' ? (
+              <>
+                <label for="wg-text">Tu propia meta</label>
+                <input
+                  id="wg-text"
+                  type="text"
+                  maxLength={WEEK_GOAL_TEXT_MAX}
+                  value={text}
+                  onInput={(e) => setText(val(e))}
+                />
+              </>
+            ) : (
+              <>
+                <label for="wg-target">
+                  {kind === 'workouts'
+                    ? 'Entrenos en la semana'
+                    : kind === 'sleep_nights'
+                      ? 'Noches en la semana'
+                      : 'Días en la semana'}
+                </label>
+                <input
+                  id="wg-target"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={kind === 'workouts' ? 14 : 7}
+                  value={target}
+                  onInput={(e) => setTarget(val(e))}
+                />
+                {THRESHOLD_LABEL[kind] && (
+                  <>
+                    <label for="wg-min">{THRESHOLD_LABEL[kind]}</label>
+                    <input
+                      id="wg-min"
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      value={threshold}
+                      onInput={(e) => setThreshold(val(e))}
+                    />
+                  </>
+                )}
+              </>
+            )}
+            {error && (
+              <p class="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" class="btn full">
+              Añadir meta de la semana
+            </button>
           </form>
         </>
       )}

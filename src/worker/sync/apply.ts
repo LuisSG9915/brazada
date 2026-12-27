@@ -2,13 +2,27 @@ import { habitLogId } from '../../shared/habits';
 import { scoped, SYNC_TABLES, type SyncTable } from '../db/scoped';
 import { ageFromBirthDate, bmiOf, edPositiveLocked } from '../../shared/safety';
 import { visibleFood } from '../foods/visibility';
-import { ENTITY_SCHEMAS, ENTITY_TABLE, KEEP_IF_NULL, isIsoDateTime, type EntityName, type Mutation } from '../../shared/entities';
+import {
+  ENTITY_SCHEMAS,
+  ENTITY_TABLE,
+  KEEP_IF_NULL,
+  isIsoDateTime,
+  type EntityName,
+  type Mutation,
+} from '../../shared/entities';
 import { dayStatusId } from '../../shared/entity-constants';
 import { addDays, localDate } from '../../shared/dates';
 import { NUTRIENT_KEYS, nutrientsFor, recipePer100, type NutrientKey } from '../../shared/nutrition';
 import { hooper } from '../../shared/load';
 import { workoutDerived } from '../workouts/derive';
-import { absorbLinked, mergeWatchWorkouts, resendWatch, reviveWatch, separateWatch, validWatchId } from '../workouts/merge';
+import {
+  absorbLinked,
+  mergeWatchWorkouts,
+  resendWatch,
+  reviveWatch,
+  separateWatch,
+  validWatchId,
+} from '../workouts/merge';
 import { goalSafetyError, isBodyGoal, type Goal } from '../../shared/goals';
 import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
 import { hasHealthConsent, CONSENT_REQUIRED } from '../consent';
@@ -17,12 +31,17 @@ export type Rejection = { id: string; reason: string };
 type Row = Record<string, unknown>;
 
 class Reject extends Error {
-  constructor(public reason: string) { super(reason); }
+  constructor(public reason: string) {
+    super(reason);
+  }
 }
 
 /** Tabla padre de cada entidad hija: [columna, tabla]. */
 const PARENTS: Partial<Record<EntityName, [string, SyncTable][]>> = {
-  meal_item: [['meal_id', 'meals'], ['recipe_id', 'recipes']],
+  meal_item: [
+    ['meal_id', 'meals'],
+    ['recipe_id', 'recipes'],
+  ],
   recipe_item: [['recipe_id', 'recipes']],
   medication_log: [['medication_id', 'medications']],
   habit_log: [['habit_id', 'habits']],
@@ -39,19 +58,24 @@ function keyOf(entity: EntityName, id: string) {
 }
 
 type MutationCtx = {
-  healthConsent?: boolean; userTz?: string;
+  healthConsent?: boolean;
+  userTz?: string;
   /** Entrenos que la persona quita en este mismo envío: no se reviven al separar o quitar el que tenían unido. */
   removed?: Set<string>;
 };
 
 export async function applyMutations(
-  db: D1Database, userId: string, muts: Mutation[],
+  db: D1Database,
+  userId: string,
+  muts: Mutation[],
 ): Promise<{ applied: string[]; rejected: Rejection[]; stale: { entity: EntityName; id: string }[] }> {
   const applied: string[] = [];
   const rejected: Rejection[] = [];
   /** Mutaciones que perdieron el last-write-wins: el cliente debe recibir la fila ganadora para no quedar desalineado. */
   const stale: { entity: EntityName; id: string }[] = [];
-  const ctx: MutationCtx = { removed: new Set(muts.flatMap((m) => (m.entity === 'workout' && m.op === 'delete' ? [m.id] : []))) };
+  const ctx: MutationCtx = {
+    removed: new Set(muts.flatMap((m) => (m.entity === 'workout' && m.op === 'delete' ? [m.id] : []))),
+  };
   for (const m of muts) {
     try {
       if ((await applyOne(db, userId, m, ctx)) === 'stale') stale.push({ entity: m.entity as EntityName, id: m.id });
@@ -60,9 +84,9 @@ export async function applyMutations(
       if (e instanceof Reject) {
         rejected.push({ id: m.id, reason: e.reason });
         // El teléfono descarta la meta rechazada: si aquí hay una versión anterior, debe recuperarla.
-        if ((m.entity === 'goal' || m.entity === 'week_goal') && e.reason !== CONSENT_REQUIRED) stale.push({ entity: m.entity, id: m.id });
-      }
-      else if (isConstraintError(e)) rejected.push({ id: m.id, reason: 'conflicto' });
+        if ((m.entity === 'goal' || m.entity === 'week_goal') && e.reason !== CONSENT_REQUIRED)
+          stale.push({ entity: m.entity, id: m.id });
+      } else if (isConstraintError(e)) rejected.push({ id: m.id, reason: 'conflicto' });
       else {
         // Transitorio (red, límites de D1…): falla la petición entera para que el cliente conserve
         // la cola y reintente; reintentar es seguro porque LWW hace no-op lo ya aplicado.
@@ -78,7 +102,15 @@ export async function applyMutations(
 const isConstraintError = (e: unknown) => e instanceof Error && /SQLITE_CONSTRAINT|constraint failed/i.test(e.message);
 
 /** Entidades de salud sensible (LFPDPPP/GDPR art. 9). */
-const HEALTH_ENTITIES = new Set<EntityName>(['wellness', 'cycle_log', 'body_metric', 'medication', 'medication_log', 'habit', 'habit_log']);
+const HEALTH_ENTITIES = new Set<EntityName>([
+  'wellness',
+  'cycle_log',
+  'body_metric',
+  'medication',
+  'medication_log',
+  'habit',
+  'habit_log',
+]);
 
 /** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
 export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
@@ -88,14 +120,21 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
   if (!Object.hasOwn(ENTITY_TABLE, entity)) throw new Reject('entidad_desconocida');
   const name = entity as EntityName;
   const table = ENTITY_TABLE[name];
-  if (typeof m.id !== 'string' || m.id === '' || m.id.length > 64
-    || typeof m.updated_at !== 'string' || !isIsoDateTime(m.updated_at)
-    || (m.op !== 'upsert' && m.op !== 'delete')) throw new Reject('datos_invalidos');
+  if (
+    typeof m.id !== 'string' ||
+    m.id === '' ||
+    m.id.length > 64 ||
+    typeof m.updated_at !== 'string' ||
+    !isIsoDateTime(m.updated_at) ||
+    (m.op !== 'upsert' && m.op !== 'delete')
+  )
+    throw new Reject('datos_invalidos');
   const maxAt = new Date(Date.now() + MAX_CLOCK_SKEW_MS).toISOString();
   if (m.updated_at > maxAt) m = { ...m, updated_at: maxAt };
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
-  const isHealth = HEALTH_ENTITIES.has(name) || (name === 'goal' && ['weight', 'measure'].includes(String(m.data?.kind)));
+  const isHealth =
+    HEALTH_ENTITIES.has(name) || (name === 'goal' && ['weight', 'measure'].includes(String(m.data?.kind)));
   if (isHealth && m.op === 'upsert') {
     if (ctx.healthConsent === undefined) ctx.healthConsent = await hasHealthConsent(db, userId);
     if (!ctx.healthConsent) throw new Reject(CONSENT_REQUIRED);
@@ -105,7 +144,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
   // Existencia, propiedad y last-write-wins
   const key = keyOf(name, m.id);
   const sel = `SELECT updated_at, user_id FROM ${table} WHERE ${key.where.replace(':uid', '?')}`;
-  const existing = await db.prepare(sel)
+  const existing = await db
+    .prepare(sel)
     .bind(...(key.where.includes(':uid') ? [userId, ...key.params] : key.params))
     .first<{ updated_at: string; user_id: string }>();
   if (existing && existing.user_id !== userId) throw new Reject('id_ajeno');
@@ -120,7 +160,9 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     await db_.run(
       `UPDATE ${table} SET deleted_at = ${SQL_NOW}, updated_at = ?, synced_at = ${SQL_NOW}
        WHERE ${key.where} AND user_id = :uid AND updated_at < ?`,
-      m.updated_at, ...key.params, m.updated_at,
+      m.updated_at,
+      ...key.params,
+      m.updated_at,
     );
     return;
   }
@@ -134,10 +176,12 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
 
   if (name === 'day_status' && data.id !== dayStatusId(String(data.local_date))) throw new Reject('datos_invalidos');
 
-  if (name === 'habit_log' && data.id !== habitLogId(String(data.habit_id), String(data.local_date))) throw new Reject('datos_invalidos');
+  if (name === 'habit_log' && data.id !== habitLogId(String(data.habit_id), String(data.local_date)))
+    throw new Reject('datos_invalidos');
 
   /** Unión que la persona deshizo. Se nombra: un `watch_id` vacío de un teléfono atrasado no separa otra. */
-  const unlink = name === 'workout' && data.watch_id === '' && typeof m.data?.unlink === 'string' ? m.data.unlink : null;
+  const unlink =
+    name === 'workout' && data.watch_id === '' && typeof m.data?.unlink === 'string' ? m.data.unlink : null;
 
   if (existing && m.updated_at <= existing.updated_at) {
     // Perdió el last-write-wins. En bienestar, el reloj (ingesta) pudo adelantar la fila sin saber de lo que la persona
@@ -145,7 +189,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     if (name === 'wellness') await fillWellnessManualGaps(db, userId, data);
     // Lo mismo con «es el mismo que marcó tu reloj»: ese teléfono ya ocultó el del reloj.
     if (name === 'workout' && data.watch_id) await rescueWatchLink(db, userId, String(data.id), data.watch_id);
-    else if (unlink && unlink === await watchIdOf(db, userId, String(data.id))) await separateWatch(db, userId, String(data.id), unlink);
+    else if (unlink && unlink === (await watchIdOf(db, userId, String(data.id))))
+      await separateWatch(db, userId, String(data.id), unlink);
     return 'stale';
   }
 
@@ -162,7 +207,10 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     if (!f) throw new Reject('alimento_inexistente');
   }
   if (name === 'gym_set' || (name === 'goal' && data.exercise_id != null)) {
-    const x = await db_.first('SELECT id FROM exercises WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)', data.exercise_id);
+    const x = await db_.first(
+      'SELECT id FROM exercises WHERE id = ? AND (owner_user_id IS NULL OR owner_user_id = :uid)',
+      data.exercise_id,
+    );
     if (!x) throw new Reject('ejercicio_inexistente');
   }
 
@@ -175,8 +223,7 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     if (data.watch_id === '') {
       if (cur && cur === unlink) unlinked = cur;
       else if (cur) data.watch_id = cur;
-    }
-    else if (!cur) {
+    } else if (!cur) {
       linkedNow = true;
       data.watch_id = await validWatchId(db, userId, String(data.id), data.watch_id);
     } else if (cur !== data.watch_id) {
@@ -190,7 +237,13 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
   // Antes de guardar: si la petición se corta aquí, el reintento lo repite.
   if (unlinked && !ctx.removed?.has(unlinked)) await reviveWatch(db, userId, unlinked);
   // Corregir un entreno puede dejar una meta sin cumplir: solo entonces se borra `completed_at`, y hay que pedirlo.
-  await upsertRow(db, userId, name, data, name === 'goal' && m.data?.reopen === true ? [] : unlinked ? ['title'] : undefined);
+  await upsertRow(
+    db,
+    userId,
+    name,
+    data,
+    name === 'goal' && m.data?.reopen === true ? [] : unlinked ? ['title'] : undefined,
+  );
   // Si el lote actualiza el perfil (p. ej. otorga consentimiento), invalidar la caché para las siguientes mutaciones.
   if (name === 'profile') ctx.healthConsent = undefined;
 
@@ -212,53 +265,100 @@ async function checkGoal(db: D1Database, userId: string, g: Goal): Promise<void>
   if (prev && prev.kind !== g.kind) throw new Reject('datos_invalidos');
   if (!isBodyGoal(g.kind)) return;
   const same = (k: 'metric' | 'target_value' | 'start_value' | 'target_date') => (prev?.[k] ?? null) === (g[k] ?? null);
-  if (prev && !prev.deleted_at && same('metric') && same('target_value') && same('start_value') && same('target_date')) return;
-  const latest = async (col: string) => (await s.first<{ v: number }>(
-    `SELECT ${col} AS v FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND ${col} IS NOT NULL ORDER BY local_date DESC, updated_at DESC LIMIT 1`,
-  ))?.v ?? null;
+  if (prev && !prev.deleted_at && same('metric') && same('target_value') && same('start_value') && same('target_date'))
+    return;
+  const latest = async (col: string) =>
+    (
+      await s.first<{ v: number }>(
+        `SELECT ${col} AS v FROM body_metrics WHERE user_id = :uid AND deleted_at IS NULL AND ${col} IS NOT NULL ORDER BY local_date DESC, updated_at DESC LIMIT 1`,
+      )
+    )?.v ?? null;
   const [u, p, weightKg] = await Promise.all([
     s.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid'),
-    s.first<{ birth_date: string | null; ed_screen_positive: number | null; conditions: string | null; height_cm: number | null }>(
-      'SELECT birth_date, ed_screen_positive, conditions, height_cm FROM profiles WHERE user_id = :uid'),
+    s.first<{
+      birth_date: string | null;
+      ed_screen_positive: number | null;
+      conditions: string | null;
+      height_cm: number | null;
+    }>('SELECT birth_date, ed_screen_positive, conditions, height_cm FROM profiles WHERE user_id = :uid'),
     latest('weight_kg'),
   ]);
   // Desde el día en que se creó o cambió, no desde que llegó: pudo hacerse sin conexión. Un día de margen por la zona horaria.
   const day = localDate(String(g.updated_at), u?.tz ?? 'America/Mexico_City');
-  const error = goalSafetyError(g, {
-    age: ageFromBirthDate(p?.birth_date, day), edScreenPositive: p?.ed_screen_positive === 1,
-    pregnantOrLactating: hasPregnancyOrLactation(parseConditions(p?.conditions ?? null)), bmi: bmiOf(weightKg, p?.height_cm),
-  }, { weightKg, heightCm: p?.height_cm ?? null }, g.kind === 'weight' ? weightKg : await latest(String(g.metric)), addDays(day, -1));
+  const error = goalSafetyError(
+    g,
+    {
+      age: ageFromBirthDate(p?.birth_date, day),
+      edScreenPositive: p?.ed_screen_positive === 1,
+      pregnantOrLactating: hasPregnancyOrLactation(parseConditions(p?.conditions ?? null)),
+      bmi: bmiOf(weightKg, p?.height_cm),
+    },
+    { weightKg, heightCm: p?.height_cm ?? null },
+    g.kind === 'weight' ? weightKg : await latest(String(g.metric)),
+    addDays(day, -1),
+  );
   if (error) throw new Reject('meta_no_segura');
 }
 
-const WELLNESS_MANUAL_COLS = ['sleep_quality', 'fatigue', 'stress', 'soreness', 'mood', 'mood_note', 'pain_regions'] as const;
+const WELLNESS_MANUAL_COLS = [
+  'sleep_quality',
+  'fatigue',
+  'stress',
+  'soreness',
+  'mood',
+  'mood_note',
+  'pain_regions',
+] as const;
 
 /** Rellena solo huecos (NULL) de los campos que captura la persona; lo que ya hay en el servidor no se pisa. */
 async function fillWellnessManualGaps(db: D1Database, userId: string, data: Row): Promise<void> {
   const sets = WELLNESS_MANUAL_COLS.map((c) => `${c} = COALESCE(${c}, ?)`).join(', ');
-  const res = await db.prepare(
-    `UPDATE wellness SET ${sets}, synced_at = ${SQL_NOW} WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL
+  const res = await db
+    .prepare(
+      `UPDATE wellness SET ${sets}, synced_at = ${SQL_NOW} WHERE user_id = ? AND local_date = ? AND deleted_at IS NULL
        AND (${WELLNESS_MANUAL_COLS.map((c) => `(${c} IS NULL AND ? IS NOT NULL)`).join(' OR ')})`,
-  ).bind(...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null), userId, data.local_date, ...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null)).run();
+    )
+    .bind(
+      ...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null),
+      userId,
+      data.local_date,
+      ...WELLNESS_MANUAL_COLS.map((c) => data[c] ?? null),
+    )
+    .run();
   if (res.meta.changes === 0) return;
   // El Hooper es derivado de las cuatro escalas: se recalcula con lo que quedó.
-  const w = await db.prepare('SELECT sleep_quality, fatigue, stress, soreness FROM wellness WHERE user_id = ? AND local_date = ?')
-    .bind(userId, data.local_date).first<Row>();
+  const w = await db
+    .prepare('SELECT sleep_quality, fatigue, stress, soreness FROM wellness WHERE user_id = ? AND local_date = ?')
+    .bind(userId, data.local_date)
+    .first<Row>();
   try {
     const h = w ? hooper(w as Parameters<typeof hooper>[0]) : null;
-    await db.prepare('UPDATE wellness SET hooper = ? WHERE user_id = ? AND local_date = ?').bind(h ?? null, userId, data.local_date).run();
-  } catch { /* escalas incompletas: queda como estaba */ }
+    await db
+      .prepare('UPDATE wellness SET hooper = ? WHERE user_id = ? AND local_date = ?')
+      .bind(h ?? null, userId, data.local_date)
+      .run();
+  } catch {
+    /* escalas incompletas: queda como estaba */
+  }
 }
 
 const watchIdOf = async (db: D1Database, userId: string, id: string): Promise<string | null> =>
-  (await scoped(db, userId).first<{ watch_id: string | null }>('SELECT watch_id FROM workouts WHERE id = ? AND user_id = :uid', id))?.watch_id || null;
+  (
+    await scoped(db, userId).first<{ watch_id: string | null }>(
+      'SELECT watch_id FROM workouts WHERE id = ? AND user_id = :uid',
+      id,
+    )
+  )?.watch_id || null;
 
 /** Guarda solo el enlace con el reloj de una edición que perdió ante otra más nueva. */
 async function rescueWatchLink(db: D1Database, userId: string, id: string, watchId: unknown): Promise<void> {
   const link = await validWatchId(db, userId, id, watchId);
   if (!link) return;
   const r = await scoped(db, userId).run(
-    `UPDATE workouts SET watch_id = ?, synced_at = ${SQL_NOW} WHERE id = ? AND user_id = :uid AND watch_id IS NULL AND deleted_at IS NULL`, link, id);
+    `UPDATE workouts SET watch_id = ?, synced_at = ${SQL_NOW} WHERE id = ? AND user_id = :uid AND watch_id IS NULL AND deleted_at IS NULL`,
+    link,
+    id,
+  );
   // Aunque ya estuviera guardado: un intento anterior pudo cortarse antes de absorber el del reloj.
   await absorbLinked(db, userId, 'own', [id], { first: r.meta.changes > 0 || 'pendiente' });
   // Unido a otro, o quitado: el que este teléfono ocultó sigue contando. Si sí se unió, ya está borrado y esto no hace nada.
@@ -267,13 +367,17 @@ async function rescueWatchLink(db: D1Database, userId: string, id: string, watch
 
 /** Filas ganadoras del servidor para las mutaciones que perdieron el LWW (mismo formato que `changesSince`). */
 export async function staleRows(
-  db: D1Database, userId: string, stale: { entity: EntityName; id: string }[],
+  db: D1Database,
+  userId: string,
+  stale: { entity: EntityName; id: string }[],
 ): Promise<{ entity: EntityName; data: Row }[]> {
   const out: { entity: EntityName; data: Row }[] = [];
   for (const { entity, id } of stale) {
     const key = keyOf(entity, id);
-    const row = await db.prepare(`SELECT * FROM ${ENTITY_TABLE[entity]} WHERE ${key.where.replace(':uid', '?')} AND user_id = ?`)
-      .bind(...(key.where.includes(':uid') ? [userId, ...key.params] : key.params), userId).first<Row>();
+    const row = await db
+      .prepare(`SELECT * FROM ${ENTITY_TABLE[entity]} WHERE ${key.where.replace(':uid', '?')} AND user_id = ?`)
+      .bind(...(key.where.includes(':uid') ? [userId, ...key.params] : key.params), userId)
+      .first<Row>();
     if (!row) continue;
     const { user_id: _u, synced_at: _s, ...data } = row;
     out.push({ entity, data });
@@ -288,7 +392,13 @@ export const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
  * Escribe la fila en una sola sentencia que garantiza propiedad y LWW:
  * el DO UPDATE solo actúa si la fila es del mismo usuario y su updated_at es menor.
  */
-export async function upsertRow(db: D1Database, userId: string, name: EntityName, data: Row, keep: string[] = KEEP_IF_NULL[name] ?? []) {
+export async function upsertRow(
+  db: D1Database,
+  userId: string,
+  name: EntityName,
+  data: Row,
+  keep: string[] = KEEP_IF_NULL[name] ?? [],
+) {
   const table = ENTITY_TABLE[name];
   const schema = ENTITY_SCHEMAS[name] as unknown as import('zod').ZodObject;
   const cols = Object.keys(schema.shape).filter((k) => k !== 'deleted_at');
@@ -296,18 +406,33 @@ export async function upsertRow(db: D1Database, userId: string, name: EntityName
   const allCols = [...cols, ...(hasDeleted ? ['deleted_at'] : []), 'user_id', 'synced_at'];
   const placeholders = allCols.map((c) => (c === 'synced_at' ? SQL_NOW : '?'));
   const vals = [...cols.map((k) => data[k] ?? null), ...(hasDeleted ? [null] : []), userId];
-  const pk = name === 'wellness' ? 'user_id, local_date' : name === 'profile' ? 'user_id' : name === 'day_status' ? 'user_id, id' : 'id';
+  const pk =
+    name === 'wellness'
+      ? 'user_id, local_date'
+      : name === 'profile'
+        ? 'user_id'
+        : name === 'day_status'
+          ? 'user_id, id'
+          : 'id';
   const noUpdate = [...pk.split(', '), 'user_id'];
-  const updates = allCols.filter((c) => !noUpdate.includes(c))
-    .map((c) => (keep.includes(c) ? `${c} = COALESCE(excluded.${c}, ${table}.${c})` : `${c} = excluded.${c}`)).join(', ');
-  const res = await db.prepare(
-    `INSERT INTO ${table} (${allCols.join(', ')}) VALUES (${placeholders.join(', ')})
+  const updates = allCols
+    .filter((c) => !noUpdate.includes(c))
+    .map((c) => (keep.includes(c) ? `${c} = COALESCE(excluded.${c}, ${table}.${c})` : `${c} = excluded.${c}`))
+    .join(', ');
+  const res = await db
+    .prepare(
+      `INSERT INTO ${table} (${allCols.join(', ')}) VALUES (${placeholders.join(', ')})
      ON CONFLICT(${pk}) DO UPDATE SET ${updates}
      WHERE ${table}.user_id = excluded.user_id AND ${table}.updated_at < excluded.updated_at`,
-  ).bind(...vals).run();
+    )
+    .bind(...vals)
+    .run();
   if (res.meta.changes === 0 && name !== 'wellness' && name !== 'profile' && name !== 'day_status') {
     // Sin cambios: o perdió LWW (válido) o la fila es de otro usuario (carrera tras la lectura previa).
-    const cur = await db.prepare(`SELECT user_id FROM ${table} WHERE id = ?`).bind(data.id).first<{ user_id: string }>();
+    const cur = await db
+      .prepare(`SELECT user_id FROM ${table} WHERE id = ?`)
+      .bind(data.id)
+      .first<{ user_id: string }>();
     if (cur && cur.user_id !== userId) throw new Reject('id_ajeno');
   }
 }
@@ -318,8 +443,10 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
   const s = scoped(db, userId);
   if (name === 'profile' && data.ed_screen_positive != null && data.ed_screen_positive !== 1) {
     // Un positivo reciente no se borra repitiendo el cuestionario: se conserva el resultado y su fecha.
-    const cur = await db.prepare('SELECT ed_screen_positive, ed_screen_at FROM profiles WHERE user_id = ?')
-      .bind(userId).first<{ ed_screen_positive: number | null; ed_screen_at: string | null }>();
+    const cur = await db
+      .prepare('SELECT ed_screen_positive, ed_screen_at FROM profiles WHERE user_id = ?')
+      .bind(userId)
+      .first<{ ed_screen_positive: number | null; ed_screen_at: string | null }>();
     if (cur?.ed_screen_positive === 1 && edPositiveLocked(cur.ed_screen_at, new Date())) {
       data.ed_screen_positive = 1;
       data.ed_screen_at = cur.ed_screen_at;
@@ -336,9 +463,15 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
     try {
       const derived = localDate(eatenAt, ctx.userTz);
       // La zona de la cuenta puede cambiar (viaje): una comida ya registrada no debe saltar de día al editarla.
-      const prev = sent ? null : await s.first<{ local_date: string }>(
-        'SELECT local_date FROM meals WHERE id = ? AND user_id = :uid AND eaten_at = ?', data.id, eatenAt);
-      data.local_date = sent && sent >= addDays(derived, -1) && sent <= addDays(derived, 1) ? sent : prev?.local_date ?? derived;
+      const prev = sent
+        ? null
+        : await s.first<{ local_date: string }>(
+            'SELECT local_date FROM meals WHERE id = ? AND user_id = :uid AND eaten_at = ?',
+            data.id,
+            eatenAt,
+          );
+      data.local_date =
+        sent && sent >= addDays(derived, -1) && sent <= addDays(derived, 1) ? sent : (prev?.local_date ?? derived);
     } catch (e) {
       if (e instanceof RangeError) throw new Reject('datos_invalidos');
       throw e;
@@ -347,13 +480,21 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
     const grams = Number(data.grams);
     let n: Record<NutrientKey, number>;
     if (data.recipe_id != null) {
-      const rec = await s.first<{ yield_g: number }>('SELECT yield_g FROM recipes WHERE id = ? AND user_id = :uid', data.recipe_id);
+      const rec = await s.first<{ yield_g: number }>(
+        'SELECT yield_g FROM recipes WHERE id = ? AND user_id = :uid',
+        data.recipe_id,
+      );
       if (!rec) throw new Reject('padre_inexistente');
       const items = await s.all<Row>(
         `SELECT ri.grams AS ri_grams, ${NUTRIENT_KEYS.map((k) => `f.${k} AS ${k}`).join(', ')}
          FROM recipe_items ri JOIN foods f ON f.id = ri.food_id
-         WHERE ri.recipe_id = ? AND ri.user_id = :uid AND ri.deleted_at IS NULL`, data.recipe_id);
-      const per100 = recipePer100(items.map((r) => ({ per100: r as Partial<Record<NutrientKey, number | null>>, grams: Number(r.ri_grams) })), rec.yield_g);
+         WHERE ri.recipe_id = ? AND ri.user_id = :uid AND ri.deleted_at IS NULL`,
+        data.recipe_id,
+      );
+      const per100 = recipePer100(
+        items.map((r) => ({ per100: r as Partial<Record<NutrientKey, number | null>>, grams: Number(r.ri_grams) })),
+        rec.yield_g,
+      );
       n = nutrientsFor(per100, grams);
     } else {
       const f = await s.first<Row>(`SELECT ${FOOD_COLS} FROM foods WHERE id = ? AND ${visibleFood()}`, data.food_id);
@@ -396,7 +537,11 @@ const MAX_PAGE = 8000;
  * (muchas filas con el mismo `synced_at`), el tamaño se duplica hasta avanzar.
  */
 export async function changesSince(
-  db: D1Database, userId: string, cursor: string | null, known?: string[], pageSize = CHANGES_PAGE,
+  db: D1Database,
+  userId: string,
+  cursor: string | null,
+  known?: string[],
+  pageSize = CHANGES_PAGE,
 ): Promise<{ changes: { entity: EntityName; data: Row }[]; cursor: string; more: boolean }> {
   const s = scoped(db, userId);
   const tables = SYNC_TABLES.filter((t) => !LATE_ENTITIES.has(NAME_BY_TABLE[t]) || known?.includes(NAME_BY_TABLE[t]));
@@ -404,9 +549,18 @@ export async function changesSince(
   for (let limit = pageSize; ; limit *= 2) {
     let bound: string | null = null; // exclusivo: lo más lejos que todas las tablas están completas
     const fetched: { entity: EntityName; data: Row; at: string }[] = [];
-    const stmts = tables.map((table) => (from === null
-      ? s.stmt(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`, limit + 1)
-      : s.stmt(`SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`, from, limit + 1)));
+    const stmts = tables.map((table) =>
+      from === null
+        ? s.stmt(
+            `SELECT * FROM ${table} WHERE user_id = :uid AND synced_at IS NOT NULL ORDER BY synced_at LIMIT ?`,
+            limit + 1,
+          )
+        : s.stmt(
+            `SELECT * FROM ${table} WHERE user_id = :uid AND synced_at >= ? ORDER BY synced_at LIMIT ?`,
+            from,
+            limit + 1,
+          ),
+    );
     const batches = await db.batch<Row>(stmts);
     tables.forEach((table, idx) => {
       const rows = batches[idx]!.results;
@@ -425,6 +579,10 @@ export async function changesSince(
     for (const f of page) if (max === null || f.at > max) max = f.at;
     const stuck = bound !== null && (cursor === null ? page.length === 0 : max === null || max <= cursor);
     if (stuck && limit < MAX_PAGE) continue;
-    return { changes: page.map(({ entity, data }) => ({ entity, data })), cursor: max ?? '', more: bound !== null && !stuck };
+    return {
+      changes: page.map(({ entity, data }) => ({ entity, data })),
+      cursor: max ?? '',
+      more: bound !== null && !stuck,
+    };
   }
 }

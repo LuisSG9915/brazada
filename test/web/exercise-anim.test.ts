@@ -2,21 +2,78 @@ import { describe, expect, it } from 'vitest';
 import { howTo } from '../../src/shared/exercise-howto';
 import { BONES, angle, type Point, type Pose } from '../../src/web/exercise-anim/body';
 import { MOVES, SIDE_MOVES, TURN_MOVES, animationOf, frame, sample, totalSeconds } from '../../src/web/exercise-anim';
-import { frontOf, hipOf, project, shoulderOf, size, sub, dot, upOf, type Pose3, type Vec } from '../../src/web/exercise-anim/body3';
+import {
+  frontOf,
+  hipOf,
+  project,
+  shoulderOf,
+  size,
+  sub,
+  dot,
+  upOf,
+  type Pose3,
+  type Vec,
+} from '../../src/web/exercise-anim/body3';
 
 const FIRST_BATCH = [
-  'fx_Bodyweight_Squat', 'ex_sentadilla', 'ex_sentadilla_goblet', 'fx_Dumbbell_Squat', 'ex_zancadas', 'ex_peso_muerto_rumano',
-  'fx_Stiff-Legged_Dumbbell_Deadlift', 'ex_hip_thrust', 'fx_Butt_Lift_Bridge', 'fx_Single_Leg_Glute_Bridge', 'fx_Hip_Lift_with_Band',
-  'fx_Glute_Kickback', 'ex_pantorrilla', 'ex_lagartijas', 'ex_press_banca', 'ex_ext_triceps', 'ex_remo_barra', 'ex_remo_mancuerna',
-  'ex_jalon_pecho', 'ex_dominadas', 'ex_plancha', 'ex_bird_dog', 'fx_Dead_Bug', 'ex_superman',
+  'fx_Bodyweight_Squat',
+  'ex_sentadilla',
+  'ex_sentadilla_goblet',
+  'fx_Dumbbell_Squat',
+  'ex_zancadas',
+  'ex_peso_muerto_rumano',
+  'fx_Stiff-Legged_Dumbbell_Deadlift',
+  'ex_hip_thrust',
+  'fx_Butt_Lift_Bridge',
+  'fx_Single_Leg_Glute_Bridge',
+  'fx_Hip_Lift_with_Band',
+  'fx_Glute_Kickback',
+  'ex_pantorrilla',
+  'ex_lagartijas',
+  'ex_press_banca',
+  'ex_ext_triceps',
+  'ex_remo_barra',
+  'ex_remo_mancuerna',
+  'ex_jalon_pecho',
+  'ex_dominadas',
+  'ex_plancha',
+  'ex_bird_dog',
+  'fx_Dead_Bug',
+  'ex_superman',
 ];
 const THIRD_BATCH = [
-  'fx_Overhead_Slam', 'fx_Medicine_Ball_Chest_Pass', 'fx_Exercise_Ball_Pull-In', 'fx_Exercise_Ball_Crunch', 'fx_Physioball_Hip_Bridge', 'fx_Ball_Leg_Curl',
-  'fx_Two-Arm_Kettlebell_Row', 'fx_Bent_Over_Two-Dumbbell_Row', 'ex_remo_sentado', 'fx_Alternating_Renegade_Row', 'ex_pullover', 'ex_ligas_streamline',
-  'fx_Straight-Arm_Dumbbell_Pullover', 'fx_Dumbbell_Bench_Press', 'ex_press_inclinado', 'fx_Dumbbell_Floor_Press', 'ex_press_frances',
-  'fx_Speed_Band_Overhead_Triceps', 'fx_Tricep_Dumbbell_Kickback', 'fx_Kettlebell_One-Legged_Deadlift', 'fx_Band_Good_Morning', 'fx_Dumbbell_Lunges',
-  'fx_Standing_Dumbbell_Calf_Raise', 'fx_Bicycling_Stationary', 'fx_Inchworm', 'ex_colgarse', 'ex_dominada_escapular', 'ex_remo_invertido',
-  'ex_dominada_negativa', 'fx_Chin-Up', 'fx_Elliptical_Trainer', 'fx_Rowing_Stationary',
+  'fx_Overhead_Slam',
+  'fx_Medicine_Ball_Chest_Pass',
+  'fx_Exercise_Ball_Pull-In',
+  'fx_Exercise_Ball_Crunch',
+  'fx_Physioball_Hip_Bridge',
+  'fx_Ball_Leg_Curl',
+  'fx_Two-Arm_Kettlebell_Row',
+  'fx_Bent_Over_Two-Dumbbell_Row',
+  'ex_remo_sentado',
+  'fx_Alternating_Renegade_Row',
+  'ex_pullover',
+  'ex_ligas_streamline',
+  'fx_Straight-Arm_Dumbbell_Pullover',
+  'fx_Dumbbell_Bench_Press',
+  'ex_press_inclinado',
+  'fx_Dumbbell_Floor_Press',
+  'ex_press_frances',
+  'fx_Speed_Band_Overhead_Triceps',
+  'fx_Tricep_Dumbbell_Kickback',
+  'fx_Kettlebell_One-Legged_Deadlift',
+  'fx_Band_Good_Morning',
+  'fx_Dumbbell_Lunges',
+  'fx_Standing_Dumbbell_Calf_Raise',
+  'fx_Bicycling_Stationary',
+  'fx_Inchworm',
+  'ex_colgarse',
+  'ex_dominada_escapular',
+  'ex_remo_invertido',
+  'ex_dominada_negativa',
+  'fx_Chin-Up',
+  'fx_Elliptical_Trainer',
+  'fx_Rowing_Stationary',
 ];
 const SIDE_STRETCH_IDS = [
   'fx_90_90_Hamstring',
@@ -266,12 +323,39 @@ const CABLE_TURN_IDS = [
   'fx_Lateral_Raise_-_With_Bands',
   'fx_Upright_Row_-_With_Bands',
 ];
-const SIDE_IDS = [...FIRST_BATCH, ...THIRD_BATCH, ...SIDE_STRETCH_IDS, ...DUMBBELL_SIDE_IDS, ...HOME_SIDE_IDS, ...GYM_SIDE_IDS, ...CABLE_SIDE_IDS];
+const SIDE_IDS = [
+  ...FIRST_BATCH,
+  ...THIRD_BATCH,
+  ...SIDE_STRETCH_IDS,
+  ...DUMBBELL_SIDE_IDS,
+  ...HOME_SIDE_IDS,
+  ...GYM_SIDE_IDS,
+  ...CABLE_SIDE_IDS,
+];
 /** Codo que baja o sube fuera del plano dibujado: barra en la espalda y codo alto de la brazada. */
-const TURNED_ELBOW = ['ex_sentadilla', 'ex_ligas_streamline', 'fx_Chin_To_Chest_Stretch', 'fx_Smith_Machine_Squat', 'fx_Barbell_Lunge'];
+const TURNED_ELBOW = [
+  'ex_sentadilla',
+  'ex_ligas_streamline',
+  'fx_Chin_To_Chest_Stretch',
+  'fx_Smith_Machine_Squat',
+  'fx_Barbell_Lunge',
+];
 const FAST: Record<string, number> = {
-  fx_Overhead_Slam: 30, ex_burpees: 24, fx_Mountain_Climbers: 22, fx_Wind_Sprints: 10, fx_Freehand_Jump_Squat: 21, fx_Double_Leg_Butt_Kick: 14, fx_Split_Jump: 13, fx_Standing_Long_Jump: 24,
-  ex_salto_cajon: 26, fx_Fast_Skipping: 20, fx_Trail_Running_Walking: 11, fx_Running_Treadmill: 11, fx_Star_Jump: 20, fx_Push_Up_to_Side_Plank: 17, ex_kettlebell_swing: 15,
+  fx_Overhead_Slam: 30,
+  ex_burpees: 24,
+  fx_Mountain_Climbers: 22,
+  fx_Wind_Sprints: 10,
+  fx_Freehand_Jump_Squat: 21,
+  fx_Double_Leg_Butt_Kick: 14,
+  fx_Split_Jump: 13,
+  fx_Standing_Long_Jump: 24,
+  ex_salto_cajon: 26,
+  fx_Fast_Skipping: 20,
+  fx_Trail_Running_Walking: 11,
+  fx_Running_Treadmill: 11,
+  fx_Star_Jump: 20,
+  fx_Push_Up_to_Side_Plank: 17,
+  ex_kettlebell_swing: 15,
 };
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const turn = (d: number) => ((d + 540) % 360) - 180;
@@ -305,7 +389,8 @@ describe.each(SIDE_IDS)('%s', (id) => {
     for (const p of poses(id)) {
       for (const l of [p.near, p.far]) {
         expect(turn(angle(p.hip, l.knee) - angle(l.knee, l.ank))).toBeGreaterThan(-2);
-        if (!TURNED_ELBOW.includes(id)) expect(turn(angle(l.elb, l.hand) - angle(p.armRoot ?? p.sh, l.elb))).toBeGreaterThan(-2);
+        if (!TURNED_ELBOW.includes(id))
+          expect(turn(angle(l.elb, l.hand) - angle(p.armRoot ?? p.sh, l.elb))).toBeGreaterThan(-2);
       }
     }
   });
@@ -315,7 +400,8 @@ describe.each(SIDE_IDS)('%s', (id) => {
     const first = m.anchors(m.pose(sample(m, 0).s));
     expect(first.length).toBeGreaterThan(0);
     for (const p of poses(id)) {
-      for (const l of [p.near, p.far]) for (const q of [l.knee, l.ank, l.elb, l.hand]) expect(q[1]).toBeGreaterThan(1.5);
+      for (const l of [p.near, p.far])
+        for (const q of [l.knee, l.ank, l.elb, l.hand]) expect(q[1]).toBeGreaterThan(1.5);
       m.anchors(p).forEach((q, i) => expect(dist(q, first[i]!), `apoyo ${i}`).toBeLessThan(0.3));
     }
   });
@@ -324,7 +410,12 @@ describe.each(SIDE_IDS)('%s', (id) => {
     const all = poses(id);
     all.forEach((p, i) => {
       const next = all[(i + 1) % all.length]!;
-      for (const [a, b] of [[p.hip, next.hip], [p.near.hand, next.near.hand], [p.near.knee, next.near.knee], [p.far.ank, next.far.ank]] as const) {
+      for (const [a, b] of [
+        [p.hip, next.hip],
+        [p.near.hand, next.near.hand],
+        [p.near.knee, next.near.knee],
+        [p.far.ank, next.far.ank],
+      ] as const) {
         expect(dist(a, b)).toBeLessThan(FAST[id] ?? 9);
       }
     });
@@ -333,13 +424,18 @@ describe.each(SIDE_IDS)('%s', (id) => {
   it('dibuja números válidos dentro del cuadro y un texto por fase', () => {
     const m = SIDE_MOVES[id]!;
     const [x, y, w, h] = m.box;
-    for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
-    if (!m.closeUp) for (const p of poses(id)) {
-      for (const l of [p.near, p.far]) for (const q of [l.ank, l.hand, l.knee, p.sh]) {
-        expect(q[0]).toBeGreaterThan(x + 4); expect(q[0]).toBeLessThan(x + w - 4);
-        expect(-q[1]).toBeGreaterThan(y + 4); expect(-q[1]).toBeLessThan(y + h);
+    for (const t of [0, 0.25, 0.5, 0.75])
+      expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
+    if (!m.closeUp)
+      for (const p of poses(id)) {
+        for (const l of [p.near, p.far])
+          for (const q of [l.ank, l.hand, l.knee, p.sh]) {
+            expect(q[0]).toBeGreaterThan(x + 4);
+            expect(q[0]).toBeLessThan(x + w - 4);
+            expect(-q[1]).toBeGreaterThan(y + 4);
+            expect(-q[1]).toBeLessThan(y + h);
+          }
       }
-    }
     for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
   });
 });
@@ -352,18 +448,38 @@ it('el músculo resaltado no queda tapado por el brazo', () => {
 
 it('las zancadas alternan la pierna de adelante', () => {
   const m = SIDE_MOVES.ex_zancadas!;
-  const right = m.pose(1), left = m.pose(-1);
+  const right = m.pose(1),
+    left = m.pose(-1);
   expect(right.near.ank[0]).toBeGreaterThan(right.far.ank[0]);
   expect(left.far.ank[0]).toBeGreaterThan(left.near.ank[0]);
   expect(m.timeline.some((k) => k[2] === -1)).toBe(true);
 });
 
 const SECOND_BATCH = [
-  'ex_rot_externa', 'fx_Internal_Rotation_with_Band', 'fx_Band_Pull_Apart', 'ex_plancha_lateral', 'fx_Monster_Walk', 'ex_pajaros',
-  'fx_Reverse_Flyes', 'fx_Reverse_Flyes_With_External_Rotation', 'fx_Back_Flyes_-_With_Bands', 'fx_Cross_Over_-_With_Bands', 'ex_face_pull',
-  'ex_pallof', 'ex_press_militar', 'fx_Dumbbell_Shoulder_Press', 'fx_Shoulder_Press_-_With_Bands', 'fx_Two-Arm_Kettlebell_Military_Press',
-  'fx_Squats_-_With_Bands', 'fx_Calf_Raises_-_With_Bands', 'fx_External_Rotation', 'fx_Hip_Circles_prone',
-  'fx_Medicine_Ball_Full_Twist', 'fx_Kettlebell_Figure_8', 'fx_Rope_Jumping', 'fx_Air_Bike',
+  'ex_rot_externa',
+  'fx_Internal_Rotation_with_Band',
+  'fx_Band_Pull_Apart',
+  'ex_plancha_lateral',
+  'fx_Monster_Walk',
+  'ex_pajaros',
+  'fx_Reverse_Flyes',
+  'fx_Reverse_Flyes_With_External_Rotation',
+  'fx_Back_Flyes_-_With_Bands',
+  'fx_Cross_Over_-_With_Bands',
+  'ex_face_pull',
+  'ex_pallof',
+  'ex_press_militar',
+  'fx_Dumbbell_Shoulder_Press',
+  'fx_Shoulder_Press_-_With_Bands',
+  'fx_Two-Arm_Kettlebell_Military_Press',
+  'fx_Squats_-_With_Bands',
+  'fx_Calf_Raises_-_With_Bands',
+  'fx_External_Rotation',
+  'fx_Hip_Circles_prone',
+  'fx_Medicine_Ball_Full_Twist',
+  'fx_Kettlebell_Figure_8',
+  'fx_Rope_Jumping',
+  'fx_Air_Bike',
 ];
 const poses3 = (id: string): Pose3[] => {
   const m = TURN_MOVES[id]!;
@@ -372,12 +488,28 @@ const poses3 = (id: string): Pose3[] => {
 const far = (a: Vec, b: Vec) => size(sub(a, b));
 
 it('las de frente son las esperadas y ninguna repite ejercicio', () => {
-  expect(Object.keys(TURN_MOVES).sort()).toEqual([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HOME_TURN_IDS, ...GYM_TURN_IDS, ...CABLE_TURN_IDS].sort());
+  expect(Object.keys(TURN_MOVES).sort()).toEqual(
+    [
+      ...SECOND_BATCH,
+      ...TURN_STRETCH_IDS,
+      ...DUMBBELL_TURN_IDS,
+      ...HOME_TURN_IDS,
+      ...GYM_TURN_IDS,
+      ...CABLE_TURN_IDS,
+    ].sort(),
+  );
   expect(Object.keys(MOVES)).toHaveLength(308);
   for (const id of SECOND_BATCH) expect(howTo(id), id).toBeDefined();
 });
 
-describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HOME_TURN_IDS, ...GYM_TURN_IDS, ...CABLE_TURN_IDS])('%s', (id) => {
+describe.each([
+  ...SECOND_BATCH,
+  ...TURN_STRETCH_IDS,
+  ...DUMBBELL_TURN_IDS,
+  ...HOME_TURN_IDS,
+  ...GYM_TURN_IDS,
+  ...CABLE_TURN_IDS,
+])('%s', (id) => {
   it('los huesos no cambian de largo y el cuerpo queda recto', () => {
     for (const p of poses3(id)) {
       expect(far(p.pelvis, p.chest)).toBeCloseTo(BONES.torso, 1);
@@ -397,7 +529,8 @@ describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HO
     for (const p of poses3(id)) {
       const front = frontOf(p);
       for (const side of ['R', 'L'] as const) {
-        const l = p[side], hip = hipOf(p, side);
+        const l = p[side],
+          hip = hipOf(p, side);
         const axis = sub(l.ank, hip);
         const along = dot(sub(l.knee, hip), axis) / dot(axis, axis);
         const out: Vec = [0, 1, 2].map((i) => l.knee[i]! - hip[i]! - axis[i]! * along) as Vec;
@@ -409,33 +542,46 @@ describe.each([...SECOND_BATCH, ...TURN_STRETCH_IDS, ...DUMBBELL_TURN_IDS, ...HO
   });
 
   it('los apoyos no se mueven y el bucle no salta', () => {
-    const m = TURN_MOVES[id]!, all = poses3(id);
+    const m = TURN_MOVES[id]!,
+      all = poses3(id);
     const first = m.anchors(all[0]!);
     expect(first.length).toBeGreaterThan(0);
     all.forEach((p, i) => {
       m.anchors(p).forEach((q, k) => expect(far(q, first[k]!), `apoyo ${k}`).toBeLessThan(0.3));
       const next = all[(i + 1) % all.length]!;
-      for (const [a, b] of [[p.pelvis, next.pelvis], [p.R.hand, next.R.hand], [p.L.hand, next.L.hand], [p.R.ank, next.R.ank], [p.R.knee, next.R.knee]] as const) expect(far(a, b)).toBeLessThan(FAST[id] ?? 9);
+      for (const [a, b] of [
+        [p.pelvis, next.pelvis],
+        [p.R.hand, next.R.hand],
+        [p.L.hand, next.L.hand],
+        [p.R.ank, next.R.ank],
+        [p.R.knee, next.R.knee],
+      ] as const)
+        expect(far(a, b)).toBeLessThan(FAST[id] ?? 9);
     });
   });
 
   it('queda dentro del cuadro, con números válidos y un texto por fase', () => {
     const m = TURN_MOVES[id]!;
     const [x, y, w, h] = m.box;
-    for (const t of [0, 0.25, 0.5, 0.75]) expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
-    if (!m.closeUp) for (const p of poses3(id)) {
-      for (const q of [p.chest, p.R.hand, p.L.hand, p.R.ank, p.L.ank, p.R.elb, p.L.elb, p.R.knee, p.L.knee]) {
-        const { at } = project(q, m.view);
-        expect(at[0]).toBeGreaterThan(x + 5); expect(at[0]).toBeLessThan(x + w - 5);
-        expect(-at[1]).toBeGreaterThan(y + 5); expect(-at[1]).toBeLessThan(y + h - 1);
+    for (const t of [0, 0.25, 0.5, 0.75])
+      expect(frame(m, t * totalSeconds(m)).svg).not.toMatch(/NaN|undefined|Infinity/);
+    if (!m.closeUp)
+      for (const p of poses3(id)) {
+        for (const q of [p.chest, p.R.hand, p.L.hand, p.R.ank, p.L.ank, p.R.elb, p.L.elb, p.R.knee, p.L.knee]) {
+          const { at } = project(q, m.view);
+          expect(at[0]).toBeGreaterThan(x + 5);
+          expect(at[0]).toBeLessThan(x + w - 5);
+          expect(-at[1]).toBeGreaterThan(y + 5);
+          expect(-at[1]).toBeLessThan(y + h - 1);
+        }
       }
-    }
     for (const k of m.timeline) expect(k[3]).toMatch(/^\p{Lu}.{8,70}\.$/u);
   });
 });
 
 it('en la bicicleta abdominal el codo se acerca a la rodilla contraria', () => {
-  const p = TURN_MOVES.fx_Air_Bike!.pose(1), q = TURN_MOVES.fx_Air_Bike!.pose(-1);
+  const p = TURN_MOVES.fx_Air_Bike!.pose(1),
+    q = TURN_MOVES.fx_Air_Bike!.pose(-1);
   expect(far(p.L.elb, p.R.knee)).toBeLessThan(far(q.L.elb, q.R.knee) - 20);
   expect(far(q.R.elb, q.L.knee)).toBeLessThan(far(p.R.elb, p.L.knee) - 20);
 });
@@ -454,7 +600,10 @@ it('al bajar los hombros colgado de la barra, el cuerpo sube', () => {
 });
 
 it('los hombros giran adelante, arriba, atrás y abajo', () => {
-  const root = (s: number) => { const p = SIDE_MOVES.fx_Shoulder_Circles!.pose(s); return [p.armRoot![0] - p.sh[0], p.armRoot![1] - p.sh[1]]; };
+  const root = (s: number) => {
+    const p = SIDE_MOVES.fx_Shoulder_Circles!.pose(s);
+    return [p.armRoot![0] - p.sh[0], p.armRoot![1] - p.sh[1]];
+  };
   expect(root(0)[0]).toBeGreaterThan(4);
   expect(root(0.25)[1]).toBeGreaterThan(3);
   expect(root(0.5)[0]).toBeLessThan(-4);
@@ -466,27 +615,43 @@ it.each(['ex_aperturas', 'fx_Incline_Dumbbell_Flyes'])('%s: abajo, las manos que
 });
 
 const bendOf = (a: number[], b: number[], c: number[]) => {
-  const u = a.map((v, i) => v - b[i]!), w = c.map((v, i) => v - b[i]!);
+  const u = a.map((v, i) => v - b[i]!),
+    w = c.map((v, i) => v - b[i]!);
   return (Math.acos(u.reduce((t, v, i) => t + v * w[i]!, 0) / (Math.hypot(...u) * Math.hypot(...w))) * 180) / Math.PI;
 };
-it.each([['fx_Bench_Dips', 1], ['ex_fondos', 1], ['fx_Dips_-_Triceps_Version', 1], ['fx_Dip_Machine', 0], ['fx_Cable_Chest_Press', 0]] as const)('%s llega al ángulo recto en el codo', (id, s) => {
-  const p = SIDE_MOVES[id]!.pose(s), a = bendOf(p.sh, p.near.elb, p.near.hand);
-  expect(a).toBeGreaterThan(85); expect(a).toBeLessThan(95);
+it.each([
+  ['fx_Bench_Dips', 1],
+  ['ex_fondos', 1],
+  ['fx_Dips_-_Triceps_Version', 1],
+  ['fx_Dip_Machine', 0],
+  ['fx_Cable_Chest_Press', 0],
+] as const)('%s llega al ángulo recto en el codo', (id, s) => {
+  const p = SIDE_MOVES[id]!.pose(s),
+    a = bendOf(p.sh, p.near.elb, p.near.hand);
+  expect(a).toBeGreaterThan(85);
+  expect(a).toBeLessThan(95);
 });
 it('en la prensa las rodillas llegan al ángulo recto', () => {
-  const p = SIDE_MOVES.ex_prensa!.pose(1), a = bendOf(p.hip, p.near.knee, p.near.ank);
-  expect(a).toBeGreaterThan(85); expect(a).toBeLessThan(95);
+  const p = SIDE_MOVES.ex_prensa!.pose(1),
+    a = bendOf(p.hip, p.near.knee, p.near.ank);
+  expect(a).toBeGreaterThan(85);
+  expect(a).toBeLessThan(95);
 });
 it.each(['fx_Cable_Crossover', 'fx_Low_Cable_Crossover'])('%s: los codos siguen casi rectos en todo el arco', (id) => {
   for (const p of poses3(id)) expect(far(shoulderOf(p, 'R'), p.R.hand)).toBeGreaterThan(50);
 });
 it.each([...HOME_SIDE_IDS, ...GYM_SIDE_IDS, ...CABLE_SIDE_IDS])('%s: la cabeza no atraviesa el piso', (id) => {
   for (const p of poses(id)) {
-    const d = angle(p.hip, p.sh), rad = Math.PI / 180;
+    const d = angle(p.hip, p.sh),
+      rad = Math.PI / 180;
     expect(p.sh[1] + 9 * Math.sin((d + p.head * 0.4) * rad) + 10 * Math.sin((d + p.head) * rad)).toBeGreaterThan(8.8);
   }
 });
 it('el peso muerto con piernas rígidas no cambia el ángulo de las rodillas', () => {
-  const pose = SIDE_MOVES['fx_Stiff-Legged_Barbell_Deadlift']!.pose, a = [0, 0.5, 1].map((s) => { const p = pose(s); return bendOf(p.hip, p.near.knee, p.near.ank); });
+  const pose = SIDE_MOVES['fx_Stiff-Legged_Barbell_Deadlift']!.pose,
+    a = [0, 0.5, 1].map((s) => {
+      const p = pose(s);
+      return bendOf(p.hip, p.near.knee, p.near.ank);
+    });
   for (const v of a) expect(Math.abs(v - a[0]!)).toBeLessThan(2);
 });

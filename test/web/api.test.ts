@@ -14,7 +14,13 @@ it('apiFetch manda credenciales y redirige a /login en 401', async () => {
 });
 
 it('apiJson lanza con status y body en error', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"cuota_ia"}', { status: 429 })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{"error":"cuota_ia"}', { status: 429 })),
+  );
   vi.stubGlobal('location', { pathname: '/', assign: vi.fn() });
-  await expect(apiJson('/api/meals/parse', { method: 'POST', body: '{}' })).rejects.toMatchObject({ status: 429, body: { error: 'cuota_ia' } });
+  await expect(apiJson('/api/meals/parse', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+    status: 429,
+    body: { error: 'cuota_ia' },
+  });
 });

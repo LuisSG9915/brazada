@@ -2,7 +2,15 @@ import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from './api';
 import { localDb } from './db/local';
 import { todayLocal } from './today';
-import { mascotFromXp, mascotXp, wornGear, type GearChoice, type GearZone, type MascotGear, type MascotState } from '../shared/mascot';
+import {
+  mascotFromXp,
+  mascotXp,
+  wornGear,
+  type GearChoice,
+  type GearZone,
+  type MascotGear,
+  type MascotState,
+} from '../shared/mascot';
 import type { Progress } from '../shared/progress';
 
 /** Progreso guardado por Progreso, Revisión y Hoy: de ahí salen el nivel y los accesorios, también sin red. */
@@ -52,13 +60,15 @@ export async function refreshTali(): Promise<void> {
     if (!fresh?.totals) return;
     await localDb.meta.put({ key: PROGRESS_CACHE_KEY, value: fresh });
     notifyTali();
-  } catch { /* sin señal se queda lo guardado */ }
+  } catch {
+    /* sin señal se queda lo guardado */
+  }
 }
 
 export function readGearChoice(): GearChoice {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(GEAR_KEY) ?? '{}');
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as GearChoice : {};
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as GearChoice) : {};
   } catch {
     return {};
   }
@@ -74,12 +84,20 @@ export function readTaliScene(): TaliScene {
 }
 
 function saveTaliScene(scene: TaliScene): void {
-  try { localStorage.setItem(SCENE_KEY, scene); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(SCENE_KEY, scene);
+  } catch {
+    /* sin almacenamiento */
+  }
   notifyTali();
 }
 
 function equip(zone: GearZone, gear: MascotGear | null): void {
-  try { localStorage.setItem(GEAR_KEY, JSON.stringify({ ...readGearChoice(), [zone]: gear })); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(GEAR_KEY, JSON.stringify({ ...readGearChoice(), [zone]: gear }));
+  } catch {
+    /* sin almacenamiento */
+  }
   notifyTali();
 }
 
@@ -101,12 +119,21 @@ export function useTali(): {
     const load = () => {
       setChoice(readGearChoice());
       setSceneState(readTaliScene());
-      void readTali().then((s) => { if (alive) setState(s); }).catch(() => undefined)
-        .then(() => { if (alive) setLoaded(true); });
+      void readTali()
+        .then((s) => {
+          if (alive) setState(s);
+        })
+        .catch(() => undefined)
+        .then(() => {
+          if (alive) setLoaded(true);
+        });
     };
     load();
     window.addEventListener(TALI_EVENT, load);
-    return () => { alive = false; window.removeEventListener(TALI_EVENT, load); };
+    return () => {
+      alive = false;
+      window.removeEventListener(TALI_EVENT, load);
+    };
   }, []);
   return { state, loaded, worn: wornGear(state?.level ?? 1, choice), equip, scene, setScene: saveTaliScene };
 }

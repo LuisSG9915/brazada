@@ -7,16 +7,8 @@ import type { practiceLogSchema } from '../entities';
 
 type BaseRow = z.infer<typeof practiceLogSchema>;
 
-export type PracticeHistoryRow = Pick<
-  BaseRow,
-  'id' | 'local_date' | 'kind' | 'pattern' | 'minutes' | 'logged_at'
-> &
-  Partial<
-    Pick<
-      BaseRow,
-      'duration_sec' | 'cycles' | 'mood_before' | 'mood_after' | 'trigger_context' | 'deleted_at'
-    >
-  >;
+export type PracticeHistoryRow = Pick<BaseRow, 'id' | 'local_date' | 'kind' | 'pattern' | 'minutes' | 'logged_at'> &
+  Partial<Pick<BaseRow, 'duration_sec' | 'cycles' | 'mood_before' | 'mood_after' | 'trigger_context' | 'deleted_at'>>;
 
 export type BreathWeekSummary = {
   sessions: number;
@@ -33,8 +25,7 @@ export type BreathHistorySnapshot = {
 
 const WEEK_DAYS = 7;
 const RECENT_LIMIT = 5;
-const isMood = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+const isMood = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 

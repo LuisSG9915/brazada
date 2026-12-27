@@ -16,16 +16,32 @@ function data(over: Record<string, unknown> = {}) {
   const days = Array.from({ length: 28 }, (_, i) => {
     const date = addDays(end, i - 27);
     const logged = i >= 24; // últimos 4 días
-    return { date, kcal: logged ? 2000 : 0, protein_g: logged ? 120 : 0, meals: logged ? 2 : 0, workouts: i === 27 ? 1 : 0 };
+    return {
+      date,
+      kcal: logged ? 2000 : 0,
+      protein_g: logged ? 120 : 0,
+      meals: logged ? 2 : 0,
+      workouts: i === 27 ? 1 : 0,
+    };
   });
   return {
-    end, days, targets: { kcal: 2400, protein_g: 144 },
-    weights: [{ date: addDays(end, -20), kg: 82 }, { date: addDays(end, -10), kg: 81.4 }, { date: end, kg: 80.6 }],
-    totals: { logged_days: 12, workouts: 3, swim_m: 400 }, ...over,
+    end,
+    days,
+    targets: { kcal: 2400, protein_g: 144 },
+    weights: [
+      { date: addDays(end, -20), kg: 82 },
+      { date: addDays(end, -10), kg: 81.4 },
+      { date: end, kg: 80.6 },
+    ],
+    totals: { logged_days: 12, workouts: 3, swim_m: 400 },
+    ...over,
   };
 }
 
-beforeEach(async () => { apiJson.mockReset(); await Promise.all(localDb.tables.map((t) => t.clear())); });
+beforeEach(async () => {
+  apiJson.mockReset();
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+});
 
 it('muestra racha, peso e insignias ganadas', async () => {
   apiJson.mockResolvedValue(data());
@@ -80,7 +96,9 @@ it('muestra el nivel de Tali con XP, avance y lo que viene', async () => {
   expect(card.textContent).toMatch(/faltan 250 para Constante/);
   expect(card.textContent).toMatch(/En el siguiente nivel: banda deportiva/);
   // La Tali de la tarjeta lleva lo desbloqueado.
-  await waitFor(() => expect(screen.getByRole('region', { name: 'Tali' }).querySelector('[data-gear="goggles"]')).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole('region', { name: 'Tali' }).querySelector('[data-gear="goggles"]')).toBeTruthy(),
+  );
 });
 
 it('nivel máximo: barra completa y sin siguiente nivel', async () => {
@@ -101,13 +119,20 @@ it('abre el vestidor desde la tarjeta Tali', async () => {
 it('métricas avanzadas: CSS, VO₂, zonas y VFC al abrirlas, sin modo detalle', async () => {
   apiJson.mockImplementation(async (url: string) => {
     if (url.startsWith('/api/benchmarks/css')) {
-      return { latest: { id: 'b1', local_date: '2026-12-01', t400_s: 400, t200_s: 204, css_pace_100_s: 112 }, history: [] };
+      return {
+        latest: { id: 'b1', local_date: '2026-12-01', t400_s: 400, t200_s: 204, css_pace_100_s: 112 },
+        history: [],
+      };
     }
     return data();
   });
   await localDb.table('workout').put({
-    id: 'w_adv', local_date: '2026-12-10', kind: 'swim', duration_min: 40,
-    vo2max: 52.3, hr_zones: JSON.stringify([10, 20, 15, 5, 2]),
+    id: 'w_adv',
+    local_date: '2026-12-10',
+    kind: 'swim',
+    duration_min: 40,
+    vo2max: 52.3,
+    hr_zones: JSON.stringify([10, 20, 15, 5, 2]),
   });
   await localDb.table('wellness').put({ id: '2026-12-15', local_date: '2026-12-15', hrv_ms: 62, resting_hr: 54 });
   render(<Progreso />);
@@ -146,36 +171,40 @@ it('métricas avanzadas sin datos: mensajes honestos en cada métrica', async ()
 });
 
 it('muestra tarjeta de estado del TDEE adaptativo (calibrado y en calibración)', async () => {
-  apiJson.mockResolvedValue(data({
-    tdee_status: {
-      confidence: 'media',
-      valid_weeks: 4,
-      is_adaptive: true,
-      tdee_kcal: 2540,
-      week_logged_days: 5,
-      week_weigh_ins: 2,
-      min_logged_days: 5,
-      min_weigh_ins: 2,
-    },
-  }));
+  apiJson.mockResolvedValue(
+    data({
+      tdee_status: {
+        confidence: 'media',
+        valid_weeks: 4,
+        is_adaptive: true,
+        tdee_kcal: 2540,
+        week_logged_days: 5,
+        week_weigh_ins: 2,
+        min_logged_days: 5,
+        min_weigh_ins: 2,
+      },
+    }),
+  );
   const { unmount } = render(<Progreso />);
   const card = await screen.findByLabelText('Calibración de calorías');
   expect(card.textContent).toMatch(/Metas calibradas · confianza media/);
   expect(card.textContent).toMatch(/2540 kcal\/día/);
   unmount();
 
-  apiJson.mockResolvedValue(data({
-    tdee_status: {
-      confidence: 'baja',
-      valid_weeks: 0,
-      is_adaptive: false,
-      tdee_kcal: null,
-      week_logged_days: 5,
-      week_weigh_ins: 1,
-      min_logged_days: 5,
-      min_weigh_ins: 2,
-    },
-  }));
+  apiJson.mockResolvedValue(
+    data({
+      tdee_status: {
+        confidence: 'baja',
+        valid_weeks: 0,
+        is_adaptive: false,
+        tdee_kcal: null,
+        week_logged_days: 5,
+        week_weigh_ins: 1,
+        min_logged_days: 5,
+        min_weigh_ins: 2,
+      },
+    }),
+  );
   render(<Progreso />);
   const card2 = await screen.findByLabelText('Calibración de calorías');
   expect(card2.textContent).toMatch(/Te falta 1 pesaje esta semana para afinar tus kcal/);
@@ -197,7 +226,13 @@ it('una sola tarjeta Tali, después de los datos, con racha, nivel, vestidor e i
   apiJson.mockResolvedValue(data());
   render(<Progreso />);
   const card = await screen.findByRole('region', { name: 'Tali' });
-  for (const el of [screen.getByLabelText('Racha'), screen.getByLabelText(/^Nivel 1 de 6/), screen.getByRole('button', { name: 'Abrir vestidor' }), screen.getByRole('heading', { name: /Insignias/ })]) expect(card.contains(el)).toBe(true);
+  for (const el of [
+    screen.getByLabelText('Racha'),
+    screen.getByLabelText(/^Nivel 1 de 6/),
+    screen.getByRole('button', { name: 'Abrir vestidor' }),
+    screen.getByRole('heading', { name: /Insignias/ }),
+  ])
+    expect(card.contains(el)).toBe(true);
   const travesias = screen.getByRole('region', { name: 'Travesías' });
   expect(travesias.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -238,7 +273,10 @@ it('Travesías solo sale para quien nada', async () => {
   await screen.findByText('días seguidos');
   expect(screen.queryByRole('region', { name: 'Travesías' })).toBeNull();
   v.unmount();
-  localStorage.setItem('brazada.training_profile', JSON.stringify({ ...defaultTrainingProfile(), activities: ['natacion'] }));
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({ ...defaultTrainingProfile(), activities: ['natacion'] }),
+  );
   render(<Progreso />);
   await screen.findByText('días seguidos');
   expect(screen.getByRole('region', { name: 'Travesías' })).toBeTruthy();

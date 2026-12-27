@@ -21,34 +21,41 @@ function parseCsv(text: string): Row[] {
   if (!lines[0]?.startsWith('meal,photo,slot,items')) {
     throw new Error('CSV inválido: la primera fila debe ser meal,photo,slot,items');
   }
-  return lines.slice(1).filter((l) => l.trim()).map((line, idx) => {
-    const fields: string[] = [];
-    let cur = '';
-    let quoted = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (quoted && line[i + 1] === '"') { cur += '"'; i++; }
-        else quoted = !quoted;
-      } else if (ch === ',' && !quoted) {
-        fields.push(cur); cur = '';
-      } else cur += ch;
-    }
-    fields.push(cur);
-    const [meal, photo, slot, itemsRaw] = fields.map((f) => f.trim());
-    if (!meal || !photo || !slot || !itemsRaw) throw new Error(`Fila ${idx + 2}: faltan campos`);
-    const items = itemsRaw.split(';').map((pair) => {
-      const m = /^([^:]+):\s*(\d+(?:[.,]\d+)?)$/.exec(pair.trim());
-      if (!m) throw new Error(`Fila ${idx + 2}: alimento mal formado "${pair}" (usa nombre:gramos)`);
-      return { name: m[1].trim(), weighed_g: Number(m[2].replace(',', '.')) };
+  return lines
+    .slice(1)
+    .filter((l) => l.trim())
+    .map((line, idx) => {
+      const fields: string[] = [];
+      let cur = '';
+      let quoted = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (quoted && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else quoted = !quoted;
+        } else if (ch === ',' && !quoted) {
+          fields.push(cur);
+          cur = '';
+        } else cur += ch;
+      }
+      fields.push(cur);
+      const [meal, photo, slot, itemsRaw] = fields.map((f) => f.trim());
+      if (!meal || !photo || !slot || !itemsRaw) throw new Error(`Fila ${idx + 2}: faltan campos`);
+      const items = itemsRaw.split(';').map((pair) => {
+        const m = /^([^:]+):\s*(\d+(?:[.,]\d+)?)$/.exec(pair.trim());
+        if (!m) throw new Error(`Fila ${idx + 2}: alimento mal formado "${pair}" (usa nombre:gramos)`);
+        return { name: m[1].trim(), weighed_g: Number(m[2].replace(',', '.')) };
+      });
+      return { meal, photo, slot, items };
     });
-    return { meal, photo, slot, items };
-  });
 }
 
 function dataUrlFor(path: string): string {
   const ext = path.toLowerCase().split('.').pop();
-  const mime = ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : null;
+  const mime =
+    ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : null;
   if (!mime) throw new Error(`Foto sin extensión conocida: ${path}`);
   const bytes = readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)));
   const b64 = Buffer.from(bytes).toString('base64');
@@ -70,7 +77,8 @@ function matchItem(expected: string, returned: ReturnedItem[]): ReturnedItem | n
 async function main() {
   const args = process.argv.slice(2);
   const csvPath = args.find((a) => !a.startsWith('--'));
-  if (!csvPath) throw new Error('Falta el CSV: npx tsx scripts/validate-vision.ts data/vision-test.csv --cookie "sid=..."');
+  if (!csvPath)
+    throw new Error('Falta el CSV: npx tsx scripts/validate-vision.ts data/vision-test.csv --cookie "sid=..."');
   const argOf = (name: string) => {
     const i = args.indexOf(`--${name}`);
     return i >= 0 ? args[i + 1] : undefined;
@@ -95,13 +103,15 @@ async function main() {
     });
     if (!res.ok) {
       console.log(`✗ ${row.meal}: HTTP ${res.status} ${await res.text().catch(() => '')}`);
-      for (const it of row.items) results.push({ meal: row.meal, item: it.name, weighed: it.weighed_g, estimated: null, errPct: null });
+      for (const it of row.items)
+        results.push({ meal: row.meal, item: it.name, weighed: it.weighed_g, estimated: null, errPct: null });
       continue;
     }
-    const body = await res.json() as { items?: ReturnedItem[]; error?: string };
+    const body = (await res.json()) as { items?: ReturnedItem[]; error?: string };
     if (body.error) {
       console.log(`✗ ${row.meal}: ${body.error}`);
-      for (const it of row.items) results.push({ meal: row.meal, item: it.name, weighed: it.weighed_g, estimated: null, errPct: null });
+      for (const it of row.items)
+        results.push({ meal: row.meal, item: it.name, weighed: it.weighed_g, estimated: null, errPct: null });
       continue;
     }
     const returned = body.items ?? [];
@@ -109,10 +119,17 @@ async function main() {
     for (const it of row.items) {
       const m = matchItem(it.name, returned);
       const estimated = m ? (m.ai_grams ?? m.grams ?? null) : null;
-      const errPct = estimated != null && it.weighed_g > 0 ? Math.abs(estimated - it.weighed_g) / it.weighed_g * 100 : null;
+      const errPct =
+        estimated != null && it.weighed_g > 0 ? (Math.abs(estimated - it.weighed_g) / it.weighed_g) * 100 : null;
       results.push({ meal: row.meal, item: it.name, weighed: it.weighed_g, estimated, errPct });
-      if (!m) console.log(`   ✗ ${it.name}: no encontrado entre ${returned.map((r) => r.name_es).join(', ') || '(sin alimentos)'}`);
-      else if (estimated != null && errPct != null) console.log(`   ${errPct <= 20 ? '✓' : '✗'} ${it.name}: pesado ${it.weighed_g} g · estimado ${Math.round(estimated)} g · error ${errPct.toFixed(1)} %`);
+      if (!m)
+        console.log(
+          `   ✗ ${it.name}: no encontrado entre ${returned.map((r) => r.name_es).join(', ') || '(sin alimentos)'}`,
+        );
+      else if (estimated != null && errPct != null)
+        console.log(
+          `   ${errPct <= 20 ? '✓' : '✗'} ${it.name}: pesado ${it.weighed_g} g · estimado ${Math.round(estimated)} g · error ${errPct.toFixed(1)} %`,
+        );
     }
   }
 
@@ -125,9 +142,19 @@ async function main() {
   }
   const mean = ok.reduce((s, r) => s + (r.errPct as number), 0) / ok.length;
   const within20 = ok.filter((r) => (r.errPct as number) <= 20).length;
-  console.log(`\nError medio: ${mean.toFixed(1)} % · dentro del 20 %: ${within20}/${ok.length}` + (missing ? ` · sin medir: ${missing}` : ''));
-  console.log(mean <= 20 ? 'CUMPLE: error ≤ 20 % (spec §11, fase 1b).' : 'NO CUMPLE: revisa el modelo de visión (AI_MODEL) o las fotos.');
+  console.log(
+    `\nError medio: ${mean.toFixed(1)} % · dentro del 20 %: ${within20}/${ok.length}` +
+      (missing ? ` · sin medir: ${missing}` : ''),
+  );
+  console.log(
+    mean <= 20
+      ? 'CUMPLE: error ≤ 20 % (spec §11, fase 1b).'
+      : 'NO CUMPLE: revisa el modelo de visión (AI_MODEL) o las fotos.',
+  );
   if (mean > 20) process.exitCode = 1;
 }
 
-main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exitCode = 1;
+});

@@ -108,9 +108,9 @@ it('extractJson prioriza bloque ```json y extrae objetos/arreglos balanceados re
     extractJson('Nota previa {no es json}\n```json\n{"a": 1, "msg": "hola } \\"mundo\\""}\n```\nTexto extra {otro}'),
   ).toBe('{"a": 1, "msg": "hola } \\"mundo\\""}');
 
-  expect(
-    extractJson('Respuesta: {"ok": true, "txt": "llave } y corchete ] y \\"} escape"} nota final {ignorar}'),
-  ).toBe('{"ok": true, "txt": "llave } y corchete ] y \\"} escape"}');
+  expect(extractJson('Respuesta: {"ok": true, "txt": "llave } y corchete ] y \\"} escape"} nota final {ignorar}')).toBe(
+    '{"ok": true, "txt": "llave } y corchete ] y \\"} escape"}',
+  );
 
   expect(extractJson('Lista: [1, {"x": "[2]"}] fin [3]')).toBe('[1, {"x": "[2]"}]');
   expect(JSON.parse(extractJson('Prefijo {"k": "a\\\\"} sufijo {"b":2}'))).toEqual({ k: 'a\\' });

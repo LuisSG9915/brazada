@@ -42,7 +42,21 @@ it('ignora unidades de peso y volumen, cucharaditas y números en palabra hasta 
   expect(foodTokens('200 g de arroz')).toEqual([['arroz']]);
   expect(foodTokens('seis tacos')).toEqual([['tacos', 'taco']]);
   expect(foodTokens('una cucharadita de azúcar')).toEqual([['azúcar']]);
-  for (const w of ['siete', 'ocho', 'nueve', 'diez', 'gr', 'gramos', 'kg', 'kilo', 'ml', 'l', 'litro', 'litros', 'cucharaditas']) {
+  for (const w of [
+    'siete',
+    'ocho',
+    'nueve',
+    'diez',
+    'gr',
+    'gramos',
+    'kg',
+    'kilo',
+    'ml',
+    'l',
+    'litro',
+    'litros',
+    'cucharaditas',
+  ]) {
     expect(foodTokens(`${w} de arroz`), w).toEqual([['arroz']]);
   }
 });

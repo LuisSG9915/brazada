@@ -8,7 +8,11 @@ import { recordAiFeedback, getAiFeedback } from '../../src/web/ai-feedback';
 import { setSyncStatus } from '../../src/web/sync-status';
 import { SyncStatus } from '../../src/web/components/SyncStatus';
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); setSyncStatus({ state: 'idle', pending: 0 }); });
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  setSyncStatus({ state: 'idle', pending: 0 });
+});
 
 describe('celebrate', () => {
   it('modo suave sin dígitos', () => {

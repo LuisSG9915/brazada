@@ -22,11 +22,18 @@ const T = todayLocal();
 const AT = '2026-01-01T00:00:00.000Z';
 const logs = () => localDb.table('habit_log').toArray();
 beforeEach(async () => {
-  localStorage.clear(); apiJson.mockReset(); apiJson.mockRejectedValue(new Error('sin red'));
+  localStorage.clear();
+  apiJson.mockReset();
+  apiJson.mockRejectedValue(new Error('sin red'));
   await Promise.all(localDb.tables.map((t) => t.clear()));
-  await localDb.table('profile').put({ id: 'profile', health_consent_at: AT, health_consent_version: CONSENT_VERSION, updated_at: AT });
+  await localDb
+    .table('profile')
+    .put({ id: 'profile', health_consent_at: AT, health_consent_version: CONSENT_VERSION, updated_at: AT });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('agregar un hábito sugerido y uno propio; no se repiten', async () => {
   render(<Habitos />);
@@ -56,7 +63,9 @@ it('Hoy: + suma, «Nada hoy» guarda 0 y desmarcar quita el registro', async () 
   await waitFor(() => expect((screen.getByLabelText('Leer') as HTMLInputElement).checked).toBe(false));
   await waitFor(async () => expect((await logs()).filter((l) => !l.deleted_at)).toHaveLength(1));
   const plus = screen.getByRole('button', { name: 'Sumar 1 a Alcohol' });
-  fireEvent.click(plus); fireEvent.click(plus); fireEvent.click(plus);
+  fireEvent.click(plus);
+  fireEvent.click(plus);
+  fireEvent.click(plus);
   await waitFor(async () => expect((await logs()).find((l) => !l.deleted_at).value).toBe(4));
 });
 
@@ -75,15 +84,22 @@ it('pasos y sueño salen solos; sin dato se pueden escribir', async () => {
 
 it('historial: peso de hace dos años, calendario que retrocede y sin peso en modo suave', async () => {
   const old = addDays(T, -700);
-  await localDb.table('body_metric').bulkPut([{ id: 'a', local_date: old, weight_kg: 90, updated_at: AT }, { id: 'b', local_date: T, weight_kg: 80, updated_at: AT }]);
-  await localDb.table('workout').put({ id: 'w', local_date: addDays(T, -40), kind: 'gym', duration_min: 45, updated_at: AT });
+  await localDb.table('body_metric').bulkPut([
+    { id: 'a', local_date: old, weight_kg: 90, updated_at: AT },
+    { id: 'b', local_date: T, weight_kg: 80, updated_at: AT },
+  ]);
+  await localDb
+    .table('workout')
+    .put({ id: 'w', local_date: addDays(T, -40), kind: 'gym', duration_min: 45, updated_at: AT });
   const r = render(<MiHistorial />);
   fireEvent.click(await screen.findByRole('button', { name: 'Peso' }).catch(() => screen.getByLabelText('Peso')));
   fireEvent.click(screen.queryByRole('button', { name: 'Todo' }) ?? screen.getByLabelText('Todo'));
   expect(await screen.findByText('90 kg')).toBeTruthy();
   expect(screen.getByText('80 kg')).toBeTruthy();
   const cal = within(screen.getByRole('region', { name: 'Calendario' }));
-  await waitFor(() => expect((cal.getByRole('button', { name: 'Mes anterior' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((cal.getByRole('button', { name: 'Mes anterior' }) as HTMLButtonElement).disabled).toBe(false),
+  );
   expect((cal.getByRole('button', { name: 'Mes siguiente' }) as HTMLButtonElement).disabled).toBe(true);
   r.unmount();
   localStorage.setItem('brazada.gentle_mode', '1');
@@ -129,8 +145,15 @@ it('en el teléfono, estirar ayer no cuenta como pesas y el nivel sale de los en
     { id: 'ex_remo_barra', name: 'Remo con barra', muscle_groups: ['espalda'] },
   ]);
   await localDb.table('workout').bulkPut(Array.from({ length: 7 }, (_, i) => gym(`g${i}`, addDays(T, -1 - i))));
-  await localDb.table('gym_set').bulkPut(['fx_Dynamic_Chest_Stretch', 'ex_remo_barra'].map((exercise_id, i) =>
-    ({ id: `s${i}`, workout_id: 'g0', ord: i, exercise_id, updated_at: AT })));
+  await localDb.table('gym_set').bulkPut(
+    ['fx_Dynamic_Chest_Stretch', 'ex_remo_barra'].map((exercise_id, i) => ({
+      id: `s${i}`,
+      workout_id: 'g0',
+      ord: i,
+      exercise_id,
+      updated_at: AT,
+    })),
+  );
   expect(await localYesterdayMuscles(T)).toEqual(['espalda']);
   expect((await loadLocalContext(T)).beginner).toBe(true);
   await localDb.table('workout').put(gym('g7', addDays(T, -10)));

@@ -10,16 +10,27 @@ const keyFor = (userId: string) => `brazada_device_tz:${userId}`;
 export const deviceTz = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function reported(userId: string): string | null {
-  try { return localStorage.getItem(keyFor(userId)); } catch { return null; }
+  try {
+    return localStorage.getItem(keyFor(userId));
+  } catch {
+    return null;
+  }
 }
 function remember(userId: string, tz: string): void {
-  try { localStorage.setItem(keyFor(userId), tz); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(keyFor(userId), tz);
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** `claim`: solo si ningún dispositivo la había confirmado. Devuelve la zona vigente en el servidor. */
 async function sendTz(tz: string, claim: boolean): Promise<string> {
   const r = await fetch('/api/me/tz', {
-    method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tz, claim }),
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tz, claim }),
   });
   if (!r.ok) throw new Error(`tz_${r.status}`);
   return ((await r.json()) as { tz: string }).tz;

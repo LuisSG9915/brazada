@@ -2,7 +2,14 @@ import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
-vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => { throw new Error('offline'); }), apiFetch: vi.fn(async () => { throw new Error('offline'); }) }));
+vi.mock('../../src/web/api', () => ({
+  apiJson: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+  apiFetch: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 import { localDb } from '../../src/web/db/local';
 import { MisRutinas } from '../../src/web/components/MisRutinas';
@@ -10,11 +17,22 @@ import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
 import { Rutina } from '../../src/web/screens/Rutina';
 import { todayLocal } from '../../src/web/today';
 
-const mount = (path: string, node: preact.ComponentChildren) => { history.replaceState(null, '', path); return render(<LocationProvider>{node}</LocationProvider>); };
+const mount = (path: string, node: preact.ComponentChildren) => {
+  history.replaceState(null, '', path);
+  return render(<LocationProvider>{node}</LocationProvider>);
+};
 const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-const E = (exercise_id: string, name: string, over = {}) => ({ exercise_id, name, sets: 3, reps: 8, rest_s: 90, ...over });
-const put = (id: string, name: string, list: unknown[]) => localDb.table('routine').put({ id, name, exercises: JSON.stringify(list), updated_at: '2026-01-01T00:00:00.000Z' });
+const E = (exercise_id: string, name: string, over = {}) => ({
+  exercise_id,
+  name,
+  sets: 3,
+  reps: 8,
+  rest_s: 90,
+  ...over,
+});
+const put = (id: string, name: string, list: unknown[]) =>
+  localDb.table('routine').put({ id, name, exercises: JSON.stringify(list), updated_at: '2026-01-01T00:00:00.000Z' });
 const rows = async () => (await localDb.table('routine').toArray()).filter((r) => !r.deleted_at);
 const listed = () => [...document.querySelectorAll('.set legend')].map((l) => l.textContent);
 async function add(q: string, name: RegExp) {
@@ -28,8 +46,21 @@ async function add(q: string, name: RegExp) {
 beforeEach(async () => {
   localStorage.clear();
   await Promise.all(localDb.tables.map((t) => t.clear()));
-  const ex = (id: string, name: string, m: string, over = {}) => ({ id, name, muscle_groups: [m], place: 'barra', images: [], ...over });
-  await localDb.exercises.bulkPut([ex('ex_press_banca', 'Press de banca', 'pecho'), ex('ex_remo_barra', 'Remo con barra', 'espalda'), ex('ex_plancha', 'Plancha', 'core'), ex('mio', 'Mi curl raro', 'bíceps', { owner: 'mio' }), ex('fx_Rope_Jumping', 'Saltar la cuerda', 'cardio')] as any);
+  const ex = (id: string, name: string, m: string, over = {}) => ({
+    id,
+    name,
+    muscle_groups: [m],
+    place: 'barra',
+    images: [],
+    ...over,
+  });
+  await localDb.exercises.bulkPut([
+    ex('ex_press_banca', 'Press de banca', 'pecho'),
+    ex('ex_remo_barra', 'Remo con barra', 'espalda'),
+    ex('ex_plancha', 'Plancha', 'core'),
+    ex('mio', 'Mi curl raro', 'bíceps', { owner: 'mio' }),
+    ex('fx_Rope_Jumping', 'Saltar la cuerda', 'cardio'),
+  ] as any);
 });
 
 it('crea una rutina: busca, ordena, junta en superserie y guarda', async () => {
@@ -51,14 +82,18 @@ it('crea una rutina: busca, ordena, junta en superserie y guarda', async () => {
   click('Guardar rutina');
   await waitFor(async () => expect(await rows()).toHaveLength(1));
   const list = JSON.parse((await rows())[0]!.exercises);
-  expect(list.map((e: any) => [e.exercise_id, Boolean(e.superset_next)])).toEqual([['ex_press_banca', true], ['ex_plancha', false], ['mio', false]]);
+  expect(list.map((e: any) => [e.exercise_id, Boolean(e.superset_next)])).toEqual([
+    ['ex_press_banca', true],
+    ['ex_plancha', false],
+    ['mio', false],
+  ]);
   expect(list[0].sets).toBe(5);
 });
 
 it('edita sin escribir hasta guardar y pregunta al salir con cambios', async () => {
   await put('r1', 'A', [E('ex_press_banca', 'Press de banca'), E('ex_remo_barra', 'Remo con barra', { rest_s: 75 })]);
   mount('/entreno/rutina/r1?ver=pesas', <Rutina id="r1" />);
-  expect((await screen.findByLabelText('Nombre de la rutina') as unknown as HTMLInputElement).value).toBe('A');
+  expect(((await screen.findByLabelText('Nombre de la rutina')) as unknown as HTMLInputElement).value).toBe('A');
   expect((screen.getByLabelText('Descanso de Remo con barra') as unknown as HTMLSelectElement).value).toBe('75');
   click('Quitar Press de banca');
   click('Volver');
@@ -79,12 +114,17 @@ it('una rutina que no existe lo dice, y desde una ficha llega el ejercicio puest
 });
 
 it('la lista empieza, registra, quita y deshace', async () => {
-  await put('r1', 'Mi pecho', [E('ex_press_banca', 'Press de banca'), E('ex_remo_barra', 'Remo con barra', { sets: 4 })]);
+  await put('r1', 'Mi pecho', [
+    E('ex_press_banca', 'Press de banca'),
+    E('ex_remo_barra', 'Remo con barra', { sets: 4 }),
+  ]);
   await put('r2', 'Rota', []);
   mount('/entreno/sugerido?ver=pesas', <MisRutinas date={todayLocal()} />);
   expect(await screen.findByText('2 ejercicios · 7 series')).toBeTruthy();
   expect(screen.getByText('No se pudo leer esta rutina.')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Editar Mi pecho' }).getAttribute('href')).toBe('/entreno/rutina/r1?ver=pesas');
+  expect(screen.getByRole('link', { name: 'Editar Mi pecho' }).getAttribute('href')).toBe(
+    '/entreno/rutina/r1?ver=pesas',
+  );
   click('Quitar Mi pecho');
   await waitFor(() => expect(screen.queryByText('Mi pecho')).toBeNull());
   click('Deshacer');
@@ -94,15 +134,27 @@ it('la lista empieza, registra, quita y deshace', async () => {
 });
 
 it('si hoy duele algo, avisa y puede empezar sin esos', async () => {
-  await localDb.exercises.put({ id: 'salto', name: 'Salto al cajón', muscle_groups: ['pierna'], place: 'casa', images: [] } as any);
-  await localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), pain_regions: JSON.stringify([{ region: 'rodilla_der', level: 3 }]) });
+  await localDb.exercises.put({
+    id: 'salto',
+    name: 'Salto al cajón',
+    muscle_groups: ['pierna'],
+    place: 'casa',
+    images: [],
+  } as any);
+  await localDb.table('wellness').put({
+    id: todayLocal(),
+    local_date: todayLocal(),
+    pain_regions: JSON.stringify([{ region: 'rodilla_der', level: 3 }]),
+  });
   await put('r1', 'Mixta', [E('ex_press_banca', 'Press de banca'), E('salto', 'Salto al cajón')]);
   mount('/entreno/sugerido?ver=pesas', <MisRutinas date={todayLocal()} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Empezar Mixta' }));
   expect(await screen.findByText('Por tus avisos de hoy, mejor evita: Salto al cajón.')).toBeTruthy();
   click('Empezar sin ese');
   await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
-  expect(((await localDb.meta.get('workout_draft'))!.value as any).workout.gym_exercises.map((e: any) => e.exercise_id)).toEqual(['ex_press_banca']);
+  expect(
+    ((await localDb.meta.get('workout_draft'))!.value as any).workout.gym_exercises.map((e: any) => e.exercise_id),
+  ).toEqual(['ex_press_banca']);
 });
 
 it('la ficha de un ejercicio lo agrega a una rutina', async () => {
@@ -113,7 +165,9 @@ it('la ficha de un ejercicio lo agrega a una rutina', async () => {
   expect(await screen.findByText('Agregado a Mi pecho.')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Mi pecho' }));
   expect(await screen.findByText('Ya está en Mi pecho.')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Crear rutina nueva' }).getAttribute('href')).toBe('/entreno/rutina/nueva?ver=pesas&ejercicio=ex_remo_barra');
+  expect(screen.getByRole('link', { name: 'Crear rutina nueva' }).getAttribute('href')).toBe(
+    '/entreno/rutina/nueva?ver=pesas&ejercicio=ex_remo_barra',
+  );
 });
 
 it('«Ya la hice» registra en el día que se está viendo', async () => {

@@ -31,13 +31,21 @@ it('embedFoodText usa @cf/baai/bge-m3 y degrada a null si falta AI o falla', asy
   expect(await embedFoodText(undefined, 'Taco')).toBeNull();
   expect(await embedFoodText(ai, '   ')).toBeNull();
 
-  const brokenAi = { run: vi.fn(async () => { throw new Error('boom'); }) } as unknown as Ai;
+  const brokenAi = {
+    run: vi.fn(async () => {
+      throw new Error('boom');
+    }),
+  } as unknown as Ai;
   expect(await embedFoodText(brokenAi, 'Tamal')).toBeNull();
 });
 
 it('searchFoodsSemantic y upsertFoodEmbedding son no-op seguros sin FOODS_INDEX', async () => {
-  expect(await searchFoodsSemantic({ DB: env.DB, AI: makeFakeAi(), FOODS_INDEX: undefined }, 'guajolota', 5)).toEqual([]);
-  expect(await upsertFoodEmbedding({ AI: makeFakeAi(), FOODS_INDEX: undefined }, { id: 'f1', name_es: 'Tamal' })).toBe(false);
+  expect(await searchFoodsSemantic({ DB: env.DB, AI: makeFakeAi(), FOODS_INDEX: undefined }, 'guajolota', 5)).toEqual(
+    [],
+  );
+  expect(await upsertFoodEmbedding({ AI: makeFakeAi(), FOODS_INDEX: undefined }, { id: 'f1', name_es: 'Tamal' })).toBe(
+    false,
+  );
 });
 
 it('searchFoodsSemantic preserva orden por score, filtra por umbral y respeta visibilidad por usuario', async () => {
@@ -57,7 +65,7 @@ it('searchFoodsSemantic preserva orden por score, filtra por umbral y respeta vi
     { id: 'priv_u2', score: 0.95 }, // privado de u2: u1 no debe verlo
     { id: 'usda_2707823', score: 0.88 }, // Tortilla de maíz
     { id: 'priv_u1', score: 0.79 }, // propio de u1
-    { id: 'usda_171287', score: 0.40 }, // debajo de MIN_SEMANTIC_SCORE (0.55)
+    { id: 'usda_171287', score: 0.4 }, // debajo de MIN_SEMANTIC_SCORE (0.55)
   ]);
 
   const hits = await searchFoodsSemantic({ DB: env.DB, AI: ai, FOODS_INDEX: idx }, 'totopos con salsa', 5, 'u1');
@@ -84,12 +92,7 @@ it('searchFoodsWithFallback cae a Vectorize cuando FTS5 no encuentra un coloquia
   const ai = makeFakeAi();
   const idx = makeFakeIndex([{ id: 'usda_2707823', score: 0.86 }]);
 
-  const hits = await searchFoodsWithFallback(
-    { DB: env.DB, AI: ai, FOODS_INDEX: idx },
-    'u1',
-    'memela oaxaqueña',
-    10,
-  );
+  const hits = await searchFoodsWithFallback({ DB: env.DB, AI: ai, FOODS_INDEX: idx }, 'u1', 'memela oaxaqueña', 10);
   expect(hits.map((h) => h.id)).toEqual(['usda_2707823']);
   expect(idx.query).toHaveBeenCalledTimes(1);
 });
@@ -136,7 +139,10 @@ it('la búsqueda mientras se escribe no llama a la IA', async () => {
   const ai = makeFakeAi();
   const idx = makeFakeIndex([{ id: 'usda_2707823', score: 0.86 }]);
   const app = new Hono<any>();
-  app.use('*', async (c, next) => { c.set('userId', 'u1'); await next(); });
+  app.use('*', async (c, next) => {
+    c.set('userId', 'u1');
+    await next();
+  });
   app.route('/', foodRoutes);
   const bindings = { DB: env.DB, AI: ai, FOODS_INDEX: idx };
   expect(await (await app.request('/?q=memela&parcial=1', {}, bindings)).json()).toEqual([]);

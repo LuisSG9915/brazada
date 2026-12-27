@@ -13,10 +13,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(err: unknown): void {
-    reportClientError(
-      err instanceof Error ? err.message : String(err),
-      err instanceof Error ? err.stack : undefined,
-    );
+    reportClientError(err instanceof Error ? err.message : String(err), err instanceof Error ? err.stack : undefined);
   }
 
   override render() {
@@ -26,10 +23,14 @@ export class ScreenErrorBoundary extends Component<Props, State> {
           <h1>Algo salió mal</h1>
           <p class="muted">No pudimos mostrar esta pantalla. Puedes recargar para intentarlo de nuevo.</p>
           <p>
-            <button type="button" class="btn primary" onClick={() => location.reload()}>Recargar</button>
+            <button type="button" class="btn primary" onClick={() => location.reload()}>
+              Recargar
+            </button>
           </p>
           <p>
-            <a class="link" href="/">Volver a hoy</a>
+            <a class="link" href="/">
+              Volver a hoy
+            </a>
           </p>
         </main>
       );

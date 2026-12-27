@@ -7,8 +7,11 @@ const NOW = '2026-12-09T12:00:00Z';
 
 async function login(userId: string) {
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES (?,?,?)").bind(userId, `${userId}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(userId, `${userId}@x.com`, NOW),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
@@ -44,7 +47,9 @@ it('alimento propio de u1 aparece antes que el global; u2 no lo ve', async () =>
   const h2 = await login('u2');
   await env.DB.prepare(
     "INSERT INTO foods (id, owner_user_id, source, name_es, kcal, protein_g, carbs_g, fat_g, updated_at) VALUES ('mine','u1','user','Tortilla de maíz de la abuela',230,6,46,3,?)",
-  ).bind(NOW).run();
+  )
+    .bind(NOW)
+    .run();
   const hits1 = await (await get('/api/foods?q=tortilla', h1)).json<any[]>();
   expect(hits1[0]).toMatchObject({ id: 'mine', owner: 'mio' });
   const hits2 = await (await get('/api/foods?q=tortilla', h2)).json<any[]>();
@@ -70,14 +75,22 @@ it('searchFoods respeta limit', async () => {
 
 it('frequent ordena por uso de los últimos 30 días y respeta usuario', async () => {
   const h = await login('u1');
-  const ids = (await env.DB.prepare("SELECT id FROM foods WHERE owner_user_id IS NULL LIMIT 2").all<{ id: string }>()).results.map((r) => r.id);
+  const ids = (
+    await env.DB.prepare('SELECT id FROM foods WHERE owner_user_id IS NULL LIMIT 2').all<{ id: string }>()
+  ).results.map((r) => r.id);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
   const stmts = [
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','manual',?)").bind(today, NOW, NOW),
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m_old','u1','2000-01-01',?,'comida','manual',?)").bind(NOW, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m1','u1',?,?,'comida','manual',?)",
+    ).bind(today, NOW, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES ('m_old','u1','2000-01-01',?,'comida','manual',?)",
+    ).bind(NOW, NOW),
   ];
   const item = (id: string, meal: string, food: string, user = 'u1') =>
-    env.DB.prepare("INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,1,1,1,1,?)").bind(id, meal, user, food, NOW);
+    env.DB.prepare(
+      'INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,1,1,1,1,?)',
+    ).bind(id, meal, user, food, NOW);
   stmts.push(item('i1', 'm1', ids[1]), item('i2', 'm1', ids[1]), item('i3', 'm1', ids[0]));
   for (let i = 0; i < 5; i++) stmts.push(item(`old${i}`, 'm_old', ids[0]));
   await env.DB.batch(stmts);

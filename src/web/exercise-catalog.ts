@@ -21,5 +21,7 @@ export async function refreshExerciseCatalog(missing = false): Promise<void> {
     await localDb.exercises.bulkPut(list.map((x) => ({ ...x })));
     // Un servidor sin la migración 0054 aún no trae estiramientos: no se da por descargado.
     if (list.some((x) => isMobility(x.id))) await localDb.meta.put({ key: KEY, value: Date.now() });
-  } catch { /* sin red: se intenta en la próxima visita */ }
+  } catch {
+    /* sin red: se intenta en la próxima visita */
+  }
 }

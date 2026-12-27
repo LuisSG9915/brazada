@@ -12,21 +12,30 @@ export function HcAlert() {
     let alive = true;
     const check = () => {
       if (document.visibilityState === 'hidden') return;
-      void hcBgStatus().then((s) => { if (alive) setLost(Boolean(s?.available && s.featureAvailable && s.enabled && !s.granted)); });
+      void hcBgStatus().then((s) => {
+        if (alive) setLost(Boolean(s?.available && s.featureAvailable && s.enabled && !s.granted));
+      });
     };
     check();
     // Al volver de los ajustes de Android el permiso pudo cambiar.
     document.addEventListener('visibilitychange', check);
-    return () => { alive = false; document.removeEventListener('visibilitychange', check); };
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', check);
+    };
   }, []);
   if (!lost) return null;
   return (
     <div class="banner banner-alert" role="status">
       <div class="banner-lead">
-        <span class="banner-icon"><IconAlert size={18} /></span>
+        <span class="banner-icon">
+          <IconAlert size={18} />
+        </span>
         <p>Health Connect dejó de sincronizar en segundo plano: falta el permiso.</p>
       </div>
-      <a class="btn" href="/perfil/salud#health-connect">Revisar</a>
+      <a class="btn" href="/perfil/salud#health-connect">
+        Revisar
+      </a>
     </div>
   );
 }

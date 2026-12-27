@@ -3,14 +3,23 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 let configured = false;
 const apiJson = vi.fn(async (path: string, init?: RequestInit) => {
-  if (init?.method === 'POST') { configured = true; return { token: 'bz_abc123' }; }
-  if (init?.method === 'DELETE') { configured = false; return { ok: true }; }
+  if (init?.method === 'POST') {
+    configured = true;
+    return { token: 'bz_abc123' };
+  }
+  if (init?.method === 'DELETE') {
+    configured = false;
+    return { ok: true };
+  }
   return { configured };
 });
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
 import { IngestTokenCard } from '../../src/web/components/IngestTokenCard';
 
-beforeEach(() => { configured = false; apiJson.mockClear(); });
+beforeEach(() => {
+  configured = false;
+  apiJson.mockClear();
+});
 afterEach(() => vi.restoreAllMocks());
 
 it('genera el token, lo muestra una vez y permite revocarlo', async () => {

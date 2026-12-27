@@ -7,9 +7,14 @@ import { StrengthCard, StrengthSection } from '../../src/web/components/Strength
 import { addWeekGoal, loadWeekGoals, removeWeekGoal, suggestedThreshold } from '../../src/web/db/week-goals';
 import { clearLocalData, localDb } from '../../src/web/db/local';
 
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => { throw new Error('sin red'); }) }));
+vi.mock('../../src/web/db/sync', () => ({
+  syncNow: vi.fn(async () => {
+    throw new Error('sin red');
+  }),
+}));
 
-const WEEK = '2026-12-14', T = '2026-12-18'; // viernes
+const WEEK = '2026-12-14',
+  T = '2026-12-18'; // viernes
 const at = '2026-12-14T00:00:00.000Z';
 const put = (table: string, row: Record<string, unknown>) => localDb.table(table).put({ updated_at: at, ...row });
 const outbox = () => localDb.outbox.toArray();
@@ -25,22 +30,35 @@ it('cuenta sola cada tipo: solo esta semana, hasta hoy y sin borrados', async ()
   await addWeekGoal(WEEK, { kind: 'workouts', target: 2 });
   await addWeekGoal(WEEK, { kind: 'protein_days', target: 3, threshold: 120 });
   await addWeekGoal(WEEK, { kind: 'water_days', target: 1, threshold: 2000 });
-  for (const [id, local_date, deleted_at] of [['w0', '2026-12-13'], ['w1', '2026-12-14'], ['w2', '2026-12-18'], ['w3', '2026-12-19'], ['w4', '2026-12-15', at]]) await put('workout', { id, local_date, deleted_at });
-  await put('meal', { id: 'm1', local_date: '2026-12-15' }); await put('meal', { id: 'm2', local_date: '2026-12-15' }); await put('meal', { id: 'm3', local_date: '2026-12-16' });
-  await put('meal_item', { id: 'i1', meal_id: 'm1', protein_g: 70 }); await put('meal_item', { id: 'i2', meal_id: 'm2', protein_g: 50 });
+  for (const [id, local_date, deleted_at] of [
+    ['w0', '2026-12-13'],
+    ['w1', '2026-12-14'],
+    ['w2', '2026-12-18'],
+    ['w3', '2026-12-19'],
+    ['w4', '2026-12-15', at],
+  ])
+    await put('workout', { id, local_date, deleted_at });
+  await put('meal', { id: 'm1', local_date: '2026-12-15' });
+  await put('meal', { id: 'm2', local_date: '2026-12-15' });
+  await put('meal', { id: 'm3', local_date: '2026-12-16' });
+  await put('meal_item', { id: 'i1', meal_id: 'm1', protein_g: 70 });
+  await put('meal_item', { id: 'i2', meal_id: 'm2', protein_g: 50 });
   await put('meal_item', { id: 'i3', meal_id: 'm3', protein_g: 130, deleted_at: at });
-  await put('water_log', { id: 'a1', local_date: '2026-12-16', ml: 1500 }); await put('water_log', { id: 'a2', local_date: '2026-12-16', ml: 500 });
+  await put('water_log', { id: 'a1', local_date: '2026-12-16', ml: 1500 });
+  await put('water_log', { id: 'a2', local_date: '2026-12-16', ml: 500 });
   const v = await loadWeekGoals(WEEK, T);
   // Los ids (ULID) creados en el mismo milisegundo no tienen orden fijo.
   const byKind = Object.fromEntries(v.map((x) => [x.goal.kind, [x.count, x.reached]]));
   expect(byKind).toEqual({ workouts: [2, true], protein_days: [1, false], water_days: [1, true] });
-  for (const m of await outbox()) if (m.entity === 'week_goal') expect(weekGoalSchema.safeParse(m.data).success).toBe(true);
+  for (const m of await outbox())
+    if (m.entity === 'week_goal') expect(weekGoalSchema.safeParse(m.data).success).toBe(true);
 });
 
 it('noches y días completos', async () => {
   await addWeekGoal(WEEK, { kind: 'sleep_nights', target: 2, threshold: 7 });
   await addWeekGoal(WEEK, { kind: 'complete_days', target: 1 });
-  await put('wellness', { id: '2026-12-15', local_date: '2026-12-15', sleep_h: 7 }); await put('wellness', { id: '2026-12-16', local_date: '2026-12-16', sleep_h: 6.9 });
+  await put('wellness', { id: '2026-12-15', local_date: '2026-12-15', sleep_h: 7 });
+  await put('wellness', { id: '2026-12-16', local_date: '2026-12-16', sleep_h: 6.9 });
   await put('day_status', { id: 'dia_2026-12-15', local_date: '2026-12-15' });
   expect((await loadWeekGoals(WEEK, T)).map((x) => x.count)).toEqual([1, 1]);
 });
@@ -49,7 +67,8 @@ it('máximo 3, sin repetidas; quitar libera el lugar', async () => {
   await addWeekGoal(WEEK, { kind: 'text', text: 'a' });
   await expect(addWeekGoal(WEEK, { kind: 'text', text: ' a ' })).rejects.toThrow('Ya tienes esa meta');
   await expect(addWeekGoal(WEEK, { kind: 'text', text: ' ' })).rejects.toThrow('Escribe tu meta');
-  await addWeekGoal(WEEK, { kind: 'text', text: 'b' }); await addWeekGoal(WEEK, { kind: 'text', text: 'c' });
+  await addWeekGoal(WEEK, { kind: 'text', text: 'b' });
+  await addWeekGoal(WEEK, { kind: 'text', text: 'c' });
   await expect(addWeekGoal(WEEK, { kind: 'text', text: 'd' })).rejects.toThrow('Máximo 3');
   await removeWeekGoal((await loadWeekGoals(WEEK, T))[0]!.goal.id);
   await addWeekGoal(WEEK, { kind: 'text', text: 'd' });
@@ -77,14 +96,16 @@ it('metas viejas del teléfono: se pasan a la cuenta solo si la persona acepta, 
   expect(await screen.findByText(/solo en este teléfono: Estirar$/)).toBeTruthy();
   expect(await outbox()).toHaveLength(0);
   const b = screen.getByRole('button', { name: 'Pasarlas a mi cuenta' });
-  fireEvent.click(b); fireEvent.click(b);
+  fireEvent.click(b);
+  fireEvent.click(b);
   await waitFor(async () => expect(await outbox()).toHaveLength(1));
   expect((await outbox())[0]!.data).toMatchObject({ week_start: WEEK, kind: 'text', text: 'Estirar', done: 1 });
   expect(Object.keys(localStorage).filter((k) => k.startsWith('brazada.week_goals'))).toEqual([]);
 });
 
 it('cerrar sesión borra metas y reflexiones guardadas en el teléfono', async () => {
-  localStorage.setItem(`brazada.week_goals.${WEEK}`, '[]'); localStorage.setItem('brazada.reflection.x', '{}');
+  localStorage.setItem(`brazada.week_goals.${WEEK}`, '[]');
+  localStorage.setItem('brazada.reflection.x', '{}');
   await clearLocalData();
   expect(Object.keys(localStorage).filter((k) => /week_goals|reflection/.test(k))).toEqual([]);
 });
@@ -103,11 +124,14 @@ it('editor: propone el mínimo de la última meta diaria y lo pide si no hay', a
 
 it('fuerza: tarjeta y ficha con récord, 1RM y sesiones', async () => {
   await localDb.exercises.put({ id: 'sq', name: 'Sentadilla' });
-  await put('workout', { id: 'w1', local_date: '2026-11-20' }); await put('workout', { id: 'w2', local_date: '2026-12-15' });
+  await put('workout', { id: 'w1', local_date: '2026-11-20' });
+  await put('workout', { id: 'w2', local_date: '2026-12-15' });
   await put('gym_set', { id: 's1', workout_id: 'w1', exercise_id: 'sq', reps: 6, weight_kg: 60 });
   await put('gym_set', { id: 's2', workout_id: 'w2', exercise_id: 'sq', reps: 6, weight_kg: 70 });
   render(<StrengthCard />);
-  expect((await screen.findByRole('link', { name: /Sentadilla/ })).textContent).toMatch(/Nuevo récord.*70 kg × 6.*1RM estimado 84 kg/);
+  expect((await screen.findByRole('link', { name: /Sentadilla/ })).textContent).toMatch(
+    /Nuevo récord.*70 kg × 6.*1RM estimado 84 kg/,
+  );
   cleanup();
   render(<StrengthSection id="sq" />);
   await screen.findByText('Tu progreso');

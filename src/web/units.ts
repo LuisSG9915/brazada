@@ -4,11 +4,20 @@ const KEY = 'brazada.units';
 
 /** Preferencia de unidades de este dispositivo. Por defecto métrico. */
 export function getUnits(): UnitSystem {
-  try { return localStorage.getItem(KEY) === 'imperial' ? 'imperial' : 'metric'; } catch { return 'metric'; }
+  try {
+    return localStorage.getItem(KEY) === 'imperial' ? 'imperial' : 'metric';
+  } catch {
+    return 'metric';
+  }
 }
 
 export function setUnits(s: UnitSystem): void {
-  try { if (s === 'imperial') localStorage.setItem(KEY, 'imperial'); else localStorage.removeItem(KEY); } catch { /* sin almacenamiento */ }
+  try {
+    if (s === 'imperial') localStorage.setItem(KEY, 'imperial');
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /** Peso de pesas guardado en kg (texto) → texto para el campo, en la unidad elegida. Vacío o no numérico se deja igual. */
@@ -30,10 +39,14 @@ export function inputToKgText(v: string, s: UnitSystem = getUnits()): string {
  */
 export const swimUnit = (s: UnitSystem = getUnits()) => (s === 'imperial' ? 'yd' : 'm');
 /** Distancia nominal de alberca (m o yd según preferencia) → metros reales para guardar. */
-export const swimToM = (nominal: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(ydToM(nominal)) : nominal);
+export const swimToM = (nominal: number, s: UnitSystem = getUnits()) =>
+  s === 'imperial' ? Math.round(ydToM(nominal)) : nominal;
 /** Metros reales guardados → distancia en la unidad de alberca (m o yd). */
-export const mToSwim = (m: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? Math.round(mToYd(m)) : Math.round(m));
+export const mToSwim = (m: number, s: UnitSystem = getUnits()) =>
+  s === 'imperial' ? Math.round(mToYd(m)) : Math.round(m);
 
 /** «1,500 m» en la alberca, «5.2 km» fuera de ella. */
 export const distanceLabel = (m: number, swim: boolean): string =>
-  swim ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}` : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
+  swim
+    ? `${mToSwim(m).toLocaleString('es-MX')} ${swimUnit()}`
+    : `${(m / 1000).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;

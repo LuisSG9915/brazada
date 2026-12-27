@@ -35,12 +35,7 @@ beforeEach(() => {
 
 describe('NextStepCard post-workout actions', () => {
   it('convierte fueling_tip en acciones de 1 toque (+500 ml y Registrar post-entreno)', async () => {
-    render(
-      <NextStepCard
-        step={{ kind: 'listo' }}
-        fuelingTip="Post-entreno: repón 25–35 g de proteína y agua."
-      />,
-    );
+    render(<NextStepCard step={{ kind: 'listo' }} fuelingTip="Post-entreno: repón 25–35 g de proteína y agua." />);
 
     expect(screen.getByText(/Post-entreno: repón/)).toBeTruthy();
 
@@ -54,12 +49,7 @@ describe('NextStepCard post-workout actions', () => {
   });
 
   it('no muestra fueling_tip ni acciones cuando falta completar el perfil', () => {
-    render(
-      <NextStepCard
-        step={{ kind: 'perfil' }}
-        fuelingTip="Post-entreno: repón agua."
-      />,
-    );
+    render(<NextStepCard step={{ kind: 'perfil' }} fuelingTip="Post-entreno: repón agua." />);
     expect(screen.queryByRole('button', { name: '+500 ml' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Registrar post-entreno' })).toBeNull();
   });

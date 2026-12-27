@@ -1,7 +1,18 @@
 import type { EntityName } from '../../shared/entities';
 import { setSyncStatus } from '../sync-status';
 import { hydratePreferences } from './preferences';
-import { ENTITIES, localDb, localKey, getRejected, claimPendingAi, listPendingAi, releaseStalePendingAi, updatePendingAi, type OutboxEntry, type Row } from './local';
+import {
+  ENTITIES,
+  localDb,
+  localKey,
+  getRejected,
+  claimPendingAi,
+  listPendingAi,
+  releaseStalePendingAi,
+  updatePendingAi,
+  type OutboxEntry,
+  type Row,
+} from './local';
 
 // 50 mutaciones ≈ 250 consultas D1 por petición: lejos del límite por invocación.
 export const SYNC_BATCH = 50;
@@ -33,7 +44,9 @@ function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
   }
   const prev = memoryLock;
   let release!: () => void;
-  memoryLock = new Promise<void>((resolve) => { release = resolve; });
+  memoryLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   return prev.then(fn, fn).finally(release);
 }
 
@@ -42,9 +55,10 @@ function handleUnauthorized(): void {
   if (typeof window === 'undefined' || typeof location === 'undefined') return;
   if (/^\/(login|privacidad)/.test(location.pathname)) return;
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
-  const isJsdomDefault = typeof navigator !== 'undefined'
-    && /jsdom/i.test(navigator.userAgent)
-    && Object.prototype.toString.call(location) === '[object Location]';
+  const isJsdomDefault =
+    typeof navigator !== 'undefined' &&
+    /jsdom/i.test(navigator.userAgent) &&
+    Object.prototype.toString.call(location) === '[object Location]';
   if (!isJsdomDefault) {
     if (typeof location.replace === 'function') location.replace('/login');
     else if (typeof location.assign === 'function') location.assign('/login');
@@ -53,7 +67,12 @@ function handleUnauthorized(): void {
 
 /** Error HTTP del servidor (429/5xx...): `retryAfterMs` viene de la cabecera Retry-After si existe. */
 export class SyncHttpError extends Error {
-  constructor(readonly status: number, readonly retryAfterMs: number | null) { super(`sync ${status}`); }
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number | null,
+  ) {
+    super(`sync ${status}`);
+  }
 }
 
 function retryAfterMs(h: string | null): number | null {
@@ -81,7 +100,11 @@ const AI_MAX_TIMEOUTS = 3;
 async function withAbort<T>(ms: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
-  try { return await fn(ctl.signal); } finally { clearTimeout(timer); }
+  try {
+    return await fn(ctl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<SyncResponse> {
@@ -104,7 +127,7 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
       throw new SyncAuthError();
     }
     if (!res.ok) throw new SyncHttpError(res.status, retryAfterMs(res.headers.get('retry-after')));
-    return await res.json() as SyncResponse;
+    return (await res.json()) as SyncResponse;
   });
 }
 
@@ -161,28 +184,40 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
     const res = await postBatch(fetchFn, batch);
     const rejectedIds = new Map(res.rejected.map((r) => [r.id, r.reason]));
     const at = new Date().toISOString();
-    await localDb.transaction('rw', localDb.outbox, localDb.meta, localDb.table('goal'), localDb.table('week_goal'), async () => {
-      await localDb.outbox.bulkDelete(batch.map((m) => m.seq!));
-      const known = await getRejected();
-      // Lo que se vuelve a mandar deja de estar rechazado, salvo que el servidor lo rechace otra vez.
-      const resent = new Set(batch.map((m) => `${m.entity}\u0000${m.id}`));
-      const prev = known.filter((r) => !resent.has(`${r.entity}\u0000${r.id}`));
-      if (prev.length !== known.length) {
-        if (prev.length) await localDb.meta.put({ key: 'rejected', value: prev });
-        else await localDb.meta.delete('rejected');
-      }
-      if (rejectedIds.size) {
-        const added = batch.filter((m) => rejectedIds.has(m.id))
-          .map((m) => ({ id: m.id, entity: m.entity, reason: rejectedIds.get(m.id)!, at }));
-        await localDb.meta.put({ key: 'rejected', value: [...prev, ...added] });
-        // Una meta que el servidor no acepta no se queda en el teléfono; si había una versión anterior, viene en `changes`.
-        for (const r of added) {
-          if ((r.entity === 'goal' || r.entity === 'week_goal') && r.reason !== 'consentimiento_requerido' && !(await localDb.outbox.where('id').equals(r.id).count())) {
-            await localDb.table(r.entity).delete(r.id);
+    await localDb.transaction(
+      'rw',
+      localDb.outbox,
+      localDb.meta,
+      localDb.table('goal'),
+      localDb.table('week_goal'),
+      async () => {
+        await localDb.outbox.bulkDelete(batch.map((m) => m.seq!));
+        const known = await getRejected();
+        // Lo que se vuelve a mandar deja de estar rechazado, salvo que el servidor lo rechace otra vez.
+        const resent = new Set(batch.map((m) => `${m.entity}\u0000${m.id}`));
+        const prev = known.filter((r) => !resent.has(`${r.entity}\u0000${r.id}`));
+        if (prev.length !== known.length) {
+          if (prev.length) await localDb.meta.put({ key: 'rejected', value: prev });
+          else await localDb.meta.delete('rejected');
+        }
+        if (rejectedIds.size) {
+          const added = batch
+            .filter((m) => rejectedIds.has(m.id))
+            .map((m) => ({ id: m.id, entity: m.entity, reason: rejectedIds.get(m.id)!, at }));
+          await localDb.meta.put({ key: 'rejected', value: [...prev, ...added] });
+          // Una meta que el servidor no acepta no se queda en el teléfono; si había una versión anterior, viene en `changes`.
+          for (const r of added) {
+            if (
+              (r.entity === 'goal' || r.entity === 'week_goal') &&
+              r.reason !== 'consentimiento_requerido' &&
+              !(await localDb.outbox.where('id').equals(r.id).count())
+            ) {
+              await localDb.table(r.entity).delete(r.id);
+            }
           }
         }
-      }
-    });
+      },
+    );
     // El cursor avanza solo después de aplicar: si la app muere a la mitad, el siguiente pull lo repite.
     await applyChanges(res.changes);
     if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
@@ -201,9 +236,13 @@ let pendingAiRun: Promise<{ processed: number; ready: number; failed: number }> 
  * Procesa capturas guardadas offline en `pending_ai` (comida → /api/meals/parse, dictado → /api/ai/quick-log).
  * Manda `Idempotency-Key: <id>`: un reintento tras un corte de red no cobra otra vez la IA. Nunca lanza.
  */
-export function processPendingAi(fetchFn: typeof fetch = fetch): Promise<{ processed: number; ready: number; failed: number }> {
+export function processPendingAi(
+  fetchFn: typeof fetch = fetch,
+): Promise<{ processed: number; ready: number; failed: number }> {
   if (!pendingAiRun) {
-    pendingAiRun = runPendingAi(fetchFn).finally(() => { pendingAiRun = null; });
+    pendingAiRun = runPendingAi(fetchFn).finally(() => {
+      pendingAiRun = null;
+    });
   }
   return pendingAiRun;
 }
@@ -239,7 +278,10 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
           headers: { 'content-type': 'application/json', 'idempotency-key': item.id },
           body: JSON.stringify(body),
         });
-        return { res: r, parsed: r.ok ? (await r.json()) as { error?: string; crisis?: string; message?: string } | null : null };
+        return {
+          res: r,
+          parsed: r.ok ? ((await r.json()) as { error?: string; crisis?: string; message?: string } | null) : null,
+        };
       });
       if (res.status === 401) {
         await updatePendingAi(item.id, { status: 'pending', claimed_at: undefined });
@@ -253,9 +295,10 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
       }
       processed++;
       if (!res.ok) {
-        const msg = res.status === 429
-          ? 'Llegaste al límite de interpretaciones de hoy.'
-          : `No se pudo analizar (${res.status}).`;
+        const msg =
+          res.status === 429
+            ? 'Llegaste al límite de interpretaciones de hoy.'
+            : `No se pudo analizar (${res.status}).`;
         await updatePendingAi(item.id, { status: 'error', error: msg, attempts, claimed_at: undefined });
         failed++;
         continue;
@@ -264,7 +307,12 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         await updatePendingAi(item.id, {
           status: 'error',
           result: parsed,
-          error: parsed.crisis && parsed.message ? parsed.message : isQuick ? 'No entendí el dictado. Revísalo y vuelve a intentarlo.' : 'No pudimos interpretarlo. Revísalo o usa Buscar.',
+          error:
+            parsed.crisis && parsed.message
+              ? parsed.message
+              : isQuick
+                ? 'No entendí el dictado. Revísalo y vuelve a intentarlo.'
+                : 'No pudimos interpretarlo. Revísalo o usa Buscar.',
           attempts,
           claimed_at: undefined,
         });
@@ -288,7 +336,11 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
       failed++;
       await updatePendingAi(item.id, {
         status: 'error',
-        error: timedOut ? 'El análisis tardó demasiado. Inténtalo de nuevo.' : err instanceof Error && err.message ? err.message : 'No se pudo analizar.',
+        error: timedOut
+          ? 'El análisis tardó demasiado. Inténtalo de nuevo.'
+          : err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo analizar.',
         attempts,
         claimed_at: undefined,
       }).catch(() => undefined);
@@ -315,16 +367,28 @@ export function syncNow(fetchFn: typeof fetch = fetch): Promise<{ sent: number; 
       const r = await runSync(fetchFn);
       setSyncStatus({ state: 'idle', pending: await localDb.outbox.count().catch(() => 0), lastOkAt: Date.now() });
       // Health Connect (opt-in): lo que ya tiene nutrientes del servidor se publica. En la web no carga nada.
-      if (typeof localStorage !== 'undefined' && localStorage.getItem('brazada.hc_write')) void import('../health-write').then((m) => m.pushToHealthConnect()).catch(() => undefined);
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('brazada.hc_write'))
+        void import('../health-write').then((m) => m.pushToHealthConnect()).catch(() => undefined);
       return r;
     } catch (e) {
       const pending = await localDb.outbox.count().catch(() => 0);
-      setSyncStatus({ state: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error', pending });
+      setSyncStatus({
+        state: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error',
+        pending,
+      });
       throw e;
     }
   });
   // Fuera del candado: analizar una captura puede tardar y no debe retener los registros que siguen.
-  mine.run = run.finally(() => { inFlight--; if (queued === mine) queued = null; }).then(async (r) => { await processPendingAi(fetchFn).catch(() => undefined); return r; });
+  mine.run = run
+    .finally(() => {
+      inFlight--;
+      if (queued === mine) queued = null;
+    })
+    .then(async (r) => {
+      await processPendingAi(fetchFn).catch(() => undefined);
+      return r;
+    });
   if (behind) queued = mine;
   return mine.run;
 }
@@ -339,19 +403,24 @@ async function trySync(force = false) {
   running = true;
   try {
     await syncNow();
-    failures = 0; blockedUntil = 0;
+    failures = 0;
+    blockedUntil = 0;
   } catch (e) {
     // 401 ya se maneja aparte; 429/5xx y fallos de red espaciados para no martillar al servidor.
     if (!(e instanceof SyncAuthError)) {
       failures++;
       blockedUntil = Date.now() + backoffMs(failures, e instanceof SyncHttpError ? e.retryAfterMs : null);
     }
-  } finally { running = false; }
+  } finally {
+    running = false;
+  }
 }
 
 /** Al volver la red se reintenta ya, sin esperar el backoff. */
 const onOnline = () => void trySync(true);
-const onVisibility = () => { if (document.visibilityState === 'visible') void trySync(); };
+const onVisibility = () => {
+  if (document.visibilityState === 'visible') void trySync();
+};
 
 /** Sincroniza al iniciar, al volver la red, al volver a primer plano y cada 60 s si hay pendientes. */
 export function startAutoSync(): void {
@@ -359,8 +428,8 @@ export function startAutoSync(): void {
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   timer = setInterval(async () => {
-    const hasPending = (await localDb.outbox.count()) > 0
-      || (await localDb.pending_ai.where('status').equals('pending').count()) > 0;
+    const hasPending =
+      (await localDb.outbox.count()) > 0 || (await localDb.pending_ai.where('status').equals('pending').count()) > 0;
     if (hasPending) void trySync();
   }, 60_000);
   void trySync();

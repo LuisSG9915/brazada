@@ -12,7 +12,10 @@ const DATA_URL = 'data:image/webp;base64,AAAA';
 async function login(userId: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(userId, `${userId}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${userId}`, userId),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${userId}`,
+      userId,
+    ),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
@@ -140,8 +143,9 @@ it('ruta POST /api/wellness/parse-sleep: 401 sin sesión, 400 imagen inválida y
   const today = localDate(new Date().toISOString(), 'America/Mexico_City');
   await env.DB.batch(
     Array.from({ length: 60 }, () =>
-      env.DB.prepare("INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-10T00:00:00Z')")
-        .bind(newId(), today),
+      env.DB.prepare(
+        "INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-10T00:00:00Z')",
+      ).bind(newId(), today),
     ),
   );
   const quota = await SELF.fetch('https://x/api/wellness/parse-sleep', {

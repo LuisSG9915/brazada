@@ -9,7 +9,16 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
 import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
-import { badgesFor, currentStreak, smoothWeights, tdeeStatusCopy, travesiaGoal, travesiaProgress, type Progress, type SwimSession } from '../../shared/progress';
+import {
+  badgesFor,
+  currentStreak,
+  smoothWeights,
+  tdeeStatusCopy,
+  travesiaGoal,
+  travesiaProgress,
+  type Progress,
+  type SwimSession,
+} from '../../shared/progress';
 import { MASCOT_GEAR, MASCOT_MAX_LEVEL, mascotFor } from '../../shared/mascot';
 import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
@@ -40,27 +49,54 @@ function isSwimAnalyticsReport(v: unknown): v is SwimAnalyticsReport {
   );
 }
 const BADGE_ICON: Record<string, typeof IconDrop> = {
-  'first-meal': IconUtensils, 'first-workout': IconWave, 'workouts-10': IconWave, 'swim-1k': IconDrop,
+  'first-meal': IconUtensils,
+  'first-workout': IconWave,
+  'workouts-10': IconWave,
+  'swim-1k': IconDrop,
 };
 
 function WeightLine({ weights }: { weights: Progress['weights'] }) {
-  if (weights.length === 1) return <p><strong class="num">{fmtWeight(weights[0].kg, getUnits())}</strong> <span class="muted">el {formatShortDateEs(weights[0].date)}. Con otro día registrado verás la tendencia.</span></p>;
+  if (weights.length === 1)
+    return (
+      <p>
+        <strong class="num">{fmtWeight(weights[0].kg, getUnits())}</strong>{' '}
+        <span class="muted">el {formatShortDateEs(weights[0].date)}. Con otro día registrado verás la tendencia.</span>
+      </p>
+    );
   if (weights.length < 2) return <p class="muted">Registra tu peso un par de veces y aquí verás la tendencia.</p>;
   const units = getUnits();
   const smooth = smoothWeights(weights);
   const kgs = smooth.map((p) => p.kg);
-  const lo = Math.min(...kgs), hi = Math.max(...kgs), span = Math.max(hi - lo, 0.5);
-  const W = 280, H = 80;
+  const lo = Math.min(...kgs),
+    hi = Math.max(...kgs),
+    span = Math.max(hi - lo, 0.5);
+  const W = 280,
+    H = 80;
   const pts = smooth.map((p, i) => [(i / (smooth.length - 1)) * W, H - ((p.kg - lo) / span) * (H - 12) - 6] as const);
   const delta = Math.round((weights[weights.length - 1].kg - weights[0].kg) * 10) / 10;
   return (
     <figure class="weight-line">
       <figcaption>
         <span class="num weight-now">{fmtWeight(weights[weights.length - 1].kg, units)}</span>
-        <span class="muted">{delta === 0 ? 'igual que al inicio' : `${delta > 0 ? '+' : '−'}${weightOut(Math.abs(delta), units)} ${weightUnit(units)} desde ${formatShortDateEs(weights[0].date)}`}</span>
+        <span class="muted">
+          {delta === 0
+            ? 'igual que al inicio'
+            : `${delta > 0 ? '+' : '−'}${weightOut(Math.abs(delta), units)} ${weightUnit(units)} desde ${formatShortDateEs(weights[0].date)}`}
+        </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Peso: de ${weightOut(weights[0].kg, units)} a ${fmtWeight(weights[weights.length - 1].kg, units)}`}>
-        <polyline points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill="none" stroke="var(--lane)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Peso: de ${weightOut(weights[0].kg, units)} a ${fmtWeight(weights[weights.length - 1].kg, units)}`}
+      >
+        <polyline
+          points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+          fill="none"
+          stroke="var(--lane)"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
         <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="5" fill="var(--float-deep)" />
       </svg>
     </figure>
@@ -70,22 +106,48 @@ function WeightLine({ weights }: { weights: Progress['weights'] }) {
 const pace = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
-  const buckets = (pick: (s: SwimSession) => number | null) => sessions.map((s, i) => ({ key: s.date, value: pick(s), i }))
-    // Dos nados el mismo día: se queda el último (la gráfica usa la fecha como clave).
-    .filter((b) => sessions[b.i + 1]?.date !== b.key);
+  const buckets = (pick: (s: SwimSession) => number | null) =>
+    sessions
+      .map((s, i) => ({ key: s.date, value: pick(s), i }))
+      // Dos nados el mismo día: se queda el último (la gráfica usa la fecha como clave).
+      .filter((b) => sessions[b.i + 1]?.date !== b.key);
   return (
     <section class="card" aria-label="Eficiencia en el agua">
       <h2>Eficiencia en el agua</h2>
-      <p class="muted"><Jargon term="SWOLF" /> y ritmo más bajos con la misma FC significan que nadas mejor.</p>
-      <TrendLine title="SWOLF" view="week" buckets={buckets((s) => s.swolf)} fmt={(v) => String(v)} color="var(--lane)" />
-      <TrendLine title="Ritmo /100 m (s)" view="week" buckets={buckets((s) => s.pace_100_s)} fmt={pace} color="var(--float-deep)" />
-      <TrendLine title="FC media" view="week" buckets={buckets((s) => s.avg_hr)} fmt={(v) => `${v} lpm`} color="var(--terra)" />
+      <p class="muted">
+        <Jargon term="SWOLF" /> y ritmo más bajos con la misma FC significan que nadas mejor.
+      </p>
+      <TrendLine
+        title="SWOLF"
+        view="week"
+        buckets={buckets((s) => s.swolf)}
+        fmt={(v) => String(v)}
+        color="var(--lane)"
+      />
+      <TrendLine
+        title="Ritmo /100 m (s)"
+        view="week"
+        buckets={buckets((s) => s.pace_100_s)}
+        fmt={pace}
+        color="var(--float-deep)"
+      />
+      <TrendLine
+        title="FC media"
+        view="week"
+        buckets={buckets((s) => s.avg_hr)}
+        fmt={(v) => `${v} lpm`}
+        color="var(--terra)"
+      />
       <ul>
-        {sessions.slice(-8).reverse().map((s, i) => (
-          <li key={`${s.date}-${i}`} class="muted">
-            {formatShortDateEs(s.date)}: SWOLF {s.swolf ?? '–'} · {s.pace_100_s ? `${pace(s.pace_100_s)}/100 m` : '–'} · {s.avg_hr ?? '–'} lpm
-          </li>
-        ))}
+        {sessions
+          .slice(-8)
+          .reverse()
+          .map((s, i) => (
+            <li key={`${s.date}-${i}`} class="muted">
+              {formatShortDateEs(s.date)}: SWOLF {s.swolf ?? '–'} · {s.pace_100_s ? `${pace(s.pace_100_s)}/100 m` : '–'}{' '}
+              · {s.avg_hr ?? '–'} lpm
+            </li>
+          ))}
       </ul>
     </section>
   );
@@ -96,15 +158,27 @@ function StreakCalendar({ days }: { days: Progress['days'] }) {
   const pad = (new Date(`${days[0].date}T00:00:00Z`).getUTCDay() + 6) % 7;
   return (
     <>
-      <div class="cal-head" aria-hidden="true">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i}>{d}</span>)}</div>
+      <div class="cal-head" aria-hidden="true">
+        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => (
+          <span key={i}>{d}</span>
+        ))}
+      </div>
       <ul class="cal">
-        {Array.from({ length: pad }, (_, i) => <li key={`p${i}`} class="cal-pad" aria-hidden="true" />)}
+        {Array.from({ length: pad }, (_, i) => (
+          <li key={`p${i}`} class="cal-pad" aria-hidden="true" />
+        ))}
         {days.map((d) => (
-          <li key={d.date} class={`cal-day${d.meals > 0 ? ' on' : ''}${d.workouts > 0 ? ' work' : ''}${d.date === today ? ' today' : ''}`}
-            aria-label={`${formatShortDateEs(d.date)} (${dowLabel(d.date)}): ${d.meals > 0 ? 'comidas registradas' : 'sin registro'}${d.workouts > 0 ? ', con entreno' : ''}`} />
+          <li
+            key={d.date}
+            class={`cal-day${d.meals > 0 ? ' on' : ''}${d.workouts > 0 ? ' work' : ''}${d.date === today ? ' today' : ''}`}
+            aria-label={`${formatShortDateEs(d.date)} (${dowLabel(d.date)}): ${d.meals > 0 ? 'comidas registradas' : 'sin registro'}${d.workouts > 0 ? ', con entreno' : ''}`}
+          />
         ))}
       </ul>
-      <p class="cal-legend muted"><span class="cal-day on" aria-hidden="true" /> comidas <span class="cal-day on work" aria-hidden="true" /> con entreno</p>
+      <p class="cal-legend muted">
+        <span class="cal-day on" aria-hidden="true" /> comidas <span class="cal-day on work" aria-hidden="true" /> con
+        entreno
+      </p>
     </>
   );
 }
@@ -118,11 +192,12 @@ const DRIFT_LABEL: Record<string, string> = {
 
 function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport; detail: boolean }) {
   const { latest_efficiency: eff, latest_drift: drift, passive_css: css, comparison, zones } = analytics;
-  const badge = detail && css.source === 'pasivo'
-    ? 'CSS pasivo'
-    : detail && comparison.efficiency_delta_pct != null && comparison.efficiency_delta_pct !== 0
-      ? `${comparison.efficiency_delta_pct > 0 ? '+' : ''}${comparison.efficiency_delta_pct}% efic.`
-      : null;
+  const badge =
+    detail && css.source === 'pasivo'
+      ? 'CSS pasivo'
+      : detail && comparison.efficiency_delta_pct != null && comparison.efficiency_delta_pct !== 0
+        ? `${comparison.efficiency_delta_pct > 0 ? '+' : ''}${comparison.efficiency_delta_pct}% efic.`
+        : null;
 
   return (
     <section class="card" aria-label="Ritmo Invisible">
@@ -137,7 +212,11 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
             <li>
               Eficiencia aeróbica: <strong class="num">{eff.aerobic_efficiency.toFixed(4)}</strong> m/s·lpm
               {comparison.efficiency_delta_pct != null && (
-                <> ({comparison.efficiency_delta_pct >= 0 ? '+' : ''}{comparison.efficiency_delta_pct}% vs referencia)</>
+                <>
+                  {' '}
+                  ({comparison.efficiency_delta_pct >= 0 ? '+' : ''}
+                  {comparison.efficiency_delta_pct}% vs referencia)
+                </>
               )}
             </li>
           )}
@@ -145,15 +224,23 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
             <li>
               SWOLF normalizado: <strong class="num">{eff.normalized_swolf}</strong>
               {comparison.swolf_delta != null && (
-                <> ({comparison.swolf_delta > 0 ? '+' : ''}{comparison.swolf_delta})</>
+                <>
+                  {' '}
+                  ({comparison.swolf_delta > 0 ? '+' : ''}
+                  {comparison.swolf_delta})
+                </>
               )}
             </li>
           )}
           {drift && (
             <li>
               Deriva intra-sesión ({formatShortDateEs(drift.date)}):{' '}
-              <strong class="num">{drift.drift_s >= 0 ? '+' : ''}{drift.drift_s} s/100 m</strong>{' '}
-              ({drift.drift_pct >= 0 ? '+' : ''}{drift.drift_pct}% · {DRIFT_LABEL[drift.status] ?? drift.status})
+              <strong class="num">
+                {drift.drift_s >= 0 ? '+' : ''}
+                {drift.drift_s} s/100 m
+              </strong>{' '}
+              ({drift.drift_pct >= 0 ? '+' : ''}
+              {drift.drift_pct}% · {DRIFT_LABEL[drift.status] ?? drift.status})
             </li>
           )}
           {css.source === 'pasivo' && css.estimated_css_100_s != null && (
@@ -169,7 +256,8 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
           )}
           {zones && (
             <li>
-              Zonas (% CSS): Rápido {fmtMmSs(zones.rapido)} · Umbral {fmtMmSs(zones.umbral)} · Aeróbico {fmtMmSs(zones.aerobico)} · Técnica {fmtMmSs(zones.tecnica)}
+              Zonas (% CSS): Rápido {fmtMmSs(zones.rapido)} · Umbral {fmtMmSs(zones.umbral)} · Aeróbico{' '}
+              {fmtMmSs(zones.aerobico)} · Técnica {fmtMmSs(zones.tecnica)}
             </li>
           )}
         </ul>
@@ -189,8 +277,12 @@ export function Progreso() {
 
   useEffect(() => {
     if (!data) return;
-    const ids = [...badgesFor(data).filter((b) => b.earned).map((b) => b.id),
-      ...travesiaProgress(data.totals.swim_m).done.map((t) => `t:${t.id}`)];
+    const ids = [
+      ...badgesFor(data)
+        .filter((b) => b.earned)
+        .map((b) => b.id),
+      ...travesiaProgress(data.totals.swim_m).done.map((t) => `t:${t.id}`),
+    ];
     void (async () => {
       const seen = (await localDb.meta.get('badges:seen'))?.value as string[] | undefined;
       // La primera visita solo toma nota: celebrar logros viejos no tiene sentido.
@@ -210,7 +302,10 @@ export function Progreso() {
         if (!off) setData(p);
       } catch {
         const cached = (await localDb.meta.get(CACHE_KEY))?.value as Progress | undefined;
-        if (!off) { setData(cached ?? null); setOffline(true); }
+        if (!off) {
+          setData(cached ?? null);
+          setOffline(true);
+        }
       }
       try {
         const sa = await apiJson<unknown>(`/api/benchmarks/swim-analytics?today=${today}`);
@@ -224,7 +319,9 @@ export function Progreso() {
       }
       if (!off) setLoaded(true);
     })();
-    return () => { off = true; };
+    return () => {
+      off = true;
+    };
   }, []);
 
   // Peso recién guardado (aquí o desde +): se ve al momento, también sin señal.
@@ -233,7 +330,9 @@ export function Progreso() {
       const { date, kg } = (e as CustomEvent<WeightSaved>).detail;
       setData((cur) => {
         if (!cur) return cur;
-        const weights = [...cur.weights.filter((w) => w.date !== date), { date, kg }].sort((a, b) => a.date.localeCompare(b.date));
+        const weights = [...cur.weights.filter((w) => w.date !== date), { date, kg }].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        );
         const next = { ...cur, weights };
         void localDb.meta.put({ key: CACHE_KEY, value: next }).catch(() => undefined);
         return next;
@@ -258,17 +357,38 @@ export function Progreso() {
     return () => clearTimeout(timer);
   }, [ready]);
 
-  if (!loaded) return <main aria-busy="true"><span class="sr">Cargando tu progreso…</span><div class="sk-card" /><div class="sk-card" /></main>;
+  if (!loaded)
+    return (
+      <main aria-busy="true">
+        <span class="sr">Cargando tu progreso…</span>
+        <div class="sk-card" />
+        <div class="sk-card" />
+      </main>
+    );
   if (!data) {
     return (
       <main>
-        <header class="top"><h1>Progreso</h1></header>
-        <section class="card empty-progress"><Mascot mood="rest" /><p><strong>Sin conexión</strong></p><p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p></section>
+        <header class="top">
+          <h1>Progreso</h1>
+        </header>
+        <section class="card empty-progress">
+          <Mascot mood="rest" />
+          <p>
+            <strong>Sin conexión</strong>
+          </p>
+          <p class="muted">Abre esta pantalla con señal una vez para guardar tu progreso.</p>
+        </section>
         <TrainingWeekCard />
         <GoalsCard />
         <StrengthCard />
-        <a class="card week-link" href="/progreso/musculatura"><strong>Tu musculatura</strong><span class="muted">Mapa muscular por día, semana y mes →</span></a>
-        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Lo guardado en este teléfono →</span></a>
+        <a class="card week-link" href="/progreso/musculatura">
+          <strong>Tu musculatura</strong>
+          <span class="muted">Mapa muscular por día, semana y mes →</span>
+        </a>
+        <a class="card week-link" href="/historial">
+          <strong>Tu historial</strong>
+          <span class="muted">Lo guardado en este teléfono →</span>
+        </a>
       </main>
     );
   }
@@ -284,31 +404,75 @@ export function Progreso() {
   const mascot = tali.state ?? mascotFor(data.totals);
   return (
     <main>
-      <header class="top"><h1>Progreso</h1></header>
-      {offline && <p class="banner offline"><IconWifiOff size={18} /><span>{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Sin conexión. Mostrando lo último guardado.' : 'No pudimos actualizar. Mostrando lo último guardado.'}</span></p>}
+      <header class="top">
+        <h1>Progreso</h1>
+      </header>
+      {offline && (
+        <p class="banner offline">
+          <IconWifiOff size={18} />
+          <span>
+            {typeof navigator !== 'undefined' && navigator.onLine === false
+              ? 'Sin conexión. Mostrando lo último guardado.'
+              : 'No pudimos actualizar. Mostrando lo último guardado.'}
+          </span>
+        </p>
+      )}
 
       <TrainingWeekCard version={data} />
 
       <section class="card" aria-label="Comida, últimos 7 días">
         <h2>Comida, últimos 7 días</h2>
-        {!gentle && <WeekBars title="Calorías" unit="kcal" days={data.days} pick={(d) => d.kcal} target={data.targets?.kcal ?? null} color="var(--lane)" />}
-        <WeekBars title="Proteína" unit="g" days={data.days} pick={(d) => d.protein_g} target={data.targets?.protein_g ?? null} color="var(--float-deep)" />
+        {!gentle && (
+          <WeekBars
+            title="Calorías"
+            unit="kcal"
+            days={data.days}
+            pick={(d) => d.kcal}
+            target={data.targets?.kcal ?? null}
+            color="var(--lane)"
+          />
+        )}
+        <WeekBars
+          title="Proteína"
+          unit="g"
+          days={data.days}
+          pick={(d) => d.protein_g}
+          target={data.targets?.protein_g ?? null}
+          color="var(--float-deep)"
+        />
       </section>
 
       <section class="card" aria-label="Últimas 4 semanas">
         <h2>Últimas 4 semanas</h2>
         <StreakCalendar days={data.days} />
-        <a class="link" href="/historial">Ver todo tu historial</a>
+        <a class="link" href="/historial">
+          Ver todo tu historial
+        </a>
       </section>
 
       <GoalsCard version={data} />
 
       <nav class="progress-links" aria-label="Explora tu progreso">
-        <a class="card week-link" href="/progreso/musculatura"><strong>Tu musculatura</strong><span class="muted">Mapa muscular por día, semana y mes →</span></a>
-        <a class="card week-link" href="/revision"><strong>Tu semana</strong><span class="muted">Revisión de los últimos 7 días →</span></a>
-        <a class="card week-link" href="/hallazgos"><strong>Lo que vemos en tus datos</strong><span class="muted">Patrones de tu sueño, comidas y entrenos →</span></a>
-        <a class="card week-link" href="/plan"><strong>Tu plan de entrenamiento</strong><span class="muted">Planes multi-semana y avance →</span></a>
-        <a class="card week-link" href="/historial"><strong>Tu historial</strong><span class="muted">Peso, sueño, comida y entrenos desde el inicio →</span></a>
+        <a class="card week-link" href="/progreso/musculatura">
+          <strong>Tu musculatura</strong>
+          <span class="muted">Mapa muscular por día, semana y mes →</span>
+        </a>
+        <a class="card week-link" href="/revision">
+          <strong>Tu semana</strong>
+          <span class="muted">Revisión de los últimos 7 días →</span>
+        </a>
+        <a class="card week-link" href="/hallazgos">
+          <strong>Lo que vemos en tus datos</strong>
+          <span class="muted">Patrones de tu sueño, comidas y entrenos →</span>
+        </a>
+        <a class="card week-link" href="/plan">
+          <strong>Tu plan de entrenamiento</strong>
+          <span class="muted">Planes multi-semana y avance →</span>
+        </a>
+        <a class="card week-link" href="/historial">
+          <strong>Tu historial</strong>
+          <span class="muted">Peso, sueño, comida y entrenos desde el inicio →</span>
+        </a>
       </nav>
 
       {!gentle && data.tdee_status && tdeeCopy && (
@@ -318,30 +482,55 @@ export function Progreso() {
             <span class="count-pill">{tdeeCopy.badge}</span>
           </div>
           {data.tdee_status.tdee_kcal != null && (
-            <p><strong class="num">{data.tdee_status.tdee_kcal} kcal/día</strong> <span class="muted">gasto estimado</span></p>
+            <p>
+              <strong class="num">{data.tdee_status.tdee_kcal} kcal/día</strong>{' '}
+              <span class="muted">gasto estimado</span>
+            </p>
           )}
           <p class="muted">{tdeeCopy.detail}</p>
         </section>
       )}
 
-      {!gentle && <section class="card" aria-label="Peso">
-        <h2>Peso</h2>
-        <WeightLine weights={data.weights} />
-        <WeightForm id="progress-weight" date={todayLocal()} />
-      </section>}
+      {!gentle && (
+        <section class="card" aria-label="Peso">
+          <h2>Peso</h2>
+          <WeightLine weights={data.weights} />
+          <WeightForm id="progress-weight" date={todayLocal()} />
+        </section>
+      )}
 
       <StrengthCard />
 
-      {swims && <section class="card" aria-label="Travesías">
-        <h2>Travesías</h2>
-        <p class="muted">Metas de distancia que completas con tus metros nadados. <Jargon term="Travesía">¿Cómo funciona?</Jargon></p>
-        <TravesiaMap swimM={data.totals.swim_m} />
-        <p><strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong> <span class="muted">nadados en total</span></p>
-        {trav.next
-          ? <><progress max={100} value={trav.pct} aria-label={trav.next.label} /><p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p></>
-          : <p class="muted">¡Cruzaste todas las travesías!</p>}
-        {trav.done.length > 0 && <ul class="travesia-done-list">{trav.done.map((t) => <li key={t.id}>✓ {t.label} ({t.km} km)</li>)}</ul>}
-      </section>}
+      {swims && (
+        <section class="card" aria-label="Travesías">
+          <h2>Travesías</h2>
+          <p class="muted">
+            Metas de distancia que completas con tus metros nadados. <Jargon term="Travesía">¿Cómo funciona?</Jargon>
+          </p>
+          <TravesiaMap swimM={data.totals.swim_m} />
+          <p>
+            <strong class="num">{(data.totals.swim_m / 1000).toFixed(1)} km</strong>{' '}
+            <span class="muted">nadados en total</span>
+          </p>
+          {trav.next ? (
+            <>
+              <progress max={100} value={trav.pct} aria-label={trav.next.label} />
+              <p class="muted">Siguiente meta: {travesiaGoal(trav.next)}</p>
+            </>
+          ) : (
+            <p class="muted">¡Cruzaste todas las travesías!</p>
+          )}
+          {trav.done.length > 0 && (
+            <ul class="travesia-done-list">
+              {trav.done.map((t) => (
+                <li key={t.id}>
+                  ✓ {t.label} ({t.km} km)
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <PostalesCard totals={data.totals} />
 
@@ -356,35 +545,72 @@ export function Progreso() {
       <section id="racha" class="card tali-card" tabIndex={-1} aria-label="Tali">
         <div class="section-head">
           <h2>{getMascotName()}</h2>
-          <span class="count-pill">Nivel {mascot.level} de {MASCOT_MAX_LEVEL}</span>
+          <span class="count-pill">
+            Nivel {mascot.level} de {MASCOT_MAX_LEVEL}
+          </span>
         </div>
         <div class="mascot-level-top">
-          <Mascot mood={gentle ? 'happy' : celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'} size={72} name={getMascotName()} />
+          <Mascot
+            mood={gentle ? 'happy' : celebrate ? 'celebrating' : streak >= 3 ? 'happy' : streak > 0 ? 'swim' : 'rest'}
+            size={72}
+            name={getMascotName()}
+          />
           {!gentle && (
             <div role="group" aria-label="Racha">
               <span class="num streak-num">{streak}</span>
               <span class="streak-unit">{streak === 1 ? 'día seguido' : 'días seguidos'}</span>
-              <p class="muted">{streak === 0 ? 'Registra una comida hoy para empezar tu racha.' : '¡Sigue así! Cada comida registrada cuenta.'}</p>
-              {weekStreak > 0 && <p><strong class="num">{weekStreak}</strong> {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} con comidas (5 de 7 días)</p>}
+              <p class="muted">
+                {streak === 0
+                  ? 'Registra una comida hoy para empezar tu racha.'
+                  : '¡Sigue así! Cada comida registrada cuenta.'}
+              </p>
+              {weekStreak > 0 && (
+                <p>
+                  <strong class="num">{weekStreak}</strong>{' '}
+                  {weekStreak === 1 ? 'semana constante' : 'semanas constantes'} con comidas (5 de 7 días)
+                </p>
+              )}
             </div>
           )}
         </div>
-        <div class="mascot-level-info" role="group" aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}>
+        <div
+          class="mascot-level-info"
+          role="group"
+          aria-label={`Nivel ${mascot.level} de ${MASCOT_MAX_LEVEL}: ${mascot.name}`}
+        >
           <h3>{mascot.name}</h3>
           <LevelProgress state={mascot} />
           {mascot.nextGear.length > 0 && (
-            <p class="muted">En el siguiente nivel: {mascot.nextGear.map((g) => MASCOT_GEAR.find((x) => x.gear === g)!.label.toLowerCase()).join(' y ')}.</p>
+            <p class="muted">
+              En el siguiente nivel:{' '}
+              {mascot.nextGear.map((g) => MASCOT_GEAR.find((x) => x.gear === g)!.label.toLowerCase()).join(' y ')}.
+            </p>
           )}
-          <p class="muted"><Jargon term="Niveles de Tali">¿Cómo sube de nivel?</Jargon></p>
+          <p class="muted">
+            <Jargon term="Niveles de Tali">¿Cómo sube de nivel?</Jargon>
+          </p>
         </div>
-        <button type="button" class="btn full" onClick={() => setDressing(true)}>Abrir vestidor</button>
-        <h3>Insignias <span class="count-pill">{earned}/{badges.length}</span></h3>
+        <button type="button" class="btn full" onClick={() => setDressing(true)}>
+          Abrir vestidor
+        </button>
+        <h3>
+          Insignias{' '}
+          <span class="count-pill">
+            {earned}/{badges.length}
+          </span>
+        </h3>
         <ul class="badges">
           {badges.map((b) => {
             const Icon = BADGE_ICON[b.id] ?? IconSparkles;
             return (
-              <li key={b.id} class={b.earned ? 'badge earned' : 'badge'} aria-label={`${b.label}: ${b.earned ? 'lograda' : b.hint}`}>
-                <span class="badge-ico"><Icon size={22} /></span>
+              <li
+                key={b.id}
+                class={b.earned ? 'badge earned' : 'badge'}
+                aria-label={`${b.label}: ${b.earned ? 'lograda' : b.hint}`}
+              >
+                <span class="badge-ico">
+                  <Icon size={22} />
+                </span>
                 <span class="badge-name">{b.label}</span>
               </li>
             );

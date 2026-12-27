@@ -6,17 +6,31 @@ import { IconCheck } from './Icons';
 import { DAY_CHANGED_EVENT } from './QuickLog';
 
 /** Marca explícita de que ya se registró todo lo comido en `date`. Funciona sin conexión. */
-export function DayCompleteToggle({ date, refreshKey, disabled = false }: { date: string; refreshKey?: unknown; disabled?: boolean }) {
+export function DayCompleteToggle({
+  date,
+  refreshKey,
+  disabled = false,
+}: {
+  date: string;
+  refreshKey?: unknown;
+  disabled?: boolean;
+}) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let off = false;
-    localDb.table('day_status').get(dayStatusId(date))
-      .then((row) => { if (!off) setDone(!!row && !row.deleted_at); })
+    localDb
+      .table('day_status')
+      .get(dayStatusId(date))
+      .then((row) => {
+        if (!off) setDone(!!row && !row.deleted_at);
+      })
       .catch(() => undefined);
-    return () => { off = true; };
+    return () => {
+      off = true;
+    };
   }, [date, refreshKey]);
 
   async function toggle() {
@@ -38,11 +52,27 @@ export function DayCompleteToggle({ date, refreshKey, disabled = false }: { date
 
   return (
     <div class="day-complete">
-      <button type="button" class="btn full" aria-pressed={done} disabled={busy || (disabled && !done)} onClick={() => void toggle()}>
-        {done ? <><IconCheck size={16} /> Día completo · Deshacer</> : 'Ya registré todo'}
+      <button
+        type="button"
+        class="btn full"
+        aria-pressed={done}
+        disabled={busy || (disabled && !done)}
+        onClick={() => void toggle()}
+      >
+        {done ? (
+          <>
+            <IconCheck size={16} /> Día completo · Deshacer
+          </>
+        ) : (
+          'Ya registré todo'
+        )}
       </button>
       <p class="muted planned-note">Solo los días completos ajustan tus metas.</p>
-      {failed && <p class="error" role="alert">No se pudo guardar. Intenta de nuevo.</p>}
+      {failed && (
+        <p class="error" role="alert">
+          No se pudo guardar. Intenta de nuevo.
+        </p>
+      )}
     </div>
   );
 }

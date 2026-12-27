@@ -29,14 +29,24 @@ export function rpeBias(pairs: RpePair[]): { bias: number; samples: number } | n
  * solo deja una nota para la IA.
  */
 export function rpeAdjustment(b: { bias: number; samples: number } | null): {
-  rpeDelta: number; volumeFactor: number; note: string | null;
+  rpeDelta: number;
+  volumeFactor: number;
+  note: string | null;
 } {
   if (!b) return { rpeDelta: 0, volumeFactor: 1, note: null };
   if (b.bias >= BIAS_THRESHOLD) {
-    return { rpeDelta: -1, volumeFactor: 0.9, note: `Las últimas ${b.samples} sesiones se sintieron +${b.bias} RPE más duras de lo planeado: baja un poco la exigencia.` };
+    return {
+      rpeDelta: -1,
+      volumeFactor: 0.9,
+      note: `Las últimas ${b.samples} sesiones se sintieron +${b.bias} RPE más duras de lo planeado: baja un poco la exigencia.`,
+    };
   }
   if (b.bias <= -BIAS_THRESHOLD) {
-    return { rpeDelta: 0, volumeFactor: 1, note: `Las últimas ${b.samples} sesiones se sintieron ${b.bias} RPE más fáciles de lo planeado: puedes acercarte al rpe_max si nada lo impide.` };
+    return {
+      rpeDelta: 0,
+      volumeFactor: 1,
+      note: `Las últimas ${b.samples} sesiones se sintieron ${b.bias} RPE más fáciles de lo planeado: puedes acercarte al rpe_max si nada lo impide.`,
+    };
   }
   return { rpeDelta: 0, volumeFactor: 1, note: null };
 }
@@ -57,8 +67,13 @@ export function acceptanceNote(rows: { kind: string; accepted: number }[]): stri
 }
 
 /** Carga pares (objetivo sugerido, RPE real) y decisiones de aceptación de las últimas 6 semanas. */
-export async function loadSuggestionFeedback(db: D1Database, userId: string, date: string): Promise<{
-  pairs: RpePair[]; decisions: { kind: string; accepted: number }[];
+export async function loadSuggestionFeedback(
+  db: D1Database,
+  userId: string,
+  date: string,
+): Promise<{
+  pairs: RpePair[];
+  decisions: { kind: string; accepted: number }[];
 }> {
   const q = scoped(db, userId);
   const from = addDays(date, -42);
@@ -67,12 +82,14 @@ export async function loadSuggestionFeedback(db: D1Database, userId: string, dat
       `SELECT for_date, output, accepted FROM suggestions
         WHERE user_id = :uid AND kind = 'suggest_workout' AND for_date >= ? AND for_date < ?
         ORDER BY created_at DESC`,
-      from, date,
+      from,
+      date,
     ),
     q.stmt(
       `SELECT local_date, kind, rpe FROM workouts
         WHERE user_id = :uid AND deleted_at IS NULL AND rpe IS NOT NULL AND local_date >= ? AND local_date < ?`,
-      from, date,
+      from,
+      date,
     ),
   ]);
   const latest = new Map<string, { kind: string; target_rpe: number | null; accepted: number | null }>();
@@ -81,8 +98,14 @@ export async function loadSuggestionFeedback(db: D1Database, userId: string, dat
     try {
       const w = (JSON.parse(r.output) as { workout?: { kind?: string; target_rpe?: number } }).workout;
       if (!w?.kind) continue;
-      latest.set(r.for_date, { kind: w.kind, target_rpe: Number.isFinite(w.target_rpe) ? Number(w.target_rpe) : null, accepted: r.accepted });
-    } catch { /* salida ilegible */ }
+      latest.set(r.for_date, {
+        kind: w.kind,
+        target_rpe: Number.isFinite(w.target_rpe) ? Number(w.target_rpe) : null,
+        accepted: r.accepted,
+      });
+    } catch {
+      /* salida ilegible */
+    }
   }
   const works = workRes.results as { local_date: string; kind: string; rpe: number }[];
   const pairs: RpePair[] = [];

@@ -17,8 +17,14 @@ it('cada excepción existe, sus marcas crecen y la última cierra el ciclo', () 
   for (const id of MULTI_REP_IDS) {
     expect(MOVES[id], id).toBeTruthy();
     const { ends } = rhythmOf(id);
-    expect(ends.every((e) => Number.isFinite(e)), id).toBe(true);
-    expect([...ends].sort((a, b) => a - b), id).toEqual(ends);
+    expect(
+      ends.every((e) => Number.isFinite(e)),
+      id,
+    ).toBe(true);
+    expect(
+      [...ends].sort((a, b) => a - b),
+      id,
+    ).toEqual(ends);
     expect(ends.at(-1), id).toBeCloseTo(totalSeconds(MOVES[id]!), 5);
   }
 });

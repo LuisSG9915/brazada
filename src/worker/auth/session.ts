@@ -7,7 +7,10 @@ export const SESSION_COOKIE = 'sid';
 
 export function newSessionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 /** Reautenticación reciente: sesión de menos de 15 min (acciones sensibles: passkeys, borrar cuenta, exportar, token de ingesta). */
@@ -43,7 +46,10 @@ export async function hashSid(sid: string): Promise<string> {
 export async function createSession(db: D1Database, userId: string, userAgent: string | null, now = new Date()) {
   const id = newSessionId();
   const iso = now.toISOString();
-  await db.prepare('INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')
+  await db
+    .prepare(
+      'INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)',
+    )
     .bind(await hashSid(id), userId, new Date(now.getTime() + SESSION_TTL_MS).toISOString(), userAgent, iso, iso)
     .run();
   return id;
@@ -51,7 +57,11 @@ export async function createSession(db: D1Database, userId: string, userAgent: s
 
 function setSessionCookie(c: Context<AppEnv>, sid: string): void {
   setCookie(c, SESSION_COOKIE, sid, {
-    httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_MS / 1000,
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: SESSION_TTL_MS / 1000,
   });
 }
 
@@ -70,14 +80,21 @@ async function renewSession(c: Context<AppEnv>, sid: string, row: SessionRow & {
   const created = row.created_at ?? new Date(Date.parse(row.expires_at) - SESSION_TTL_MS).toISOString();
   try {
     const res = await c.env.DB.prepare('UPDATE sessions SET expires_at = ?, created_at = ? WHERE id = ?')
-      .bind(new Date(Date.now() + SESSION_TTL_MS).toISOString(), created, row.hash).run();
+      .bind(new Date(Date.now() + SESSION_TTL_MS).toISOString(), created, row.hash)
+      .run();
     if (res.meta.changes) setSessionCookie(c, sid);
   } catch (err) {
     console.error('session renew error', err);
   }
 }
 
-interface SessionRow { id: string; user_id: string; expires_at: string; created_at: string | null; last_seen_at: string | null }
+interface SessionRow {
+  id: string;
+  user_id: string;
+  expires_at: string;
+  created_at: string | null;
+  last_seen_at: string | null;
+}
 
 /** Fila de la sesión para el id de la cookie. Rechaza cookies que sean un hash ('h:…'): nunca valen como id. */
 async function findSession(db: D1Database, sid: string): Promise<(SessionRow & { hash: string }) | null> {
@@ -86,8 +103,16 @@ async function findSession(db: D1Database, sid: string): Promise<(SessionRow & {
   const cols = 'id, user_id, expires_at, created_at, last_seen_at';
   let row = await db.prepare(`SELECT ${cols} FROM sessions WHERE id = ?`).bind(hash).first<SessionRow>();
   if (!row) {
-    row = await db.prepare(`SELECT ${cols} FROM sessions WHERE id = ? AND id NOT LIKE 'h:%'`).bind(sid).first<SessionRow>();
-    if (row) await db.prepare('UPDATE sessions SET id = ? WHERE id = ?').bind(hash, sid).run().catch(() => undefined);
+    row = await db
+      .prepare(`SELECT ${cols} FROM sessions WHERE id = ? AND id NOT LIKE 'h:%'`)
+      .bind(sid)
+      .first<SessionRow>();
+    if (row)
+      await db
+        .prepare('UPDATE sessions SET id = ? WHERE id = ?')
+        .bind(hash, sid)
+        .run()
+        .catch(() => undefined);
   }
   return row ? { ...row, hash } : null;
 }
@@ -123,8 +148,15 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('sessionId', row.hash);
   const stale = !row.last_seen_at || Date.now() - Date.parse(row.last_seen_at) > LAST_SEEN_EVERY_MS;
   if (stale) {
-    const upd = c.env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').bind(new Date().toISOString(), row.hash).run().catch(() => undefined);
-    try { c.executionCtx.waitUntil(upd); } catch { /* sin executionCtx (tests): la promesa ya corre */ }
+    const upd = c.env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?')
+      .bind(new Date().toISOString(), row.hash)
+      .run()
+      .catch(() => undefined);
+    try {
+      c.executionCtx.waitUntil(upd);
+    } catch {
+      /* sin executionCtx (tests): la promesa ya corre */
+    }
   }
   await next();
   await renewSession(c, sid, row);

@@ -8,7 +8,10 @@ import { ThemeCard } from '../../src/web/components/ThemeCard';
 import { GLOSSARY } from '../../src/web/glossary';
 import { applyTheme, getThemePref, setThemePref } from '../../src/web/theme';
 
-beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.theme; });
+beforeEach(() => {
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+});
 
 describe('Jargon', () => {
   it('explica el término al tocarlo y se cierra al volver a tocar', () => {

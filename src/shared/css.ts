@@ -26,7 +26,7 @@ export type SwimZones = { rapido: number; umbral: number; aerobico: number; tecn
 export function swimZones(css: number): SwimZones {
   return {
     rapido: Math.round(css * 0.95),
-    umbral: Math.round(css * 1.00),
+    umbral: Math.round(css * 1.0),
     aerobico: Math.round(css * 1.07),
     tecnica: Math.round(css * 1.11),
   };

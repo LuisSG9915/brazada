@@ -81,7 +81,11 @@ it('paused={true} pausa el video y oculta los botones', () => {
 });
 
 it('con prefers-reduced-motion: reduce empieza pausado hasta tocar Ver movimiento', () => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} />);
   expect(playSpy).not.toHaveBeenCalled();
   expect(pauseSpy).toHaveBeenCalledTimes(1);
@@ -92,11 +96,16 @@ it('con prefers-reduced-motion: reduce empieza pausado hasta tocar Ver movimient
 
 it('IntersectionObserver pausa fuera de pantalla y reanuda al volver', () => {
   let seen: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(cb: typeof seen) { seen = cb; }
-    observe() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(cb: typeof seen) {
+        seen = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
 
   render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} />);
   expect(playSpy).toHaveBeenCalledTimes(0);
@@ -115,7 +124,9 @@ it('IntersectionObserver pausa fuera de pantalla y reanuda al volver', () => {
 
 it('holding={true} con hold_at_s fija currentTime, pausa y oculta los botones', () => {
   const videoMeta = { ...videoOf('ex_press_banca')!, hold_at_s: 2.5 };
-  render(<ExerciseVideo video={videoMeta} name="Press de banca" poster={PHOTOS[0]} holding onError={() => undefined} />);
+  render(
+    <ExerciseVideo video={videoMeta} name="Press de banca" poster={PHOTOS[0]} holding onError={() => undefined} />,
+  );
   const video = screen.getByLabelText('Video de Press de banca') as HTMLVideoElement;
   expect(video.currentTime).toBe(2.5);
   expect(pauseSpy).toHaveBeenCalledTimes(1);
@@ -140,7 +151,9 @@ it('ante error en <video> cae automáticamente a ExerciseAnim y restablece al ca
 });
 
 it('photosToggle ofrece Ver fotos y Ver video cuando hay fotos', () => {
-  const { container, unmount } = render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} photosToggle />);
+  const { container, unmount } = render(
+    <ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} photosToggle />,
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Ver fotos' }));
   expect(container.querySelectorAll('img')).toHaveLength(2);
   expect(container.querySelector('video')).toBeNull();
@@ -156,9 +169,13 @@ it('photosToggle ofrece Ver fotos y Ver video cuando hay fotos', () => {
 
 it('si play() devuelve una promesa rechazada, no genera unhandledRejection y sincroniza el estado salvo AbortError', async () => {
   const rejections: unknown[] = [];
-  const onRejection = (reason: unknown) => { rejections.push(reason); };
+  const onRejection = (reason: unknown) => {
+    rejections.push(reason);
+  };
   process.on('unhandledRejection', onRejection);
-  playSpy.mockImplementation(() => Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' })));
+  playSpy.mockImplementation(() =>
+    Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' })),
+  );
 
   try {
     const { unmount } = render(<ExerciseImages id="ex_press_banca" name="Press de banca" images={PHOTOS} />);

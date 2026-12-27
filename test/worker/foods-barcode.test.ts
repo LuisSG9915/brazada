@@ -9,46 +9,65 @@ const CODE = '5901234123457';
 async function login(u: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${u}`,
+      u,
+    ),
   ]);
   return `sid=s_${u}`;
 }
 const send = (cookie: string, method: string, path: string, body?: unknown) =>
-  SELF.fetch(`https://x${path}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  SELF.fetch(`https://x${path}`, {
+    method,
+    headers: { cookie, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
 async function shared(id: string, by: string, status: 'pendiente' | 'aprobado' | 'oculto', barcode = CODE) {
   await env.DB.prepare(
     `INSERT INTO foods (id, owner_user_id, source, barcode, name_es, aliases, kcal, protein_g, carbs_g, fat_g,
        verified, updated_at, created_by, review_status)
      VALUES (?, NULL, 'off', ?, ?, '', 410, 12, 72, 7.5, 0, ?, ?, ?)`,
-  ).bind(id, barcode, `Galleta ${id}`, NOW, by, status).run();
+  )
+    .bind(id, barcode, `Galleta ${id}`, NOW, by, status)
+    .run();
 }
 async function own(id: string, uid: string, barcode = CODE) {
   await env.DB.prepare(
     `INSERT INTO foods (id, owner_user_id, source, barcode, name_es, aliases, kcal, protein_g, carbs_g, fat_g, verified, updated_at)
      VALUES (?, ?, 'user', ?, ?, '', 300, 5, 50, 5, 0, ?)`,
-  ).bind(id, uid, barcode, `Propio ${id}`, NOW).run();
+  )
+    .bind(id, uid, barcode, `Propio ${id}`, NOW)
+    .run();
 }
 
 const offBody = (extra: Record<string, unknown> = {}) => ({
   status: 1,
   product: {
-    product_name: 'Galleta Maria', brands: 'Gamesa', serving_quantity: 30, serving_size: '30 g',
+    product_name: 'Galleta Maria',
+    brands: 'Gamesa',
+    serving_quantity: 30,
+    serving_size: '30 g',
     nutriments: { 'energy-kcal_100g': 430, proteins_100g: 7, carbohydrates_100g: 75, fat_100g: 11, sodium_100g: 0.4 },
     ...extra,
   },
 });
-const okFetcher = (body: unknown, calls?: { n: number }): Fetcher => async () => {
-  if (calls) calls.n++;
-  return new Response(JSON.stringify(body), { status: 200 });
+const okFetcher =
+  (body: unknown, calls?: { n: number }): Fetcher =>
+  async () => {
+    if (calls) calls.n++;
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+const noCall: Fetcher = async () => {
+  throw new Error('no debía consultar OFF');
 };
-const noCall: Fetcher = async () => { throw new Error('no debía consultar OFF'); };
 const ctx = (userId: string, fetcher?: Fetcher) => ({ env, userId, fetcher });
 
 beforeEach(resetDb);
 
 it('el propio gana sobre el compartido aprobado', async () => {
-  await login('u1'); await login('u2');
+  await login('u1');
+  await login('u2');
   await shared('s1', 'u1', 'aprobado');
   await own('mine', 'u2');
   const r: any = await resolveBarcode(ctx('u2', noCall), CODE);
@@ -58,7 +77,8 @@ it('el propio gana sobre el compartido aprobado', async () => {
 });
 
 it('compartido aprobado → found', async () => {
-  await login('u1'); await login('u2');
+  await login('u1');
+  await login('u2');
   await shared('s1', 'u1', 'aprobado');
   const r: any = await resolveBarcode(ctx('u2', noCall), CODE);
   expect(r.status).toBe('found');
@@ -66,7 +86,8 @@ it('compartido aprobado → found', async () => {
 });
 
 it('pendiente propio → found; pendiente ajeno → in_review', async () => {
-  await login('u1'); await login('u2');
+  await login('u1');
+  await login('u2');
   await shared('s1', 'u2', 'pendiente');
   const mine: any = await resolveBarcode(ctx('u2', noCall), CODE);
   expect(mine).toMatchObject({ status: 'found' });
@@ -76,7 +97,8 @@ it('pendiente propio → found; pendiente ajeno → in_review', async () => {
 });
 
 it('oculto de otro → not_found sin consultar OFF', async () => {
-  await login('u1'); await login('u2');
+  await login('u1');
+  await login('u2');
   await shared('s1', 'u1', 'oculto');
   expect(await resolveBarcode(ctx('u2', noCall), CODE)).toEqual({ status: 'not_found', barcode: CODE });
 });
@@ -86,10 +108,25 @@ it('OFF completo inserta compartido pendiente y la segunda llamada no consulta',
   const calls = { n: 0 };
   const r: any = await resolveBarcode(ctx('u2', okFetcher(offBody(), calls)), CODE);
   expect(r.status).toBe('found');
-  expect(r.food).toMatchObject({ name_es: 'Galleta Maria', brand: 'Gamesa', barcode: CODE, owner: 'mio', review_status: 'pendiente' });
-  const row = await env.DB.prepare('SELECT owner_user_id, source, review_status, created_by, portion_source FROM foods WHERE id = ?')
-    .bind(r.food.id).first<any>();
-  expect(row).toEqual({ owner_user_id: null, source: 'off', review_status: 'pendiente', created_by: 'u2', portion_source: 'off' });
+  expect(r.food).toMatchObject({
+    name_es: 'Galleta Maria',
+    brand: 'Gamesa',
+    barcode: CODE,
+    owner: 'mio',
+    review_status: 'pendiente',
+  });
+  const row = await env.DB.prepare(
+    'SELECT owner_user_id, source, review_status, created_by, portion_source FROM foods WHERE id = ?',
+  )
+    .bind(r.food.id)
+    .first<any>();
+  expect(row).toEqual({
+    owner_user_id: null,
+    source: 'off',
+    review_status: 'pendiente',
+    created_by: 'u2',
+    portion_source: 'off',
+  });
   const r2: any = await resolveBarcode(ctx('u2', noCall), CODE);
   expect(r2.status).toBe('found');
   expect(r2.food.id).toBe(r.food.id);
@@ -103,11 +140,15 @@ it('OFF parcial → draft sin insertar; missing → not_found', async () => {
   expect(r.status).toBe('draft');
   expect(r.draft).toMatchObject({ name_es: 'Galleta Maria', kcal: 430, barcode: CODE });
   expect((await env.DB.prepare('SELECT count(*) n FROM foods WHERE barcode = ?').bind(CODE).first<any>()).n).toBe(0);
-  expect(await resolveBarcode(ctx('u2', okFetcher({ status: 0 })), CODE)).toEqual({ status: 'not_found', barcode: CODE });
+  expect(await resolveBarcode(ctx('u2', okFetcher({ status: 0 })), CODE)).toEqual({
+    status: 'not_found',
+    barcode: CODE,
+  });
 });
 
 it('carrera en inserción OFF: no lanza y devuelve in_review', async () => {
-  await login('u1'); await login('u2');
+  await login('u1');
+  await login('u2');
   const racing: Fetcher = async () => {
     await shared('race', 'u1', 'pendiente');
     return new Response(JSON.stringify(offBody()), { status: 200 });
@@ -134,7 +175,9 @@ it('POST con barcode y sin compartido → compartido pendiente', async () => {
   expect(res.status).toBe(201);
   const f = await res.json<any>();
   expect(f.owner).toBe('mio');
-  const row = await env.DB.prepare('SELECT owner_user_id, review_status, created_by, source FROM foods WHERE id = ?').bind(f.id).first<any>();
+  const row = await env.DB.prepare('SELECT owner_user_id, review_status, created_by, source FROM foods WHERE id = ?')
+    .bind(f.id)
+    .first<any>();
   expect(row).toEqual({ owner_user_id: null, review_status: 'pendiente', created_by: 'u1', source: 'user' });
 });
 
@@ -145,7 +188,9 @@ it('POST con barcode ya compartido → privado', async () => {
   const res = await send(c, 'POST', '/api/foods', { ...base, barcode: CODE });
   expect(res.status).toBe(201);
   const f = await res.json<any>();
-  const row = await env.DB.prepare('SELECT owner_user_id, review_status FROM foods WHERE id = ?').bind(f.id).first<any>();
+  const row = await env.DB.prepare('SELECT owner_user_id, review_status FROM foods WHERE id = ?')
+    .bind(f.id)
+    .first<any>();
   expect(row).toEqual({ owner_user_id: 'u2', review_status: null });
 });
 
@@ -156,7 +201,9 @@ it('POST sin barcode es privado y borra la foto de etiqueta enviada', async () =
   const res = await send(c, 'POST', '/api/foods', { ...base, label_photo_key: key });
   expect(res.status).toBe(201);
   const f = await res.json<any>();
-  const row = await env.DB.prepare('SELECT owner_user_id, label_photo_key FROM foods WHERE id = ?').bind(f.id).first<any>();
+  const row = await env.DB.prepare('SELECT owner_user_id, label_photo_key FROM foods WHERE id = ?')
+    .bind(f.id)
+    .first<any>();
   expect(row).toEqual({ owner_user_id: 'u1', label_photo_key: null });
   expect(await env.PHOTOS.get(key)).toBeNull();
 });
@@ -165,8 +212,12 @@ it('POST compartido conserva label_photo_key', async () => {
   const c = await login('u1');
   const key = 'labels/u1/y.jpg';
   await env.PHOTOS.put(key, 'img');
-  const f = await (await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: key, portion_source: 'etiqueta' })).json<any>();
-  const row = await env.DB.prepare('SELECT label_photo_key, portion_source FROM foods WHERE id = ?').bind(f.id).first<any>();
+  const f = await (
+    await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: key, portion_source: 'etiqueta' })
+  ).json<any>();
+  const row = await env.DB.prepare('SELECT label_photo_key, portion_source FROM foods WHERE id = ?')
+    .bind(f.id)
+    .first<any>();
   expect(row).toEqual({ label_photo_key: key, portion_source: 'etiqueta' });
   expect(await env.PHOTOS.get(key)).not.toBeNull();
 });
@@ -180,10 +231,14 @@ it('POST con barcode inválido → 400 datos_invalidos', async () => {
 
 it('la marca se agrega a aliases y es buscable sin duplicar', async () => {
   const c = await login('u1');
-  const f = await (await send(c, 'POST', '/api/foods', { ...base, name_es: 'Pan blanco rebanado', brand: 'Bimbo' })).json<any>();
+  const f = await (
+    await send(c, 'POST', '/api/foods', { ...base, name_es: 'Pan blanco rebanado', brand: 'Bimbo' })
+  ).json<any>();
   const hits = await (await send(c, 'GET', '/api/foods?q=bimbo')).json<any[]>();
   expect(hits.map((h) => h.id)).toContain(f.id);
-  const g = await (await send(c, 'POST', '/api/foods', { ...base, name_es: 'Pan integral', aliases: 'bimbo integral', brand: 'Bimbo' })).json<any>();
+  const g = await (
+    await send(c, 'POST', '/api/foods', { ...base, name_es: 'Pan integral', aliases: 'bimbo integral', brand: 'Bimbo' })
+  ).json<any>();
   const row = await env.DB.prepare('SELECT aliases FROM foods WHERE id = ?').bind(g.id).first<any>();
   expect(row.aliases).toBe('bimbo integral');
 });
@@ -219,9 +274,17 @@ it('PUT sobre compartido pendiente: el código es inmutable', async () => {
 
 it('POST compartido solo acepta label_photo_key con el prefijo del usuario', async () => {
   const c = await login('u1');
-  const bad = await (await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/otro/x.webp' })).json<any>();
-  expect((await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(bad.id).first<any>()).k).toBeNull();
+  const bad = await (
+    await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/otro/x.webp' })
+  ).json<any>();
+  expect(
+    (await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(bad.id).first<any>()).k,
+  ).toBeNull();
   await env.DB.prepare('DELETE FROM foods WHERE id = ?').bind(bad.id).run();
-  const ok = await (await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/u1/x.webp' })).json<any>();
-  expect((await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(ok.id).first<any>()).k).toBe('labels/u1/x.webp');
+  const ok = await (
+    await send(c, 'POST', '/api/foods', { ...base, barcode: CODE, label_photo_key: 'labels/u1/x.webp' })
+  ).json<any>();
+  expect((await env.DB.prepare('SELECT label_photo_key k FROM foods WHERE id = ?').bind(ok.id).first<any>()).k).toBe(
+    'labels/u1/x.webp',
+  );
 });

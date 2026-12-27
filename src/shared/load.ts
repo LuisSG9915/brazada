@@ -279,7 +279,10 @@ function parseEquipmentList(eq: string[] | string | null | undefined): string[] 
   } catch {
     // puede venir como texto separado por comas
   }
-  return eq.split(',').map((s) => fold(s.trim())).filter(Boolean);
+  return eq
+    .split(',')
+    .map((s) => fold(s.trim()))
+    .filter(Boolean);
 }
 
 /**

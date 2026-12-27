@@ -20,7 +20,7 @@ export function Camara(props: Props) {
   const [manual, setManual] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const maxDim = props.mode === 'photo' ? props.maxDim ?? 1600 : 1600;
+  const maxDim = props.mode === 'photo' ? (props.maxDim ?? 1600) : 1600;
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -45,8 +45,14 @@ export function Camara(props: Props) {
     let timer: ReturnType<typeof setInterval> | undefined;
     (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false,
+        });
+        if (!alive) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         streamRef.current = stream;
         const video = videoRef.current!;
         video.srcObject = stream;
@@ -58,7 +64,11 @@ export function Camara(props: Props) {
       }
       if (props.mode !== 'scan') return;
       const detector = await getDetector().catch(() => null);
-      if (!detector) { stopCamera(); if (alive) setFallback(true); return; }
+      if (!detector) {
+        stopCamera();
+        if (alive) setFallback(true);
+        return;
+      }
       let last = '';
       let scanning = false;
       let done = false;
@@ -76,24 +86,38 @@ export function Camara(props: Props) {
             props.onCode(found);
           }
           last = found;
-        } catch { last = ''; } finally { scanning = false; }
+        } catch {
+          last = '';
+        } finally {
+          scanning = false;
+        }
       }, SCAN_EVERY_MS);
     })();
-    return () => { alive = false; clearInterval(timer); stopCamera(); };
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      stopCamera();
+    };
   }, []);
 
-  function close() { stopCamera(); props.onClose(); }
+  function close() {
+    stopCamera();
+    props.onClose();
+  }
 
   async function deliver(blob: Blob) {
     if (props.mode !== 'photo') return;
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
       const dataUrl = await compressMealPhoto(blob, maxDim, 0.85);
       stopCamera();
       props.onPhoto(dataUrl);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No pudimos preparar la imagen.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   function shoot() {
@@ -107,43 +131,80 @@ export function Camara(props: Props) {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d')?.drawImage(video, 0, 0);
-    canvas.toBlob((b) => { if (b) void deliver(b); }, 'image/jpeg', 0.92);
+    canvas.toBlob(
+      (b) => {
+        if (b) void deliver(b);
+      },
+      'image/jpeg',
+      0.92,
+    );
   }
 
   function useManual(e: Event) {
     e.preventDefault();
     const code = manual.trim();
-    if (!isValidBarcode(code)) { setError('Revisa el número: no parece un código de barras válido.'); return; }
+    if (!isValidBarcode(code)) {
+      setError('Revisa el número: no parece un código de barras válido.');
+      return;
+    }
     setError('');
     if (props.mode === 'scan') props.onCode(code);
   }
 
   return createPortal(
-    <div ref={dialogRef} class="camara" role="dialog" aria-modal="true" aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'} tabIndex={-1}>
+    <div
+      ref={dialogRef}
+      class="camara"
+      role="dialog"
+      aria-modal="true"
+      aria-label={props.mode === 'scan' ? 'Escanear código de barras' : 'Tomar foto'}
+      tabIndex={-1}
+    >
       {!fallback && <video ref={videoRef} class="camara-video" playsInline muted autoPlay />}
       {!fallback && props.mode === 'scan' && <div class="camara-guia" aria-hidden="true" />}
       <div class="camara-panel">
         {!fallback && props.mode === 'scan' && <p>Apunta al código de barras del empaque.</p>}
         {!fallback && props.mode === 'photo' && (
-          <button type="button" class="btn primary full" onClick={shoot} disabled={busy}>{busy ? 'Preparando…' : 'Tomar foto'}</button>
+          <button type="button" class="btn primary full" onClick={shoot} disabled={busy}>
+            {busy ? 'Preparando…' : 'Tomar foto'}
+          </button>
         )}
         {fallback && props.mode === 'scan' && (
           <form onSubmit={useManual}>
             <p>No pudimos abrir la cámara. Escribe el número que aparece bajo las barras.</p>
             <label for="cam-code">Código de barras</label>
-            <input id="cam-code" inputMode="numeric" value={manual} onInput={(e) => setManual((e.target as HTMLInputElement).value)} />
+            <input
+              id="cam-code"
+              inputMode="numeric"
+              value={manual}
+              onInput={(e) => setManual((e.target as HTMLInputElement).value)}
+            />
             <button class="btn primary full">Usar código</button>
           </form>
         )}
         {fallback && props.mode === 'photo' && (
           <div>
             <p>No pudimos abrir la cámara. Elige una foto.</p>
-            <input type="file" accept="image/*" aria-label="Elegir foto" disabled={busy}
-              onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void deliver(f); }} />
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Elegir foto"
+              disabled={busy}
+              onChange={(e) => {
+                const f = (e.target as HTMLInputElement).files?.[0];
+                if (f) void deliver(f);
+              }}
+            />
           </div>
         )}
-        {error && <p class="error" role="alert">{error}</p>}
-        <button type="button" class="btn full" onClick={close}>Cerrar</button>
+        {error && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="button" class="btn full" onClick={close}>
+          Cerrar
+        </button>
       </div>
     </div>,
     document.body,

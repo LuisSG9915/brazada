@@ -22,18 +22,28 @@ export async function loadDays(db: D1Database, userId: string, start: string, en
     `SELECT m.local_date, COUNT(DISTINCT m.id) AS meals, SUM(mi.kcal) AS kcal, SUM(mi.protein_g) AS protein_g
        FROM meals m LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
       WHERE m.user_id = :uid AND m.deleted_at IS NULL AND m.local_date BETWEEN ? AND ?
-      GROUP BY m.local_date`, start, end,
+      GROUP BY m.local_date`,
+    start,
+    end,
   );
   const workouts = await q.all<{ local_date: string; n: number }>(
     `SELECT local_date, COUNT(*) AS n FROM workouts
-      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ? GROUP BY local_date`, start, end,
+      WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ? GROUP BY local_date`,
+    start,
+    end,
   );
   const byMeal = new Map(meals.map((r) => [r.local_date, r]));
   const byWorkout = new Map(workouts.map((r) => [r.local_date, r.n]));
   return Array.from({ length: length }, (_, i) => {
     const date = addDays(start, i);
     const m = byMeal.get(date);
-    return { date, kcal: Math.round(m?.kcal ?? 0), protein_g: round1(m?.protein_g ?? 0), meals: m?.meals ?? 0, workouts: byWorkout.get(date) ?? 0 };
+    return {
+      date,
+      kcal: Math.round(m?.kcal ?? 0),
+      protein_g: round1(m?.protein_g ?? 0),
+      meals: m?.meals ?? 0,
+      workouts: byWorkout.get(date) ?? 0,
+    };
   });
 }
 
@@ -44,12 +54,15 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
   const days = await loadDays(db, userId, start, end);
 
   const t = await q.first<{ kcal: number; protein_g: number }>(
-    'SELECT kcal, protein_g FROM daily_targets WHERE user_id = :uid AND local_date <= ? ORDER BY local_date DESC LIMIT 1', end,
+    'SELECT kcal, protein_g FROM daily_targets WHERE user_id = :uid AND local_date <= ? ORDER BY local_date DESC LIMIT 1',
+    end,
   );
   const wRows = await q.all<{ local_date: string; weight_kg: number }>(
     `SELECT local_date, weight_kg FROM body_metrics
       WHERE user_id = :uid AND deleted_at IS NULL AND weight_kg IS NOT NULL AND local_date BETWEEN ? AND ?
-      ORDER BY local_date, updated_at`, addDays(end, -(WEIGHT_DAYS - 1)), end,
+      ORDER BY local_date, updated_at`,
+    addDays(end, -(WEIGHT_DAYS - 1)),
+    end,
   );
   const lastPerDay = new Map(wRows.map((r) => [r.local_date, r.weight_kg]));
   const totals = await q.first<{ logged_days: number; workouts: number; swim_m: number }>(
@@ -59,12 +72,20 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
   );
 
   const mealDates = await q.all<{ local_date: string }>(
-    'SELECT DISTINCT local_date FROM meals WHERE user_id = :uid AND deleted_at IS NULL AND local_date <= ?', end,
+    'SELECT DISTINCT local_date FROM meals WHERE user_id = :uid AND deleted_at IS NULL AND local_date <= ?',
+    end,
   );
-  const swimRows = await q.all<{ local_date: string; swolf: number | null; avg_hr: number | null; distance_m: number | null; minutes: number | null }>(
+  const swimRows = await q.all<{
+    local_date: string;
+    swolf: number | null;
+    avg_hr: number | null;
+    distance_m: number | null;
+    minutes: number | null;
+  }>(
     `SELECT local_date, swolf, avg_hr, distance_m, COALESCE(moving_min, duration_min) AS minutes FROM workouts
       WHERE user_id = :uid AND deleted_at IS NULL AND kind = 'swim' AND local_date <= ?
-      ORDER BY local_date DESC, started_at DESC, id DESC LIMIT 20`, end,
+      ORDER BY local_date DESC, started_at DESC, id DESC LIMIT 20`,
+    end,
   );
   const swim_sessions: SwimSession[] = swimRows.reverse().map((r) => ({
     date: r.local_date,
@@ -76,7 +97,8 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
   const tdeeRows = await q.all<{ week_start: string; tdee_kcal: number; method: string }>(
     `SELECT week_start, tdee_kcal, method FROM tdee_estimates
       WHERE user_id = :uid AND week_start <= ?
-      ORDER BY week_start DESC`, end,
+      ORDER BY week_start DESC`,
+    end,
   );
   const adaptiveRows = tdeeRows.filter((r) => r.method === 'adaptive');
   const validWeeks = adaptiveRows.length;
@@ -84,9 +106,15 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
   const weights = [...lastPerDay].map(([date, kg]) => ({ date, kg }));
   const weekStart = mondayOf(end);
   // Mismo criterio que `estimateTdeeWeek`: solo cuentan los días marcados como completos.
-  const completeDays = new Set((await q.all<{ local_date: string }>(
-    'SELECT local_date FROM day_status WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?', weekStart, end,
-  )).map((r) => r.local_date));
+  const completeDays = new Set(
+    (
+      await q.all<{ local_date: string }>(
+        'SELECT local_date FROM day_status WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?',
+        weekStart,
+        end,
+      )
+    ).map((r) => r.local_date),
+  );
   const weekLoggedDays = days.filter((d) => d.date >= weekStart && d.kcal > 0 && completeDays.has(d.date)).length;
   const weekWeighIns = weights.filter((w) => w.date >= weekStart && w.date <= end).length;
   const tdee_status: TdeeStatus = {
@@ -105,7 +133,13 @@ export async function loadProgress(db: D1Database, userId: string, end: string):
     days,
     targets: t ? { kcal: t.kcal, protein_g: t.protein_g } : null,
     weights,
-    totals: { ...(totals ?? { logged_days: 0, workouts: 0, swim_m: 0 }), ...consistency(mealDates.map((r) => r.local_date), end) },
+    totals: {
+      ...(totals ?? { logged_days: 0, workouts: 0, swim_m: 0 }),
+      ...consistency(
+        mealDates.map((r) => r.local_date),
+        end,
+      ),
+    },
     swim_sessions,
     tdee_status,
   };
@@ -337,8 +371,12 @@ progressRoutes.get('/findings/:end', async (c) => {
   if (!isLocalDate(end)) return c.json({ error: 'fecha_invalida' }, 400);
   const days = await loadFindingDays(c.env.DB, c.var.userId, end);
   // El servidor decide con el cribado guardado (no depende de lo que diga el cliente).
-  const gentle = (await c.env.DB.prepare('SELECT ed_screen_positive FROM profiles WHERE user_id = ?')
-    .bind(c.var.userId).first<{ ed_screen_positive: number | null }>())?.ed_screen_positive === 1;
+  const gentle =
+    (
+      await c.env.DB.prepare('SELECT ed_screen_positive FROM profiles WHERE user_id = ?')
+        .bind(c.var.userId)
+        .first<{ ed_screen_positive: number | null }>()
+    )?.ed_screen_positive === 1;
   const all = findPatterns(days);
   return c.json({ days_logged: days.filter((d) => d.meals > 0).length, findings: gentle ? forGentleMode(all) : all });
 });

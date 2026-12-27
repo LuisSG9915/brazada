@@ -251,7 +251,8 @@ export function IconBarcode({ size = 18, class: cls }: IconProps = {}) {
 export function IconMic({ size = 18, class: cls }: IconProps = {}) {
   return (
     <svg {...svgProps(size, cls)}>
-      <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </svg>
   );
 }
@@ -259,7 +260,8 @@ export function IconMic({ size = 18, class: cls }: IconProps = {}) {
 export function IconCompass({ size = 18, class: cls }: IconProps = {}) {
   return (
     <svg {...svgProps(size, cls)}>
-      <circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-2 5-5 2 2-5z" />
     </svg>
   );
 }

@@ -3,13 +3,21 @@ import { LOAD, type LoadUnit } from '../shared/starting-weight';
 import { weightIn, weightOut, weightUnit, type UnitSystem } from '../shared/units';
 import { getUnits } from './units';
 
-const SUFFIX: Record<LoadUnit, string> = { cada_una: ' cada una', una: '', total_barra: ' total con barra', maquina: '' };
+const SUFFIX: Record<LoadUnit, string> = {
+  cada_una: ' cada una',
+  una: '',
+  total_barra: ' total con barra',
+  maquina: '',
+};
 const LB_STEP = 5;
 /** La barra de 20 kg es la de 45 lb. */
 const EMPTY_BAR_LB = 45;
 
 /** Peso inicial estimado, listo para la pantalla: `input` va en el campo y es el mismo número que se lee en los textos. */
-export function startingWeight(ex: { exercise_id: string; est_weight_kg?: number; est_from_log?: boolean }, s: UnitSystem = getUnits()): { input: string; short: string; text: string } | null {
+export function startingWeight(
+  ex: { exercise_id: string; est_weight_kg?: number; est_from_log?: boolean },
+  s: UnitSystem = getUnits(),
+): { input: string; short: string; text: string } | null {
   if (!ex.est_weight_kg) return null;
   const load = ex.est_from_log ? undefined : LOAD[ex.exercise_id]?.load;
   let n = ex.est_weight_kg;
@@ -20,7 +28,8 @@ export function startingWeight(ex: { exercise_id: string; est_weight_kg?: number
   if (n <= 0) return null;
   const short = `~${n} ${weightUnit(s)}`;
   return {
-    input: String(n), short,
+    input: String(n),
+    short,
     text: `Empieza con ${short}${load ? SUFFIX[load] : ''} · estimado. Si te sobran más de 4 repeticiones, sube.`,
   };
 }
@@ -49,12 +58,16 @@ export function plannedWeight(ex: Planned, s: UnitSystem = getUnits()): string {
 }
 
 /** Nota de progresión en la unidad de la persona, con el mismo peso que se lee en el campo. */
-export function progressionText(ex: { exercise_id: string; place?: string | null; weight_kg?: number | null; progression_note?: string | null }, s: UnitSystem = getUnits()): string {
+export function progressionText(
+  ex: { exercise_id: string; place?: string | null; weight_kg?: number | null; progression_note?: string | null },
+  s: UnitSystem = getUnits(),
+): string {
   const note = ex.progression_note ?? '';
   if (s === 'metric') return note;
   const kilos = [...new Set([...note.matchAll(/(\d+(?:\.\d+)?) kg/g)].map((m) => Number(m[1])))];
   const text = new Map(kilos.map((kg) => [kg, plannedWeight({ ...ex, weight_kg: kg }, s)]));
   // Dos pesos en kilos pueden caer en el mismo disco de libras: el de antes se dice exacto, para no leer «20 lb → 20 lb».
-  if (kilos.length === 2 && text.get(kilos[0]!) === text.get(kilos[1]!)) text.set(kilos[0]!, String(weightOut(kilos[0]!, s)));
+  if (kilos.length === 2 && text.get(kilos[0]!) === text.get(kilos[1]!))
+    text.set(kilos[0]!, String(weightOut(kilos[0]!, s)));
   return note.replace(/(\d+(?:\.\d+)?) kg/g, (_, n: string) => `${text.get(Number(n))} ${weightUnit(s)}`);
 }

@@ -17,7 +17,16 @@ it('sin datos: hasData false y sin puntaje', () => {
 
 it('alta: VFC y FC en reposo mejores que la base, 8 h de sueño, check-in bueno y ánimo alto', () => {
   const r = energyFor(
-    day(TODAY, { hrv_ms: 80, resting_hr: 50, sleep_h: 8, sleep_quality: 2, fatigue: 2, stress: 2, soreness: 2, mood: 5 }),
+    day(TODAY, {
+      hrv_ms: 80,
+      resting_hr: 50,
+      sleep_h: 8,
+      sleep_quality: 2,
+      fatigue: 2,
+      stress: 2,
+      soreness: 2,
+      mood: 5,
+    }),
     base(6),
   );
   expect(r.hasData).toBe(true);
@@ -29,17 +38,22 @@ it('alta: VFC y FC en reposo mejores que la base, 8 h de sueño, check-in bueno 
 
 it('baja: VFC y FC en reposo peores que la base, poco sueño, check-in malo y ánimo bajo', () => {
   const r = energyFor(
-    day(TODAY, { hrv_ms: 40, resting_hr: 65, sleep_h: 4.5, sleep_quality: 6, fatigue: 7, stress: 6, soreness: 7, mood: 1 }),
+    day(TODAY, {
+      hrv_ms: 40,
+      resting_hr: 65,
+      sleep_h: 4.5,
+      sleep_quality: 6,
+      fatigue: 7,
+      stress: 6,
+      soreness: 7,
+      mood: 1,
+    }),
     base(6),
   );
   expect(r.level).toBe('baja');
   expect(r.score).toBeLessThanOrEqual(15);
   // Las notas se limitan a 3: las causas más pesadas primero.
-  expect(r.notes).toEqual([
-    'VFC por debajo de tu base',
-    'FC en reposo más alta de lo normal',
-    'Dormiste poco',
-  ]);
+  expect(r.notes).toEqual(['VFC por debajo de tu base', 'FC en reposo más alta de lo normal', 'Dormiste poco']);
 });
 
 it('normal: día típico con la base personal', () => {
@@ -50,10 +64,7 @@ it('normal: día típico con la base personal', () => {
 });
 
 it('base insuficiente: menos de 5 muestras no usa VFC/FC pero sí el resto del día', () => {
-  const r = energyFor(
-    day(TODAY, { hrv_ms: 70, resting_hr: 54, sleep_h: 7.5 }),
-    base(ENERGY_MIN_SAMPLES - 1),
-  );
+  const r = energyFor(day(TODAY, { hrv_ms: 70, resting_hr: 54, sleep_h: 7.5 }), base(ENERGY_MIN_SAMPLES - 1));
   expect(r.hasData).toBe(true);
   expect(r.baseInsuficiente).toBe(true);
   expect(r.notes.join(' ')).toMatch(/historial suficiente/i);
@@ -85,6 +96,9 @@ it('solo ánimo: el ánimo por sí solo da puntaje', () => {
 });
 
 it('valores fuera de rango se ignoran (sueño negativo, ánimo 6, ítems Hooper 8)', () => {
-  const r = energyFor(day(TODAY, { sleep_h: -1, mood: 6, stress: 8, hrv_ms: -5, resting_hr: 0 } as Partial<EnergyDay>), base(6));
+  const r = energyFor(
+    day(TODAY, { sleep_h: -1, mood: 6, stress: 8, hrv_ms: -5, resting_hr: 0 } as Partial<EnergyDay>),
+    base(6),
+  );
   expect(r.hasData).toBe(false);
 });

@@ -38,7 +38,7 @@ export type EnergyResult = {
 export const ENERGY_BASE_DAYS = 28;
 export const ENERGY_MIN_SAMPLES = 5;
 
-const WEIGHTS = { hrv: 0.30, rhr: 0.25, sleep: 0.25, checkin: 0.10, mood: 0.10 } as const;
+const WEIGHTS = { hrv: 0.3, rhr: 0.25, sleep: 0.25, checkin: 0.1, mood: 0.1 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 /** Rampa lineal de 0 a 100 entre `lo` y `hi` (acotada a los extremos). */
@@ -101,8 +101,9 @@ export function energyFor(today: EnergyDay | null | undefined, history: EnergyDa
   }
 
   // Check-in (ítems Hooper 1–7): el promedio manda; menos es mejor.
-  const items = [num(today.sleep_quality), num(today.fatigue), num(today.stress), num(today.soreness)]
-    .filter((v): v is number => v != null && v >= 1 && v <= 7);
+  const items = [num(today.sleep_quality), num(today.fatigue), num(today.stress), num(today.soreness)].filter(
+    (v): v is number => v != null && v >= 1 && v <= 7,
+  );
   if (items.length > 0) {
     const avg = items.reduce((a, b) => a + b, 0) / items.length;
     parts.push({ weight: WEIGHTS.checkin, score: clamp01((7 - avg) / 6) * 100 });

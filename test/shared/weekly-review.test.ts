@@ -5,14 +5,25 @@ import type { Progress, ProgressDay } from '../../src/shared/progress';
 
 const END = '2026-12-13';
 const mk = (f: (i: number, date: string) => Partial<ProgressDay>): ProgressDay[] =>
-  Array.from({ length: 28 }, (_, i) => { const date = addDays(END, i - 27); return { date, kcal: 0, protein_g: 0, meals: 0, workouts: 0, ...f(i, date) }; });
+  Array.from({ length: 28 }, (_, i) => {
+    const date = addDays(END, i - 27);
+    return { date, kcal: 0, protein_g: 0, meals: 0, workouts: 0, ...f(i, date) };
+  });
 const prog = (days: ProgressDay[], over: Partial<Progress> = {}): Progress => ({
-  end: END, days, targets: { kcal: 2000, protein_g: 140 }, weights: [], totals: { logged_days: 20, workouts: 5, swim_m: 0 }, ...over });
+  end: END,
+  days,
+  targets: { kcal: 2000, protein_g: 140 },
+  weights: [],
+  totals: { logged_days: 20, workouts: 5, swim_m: 0 },
+  ...over,
+});
 /** Últimos 7 días: i >= 21. */
 const last = (i: number) => i >= 21;
 
 it('promedia solo los días con registro y cuenta proteína lograda (≥90 % de la meta)', () => {
-  const r = weekReview(prog(mk((i) => last(i) && i < 26 ? { meals: 3, kcal: 1900 + (i - 21) * 50, protein_g: i < 24 ? 140 : 100 } : {})));
+  const r = weekReview(
+    prog(mk((i) => (last(i) && i < 26 ? { meals: 3, kcal: 1900 + (i - 21) * 50, protein_g: i < 24 ? 140 : 100 } : {}))),
+  );
   expect(r.loggedDays).toBe(5);
   expect(r.avgKcal).toBe(2000);
   expect(r.proteinDaysHit).toBe(3);
@@ -30,11 +41,15 @@ it('semana vacía: sin promedios y consejo de empezar con una comida', () => {
 });
 
 it('cuenta entrenos y días con entreno; compara con la semana anterior', () => {
-  const r = weekReview(prog(mk((i) => {
-    if (i >= 21) return { meals: 1, workouts: i % 2 ? 2 : 0 };
-    if (i >= 14) return { meals: 1, workouts: 1 };
-    return {};
-  })));
+  const r = weekReview(
+    prog(
+      mk((i) => {
+        if (i >= 21) return { meals: 1, workouts: i % 2 ? 2 : 0 };
+        if (i >= 14) return { meals: 1, workouts: 1 };
+        return {};
+      }),
+    ),
+  );
   expect(r.workouts).toBe(8);
   expect(r.workoutDays).toBe(4);
   expect(r.prev).toEqual({ loggedDays: 7, workouts: 7 });
@@ -43,14 +58,42 @@ it('cuenta entrenos y días con entreno; compara con la semana anterior', () => 
 
 it('peso: diferencia contra el último registro anterior a la semana; sin pesaje esta semana, null', () => {
   const days = mk((i) => (last(i) ? { meals: 1 } : {}));
-  expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.3 }] })).weightDeltaKg).toBe(-0.7);
-  expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-05', kg: 79 }] })).weightDeltaKg).toBeNull();
+  expect(
+    weekReview(
+      prog(days, {
+        weights: [
+          { date: '2026-12-01', kg: 80 },
+          { date: '2026-12-12', kg: 79.3 },
+        ],
+      }),
+    ).weightDeltaKg,
+  ).toBe(-0.7);
+  expect(
+    weekReview(
+      prog(days, {
+        weights: [
+          { date: '2026-12-01', kg: 80 },
+          { date: '2026-12-05', kg: 79 },
+        ],
+      }),
+    ).weightDeltaKg,
+  ).toBeNull();
   expect(weekReview(prog(days, { weights: [{ date: '2026-12-12', kg: 79 }] })).weightDeltaKg).toBeNull();
-  expect(weekReview(prog(days, { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 80.4 }] })).highlights.join()).not.toMatch(/peso/);
+  expect(
+    weekReview(
+      prog(days, {
+        weights: [
+          { date: '2026-12-01', kg: 80 },
+          { date: '2026-12-12', kg: 80.4 },
+        ],
+      }),
+    ).highlights.join(),
+  ).not.toMatch(/peso/);
 });
 
 it('consejo según el punto más débil', () => {
-  const full = (over: Partial<ProgressDay>) => weekReview(prog(mk((i) => (last(i) ? { meals: 3, kcal: 2000, protein_g: 140, workouts: 1, ...over } : {}))));
+  const full = (over: Partial<ProgressDay>) =>
+    weekReview(prog(mk((i) => (last(i) ? { meals: 3, kcal: 2000, protein_g: 140, workouts: 1, ...over } : {}))));
   expect(full({}).tip).toMatch(/Vas muy bien/);
   expect(full({ protein_g: 60 }).tip).toMatch(/proteína/);
   expect(full({ workouts: 0 }).tip).toMatch(/entreno/);
@@ -58,10 +101,27 @@ it('consejo según el punto más débil', () => {
 });
 
 it('sin meta de proteína no inventa días logrados', () => {
-  expect(weekReview(prog(mk((i) => (last(i) ? { meals: 1, protein_g: 100 } : {})), { targets: null })).proteinDaysHit).toBeNull();
+  expect(
+    weekReview(
+      prog(
+        mk((i) => (last(i) ? { meals: 1, protein_g: 100 } : {})),
+        { targets: null },
+      ),
+    ).proteinDaysHit,
+  ).toBeNull();
 });
 
 it('cuerpo del push', () => {
-  const r = weekReview(prog(mk((i) => (last(i) ? { meals: 1, workouts: 1 } : {})), { weights: [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-12', kg: 79.5 }] }));
+  const r = weekReview(
+    prog(
+      mk((i) => (last(i) ? { meals: 1, workouts: 1 } : {})),
+      {
+        weights: [
+          { date: '2026-12-01', kg: 80 },
+          { date: '2026-12-12', kg: 79.5 },
+        ],
+      },
+    ),
+  );
   expect(weekPushBody(r)).toBe('7/7 días registrados · 7 entrenos. Toca para ver tu revisión.');
 });

@@ -2,14 +2,22 @@ import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
-const apiFetch = vi.fn(async (path: string) => new Response(path.endsWith('verify') ? '{"userId":"u1"}' : null, { status: path.endsWith('verify') ? 200 : 204 }));
-const apiJson = vi.fn(async () => { throw new Error('offline'); });
+const apiFetch = vi.fn(
+  async (path: string) =>
+    new Response(path.endsWith('verify') ? '{"userId":"u1"}' : null, { status: path.endsWith('verify') ? 200 : 204 }),
+);
+const apiJson = vi.fn(async () => {
+  throw new Error('offline');
+});
 const startAutoSync = vi.fn();
 const stopAutoSync = vi.fn();
 const autoSyncHealthConnect = vi.fn(async () => {});
 const setUserTz = vi.fn();
 
-vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: (...a: any[]) => (apiJson as any)(...a) }));
+vi.mock('../../src/web/api', () => ({
+  apiFetch: (...a: any[]) => (apiFetch as any)(...a),
+  apiJson: (...a: any[]) => (apiJson as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({
   AUTH_EXPIRED_EVENT: 'brazada:auth-expired',
   syncNow: vi.fn(async () => ({ sent: 0, received: 0 })),
@@ -35,7 +43,10 @@ import { App, initSession, resetSession } from '../../src/web/app';
 beforeEach(() => {
   resetSession();
   apiFetch.mockReset();
-  apiFetch.mockImplementation(async (path: string) => new Response(path.endsWith('verify') ? '{"userId":"u1"}' : null, { status: path.endsWith('verify') ? 200 : 204 }));
+  apiFetch.mockImplementation(
+    async (path: string) =>
+      new Response(path.endsWith('verify') ? '{"userId":"u1"}' : null, { status: path.endsWith('verify') ? 200 : 204 }),
+  );
   apiJson.mockReset();
   apiJson.mockRejectedValue(new Error('offline'));
   startAutoSync.mockClear();
@@ -63,7 +74,9 @@ it('pide email, luego código de 6 dígitos y entra', async () => {
 });
 
 it('código incorrecto muestra cómo seguir', async () => {
-  apiFetch.mockImplementation(async (path: string) => new Response(null, { status: path.endsWith('verify') ? 401 : 204 }));
+  apiFetch.mockImplementation(
+    async (path: string) => new Response(null, { status: path.endsWith('verify') ? 401 : 204 }),
+  );
   render(<Login onDone={vi.fn()} />);
   fireEvent.input(screen.getByLabelText('Correo'), { target: { value: 'a@b.com' } });
   fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));

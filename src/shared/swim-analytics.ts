@@ -302,11 +302,7 @@ export function estimatePassiveCss(
 
   const uniqueSessions = new Set(qualifying.map((q) => q.sessionId)).size;
   const confidence: 'alta' | 'media' | 'baja' =
-    qualifying.length >= 4 && uniqueSessions >= 3
-      ? 'alta'
-      : qualifying.length >= 2
-        ? 'media'
-        : 'baja';
+    qualifying.length >= 4 && uniqueSessions >= 3 ? 'alta' : qualifying.length >= 2 ? 'media' : 'baja';
 
   return {
     needed: true,

@@ -15,11 +15,14 @@ import { localDb } from '../../src/web/db/local';
 import { defaultTrainingProfile } from '../../src/shared/training-profile';
 
 const pending = { ...defaultTrainingProfile(), updated_at: null };
-const reply = (extra: Record<string, unknown> = {}) => async (path: string, init?: RequestInit) => {
-  if (path === '/api/training-profile' && init?.method === 'PUT') return { ...JSON.parse(String(init.body)), updated_at: 'x' };
-  if (path === '/api/training-profile') return pending;
-  return extra[path];
-};
+const reply =
+  (extra: Record<string, unknown> = {}) =>
+  async (path: string, init?: RequestInit) => {
+    if (path === '/api/training-profile' && init?.method === 'PUT')
+      return { ...JSON.parse(String(init.body)), updated_at: 'x' };
+    if (path === '/api/training-profile') return pending;
+    return extra[path];
+  };
 
 beforeEach(() => {
   apiJson.mockReset();
@@ -36,7 +39,8 @@ it('paso 1 → Caminata y En casa; paso 2 equipo de casa; paso 3 semana; Guardar
   render(<Bienvenida onDone={onDone} />);
   expect(screen.getByText(/Paso 1 de 2/)).toBeTruthy();
   for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata']) chip(l);
-  fireEvent.click(chip('Caminata')); fireEvent.click(chip('En casa'));
+  fireEvent.click(chip('Caminata'));
+  fireEvent.click(chip('En casa'));
   expect(screen.getByText(/Paso 1 de 3/)).toBeTruthy();
   next();
   expect(screen.getByText(/Paso 2 de 3/)).toBeTruthy();
@@ -74,18 +78,23 @@ it('con natación aparece la línea de alberca y al tocarla muestra chips marcad
   render(<Bienvenida onDone={vi.fn()} />);
   fireEvent.click(chip('Natación'));
   next();
-  const line = screen.getByRole('button', { name: 'Suponemos que tu alberca tiene aletas, paletas, pull buoy, snorkel y tabla. ¿Falta algo?' });
+  const line = screen.getByRole('button', {
+    name: 'Suponemos que tu alberca tiene aletas, paletas, pull buoy, snorkel y tabla. ¿Falta algo?',
+  });
   expect(screen.queryByLabelText('Aletas')).toBeNull();
   fireEvent.click(line);
-  for (const l of ['Aletas', 'Paletas', 'Pull buoy', 'Snorkel', 'Tabla']) expect((chip(l) as HTMLInputElement).checked).toBe(true);
+  for (const l of ['Aletas', 'Paletas', 'Pull buoy', 'Snorkel', 'Tabla'])
+    expect((chip(l) as HTMLInputElement).checked).toBe(true);
   fireEvent.click(chip('Snorkel'));
   expect((chip('Snorkel') as HTMLInputElement).checked).toBe(false);
 });
 
 it('"Con entrenador" solo aparece en días de natación o gimnasio', () => {
   render(<Bienvenida onDone={vi.fn()} />);
-  fireEvent.click(chip('Natación')); fireEvent.click(chip('Caminata'));
-  next(); next();
+  fireEvent.click(chip('Natación'));
+  fireEvent.click(chip('Caminata'));
+  next();
+  next();
   expect(screen.queryAllByLabelText('Lunes: con entrenador')).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'natacion' } });
   fireEvent.click(screen.getByLabelText('Lunes: con entrenador'));
@@ -108,11 +117,18 @@ it('Perfil muestra Entrenamiento y avisa si no hay día de descanso', async () =
   const week = pending.week.map(() => ({ activity: 'caminata', minutes: 30, coach: false }));
   apiJson.mockImplementation(reply());
   apiJson.mockImplementation(async (path: string) =>
-    path === '/api/training-profile' ? { ...pending, activities: ['caminata'], week, onboarding_state: 'done' } : undefined);
+    path === '/api/training-profile'
+      ? { ...pending, activities: ['caminata'], week, onboarding_state: 'done' }
+      : undefined,
+  );
   render(<Perfil seccion="entrenamiento" />);
   expect(await screen.findByText(/Tu semana no tiene ningún día de descanso/)).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Entrenamiento', level: 1 })).toBeTruthy();
-  expect(within(screen.getByRole('region', { name: 'Entrenamiento' })).getByRole('button', { name: 'Guardar entrenamiento' })).toBeTruthy();
+  expect(
+    within(screen.getByRole('region', { name: 'Entrenamiento' })).getByRole('button', {
+      name: 'Guardar entrenamiento',
+    }),
+  ).toBeTruthy();
 });
 
 it('Hoy redirige a /bienvenida cuando el perfil está pending, y no sin red', async () => {
@@ -145,13 +161,16 @@ it('Hoy redirige con replace', async () => {
 
 it('desmarcar una actividad pasa sus días a descanso', async () => {
   render(<Bienvenida onDone={vi.fn()} />);
-  fireEvent.click(chip('Caminata')); fireEvent.click(chip('En casa'));
-  next(); next();
+  fireEvent.click(chip('Caminata'));
+  fireEvent.click(chip('En casa'));
+  next();
+  next();
   fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'caminata' } });
   fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
   fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
   fireEvent.click(chip('Caminata'));
-  next(); next();
+  next();
+  next();
   expect((screen.getByLabelText('Lunes: actividad') as unknown as HTMLSelectElement).value).toBe('descanso');
 });
 
@@ -160,7 +179,8 @@ it('"Nada, solo mi cuerpo" no aparece marcado al inicio y limpia los demás chip
   fireEvent.click(chip('En casa'));
   next();
   expect((chip('Nada, solo mi cuerpo') as HTMLInputElement).checked).toBe(false);
-  fireEvent.click(chip('Ligas')); fireEvent.click(chip('Tapete'));
+  fireEvent.click(chip('Ligas'));
+  fireEvent.click(chip('Tapete'));
   fireEvent.click(chip('Nada, solo mi cuerpo'));
   expect((chip('Nada, solo mi cuerpo') as HTMLInputElement).checked).toBe(true);
   expect((chip('Ligas') as HTMLInputElement).checked).toBe(false);
@@ -169,7 +189,12 @@ it('"Nada, solo mi cuerpo" no aparece marcado al inicio y limpia los demás chip
 
 it('el perfil que llega tarde no pisa lo que la persona ya marcó', async () => {
   let resolve!: (v: unknown) => void;
-  apiJson.mockImplementation(() => new Promise((r) => { resolve = r; }));
+  apiJson.mockImplementation(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
   render(<Bienvenida onDone={vi.fn()} />);
   fireEvent.click(chip('Caminata'));
   resolve({ ...pending, activities: ['natacion'] });
@@ -189,16 +214,21 @@ it('Perfil: el interruptor de modo detalle se guarda y se lee', async () => {
   expect(localStorage.getItem('brazada.detail_mode')).toBeNull();
 });
 
-const weekOf = () => (['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const).map((d) => {
-  const act = (screen.getByLabelText(`${d}: actividad`) as unknown as HTMLSelectElement).value;
-  return { act, min: act === 'descanso' ? '' : (screen.getByLabelText(`${d}: minutos`) as unknown as HTMLSelectElement).value };
-});
+const weekOf = () =>
+  (['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const).map((d) => {
+    const act = (screen.getByLabelText(`${d}: actividad`) as unknown as HTMLSelectElement).value;
+    return {
+      act,
+      min: act === 'descanso' ? '' : (screen.getByLabelText(`${d}: minutos`) as unknown as HTMLSelectElement).value,
+    };
+  });
 const waitReady = () => waitFor(() => expect(document.querySelector('[data-ready="1"]')).not.toBeNull());
 async function openWeekWith(mp: string) {
   await localDb.table('profile').put({ id: 'profile', movement_profile: mp });
   render(<Bienvenida onDone={vi.fn()} />);
   await waitReady();
-  next(); if (mp === 'gym') next();
+  next();
+  if (mp === 'gym') next();
 }
 
 it('con perfil gym precarga lun/mié/vie gimnasio 60 min', async () => {
@@ -220,7 +250,8 @@ it('con perfil deporte no precarga y ofrece los deportes nuevos', async () => {
   render(<Bienvenida onDone={vi.fn()} />);
   await waitReady();
   for (const l of ['Natación', 'Correr', 'Bici', 'Fútbol']) chip(l);
-  for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata', 'Correr', 'Bici', 'Fútbol']) expect((chip(l) as HTMLInputElement).checked).toBe(false);
+  for (const l of ['Natación', 'Gimnasio', 'En casa', 'Caminata', 'Correr', 'Bici', 'Fútbol'])
+    expect((chip(l) as HTMLInputElement).checked).toBe(false);
   next();
   expect(weekOf().map((d) => d.act)).toEqual(Array(7).fill('descanso'));
 });
@@ -230,7 +261,8 @@ it('no pisa una semana existente aunque el perfil local sea gym', async () => {
   week[0] = { activity: 'natacion', minutes: 45, coach: false };
   week[3] = { activity: 'natacion', minutes: 90, coach: false };
   apiJson.mockImplementation(async (path: string) =>
-    path === '/api/training-profile' ? { ...pending, activities: ['natacion'], week } : undefined);
+    path === '/api/training-profile' ? { ...pending, activities: ['natacion'], week } : undefined,
+  );
   await localDb.table('profile').put({ id: 'profile', movement_profile: 'gym' });
   render(<Bienvenida onDone={vi.fn()} />);
   await waitReady();

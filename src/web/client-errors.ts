@@ -10,11 +10,15 @@ function report(message: string, stack?: string): void {
   sent.add(message);
   try {
     void fetch('/api/client-errors', {
-      method: 'POST', credentials: 'include', keepalive: true,
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ message: message.slice(0, 2000), route: location.pathname, stack: stack?.slice(0, 4000) }),
     }).catch(() => undefined);
-  } catch { /* nada que hacer */ }
+  } catch {
+    /* nada que hacer */
+  }
 }
 
 /** Reporta un error técnico capturado (p. ej. por el ErrorBoundary). */
@@ -23,7 +27,9 @@ export function reportClientError(message: string, stack?: string): void {
 }
 
 export function installClientErrorReporting(): void {
-  window.addEventListener('error', (e) => report(e.message || 'error', e.error instanceof Error ? e.error.stack : undefined));
+  window.addEventListener('error', (e) =>
+    report(e.message || 'error', e.error instanceof Error ? e.error.stack : undefined),
+  );
   window.addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
     report(r instanceof Error ? r.message : String(r), r instanceof Error ? r.stack : undefined);

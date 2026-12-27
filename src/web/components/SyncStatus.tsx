@@ -7,7 +7,12 @@ import { syncNow } from '../db/sync';
 export function SyncStatus() {
   const [s, setS] = useState(getSyncStatus());
   useEffect(() => {
-    void localDb.outbox.count().then((n) => { if (getSyncStatus().state === 'idle') setSyncStatus({ pending: n }); }).catch(() => undefined);
+    void localDb.outbox
+      .count()
+      .then((n) => {
+        if (getSyncStatus().state === 'idle') setSyncStatus({ pending: n });
+      })
+      .catch(() => undefined);
   }, []);
   useEffect(() => {
     const on = () => setS({ ...getSyncStatus() });
@@ -15,18 +20,34 @@ export function SyncStatus() {
     return () => window.removeEventListener(SYNC_STATUS_EVENT, on);
   }, []);
 
-  if (s.state === 'syncing') return <p class="sync-chip" role="status">Sincronizando…</p>;
+  if (s.state === 'syncing')
+    return (
+      <p class="sync-chip" role="status">
+        Sincronizando…
+      </p>
+    );
   if (s.state === 'offline') {
-    return <p class="sync-chip" role="status">Sin conexión{s.pending > 0 ? ` · ${s.pending} por enviar` : ''}. Se envía al volver la señal.</p>;
+    return (
+      <p class="sync-chip" role="status">
+        Sin conexión{s.pending > 0 ? ` · ${s.pending} por enviar` : ''}. Se envía al volver la señal.
+      </p>
+    );
   }
   if (s.state === 'error') {
     return (
       <p class="sync-chip warn" role="status">
         No se pudo sincronizar.{' '}
-        <button type="button" class="link" onClick={() => void syncNow().catch(() => undefined)}>Reintentar</button>
+        <button type="button" class="link" onClick={() => void syncNow().catch(() => undefined)}>
+          Reintentar
+        </button>
       </p>
     );
   }
-  if (s.pending > 0) return <p class="sync-chip" role="status">{s.pending === 1 ? '1 cambio por enviar' : `${s.pending} cambios por enviar`}</p>;
+  if (s.pending > 0)
+    return (
+      <p class="sync-chip" role="status">
+        {s.pending === 1 ? '1 cambio por enviar' : `${s.pending} cambios por enviar`}
+      </p>
+    );
   return null;
 }

@@ -1,17 +1,21 @@
 // "200 g", "1,5 kg", "1/4 de kilo", "medio kilo", "un cuarto de kilo". Sin ml, oz ni tamaños ("grande").
 const WEIGHT = new RegExp(
-  '(?<![\\p{L}\\d.,/])'
-  + '(?:(?:(\\d+)\\s+)?(\\d+)/(\\d+)\\s*(?:de\\s+)?|(medio|cuarto(?:\\s+de)?)\\s+(?=k)|(\\d+(?:[.,]\\d+)?)\\s*)'
-  + '(gramos?|grs?|g|kilos?|kg)(?![\\p{L}\\d])',
+  '(?<![\\p{L}\\d.,/])' +
+    '(?:(?:(\\d+)\\s+)?(\\d+)/(\\d+)\\s*(?:de\\s+)?|(medio|cuarto(?:\\s+de)?)\\s+(?=k)|(\\d+(?:[.,]\\d+)?)\\s*)' +
+    '(gramos?|grs?|g|kilos?|kg)(?![\\p{L}\\d])',
   'giu',
 );
 
 /** Pesos en gramos que la persona escribió, en orden y con repeticiones. */
 export function statedWeights(text: string): number[] {
   return [...text.matchAll(WEIGHT)].flatMap(([, whole, num, den, word, plain, unit]) => {
-    const qty = num ? Number(whole ?? 0) + Number(num) / Number(den)
-      : word ? (/^medio/i.test(word) ? 0.5 : 0.25)
-      : Number(plain.replace(',', '.'));
+    const qty = num
+      ? Number(whole ?? 0) + Number(num) / Number(den)
+      : word
+        ? /^medio/i.test(word)
+          ? 0.5
+          : 0.25
+        : Number(plain.replace(',', '.'));
     const grams = Math.round(qty * (/^k/i.test(unit) ? 1000 : 1) * 1000) / 1000;
     return Number.isFinite(grams) && grams > 0 ? [grams] : [];
   });

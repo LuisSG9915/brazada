@@ -57,9 +57,7 @@ type ParsedWorkout = {
   error?: 'no_entendido';
 };
 
-type Result =
-  | { kind: 'sleep'; data: ParsedSleep }
-  | { kind: 'workout'; data: ParsedWorkout };
+type Result = { kind: 'sleep'; data: ParsedSleep } | { kind: 'workout'; data: ParsedWorkout };
 
 async function clearSharedCache(): Promise<void> {
   if (typeof caches === 'undefined') return;
@@ -89,7 +87,9 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
       try {
         const t = (await localDb.meta.get(SHARED_TEXT_KEY))?.value;
         if (alive && typeof t === 'string' && t.trim()) setSharedText(t);
-      } catch { /* sin almacenamiento */ }
+      } catch {
+        /* sin almacenamiento */
+      }
       if (typeof caches === 'undefined') {
         if (alive) setLoading(false);
         return;
@@ -247,14 +247,26 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
           return;
         }
         await enqueuePendingAi({
-          id, kind: 'meal', local_date: todayLocal(), slot: slotForTime(now.getHours(), now.getMinutes()),
-          photo_data_url: dataUrl, photo_mime: dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/webp',
+          id,
+          kind: 'meal',
+          local_date: todayLocal(),
+          slot: slotForTime(now.getHours(), now.getMinutes()),
+          photo_data_url: dataUrl,
+          photo_mime: dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/webp',
         });
         await clearSharedCache();
       } else if (sharedText) {
-        await enqueuePendingAi(kind === 'meal'
-          ? { id, kind: 'meal', local_date: todayLocal(), slot: slotForTime(now.getHours(), now.getMinutes()), text: sharedText }
-          : { id, kind: 'quick_log', local_date: todayLocal(), slot: '', text: sharedText });
+        await enqueuePendingAi(
+          kind === 'meal'
+            ? {
+                id,
+                kind: 'meal',
+                local_date: todayLocal(),
+                slot: slotForTime(now.getHours(), now.getMinutes()),
+                text: sharedText,
+              }
+            : { id, kind: 'quick_log', local_date: todayLocal(), slot: '', text: sharedText },
+        );
         await localDb.meta.delete(SHARED_TEXT_KEY);
       } else {
         return;
@@ -275,7 +287,18 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <a class="back-btn" href="/" aria-label="Volver a Hoy" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}><IconBack size={20} /></a>
+        <a
+          class="back-btn"
+          href="/"
+          aria-label="Volver a Hoy"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            navigateBack('/');
+          }}
+        >
+          <IconBack size={20} />
+        </a>
         <div class="subbar-title">
           <h1>Captura compartida</h1>
           <p class="subbar-sub">Elige qué tipo de captura enviaste a Tali Fitness</p>
@@ -292,7 +315,17 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
         <section class="card" role="status">
           <p>{notice}</p>
           <p style={{ marginTop: '0.75rem' }}>
-            <a class="btn primary" href="/" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}>Volver a Hoy</a>
+            <a
+              class="btn primary"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                navigateBack('/');
+              }}
+            >
+              Volver a Hoy
+            </a>
           </p>
         </section>
       )}
@@ -301,20 +334,43 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
         <section class="card" aria-label="Texto compartido">
           <p>{sharedText}</p>
           <div class="share-actions">
-            <button type="button" class="btn primary" disabled={busy !== ''} onClick={() => void toQueue('meal')}>Registrar como comida</button>
-            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void toQueue('quick_log')}>Entreno, agua o molestia</button>
-            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void discard()}>Descartar</button>
+            <button type="button" class="btn primary" disabled={busy !== ''} onClick={() => void toQueue('meal')}>
+              Registrar como comida
+            </button>
+            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void toQueue('quick_log')}>
+              Entreno, agua o molestia
+            </button>
+            <button type="button" class="btn" disabled={busy !== ''} onClick={() => void discard()}>
+              Descartar
+            </button>
           </div>
-          {error && <p class="alert" role="alert">{error}</p>}
+          {error && (
+            <p class="alert" role="alert">
+              {error}
+            </p>
+          )}
         </section>
       )}
 
       {!loading && !previewUrl && !sharedText && !notice && (
         <section class="card">
           <p>No hay ninguna captura pendiente.</p>
-          <p class="muted">Cuando compartas una captura de sueño o de entreno desde tu teléfono hacia Tali Fitness, aparecerá aquí lista para leerse en un toque.</p>
+          <p class="muted">
+            Cuando compartas una captura de sueño o de entreno desde tu teléfono hacia Tali Fitness, aparecerá aquí
+            lista para leerse en un toque.
+          </p>
           <p style={{ marginTop: '0.75rem' }}>
-            <a class="btn primary" href="/" onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigateBack('/'); }}>Volver a Hoy</a>
+            <a
+              class="btn primary"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                navigateBack('/');
+              }}
+            >
+              Volver a Hoy
+            </a>
           </p>
         </section>
       )}
@@ -324,34 +380,23 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
           <section class="card share-preview-card">
             <img class="share-preview" src={previewUrl} alt="Captura compartida" />
             <div class="share-actions">
-              <button
-                type="button"
-                class="btn primary"
-                disabled={busy !== ''}
-                onClick={() => void analyze('sleep')}
-              >
+              <button type="button" class="btn primary" disabled={busy !== ''} onClick={() => void analyze('sleep')}>
                 <IconMoon size={18} />
                 <span>{busy === 'sleep' ? 'Leyendo sueño…' : 'Es captura de sueño'}</span>
               </button>
-              <button
-                type="button"
-                class="btn primary"
-                disabled={busy !== ''}
-                onClick={() => void analyze('workout')}
-              >
+              <button type="button" class="btn primary" disabled={busy !== ''} onClick={() => void analyze('workout')}>
                 <IconWave size={18} />
                 <span>{busy === 'workout' ? 'Leyendo entreno…' : 'Es captura de entreno'}</span>
               </button>
-              <button
-                type="button"
-                class="btn"
-                disabled={busy !== ''}
-                onClick={() => void toQueue('meal')}
-              >
+              <button type="button" class="btn" disabled={busy !== ''} onClick={() => void toQueue('meal')}>
                 <span>Es foto de comida</span>
               </button>
             </div>
-            {error && <p class="alert" role="alert">{error}</p>}
+            {error && (
+              <p class="alert" role="alert">
+                {error}
+              </p>
+            )}
           </section>
 
           {result?.kind === 'sleep' && (
@@ -359,27 +404,52 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
               <h2>Resumen de sueño</h2>
               <dl class="metric-grid">
                 {result.data.sleep_h != null && (
-                  <div><dt>Duración</dt><dd class="num">{formatHours(result.data.sleep_h)}</dd></div>
+                  <div>
+                    <dt>Duración</dt>
+                    <dd class="num">{formatHours(result.data.sleep_h)}</dd>
+                  </div>
                 )}
                 {result.data.bed_time && (
-                  <div><dt>Acostarse</dt><dd class="num">{result.data.bed_time}</dd></div>
+                  <div>
+                    <dt>Acostarse</dt>
+                    <dd class="num">{result.data.bed_time}</dd>
+                  </div>
                 )}
                 {result.data.wake_time && (
-                  <div><dt>Despertar</dt><dd class="num">{result.data.wake_time}</dd></div>
+                  <div>
+                    <dt>Despertar</dt>
+                    <dd class="num">{result.data.wake_time}</dd>
+                  </div>
                 )}
                 {result.data.resting_hr != null && (
-                  <div><dt>FC reposo</dt><dd class="num">{result.data.resting_hr} lpm</dd></div>
+                  <div>
+                    <dt>FC reposo</dt>
+                    <dd class="num">{result.data.resting_hr} lpm</dd>
+                  </div>
                 )}
                 {result.data.hrv_ms != null && (
-                  <div><dt><Jargon term="VFC" /></dt><dd class="num">{result.data.hrv_ms} ms</dd></div>
+                  <div>
+                    <dt>
+                      <Jargon term="VFC" />
+                    </dt>
+                    <dd class="num">{result.data.hrv_ms} ms</dd>
+                  </div>
                 )}
                 {result.data.score != null && (
-                  <div><dt>Puntuación</dt><dd class="num">{result.data.score}</dd></div>
+                  <div>
+                    <dt>Puntuación</dt>
+                    <dd class="num">{result.data.score}</dd>
+                  </div>
                 )}
               </dl>
               {result.data.note && <p class="muted">{result.data.note}</p>}
               <div class="share-confirm-actions">
-                <button type="button" class="btn primary" disabled={busy === 'saving'} onClick={() => void confirmSave()}>
+                <button
+                  type="button"
+                  class="btn primary"
+                  disabled={busy === 'saving'}
+                  onClick={() => void confirmSave()}
+                >
                   {busy === 'saving' ? 'Guardando…' : 'Guardar sueño'}
                 </button>
                 <button type="button" class="btn" disabled={busy === 'saving'} onClick={() => void discard()}>
@@ -395,10 +465,17 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
               <dl class="metric-grid">
                 <div>
                   <dt>Actividad</dt>
-                  <dd>{(result.data.activity && ACTIVITY_LABEL[result.data.activity]) || result.data.activity || 'Entreno'}</dd>
+                  <dd>
+                    {(result.data.activity && ACTIVITY_LABEL[result.data.activity]) ||
+                      result.data.activity ||
+                      'Entreno'}
+                  </dd>
                 </div>
                 {result.data.duration_min != null && (
-                  <div><dt>Duración</dt><dd class="num">{Math.round(result.data.duration_min)} min</dd></div>
+                  <div>
+                    <dt>Duración</dt>
+                    <dd class="num">{Math.round(result.data.duration_min)} min</dd>
+                  </div>
                 )}
                 {result.data.distance_m != null && (
                   <div>
@@ -411,15 +488,26 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
                   </div>
                 )}
                 {result.data.kcal_device != null && (
-                  <div><dt>Calorías</dt><dd class="num">{Math.round(result.data.kcal_device)} kcal</dd></div>
+                  <div>
+                    <dt>Calorías</dt>
+                    <dd class="num">{Math.round(result.data.kcal_device)} kcal</dd>
+                  </div>
                 )}
                 {result.data.avg_hr != null && (
-                  <div><dt>FC prom</dt><dd class="num">{Math.round(result.data.avg_hr)} lpm</dd></div>
+                  <div>
+                    <dt>FC prom</dt>
+                    <dd class="num">{Math.round(result.data.avg_hr)} lpm</dd>
+                  </div>
                 )}
               </dl>
               {result.data.note && <p class="muted">{result.data.note}</p>}
               <div class="share-confirm-actions">
-                <button type="button" class="btn primary" disabled={busy === 'saving'} onClick={() => void confirmSave()}>
+                <button
+                  type="button"
+                  class="btn primary"
+                  disabled={busy === 'saving'}
+                  onClick={() => void confirmSave()}
+                >
                   {busy === 'saving' ? 'Guardando…' : 'Guardar entreno'}
                 </button>
                 <button type="button" class="btn" disabled={busy === 'saving'} onClick={() => void discard()}>

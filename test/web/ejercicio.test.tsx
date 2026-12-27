@@ -5,7 +5,14 @@ import { LocationProvider } from 'preact-iso';
 import { GYM_TEMPLATES } from '../../src/shared/workout-templates';
 import { localDb } from '../../src/web/db/local';
 
-vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => { throw new Error('offline'); }), apiFetch: vi.fn(async () => { throw new Error('offline'); }) }));
+vi.mock('../../src/web/api', () => ({
+  apiJson: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+  apiFetch: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { apiFetch } from '../../src/web/api';
@@ -27,15 +34,41 @@ const mount = (path: string, node: preact.ComponentChildren) => {
 
 beforeEach(async () => {
   localStorage.clear();
-  await Promise.all([localDb.exercises, localDb.meta, localDb.table('workout'), localDb.table('wellness'), localDb.table('gym_set')].map((t) => t.clear()));
-  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: [id === 'ex_lagartijas' ? 'pecho' : 'core'], place: 'casa', images: [] })) as any);
-  await localDb.exercises.put({ id: 'fx_Rope_Jumping', name: 'Saltar la cuerda', muscle_groups: ['cardio'], place: 'casa', images: [] } as any);
+  await Promise.all(
+    [
+      localDb.exercises,
+      localDb.meta,
+      localDb.table('workout'),
+      localDb.table('wellness'),
+      localDb.table('gym_set'),
+    ].map((t) => t.clear()),
+  );
+  await localDb.exercises.bulkPut(
+    ids.map((id) => ({
+      id,
+      name: id,
+      muscle_groups: [id === 'ex_lagartijas' ? 'pecho' : 'core'],
+      place: 'casa',
+      images: [],
+    })) as any,
+  );
+  await localDb.exercises.put({
+    id: 'fx_Rope_Jumping',
+    name: 'Saltar la cuerda',
+    muscle_groups: ['cardio'],
+    place: 'casa',
+    images: [],
+  } as any);
 });
 
 it('abre en Para ti y cambia de deporte sin llenar el historial del navegador', async () => {
   mount('/entreno/sugerido', <Ejercicio />);
   const nav = screen.getByRole('navigation', { name: 'Deportes' });
-  expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Para ti', 'Alberca', 'Pesas', 'Cardio', 'Movilidad']);
+  expect(
+    within(nav)
+      .getAllByRole('button')
+      .map((b) => b.textContent),
+  ).toEqual(['Para ti', 'Alberca', 'Pesas', 'Cardio', 'Movilidad']);
   expect(within(nav).getByRole('button', { name: 'Para ti' }).getAttribute('aria-current')).toBe('true');
   const before = history.length;
   fireEvent.click(within(nav).getByRole('button', { name: 'Alberca' }));
@@ -62,17 +95,27 @@ it('Pesas filtra ejercicios por músculo y Cardio lista los suyos', async () => 
   const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
   fireEvent.click(await screen.findByRole('button', { name: 'Pecho' }));
   await waitFor(() => expect(document.querySelectorAll('.ex-pick')).toHaveLength(1));
-  expect(screen.getByRole('link', { name: /ex_lagartijas/ }).getAttribute('href')).toBe('/entreno/ejercicio/ex_lagartijas?ver=pesas');
+  expect(screen.getByRole('link', { name: /ex_lagartijas/ }).getAttribute('href')).toBe(
+    '/entreno/ejercicio/ex_lagartijas?ver=pesas',
+  );
   v.unmount();
   mount('/entreno/sugerido?ver=cardio', <Ejercicio />);
   expect(await screen.findByRole('link', { name: /Saltar la cuerda/ })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Carrera' }).getAttribute('href')).toBe('/entreno/nuevo?tab=otro&act=carrera');
+  expect(screen.getByRole('link', { name: 'Carrera' }).getAttribute('href')).toBe(
+    '/entreno/nuevo?tab=otro&act=carrera',
+  );
 });
 
 it('Movilidad lista los estiramientos y Pesas no; Nivel filtra y los propios solo salen en Todos', async () => {
   await localDb.exercises.bulkPut([
     { id: 'fx_Childs_Pose', name: 'Postura del niño', muscle_groups: ['espalda baja'], place: 'casa', images: [] },
-    { id: 'fx_Front_Barbell_Squat', name: 'Sentadilla frontal', muscle_groups: ['cuádriceps'], place: 'barra', images: [] },
+    {
+      id: 'fx_Front_Barbell_Squat',
+      name: 'Sentadilla frontal',
+      muscle_groups: ['cuádriceps'],
+      place: 'barra',
+      images: [],
+    },
     { id: 'mio1', name: 'A mi manera', muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' },
   ] as any);
   const v = mount('/entreno/sugerido?ver=movilidad', <Ejercicio />);
@@ -126,11 +169,23 @@ it('al volver de una ficha la lista conserva búsqueda, filtros y posición, una
     await openCard();
     mount('/entreno/sugerido?ver=movilidad', <Ejercicio />);
     expect((await search()).value).toBe('');
-  } finally { scrollBy.mockRestore(); rect.mockRestore(); }
+  } finally {
+    scrollBy.mockRestore();
+    rect.mockRestore();
+  }
 });
 
 it('al volver de una ficha sigue abierta la parte de la lista de «Ver más»', async () => {
-  await localDb.exercises.bulkPut(Array.from({ length: 60 }, (_, i) => ({ id: `mio${i}`, name: `Propio ${i}`, muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' })) as any);
+  await localDb.exercises.bulkPut(
+    Array.from({ length: 60 }, (_, i) => ({
+      id: `mio${i}`,
+      name: `Propio ${i}`,
+      muscle_groups: ['core'],
+      place: 'casa',
+      images: [],
+      owner: 'mio',
+    })) as any,
+  );
   const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
   fireEvent.click(await screen.findByRole('button', { name: /Ver más/ }));
   await waitFor(() => expect(document.querySelectorAll('.ex-pick')).toHaveLength(48));
@@ -143,7 +198,14 @@ it('al volver de una ficha sigue abierta la parte de la lista de «Ver más»', 
 });
 
 it('la ficha dice el nivel; la de un ejercicio propio abre sin nivel ni pasos', async () => {
-  await localDb.exercises.put({ id: 'mio1', name: 'A mi manera', muscle_groups: ['core'], place: 'casa', images: [], owner: 'mio' } as any);
+  await localDb.exercises.put({
+    id: 'mio1',
+    name: 'A mi manera',
+    muscle_groups: ['core'],
+    place: 'casa',
+    images: [],
+    owner: 'mio',
+  } as any);
   const v = mount('/entreno/ejercicio/ex_plancha?ver=pesas', <FichaEjercicio id="ex_plancha" />);
   expect((await screen.findByText('Nivel')).nextElementSibling?.textContent).toBe('Principiante');
   v.unmount();
@@ -158,19 +220,33 @@ it('un teléfono con el catálogo anterior recién descargado vuelve a pedirlo',
   await refreshExerciseCatalog();
   expect(apiFetch).toHaveBeenCalledWith('/api/exercises?archived=1');
   // Si el servidor todavía no tiene los nuevos, se vuelve a pedir en la próxima visita en lugar de esperar la semana.
-  vi.mocked(apiFetch).mockResolvedValueOnce(Response.json([{ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'] }]));
+  vi.mocked(apiFetch).mockResolvedValueOnce(
+    Response.json([{ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'] }]),
+  );
   await refreshExerciseCatalog();
   await refreshExerciseCatalog();
   expect(apiFetch).toHaveBeenCalledTimes(3);
 });
 
 it('un estiramiento se registra en segundos, sin kg; una plancha, en segundos con kg', async () => {
-  await localDb.exercises.put({ id: 'fx_Childs_Pose', name: 'Postura del niño', muscle_groups: ['espalda baja'], place: 'casa', images: [] } as any);
+  await localDb.exercises.put({
+    id: 'fx_Childs_Pose',
+    name: 'Postura del niño',
+    muscle_groups: ['espalda baja'],
+    place: 'casa',
+    images: [],
+  } as any);
   const v = mount('/entreno/nuevo?tab=casa&ejercicio=fx_Childs_Pose', <NuevoEntreno />);
   expect((await screen.findByLabelText('Segundos Postura del niño 1')).getAttribute('placeholder')).toBe('segundos');
   expect(screen.queryByLabelText('Kg Postura del niño 1')).toBeNull();
   v.unmount();
-  await localDb.exercises.put({ id: 'ex_plancha', name: 'Plancha', muscle_groups: ['core'], place: 'casa', images: [] } as any);
+  await localDb.exercises.put({
+    id: 'ex_plancha',
+    name: 'Plancha',
+    muscle_groups: ['core'],
+    place: 'casa',
+    images: [],
+  } as any);
   mount('/entreno/nuevo?tab=casa&ejercicio=ex_plancha', <NuevoEntreno />);
   expect(await screen.findByLabelText('Segundos Plancha 1')).toBeTruthy();
   expect(screen.getByLabelText('Kg Plancha 1')).toBeTruthy();
@@ -187,12 +263,18 @@ it('Empezar deja el borrador propio y no toca la sugerencia de Hoy', async () =>
   fireEvent.click(await screen.findByRole('button', { name: 'Empezar en la alberca' }));
   await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
   const draft = (await localDb.meta.get('workout_draft'))?.value as any;
-  expect(draft).toMatchObject({ date: today, suggestionId: null, workout: { kind: 'swim', template_id: 'manual:swim_tec_01:45' } });
+  expect(draft).toMatchObject({
+    date: today,
+    suggestionId: null,
+    workout: { kind: 'swim', template_id: 'manual:swim_tec_01:45' },
+  });
   expect(await localDb.meta.get(`day_suggestion:${today}`)).toBeUndefined();
 });
 
 it('con dolor de hombro, el enlace directo a la sesión de empuje no deja empezar', async () => {
-  await localDb.table('wellness').put({ id: today, local_date: today, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]) });
+  await localDb
+    .table('wellness')
+    .put({ id: today, local_date: today, pain_regions: JSON.stringify([{ region: 'hombro_der', level: 6 }]) });
   mount('/entreno/sesion/gym_empuje_tren_sup', <SesionEntreno id="gym_empuje_tren_sup" />);
   expect(await screen.findByText(/Hoy no conviene esta sesión/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Empezar rutina' })).toBeNull();
@@ -222,7 +304,10 @@ it('Historial agrupa por mes, filtra y omite borrados', async () => {
     { id: '3', local_date: '2026-12-03', kind: 'swim', duration_min: 40, deleted_at: '2026-12-04T00:00:00Z' },
   ]);
   mount('/entreno/historial', <HistorialEntrenos />);
-  expect((await screen.findAllByRole('heading', { level: 2 })).map((h) => h.textContent)).toEqual(['Diciembre de 2026', 'Noviembre de 2026']);
+  expect((await screen.findAllByRole('heading', { level: 2 })).map((h) => h.textContent)).toEqual([
+    'Diciembre de 2026',
+    'Noviembre de 2026',
+  ]);
   expect(document.querySelectorAll('.workout-row')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Pesas' }));
   await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(1));
@@ -230,40 +315,70 @@ it('Historial agrupa por mes, filtra y omite borrados', async () => {
 
 it('la sesión elegida lleva el peso estimado', async () => {
   const { loadLibrary } = await import('../../src/web/picked-session');
-  await localDb.exercises.bulkPut(ids.map((id) => ({ id, name: id, muscle_groups: ['pecho'], place: 'mancuernas', images: [] })) as any);
+  await localDb.exercises.bulkPut(
+    ids.map((id) => ({ id, name: id, muscle_groups: ['pecho'], place: 'mancuernas', images: [] })) as any,
+  );
   await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-01-01', weight_kg: 80 });
   const lib = await loadLibrary(today);
   await localDb.table('body_metric').clear();
-  expect(lib.sessions.flatMap((s) => s.workout?.gym_exercises ?? []).some((e) => (e.est_weight_kg ?? 0) > 0)).toBe(true);
+  expect(lib.sessions.flatMap((s) => s.workout?.gym_exercises ?? []).some((e) => (e.est_weight_kg ?? 0) > 0)).toBe(
+    true,
+  );
 });
 
 it('Historial: nombre de la rutina, corregir, quitar con deshacer y repetir', async () => {
   await localDb.table('workout').bulkPut([
     { id: 'a', local_date: today, kind: 'gym', activity: 'fuerza', duration_min: 50, title: 'Mi pecho' },
-    { id: 'b', local_date: '2026-01-02', kind: 'gym', activity: 'fuerza', duration_min: 50, notes: GYM_TEMPLATES[0]!.title },
+    {
+      id: 'b',
+      local_date: '2026-01-02',
+      kind: 'gym',
+      activity: 'fuerza',
+      duration_min: 50,
+      notes: GYM_TEMPLATES[0]!.title,
+    },
     { id: 'c', local_date: '2026-01-01', kind: 'gym', activity: 'fuerza', duration_min: 50, notes: 'hombro tenso' },
   ]);
   await localDb.table('gym_set').put({ id: 's', workout_id: 'a', ord: 1, exercise_id: 'ex_lagartijas', reps: 12 });
   mount('/entreno/historial', <HistorialEntrenos />);
-  await waitFor(() => expect([...document.querySelectorAll('.workout-row > strong')].map((e) => e.textContent)).toEqual(['Mi pecho', GYM_TEMPLATES[0]!.title, expect.not.stringContaining('hombro')]));
-  expect(screen.getByRole('link', { name: /^Corregir Mi pecho/ }).getAttribute('href')).toBe('/entreno/editar/a?desde=historial');
+  await waitFor(() =>
+    expect([...document.querySelectorAll('.workout-row > strong')].map((e) => e.textContent)).toEqual([
+      'Mi pecho',
+      GYM_TEMPLATES[0]!.title,
+      expect.not.stringContaining('hombro'),
+    ]),
+  );
+  expect(screen.getByRole('link', { name: /^Corregir Mi pecho/ }).getAttribute('href')).toBe(
+    '/entreno/editar/a?desde=historial',
+  );
   fireEvent.click(screen.getByRole('button', { name: /^Quitar Mi pecho/ }));
   await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(2));
   fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
   await waitFor(() => expect(document.querySelectorAll('.workout-row')).toHaveLength(3));
   fireEvent.click(await screen.findByRole('button', { name: 'Repetir' }));
   await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
-  expect(((await localDb.meta.get('workout_draft'))!.value as any).workout).toMatchObject({ title: 'Mi pecho', gym_exercises: [{ exercise_id: 'ex_lagartijas', sets: 1, reps: 12 }] });
+  expect(((await localDb.meta.get('workout_draft'))!.value as any).workout).toMatchObject({
+    title: 'Mi pecho',
+    gym_exercises: [{ exercise_id: 'ex_lagartijas', sets: 1, reps: 12 }],
+  });
 });
 
-
 it('Historial pregunta cuál del reloj es y al unir deja uno solo', async () => {
-  const w = (o: object) => ({ local_date: today, kind: 'other', activity: 'carrera', source: 'health_connect', updated_at: '2026-12-01T00:00:00.000Z', ...o });
-  await localDb.table('workout').bulkPut([
-    w({ id: 'm1', duration_min: 30, rpe: 6, source: 'manual' }),
-    w({ id: 'd1', duration_min: 31, distance_m: 5000, started_at: `${today}T13:00:00Z`, external_id: 'a' }),
-    w({ id: 'd2', duration_min: 45, distance_m: 7000, started_at: `${today}T20:00:00Z`, external_id: 'b' }),
-  ]);
+  const w = (o: object) => ({
+    local_date: today,
+    kind: 'other',
+    activity: 'carrera',
+    source: 'health_connect',
+    updated_at: '2026-12-01T00:00:00.000Z',
+    ...o,
+  });
+  await localDb
+    .table('workout')
+    .bulkPut([
+      w({ id: 'm1', duration_min: 30, rpe: 6, source: 'manual' }),
+      w({ id: 'd1', duration_min: 31, distance_m: 5000, started_at: `${today}T13:00:00Z`, external_id: 'a' }),
+      w({ id: 'd2', duration_min: 45, distance_m: 7000, started_at: `${today}T20:00:00Z`, external_id: 'b' }),
+    ]);
   mount('/entreno/historial', <HistorialEntrenos />);
   expect(await screen.findByText('¿Es uno de los que marcó tu reloj?')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /31 min · 5 km/ }));
@@ -273,11 +388,21 @@ it('Historial pregunta cuál del reloj es y al unir deja uno solo', async () => 
 });
 
 describe('cardio de máquina', () => {
-  const machine = (id: string, name: string) => localDb.exercises.put({ id, name, muscle_groups: ['cuádriceps', 'cardio'], place: 'gimnasio', images: [] } as never);
+  const machine = (id: string, name: string) =>
+    localDb.exercises.put({
+      id,
+      name,
+      muscle_groups: ['cuádriceps', 'cardio'],
+      place: 'gimnasio',
+      images: [],
+    } as never);
 
   it('de la ficha se registra en minutos, cuenta en Cardio y lleva su nombre', async () => {
     await machine('fx_Elliptical_Trainer', 'Elíptica');
-    const v = mount('/entreno/ejercicio/fx_Elliptical_Trainer?ver=cardio', <FichaEjercicio id="fx_Elliptical_Trainer" />);
+    const v = mount(
+      '/entreno/ejercicio/fx_Elliptical_Trainer?ver=cardio',
+      <FichaEjercicio id="fx_Elliptical_Trainer" />,
+    );
     const href = (await screen.findByRole('link', { name: 'Registrar este ejercicio' })).getAttribute('href')!;
     expect(href).toBe('/entreno/nuevo?tab=otro&act=cardio&ejercicio=fx_Elliptical_Trainer');
     v.unmount();
@@ -288,7 +413,12 @@ describe('cardio de máquina', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Moderado/ }));
     fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
     await waitFor(async () => expect(await localDb.table('workout').count()).toBe(1));
-    expect((await localDb.table('workout').toArray())[0]).toMatchObject({ kind: 'other', activity: 'cardio', title: 'Elíptica', duration_min: 25 });
+    expect((await localDb.table('workout').toArray())[0]).toMatchObject({
+      kind: 'other',
+      activity: 'cardio',
+      title: 'Elíptica',
+      duration_min: 25,
+    });
     expect(await localDb.table('gym_set').count()).toBe(0);
     form.unmount();
     mount('/entreno/historial', <HistorialEntrenos />);
@@ -302,7 +432,9 @@ describe('cardio de máquina', () => {
     fireEvent.input(await screen.findByLabelText('Segundos ex_plancha 1'), { target: { value: '40' } });
     v.unmount();
     mount('/entreno/nuevo?tab=gym&ejercicio=fx_Running_Treadmill', <NuevoEntreno />);
-    await waitFor(() => expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() =>
+      expect((screen.getByRole('radio', { name: 'Carrera' }) as HTMLInputElement).checked).toBe(true),
+    );
     expect(screen.queryByText(/Recuperamos/)).toBeNull();
     expect(screen.queryByLabelText('Segundos ex_plancha 1')).toBeNull();
   });
@@ -325,6 +457,10 @@ it('FichaEjercicio muestra Alternativas suaves del mismo grupo y enlace a Muscul
   ] as any);
   mount('/entreno/ejercicio/ex_lagartijas?ver=pesas', <FichaEjercicio id="ex_lagartijas" />);
   expect(await screen.findByRole('heading', { name: 'Alternativas suaves' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: /Lagartijas inclinadas/ }).getAttribute('href')).toBe('/entreno/ejercicio/ex_lagartijas_suaves?ver=pesas');
-  expect(screen.getByRole('link', { name: /Ver en tu musculatura/ }).getAttribute('href')).toBe('/progreso/musculatura');
+  expect(screen.getByRole('link', { name: /Lagartijas inclinadas/ }).getAttribute('href')).toBe(
+    '/entreno/ejercicio/ex_lagartijas_suaves?ver=pesas',
+  );
+  expect(screen.getByRole('link', { name: /Ver en tu musculatura/ }).getAttribute('href')).toBe(
+    '/progreso/musculatura',
+  );
 });

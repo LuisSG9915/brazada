@@ -1,5 +1,14 @@
 import { it, expect } from 'vitest';
-import { bmr, swimMet, exerciseKcalNet, dayLoadClass, dailyTargets, plannedExerciseEstimate, otherMet, MAX_ACTIVE_EXTRA_KCAL } from '../../src/shared/targets';
+import {
+  bmr,
+  swimMet,
+  exerciseKcalNet,
+  dayLoadClass,
+  dailyTargets,
+  plannedExerciseEstimate,
+  otherMet,
+  MAX_ACTIVE_EXTRA_KCAL,
+} from '../../src/shared/targets';
 
 const profile = { sex: 'M' as const, heightCm: 178, goal: 'mantener' as const, protein_g_per_kg: 1.8 };
 const swim = { kind: 'swim' as const, rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol', srpe: 312 };
@@ -21,13 +30,16 @@ it('swimMet por RPE y estilo', () => {
 });
 
 it('exerciseKcalNet natación usa tiempo en movimiento, o 75% de la duración', () => {
-  expect(exerciseKcalNet({ kind: 'swim', rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol' }, 80)).toBeCloseTo(315.33, 1);
+  expect(exerciseKcalNet({ kind: 'swim', rpe: 6, durationMin: 52, movingMin: 43, stroke: 'crol' }, 80)).toBeCloseTo(
+    315.33,
+    1,
+  );
   expect(exerciseKcalNet({ kind: 'swim', rpe: 6, durationMin: 52, stroke: 'crol' }, 80)).toBeCloseTo(286, 0);
 });
 
 it('exerciseKcalNet gimnasio y otro', () => {
-  expect(exerciseKcalNet({ kind: 'gym', rpe: 5, durationMin: 60 }, 80)).toBeCloseTo(200, 5);  // (3.5-1)*80*1
-  expect(exerciseKcalNet({ kind: 'gym', rpe: 8, durationMin: 60 }, 80)).toBeCloseTo(320, 5);  // (5-1)*80*1
+  expect(exerciseKcalNet({ kind: 'gym', rpe: 5, durationMin: 60 }, 80)).toBeCloseTo(200, 5); // (3.5-1)*80*1
+  expect(exerciseKcalNet({ kind: 'gym', rpe: 8, durationMin: 60 }, 80)).toBeCloseTo(320, 5); // (5-1)*80*1
   expect(exerciseKcalNet({ kind: 'other', rpe: 5, durationMin: 30 }, 80)).toBeCloseTo(120, 5); // (4-1)*80*0.5
 });
 
@@ -55,14 +67,24 @@ it('dailyTargets aplica ajuste por objetivo', () => {
 });
 
 it('dailyTargets con objetivo alto deja carbos en g/kg', () => {
-  const t = dailyTargets({ profile: { ...profile, sex: 'M' }, weightKg: 60, age: 25, workouts: [{ ...swim, durationMin: 120, movingMin: 100, rpe: 8, srpe: 960 }] });
+  const t = dailyTargets({
+    profile: { ...profile, sex: 'M' },
+    weightKg: 60,
+    age: 25,
+    workouts: [{ ...swim, durationMin: 120, movingMin: 100, rpe: 8, srpe: 960 }],
+  });
   // carbos objetivo alto = 8*60 = 480; ¿cabe? kcal alta → se toma el menor
   expect(t.carbs_g).toBeLessThanOrEqual(480);
   expect(t.basis).toMatchObject({ load_class: 'alto' });
 });
 
 it('dailyTargets nunca da carbohidratos negativos', () => {
-  const t = dailyTargets({ profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 }, weightKg: 45, age: 60, workouts: [] });
+  const t = dailyTargets({
+    profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 },
+    weightKg: 45,
+    age: 60,
+    workouts: [],
+  });
   expect(t.carbs_g).toBeGreaterThanOrEqual(0);
   expect(t.fat_g).toBeGreaterThanOrEqual(0);
 });
@@ -84,7 +106,11 @@ it('dailyTargets nunca da grasas negativas cuando protein * 4 > kcal', () => {
 
 it('plannedExerciseEstimate estima kcal, carbs_bonus y water_ml según actividad y descanso devuelve ceros', () => {
   expect(plannedExerciseEstimate(null, 80)).toEqual({ kcal: 0, carbs_bonus: 0, water_ml: 0 });
-  expect(plannedExerciseEstimate({ activity: 'descanso', minutes: 60, coach: false }, 80)).toEqual({ kcal: 0, carbs_bonus: 0, water_ml: 0 });
+  expect(plannedExerciseEstimate({ activity: 'descanso', minutes: 60, coach: false }, 80)).toEqual({
+    kcal: 0,
+    carbs_bonus: 0,
+    water_ml: 0,
+  });
 
   const swimPlan = plannedExerciseEstimate({ activity: 'natacion', minutes: 60, coach: false }, 80);
   const swimCoach = plannedExerciseEstimate({ activity: 'natacion', minutes: 60, coach: true }, 80);
@@ -137,8 +163,12 @@ it('kcal activas: descuenta el entreno una sola vez, con el mayor entre MET y re
   const base = dailyTargets({ ...rest, workouts: [walk] });
   expect(dailyTargets({ ...rest, workouts: [walk], activeKcal: 648.5 })).toEqual(base);
   expect(dailyTargets({ ...rest, workouts: [walk], activeKcal: 900 }).basis.active_extra_kcal).toBe(252); // 900-300-348.5
-  expect(dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 350 }], activeKcal: 900 }).basis.active_extra_kcal).toBe(202);
-  expect(dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 100 }], activeKcal: 900 }).basis.active_extra_kcal).toBe(252);
+  expect(
+    dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 350 }], activeKcal: 900 }).basis.active_extra_kcal,
+  ).toBe(202);
+  expect(
+    dailyTargets({ ...rest, workouts: [{ ...walk, kcalDevice: 100 }], activeKcal: 900 }).basis.active_extra_kcal,
+  ).toBe(252);
 });
 
 it('kcal activas: descuenta la sesión planeada y tiene tope', () => {

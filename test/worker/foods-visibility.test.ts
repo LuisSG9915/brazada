@@ -12,30 +12,47 @@ const T1 = '2026-12-09T10:00:00.000Z';
 async function login(u: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${u}`,
+      u,
+    ),
   ]);
   return `sid=s_${u}`;
 }
 const get = (cookie: string, path: string) => SELF.fetch(`https://x${path}`, { headers: { cookie } });
 
 /** Alimento compartido (owner NULL) creado por `by` con estado de revisión dado. */
-async function shared(id: string, name: string, by: string, status: 'pendiente' | 'aprobado' | 'oculto', barcode: string) {
+async function shared(
+  id: string,
+  name: string,
+  by: string,
+  status: 'pendiente' | 'aprobado' | 'oculto',
+  barcode: string,
+) {
   await env.DB.prepare(
     `INSERT INTO foods (id, owner_user_id, source, barcode, name_es, aliases, kcal, protein_g, carbs_g, fat_g,
        verified, updated_at, created_by, review_status)
      VALUES (?, NULL, 'off', ?, ?, '', 410, 12, 72, 7.5, 0, ?, ?, ?)`,
-  ).bind(id, barcode, name, NOW, by, status).run();
+  )
+    .bind(id, barcode, name, NOW, by, status)
+    .run();
 }
 
 const names = async (cookie: string, q: string) =>
   (await (await get(cookie, `/api/foods?q=${encodeURIComponent(q)}`)).json<any[]>()).map((f) => f.name_es);
 
 const meal = (id: string): Mutation => ({
-  id, entity: 'meal', op: 'upsert', updated_at: T1,
+  id,
+  entity: 'meal',
+  op: 'upsert',
+  updated_at: T1,
   data: { id, eaten_at: '2026-12-09T18:00:00Z', slot: 'comida', input_mode: 'manual', updated_at: T1 } as any,
 });
 const mealItem = (id: string, meal_id: string, food_id: string): Mutation => ({
-  id, entity: 'meal_item', op: 'upsert', updated_at: T1,
+  id,
+  entity: 'meal_item',
+  op: 'upsert',
+  updated_at: T1,
   data: { id, meal_id, food_id, grams: 20, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, updated_at: T1 } as any,
 });
 
@@ -85,12 +102,16 @@ it('parse no resuelve match_id pendiente de otro', async () => {
   await login('u2');
   await shared('p1', 'Pan tostado zeta', 'u1', 'pendiente', '7501000111206');
   const provider: AiProvider = {
-    name: 'fake', model: 'fake',
+    name: 'fake',
+    model: 'fake',
     async complete() {
-      return { text: JSON.stringify({
-        items: [{ name_es: 'qqzzxx', match_id: 'p1', grams: 20, confidence: 0.9, visible: true }],
-        hidden_additions: [], question: null,
-      }) };
+      return {
+        text: JSON.stringify({
+          items: [{ name_es: 'qqzzxx', match_id: 'p1', grams: 20, confidence: 0.9, visible: true }],
+          hidden_additions: [],
+          question: null,
+        }),
+      };
     },
   };
   const r: any = await parseMeal({ env, userId: 'u2', provider }, { text: 'pan tostado', slot: 'desayuno' });

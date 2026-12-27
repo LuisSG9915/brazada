@@ -1,7 +1,8 @@
 import { parseCsv, insertFoodSql } from './seed-lib';
 
 export type SurveyFood = {
-  fdcId: number; description: string;
+  fdcId: number;
+  description: string;
   foodNutrients: { nutrient: { number: string }; amount: number }[];
   foodPortions: { portionDescription: string; gramWeight: number }[];
 };
@@ -11,8 +12,16 @@ export const MX_USDA_UPDATED_AT = '2026-12-15T00:00:00Z';
 
 /** nutrient.number del FNDDS → columna de foods. A diferencia de los platillos calculados, aquí el sodio SÍ es real. */
 const NUTRIENTS: Record<string, string> = {
-  '208': 'kcal', '203': 'protein_g', '205': 'carbs_g', '204': 'fat_g', '291': 'fiber_g',
-  '307': 'sodium_mg', '306': 'potassium_mg', '304': 'magnesium_mg', '301': 'calcium_mg', '303': 'iron_mg',
+  '208': 'kcal',
+  '203': 'protein_g',
+  '205': 'carbs_g',
+  '204': 'fat_g',
+  '291': 'fiber_g',
+  '307': 'sodium_mg',
+  '306': 'potassium_mg',
+  '304': 'magnesium_mg',
+  '301': 'calcium_mg',
+  '303': 'iron_mg',
 };
 
 /** Los taco con queso ya existentes ceden los alias de "taco de bistec" etc. al taco sin queso. */
@@ -35,9 +44,23 @@ export function pickPortion(food: SurveyFood, usdaPortion: string, factor: numbe
 
 export function buildUsdaRow(food: SurveyFood, map: Record<string, string>): Record<string, string> {
   const row: Record<string, string> = {
-    id: `usda_${food.fdcId}`, name_es: map.name_es, aliases: map.aliases, source: 'usda', source_ref: String(food.fdcId),
-    kcal: '', protein_g: '', carbs_g: '', fat_g: '', fiber_g: '', sodium_mg: '', potassium_mg: '', magnesium_mg: '', calcium_mg: '', iron_mg: '',
-    default_portion_g: String(pickPortion(food, map.usda_portion, Number(map.factor))), portion_label: map.portion_label,
+    id: `usda_${food.fdcId}`,
+    name_es: map.name_es,
+    aliases: map.aliases,
+    source: 'usda',
+    source_ref: String(food.fdcId),
+    kcal: '',
+    protein_g: '',
+    carbs_g: '',
+    fat_g: '',
+    fiber_g: '',
+    sodium_mg: '',
+    potassium_mg: '',
+    magnesium_mg: '',
+    calcium_mg: '',
+    iron_mg: '',
+    default_portion_g: String(pickPortion(food, map.usda_portion, Number(map.factor))),
+    portion_label: map.portion_label,
   };
   for (const n of food.foodNutrients) {
     const col = NUTRIENTS[n.nutrient.number];
@@ -50,7 +73,9 @@ export function buildMxUsdaSql(mapCsv: string, foods: SurveyFood[]): string {
   const byId = new Map(foods.map((f) => [String(f.fdcId), f]));
   const lines = ['-- Generado por scripts/build-mx-usda.ts desde data/mx-usda-map.csv. No editar a mano.'];
   for (const [id, aliases] of Object.entries(ALIAS_FIXES)) {
-    lines.push(`UPDATE foods SET aliases = '${aliases}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${id}';`);
+    lines.push(
+      `UPDATE foods SET aliases = '${aliases}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${id}';`,
+    );
   }
   for (const m of parseUsdaMap(mapCsv)) {
     const food = byId.get(m.fdc_id);

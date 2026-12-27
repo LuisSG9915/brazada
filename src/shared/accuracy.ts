@@ -79,7 +79,10 @@ export function sourceOf(row: Pick<AccuracyRow, 'input_mode' | 'grams_source'>):
  * Solo cuentan las correcciones (la persona cambió los gramos) de alimentos bien identificados.
  */
 export function buildAccuracyReport(rows: AccuracyRow[]): AccuracyReport {
-  const buckets = new Map<string, { source: AccuracySource; bucket: AccuracyBucket; abs: number[]; signed: number[] }>();
+  const buckets = new Map<
+    string,
+    { source: AccuracySource; bucket: AccuracyBucket; abs: number[]; signed: number[] }
+  >();
   let totalItems = 0;
   let unchanged = 0;
   let excluded = 0;
@@ -97,16 +100,31 @@ export function buildAccuracyReport(rows: AccuracyRow[]): AccuracyReport {
       if (r.ai_food_id !== r.food_id) misChanged++;
     }
     // Un platillo mal identificado tiene otro error (macros del alimento equivocado): va aparte.
-    if (r.ai_food_id != null && r.ai_food_id !== r.food_id) { excluded++; continue; }
+    if (r.ai_food_id != null && r.ai_food_id !== r.food_id) {
+      excluded++;
+      continue;
+    }
     // Menos/Más es un ajuste grueso de la persona, no una estimación de la IA.
-    if (r.grams_source === 'ajuste') { excluded++; continue; }
+    if (r.grams_source === 'ajuste') {
+      excluded++;
+      continue;
+    }
 
     const proposed = clampGrams(r.ai_grams * (r.cal_factor ?? 1)).grams;
-    if (!(proposed > 0)) { excluded++; continue; }
-    if (Math.abs(r.grams - proposed) <= Math.max(1, proposed * 0.02)) { unchanged++; continue; }
+    if (!(proposed > 0)) {
+      excluded++;
+      continue;
+    }
+    if (Math.abs(r.grams - proposed) <= Math.max(1, proposed * 0.02)) {
+      unchanged++;
+      continue;
+    }
 
     const ratio = r.grams / proposed;
-    if (ratio < RATIO_MIN || ratio > RATIO_MAX) { excluded++; continue; }
+    if (ratio < RATIO_MIN || ratio > RATIO_MAX) {
+      excluded++;
+      continue;
+    }
 
     const source = sourceOf(r);
     const bucket = bucketOf(r.ai_confidence);
@@ -119,8 +137,11 @@ export function buildAccuracyReport(rows: AccuracyRow[]): AccuracyReport {
   }
 
   const groups: AccuracyGroup[] = [...buckets.values()]
-    .sort((a, b) => SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source)
-      || BUCKET_ORDER.indexOf(a.bucket) - BUCKET_ORDER.indexOf(b.bucket))
+    .sort(
+      (a, b) =>
+        SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source) ||
+        BUCKET_ORDER.indexOf(a.bucket) - BUCKET_ORDER.indexOf(b.bucket),
+    )
     .map((g) => {
       const enough = g.abs.length >= MIN_ACCURACY_SAMPLES;
       const p90 = percentile(g.abs, 0.9);

@@ -9,30 +9,37 @@ declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url:
 // Shell de la app precargado; /api/* y /privacidad.html nunca pasan por el fallback SPA.
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//, /^\/ex-video\//] }));
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+    denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//, /^\/ex-video\//],
+  }),
+);
 
 // Web Share Target: guarda la imagen compartida en un cache temporal y abre /compartir.
 const SHARE_CACHE = 'brazada-share';
 const SHARED_IMAGE_URL = '/__shared_image__';
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'POST' || url.origin !== self.location.origin || url.pathname !== '/share-target') return;
-  event.respondWith((async () => {
-    try {
-      const form = await event.request.formData();
-      const file = form.get('image');
-      if (file instanceof Blob && file.size > 0) {
-        const cache = await caches.open(SHARE_CACHE);
-        await cache.put(
-          new Request(SHARED_IMAGE_URL),
-          new Response(file, { headers: { 'content-type': file.type || 'image/png' } }),
-        );
+  if (event.request.method !== 'POST' || url.origin !== self.location.origin || url.pathname !== '/share-target')
+    return;
+  event.respondWith(
+    (async () => {
+      try {
+        const form = await event.request.formData();
+        const file = form.get('image');
+        if (file instanceof Blob && file.size > 0) {
+          const cache = await caches.open(SHARE_CACHE);
+          await cache.put(
+            new Request(SHARED_IMAGE_URL),
+            new Response(file, { headers: { 'content-type': file.type || 'image/png' } }),
+          );
+        }
+      } catch {
+        // Si el formData falla, redirigimos igualmente para que la pantalla informe al usuario.
       }
-    } catch {
-      // Si el formData falla, redirigimos igualmente para que la pantalla informe al usuario.
-    }
-    return Response.redirect('/compartir', 303);
-  })());
+      return Response.redirect('/compartir', 303);
+    })(),
+  );
 });
 
 async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
@@ -47,26 +54,29 @@ const EX_CACHE_MAX = 240;
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex/')) return;
-  event.respondWith(caches.open(EX_CACHE).then(async (cache) => {
-    const hit = await cache.match(event.request);
-    if (hit) return hit;
-    try {
-      const res = await fetch(event.request);
-      if (res.ok) {
-        await cache.put(event.request, res.clone());
-        void trimCache(cache, EX_CACHE_MAX);
+  event.respondWith(
+    caches.open(EX_CACHE).then(async (cache) => {
+      const hit = await cache.match(event.request);
+      if (hit) return hit;
+      try {
+        const res = await fetch(event.request);
+        if (res.ok) {
+          await cache.put(event.request, res.clone());
+          void trimCache(cache, EX_CACHE_MAX);
+        }
+        return res;
+      } catch {
+        return new Response('', { status: 504, statusText: 'Offline' });
       }
-      return res;
-    } catch {
-      return new Response('', { status: 504, statusText: 'Offline' });
-    }
-  }));
+    }),
+  );
 });
 
 // Videos de ejercicios: se guardan completos (cache-first, FIFO max 80) y sintetizan 206 para Range offline.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex-video/')) return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/ex-video/'))
+    return;
   event.respondWith(
     caches.open(VIDEO_CACHE).then(
       (cache) => handleVideoFetch(event.request, cache),
@@ -79,18 +89,26 @@ self.addEventListener('fetch', (event) => {
 const WASM_CACHE = 'brazada-wasm-v1';
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.includes('/assets/') || !url.pathname.endsWith('.wasm')) return;
-  event.respondWith(caches.open(WASM_CACHE).then(async (cache) => {
-    const hit = await cache.match(event.request);
-    if (hit) return hit;
-    try {
-      const res = await fetch(event.request);
-      if (res.ok) void cache.put(event.request, res.clone());
-      return res;
-    } catch {
-      return new Response('', { status: 504, statusText: 'Offline' });
-    }
-  }));
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    !url.pathname.includes('/assets/') ||
+    !url.pathname.endsWith('.wasm')
+  )
+    return;
+  event.respondWith(
+    caches.open(WASM_CACHE).then(async (cache) => {
+      const hit = await cache.match(event.request);
+      if (hit) return hit;
+      try {
+        const res = await fetch(event.request);
+        if (res.ok) void cache.put(event.request, res.clone());
+        return res;
+      } catch {
+        return new Response('', { status: 504, statusText: 'Offline' });
+      }
+    }),
+  );
 });
 
 // Background Sync (Chrome Android): vacía la cola aunque la app esté cerrada.
@@ -151,7 +169,7 @@ self.addEventListener('notificationclick', (event) => {
   if (event.action === 'dismiss') return;
   const notifData = event.notification.data as SwNotificationData | undefined;
   const actionUrl = event.action
-    ? notifData?.actionUrls?.[event.action] ?? PUSH_ACTION_FALLBACK_URLS[event.action]
+    ? (notifData?.actionUrls?.[event.action] ?? PUSH_ACTION_FALLBACK_URLS[event.action])
     : undefined;
   const rawUrl = actionUrl || notifData?.url || '/comida/nueva';
   const targetUrl = new URL(rawUrl, self.location.origin).href;

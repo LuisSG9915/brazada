@@ -7,7 +7,8 @@ export function Meter({ value, range, min, max, label }: Props) {
   const zone = zoneFor(value, range);
   const span = max - min || 1;
   const pos = (n: number) => Math.max(0, Math.min(1, (n - min) / span)) * 100;
-  const a = pos(range.low), b = pos(range.high);
+  const a = pos(range.low),
+    b = pos(range.high);
   return (
     <div class={`meter zone-${zone}`} role="img" aria-label={`${label}: ${ZONE_LABEL[zone]}`}>
       <div class="meter-track">

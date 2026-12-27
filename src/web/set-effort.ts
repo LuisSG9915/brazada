@@ -5,9 +5,14 @@ import type { PlayerStep } from './rutina-player';
 
 /** Cómo estuvo la serie, en palabras. Se guarda como repeticiones en reserva (RIR). */
 export type SetEffort = 'facil' | 'bien' | 'pesada';
-export const SET_EFFORTS: [SetEffort, string][] = [['facil', 'Fácil'], ['bien', 'Bien'], ['pesada', 'Pesada']];
+export const SET_EFFORTS: [SetEffort, string][] = [
+  ['facil', 'Fácil'],
+  ['bien', 'Bien'],
+  ['pesada', 'Pesada'],
+];
 
-export const rirOf = (e: SetEffort, target: number): number => (e === 'facil' ? target + 2 : e === 'bien' ? target : Math.max(0, target - 1));
+export const rirOf = (e: SetEffort, target: number): number =>
+  e === 'facil' ? target + 2 : e === 'bien' ? target : Math.max(0, target - 1);
 export const effortOf = (rir: string, target: number): SetEffort | null =>
   rir.trim() === '' ? null : (SET_EFFORTS.find(([e]) => rirOf(e, target) === Number(rir))?.[0] ?? null);
 
@@ -16,7 +21,8 @@ const LB_STEP = 5;
 const PLAIN_STEP = 2;
 export const EMPTY_BAR: Record<UnitSystem, number> = { metric: 20, imperial: 45 };
 export const equipOf = (s: PlayerStep) => LOAD[s.exercise_id]?.equip ?? s.place ?? '';
-export const jumpOf = (s: PlayerStep, units: UnitSystem): number => (units === 'imperial' ? LB_STEP : WEIGHT_STEP[equipOf(s)] ?? PLAIN_STEP);
+export const jumpOf = (s: PlayerStep, units: UnitSystem): number =>
+  units === 'imperial' ? LB_STEP : (WEIGHT_STEP[equipOf(s)] ?? PLAIN_STEP);
 
 /** Sube o baja un escalón, en la unidad de la pantalla. Nunca a cero ni por debajo de la barra vacía. */
 export function stepWeight(weight: string, dir: 1 | -1, step: PlayerStep, units: UnitSystem): string {

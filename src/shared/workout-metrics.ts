@@ -2,13 +2,35 @@
 
 /** Métricas que solo aporta el reloj: una edición manual no debe borrarlas al mandar null. */
 export const DEVICE_METRICS = [
-  'avg_hr', 'max_hr', 'kcal_device', 'swolf', 'steps', 'avg_cadence_spm',
-  'aerobic_te', 'anaerobic_te', 'vo2max', 'recovery_h', 'hr_zones',
+  'avg_hr',
+  'max_hr',
+  'kcal_device',
+  'swolf',
+  'steps',
+  'avg_cadence_spm',
+  'aerobic_te',
+  'anaerobic_te',
+  'vo2max',
+  'recovery_h',
+  'hr_zones',
 ] as const;
 
 export const DEVICE_COLS = [
-  'activity', 'avg_hr', 'max_hr', 'kcal_device', 'steps', 'avg_cadence_spm', 'ascent_m', 'descent_m',
-  'aerobic_te', 'anaerobic_te', 'vo2max', 'recovery_h', 'hr_zones', 'swolf', 'moving_min',
+  'activity',
+  'avg_hr',
+  'max_hr',
+  'kcal_device',
+  'steps',
+  'avg_cadence_spm',
+  'ascent_m',
+  'descent_m',
+  'aerobic_te',
+  'anaerobic_te',
+  'vo2max',
+  'recovery_h',
+  'hr_zones',
+  'swolf',
+  'moving_min',
 ] as const;
 
 export type DeviceMetrics = {
@@ -31,18 +53,37 @@ export type DeviceMetrics = {
 };
 
 export const ACTIVITY_LABEL: Record<string, string> = {
-  natacion: 'Natación', fuerza: 'Ejercicios', casa: 'En casa', caminata: 'Caminata', carrera: 'Carrera', bici: 'Bici', futbol: 'Fútbol', cardio: 'Cardio', otro: 'Entreno',
+  natacion: 'Natación',
+  fuerza: 'Ejercicios',
+  casa: 'En casa',
+  caminata: 'Caminata',
+  carrera: 'Carrera',
+  bici: 'Bici',
+  futbol: 'Fútbol',
+  cardio: 'Cardio',
+  otro: 'Entreno',
 };
 
-export const ZONE_LABELS = ['Aeróbica básica', 'Aeróbica avanzada', 'Umbral láctico', 'Anaeróbica básica', 'Anaeróbica avanzada'];
+export const ZONE_LABELS = [
+  'Aeróbica básica',
+  'Aeróbica avanzada',
+  'Umbral láctico',
+  'Anaeróbica básica',
+  'Anaeróbica avanzada',
+];
 
 export function parseZones(z: DeviceMetrics['hr_zones']): number[] | null {
   if (z == null) return null;
   let arr: unknown = z;
   if (typeof z === 'string') {
-    try { arr = JSON.parse(z); } catch { return null; }
+    try {
+      arr = JSON.parse(z);
+    } catch {
+      return null;
+    }
   }
-  if (!Array.isArray(arr) || arr.length !== 5 || !arr.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  if (!Array.isArray(arr) || arr.length !== 5 || !arr.every((x) => typeof x === 'number' && Number.isFinite(x)))
+    return null;
   return arr as number[];
 }
 
@@ -57,7 +98,9 @@ export function paceLabel(durationMin: number | null | undefined, distanceM: num
 const fmt = (v: number, digits = 1) => (Number.isInteger(v) ? String(v) : v.toFixed(digits));
 
 /** Lista [etiqueta, valor] de los datos del reloj presentes, en orden de lectura. */
-export function deviceMetricItems(w: DeviceMetrics & { duration_min?: number | null; distance_m?: number | null; kind?: string }): [string, string][] {
+export function deviceMetricItems(
+  w: DeviceMetrics & { duration_min?: number | null; distance_m?: number | null; kind?: string },
+): [string, string][] {
   const out: [string, string][] = [];
   if (w.avg_hr != null || w.max_hr != null) {
     out.push(['FC media / máx', `${w.avg_hr ?? '–'} / ${w.max_hr ?? '–'} lpm`]);
@@ -69,7 +112,10 @@ export function deviceMetricItems(w: DeviceMetrics & { duration_min?: number | n
   if (w.steps != null) out.push(['Pasos', w.steps.toLocaleString('es-MX')]);
   if (w.avg_cadence_spm != null) out.push(['Cadencia', `${w.avg_cadence_spm} pasos/min`]);
   if (w.ascent_m != null || w.descent_m != null) {
-    out.push(['Ascenso / descenso', `${w.ascent_m != null ? fmt(w.ascent_m) : '–'} / ${w.descent_m != null ? fmt(w.descent_m) : '–'} m`]);
+    out.push([
+      'Ascenso / descenso',
+      `${w.ascent_m != null ? fmt(w.ascent_m) : '–'} / ${w.descent_m != null ? fmt(w.descent_m) : '–'} m`,
+    ]);
   }
   if (w.kcal_device != null) out.push(['Kcal del reloj', String(Math.round(w.kcal_device))]);
   if (w.aerobic_te != null) out.push(['Efecto aeróbico', `${fmt(w.aerobic_te)} · ${teLabel(w.aerobic_te)}`]);

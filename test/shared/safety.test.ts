@@ -1,7 +1,11 @@
 import { it, expect } from 'vitest';
 import {
-  ED_SCREEN_QUESTIONS, ageFromBirthDate, edScreenPositive, effectiveGoal,
-  goalBlockedReason, kcalSafetyFloor,
+  ED_SCREEN_QUESTIONS,
+  ageFromBirthDate,
+  edScreenPositive,
+  effectiveGoal,
+  goalBlockedReason,
+  kcalSafetyFloor,
 } from '../../src/shared/safety';
 import { computeWeeklyBuffer, dailyTargets } from '../../src/shared/targets';
 
@@ -35,7 +39,12 @@ it('pisos calóricos por sexo y edad', () => {
 
 it('dailyTargets ignora el déficit de un menor y lo marca en basis', () => {
   const t = dailyTargets({ profile, weightKg: 60, age: 16, workouts: [] });
-  expect(t.basis).toMatchObject({ goal_requested: 'perder', goal_effective: 'mantener', safety_override: true, goal_adjust: 0 });
+  expect(t.basis).toMatchObject({
+    goal_requested: 'perder',
+    goal_effective: 'mantener',
+    safety_override: true,
+    goal_adjust: 0,
+  });
   const adult = dailyTargets({ profile, weightKg: 60, age: 30, workouts: [] });
   expect(t.kcal).toBeGreaterThan(adult.kcal);
 });
@@ -48,7 +57,9 @@ it('dailyTargets ignora el déficit con cribado positivo', () => {
 it('dailyTargets aplica el piso calórico de seguridad', () => {
   const t = dailyTargets({
     profile: { sex: 'F', heightCm: 150, goal: 'mantener', protein_g_per_kg: 1.8 },
-    weightKg: 45, age: 60, workouts: [],
+    weightKg: 45,
+    age: 60,
+    workouts: [],
   });
   expect(t.kcal).toBe(1200);
   expect(t.basis).toMatchObject({ safety_floor: 1200, safety_floor_applied: true });

@@ -7,9 +7,12 @@ import { localStreak } from '../../src/web/streak';
 import { StreakBadge } from '../../src/web/components/StreakBadge';
 
 const TODAY = '2026-12-12';
-const meal = (date: string, extra: Record<string, unknown> = {}) => localDb.table('meal').put({ id: `m_${date}_${Math.random()}`, local_date: date, ...extra });
+const meal = (date: string, extra: Record<string, unknown> = {}) =>
+  localDb.table('meal').put({ id: `m_${date}_${Math.random()}`, local_date: date, ...extra });
 
-beforeEach(async () => { await Promise.all(localDb.tables.map((t) => t.clear())); });
+beforeEach(async () => {
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+});
 
 it('cuenta días seguidos hasta hoy', async () => {
   for (const d of [0, 1, 2]) await meal(addDays(TODAY, -d));
@@ -23,7 +26,9 @@ it('si hoy aún no hay comida la racha cuenta desde ayer', async () => {
 });
 
 it('comidas borradas no cuentan; un hueco se perdona y dos seguidos la cortan', async () => {
-  await meal(TODAY); await meal(addDays(TODAY, -1), { deleted_at: '2026-12-11T00:00:00Z' }); await meal(addDays(TODAY, -2));
+  await meal(TODAY);
+  await meal(addDays(TODAY, -1), { deleted_at: '2026-12-11T00:00:00Z' });
+  await meal(addDays(TODAY, -2));
   expect(await localStreak(TODAY)).toBe(2);
   expect(await localStreak('2025-01-01')).toBe(0);
 });

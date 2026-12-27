@@ -1,13 +1,18 @@
 import { syncNow } from './sync';
 
 export class TimeoutError extends Error {
-  constructor(ms: number) { super(`sin respuesta en ${ms} ms`); this.name = 'TimeoutError'; }
+  constructor(ms: number) {
+    super(`sin respuesta en ${ms} ms`);
+    this.name = 'TimeoutError';
+  }
 }
 
 /** Rechaza si la promesa no termina a tiempo. No la cancela: solo deja de esperarla. */
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
-  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new TimeoutError(ms)), ms); });
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TimeoutError(ms)), ms);
+  });
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 

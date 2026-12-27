@@ -19,7 +19,8 @@ beforeEach(async () => {
 function fake(steps: Array<string | Error>) {
   const tiers: AiTier[] = [];
   const provider: AiProvider = {
-    name: 'fake', model: 'm',
+    name: 'fake',
+    model: 'm',
     async complete(_r, tier) {
       tiers.push(tier);
       const s = steps[tiers.length - 1];
@@ -34,8 +35,13 @@ const rows = async () =>
 const ctx = (provider: AiProvider) => ({ env, userId: 'u1', kind: 'test', provider });
 
 async function seedRuns(n: number, date: string) {
-  await env.DB.batch(Array.from({ length: n }, () =>
-    env.DB.prepare("INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-09T00:00:00Z')").bind(newId(), date)));
+  await env.DB.batch(
+    Array.from({ length: n }, () =>
+      env.DB.prepare(
+        "INSERT INTO ai_runs (id,user_id,kind,provider,model,status,local_date,created_at) VALUES (?,'u1','k','p','m','ok',?,'2026-12-09T00:00:00Z')",
+      ).bind(newId(), date),
+    ),
+  );
 }
 const today = () => localDate(new Date().toISOString(), 'America/Mexico_City');
 
@@ -45,9 +51,20 @@ it('standard válido → ok, 1 fila ai_runs status ok con tokens y cost_usd', as
   expect(r.ok).toBe(true);
   const rs = await rows();
   expect(rs).toHaveLength(1);
-  expect(rs[0]).toMatchObject({ status: 'ok', input_tokens: 1000, output_tokens: 500, kind: 'test', provider: 'fake', model: 'm', local_date: today() });
+  expect(rs[0]).toMatchObject({
+    status: 'ok',
+    input_tokens: 1000,
+    output_tokens: 500,
+    kind: 'test',
+    provider: 'fake',
+    model: 'm',
+    local_date: today(),
+  });
   expect(rs[0].cost_usd).toBeCloseTo((1000 * 0.3 + 500 * 1.2) / 1e6, 10);
-  if (r.ok) { expect(r.data).toEqual({ a: 1 }); expect(r.runId).toBe(rs[0].id); }
+  if (r.ok) {
+    expect(r.data).toEqual({ a: 1 });
+    expect(r.runId).toBe(rs[0].id);
+  }
 });
 
 it('standard inválido → strong válido → ok, 2 filas (invalid, ok); el 2º intento usa tier strong', async () => {
@@ -93,7 +110,10 @@ it('filas de ayer no cuentan para la cuota', async () => {
 });
 
 function fakeEnv(over: Record<string, unknown> = {}) {
-  const run = vi.fn(async (..._a: unknown[]) => ({ choices: [{ message: { content: '{"a":1}' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+  const run = vi.fn(async (..._a: unknown[]) => ({
+    choices: [{ message: { content: '{"a":1}' } }],
+    usage: { prompt_tokens: 10, completion_tokens: 5 },
+  }));
   return { run, e: { ...env, AI: { run }, ...over } as any };
 }
 
@@ -102,13 +122,20 @@ it('workersAi: modelo AI_MODEL, reasoning none/high, json_schema strict, gateway
   const p = workersAi(e);
   expect(p.name).toBe('workers-ai');
   expect(p.model).toBe(env.AI_MODEL);
-  const out = await p.complete({ system: 'S', user: 'U', jsonSchema: { name: 'n', schema: { type: 'object' } } }, 'standard');
+  const out = await p.complete(
+    { system: 'S', user: 'U', jsonSchema: { name: 'n', schema: { type: 'object' } } },
+    'standard',
+  );
   expect(out).toEqual({ text: '{"a":1}', inputTokens: 10, outputTokens: 5 });
   const [model, body, opts] = run.mock.calls[0] as any[];
   expect(model).toBe(env.AI_MODEL);
   expect(body).toMatchObject({
-    messages: [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }],
-    max_completion_tokens: 2048, reasoning_effort: 'none',
+    messages: [
+      { role: 'system', content: 'S' },
+      { role: 'user', content: 'U' },
+    ],
+    max_completion_tokens: 2048,
+    reasoning_effort: 'none',
     response_format: { type: 'json_schema', json_schema: { name: 'n', schema: { type: 'object' }, strict: true } },
   });
   expect(opts).toEqual({ gateway: { id: 'brazada' }, extraHeaders: { 'cf-aig-collect-log-payload': 'false' } });

@@ -31,7 +31,17 @@ it.each(LINKS)('«%s» es un enlace directo a %s', (name, href) => {
 it('no repite avances ni ajustes: cada cosa vive en su pestaña', () => {
   const { container } = render(<Descubre />);
   const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href') ?? '');
-  for (const gone of ['/revision', '/hallazgos', '/plan', '/sueno', '/respiracion', '/checkin', '/comida/nueva?captura=foto', '/comida/nueva?captura=voz']) expect(hrefs).not.toContain(gone);
+  for (const gone of [
+    '/revision',
+    '/hallazgos',
+    '/plan',
+    '/sueno',
+    '/respiracion',
+    '/checkin',
+    '/comida/nueva?captura=foto',
+    '/comida/nueva?captura=voz',
+  ])
+    expect(hrefs).not.toContain(gone);
   expect(hrefs.some((h) => h.startsWith('/perfil'))).toBe(false);
   expect(screen.queryByRole('heading', { name: 'En progreso' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Ajustes útiles' })).toBeNull();

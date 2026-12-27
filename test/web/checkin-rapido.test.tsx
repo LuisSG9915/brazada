@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 
 const save = vi.fn(async (_table: string, _row: Record<string, unknown>) => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 
@@ -27,9 +30,18 @@ it('tres toques guardan el check-in en escala Hooper y terminan solos', async ()
   tap('¿Algún dolor o molestia? No');
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(save).toHaveBeenCalledTimes(1);
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    sleep_quality: 2, fatigue: 6, stress: 4, soreness: 2, pain_regions: null, source: 'manual', local_date: expect.any(String),
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({
+      sleep_quality: 2,
+      fatigue: 6,
+      stress: 4,
+      soreness: 2,
+      pain_regions: null,
+      source: 'manual',
+      local_date: expect.any(String),
+    }),
+  );
 });
 
 it('responder de nuevo cambia la respuesta antes del tercer toque y con dolor despliega zonas sin guardar aún', async () => {
@@ -45,9 +57,15 @@ it('responder de nuevo cambia la respuesta antes del tercer toque y con dolor de
   expect(screen.getByRole('button', { name: 'General' })).toBeTruthy();
   tap('Guardar');
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    sleep_quality: 4, fatigue: 2, soreness: 4, pain_regions: null,
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({
+      sleep_quality: 4,
+      fatigue: 2,
+      soreness: 4,
+      pain_regions: null,
+    }),
+  );
 });
 
 it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera pain_regions válido para readiness.ts', async () => {
@@ -66,13 +84,15 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(save).toHaveBeenCalledTimes(1);
   const savedPayload = save.mock.calls[0][1] as Record<string, unknown>;
-  expect(savedPayload).toEqual(expect.objectContaining({
-    sleep_quality: 2,
-    fatigue: 4,
-    stress: 4,
-    soreness: 6,
-    source: 'manual',
-  }));
+  expect(savedPayload).toEqual(
+    expect.objectContaining({
+      sleep_quality: 2,
+      fatigue: 4,
+      stress: 4,
+      soreness: 6,
+      source: 'manual',
+    }),
+  );
   const parsed = JSON.parse(savedPayload.pain_regions as string);
   expect(parsed).toEqual([
     { region: 'hombro_der', level: 6 },
@@ -91,13 +111,9 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
     workouts28d: [],
     yesterdayGymMuscles: [],
   });
-  expect(constraints.codes).toEqual(expect.arrayContaining([
-    'sin_paletas',
-    'sin_mariposa',
-    'pull_limitado',
-    'sin_empuje_hombro',
-    'sin_carga_axial',
-  ]));
+  expect(constraints.codes).toEqual(
+    expect.arrayContaining(['sin_paletas', 'sin_mariposa', 'pull_limitado', 'sin_empuje_hombro', 'sin_carga_axial']),
+  );
 });
 
 it('flujo con dolor Leve en Hombro der. activa protección suave y preserva sueño/fases de Health Connect', async () => {
@@ -132,25 +148,27 @@ it('flujo con dolor Leve en Hombro der. activa protección suave y preserva sue�
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   const savedPayload = save.mock.calls[0][1] as Record<string, unknown>;
-  expect(savedPayload).toEqual(expect.objectContaining({
-    local_date: today,
-    sleep_quality: 2,
-    fatigue: 2,
-    stress: 4,
-    soreness: 4,
-    sleep_h: 7.5,
-    bed_time: '23:00',
-    wake_time: '06:30',
-    resting_hr: 52,
-    hrv_ms: 61,
-    deep_min: 93,
-    rem_min: 101,
-    light_min: 225,
-    awake_min: 16,
-    awakenings: 2,
-    sleep_stages: stages,
-    pain_regions: JSON.stringify([{ region: 'hombro_der', level: 3 }]),
-  }));
+  expect(savedPayload).toEqual(
+    expect.objectContaining({
+      local_date: today,
+      sleep_quality: 2,
+      fatigue: 2,
+      stress: 4,
+      soreness: 4,
+      sleep_h: 7.5,
+      bed_time: '23:00',
+      wake_time: '06:30',
+      resting_hr: 52,
+      hrv_ms: 61,
+      deep_min: 93,
+      rem_min: 101,
+      light_min: 225,
+      awake_min: 16,
+      awakenings: 2,
+      sleep_stages: stages,
+      pain_regions: JSON.stringify([{ region: 'hombro_der', level: 3 }]),
+    }),
+  );
 
   const { constraints } = deriveReadinessAndConstraints({
     date: today,
@@ -172,11 +190,24 @@ it('save() de la base local fusiona la fila: mandar null no borra VFC, FC en rep
   const { save: realSave } = await vi.importActual<typeof import('../../src/web/db/local')>('../../src/web/db/local');
   const today = todayLocal();
   await localDb.table('wellness').put({
-    id: today, local_date: today, sleep_h: 7.1, resting_hr: 55, hrv_ms: 62.5,
-    deep_min: 90, source: 'health_connect', updated_at: `${today}T08:00:00.000Z`,
+    id: today,
+    local_date: today,
+    sleep_h: 7.1,
+    resting_hr: 55,
+    hrv_ms: 62.5,
+    deep_min: 90,
+    source: 'health_connect',
+    updated_at: `${today}T08:00:00.000Z`,
   });
   // Pantalla que solo conoce el ánimo (MoodPicker de una versión anterior o un cliente viejo).
-  await realSave('wellness', { local_date: today, mood: 4, sleep_h: null, resting_hr: null, hrv_ms: null, deep_min: null });
+  await realSave('wellness', {
+    local_date: today,
+    mood: 4,
+    sleep_h: null,
+    resting_hr: null,
+    hrv_ms: null,
+    deep_min: null,
+  });
   const row = await localDb.table('wellness').get(today);
   expect(row).toMatchObject({ sleep_h: 7.1, resting_hr: 55, hrv_ms: 62.5, deep_min: 90, mood: 4 });
   const outbox = await localDb.outbox.where('id').equals(today).toArray();
@@ -219,24 +250,27 @@ it('check-in rápido preserva sueño, vitales y fases de Health Connect ya guard
   tap('¿Algún dolor o molestia? No');
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    local_date: today,
-    sleep_quality: 2,
-    fatigue: 4,
-    stress: 4,
-    soreness: 2,
-    sleep_h: 7.4,
-    bed_time: '23:15',
-    wake_time: '06:39',
-    resting_hr: 51,
-    hrv_ms: 63.5,
-    deep_min: 90,
-    rem_min: 105,
-    light_min: 230,
-    awake_min: 19,
-    awakenings: 2,
-    sleep_stages: stages,
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({
+      local_date: today,
+      sleep_quality: 2,
+      fatigue: 4,
+      stress: 4,
+      soreness: 2,
+      sleep_h: 7.4,
+      bed_time: '23:15',
+      wake_time: '06:39',
+      resting_hr: 51,
+      hrv_ms: 63.5,
+      deep_min: 90,
+      rem_min: 105,
+      light_min: 230,
+      awake_min: 19,
+      awakenings: 2,
+      sleep_stages: stages,
+    }),
+  );
 });
 
 it('CheckIn detallado precarga sueño y vitales existentes y preserva fases al guardar sin editarlas', async () => {
@@ -275,21 +309,24 @@ it('CheckIn detallado precarga sueño y vitales existentes y preserva fases al g
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    local_date: today,
-    fatigue: 3,
-    sleep_h: 7.2,
-    bed_time: '23:10',
-    wake_time: '06:30',
-    resting_hr: 53,
-    hrv_ms: 58,
-    deep_min: 80,
-    rem_min: 100,
-    light_min: 240,
-    awake_min: 12,
-    awakenings: 1,
-    sleep_stages: stages,
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({
+      local_date: today,
+      fatigue: 3,
+      sleep_h: 7.2,
+      bed_time: '23:10',
+      wake_time: '06:30',
+      resting_hr: 53,
+      hrv_ms: 58,
+      deep_min: 80,
+      rem_min: 100,
+      light_min: 240,
+      awake_min: 12,
+      awakenings: 1,
+      sleep_stages: stages,
+    }),
+  );
 });
 
 it('CheckIn detallado permite sobrescribir horas de sueño manteniendo vitales y fases existentes', async () => {
@@ -322,19 +359,22 @@ it('CheckIn detallado permite sobrescribir horas de sueño manteniendo vitales y
   fireEvent.click(screen.getByRole('button', { name: 'Guardar check-in' }));
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({
-    sleep_h: 7.8,
-    bed_time: '23:00',
-    wake_time: '06:00',
-    resting_hr: 50,
-    hrv_ms: 60,
-    deep_min: 85,
-    rem_min: 95,
-    light_min: 220,
-    awake_min: 20,
-    awakenings: 1,
-    sleep_stages: '[["deep","a","b"]]',
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'wellness',
+    expect.objectContaining({
+      sleep_h: 7.8,
+      bed_time: '23:00',
+      wake_time: '06:00',
+      resting_hr: 50,
+      hrv_ms: 60,
+      deep_min: 85,
+      rem_min: 95,
+      light_min: 220,
+      awake_min: 20,
+      awakenings: 1,
+      sleep_stages: '[["deep","a","b"]]',
+    }),
+  );
 });
 
 it('el dolor se guarda del lado elegido y el resumen del check-in queda para Hoy', async () => {
@@ -360,7 +400,9 @@ it('el ánimo elegido se guarda con el check-in y sin elegirlo no se toca', asyn
   const first = render(<CheckIn onDone={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '¿Cómo te sientes? Bien' }));
   answer();
-  await waitFor(() => expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ mood: 4, sleep_quality: 2 })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ mood: 4, sleep_quality: 2 })),
+  );
   first.unmount();
   save.mockClear();
   render(<CheckIn onDone={vi.fn()} />);

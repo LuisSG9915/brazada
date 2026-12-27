@@ -31,12 +31,20 @@ export async function enableHcWrite(): Promise<boolean> {
   if (!isHealthConnectHost()) return false;
   const st = await Health.requestAuthorization({ write: WRITE_TYPES });
   if (!st.writeAuthorized.some((t) => WRITE_TYPES.includes(t))) return false;
-  try { localStorage.setItem(KEY, JSON.stringify({ on: true, since: new Date().toISOString() })); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ on: true, since: new Date().toISOString() }));
+  } catch {
+    /* sin almacenamiento */
+  }
   return true;
 }
 
 export function disableHcWrite(): void {
-  try { localStorage.removeItem(KEY); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 type Row = Record<string, unknown> & { id: string; deleted_at?: string | null };
@@ -57,7 +65,12 @@ let running: Promise<{ water: number; meals: number }> | null = null;
 
 /** Escribe lo pendiente. Seguro de llamar muchas veces; nunca lanza. */
 export function pushToHealthConnect(): Promise<{ water: number; meals: number }> {
-  if (!running) running = run().catch(() => ({ water: 0, meals: 0 })).finally(() => { running = null; });
+  if (!running)
+    running = run()
+      .catch(() => ({ water: 0, meals: 0 }))
+      .finally(() => {
+        running = null;
+      });
   return running;
 }
 
@@ -90,13 +103,27 @@ async function run(): Promise<{ water: number; meals: number }> {
       const at = String(m.eaten_at ?? '');
       if (m.deleted_at || ledger[m.id] || at < cfg.since) continue;
       if (now - Date.parse(String(m.updated_at ?? at)) < SETTLE_MS) continue; // aún se puede estar editando
-      const items = ((await localDb.table('meal_item').where('meal_id').equals(m.id).toArray()) as Row[]).filter((i) => !i.deleted_at);
+      const items = ((await localDb.table('meal_item').where('meal_id').equals(m.id).toArray()) as Row[]).filter(
+        (i) => !i.deleted_at,
+      );
       // Los nutrientes los calcula el servidor: sin ellos todavía, se reintenta en la próxima sincronización.
       if (items.length === 0 || items.some((i) => num(i.kcal) == null)) continue;
       const kcal = items.reduce((a, i) => a + (num(i.kcal) ?? 0), 0);
       const protein = items.reduce((a, i) => a + (num(i.protein_g) ?? 0), 0);
-      if (can('dietaryEnergyConsumed') && kcal > 0) await Health.saveSample({ dataType: 'dietaryEnergyConsumed', value: Math.round(kcal), unit: 'kilocalorie', startDate: at });
-      if (can('dietaryProtein') && protein > 0) await Health.saveSample({ dataType: 'dietaryProtein', value: Math.round(protein * 10) / 10, unit: 'gram', startDate: at });
+      if (can('dietaryEnergyConsumed') && kcal > 0)
+        await Health.saveSample({
+          dataType: 'dietaryEnergyConsumed',
+          value: Math.round(kcal),
+          unit: 'kilocalorie',
+          startDate: at,
+        });
+      if (can('dietaryProtein') && protein > 0)
+        await Health.saveSample({
+          dataType: 'dietaryProtein',
+          value: Math.round(protein * 10) / 10,
+          unit: 'gram',
+          startDate: at,
+        });
       await markWritten(ledger, m.id);
       out.meals++;
     }

@@ -6,7 +6,13 @@ import { EMPTY_BAR, equipOf, jumpOf } from './set-effort';
 export type RampSet = { weight: string; reps: number };
 
 /** Compuestos, por la zona que preparan. Los aislados van con menos carga y no lo necesitan. */
-const ZONE: Record<string, string> = { pecho: 'empuje', hombro: 'empuje', jalon: 'jalon', rodilla: 'rodilla', cadera: 'cadera' };
+const ZONE: Record<string, string> = {
+  pecho: 'empuje',
+  hombro: 'empuje',
+  jalon: 'jalon',
+  rodilla: 'rodilla',
+  cadera: 'cadera',
+};
 const zoneOf = (id: string) => ZONE[LOAD[id]?.family ?? ''];
 
 /** Por debajo de `min` no hacen falta; por debajo de `two` basta una. */
@@ -21,7 +27,12 @@ const MAX_PART = 0.85;
  * Series de aproximación antes de la primera serie pesada de cada zona, en la unidad de la pantalla.
  * Son una guía: no se registran ni cuentan como volumen.
  */
-export function rampSets(step: PlayerStep, weight: string, logged: Pick<LoggedEntry, 'exercise_id' | 'block'>[], units: UnitSystem): RampSet[] {
+export function rampSets(
+  step: PlayerStep,
+  weight: string,
+  logged: Pick<LoggedEntry, 'exercise_id' | 'block'>[],
+  units: UnitSystem,
+): RampSet[] {
   const zone = zoneOf(step.exercise_id);
   const work = Number(weight);
   if (step.block || !zone || !Number.isFinite(work)) return [];
@@ -31,7 +42,13 @@ export function rampSets(step: PlayerStep, weight: string, logged: Pick<LoggedEn
   if (work < min) return [];
   const jump = jumpOf(step, units);
   const floor = equip === 'barra' ? EMPTY_BAR[units] : jump;
-  const plan: [number, number][] = work < two ? [[0.6, 8]] : [[0.5, 8], [0.75, 4]];
+  const plan: [number, number][] =
+    work < two
+      ? [[0.6, 8]]
+      : [
+          [0.5, 8],
+          [0.75, 4],
+        ];
   const out: RampSet[] = [];
   for (const [part, reps] of plan) {
     const w = Math.max(floor, Math.floor((work * part) / jump) * jump);

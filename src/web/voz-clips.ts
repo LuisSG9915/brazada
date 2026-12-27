@@ -22,7 +22,11 @@ const VOZ_CACHE = 'brazada-voz-v1';
 const loading = new Map<string, Promise<ArrayBuffer>>();
 
 const openCache = async (): Promise<Cache | null> => {
-  try { return typeof caches === 'undefined' ? null : await caches.open(VOZ_CACHE); } catch { return null; }
+  try {
+    return typeof caches === 'undefined' ? null : await caches.open(VOZ_CACHE);
+  } catch {
+    return null;
+  }
 };
 
 async function loadClip(url: string): Promise<ArrayBuffer> {
@@ -32,7 +36,8 @@ async function loadClip(url: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`clip ${res.status}`);
   // Un archivo que ya no existe responde index.html con 200: no se guarda.
-  if (cache && res.headers.get('content-type')?.startsWith('audio/')) await cache.put(url, res.clone()).catch(() => undefined);
+  if (cache && res.headers.get('content-type')?.startsWith('audio/'))
+    await cache.put(url, res.clone()).catch(() => undefined);
   return res.arrayBuffer();
 }
 
@@ -59,15 +64,20 @@ export async function prefetchClips(texts: string[]): Promise<void> {
 
 /** Con mala señal, un aviso tarde confunde: pasado este tiempo lo dice la voz del sistema. */
 const LOAD_TIMEOUT_MS = 1500;
-const inTime = <T>(p: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error('clip lento')), LOAD_TIMEOUT_MS);
-  p.then(resolve, reject).finally(() => clearTimeout(t));
-});
+const inTime = <T>(p: Promise<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('clip lento')), LOAD_TIMEOUT_MS);
+    p.then(resolve, reject).finally(() => clearTimeout(t));
+  });
 
 export function stopClips(): void {
   generation += 1;
   for (const source of playing) {
-    try { source.stop(); } catch { /* ya terminó */ }
+    try {
+      source.stop();
+    } catch {
+      /* ya terminó */
+    }
   }
   playing = [];
 }

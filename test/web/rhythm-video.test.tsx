@@ -32,7 +32,10 @@ const FRAMES = {
   ] as any,
 };
 
-const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const advance = (ms: number) =>
+  act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
 const noop = () => undefined;
 
 const baseRepProps = {
@@ -170,9 +173,13 @@ describe('RepStage con video', () => {
 
   it('si play() rechaza no genera unhandledRejection', async () => {
     const rejections: unknown[] = [];
-    const onRejection = (reason: unknown) => { rejections.push(reason); };
+    const onRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
     process.on('unhandledRejection', onRejection);
-    playSpy.mockImplementation(() => Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' })));
+    playSpy.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' })),
+    );
 
     try {
       render(<RepStage {...baseRepProps} />);

@@ -22,7 +22,9 @@ export function FindingCard({ today }: { today: string }) {
       else await localDb.meta.delete(CACHE_KEY);
       if (alive) setFinding(first);
     })().catch(() => undefined); // sin señal queda el último guardado
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [today]);
 
   if (!finding) return null;

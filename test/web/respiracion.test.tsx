@@ -3,7 +3,10 @@ import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/preact';
 
 const save = vi.fn(async (..._a: any[]) => {});
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 const sound = vi.hoisted(() => ({
@@ -39,19 +42,30 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await act(async () => { cleanup(); });
+  await act(async () => {
+    cleanup();
+  });
   vi.useRealTimers();
   delete (navigator as any).vibrate;
 });
 
 const phaseText = () => document.querySelector('.breath-phase')?.textContent ?? '';
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const tick = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 const flush = async () => {
   await act(async () => {});
-  await act(async () => { await Promise.resolve(); });
+  await act(async () => {
+    await Promise.resolve();
+  });
 };
-const start = () => { click('Empezar'); tick(3100); tick(100); };
+const start = () => {
+  click('Empezar');
+  tick(3100);
+  tick(100);
+};
 const showControls = () => click('Mostrar controles');
 const openSettings = () => click('Ajustes y ánimo');
 const closeSettings = () => click('Listo');
@@ -63,7 +77,15 @@ const selectSoundscape = (label: 'Oleaje' | 'Acorde' | 'Campana' | 'Silencio') =
 
 it('muestra la cuadrícula completa de protocolos visibles con diagramas de ritmo y duraciones', () => {
   render(<Respiracion />);
-  for (const n of [/Caja 4-4-4-4/, /4-7-8/, /Suave 4-6/, /Suspiro fisiológico/, /Coherente 5\.5/, /Bajar tras entrenar/, /Modo libre/]) {
+  for (const n of [
+    /Caja 4-4-4-4/,
+    /4-7-8/,
+    /Suave 4-6/,
+    /Suspiro fisiológico/,
+    /Coherente 5\.5/,
+    /Bajar tras entrenar/,
+    /Modo libre/,
+  ]) {
     expect(screen.getByRole('button', { name: n })).toBeTruthy();
   }
   for (const m of ['1 min', '90 s', '3 min', '5 min', '10 min']) {
@@ -135,13 +157,24 @@ it('Pausa congela el tiempo exacto y Continuar lo retoma', () => {
 it('completar guarda la sesión con ciclos, duración, ritmo guiado y origen, y muestra el resumen', async () => {
   render(<Respiracion />);
   start();
-  await act(async () => { await vi.advanceTimersByTimeAsync(64_100); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(64_100);
+  });
   await flush();
   expect(save).toHaveBeenCalledTimes(1);
-  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({
-    kind: 'respiracion', pattern: 'caja', local_date: todayLocal(), cycles: 4, duration_sec: 64, minutes: 1.1,
-    rate_guided: 3.8, trigger_context: 'manual',
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'practice_log',
+    expect.objectContaining({
+      kind: 'respiracion',
+      pattern: 'caja',
+      local_date: todayLocal(),
+      cycles: 4,
+      duration_sec: 64,
+      minutes: 1.1,
+      rate_guided: 3.8,
+      trigger_context: 'manual',
+    }),
+  );
   const row = save.mock.calls[0][1];
   expect(row.custom_phases).toBeUndefined();
   expect(row.mood_before).toBeUndefined();
@@ -168,7 +201,10 @@ it('Terminar antes de 30 s no guarda; después de 30 s guarda la sesión corta',
   showControls();
   click('Terminar');
   await flush();
-  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({ pattern: 'caja', minutes: 0.7, cycles: 2, duration_sec: 40 }));
+  expect(save).toHaveBeenCalledWith(
+    'practice_log',
+    expect.objectContaining({ pattern: 'caja', minutes: 0.7, cycles: 2, duration_sec: 40 }),
+  );
   expect(screen.getByRole('heading', { name: 'Sesión registrada' })).toBeTruthy();
 });
 
@@ -205,7 +241,8 @@ it('Otra vez reinicia moodBefore y trigger_context a manual para no duplicar SOS
   closeSettings();
   click('SOS · 90 s');
   await flush();
-  tick(3100); tick(200);
+  tick(3100);
+  tick(200);
   tick(40_000);
   showControls();
   click('Terminar');
@@ -214,7 +251,8 @@ it('Otra vez reinicia moodBefore y trigger_context a manual para no duplicar SOS
 
   save.mockClear();
   click('Otra vez');
-  tick(3100); tick(200);
+  tick(3100);
+  tick(200);
   tick(40_000);
   showControls();
   click('Terminar');
@@ -372,7 +410,10 @@ it('modo libre: cotas de seguridad, CRUD de presets nombrados y tope de 6 sin bo
   await flush();
   const row = save.mock.calls[0][1];
   expect(row.pattern).toBe('libre');
-  expect(JSON.parse(row.custom_phases)).toEqual([{ type: 'inhale', ms: 4000 }, { type: 'exhale', ms: 5000 }]);
+  expect(JSON.parse(row.custom_phases)).toEqual([
+    { type: 'inhale', ms: 4000 },
+    { type: 'exhale', ms: 5000 },
+  ]);
 });
 
 it('activación: adulto confirmado la ve, debe aceptar aviso y la sesión no pasa de 1 min', async () => {
@@ -464,7 +505,9 @@ it('completar suena campana final; terminar antes solo corta el audio; salir cor
   const { unmount } = render(<Respiracion />);
   selectSoundscape('Oleaje');
   start();
-  await act(async () => { await vi.advanceTimersByTimeAsync(64_200); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(64_200);
+  });
   expect(sound.bell).toHaveBeenLastCalledWith('end');
   expect(sound.stop).toHaveBeenCalled();
   unmount();
@@ -480,7 +523,9 @@ it('completar suena campana final; terminar antes solo corta el audio; salir cor
   await flush();
   expect(sound.bell).not.toHaveBeenCalledWith('end');
   expect(sound.stop).toHaveBeenCalled();
-  await act(async () => { r2.unmount(); });
+  await act(async () => {
+    r2.unmount();
+  });
 });
 
 it('pausa silencia y continuar lo devuelve; cambiar paisaje en vivo llama setMode', () => {
@@ -500,7 +545,9 @@ const setVisibility = (state: 'hidden' | 'visible') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   document.dispatchEvent(new Event('visibilitychange'));
 };
-afterEach(() => { delete (document as any).visibilityState; });
+afterEach(() => {
+  delete (document as any).visibilityState;
+});
 
 it('al irse a segundo plano la sesión se pausa y muestra controles automáticamente', async () => {
   render(<Respiracion />);
@@ -560,7 +607,12 @@ it('hero «Sugerido ahora»: «Usar esta sugerencia» carga sin iniciar; «Empez
   vi.useRealTimers();
   await putWellness({ sleep_h: 7, mood: 4, stress: 2, fatigue: 2 });
   const end = Date.now() - 20 * 60_000;
-  await localDb.table('workout').put({ id: 'w1', local_date: todayLocal(), started_at: new Date(end - 30 * 60_000).toISOString(), duration_min: 30 });
+  await localDb.table('workout').put({
+    id: 'w1',
+    local_date: todayLocal(),
+    started_at: new Date(end - 30 * 60_000).toISOString(),
+    duration_min: 30,
+  });
   render(<Respiracion />);
   fireEvent.click(await screen.findByRole('button', { name: 'Usar esta sugerencia' }));
   expect(screen.getByRole('button', { name: /Bajar tras entrenar/ }).getAttribute('aria-pressed')).toBe('true');
@@ -580,14 +632,24 @@ it('estrés alto: la sugerencia es SOS sin botón duplicado en subbar y arranca 
   vi.useFakeTimers();
   fireEvent.click(go);
   expect(phaseText()).toBe('Prepárate');
-  tick(3100); tick(200);
+  tick(3100);
+  tick(200);
   expect(phaseText()).toBe('Inhala');
   expect(screen.getByText('1:30')).toBeTruthy();
-  await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(90_000);
+  });
   await flush();
-  expect(save).toHaveBeenCalledWith('practice_log', expect.objectContaining({
-    pattern: 'suspiro', trigger_context: 'sos', cycles: 10, duration_sec: 90, minutes: 1.5,
-  }));
+  expect(save).toHaveBeenCalledWith(
+    'practice_log',
+    expect.objectContaining({
+      pattern: 'suspiro',
+      trigger_context: 'sos',
+      cycles: 10,
+      duration_sec: 90,
+      minutes: 1.5,
+    }),
+  );
 });
 
 it('ánimo bajo en wellness: muestra línea de apoyo; solo estrés alto no la muestra', async () => {
@@ -609,7 +671,9 @@ it('enlace SOS (?p=suspiro&t=sos&m=1.5&go=1) arranca solo; sin go no; go=1 solo 
   const r1 = render(<Respiracion />);
   await flush();
   expect(phaseText()).toBe('Prepárate');
-  await act(async () => { r1.unmount(); });
+  await act(async () => {
+    r1.unmount();
+  });
 
   window.history.pushState({}, '', '/respiracion?p=suspiro&t=sos&m=1.5');
   const r2 = render(<Respiracion />);

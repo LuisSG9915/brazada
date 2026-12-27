@@ -5,7 +5,8 @@ import { acceptanceNote, loadSuggestionFeedback, rpeAdjustment, rpeBias } from '
 
 beforeEach(resetDb);
 
-const pairs = (diffs: number[]) => diffs.map((d, i) => ({ local_date: `2026-12-${String(10 - i).padStart(2, '0')}`, target_rpe: 6, rpe: 6 + d }));
+const pairs = (diffs: number[]) =>
+  diffs.map((d, i) => ({ local_date: `2026-12-${String(10 - i).padStart(2, '0')}`, target_rpe: 6, rpe: 6 + d }));
 
 it('rpeBias exige 6 sesiones y usa solo las más recientes', () => {
   expect(rpeBias(pairs([2, 2, 2, 2, 2]))).toBeNull();
@@ -25,7 +26,10 @@ it('ajuste acotado: más duro baja 1 RPE y 10% volumen; más fácil solo deja no
 });
 
 it('acceptanceNote solo con ≥6 decisiones y tasa baja; nunca excluye', () => {
-  const rows = (kind: string, yes: number, no: number) => [...Array(yes).fill({ kind, accepted: 1 }), ...Array(no).fill({ kind, accepted: 0 })];
+  const rows = (kind: string, yes: number, no: number) => [
+    ...Array(yes).fill({ kind, accepted: 1 }),
+    ...Array(no).fill({ kind, accepted: 0 }),
+  ];
   expect(acceptanceNote(rows('swim', 0, 5))).toBeNull();
   expect(acceptanceNote(rows('swim', 1, 6))).toMatch(/natación/);
   expect(acceptanceNote(rows('sport', 1, 6))).toContain('sugerencias de deporte:');
@@ -35,11 +39,13 @@ it('acceptanceNote solo con ≥6 decisiones y tasa baja; nunca excluye', () => {
 it('loadSuggestionFeedback empareja la última sugerencia del día con el entreno del mismo tipo', async () => {
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-01-01T00:00:00Z')").run();
   const sug = (id: string, d: string, kind: string, target: number, created: string, accepted: number | null = null) =>
-    env.DB.prepare("INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES (?,'u1',?,'suggest_workout','{}',?,?,?)")
-      .bind(id, d, JSON.stringify({ workout: { kind, target_rpe: target } }), accepted, created);
+    env.DB.prepare(
+      "INSERT INTO suggestions (id,user_id,for_date,kind,input,output,accepted,created_at) VALUES (?,'u1',?,'suggest_workout','{}',?,?,?)",
+    ).bind(id, d, JSON.stringify({ workout: { kind, target_rpe: target } }), accepted, created);
   const wo = (id: string, d: string, kind: string, rpe: number) =>
-    env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,source,updated_at) VALUES (?,'u1',?,?,45,?,'manual','2026-12-01T00:00:00Z')")
-      .bind(id, d, kind, rpe);
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,rpe,source,updated_at) VALUES (?,'u1',?,?,45,?,'manual','2026-12-01T00:00:00Z')",
+    ).bind(id, d, kind, rpe);
   await env.DB.batch([
     sug('s1', '2026-12-05', 'swim', 5, '2026-12-05T06:00:00Z'),
     sug('s1b', '2026-12-05', 'swim', 6, '2026-12-05T07:00:00Z', 1), // la más reciente del día manda
@@ -50,5 +56,8 @@ it('loadSuggestionFeedback empareja la última sugerencia del día con el entren
   ]);
   const f = await loadSuggestionFeedback(env.DB, 'u1', '2026-12-14');
   expect(f.pairs).toEqual([{ local_date: '2026-12-05', target_rpe: 6, rpe: 8 }]);
-  expect(f.decisions.sort((a, b) => a.kind.localeCompare(b.kind))).toEqual([{ kind: 'gym', accepted: 0 }, { kind: 'swim', accepted: 1 }]);
+  expect(f.decisions.sort((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+    { kind: 'gym', accepted: 0 },
+    { kind: 'swim', accepted: 1 },
+  ]);
 });

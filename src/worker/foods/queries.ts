@@ -3,11 +3,26 @@ import { visibleFood } from './visibility';
 import type { PortionSource, ReviewStatus } from '../../shared/foods-api';
 
 export type FoodHit = {
-  id: string; name_es: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number;
-  fiber_g: number | null; sodium_mg: number | null; potassium_mg: number | null; magnesium_mg: number | null;
-  calcium_mg: number | null; iron_mg: number | null;
-  default_portion_g: number | null; portion_label: string | null; owner: 'global' | 'mio'; verified: number;
-  brand: string | null; barcode: string | null; review_status: ReviewStatus | null; portion_source: PortionSource | null;
+  id: string;
+  name_es: string;
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number | null;
+  sodium_mg: number | null;
+  potassium_mg: number | null;
+  magnesium_mg: number | null;
+  calcium_mg: number | null;
+  iron_mg: number | null;
+  default_portion_g: number | null;
+  portion_label: string | null;
+  owner: 'global' | 'mio';
+  verified: number;
+  brand: string | null;
+  barcode: string | null;
+  review_status: ReviewStatus | null;
+  portion_source: PortionSource | null;
   /** JSON `[{label, grams}]` de `food_portions`, ordenado por `sort`; parsear con `parsePortions`. */
   portions: string | null;
 };
@@ -23,7 +38,9 @@ export const FOOD_COLS = `f.id, f.name_es, f.kcal, f.protein_g, f.carbs_g, f.fat
 
 export async function foodById(db: D1Database, userId: string, id: string) {
   return scoped(db, userId).first<FoodHit>(
-    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND ${visibleFood('f')}`, id);
+    `SELECT ${FOOD_COLS} FROM foods f WHERE f.id = ? AND ${visibleFood('f')}`,
+    id,
+  );
 }
 
 /**

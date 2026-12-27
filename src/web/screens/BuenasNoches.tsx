@@ -38,7 +38,11 @@ function readRitual(date: string): SavedRitual | null {
 }
 
 function saveRitual(entry: SavedRitual): void {
-  try { localStorage.setItem(RITUAL_KEY, JSON.stringify(entry)); } catch { /* sin almacenamiento */ }
+  try {
+    localStorage.setItem(RITUAL_KEY, JSON.stringify(entry));
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 export function BuenasNoches() {
@@ -105,7 +109,12 @@ export function BuenasNoches() {
   }
 
   function handleSaveNight() {
-    saveRitual({ date: today, checks, mood: nightMood, cyclesDone: Math.max(doneCycles, completed ? TOTAL_CYCLES : 0) });
+    saveRitual({
+      date: today,
+      checks,
+      mood: nightMood,
+      cyclesDone: Math.max(doneCycles, completed ? TOTAL_CYCLES : 0),
+    });
     setSavedNotice('Buenas noches. Que descanses con calma.');
   }
 
@@ -116,19 +125,26 @@ export function BuenasNoches() {
           class="back-btn"
           href="/"
           aria-label="Volver a Hoy"
-          onClick={(e) => { e.preventDefault(); navigateBack('/'); }}
+          onClick={(e) => {
+            e.preventDefault();
+            navigateBack('/');
+          }}
         >
           <IconBack size={20} />
         </a>
         <div class="subbar-title">
           <h1>Buenas noches</h1>
         </div>
-        <a class="link night-link" href="/respiracion?p=478">Respirar</a>
+        <a class="link night-link" href="/respiracion?p=478">
+          Respirar
+        </a>
       </header>
 
       <section class="night-card night-hero" aria-label={`Acompañamiento nocturno de ${name}`}>
         <Mascot mood="sleepy" size={88} name={name} />
-        <p class="night-copy">Luz ámbar suave para bajar el ritmo antes de dormir. Sin pendientes ni pantallas brillantes.</p>
+        <p class="night-copy">
+          Luz ámbar suave para bajar el ritmo antes de dormir. Sin pendientes ni pantallas brillantes.
+        </p>
       </section>
 
       <section class="night-card night-breath" aria-label="Respiración 4-7-8">
@@ -142,15 +158,27 @@ export function BuenasNoches() {
             <span class="night-sec num">{completed ? '✓' : secLeft}</span>
           </div>
           <p class="night-phase-label" aria-live="polite">
-            {completed ? '4 ciclos completos. Tu cuerpo ya puede soltar el día.' : running ? `${phase.label} · ${secLeft} s` : '76 s en total · 4 ciclos tranquilos'}
+            {completed
+              ? '4 ciclos completos. Tu cuerpo ya puede soltar el día.'
+              : running
+                ? `${phase.label} · ${secLeft} s`
+                : '76 s en total · 4 ciclos tranquilos'}
           </p>
         </div>
 
         <div class="night-actions">
           <button type="button" class="night-btn primary" aria-pressed={running} onClick={startOrToggle}>
-            {completed ? 'Repetir 4 ciclos' : running ? 'Pausar' : cycle > 1 || secLeft !== PHASES[0].seconds ? 'Reanudar' : 'Empezar 4-7-8'}
+            {completed
+              ? 'Repetir 4 ciclos'
+              : running
+                ? 'Pausar'
+                : cycle > 1 || secLeft !== PHASES[0].seconds
+                  ? 'Reanudar'
+                  : 'Empezar 4-7-8'}
           </button>
-          <button type="button" class="night-btn" onClick={resetBreath}>Reiniciar</button>
+          <button type="button" class="night-btn" onClick={resetBreath}>
+            Reiniciar
+          </button>
         </div>
       </section>
 
@@ -168,7 +196,9 @@ export function BuenasNoches() {
                   aria-checked={on}
                   onClick={() => toggleCheck(item.id)}
                 >
-                  <span class="night-check-dot" aria-hidden="true">{on ? '✓' : ''}</span>
+                  <span class="night-check-dot" aria-hidden="true">
+                    {on ? '✓' : ''}
+                  </span>
                   <span>{item.label}</span>
                 </button>
               </li>
@@ -195,7 +225,10 @@ export function BuenasNoches() {
         </button>
         {savedNotice && (
           <p class="night-saved" role="status" aria-live="polite">
-            {savedNotice} <a class="night-link" href="/">Volver a Hoy</a>
+            {savedNotice}{' '}
+            <a class="night-link" href="/">
+              Volver a Hoy
+            </a>
           </p>
         )}
       </section>

@@ -41,7 +41,11 @@ export async function syncRestTimer(s: RestTimerState): Promise<boolean> {
 
 export async function stopRestTimer(): Promise<void> {
   if (!hasRestTimer()) return;
-  try { await RestTimer.stop(); } catch { /* el servicio ya no está */ }
+  try {
+    await RestTimer.stop();
+  } catch {
+    /* el servicio ya no está */
+  }
 }
 
 /** Todavía se puede pedir el permiso de notificaciones (ni concedido ni rechazado para siempre). */

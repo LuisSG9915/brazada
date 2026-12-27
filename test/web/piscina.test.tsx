@@ -11,14 +11,36 @@ import { ReproductorPiscina } from '../../src/web/screens/ReproductorPiscina';
 const draft: any = {
   date: '2026-12-13',
   workout: {
-    kind: 'swim', title: 'Series', template_id: 't', swim_blocks: [
-      { block: 'calentamiento', reps: 1, distance_m: 200, stroke: 'libre', rest_s: 20, send_off_s: null, equipment: [] },
-      { block: 'principal', reps: 4, distance_m: 100, stroke: 'crol', rest_s: null, send_off_s: 120, equipment: ['paletas'] },
+    kind: 'swim',
+    title: 'Series',
+    template_id: 't',
+    swim_blocks: [
+      {
+        block: 'calentamiento',
+        reps: 1,
+        distance_m: 200,
+        stroke: 'libre',
+        rest_s: 20,
+        send_off_s: null,
+        equipment: [],
+      },
+      {
+        block: 'principal',
+        reps: 4,
+        distance_m: 100,
+        stroke: 'crol',
+        rest_s: null,
+        send_off_s: 120,
+        equipment: ['paletas'],
+      },
     ],
   },
 };
 
-beforeEach(() => { save.mockClear(); sessionStorage.clear(); });
+beforeEach(() => {
+  save.mockClear();
+  sessionStorage.clear();
+});
 afterEach(cleanup);
 
 it('marca bloques y guarda el entreno con sus series', async () => {

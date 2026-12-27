@@ -14,7 +14,8 @@ const VOLUME = new Set(['ml', 'l', 'cl']);
 
 const unitKey = (unit: string) => singular(fold(unit.trim()));
 
-export const isServingVessel = (unit: string | null | undefined): boolean => !!unit && SERVING_VESSELS.has(unitKey(unit));
+export const isServingVessel = (unit: string | null | undefined): boolean =>
+  !!unit && SERVING_VESSELS.has(unitKey(unit));
 
 /**
  * "1/4 pieza" → cantidad 0.25 y unidad "pieza" (sin acentos y en singular); "1 1/2 taza" → 1.5.
@@ -24,9 +25,11 @@ export const isServingVessel = (unit: string | null | undefined): boolean => !!u
 function parseLabel(label: string): { qty: number; unit: string; kind: 'count' | 'mass' | 'volume' } | null {
   const m = /^\s*(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:[.,]\d+)?))\s*([^\s\d(]+)/.exec(label);
   if (!m) return null;
-  const qty = m[1] ? Number(m[1]) + Number(m[2]) / Number(m[3])
-    : m[4] ? Number(m[4]) / Number(m[5])
-    : Number(m[6].replace(',', '.'));
+  const qty = m[1]
+    ? Number(m[1]) + Number(m[2]) / Number(m[3])
+    : m[4]
+      ? Number(m[4]) / Number(m[5])
+      : Number(m[6].replace(',', '.'));
   if (!Number.isFinite(qty) || qty <= 0) return null;
   const unit = unitKey(m[7]);
   return { qty, unit, kind: MASS.has(unit) ? 'mass' : VOLUME.has(unit) ? 'volume' : 'count' };

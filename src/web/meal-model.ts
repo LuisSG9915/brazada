@@ -11,41 +11,122 @@ import { SLOT_LABEL, slotForTime, type Slot } from './slots';
 
 /** Modelo de la pantalla de comida: tipos, helpers puros y cargas locales (sin red). */
 
-export type Parsed = { name_es: string; food_id: string | null; grams: number; ai_grams: number; confidence: number; nutrients: Nutrients | null; flag?: string; calibrated?: boolean; cal_factor?: number; grams_source?: GramSource;
+export type Parsed = {
+  name_es: string;
+  food_id: string | null;
+  grams: number;
+  ai_grams: number;
+  confidence: number;
+  nutrients: Nutrients | null;
+  flag?: string;
+  calibrated?: boolean;
+  cal_factor?: number;
+  grams_source?: GramSource;
   /** Ausentes en respuestas de IA guardadas en cola antes de esta versión. */
-  portion_g?: number | null; portion_label?: string | null; portion_source?: PortionSource | null; portions?: FoodPortion[];
-  food_name?: string; ref?: number | null };
-export type ParseRes = { items: Parsed[]; hidden_additions: Parsed[]; question: string | null; ai_run_id?: string; photo_key?: string; error?: string };
-export type Template = { label: string; items: { food_id: string | null; recipe_id: string | null; grams: number; grams_source?: GramSource | null; ai_confidence?: number | null; cal_factor?: number | null }[]; times: number };
-export type MealDetail = {
-  id: string; local_date: string; eaten_at: string; slot: Slot;
-  input_mode: 'text' | 'voice' | 'photo' | 'favorite' | 'manual';
-  raw_input: string | null; photo_key: string | null; cooking_method: string | null; ai_run_id: string | null;
+  portion_g?: number | null;
+  portion_label?: string | null;
+  portion_source?: PortionSource | null;
+  portions?: FoodPortion[];
+  food_name?: string;
+  ref?: number | null;
+};
+export type ParseRes = {
+  items: Parsed[];
+  hidden_additions: Parsed[];
+  question: string | null;
+  ai_run_id?: string;
+  photo_key?: string;
+  error?: string;
+};
+export type Template = {
+  label: string;
   items: {
-    id: string; food_id: string | null; recipe_id: string | null; name_es: string;
-    grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null; nutrients: Nutrients;
+    food_id: string | null;
+    recipe_id: string | null;
+    grams: number;
+    grams_source?: GramSource | null;
+    ai_confidence?: number | null;
+    cal_factor?: number | null;
+  }[];
+  times: number;
+};
+export type MealDetail = {
+  id: string;
+  local_date: string;
+  eaten_at: string;
+  slot: Slot;
+  input_mode: 'text' | 'voice' | 'photo' | 'favorite' | 'manual';
+  raw_input: string | null;
+  photo_key: string | null;
+  cooking_method: string | null;
+  ai_run_id: string | null;
+  items: {
+    id: string;
+    food_id: string | null;
+    recipe_id: string | null;
+    name_es: string;
+    grams: number;
+    ai_grams: number | null;
+    ai_confidence: number | null;
+    cal_factor?: number | null;
+    grams_source?: GramSource | null;
+    nutrients: Nutrients;
   }[];
 };
 export type Tab = 'texto' | 'foto' | 'repetir' | 'frecuentes' | 'buscar';
 export const METHODS = ['ninguno', 'asado', 'hervido', 'frito', 'guisado', 'crudo'] as const;
 
 // Sin grams_source (comida vieja, cola de fotos) se deduce del modo; ese origen es el de partida y el que se guarda.
-export const sourceOf = (i: { grams: number; ai_grams: number | null; ai_confidence: number | null; cal_factor?: number | null; grams_source?: GramSource | null }, mode: string): GramSource =>
-  effectiveSource({ ...i, kcal: 0 }, mode);
+export const sourceOf = (
+  i: {
+    grams: number;
+    ai_grams: number | null;
+    ai_confidence: number | null;
+    cal_factor?: number | null;
+    grams_source?: GramSource | null;
+  },
+  mode: string,
+): GramSource => effectiveSource({ ...i, kcal: 0 }, mode);
 
 export const fromParsed = (p: Parsed, mode: string): EditItem => {
-  const src = sourceOf({ grams: p.grams, ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor, grams_source: p.grams_source }, mode);
+  const src = sourceOf(
+    {
+      grams: p.grams,
+      ai_grams: p.ai_grams,
+      ai_confidence: p.confidence,
+      cal_factor: p.cal_factor,
+      grams_source: p.grams_source,
+    },
+    mode,
+  );
   return {
-    key: crypto.randomUUID(), name_es: p.name_es, food_id: p.food_id, recipe_id: null, grams: p.grams, base_grams: p.grams,
-    ai_grams: p.ai_grams, ai_confidence: p.confidence, cal_factor: p.cal_factor ?? null, grams_source: src, base_source: src,
-    per100: per100From(p.nutrients, p.grams), flag: p.flag,
-    portion_g: p.portion_g ?? null, portion_label: p.portion_label ?? null, portion_source: p.portion_source ?? null, portions: p.portions ?? [],
-    food_name: p.food_name, ai_name: p.name_es.slice(0, AI_NAME_MAX), ai_food_id: p.food_id,
+    key: crypto.randomUUID(),
+    name_es: p.name_es,
+    food_id: p.food_id,
+    recipe_id: null,
+    grams: p.grams,
+    base_grams: p.grams,
+    ai_grams: p.ai_grams,
+    ai_confidence: p.confidence,
+    cal_factor: p.cal_factor ?? null,
+    grams_source: src,
+    base_source: src,
+    per100: per100From(p.nutrients, p.grams),
+    flag: p.flag,
+    portion_g: p.portion_g ?? null,
+    portion_label: p.portion_label ?? null,
+    portion_source: p.portion_source ?? null,
+    portions: p.portions ?? [],
+    food_name: p.food_name,
+    ai_name: p.name_es.slice(0, AI_NAME_MAX),
+    ai_food_id: p.food_id,
   };
 };
 
-export const PHOTO_NOT_UNDERSTOOD = 'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.';
-export const TEXT_NOT_UNDERSTOOD = 'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.';
+export const PHOTO_NOT_UNDERSTOOD =
+  'No pudimos identificar la comida en la foto. Intenta con otra toma más clara, agrega una nota o usa Buscar.';
+export const TEXT_NOT_UNDERSTOOD =
+  'No pudimos interpretarlo. Escríbelo con cantidades, por ejemplo "2 tortillas y 1 taza de frijoles", o usa Buscar.';
 export const CALIBRATED_NOTE = 'Ajustamos algunas porciones según lo que has corregido antes. Revisa los gramos.';
 
 export const parsedItems = (r: ParseRes): Parsed[] => [...(r.items ?? []), ...(r.hidden_additions ?? [])];
@@ -64,9 +145,13 @@ export async function loadLocalRecipes(): Promise<RecipeLite[]> {
     const resolved = rows.map((ri) => ({ ri, food: foodMap.get(String(ri.food_id)) }));
     const yieldG = Number(r.yield_g);
     const valid = resolved.every((x) => !!x.food);
-    const per100 = yieldG > 0 && rows.length > 0 && valid
-      ? recipePer100(resolved.map((x) => ({ per100: x.food!, grams: Number(x.ri.grams) })), yieldG)
-      : zeroNutrients();
+    const per100 =
+      yieldG > 0 && rows.length > 0 && valid
+        ? recipePer100(
+            resolved.map((x) => ({ per100: x.food!, grams: Number(x.ri.grams) })),
+            yieldG,
+          )
+        : zeroNutrients();
     return {
       id: String(r.id),
       name: String(r.name),

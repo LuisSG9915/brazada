@@ -13,7 +13,10 @@ import { todayLocal } from '../../src/web/today';
 
 const KEY = 'brazada.tali_gear';
 const progress = (logged_days: number, week_streak = 0, end = todayLocal()) =>
-  localDb.meta.put({ key: PROGRESS_CACHE_KEY, value: { end, totals: { logged_days, workouts: 0, swim_m: 0, week_streak } } });
+  localDb.meta.put({
+    key: PROGRESS_CACHE_KEY,
+    value: { end, totals: { logged_days, workouts: 0, swim_m: 0, week_streak } },
+  });
 
 beforeEach(async () => {
   apiJson.mockReset();

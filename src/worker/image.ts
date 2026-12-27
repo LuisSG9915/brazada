@@ -1,6 +1,10 @@
 export const DATA_URL_IMAGE_RE = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/;
 
-export function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; contentType: string; ext: 'webp' | 'jpg' | 'png' } {
+export function decodeDataUrl(dataUrl: string): {
+  bytes: Uint8Array;
+  contentType: string;
+  ext: 'webp' | 'jpg' | 'png';
+} {
   const m = DATA_URL_IMAGE_RE.exec(dataUrl);
   if (!m) throw new Error('imagen_invalida');
   const raw = atob(m[2]);

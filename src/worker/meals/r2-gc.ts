@@ -35,7 +35,9 @@ async function findReferencedKeys(db: D1Database, keys: string[]): Promise<Set<s
     if (progressKeys.length > 0) {
       stmts.push(
         db
-          .prepare(`SELECT photo_key AS key FROM progress_photos WHERE photo_key IN (${progressKeys.map(() => '?').join(', ')})`)
+          .prepare(
+            `SELECT photo_key AS key FROM progress_photos WHERE photo_key IN (${progressKeys.map(() => '?').join(', ')})`,
+          )
           .bind(...progressKeys),
       );
     }
@@ -63,7 +65,10 @@ async function findReferencedKeys(db: D1Database, keys: string[]): Promise<Set<s
  * que no estén referenciados por `meals.photo_key` (ni `foods.label_photo_key` ni `progress_photos.photo_key`) en D1.
  * No-op seguro si el binding `PHOTOS` no está configurado.
  */
-export async function runR2OrphanGc(env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket }, opts: R2GcOptions = {}): Promise<R2GcResult> {
+export async function runR2OrphanGc(
+  env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket },
+  opts: R2GcOptions = {},
+): Promise<R2GcResult> {
   if (!env.PHOTOS) {
     return { scanned: 0, deleted: 0, skipped: 0, truncated: false };
   }
@@ -88,7 +93,10 @@ export async function runR2OrphanGc(env: Pick<Env, 'DB'> & { PHOTOS?: R2Bucket }
     const candidates: string[] = [];
     for (const obj of page.objects) {
       // Marcadores de cuentas borradas (ver account/restore-guard.ts): no son fotos y no están en D1.
-      if (obj.key.startsWith(DELETION_MARKER_PREFIX)) { skipped++; continue; }
+      if (obj.key.startsWith(DELETION_MARKER_PREFIX)) {
+        skipped++;
+        continue;
+      }
       const uploadedMs = obj.uploaded instanceof Date ? obj.uploaded.getTime() : new Date(obj.uploaded).getTime();
       if (!Number.isFinite(uploadedMs) || nowMs - uploadedMs < maxAgeMs) {
         skipped++;

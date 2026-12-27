@@ -5,7 +5,10 @@ import { runAi } from '../ai/run';
 import { isHHMM, sleepHours } from '../../shared/sleep';
 
 export const parseSleepInput = z.object({
-  image: z.string().regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).max(2_500_000),
+  image: z
+    .string()
+    .regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/)
+    .max(2_500_000),
 });
 export type ParseSleepInput = z.infer<typeof parseSleepInput>;
 

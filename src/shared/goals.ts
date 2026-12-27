@@ -2,8 +2,14 @@ import { MEASURES, type MeasureKey } from './body-measures';
 import { addDays } from './dates';
 import { mondayOf } from './tdee';
 import {
-  ED_SUPPORT_MESSAGE, LOW_WEIGHT_MESSAGE, NO_AGE_MESSAGE, PREGNANCY_SUPPORT_MESSAGE,
-  BMI_MIN_FOR_DEFICIT, bmiOf, goalBlockedReason, type SafetyContext,
+  ED_SUPPORT_MESSAGE,
+  LOW_WEIGHT_MESSAGE,
+  NO_AGE_MESSAGE,
+  PREGNANCY_SUPPORT_MESSAGE,
+  BMI_MIN_FOR_DEFICIT,
+  bmiOf,
+  goalBlockedReason,
+  type SafetyContext,
 } from './safety';
 import { sessionPace100s, type SwimAnalyticsSession } from './swim-analytics';
 
@@ -17,25 +23,50 @@ export const MAX_WEEKLY_WEIGHT_CHANGE = 0.01;
 
 /** Unidades guardadas: kg, cm, m y segundos por 100 m; en `weekly`, entrenos por semana. */
 export type Goal = {
-  id: string; kind: GoalKind; metric?: string | null; exercise_id?: string | null;
-  target_value: number; target_reps?: number | null; target_weeks?: number | null;
-  start_value: number; start_date: string; target_date?: string | null;
-  completed_at?: string | null; updated_at?: string; deleted_at?: string | null;
+  id: string;
+  kind: GoalKind;
+  metric?: string | null;
+  exercise_id?: string | null;
+  target_value: number;
+  target_reps?: number | null;
+  target_weeks?: number | null;
+  start_value: number;
+  start_date: string;
+  target_date?: string | null;
+  completed_at?: string | null;
+  updated_at?: string;
+  deleted_at?: string | null;
 };
 type GoalMetric = Pick<Goal, 'kind' | 'metric' | 'exercise_id' | 'target_value' | 'target_reps'>;
 
 type Alive = { deleted_at?: string | null };
-export type BodyRecord = Alive & { local_date: string; updated_at?: string; weight_kg?: number | null } & Partial<Record<MeasureKey, number | null>>;
-export type WorkoutRecord = Alive & Omit<SwimAnalyticsSession, 'sets'> & { id: string; local_date: string; kind: string };
+export type BodyRecord = Alive & { local_date: string; updated_at?: string; weight_kg?: number | null } & Partial<
+    Record<MeasureKey, number | null>
+  >;
+export type WorkoutRecord = Alive &
+  Omit<SwimAnalyticsSession, 'sets'> & { id: string; local_date: string; kind: string };
 export type GymSetRecord = Alive & {
-  workout_id: string; exercise_id: string; reps?: number | null; weight_kg?: number | null; block?: string | null; duration_s?: number | null;
+  workout_id: string;
+  exercise_id: string;
+  reps?: number | null;
+  weight_kg?: number | null;
+  block?: string | null;
+  duration_s?: number | null;
 };
 export type SwimSetRecord = Alive & NonNullable<SwimAnalyticsSession['sets']>[number] & { workout_id: string };
-export type GoalRecords = { body: BodyRecord[]; workouts: WorkoutRecord[]; gymSets: GymSetRecord[]; swimSets: SwimSetRecord[] };
+export type GoalRecords = {
+  body: BodyRecord[];
+  workouts: WorkoutRecord[];
+  gymSets: GymSetRecord[];
+  swimSets: SwimSetRecord[];
+};
 
 type Point = { date: string; value: number };
 const alive = (r: Alive) => !r.deleted_at;
-const round = (n: number, d = 2) => { const f = 10 ** d; return Math.round(n * f) / f; };
+const round = (n: number, d = 2) => {
+  const f = 10 ** d;
+  return Math.round(n * f) / f;
+};
 const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
 export const isBodyGoal = (kind: GoalKind) => kind === 'weight' || kind === 'measure';
 const isMeasureKey = (k: unknown): k is MeasureKey => MEASURES.some((m) => m.key === k);
@@ -44,12 +75,18 @@ const isMeasureKey = (k: unknown): k is MeasureKey => MEASURES.some((m) => m.key
 export function goalShapeError(g: Omit<Goal, 'id'>): string | null {
   const v = g.target_value;
   const measure = MEASURES.find((m) => m.key === g.metric);
-  const ok = g.kind === 'weight' ? v >= 20 && v <= 400
-    : g.kind === 'measure' ? measure != null && v >= measure.min && v <= measure.max
-      : g.kind === 'strength' ? !!g.exercise_id && v > 0 && v <= 1000 && g.target_reps != null
-        : g.kind === 'swim_distance' ? v >= 25 && v <= 50_000
-          : g.kind === 'swim_pace' ? v >= 40 && v <= 420
-            : Number.isInteger(v) && v >= 1 && v <= 14 && g.target_weeks != null;
+  const ok =
+    g.kind === 'weight'
+      ? v >= 20 && v <= 400
+      : g.kind === 'measure'
+        ? measure != null && v >= measure.min && v <= measure.max
+        : g.kind === 'strength'
+          ? !!g.exercise_id && v > 0 && v <= 1000 && g.target_reps != null
+          : g.kind === 'swim_distance'
+            ? v >= 25 && v <= 50_000
+            : g.kind === 'swim_pace'
+              ? v >= 40 && v <= 420
+              : Number.isInteger(v) && v >= 1 && v <= 14 && g.target_weeks != null;
   if (!ok) return 'datos_invalidos';
   return g.target_date && g.target_date < g.start_date ? 'fecha_invalida' : null;
 }
@@ -64,7 +101,8 @@ function series(g: GoalMetric, rec: GoalRecords, from: string): Point[] {
   if (isBodyGoal(g.kind)) {
     const key = g.kind === 'weight' ? 'weight_kg' : isMeasureKey(g.metric) ? g.metric : null;
     if (!key) return [];
-    const rows = rec.body.filter((b) => alive(b) && b.local_date >= from && typeof b[key] === 'number')
+    const rows = rec.body
+      .filter((b) => alive(b) && b.local_date >= from && typeof b[key] === 'number')
       .sort((a, b) => (a.updated_at ?? '').localeCompare(b.updated_at ?? ''));
     for (const b of rows) byDay.set(b.local_date, b[key] as number);
   } else {
@@ -78,21 +116,37 @@ function series(g: GoalMetric, rec: GoalRecords, from: string): Point[] {
       const reps = g.target_reps ?? 1;
       for (const s of rec.gymSets) {
         const w = workouts.get(s.workout_id);
-        if (!w || !alive(s) || s.exercise_id !== g.exercise_id || !s.weight_kg || !s.reps || s.duration_s || (s.block && s.block !== 'principal')) continue;
+        if (
+          !w ||
+          !alive(s) ||
+          s.exercise_id !== g.exercise_id ||
+          !s.weight_kg ||
+          !s.reps ||
+          s.duration_s ||
+          (s.block && s.block !== 'principal')
+        )
+          continue;
         // Con menos repeticiones se usa el peso equivalente (Epley): suma al avance, pero nunca la da por cumplida.
-        const value = s.reps >= reps ? s.weight_kg
-          : Math.min(s.weight_kg * (1 + s.reps / 30) / (1 + reps / 30), g.target_value * 0.99);
+        const value =
+          s.reps >= reps
+            ? s.weight_kg
+            : Math.min((s.weight_kg * (1 + s.reps / 30)) / (1 + reps / 30), g.target_value * 0.99);
         best(w.local_date, round(value, 1));
       }
     } else {
       const sets = new Map<string, SwimSetRecord[]>();
-      for (const s of rec.swimSets) if (alive(s) && workouts.has(s.workout_id)) sets.set(s.workout_id, [...(sets.get(s.workout_id) ?? []), s]);
+      for (const s of rec.swimSets)
+        if (alive(s) && workouts.has(s.workout_id)) sets.set(s.workout_id, [...(sets.get(s.workout_id) ?? []), s]);
       for (const w of workouts.values()) {
         if (w.kind !== 'swim') continue;
         const own = sets.get(w.id) ?? [];
         const distance = w.distance_m || own.reduce((n, s) => n + (s.reps || 1) * (s.distance_m || 0), 0);
-        if (g.kind === 'swim_distance') { if (distance > 0) best(w.local_date, distance); continue; }
-        const pace = distance >= PACE_MIN_DISTANCE_M ? sessionPace100s({ ...w, distance_m: distance, sets: own }) : null;
+        if (g.kind === 'swim_distance') {
+          if (distance > 0) best(w.local_date, distance);
+          continue;
+        }
+        const pace =
+          distance >= PACE_MIN_DISTANCE_M ? sessionPace100s({ ...w, distance_m: distance, sets: own }) : null;
         if (pace != null) best(w.local_date, pace);
       }
     }
@@ -141,7 +195,13 @@ export function goalProgress(g: Goal, rec: GoalRecords, today: string): GoalProg
   const span = g.target_value - g.start_value;
   const pct = reached ? 1 : span === 0 ? 0 : Math.min(0.99, Math.max(0, (current - g.start_value) / span));
   const eta = reached ? null : estimate(pts, current, g.target_value, today);
-  return { current, pct, reached, eta, late: !reached && !!g.target_date && (today > g.target_date || (eta != null && eta > g.target_date)) };
+  return {
+    current,
+    pct,
+    reached,
+    eta,
+    late: !reached && !!g.target_date && (today > g.target_date || (eta != null && eta > g.target_date)),
+  };
 }
 
 /** Recta por mínimos cuadrados: pide 3 días con dato en al menos 2 semanas, y que vaya hacia la meta. */
@@ -151,7 +211,8 @@ function estimate(pts: Point[], current: number, target: number, today: string):
   if (xs.at(-1)! - xs[0]! < 14) return null;
   const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
   const my = pts.reduce((a, p) => a + p.value, 0) / pts.length;
-  const slope = pts.reduce((a, p, i) => a + (xs[i]! - mx) * (p.value - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  const slope =
+    pts.reduce((a, p, i) => a + (xs[i]! - mx) * (p.value - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
   const days = (target - current) / slope;
   return Number.isFinite(days) && days > 0 && days <= 730 ? addDays(today, Math.ceil(days)) : null;
 }
@@ -168,9 +229,18 @@ function weeklyProgress(g: Goal, rec: GoalRecords, today: string): GoalProgress 
   const reached = current >= total;
   // La semana en curso aún puede cumplirse; si ya se cumplió, no suma otra vez.
   const now = mondayOf(today);
-  const left = g.target_date && g.target_date >= today
-    ? Math.round((dayNum(mondayOf(g.target_date)) - dayNum(now)) / 7) + ((weeks.get(now) ?? 0) >= g.target_value ? 0 : 1) : 0;
-  return { current, pct: Math.min(1, current / total), reached, eta: null, late: !reached && !!g.target_date && total - current > left };
+  const left =
+    g.target_date && g.target_date >= today
+      ? Math.round((dayNum(mondayOf(g.target_date)) - dayNum(now)) / 7) +
+        ((weeks.get(now) ?? 0) >= g.target_value ? 0 : 1)
+      : 0;
+  return {
+    current,
+    pct: Math.min(1, current / total),
+    reached,
+    eta: null,
+    late: !reached && !!g.target_date && total - current > left,
+  };
 }
 
 /** Entrenos de la semana en curso, para el detalle de las metas semanales. */
@@ -188,7 +258,11 @@ export const earliestWeightDate = (fromKg: number, toKg: number, from: string) =
  * `latest` es el último valor registrado: no basta con el punto de partida que manda el teléfono.
  */
 export function goalSafetyError(
-  g: Pick<Goal, 'kind' | 'target_value' | 'start_value' | 'target_date'>, ctx: SafetyContext, body: GoalBody, latest: number | null, from: string,
+  g: Pick<Goal, 'kind' | 'target_value' | 'start_value' | 'target_date'>,
+  ctx: SafetyContext,
+  body: GoalBody,
+  latest: number | null,
+  from: string,
 ): string | null {
   if (!isBodyGoal(g.kind)) return null;
   if (g.target_value < Math.max(g.start_value, latest ?? 0)) {
@@ -200,7 +274,8 @@ export function goalSafetyError(
     if (block) return 'Por tu seguridad, esta meta no está disponible.';
   }
   if (g.kind !== 'weight') return null;
-  if (!body.weightKg || !body.heightCm) return 'Para una meta de peso necesitamos tu peso y tu estatura. Complétalos en tu perfil.';
+  if (!body.weightKg || !body.heightCm)
+    return 'Para una meta de peso necesitamos tu peso y tu estatura. Complétalos en tu perfil.';
   if (bmiOf(g.target_value, body.heightCm)! < BMI_MIN_FOR_DEFICIT) {
     return 'Ese peso queda por debajo de lo saludable para tu estatura. Elige uno mayor y, si tienes dudas, consulta a un profesional de salud.';
   }
@@ -211,7 +286,11 @@ export function goalSafetyError(
 }
 
 /** En modo suave o con cribado positivo no se muestran metas corporales; con otro bloqueo, tampoco las de bajar. */
-export function goalVisible(g: Pick<Goal, 'kind' | 'target_value' | 'start_value'>, ctx: SafetyContext, gentle: boolean): boolean {
+export function goalVisible(
+  g: Pick<Goal, 'kind' | 'target_value' | 'start_value'>,
+  ctx: SafetyContext,
+  gentle: boolean,
+): boolean {
   if (!isBodyGoal(g.kind)) return true;
   if (gentle || ctx.edScreenPositive) return false;
   return !(goalLowers(g) && goalBlockedReason('perder', ctx));

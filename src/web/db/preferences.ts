@@ -12,14 +12,18 @@ export function getMovementProfile(): MovementProfile | null {
   try {
     const v = localStorage.getItem(MP_KEY);
     return isMovementProfile(v) ? v : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export function cacheMovementProfile(mp: MovementProfile | null): void {
   try {
     if (mp) localStorage.setItem(MP_KEY, mp);
     else localStorage.removeItem(MP_KEY);
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
 }
 
 /**
@@ -33,17 +37,22 @@ export async function patchProfile(patch: Record<string, unknown>): Promise<bool
     if (!prev) return false;
     await save('profile', { ...prev, ...patch });
     return true;
-  } catch { return false; /* sin IndexedDB */ }
+  } catch {
+    return false; /* sin IndexedDB */
+  }
 }
 
 /** Refleja el perfil del servidor en la caché síncrona; sube lo que solo existía en este dispositivo. */
 export async function hydratePreferences(profile: Record<string, unknown>): Promise<void> {
   const upload: Record<string, unknown> = {};
-  let name: string | null = null, detail: string | null = null;
+  let name: string | null = null,
+    detail: string | null = null;
   try {
     name = localStorage.getItem('brazada.mascot_name');
     detail = localStorage.getItem('brazada.detail_mode');
-  } catch { /* sin almacenamiento */ }
+  } catch {
+    /* sin almacenamiento */
+  }
   if (typeof profile.mascot_name === 'string') cacheMascotName(profile.mascot_name);
   else if (name) upload.mascot_name = name;
   cacheGentleMode(profile.ed_screen_positive === 1);

@@ -5,8 +5,14 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 const save = vi.fn(async () => {});
 const apiFetch = vi.fn(async () => new Response(null, { status: 204 }));
 const apiJson = vi.fn();
-vi.mock('../../src/web/api', () => ({ apiFetch: (...a: any[]) => (apiFetch as any)(...a), apiJson: (...a: any[]) => (apiJson as any)(...a) }));
-vi.mock('../../src/web/db/local', async (orig) => ({ ...(await orig<any>()), save: (...a: any[]) => (save as any)(...a) }));
+vi.mock('../../src/web/api', () => ({
+  apiFetch: (...a: any[]) => (apiFetch as any)(...a),
+  apiJson: (...a: any[]) => (apiJson as any)(...a),
+}));
+vi.mock('../../src/web/db/local', async (orig) => ({
+  ...(await orig<any>()),
+  save: (...a: any[]) => (save as any)(...a),
+}));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 import { Perfil } from '../../src/web/screens/Perfil';
@@ -35,23 +41,49 @@ it('guarda perfil con diámetro de plato y, si se captura, el peso', async () =>
   fireEvent.input(screen.getByLabelText('Peso de hoy (kg)'), { target: { value: '80.5' } });
   fireEvent.input(screen.getByLabelText(/Diámetro de tu plato/), { target: { value: '26' } });
   await saveBtn('Guardar cuerpo y metas');
-  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
-    sex: 'M', birth_date: '1991-03-02', height_cm: 178, goal: 'mantener', protein_g_per_kg: 1.8, pool_length_m: 25, plate_diameter_cm: 26,
-  })));
-  expect(save).toHaveBeenCalledWith('body_metric', expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'profile',
+      expect.objectContaining({
+        sex: 'M',
+        birth_date: '1991-03-02',
+        height_cm: 178,
+        goal: 'mantener',
+        protein_g_per_kg: 1.8,
+        pool_length_m: 25,
+        plate_diameter_cm: 26,
+      }),
+    ),
+  );
+  expect(save).toHaveBeenCalledWith(
+    'body_metric',
+    expect.objectContaining({ weight_kg: 80.5, id: expect.any(String) }),
+  );
 });
 
 it('Salud guarda lo clínico, cambia el objetivo que ya no es seguro y Cuerpo deja de ofrecerlo', async () => {
-  await localDb.table('profile').put({ id: 'profile', goal: 'perder', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
+  await localDb
+    .table('profile')
+    .put({ id: 'profile', goal: 'perder', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
   const { rerender } = render(<Perfil seccion="salud" />);
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Guardar salud' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Guardar salud' }) as HTMLButtonElement).disabled).toBe(false),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
   fireEvent.click(screen.getByRole('button', { name: 'Embarazo' }));
   fireEvent.input(screen.getByLabelText('Medicamentos que tomas (opcional)'), { target: { value: 'Ácido fólico' } });
   await saveBtn('Guardar salud');
-  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
-    allergies: '["leche"]', conditions: '["embarazo"]', medications: 'Ácido fólico', goal: 'mantener',
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'profile',
+      expect.objectContaining({
+        allergies: '["leche"]',
+        conditions: '["embarazo"]',
+        medications: 'Ácido fólico',
+        goal: 'mantener',
+      }),
+    ),
+  );
   expect(await screen.findByText(/tu objetivo cambió a mantener/)).toBeTruthy();
   rerender(<Perfil seccion="cuerpo" />);
   const goal = screen.getByLabelText('Objetivo') as unknown as HTMLSelectElement;
@@ -60,22 +92,42 @@ it('Salud guarda lo clínico, cambia el objetivo que ya no es seguro y Cuerpo de
 });
 
 it('quitar la última condición o alergia manda vacío explícito, no null', async () => {
-  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02', allergies: '["leche"]', conditions: '["renal"]', medications: 'X', protein_g_per_kg: 0.8 });
+  await localDb.table('profile').put({
+    id: 'profile',
+    goal: 'mantener',
+    birth_date: '1991-03-02',
+    allergies: '["leche"]',
+    conditions: '["renal"]',
+    medications: 'X',
+    protein_g_per_kg: 0.8,
+  });
   render(<Perfil seccion="salud" />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Leche' }).getAttribute('aria-pressed')).toBe('true'));
   fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
   fireEvent.click(screen.getByRole('button', { name: 'Enfermedad renal' }));
   fireEvent.input(screen.getByLabelText('Medicamentos que tomas (opcional)'), { target: { value: '' } });
   await saveBtn('Guardar salud');
-  await waitFor(() => expect(save).toHaveBeenCalledWith('profile', expect.objectContaining({
-    allergies: '[]', conditions: '[]', medications: '', protein_g_per_kg: 1.6,
-  })));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'profile',
+      expect.objectContaining({
+        allergies: '[]',
+        conditions: '[]',
+        medications: '',
+        protein_g_per_kg: 1.6,
+      }),
+    ),
+  );
 });
 
 it('un dato inválido en Cuerpo no bloquea Salud, y el borrador sigue al volver', async () => {
-  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
+  await localDb
+    .table('profile')
+    .put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
   const { rerender } = render(<Perfil seccion="cuerpo" />);
-  await waitFor(() => expect((screen.getByLabelText('Fecha de nacimiento') as HTMLInputElement).value).toBe('1991-03-02'));
+  await waitFor(() =>
+    expect((screen.getByLabelText('Fecha de nacimiento') as HTMLInputElement).value).toBe('1991-03-02'),
+  );
   fireEvent.input(screen.getByLabelText('Proteína (g por kg)'), { target: { value: '9' } });
   rerender(<Perfil />);
   expect(screen.getByRole('link', { name: /Cuerpo y metas/ }).textContent).toMatch(/cambios sin guardar/);
@@ -154,7 +206,10 @@ it('permite activar recordatorios de comidas y guardar horarios personalizados',
 
   const fakeSub = {
     endpoint: 'https://push.example/phone1',
-    toJSON: () => ({ endpoint: 'https://push.example/phone1', keys: { p256dh: 'p256dh_key_value', auth: 'auth_key_value' } }),
+    toJSON: () => ({
+      endpoint: 'https://push.example/phone1',
+      keys: { p256dh: 'p256dh_key_value', auth: 'auth_key_value' },
+    }),
     unsubscribe: vi.fn(async () => true),
   };
   const pushManager = {
@@ -204,12 +259,16 @@ it('permite activar recordatorios de comidas y guardar horarios personalizados',
 });
 
 it('muestra el enlace Revisar alimentos solo si es revisor', async () => {
-  apiJson.mockImplementation(async (path: string) => (path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'America/Mexico_City', is_reviewer: true } : undefined));
+  apiJson.mockImplementation(async (path: string) =>
+    path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'America/Mexico_City', is_reviewer: true } : undefined,
+  );
   const { unmount } = render(<Perfil />);
   const link = await screen.findByRole('link', { name: 'Revisar alimentos' });
   expect(link.getAttribute('href')).toBe('/revisar');
   unmount();
-  apiJson.mockImplementation(async (path: string) => (path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'x', is_reviewer: false } : undefined));
+  apiJson.mockImplementation(async (path: string) =>
+    path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'x', is_reviewer: false } : undefined,
+  );
   render(<Perfil />);
   await waitFor(() => expect(apiJson).toHaveBeenCalledWith('/api/me'));
   expect(screen.queryByRole('link', { name: 'Revisar alimentos' })).toBeNull();
@@ -256,10 +315,33 @@ it('en Modo Detalle muestra la Precisión de la IA', async () => {
     if (path === '/api/meals/calibration') return { min_samples: 5, items: [] };
     if (path === '/api/meals/accuracy') {
       return {
-        totalItems: 12, unchanged: 4, excluded: 1, correctedSamples: 7,
+        totalItems: 12,
+        unchanged: 4,
+        excluded: 1,
+        correctedSamples: 7,
         groups: [
-          { source: 'foto', bucket: 'alta', n: 5, medianAbs: 0.2, p90Abs: 0.42, medianSigned: 0.15, configuredMargin: 0.35, suggestedMargin: 0.45, enough: true },
-          { source: 'texto', bucket: 'baja', n: 2, medianAbs: 0.3, p90Abs: 0.35, medianSigned: -0.1, configuredMargin: 0.5, suggestedMargin: null, enough: false },
+          {
+            source: 'foto',
+            bucket: 'alta',
+            n: 5,
+            medianAbs: 0.2,
+            p90Abs: 0.42,
+            medianSigned: 0.15,
+            configuredMargin: 0.35,
+            suggestedMargin: 0.45,
+            enough: true,
+          },
+          {
+            source: 'texto',
+            bucket: 'baja',
+            n: 2,
+            medianAbs: 0.3,
+            p90Abs: 0.35,
+            medianSigned: -0.1,
+            configuredMargin: 0.5,
+            suggestedMargin: null,
+            enough: false,
+          },
         ],
         misidentified: { total: 10, changed: 2, rate: 0.2 },
       };

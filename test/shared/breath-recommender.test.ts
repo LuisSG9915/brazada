@@ -2,7 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { recommend, breathHref, SOS, type RecommenderInput } from '../../src/shared/breath/recommender';
 import { BREATH_PATTERNS } from '../../src/shared/breath/patterns';
 
-const base: RecommenderInput = { hour: 15, minutesSinceWorkout: null, sleepH: 7.5, mood: 4, stress: 3, energyLevel: 'normal' };
+const base: RecommenderInput = {
+  hour: 15,
+  minutesSinceWorkout: null,
+  sleepH: 7.5,
+  mood: 4,
+  stress: 3,
+  energyLevel: 'normal',
+};
 const r = (over: Partial<RecommenderInput> = {}) => recommend({ ...base, ...over });
 
 describe('recommend: reglas por contexto', () => {
@@ -69,7 +76,14 @@ describe('recommend: reglas por contexto', () => {
 
   it('siempre devuelve un patrón del catálogo, permitido a menores, con motivo y sin promesas médicas', () => {
     for (const hour of [0, 6, 12, 18, 22]) {
-      for (const over of [{}, { stress: 7 }, { mood: 1 }, { minutesSinceWorkout: 20 }, { sleepH: 3 }, { energyLevel: 'baja' as const }]) {
+      for (const over of [
+        {},
+        { stress: 7 },
+        { mood: 1 },
+        { minutesSinceWorkout: 20 },
+        { sleepH: 3 },
+        { energyLevel: 'baja' as const },
+      ]) {
         const s = r({ hour, ...over });
         expect(BREATH_PATTERNS[s.patternId].minorAllowed).toBe(true);
         expect(BREATH_PATTERNS[s.patternId].optIn).toBeFalsy(); // la activación solo se elige a mano
@@ -90,7 +104,9 @@ describe('SOS y enlaces', () => {
 
   it('breathHref arma el enlace; go=1 solo con SOS (arranque directo)', () => {
     expect(breathHref(SOS)).toBe('/respiracion?p=suspiro&t=sos&m=1.5&go=1');
-    expect(breathHref({ patternId: 'bajar', minutes: 3, trigger: 'post_workout' })).toBe('/respiracion?p=bajar&t=post_workout&m=3');
+    expect(breathHref({ patternId: 'bajar', minutes: 3, trigger: 'post_workout' })).toBe(
+      '/respiracion?p=bajar&t=post_workout&m=3',
+    );
     expect(breathHref(SOS, '?demo=1')).toBe('/respiracion?p=suspiro&t=sos&m=1.5&go=1&demo=1');
   });
 });

@@ -32,7 +32,9 @@ let exitToastEl: HTMLElement | null = null;
 let exitToastTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isLayerState(state: unknown): state is { __brazadaLayer: number } {
-  return typeof state === 'object' && state !== null && typeof (state as Record<string, unknown>).__brazadaLayer === 'number';
+  return (
+    typeof state === 'object' && state !== null && typeof (state as Record<string, unknown>).__brazadaLayer === 'number'
+  );
 }
 
 function pushSentinel(id: number): string {
@@ -136,16 +138,23 @@ export function exerciseHomeFor(search: string): string {
 /** Calcula la ruta padre a la que debe volver el botón atrás desde `pathname`. */
 export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
-  if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial' || clean === '/progreso/musculatura') return '/progreso';
+  if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial' || clean === '/progreso/musculatura')
+    return '/progreso';
   if (clean === '/habitos') return '/descubre';
   if (clean.startsWith('/perfil/') || clean === '/revisar' || clean === '/uso') return '/perfil';
   if (clean === '/prueba-css') return '/perfil/entrenamiento';
   if (clean === '/privacidad') return '/perfil/datos';
   if (clean === '/medidas') return '/perfil/cuerpo';
   if (clean === '/medicamentos' || clean === '/salud') return '/perfil/salud';
-  if (clean.startsWith('/entreno/editar/') && new URLSearchParams(search).get('desde') === 'historial') return '/entreno/historial';
+  if (clean.startsWith('/entreno/editar/') && new URLSearchParams(search).get('desde') === 'historial')
+    return '/entreno/historial';
   if (clean === '/entreno/guiado' || clean === '/entreno/historial') return '/entreno/sugerido';
-  if (clean.startsWith('/entreno/sesion/') || clean.startsWith('/entreno/ejercicio/') || clean.startsWith('/entreno/rutina/')) return exerciseHomeFor(search);
+  if (
+    clean.startsWith('/entreno/sesion/') ||
+    clean.startsWith('/entreno/ejercicio/') ||
+    clean.startsWith('/entreno/rutina/')
+  )
+    return exerciseHomeFor(search);
   if (clean === '/entreno/sugerido' && new URLSearchParams(search).get('desde') === 'plan') return '/plan';
   const d = new URLSearchParams(search).get('date');
   if (d && isLocalDate(d) && d !== todayLocal()) return `/?date=${d}`;

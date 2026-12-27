@@ -13,13 +13,17 @@ const yesterday = addDays(today, -1);
 const wellness = (hr: number | null) => ({ hooper: null, sleep_h: null, resting_hr: hr });
 
 beforeEach(async () => {
-  await Promise.all(['practice_log', 'medication', 'medication_log', 'cycle_log', 'profile'].map((t) => localDb.table(t).clear()));
+  await Promise.all(
+    ['practice_log', 'medication', 'medication_log', 'cycle_log', 'profile'].map((t) => localDb.table(t).clear()),
+  );
 });
 
 it('sin datos muestra sueño, FC y respiración vacíos y no muestra medicinas ni ciclo', async () => {
   render(<VitalsStrip date={today} night={null} wellness={null} />);
   expect(await screen.findByRole('link', { name: 'Sueño, sin datos de anoche, ver detalle' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' }).textContent).toContain('—');
+  expect(
+    screen.getByRole('link', { name: 'Frecuencia cardiaca en reposo, sin datos, ver detalle' }).textContent,
+  ).toContain('—');
   expect(screen.getByRole('link', { name: 'Respiración, 0 minutos hoy, empezar una sesión' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: /Medicinas/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /Ciclo/ })).toBeNull();
@@ -30,7 +34,9 @@ it('con datos del reloj y una sesión de respiración de hoy', async () => {
   render(<VitalsStrip date={today} night={{ score: 90, segments: [] }} wellness={wellness(58)} />);
   expect(await screen.findByRole('link', { name: 'Respiración, 2 minutos hoy, empezar una sesión' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Sueño, puntuación 90, ver detalle' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Frecuencia cardiaca en reposo, 58 latidos por minuto, ver detalle' })).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: 'Frecuencia cardiaca en reposo, 58 latidos por minuto, ver detalle' }),
+  ).toBeTruthy();
 });
 
 it('medicinas: cuenta las tomas de hoy', async () => {
@@ -78,7 +84,9 @@ it('recarga cuando el día cambia por una sincronización', async () => {
   await screen.findByRole('link', { name: 'Respiración, 0 minutos hoy, empezar una sesión' });
   await localDb.table('practice_log').put({ id: 'p9', kind: 'respiracion', local_date: today, minutes: 4 });
   window.dispatchEvent(new Event(DAY_CHANGED_EVENT));
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Respiración, 4 minutos hoy, empezar una sesión' })).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'Respiración, 4 minutos hoy, empezar una sesión' })).toBeTruthy(),
+  );
 });
 
 it('en un día pasado el encabezado y los textos no dicen «hoy»', async () => {

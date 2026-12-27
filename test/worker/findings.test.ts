@@ -10,19 +10,29 @@ let n = 0;
 async function user(u: string) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW),
-    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(`s_${u}`, u),
+    env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,'2999-01-01T00:00:00Z')").bind(
+      `s_${u}`,
+      u,
+    ),
   ]);
 }
 const meal = (u: string, date: string, kcal: number) => {
   const id = `m${++n}`;
   return [
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)").bind(id, u, date, NOW, NOW),
-    env.DB.prepare('INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,?,30,10,5,?)').bind(`i${n}`, id, u, 'usda_171287', kcal, NOW),
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,?,?,?,'comida','manual',?)",
+    ).bind(id, u, date, NOW, NOW),
+    env.DB.prepare(
+      'INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at) VALUES (?,?,?,?,100,?,30,10,5,?)',
+    ).bind(`i${n}`, id, u, 'usda_171287', kcal, NOW),
   ];
 };
 const workout = (u: string, date: string) =>
-  env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES (?,?,?,'gym',40,'manual',?)").bind(`w${++n}`, u, date, NOW);
-const get = (u: string | null, end = END) => SELF.fetch(`https://x/api/progress/findings/${end}`, { headers: u ? { cookie: `sid=s_${u}` } : {} });
+  env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES (?,?,?,'gym',40,'manual',?)",
+  ).bind(`w${++n}`, u, date, NOW);
+const get = (u: string | null, end = END) =>
+  SELF.fetch(`https://x/api/progress/findings/${end}`, { headers: u ? { cookie: `sid=s_${u}` } : {} });
 
 beforeEach(resetDb);
 
@@ -54,7 +64,15 @@ it('usa el sueño registrado para el patrón sueño → calorías del mismo día
   for (let i = 0; i < 40; i++) {
     const date = addDays(END, -i);
     const short = i % 2 === 1;
-    stmts.push(env.DB.prepare('INSERT INTO wellness (user_id,local_date,sleep_h,source,updated_at) VALUES (?,?,?,?,?)').bind('u1', date, short ? 5.5 : 8, 'manual', NOW));
+    stmts.push(
+      env.DB.prepare('INSERT INTO wellness (user_id,local_date,sleep_h,source,updated_at) VALUES (?,?,?,?,?)').bind(
+        'u1',
+        date,
+        short ? 5.5 : 8,
+        'manual',
+        NOW,
+      ),
+    );
     stmts.push(...meal('u1', date, short ? 2450 : 2000));
   }
   await env.DB.batch(stmts);
@@ -65,7 +83,8 @@ it('usa el sueño registrado para el patrón sueño → calorías del mismo día
 });
 
 it('valida la fecha, exige sesión y no mezcla usuarios', async () => {
-  await user('u1'); await user('u2');
+  await user('u1');
+  await user('u2');
   await env.DB.batch(meal('u1', END, 2000));
   expect((await get('u1', 'hoy')).status).toBe(400);
   expect((await get(null)).status).toBe(401);
@@ -172,27 +191,58 @@ it('carga pre_workout_carbs_g, water_ml, deep/rem y cintura/peso desde D1 para l
 
 it('sodio: cada día suma lo conocido y marca si algún alimento vigente no tiene sodio conocido', async () => {
   await user('u1');
-  const item = (id: string, mealId: string, ref: { food?: string; recipe?: string }, sodium: number, deleted: string | null = null) =>
+  const item = (
+    id: string,
+    mealId: string,
+    ref: { food?: string; recipe?: string },
+    sodium: number,
+    deleted: string | null = null,
+  ) =>
     env.DB.prepare(
       'INSERT INTO meal_items (id,meal_id,user_id,food_id,recipe_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at,deleted_at) VALUES (?,?,?,?,?,100,500,30,10,5,?,?,?)',
     ).bind(id, mealId, 'u1', ref.food ?? null, ref.recipe ?? null, sodium, NOW, deleted);
   const mealRow = (id: string, date: string) =>
-    env.DB.prepare("INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,'u1',?,?,'comida','manual',?)").bind(id, date, NOW, NOW);
+    env.DB.prepare(
+      "INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at) VALUES (?,'u1',?,?,'comida','manual',?)",
+    ).bind(id, date, NOW, NOW);
   const recipe = (id: string, food: string) => [
-    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES (?,'u1',?,200,?)").bind(id, id, NOW),
-    env.DB.prepare("INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES (?,?,'u1',?,100,?)").bind(`i_${id}`, id, food, NOW),
+    env.DB.prepare("INSERT INTO recipes (id,user_id,name,yield_g,updated_at) VALUES (?,'u1',?,200,?)").bind(
+      id,
+      id,
+      NOW,
+    ),
+    env.DB.prepare(
+      "INSERT INTO recipe_items (id,recipe_id,user_id,food_id,grams,updated_at) VALUES (?,?,'u1',?,100,?)",
+    ).bind(`i_${id}`, id, food, NOW),
   ];
   await env.DB.batch([
-    ...recipe('r_sin', 'mx_torta_jamon'), ...recipe('r_con', 'usda_171287'),
-    mealRow('d0', END), item('a0', 'd0', { food: 'usda_171287' }, 900), item('b0', 'd0', { food: 'mx_torta_jamon' }, 0),
-    mealRow('d1', addDays(END, -1)), item('a1', 'd1', { food: 'usda_171287' }, 900), item('b1', 'd1', { food: 'mx_torta_jamon' }, 0, NOW),
-    mealRow('d2', addDays(END, -2)), item('a2', 'd2', { food: 'usda_171287' }, 900), item('b2', 'd2', { recipe: 'r_sin' }, 0),
-    mealRow('d3', addDays(END, -3)), item('a3', 'd3', { food: 'usda_171287' }, 900), item('b3', 'd3', { recipe: 'r_con' }, 60),
+    ...recipe('r_sin', 'mx_torta_jamon'),
+    ...recipe('r_con', 'usda_171287'),
+    mealRow('d0', END),
+    item('a0', 'd0', { food: 'usda_171287' }, 900),
+    item('b0', 'd0', { food: 'mx_torta_jamon' }, 0),
+    mealRow('d1', addDays(END, -1)),
+    item('a1', 'd1', { food: 'usda_171287' }, 900),
+    item('b1', 'd1', { food: 'mx_torta_jamon' }, 0, NOW),
+    mealRow('d2', addDays(END, -2)),
+    item('a2', 'd2', { food: 'usda_171287' }, 900),
+    item('b2', 'd2', { recipe: 'r_sin' }, 0),
+    mealRow('d3', addDays(END, -3)),
+    item('a3', 'd3', { food: 'usda_171287' }, 900),
+    item('b3', 'd3', { recipe: 'r_con' }, 60),
   ]);
   const days = new Map((await loadFindingDays(env.DB, 'u1', END)).map((d) => [d.date, d]));
-  const sodio = (i: number) => { const d = days.get(addDays(END, -i))!; return [d.sodium_mg, d.sodium_incomplete]; };
+  const sodio = (i: number) => {
+    const d = days.get(addDays(END, -i))!;
+    return [d.sodium_mg, d.sodium_incomplete];
+  };
   expect(days.get(END)!.kcal).toBe(1000);
-  expect([0, 1, 2, 3].map(sodio)).toEqual([[900, true], [900, false], [900, true], [960, false]]);
+  expect([0, 1, 2, 3].map(sodio)).toEqual([
+    [900, true],
+    [900, false],
+    [900, true],
+    [960, false],
+  ]);
 });
 
 it('sodio bajo no salta si los días incluyen platillos sin sodio conocido', async () => {
@@ -202,8 +252,12 @@ it('sodio bajo no salta si los días incluyen platillos sin sodio conocido', asy
     const date = addDays(END, -i);
     stmts.push(
       ...meal('u1', date, 2000),
-      env.DB.prepare("INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,?,'u1','mx_torta_jamon',230,551,20,60,20,0,?)").bind(`t${i}`, `m${n}`, NOW),
-      env.DB.prepare("INSERT INTO workouts (id,user_id,local_date,kind,duration_min,distance_m,source,updated_at) VALUES (?,'u1',?,'swim',40,1500,'manual',?)").bind(`s${i}`, date, NOW),
+      env.DB.prepare(
+        "INSERT INTO meal_items (id,meal_id,user_id,food_id,grams,kcal,protein_g,carbs_g,fat_g,sodium_mg,updated_at) VALUES (?,?,'u1','mx_torta_jamon',230,551,20,60,20,0,?)",
+      ).bind(`t${i}`, `m${n}`, NOW),
+      env.DB.prepare(
+        "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,distance_m,source,updated_at) VALUES (?,'u1',?,'swim',40,1500,'manual',?)",
+      ).bind(`s${i}`, date, NOW),
     );
   }
   await env.DB.batch(stmts);
@@ -223,7 +277,9 @@ it('con cribado de conducta alimentaria positivo (modo suave) el servidor no man
   await env.DB.batch(stmts);
   const ids = async () => ((await (await get('u1')).json()) as any).findings.map((f: any) => f.id);
   expect(await ids()).toContain('entreno_calorias');
-  await env.DB.prepare("INSERT INTO profiles (user_id, ed_screen_positive, updated_at) VALUES ('u1', 1, '2000-01-01T00:00:00Z')").run();
+  await env.DB.prepare(
+    "INSERT INTO profiles (user_id, ed_screen_positive, updated_at) VALUES ('u1', 1, '2000-01-01T00:00:00Z')",
+  ).run();
   const after = await ids();
   expect(after).not.toContain('entreno_calorias');
   expect(after).not.toContain('fin_de_semana');

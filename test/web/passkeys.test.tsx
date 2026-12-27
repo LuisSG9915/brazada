@@ -11,9 +11,18 @@ vi.mock('@simplewebauthn/browser', () => ({
 import { Login } from '../../src/web/screens/Login';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
-const fetchFn = vi.fn(async (url: string) => (url.endsWith('options') ? json({ challenge_id: 'c', options: {} }) : json({ userId: 'u' })));
-beforeEach(() => { vi.stubGlobal('fetch', fetchFn); startAuthentication.mockReset(); fetchFn.mockClear(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const fetchFn = vi.fn(async (url: string) =>
+  url.endsWith('options') ? json({ challenge_id: 'c', options: {} }) : json({ userId: 'u' }),
+);
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchFn);
+  startAuthentication.mockReset();
+  fetchFn.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('entra con passkey', async () => {
   startAuthentication.mockResolvedValue({ id: 'k' });

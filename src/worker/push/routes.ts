@@ -164,7 +164,13 @@ ${entreno_time === undefined ? '' : '       entreno_time = excluded.entreno_time
     now,
   );
 
-  return c.json({ enabled, desayuno_time, comida_time, cena_time, ...(entreno_time === undefined ? {} : { entreno_time }) });
+  return c.json({
+    enabled,
+    desayuno_time,
+    comida_time,
+    cena_time,
+    ...(entreno_time === undefined ? {} : { entreno_time }),
+  });
 });
 
 pushRoutes.post('/test', async (c) => {

@@ -31,7 +31,14 @@ function Photos({ name, images, paused = false }: { name: string; images: string
   }, [hasImages]);
 
   useEffect(() => {
-    if (paused || held || !inView || images.length < 2 || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    if (
+      paused ||
+      held ||
+      !inView ||
+      images.length < 2 ||
+      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+    )
+      return;
     const t = setInterval(() => setFrame((f) => (f + 1) % images.length), HOLD_MS);
     return () => clearInterval(t);
   }, [images.length, paused, held, inView]);
@@ -40,14 +47,24 @@ function Photos({ name, images, paused = false }: { name: string; images: string
     <div class="ex-images" ref={containerRef}>
       {images.map((src, i) => (
         <figure key={src} class={i === frame ? 'on' : ''}>
-          <img src={src} alt={`${name}: ${i === 0 ? 'inicio' : 'final'} del movimiento`} loading="lazy" width={850} height={569}
-            class={i === frame ? 'on' : ''} />
+          <img
+            src={src}
+            alt={`${name}: ${i === 0 ? 'inicio' : 'final'} del movimiento`}
+            loading="lazy"
+            width={850}
+            height={569}
+            class={i === frame ? 'on' : ''}
+          />
           {images.length > 1 && <figcaption class="ex-step">{STEP[i] ?? `${i + 1}`}</figcaption>}
         </figure>
       ))}
       {images.length > 1 && !paused && (
-        <button type="button" class="ex-hold" aria-label={held ? `Ver movimiento de ${name}` : `Pausar movimiento de ${name}`}
-          onClick={() => setHeld((h) => !h)}>
+        <button
+          type="button"
+          class="ex-hold"
+          aria-label={held ? `Ver movimiento de ${name}` : `Pausar movimiento de ${name}`}
+          onClick={() => setHeld((h) => !h)}
+        >
           {held ? '▶' : '❚❚'}
         </button>
       )}
@@ -56,8 +73,20 @@ function Photos({ name, images, paused = false }: { name: string; images: string
 }
 
 /** Cómo se hace el ejercicio: video MP4 si existe; si no, animación SVG; si no, fotos. `photosToggle` deja cambiar a fotos. */
-export function ExerciseImages({ id, name, images, paused, holding, photosToggle = false }: {
-  id?: string; name: string; images: string[]; paused?: boolean; holding?: boolean; photosToggle?: boolean;
+export function ExerciseImages({
+  id,
+  name,
+  images,
+  paused,
+  holding,
+  photosToggle = false,
+}: {
+  id?: string;
+  name: string;
+  images: string[];
+  paused?: boolean;
+  holding?: boolean;
+  photosToggle?: boolean;
 }) {
   const [photos, setPhotos] = useState(false);
   const [failedId, setFailedId] = useState<string | null>(null);

@@ -25,7 +25,10 @@ import { userToday } from './suggest';
 
 export const closeDayInput = z.object({
   date: z.string().refine(isLocalDate).optional(),
-  time_local: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  time_local: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional(),
   /** «¿Qué tengo hoy?»: ingredientes a mano, separados por comas. */
   have: z.string().max(300).optional(),
 });
@@ -33,29 +36,42 @@ export type CloseDayInput = z.infer<typeof closeDayInput>;
 
 /** Contrato de salida del modelo (spec §5.3). */
 const modelOutput = z.object({
-  options: z.array(z.object({
-    name: z.string(),
-    items: z.array(z.object({
-      food_id: z.string().optional(),
-      recipe_id: z.string().optional(),
-      grams: z.number(),
-    })),
-    why: z.string(),
-  })),
+  options: z.array(
+    z.object({
+      name: z.string(),
+      items: z.array(
+        z.object({
+          food_id: z.string().optional(),
+          recipe_id: z.string().optional(),
+          grams: z.number(),
+        }),
+      ),
+      why: z.string(),
+    }),
+  ),
 });
 const modelJsonSchema = {
-  type: 'object', additionalProperties: false, required: ['options'],
+  type: 'object',
+  additionalProperties: false,
+  required: ['options'],
   properties: {
     options: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false, required: ['name', 'items', 'why'],
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'items', 'why'],
         properties: {
-          name: { type: 'string' }, why: { type: 'string' },
+          name: { type: 'string' },
+          why: { type: 'string' },
           items: {
             type: 'array',
-            items: { type: 'object', additionalProperties: false, required: ['food_id', 'grams'],
-              properties: { food_id: { type: 'string' }, grams: { type: 'number' } } },
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['food_id', 'grams'],
+              properties: { food_id: { type: 'string' }, grams: { type: 'number' } },
+            },
           },
         },
       },
@@ -114,9 +130,13 @@ async function loadUserRecipes(db: D1Database, userId: string): Promise<Personal
   return recipes
     .map((r) => {
       const rows = byRecipe.get(r.id) ?? [];
-      const per100 = r.yield_g > 0 && rows.length > 0
-        ? recipePer100(rows.map((i) => ({ per100: i, grams: i.grams })), r.yield_g)
-        : zeroNutrients();
+      const per100 =
+        r.yield_g > 0 && rows.length > 0
+          ? recipePer100(
+              rows.map((i) => ({ per100: i, grams: i.grams })),
+              r.yield_g,
+            )
+          : zeroNutrients();
       return { id: r.id, name: r.name, yield_g: r.yield_g, per100 };
     })
     .filter((r) => r.per100.kcal > 0 || r.per100.protein_g > 0);
@@ -143,8 +163,14 @@ export type CloseDayResult =
 
 /** Cómo se lee la actividad en "tu … de mañana". */
 const PLAN_LABEL: Record<DayPlanEntry['activity'], string> = {
-  natacion: 'natación', gimnasio: 'gimnasio', casa: 'rutina en casa', caminata: 'caminata',
-  carrera: 'carrera', bici: 'bici', futbol: 'fútbol', descanso: 'descanso',
+  natacion: 'natación',
+  gimnasio: 'gimnasio',
+  casa: 'rutina en casa',
+  caminata: 'caminata',
+  carrera: 'carrera',
+  bici: 'bici',
+  futbol: 'fútbol',
+  descanso: 'descanso',
 };
 
 /** Construye opciones deterministas (recetas personales + alimentos frecuentes) cuando la IA no responde. */
@@ -159,9 +185,9 @@ export function buildFallbackCloseDayOptions(args: {
   const kcalCap = Math.max(remaining.kcal, 0) * 1.2 + 100;
   const wantsCarbs = !!tomorrowPlan && tomorrowPlan.activity !== 'descanso';
   const carbFood = wantsCarbs
-    ? [...usual]
+    ? ([...usual]
         .filter((f) => (f.carbs_g ?? 0) >= 15 && (f.kcal ?? 0) > 0)
-        .sort((a, b) => (b.carbs_g ?? 0) - (a.carbs_g ?? 0))[0] ?? null
+        .sort((a, b) => (b.carbs_g ?? 0) - (a.carbs_g ?? 0))[0] ?? null)
     : null;
 
   const options: CloseDayOption[] = [];
@@ -172,7 +198,10 @@ export function buildFallbackCloseDayOptions(args: {
     const totals = sumNutrients(items.map((i) => i.nutrients));
     if (missingProtein >= MIN_MISSING_PROTEIN_G && totals.protein_g < MIN_PROTEIN_CLOSE * missingProtein) return;
     if (totals.kcal > kcalCap) return;
-    const key = items.map((i) => `${i.food_id ?? `recipe:${i.recipe_id}`}:${i.grams}`).sort().join('|');
+    const key = items
+      .map((i) => `${i.food_id ?? `recipe:${i.recipe_id}`}:${i.grams}`)
+      .sort()
+      .join('|');
     if (seen.has(key)) return;
     seen.add(key);
     options.push({ name, why, items, totals });
@@ -206,9 +235,10 @@ export function buildFallbackCloseDayOptions(args: {
     });
 
   for (const r of rankedRecipes) {
-    const rawG = missingProtein >= MIN_MISSING_PROTEIN_G && r.per100.protein_g > 0
-      ? Math.round(((missingProtein * 0.9) / r.per100.protein_g) * 100 / 10) * 10
-      : Math.min(r.yield_g, 250);
+    const rawG =
+      missingProtein >= MIN_MISSING_PROTEIN_G && r.per100.protein_g > 0
+        ? Math.round((((missingProtein * 0.9) / r.per100.protein_g) * 100) / 10) * 10
+        : Math.min(r.yield_g, 250);
     const { grams } = clampGrams(Math.max(50, Math.min(600, rawG || 200)));
     const item: CloseDayItem = {
       food_id: null,
@@ -227,13 +257,14 @@ export function buildFallbackCloseDayOptions(args: {
   // 2. Alimentos frecuentes ricos en proteína
   const rankedFoods = [...usual]
     .filter((f) => (f.protein_g ?? 0) >= 5 && (f.kcal ?? 0) > 0)
-    .sort((a, b) => ((b.protein_g ?? 0) / Math.max(b.kcal ?? 1, 1)) - ((a.protein_g ?? 0) / Math.max(a.kcal ?? 1, 1)));
+    .sort((a, b) => (b.protein_g ?? 0) / Math.max(b.kcal ?? 1, 1) - (a.protein_g ?? 0) / Math.max(a.kcal ?? 1, 1));
 
   for (const f of rankedFoods) {
     const p100 = f.protein_g ?? 0;
-    const rawG = missingProtein >= MIN_MISSING_PROTEIN_G && p100 > 0
-      ? Math.round(((missingProtein * 0.9) / p100) * 100 / 10) * 10
-      : (f.default_portion_g ?? 120);
+    const rawG =
+      missingProtein >= MIN_MISSING_PROTEIN_G && p100 > 0
+        ? Math.round((((missingProtein * 0.9) / p100) * 100) / 10) * 10
+        : (f.default_portion_g ?? 120);
     const { grams } = clampGrams(Math.max(30, Math.min(400, rawG || 100)));
     const item: CloseDayItem = {
       food_id: f.id,
@@ -255,18 +286,33 @@ export function buildFallbackCloseDayOptions(args: {
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const haveTerms = (have?: string) =>
-  [...new Set((have ?? '').split(/[,;\n]| y /).map((t) => fold(t).replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim())
-    .filter((t) => t.length >= 3))].slice(0, 8);
+  [
+    ...new Set(
+      (have ?? '')
+        .split(/[,;\n]| y /)
+        .map((t) =>
+          fold(t)
+            .replace(/[^\p{L}\p{N} ]/gu, ' ')
+            .replace(/\s+/g, ' ')
+            .trim(),
+        )
+        .filter((t) => t.length >= 3),
+    ),
+  ].slice(0, 8);
 
 export async function closeDay(
   deps: { env: Env; userId: string; provider?: AiProvider },
   input: CloseDayInput,
 ): Promise<CloseDayResult> {
   const { env, userId } = deps;
-  const date = input.date ?? await userToday(env.DB, userId);
+  const date = input.date ?? (await userToday(env.DB, userId));
   const summary = await daySummary(env.DB, userId, date);
   if (!summary.remaining) return { error: 'perfil_incompleto' };
-  const rem = { kcal: summary.remaining.kcal, protein_g: summary.remaining.protein_g, carbs_g: summary.remaining.carbs_g };
+  const rem = {
+    kcal: summary.remaining.kcal,
+    protein_g: summary.remaining.protein_g,
+    carbs_g: summary.remaining.carbs_g,
+  };
   const missingProtein = Math.max(0, rem.protein_g);
   if (rem.kcal < NOTHING_TO_CLOSE_KCAL && missingProtein < MIN_MISSING_PROTEIN_G) {
     return { date, remaining: rem, options: [], reason: 'nada_que_cerrar' };
@@ -310,11 +356,15 @@ export async function closeDay(
         time_local: input.time_local ?? null,
         tomorrow_plan: tomorrowPlan,
         usual_foods: usual.map((f) => ({
-          id: f.id, name: f.name_es, default_portion_g: f.default_portion_g,
+          id: f.id,
+          name: f.name_es,
+          default_portion_g: f.default_portion_g,
           per100: { kcal: f.kcal, protein_g: f.protein_g, carbs_g: f.carbs_g },
         })),
         personal_recipes: recipes.map((r) => ({
-          id: `${RECIPE_PREFIX}${r.id}`, name: r.name, yield_g: r.yield_g,
+          id: `${RECIPE_PREFIX}${r.id}`,
+          name: r.name,
+          yield_g: r.yield_g,
           per100: { kcal: r.per100.kcal, protein_g: r.per100.protein_g, carbs_g: r.per100.carbs_g },
         })),
       }),
@@ -346,7 +396,9 @@ export async function closeDay(
         const rec = byRecipeId.get(rawId.slice(RECIPE_PREFIX.length));
         if (!rec) return [];
         const { grams } = clampGrams(Math.round(i.grams));
-        return [{ food_id: null, recipe_id: rec.id, name_es: rec.name, grams, nutrients: nutrientsFor(rec.per100, grams) }];
+        return [
+          { food_id: null, recipe_id: rec.id, name_es: rec.name, grams, nutrients: nutrientsFor(rec.per100, grams) },
+        ];
       }
       const f = byFoodId.get(rawId);
       if (!f) return [];
@@ -357,7 +409,10 @@ export async function closeDay(
     const totals = sumNutrients(items.map((i) => i.nutrients));
     if (missingProtein >= MIN_MISSING_PROTEIN_G && totals.protein_g < MIN_PROTEIN_CLOSE * missingProtein) continue;
     if (totals.kcal > kcalCap) continue;
-    const key = items.map((i) => `${i.food_id ?? `recipe:${i.recipe_id}`}:${i.grams}`).sort().join('|');
+    const key = items
+      .map((i) => `${i.food_id ?? `recipe:${i.recipe_id}`}:${i.grams}`)
+      .sort()
+      .join('|');
     if (seen.has(key)) continue;
     seen.add(key);
     options.push({ name: o.name.trim() || 'Opción', why: o.why.trim(), items, totals });

@@ -118,12 +118,8 @@ describe('zoneTrimp y resolveSessionLoad', () => {
     expect(
       resolveSessionLoad({ local_date: D, duration_min: 50, rpe: 6, load_srpe: 300, hr_zones: [10, 20, 15, 5, 0] }),
     ).toBe(230);
-    expect(
-      resolveSessionLoad({ local_date: D, duration_min: 50, rpe: 6, load_srpe: 300, hr_zones: null }),
-    ).toBe(300);
-    expect(
-      resolveSessionLoad({ local_date: D, duration_min: 40, rpe: 5 }),
-    ).toBe(200);
+    expect(resolveSessionLoad({ local_date: D, duration_min: 50, rpe: 6, load_srpe: 300, hr_zones: null })).toBe(300);
+    expect(resolveSessionLoad({ local_date: D, duration_min: 40, rpe: 5 })).toBe(200);
   });
 });
 
@@ -143,7 +139,11 @@ describe('computeMonotonyStrain (Foster)', () => {
 
   it('devuelve ceros sin carga y funciona con entradas de entreno', () => {
     expect(computeMonotonyStrain([0, 0, 0, 0, 0, 0, 0])).toEqual({
-      load_7d: 0, mean_7d: 0, sd_7d: 0, monotony: 0, strain: 0,
+      load_7d: 0,
+      mean_7d: 0,
+      sd_7d: 0,
+      monotony: 0,
+      strain: 0,
     });
     const rows: DailyLoadInput[] = Array.from({ length: 7 }, (_, i) => ({
       local_date: addDays(D, -(i + 1)),
@@ -187,9 +187,7 @@ describe('computeShoulderSubLoad', () => {
         { local_date: addDays(D, -3), distance_m: 2500, stroke: 'crol' },
         { local_date: addDays(D, -5), distance_m: 1500, stroke: 'mariposa' },
       ],
-      gymSets: [
-        { local_date: addDays(D, -2), sets: 12, muscle_groups: ['hombro'] },
-      ],
+      gymSets: [{ local_date: addDays(D, -2), sets: 12, muscle_groups: ['hombro'] }],
     });
     expect(heavy.total).toBeGreaterThanOrEqual(SHOULDER_LOAD_HIGH_THRESHOLD);
     expect(heavy.high).toBe(true);

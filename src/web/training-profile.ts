@@ -6,10 +6,17 @@ export const TP_CACHE_KEY = 'brazada.training_profile';
 type Input = Omit<TrainingProfile, 'updated_at'>;
 
 const looksLikeProfile = (p: unknown): p is TrainingProfile =>
-  !!p && typeof p === 'object' && Array.isArray((p as TrainingProfile).week) && Array.isArray((p as TrainingProfile).activities);
+  !!p &&
+  typeof p === 'object' &&
+  Array.isArray((p as TrainingProfile).week) &&
+  Array.isArray((p as TrainingProfile).activities);
 
 function remember(p: TrainingProfile): TrainingProfile {
-  try { localStorage.setItem(TP_CACHE_KEY, JSON.stringify(p)); } catch { /* almacenamiento no disponible */ }
+  try {
+    localStorage.setItem(TP_CACHE_KEY, JSON.stringify(p));
+  } catch {
+    /* almacenamiento no disponible */
+  }
   return p;
 }
 
@@ -48,9 +55,13 @@ export async function saveTrainingProfile(p: Input): Promise<TrainingProfile> {
   return looksLikeProfile(saved) ? remember(saved) : saved;
 }
 
-export async function removeEquipmentRemote(place: 'natacion' | 'gimnasio' | 'casa', item: string): Promise<TrainingProfile> {
+export async function removeEquipmentRemote(
+  place: 'natacion' | 'gimnasio' | 'casa',
+  item: string,
+): Promise<TrainingProfile> {
   const saved = await apiJson<TrainingProfile>('/api/training-profile/remove-equipment', {
-    method: 'POST', body: JSON.stringify({ place, item }),
+    method: 'POST',
+    body: JSON.stringify({ place, item }),
   });
   return looksLikeProfile(saved) ? remember(saved) : saved;
 }

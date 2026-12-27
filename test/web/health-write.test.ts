@@ -9,7 +9,10 @@ const { saveSample, requestAuthorization, checkAuthorization, native } = vi.hois
 }));
 vi.mock('@capgo/capacitor-health', () => ({ Health: { saveSample, requestAuthorization, checkAuthorization } }));
 vi.mock('../../src/web/health-connect', () => ({ isHealthConnectHost: () => native.on }));
-vi.mock('../../src/web/consent-gate', () => ({ isMinorProfile: vi.fn(async () => false), needsConsent: vi.fn(async () => false) }));
+vi.mock('../../src/web/consent-gate', () => ({
+  isMinorProfile: vi.fn(async () => false),
+  needsConsent: vi.fn(async () => false),
+}));
 
 import { localDb } from '../../src/web/db/local';
 import { isMinorProfile } from '../../src/web/consent-gate';
@@ -20,7 +23,9 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
 beforeEach(async () => {
   localStorage.clear();
-  saveSample.mockClear(); requestAuthorization.mockReset(); checkAuthorization.mockReset();
+  saveSample.mockClear();
+  requestAuthorization.mockReset();
+  checkAuthorization.mockReset();
   native.on = true;
   vi.mocked(isMinorProfile).mockResolvedValue(false);
   checkAuthorization.mockResolvedValue({ writeAuthorized: ALL });
@@ -49,7 +54,8 @@ describe('health-write', () => {
   it('apagado o fuera de Android no escribe nada', async () => {
     await localDb.table('water_log').put({ id: 'w1', ml: 250, logged_at: ago(10), local_date: '2026-12-18' });
     expect(await pushToHealthConnect()).toEqual({ water: 0, meals: 0 });
-    await turnOn(); native.on = false;
+    await turnOn();
+    native.on = false;
     expect(await pushToHealthConnect()).toEqual({ water: 0, meals: 0 });
     expect(saveSample).not.toHaveBeenCalled();
   });
@@ -62,7 +68,9 @@ describe('health-write', () => {
       { id: 'w_del', ml: 250, logged_at: ago(5), deleted_at: ago(1) },
     ]);
     expect((await pushToHealthConnect()).water).toBe(1);
-    expect(saveSample).toHaveBeenCalledWith(expect.objectContaining({ dataType: 'dietaryWater', value: 0.25, unit: 'liter' }));
+    expect(saveSample).toHaveBeenCalledWith(
+      expect.objectContaining({ dataType: 'dietaryWater', value: 0.25, unit: 'liter' }),
+    );
     expect((await pushToHealthConnect()).water).toBe(0);
     expect(saveSample).toHaveBeenCalledTimes(1);
   });
@@ -77,8 +85,12 @@ describe('health-write', () => {
       { id: 'i2', meal_id: 'm1', kcal: 150.4, protein_g: 5.26 },
     ]);
     expect((await pushToHealthConnect()).meals).toBe(1);
-    expect(saveSample).toHaveBeenCalledWith(expect.objectContaining({ dataType: 'dietaryEnergyConsumed', value: 450, unit: 'kilocalorie' }));
-    expect(saveSample).toHaveBeenCalledWith(expect.objectContaining({ dataType: 'dietaryProtein', value: 25.3, unit: 'gram' }));
+    expect(saveSample).toHaveBeenCalledWith(
+      expect.objectContaining({ dataType: 'dietaryEnergyConsumed', value: 450, unit: 'kilocalorie' }),
+    );
+    expect(saveSample).toHaveBeenCalledWith(
+      expect.objectContaining({ dataType: 'dietaryProtein', value: 25.3, unit: 'gram' }),
+    );
     saveSample.mockClear();
     await localDb.table('meal').put({ id: 'm2', eaten_at: ago(5), updated_at: ago(0.1) });
     await localDb.table('meal_item').put({ id: 'i3', meal_id: 'm2', kcal: 100, protein_g: 1 });

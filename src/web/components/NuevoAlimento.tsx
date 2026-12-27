@@ -5,8 +5,12 @@ import { Camara } from './Camara';
 import type { BarcodeLookup, FoodDraft, LabelRead, PortionSource } from '../../shared/foods-api';
 
 const FIELDS: [key: string, label: string, required: boolean][] = [
-  ['kcal', 'Calorías', true], ['protein_g', 'Proteína (g)', true], ['carbs_g', 'Carbohidratos (g)', true],
-  ['fat_g', 'Grasa (g)', true], ['fiber_g', 'Fibra (g)', false], ['sodium_mg', 'Sodio (mg)', false],
+  ['kcal', 'Calorías', true],
+  ['protein_g', 'Proteína (g)', true],
+  ['carbs_g', 'Carbohidratos (g)', true],
+  ['fat_g', 'Grasa (g)', true],
+  ['fiber_g', 'Fibra (g)', false],
+  ['sodium_mg', 'Sodio (mg)', false],
 ];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -16,7 +20,13 @@ export function toPer100(values: Record<string, number>, portionG: number): Reco
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, round1((v * 100) / portionG)]));
 }
 
-type Props = { initialName?: string; initialDraft?: FoodDraft; onSubmitValues?: (values: Record<string, unknown>) => Promise<FoodLite>; onCreated: (f: FoodLite) => void; onCancel: () => void };
+type Props = {
+  initialName?: string;
+  initialDraft?: FoodDraft;
+  onSubmitValues?: (values: Record<string, unknown>) => Promise<FoodLite>;
+  onCreated: (f: FoodLite) => void;
+  onCancel: () => void;
+};
 
 const str = (n: number | undefined) => (n == null ? '' : String(n));
 
@@ -29,7 +39,10 @@ function aiError(err: unknown): string {
 
 function draftVals(d: FoodDraft): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k] of FIELDS) { const v = d[k as keyof FoodDraft]; if (typeof v === 'number') out[k] = String(v); }
+  for (const [k] of FIELDS) {
+    const v = d[k as keyof FoodDraft];
+    if (typeof v === 'number') out[k] = String(v);
+  }
   return out;
 }
 
@@ -51,7 +64,8 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
   const [busy, setBusy] = useState(false);
 
   function applyDraft(d: FoodDraft) {
-    setFromLabel(false); setLabelKey(null);
+    setFromLabel(false);
+    setLabelKey(null);
     if (d.name_es) setName(d.name_es);
     if (d.brand) setBrand(d.brand);
     if (d.barcode) setBarcode(d.barcode);
@@ -63,54 +77,95 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
   }
 
   async function onScanned(code: string) {
-    setFromLabel(false); setLabelKey(null);
-    setCamera(null); setError(''); setNotice(''); setWorking(true);
+    setFromLabel(false);
+    setLabelKey(null);
+    setCamera(null);
+    setError('');
+    setNotice('');
+    setWorking(true);
     try {
       const r = await apiJson<BarcodeLookup<FoodLite>>(`/api/foods/barcode/${encodeURIComponent(code)}`);
-      if (r.status === 'found') { await cacheFoods([r.food]); onCreated(r.food); return; }
+      if (r.status === 'found') {
+        await cacheFoods([r.food]);
+        onCreated(r.food);
+        return;
+      }
       setBarcode(code);
-      if (r.status === 'draft') { applyDraft({ ...r.draft, barcode: r.draft.barcode ?? code }); setNotice('Revisa los valores antes de guardar'); }
-      else if (r.status === 'in_review') setNotice('Este producto está en revisión. Puedes capturar el tuyo mientras.');
+      if (r.status === 'draft') {
+        applyDraft({ ...r.draft, barcode: r.draft.barcode ?? code });
+        setNotice('Revisa los valores antes de guardar');
+      } else if (r.status === 'in_review')
+        setNotice('Este producto está en revisión. Puedes capturar el tuyo mientras.');
     } catch {
       setBarcode(code);
       setError('Escanear necesita conexión la primera vez');
-    } finally { setWorking(false); }
+    } finally {
+      setWorking(false);
+    }
   }
 
   async function onLabelPhoto(image: string) {
-    setCamera(null); setError(''); setNotice(''); setWorking(true);
+    setCamera(null);
+    setError('');
+    setNotice('');
+    setWorking(true);
     try {
       const r = await apiJson<LabelRead>('/api/foods/label', { method: 'POST', body: JSON.stringify({ image }) });
       applyDraft(r.draft);
       setLabelKey(r.label_photo_key);
       setFromLabel(true);
       setNotice('Revisa los valores antes de guardar');
-    } catch (err) { setError(aiError(err)); } finally { setWorking(false); }
+    } catch (err) {
+      setError(aiError(err));
+    } finally {
+      setWorking(false);
+    }
   }
 
   async function estimate() {
-    setError(''); setWorking(true);
+    setError('');
+    setWorking(true);
     try {
       const r = await apiJson<{ grams: number }>('/api/foods/portion-estimate', {
         method: 'POST',
-        body: JSON.stringify({ name_es: name.trim(), ...(brand.trim() ? { brand: brand.trim() } : {}), portion_label: portionLabel.trim() }),
+        body: JSON.stringify({
+          name_es: name.trim(),
+          ...(brand.trim() ? { brand: brand.trim() } : {}),
+          portion_label: portionLabel.trim(),
+        }),
       });
-      setPortionG(String(r.grams)); setPortionSource('ia');
-    } catch (err) { setError(aiError(err)); } finally { setWorking(false); }
+      setPortionG(String(r.grams));
+      setPortionSource('ia');
+    } catch (err) {
+      setError(aiError(err));
+    } finally {
+      setWorking(false);
+    }
   }
 
   async function submit(e: Event) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    setError('');
     if (FIELDS.some(([k, , req]) => req && (vals[k] ?? '').trim() === '')) {
-      setError('Escribe al menos calorías, proteína, carbohidratos y grasa.'); return;
+      setError('Escribe al menos calorías, proteína, carbohidratos y grasa.');
+      return;
     }
     const portion = Number(portionG) || null;
-    if (basis === 'porcion' && !portion) { setError('Para capturar por porción escribe cuántos gramos tiene.'); return; }
-    const raw = Object.fromEntries(FIELDS.filter(([k]) => (vals[k] ?? '').trim() !== '').map(([k]) => [k, Number(vals[k])]));
+    if (basis === 'porcion' && !portion) {
+      setError('Para capturar por porción escribe cuántos gramos tiene.');
+      return;
+    }
+    const raw = Object.fromEntries(
+      FIELDS.filter(([k]) => (vals[k] ?? '').trim() !== '').map(([k]) => [k, Number(vals[k])]),
+    );
     const per100 = basis === 'porcion' ? toPer100(raw, portion!) : raw;
     setBusy(true);
     try {
-      const body = { name_es: name.trim(), ...per100, default_portion_g: portion, portion_label: portionLabel.trim() || null,
+      const body = {
+        name_es: name.trim(),
+        ...per100,
+        default_portion_g: portion,
+        portion_label: portionLabel.trim() || null,
         ...(brand.trim() ? { brand: brand.trim() } : {}),
         ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
         ...(portion && portionSource ? { portion_source: portionSource } : {}),
@@ -123,59 +178,136 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
       onCreated(food);
     } catch (err) {
       const status = (err as { status?: number }).status;
-      setError(status === 400
-        ? 'Revisa los valores: las calorías van de 0 a 900 por 100 g y proteína + carbohidratos + grasa no pueden pasar de 100 g.'
-        : 'Crear alimentos necesita conexión. Inténtalo cuando tengas señal.');
-    } finally { setBusy(false); }
+      setError(
+        status === 400
+          ? 'Revisa los valores: las calorías van de 0 a 900 por 100 g y proteína + carbohidratos + grasa no pueden pasar de 100 g.'
+          : 'Crear alimentos necesita conexión. Inténtalo cuando tengas señal.',
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (camera === 'scan') return <Camara mode="scan" onCode={onScanned} onClose={() => setCamera(null)} />;
-  if (camera === 'photo') return <Camara mode="photo" maxDim={1600} onPhoto={onLabelPhoto} onClose={() => setCamera(null)} />;
+  if (camera === 'photo')
+    return <Camara mode="photo" maxDim={1600} onPhoto={onLabelPhoto} onClose={() => setCamera(null)} />;
 
   return (
     <form class="new-food" onSubmit={submit}>
       <h2>Nuevo alimento</h2>
-      <p class="muted">Copia los datos de la etiqueta. {barcode.trim() ? 'Se compartirá cuando se revise. Mientras, solo tú lo verás.' : 'Solo tú lo verás.'}</p>
+      <p class="muted">
+        Copia los datos de la etiqueta.{' '}
+        {barcode.trim() ? 'Se compartirá cuando se revise. Mientras, solo tú lo verás.' : 'Solo tú lo verás.'}
+      </p>
       <div class="grid2">
-        <button type="button" class="btn full" disabled={working} onClick={() => setCamera('scan')}>Escanear código</button>
-        <button type="button" class="btn full" disabled={working} onClick={() => setCamera('photo')}>Foto de la etiqueta</button>
+        <button type="button" class="btn full" disabled={working} onClick={() => setCamera('scan')}>
+          Escanear código
+        </button>
+        <button type="button" class="btn full" disabled={working} onClick={() => setCamera('photo')}>
+          Foto de la etiqueta
+        </button>
       </div>
-      {notice && <p class="muted" role="status">{notice}</p>}
+      {notice && (
+        <p class="muted" role="status">
+          {notice}
+        </p>
+      )}
       <label for="nf-name">Nombre</label>
-      <input id="nf-name" value={name} maxLength={80} required onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      <input
+        id="nf-name"
+        value={name}
+        maxLength={80}
+        required
+        onInput={(e) => setName((e.target as HTMLInputElement).value)}
+      />
       <div class="grid2">
-        <div><label for="nf-brand">Marca</label>
-          <input id="nf-brand" value={brand} maxLength={80} onInput={(e) => setBrand((e.target as HTMLInputElement).value)} /></div>
-        <div><label for="nf-barcode">Código de barras</label>
-          <input id="nf-barcode" value={barcode} inputMode="numeric" onInput={(e) => setBarcode((e.target as HTMLInputElement).value)} /></div>
+        <div>
+          <label for="nf-brand">Marca</label>
+          <input
+            id="nf-brand"
+            value={brand}
+            maxLength={80}
+            onInput={(e) => setBrand((e.target as HTMLInputElement).value)}
+          />
+        </div>
+        <div>
+          <label for="nf-barcode">Código de barras</label>
+          <input
+            id="nf-barcode"
+            value={barcode}
+            inputMode="numeric"
+            onInput={(e) => setBarcode((e.target as HTMLInputElement).value)}
+          />
+        </div>
       </div>
       <div class="grid2">
-        <div><label for="nf-pg">Porción (g)</label>
-          <input id="nf-pg" type="number" inputMode="decimal" value={portionG}
-            onInput={(e) => { setPortionG((e.target as HTMLInputElement).value); setPortionSource('usuario'); }} />
-          {portionSource === 'ia' && <span class="muted">≈ {portionG} g (aproximado)</span>}</div>
-        <div><label for="nf-pl">Nombre de la porción</label>
-          <input id="nf-pl" value={portionLabel} placeholder="1 rebanada" onInput={(e) => setPortionLabel((e.target as HTMLInputElement).value)} /></div>
+        <div>
+          <label for="nf-pg">Porción (g)</label>
+          <input
+            id="nf-pg"
+            type="number"
+            inputMode="decimal"
+            value={portionG}
+            onInput={(e) => {
+              setPortionG((e.target as HTMLInputElement).value);
+              setPortionSource('usuario');
+            }}
+          />
+          {portionSource === 'ia' && <span class="muted">≈ {portionG} g (aproximado)</span>}
+        </div>
+        <div>
+          <label for="nf-pl">Nombre de la porción</label>
+          <input
+            id="nf-pl"
+            value={portionLabel}
+            placeholder="1 rebanada"
+            onInput={(e) => setPortionLabel((e.target as HTMLInputElement).value)}
+          />
+        </div>
       </div>
-      <button type="button" class="btn" disabled={working || !name.trim() || !portionLabel.trim()} onClick={estimate}>Calcular aproximado</button>
+      <button type="button" class="btn" disabled={working || !name.trim() || !portionLabel.trim()} onClick={estimate}>
+        Calcular aproximado
+      </button>
       <fieldset>
         <legend>Los valores son</legend>
         <div class="choices">
-          <label><input type="radio" name="nf-basis" checked={basis === '100'} onChange={() => setBasis('100')} />Por 100 g</label>
-          <label><input type="radio" name="nf-basis" checked={basis === 'porcion'} onChange={() => setBasis('porcion')} />Por porción</label>
+          <label>
+            <input type="radio" name="nf-basis" checked={basis === '100'} onChange={() => setBasis('100')} />
+            Por 100 g
+          </label>
+          <label>
+            <input type="radio" name="nf-basis" checked={basis === 'porcion'} onChange={() => setBasis('porcion')} />
+            Por porción
+          </label>
         </div>
       </fieldset>
       <div class="grid2">
         {FIELDS.map(([k, label]) => (
-          <div><label for={`nf-${k}`}>{label}</label>
-            <input id={`nf-${k}`} type="number" inputMode="decimal" step="any" value={vals[k] ?? ''}
-              onInput={(e) => setVals({ ...vals, [k]: (e.target as HTMLInputElement).value })} /></div>
+          <div>
+            <label for={`nf-${k}`}>{label}</label>
+            <input
+              id={`nf-${k}`}
+              type="number"
+              inputMode="decimal"
+              step="any"
+              value={vals[k] ?? ''}
+              onInput={(e) => setVals({ ...vals, [k]: (e.target as HTMLInputElement).value })}
+            />
+          </div>
         ))}
       </div>
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
       <div class="grid2">
-        <button class="btn primary full" disabled={busy}>Guardar alimento</button>
-        <button type="button" class="btn full" onClick={onCancel}>Cancelar</button>
+        <button class="btn primary full" disabled={busy}>
+          Guardar alimento
+        </button>
+        <button type="button" class="btn full" onClick={onCancel}>
+          Cancelar
+        </button>
       </div>
     </form>
   );
