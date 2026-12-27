@@ -67,7 +67,7 @@ export function MisRutinas({ date }: { date: string }) {
                     type="button"
                     class="btn primary"
                     aria-label={`Empezar ${r.name}`}
-                    onClick={() => void own.start(() => buildFromRoutine(r))}
+                    onClick={() => void own.start((place) => buildFromRoutine(r, place))}
                   >
                     Empezar
                   </button>
@@ -84,7 +84,7 @@ export function MisRutinas({ date }: { date: string }) {
                     type="button"
                     class="link"
                     aria-label={`Ya hice ${r.name}, registrar`}
-                    onClick={() => void own.register(() => buildFromRoutine(r), date)}
+                    onClick={() => void own.register((place) => buildFromRoutine(r, place), date)}
                   >
                     Ya la hice, registrar
                   </button>

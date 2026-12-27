@@ -117,3 +117,7 @@ it('lo declarado existe, no se contradice y dice que sirve una silla', () => {
 it('la rotación externa con liga explica que no necesita anclaje', () => {
   expect(howTo('ex_rot_externa')!.join(' ')).toMatch(/con las dos manos/);
 });
+
+it('de un ejercicio propio no se dice que falte equipo', () => {
+  expect(missingFor({ id: 'own-1', place: 'gimnasio' }, gear())).toEqual([]);
+});

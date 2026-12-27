@@ -1316,7 +1316,7 @@ export function ReproductorRutina({
     if (!draft || addingRef.current) return;
     addingRef.current = true;
     try {
-      const next = await buildExercise(id);
+      const next = await buildExercise(id, draft.workout.activity === 'casa' ? 'casa' : 'gimnasio');
       const workout = appendExercise(draft.workout, next);
       putDraft({ ...draft, workout, added: plusAdded(draft, [[next.exercise_id, next.sets]]) });
       closeAdd();

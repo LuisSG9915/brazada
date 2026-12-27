@@ -32,6 +32,7 @@ import {
   type Library,
   type RecentLoad,
 } from '../picked-session';
+import { PLACES, currentPlace, fixedPlace, savePlace } from '../training-place';
 import { queryDate, todayLocal } from '../today';
 import { distanceLabel, swimUnit } from '../units';
 import { SugerenciaEntreno } from './SugerenciaEntreno';
@@ -150,11 +151,13 @@ function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle
   const [rows, setRows] = useState<WorkoutRow[]>([]);
   const [recent, setRecent] = useState<RecentLoad>();
   const [failed, setFailed] = useState(false);
+  const canChoose = fixedPlace() == null;
+  const [place, setPlace] = useState(currentPlace);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const [l, w, load] = await Promise.all([loadLibrary(date), loadWorkouts(), loadRecentLoad(date)]);
+      const [l, w, load] = await Promise.all([loadLibrary(date, 45, place), loadWorkouts(), loadRecentLoad(date)]);
       if (active) {
         setLib(l);
         setRows(w);
@@ -171,7 +174,7 @@ function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle
     return () => {
       active = false;
     };
-  }, [date]);
+  }, [date, place]);
 
   if (failed)
     return (
@@ -233,11 +236,29 @@ function SportPanel({ sport, initialMuscle = '' }: { sport: Sport; initialMuscle
           </ul>
         </section>
       )}
+      {canChoose && (sport === 'pesas' || sport === 'movilidad') && (
+        <div class="chips" role="group" aria-label="¿Dónde entrenas hoy?">
+          {PLACES.map(([p, label]) => (
+            <button
+              key={p}
+              type="button"
+              class={place === p ? 'chip on' : 'chip'}
+              aria-pressed={place === p}
+              onClick={() => {
+                savePlace(p);
+                setPlace(p);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {sessions.length > 0 && <Sessions list={sessions} suffix={suffix} byFocus={sport === 'alberca'} />}
       {sport === 'pesas' && (
         <OwnExercises
           onChange={() => {
-            void loadLibrary(date)
+            void loadLibrary(date, 45, place)
               .then(setLib)
               .catch(() => undefined);
           }}

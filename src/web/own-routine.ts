@@ -1,7 +1,8 @@
 import { workoutName } from '../shared/exercise-library';
 import { rangeFor } from '../shared/gym-progression';
 import { withPlanDose } from '../shared/plan';
-import { GOAL_RANGES, isTimedExercise, mainSets, type Goal } from '../shared/progression';
+import { missingFor, resolveGear, weightsFor } from '../shared/home-gear';
+import { GOAL_RANGES, atMost, isTimedExercise, mainSets, type Goal } from '../shared/progression';
 import { parseRoutineExercises, type Routine, type RoutineExercise } from '../shared/routines';
 import { LOAD, withStartingWeights } from '../shared/starting-weight';
 import { unsafeItems } from '../shared/suggestion-state';
@@ -19,6 +20,7 @@ import { refreshExerciseCatalog } from './exercise-catalog';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
 import type { LoggedEntry } from './rutina-player';
 import { todayLocal } from './today';
+import type { Place } from './training-place';
 import { cachedTrainingProfile } from './training-profile';
 
 /** Un peso más viejo que esto ya no se da por bueno: se estima. Mismo plazo que las sugerencias. */
@@ -148,7 +150,7 @@ async function build(a: {
   template_id: string;
   title: string;
   items: Item[];
-  activity: 'casa' | 'gimnasio';
+  activity: Place;
 }): Promise<SuggestedWorkout> {
   const date = todayLocal();
   const ids = a.items.map((i) => i.exercise_id);
@@ -159,6 +161,7 @@ async function build(a: {
     exercisesById(ids),
   ]);
   const goal = goalOf(profile?.goal);
+  const gear = a.activity === 'casa' ? resolveGear(cachedTrainingProfile()) : null;
   const gym_exercises = a.items.map((it): SuggestedGymExercise => {
     const cat = byId.get(it.exercise_id);
     const range = rangeFor(goal, it.exercise_id, cat);
@@ -168,6 +171,9 @@ async function build(a: {
       prev != null &&
       prev.date >= addDays(date, -WEIGHT_DAYS) &&
       (it.reps == null || !LOAD[it.exercise_id] || prev.reps >= it.reps - REPS_SLACK);
+    const last_kg = fits ? prev.weight_kg : null;
+    // En casa, el último peso pudo ser uno del gimnasio.
+    const avail = gear && last_kg != null ? weightsFor({ id: it.exercise_id, place: cat?.place }, gear) : undefined;
     return {
       exercise_id: it.exercise_id,
       name: cat?.name ?? it.name ?? 'Ejercicio',
@@ -177,7 +183,8 @@ async function build(a: {
       reps,
       rir: Math.max(range.rir, minRirFor(constraints)),
       rest_s: it.rest_s ?? range.rest_s,
-      weight_kg: fits ? prev.weight_kg : null,
+      weight_kg: avail?.length ? atMost(last_kg!, avail) : last_kg,
+      ...(avail?.length ? { exact_weight: true as const } : {}),
       ...(it.superset_next ? { superset_next: true } : {}),
     };
   });
@@ -198,14 +205,10 @@ async function build(a: {
       target_rpe: Math.min(7, constraints.rpe_max),
       rationale_es: '',
     },
-    starting,
+    { ...starting, ...(gear ? { gear } : {}) },
+    { keepReps: true },
   );
 }
-
-const homeOnly = () => {
-  const acts = cachedTrainingProfile()?.activities ?? [];
-  return acts.includes('casa') && !acts.includes('gimnasio') ? ('casa' as const) : ('gimnasio' as const);
-};
 
 async function readWorkout(id: string) {
   const w = await localDb.table('workout').get(id);
@@ -232,20 +235,20 @@ export async function buildRepeat(workoutId: string): Promise<SuggestedWorkout |
 }
 
 /** null si lo guardado no se puede leer. */
-export async function buildFromRoutine(r: Routine): Promise<SuggestedWorkout | null> {
+export async function buildFromRoutine(r: Routine, activity: Place): Promise<SuggestedWorkout | null> {
   const items = parseRoutineExercises(r.exercises);
-  return items && build({ template_id: `rutina:${r.id}`, title: r.name, activity: homeOnly(), items });
+  return items && build({ template_id: `rutina:${r.id}`, title: r.name, activity, items });
 }
 
 /** Un ejercicio suelto con dosis y peso iniciales, para agregarlo a una rutina. */
-export async function buildExercise(exercise_id: string): Promise<SuggestedGymExercise> {
+export async function buildExercise(exercise_id: string, activity: Place): Promise<SuggestedGymExercise> {
   const cat = (await exercisesById([exercise_id])).get(exercise_id);
   const profile = await localDb.table('profile').get('profile');
   const range = rangeFor(goalOf(profile?.goal), exercise_id, cat);
   const dose = isTimedExercise({ id: exercise_id, name: cat?.name ?? '' })
     ? TIMED
     : { sets: range.sets, reps: range.min, rest_s: range.rest_s };
-  return (await build({ template_id: 'suelto', title: '', activity: 'gimnasio', items: [{ exercise_id, ...dose }] }))
+  return (await build({ template_id: 'suelto', title: '', activity, items: [{ exercise_id, ...dose }] }))
     .gym_exercises![0]!;
 }
 
@@ -304,6 +307,19 @@ export async function routineFromWorkout(workoutId: string): Promise<RoutineInpu
   if (!src) return null;
   const w = await build({ template_id: '', title: nameFor(src.w), activity: 'gimnasio', items: src.items });
   return { name: w.title, exercises: w.gym_exercises!.map(toRoutineExercise) };
+}
+
+export type MissingItem = { index: number; name: string; missing: string[] };
+/** Ejercicios de una rutina en casa que no se pueden hacer con el equipo que hay. */
+export async function missingToday(w: SuggestedWorkout): Promise<MissingItem[]> {
+  if (w.activity !== 'casa') return [];
+  const gear = resolveGear(cachedTrainingProfile());
+  const list = w.gym_exercises ?? [];
+  const byId = await exercisesById(list.map((e) => e.exercise_id));
+  return list.flatMap((e, index) => {
+    const missing = missingFor({ id: e.exercise_id, place: byId.get(e.exercise_id)?.place ?? e.place }, gear);
+    return missing.length ? [{ index, name: e.name, missing }] : [];
+  });
 }
 
 /** Ejercicios de la rutina que hoy no convienen por dolor o cansancio. */

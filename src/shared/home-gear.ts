@@ -227,8 +227,12 @@ const hasNeed = (need: Need, g: ResolvedGear): boolean =>
         ? g.bench === 'inclinable'
         : g.extras.includes(need);
 
+/** Los del catálogo empiezan así; de los que creó la persona no se sabe qué equipo piden. */
+const IN_CATALOG = /^(ex|fx)_/;
+
 /** Lo que falta para hacerlo en casa, en palabras. Vacío: se puede. */
 export function missingFor(ex: { id: string; place?: string | null }, g: ResolvedGear): string[] {
+  if (!IN_CATALOG.test(ex.id)) return [];
   const place = ex.place ?? 'casa';
   const need = NEEDS[ex.id];
   const out: string[] = [];

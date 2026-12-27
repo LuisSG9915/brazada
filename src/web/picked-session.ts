@@ -18,6 +18,7 @@ import {
 import { localDb } from './db/local';
 import { withStartingWeights } from '../shared/starting-weight';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
+import { currentPlace, type Place } from './training-place';
 import { cachedTrainingProfile } from './training-profile';
 
 export type Library = {
@@ -39,7 +40,7 @@ export const missingHere = (ex: CatalogExercise, lib: Pick<Library, 'gear'>): st
   lib.gear ? missingFor(ex, lib.gear) : [];
 
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
-export async function loadLibrary(date: string, durationMin = 45, place?: 'casa' | 'gimnasio'): Promise<Library> {
+export async function loadLibrary(date: string, durationMin = 45, place?: Place): Promise<Library> {
   const [{ catalog, ownExercises, readiness, constraints, beginner, plan_dose }, profile] = await Promise.all([
     localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)),
     localDb.table('profile').get('profile'),
@@ -47,7 +48,7 @@ export async function loadLibrary(date: string, durationMin = 45, place?: 'casa'
   const pool = profile?.pool_length_m === 50 ? 50 : 25;
   const tp = cachedTrainingProfile();
   const acts = tp?.activities ?? [];
-  const gymActivity = place ?? (acts.includes('casa') && !acts.includes('gimnasio') ? 'casa' : 'gimnasio');
+  const gymActivity = place ?? currentPlace();
   const gear = gymActivity === 'casa' ? resolveGear(tp) : null;
   const planned = withPlanDose(constraints, plan_dose);
   const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });

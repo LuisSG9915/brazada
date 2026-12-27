@@ -11,8 +11,11 @@ vi.mock('../../src/web/api', () => ({
 import { addDays } from '../../src/shared/dates';
 import { localDb } from '../../src/web/db/local';
 import { addToRoutine, deleteRoutine, loadRoutines, restoreRoutine, saveRoutine } from '../../src/web/db/routines';
+import { PARITY_PROFILE } from '../helpers/home-parity';
 import {
+  buildExercise,
   buildFromRoutine,
+  missingToday,
   buildRepeat,
   deduceExercises,
   routineFromLogged,
@@ -138,11 +141,14 @@ describe('rutina propia', () => {
     await W('a', 3);
     await S('a', 'ex_press_banca', 7, 60);
     await S('a', 'ex_remo_barra', 3, 80);
-    const w = await buildFromRoutine({
-      id: 'r1',
-      name: 'Fuerza A',
-      exercises: JSON.stringify([R('ex_press_banca', { superset_next: true }), R('ex_remo_barra')]),
-    });
+    const w = await buildFromRoutine(
+      {
+        id: 'r1',
+        name: 'Fuerza A',
+        exercises: JSON.stringify([R('ex_press_banca', { superset_next: true }), R('ex_remo_barra')]),
+      },
+      'gimnasio',
+    );
     expect(w).toMatchObject({ title: 'Fuerza A', template_id: 'rutina:r1' });
     expect(w!.gym_exercises!.map((e) => [e.sets, e.reps, e.rest_s, e.weight_kg, Boolean(e.superset_next)])).toEqual([
       [3, 8, 120, 60, true],
@@ -151,23 +157,28 @@ describe('rutina propia', () => {
   });
   it('si el ejercicio ya no está en el teléfono usa el nombre guardado; dañada da null', async () => {
     expect(
-      (await buildFromRoutine({ id: 'r', name: 'X', exercises: JSON.stringify([R('nada', { name: 'Prensa' })]) }))!
-        .gym_exercises![0]!.name,
+      (await buildFromRoutine(
+        { id: 'r', name: 'X', exercises: JSON.stringify([R('nada', { name: 'Prensa' })]) },
+        'gimnasio',
+      ))!.gym_exercises![0]!.name,
     ).toBe('Prensa');
-    expect(await buildFromRoutine({ id: 'r', name: 'X', exercises: '{' })).toBeNull();
+    expect(await buildFromRoutine({ id: 'r', name: 'X', exercises: '{' }, 'gimnasio')).toBeNull();
   });
   it('avisa de lo que hoy no conviene y lo puede quitar sin dejar media pareja', async () => {
     await localDb
       .table('wellness')
       .put({ local_date: today, id: today, pain_regions: JSON.stringify([{ region: 'rodilla_der', level: 3 }]) });
-    const w = (await buildFromRoutine({
-      id: 'r',
-      name: 'X',
-      exercises: JSON.stringify([
-        R('ex_press_banca', { superset_next: true }),
-        R('fx_Box_Jump_Multiple_Response', { name: 'Salto al cajón' }),
-      ]),
-    }))!;
+    const w = (await buildFromRoutine(
+      {
+        id: 'r',
+        name: 'X',
+        exercises: JSON.stringify([
+          R('ex_press_banca', { superset_next: true }),
+          R('fx_Box_Jump_Multiple_Response', { name: 'Salto al cajón' }),
+        ]),
+      },
+      'gimnasio',
+    ))!;
     const bad = await unsafeToday(w);
     expect(bad.map((b) => b.name)).toEqual(['Salto al cajón']);
     expect(
@@ -253,5 +264,43 @@ describe('guardar rutinas', () => {
     await expect(saveRoutine({ name: 'A', exercises: [R('a')] })).rejects.toThrow(
       'Llegaste a 30 rutinas. Quita una para crear otra.',
     );
+  });
+});
+
+describe('en casa', () => {
+  const D = (id: string, name: string) => ({ id, name, muscle_groups: ['pecho'], place: 'mancuernas', images: [] });
+  beforeEach(async () => {
+    localStorage.setItem('brazada.training_profile', JSON.stringify(PARITY_PROFILE));
+    await localDb.exercises.bulkPut([
+      D('fx_Dumbbell_Bench_Press', 'Press con mancuernas'),
+      D('fx_Dumbbell_Floor_Press', 'Press en el piso'),
+    ] as never);
+    await W('gym', 3);
+    for (const id of ['fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Floor_Press']) await S('gym', id, 8, 14);
+  });
+  const routine = (...ids: string[]) => ({
+    id: 'r',
+    name: 'X',
+    exercises: JSON.stringify(ids.map((id) => R(id))),
+  });
+
+  it('el último peso baja al que hay, sin cambiar las repeticiones; en el gimnasio se respeta', async () => {
+    const r = routine('fx_Dumbbell_Floor_Press');
+    expect((await buildFromRoutine(r, 'casa'))!).toMatchObject({
+      activity: 'casa',
+      gym_exercises: [{ weight_kg: 8, reps: 8, exact_weight: true }],
+    });
+    expect((await buildFromRoutine(r, 'gimnasio'))!.gym_exercises![0]!.weight_kg).toBe(14);
+  });
+  it('conserva el ejercicio que no se puede hacer y dice qué le falta', async () => {
+    const w = (await buildFromRoutine(routine('fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Floor_Press'), 'casa'))!;
+    expect(w.gym_exercises).toHaveLength(2);
+    expect(await missingToday(w)).toEqual([{ index: 0, name: 'Press con mancuernas', missing: ['banco'] }]);
+    expect(await missingToday({ ...w, activity: 'gimnasio' })).toEqual([]);
+  });
+  it('un ejercicio agregado a media rutina trae un peso que hay', async () => {
+    await localDb.table('body_metric').put({ id: 'b', local_date: ago(5), weight_kg: 80 });
+    await localDb.exercises.put(D('fx_Dumbbell_Shoulder_Press', 'Press de hombro') as never);
+    expect([5, 8]).toContain((await buildExercise('fx_Dumbbell_Shoulder_Press', 'casa')).est_weight_kg);
   });
 });

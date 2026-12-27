@@ -111,7 +111,8 @@ const MAX_HOME_REPS = 30;
 
 const heavierThan = (kg: number, avail: readonly number[]) => avail.find((a) => a > kg && !sameKg(a, kg));
 /** El que hay igual o menor; si todos pesan más, el más ligero. */
-const atMost = (kg: number, avail: readonly number[]) => avail.findLast((a) => a < kg || sameKg(a, kg)) ?? avail[0]!;
+export const atMost = (kg: number, avail: readonly number[]) =>
+  avail.findLast((a) => a < kg || sameKg(a, kg)) ?? avail[0]!;
 
 /** Repeticiones con `from` kg para pasar a `to`, y las que se piden al llegar. `null`: queda demasiado lejos. */
 function homeJump(

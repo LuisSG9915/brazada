@@ -23,6 +23,8 @@ import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
 import { HistorialEntrenos } from '../../src/web/screens/HistorialEntrenos';
 import { NuevoEntreno } from '../../src/web/screens/NuevoEntreno';
 import { SesionEntreno } from '../../src/web/screens/SesionEntreno';
+import { seededCatalog } from '../helpers/catalog';
+import { PARITY_PROFILE } from '../helpers/home-parity';
 import { todayLocal } from '../../src/web/today';
 
 const today = todayLocal();
@@ -463,4 +465,29 @@ it('FichaEjercicio muestra Alternativas suaves del mismo grupo y enlace a Muscul
   expect(screen.getByRole('link', { name: /Ver en tu musculatura/ }).getAttribute('href')).toBe(
     '/progreso/musculatura',
   );
+});
+
+it('con casa y gimnasio, el selector rehace las sesiones con el equipo de ese lugar', async () => {
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      ...PARITY_PROFILE,
+      activities: ['casa', 'gimnasio'],
+      equipment: { ...PARITY_PROFILE.equipment, gimnasio: ['barra', 'maquinas', 'poleas', 'mancuernas', 'ligas'] },
+    }),
+  );
+  await localDb.exercises.bulkPut(seededCatalog() as any);
+  mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  const group = await screen.findByRole('group', { name: '¿Dónde entrenas hoy?' });
+  const on = () =>
+    within(group)
+      .getAllByRole('button')
+      .find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent;
+  expect(on()).toBe('Gimnasio');
+  expect(screen.queryByText('Falta equipo o el catálogo')).toBeNull();
+  fireEvent.click(within(group).getByRole('button', { name: 'Casa' }));
+  expect(await screen.findByText('Falta equipo o el catálogo')).toBeTruthy();
+  expect(on()).toBe('Casa');
+  const { loadLibrary } = await import('../../src/web/picked-session');
+  expect((await loadLibrary(today)).gear).not.toBeNull();
 });

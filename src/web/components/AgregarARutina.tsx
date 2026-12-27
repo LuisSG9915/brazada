@@ -31,7 +31,7 @@ function Elegir({ id, onClose }: { id: string; onClose: () => void }) {
   }, []);
   async function add(r: Routine) {
     try {
-      const added = await addToRoutine(r.id, toRoutineExercise(await buildExercise(id)));
+      const added = await addToRoutine(r.id, toRoutineExercise(await buildExercise(id, 'gimnasio')));
       setMsg(added ? `Agregado a ${r.name}.` : `Ya está en ${r.name}.`);
       if (added) void syncNow().catch(() => undefined);
     } catch (e) {

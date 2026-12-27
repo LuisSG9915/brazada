@@ -46,7 +46,7 @@ export function Rutina({ id }: { id: string }) {
   async function add(exerciseId: string) {
     setSearching(false);
     try {
-      const e = toRoutineExercise(await buildExercise(exerciseId));
+      const e = toRoutineExercise(await buildExercise(exerciseId, 'gimnasio'));
       setList((l) => (l.some((x) => x.exercise_id === e.exercise_id) ? l : [...l, e]));
       setDirty(true);
       setError('');

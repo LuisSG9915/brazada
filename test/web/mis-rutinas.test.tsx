@@ -15,6 +15,8 @@ import { localDb } from '../../src/web/db/local';
 import { MisRutinas } from '../../src/web/components/MisRutinas';
 import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
 import { Rutina } from '../../src/web/screens/Rutina';
+import { lastPlace } from '../../src/web/training-place';
+import { PARITY_PROFILE } from '../helpers/home-parity';
 import { todayLocal } from '../../src/web/today';
 
 const mount = (path: string, node: preact.ComponentChildren) => {
@@ -176,4 +178,56 @@ it('«Ya la hice» registra en el día que se está viendo', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Ya hice Mi pecho, registrar' }));
   await waitFor(() => expect(location.pathname + location.search).toBe('/entreno/nuevo?draft=1&date=2026-01-05'));
   expect(((await localDb.meta.get('workout_draft'))!.value as any).date).toBe('2026-01-05');
+});
+
+/* ── Casa o gimnasio ── */
+const profile = (activities: string[]) =>
+  localStorage.setItem('brazada.training_profile', JSON.stringify({ ...PARITY_PROFILE, activities }));
+const draft = async () => ((await localDb.meta.get('workout_draft'))!.value as any).workout;
+const benchRoutine = async () => {
+  await localDb.exercises.bulkPut([
+    {
+      id: 'fx_Dumbbell_Bench_Press',
+      name: 'Press con mancuernas',
+      muscle_groups: ['pecho'],
+      place: 'mancuernas',
+      images: [],
+    },
+    { id: 'fx_Push-Up_Wide', name: 'Lagartijas abiertas', muscle_groups: ['pecho'], place: 'casa', images: [] },
+  ] as any);
+  await put('r1', 'Mi pecho', [E('fx_Dumbbell_Bench_Press', 'Press con mancuernas')]);
+  mount('/entreno/sugerido?ver=pesas', <MisRutinas date={todayLocal()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Empezar Mi pecho' }));
+};
+
+it('con casa y gimnasio pregunta antes de armar y recuerda la respuesta', async () => {
+  profile(['casa', 'gimnasio']);
+  await benchRoutine();
+  const box = await screen.findByRole('dialog', { name: '¿Casa o gimnasio?' });
+  expect(within(box).getByRole('button', { name: 'Gimnasio' })).toBeTruthy();
+  fireEvent.click(within(box).getByRole('button', { name: 'Gimnasio' }));
+  await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
+  expect((await draft()).activity).toBe('gimnasio');
+  expect(lastPlace()).toBe('gimnasio');
+});
+
+it('solo en casa no pregunta; dice qué falta y deja cambiarlo', async () => {
+  profile(['casa']);
+  await benchRoutine();
+  const box = await screen.findByRole('dialog', { name: 'Te falta equipo' });
+  expect(within(box).getByText(/Te falta: banco/)).toBeTruthy();
+  fireEvent.click(within(box).getByRole('button', { name: 'Cambiar Press con mancuernas' }));
+  const swap = await screen.findByRole('dialog', { name: 'Cambiar ejercicio' });
+  fireEvent.click(await within(swap).findByRole('button', { name: /Lagartijas abiertas/ }));
+  await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
+  expect((await draft()).gym_exercises.map((e: any) => e.exercise_id)).toEqual(['fx_Push-Up_Wide']);
+});
+
+it('puede empezar igual aunque falte equipo', async () => {
+  profile(['casa']);
+  await benchRoutine();
+  const box = await screen.findByRole('dialog', { name: 'Te falta equipo' });
+  fireEvent.click(within(box).getByRole('button', { name: 'Empezar igual' }));
+  await waitFor(() => expect(location.pathname).toBe('/entreno/guiado'));
+  expect((await draft()).gym_exercises[0].exercise_id).toBe('fx_Dumbbell_Bench_Press');
 });

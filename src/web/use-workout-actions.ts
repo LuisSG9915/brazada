@@ -10,7 +10,7 @@ export function useWorkoutActions(show: (msg: string, undo?: () => void) => void
   const own = useOwnStart(show);
   const saving = useRef(false);
   const actions: WorkoutActions = {
-    onRepeat: (id) => void own.start(() => buildRepeat(id)),
+    onRepeat: (id) => void own.repeat(() => buildRepeat(id)),
     onSaveRoutine: (id) => {
       if (saving.current) return;
       saving.current = true;
