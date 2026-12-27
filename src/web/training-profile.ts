@@ -1,4 +1,5 @@
 import { apiJson } from './api';
+import type { HomeGear } from '../shared/home-gear';
 import type { TrainingProfile } from '../shared/training-profile';
 
 export const TP_CACHE_KEY = 'brazada.training_profile';
@@ -50,8 +51,21 @@ export async function fetchFreshTrainingProfile(): Promise<TrainingProfile | nul
   }
 }
 
+/** No manda el inventario de casa: la copia de esta pantalla puede ser vieja y el servidor conserva el suyo. */
 export async function saveTrainingProfile(p: Input): Promise<TrainingProfile> {
-  const saved = await apiJson<TrainingProfile>('/api/training-profile', { method: 'PUT', body: JSON.stringify(p) });
+  const { casa_detalle: _d, ...equipment } = p.equipment;
+  const saved = await apiJson<TrainingProfile>('/api/training-profile', {
+    method: 'PUT',
+    body: JSON.stringify({ ...p, equipment }),
+  });
+  return looksLikeProfile(saved) ? remember(saved) : saved;
+}
+
+export async function saveHomeGear(i: { casa: string[]; casa_detalle: HomeGear }): Promise<TrainingProfile> {
+  const saved = await apiJson<TrainingProfile>('/api/training-profile/home-gear', {
+    method: 'PUT',
+    body: JSON.stringify(i),
+  });
   return looksLikeProfile(saved) ? remember(saved) : saved;
 }
 

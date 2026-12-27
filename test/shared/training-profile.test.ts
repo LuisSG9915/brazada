@@ -9,7 +9,8 @@ import {
   removeEquipment,
   type TrainingProfile,
 } from '../../src/shared/training-profile';
-import { trainingProfileInput } from '../../src/shared/training-profile-schema';
+import { homeGearInput, trainingProfileInput } from '../../src/shared/training-profile-schema';
+import { availableWeights, resolveGear, type HomeGear } from '../../src/shared/home-gear';
 
 it('defaultTrainingProfile asume todo en alberca y gimnasio y nada en casa', () => {
   const d = defaultTrainingProfile();
@@ -100,4 +101,71 @@ it('combine se conserva en gimnasio y casa, y se elimina donde no aplica', () =>
   ]) {
     expect('combine' in day(d)).toBe(false);
   }
+});
+
+const GEAR: HomeGear = {
+  bench: 'inclinable',
+  extras: ['anclaje', 'cuerda'],
+  dumbbells: { fixed: [{ kg: 5, count: 2 }], adjustable: null },
+  kettlebells: { fixed: [], adjustable: null },
+};
+const withGear = (casa: string[], casa_detalle?: HomeGear): TrainingProfile => {
+  const d = defaultTrainingProfile();
+  return { ...d, updated_at: 'x', equipment: { ...d.equipment, casa, ...(casa_detalle ? { casa_detalle } : {}) } };
+};
+
+it('resolveGear: sin perfil no da nada por hecho', () => {
+  const g = resolveGear(null);
+  expect([...g.places]).toEqual(['casa']);
+  expect(g).toMatchObject({ bench: 'no', extras: [] });
+});
+it('resolveGear: perfil anterior, sin banco ni extras y sin pesos; «pelota» vale por las dos', () => {
+  const g = resolveGear(withGear(['mancuernas', 'pelota']));
+  expect(g.bench).toBe('no');
+  expect(g.extras).toEqual(['pelota_grande', 'balon']);
+  expect(g.places.has('mancuernas')).toBe(true);
+  expect(availableWeights(g, 'mancuernas', 2)).toBeUndefined();
+});
+it('resolveGear: lo desmarcado no se usa aunque sus datos sigan guardados', () => {
+  const g = resolveGear(withGear(['tapete'], GEAR));
+  expect(g.places.has('mancuernas')).toBe(false);
+  expect(g.dumbbells.fixed).toEqual([]);
+  expect(g.extras).toEqual(['cuerda']);
+  expect(resolveGear(withGear(['ligas', 'mancuernas'], GEAR)).extras).toEqual(['anclaje', 'cuerda']);
+});
+it('resolveGear: respeta cuál pelota tiene', () => {
+  expect(resolveGear(withGear(['pelota'], { ...GEAR, extras: ['balon'] })).extras).toEqual(['balon']);
+  expect(resolveGear(withGear([], { ...GEAR, extras: ['balon'] })).extras).toEqual([]);
+});
+it('quitar el banco baja un nivel y conserva las mancuernas', () => {
+  const flat = removeEquipment(withGear(['mancuernas'], GEAR), 'casa', 'banco_inclinable');
+  expect(flat.equipment.casa_detalle).toEqual({ ...GEAR, bench: 'plano' });
+  expect(flat.equipment.casa).toEqual(['mancuernas']);
+  expect(removeEquipment(flat, 'casa', 'banco_plano').equipment.casa_detalle!.bench).toBe('no');
+  expect(removeEquipment(flat, 'casa', 'cuerda').equipment.casa_detalle!.extras).toEqual(['anclaje']);
+});
+it('quitar una de las dos pelotas deja la otra; quitar la última desmarca «pelota»', () => {
+  const one = removeEquipment(withGear(['pelota']), 'casa', 'balon');
+  expect(resolveGear(one).extras).toEqual(['pelota_grande']);
+  const zero = removeEquipment(one, 'casa', 'pelota_grande');
+  expect(zero.equipment.casa).toEqual([]);
+  expect(resolveGear(zero).extras).toEqual([]);
+});
+it('homeGearInput: límites de pesos', () => {
+  const ok = (dumbbells: unknown) =>
+    homeGearInput.safeParse({ casa: ['mancuernas'], casa_detalle: { ...GEAR, dumbbells } }).success;
+  const fixed = (...kg: number[]) => ({ fixed: kg.map((k) => ({ kg: k, count: 2 })), adjustable: null });
+  const adjustable = (min_kg: number, max_kg: number, step_kg: number) => ({
+    fixed: [],
+    adjustable: { min_kg, max_kg, step_kg, count: 2 },
+  });
+  expect(ok(fixed(0.5, 100))).toBe(true);
+  expect(ok(fixed(...Array.from({ length: 30 }, (_, i) => i + 1)))).toBe(true);
+  expect(ok(fixed(...Array.from({ length: 31 }, (_, i) => i + 1)))).toBe(false);
+  expect(ok(fixed(0.4))).toBe(false);
+  expect(ok(fixed(101))).toBe(false);
+  expect(ok(fixed(5, 5))).toBe(false);
+  expect(ok(adjustable(2, 24, 2))).toBe(true);
+  expect(ok(adjustable(10, 10, 2))).toBe(false);
+  expect(ok(adjustable(2, 24, 0))).toBe(false);
 });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { scoped } from '../db/scoped';
 import { defaultTrainingProfile, removeEquipment, type TrainingProfile } from '../../shared/training-profile';
-import { trainingProfileInput } from '../../shared/training-profile-schema';
+import { homeGearInput, trainingProfileInput } from '../../shared/training-profile-schema';
 
 export const trainingRoutes = new Hono<AppEnv>();
 
@@ -59,7 +59,26 @@ trainingRoutes.put('/', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = trainingProfileInput.safeParse(body);
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
-  return c.json(await save(c.env.DB, c.var.userId, parsed.data));
+  const next = parsed.data;
+  if (!next.equipment.casa_detalle) {
+    // Las apps anteriores y las pantallas que no editan el inventario no lo mandan: se conserva el guardado.
+    const casa_detalle = (await loadTrainingProfile(c.env.DB, c.var.userId))?.equipment.casa_detalle;
+    if (casa_detalle) next.equipment = { ...next.equipment, casa_detalle };
+  }
+  return c.json(await save(c.env.DB, c.var.userId, next));
+});
+
+/** Solo el equipo de casa: así «Mi equipo» no pisa la semana ni las actividades. */
+trainingRoutes.put('/home-gear', async (c) => {
+  const parsed = homeGearInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const { updated_at: _u, ...current } = (await loadTrainingProfile(c.env.DB, c.var.userId)) ?? {
+    ...defaultTrainingProfile(),
+    updated_at: '',
+  };
+  return c.json(
+    await save(c.env.DB, c.var.userId, { ...current, equipment: { ...current.equipment, ...parsed.data } }),
+  );
 });
 
 const removeInput = z.object({

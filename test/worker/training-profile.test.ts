@@ -84,3 +84,43 @@ it('ya no queda ningún ejercicio con place = gimnasio', async () => {
   const r = await env.DB.prepare("SELECT COUNT(*) n FROM exercises WHERE place = 'gimnasio'").first<{ n: number }>();
   expect(r!.n).toBe(0);
 });
+
+const DETAIL = {
+  bench: 'no',
+  extras: ['cuerda'],
+  dumbbells: { fixed: [{ kg: 5, count: 2 }], adjustable: null },
+  kettlebells: { fixed: [], adjustable: null },
+};
+
+it('home-gear guarda el inventario sin tocar semana ni actividades', async () => {
+  const d = defaultTrainingProfile();
+  const week = d.week.map((x, i) => (i === 0 ? { ...x, activity: 'casa' } : x));
+  await call('PUT', '/api/training-profile', { ...d, activities: ['casa'], week, onboarding_state: 'done' });
+  const put = await call('PUT', '/api/training-profile/home-gear', { casa: ['mancuernas'], casa_detalle: DETAIL });
+  expect(put.status).toBe(200);
+  const got = await (await call('GET', '/api/training-profile')).json<any>();
+  expect(got.equipment.casa).toEqual(['mancuernas']);
+  expect(got.equipment.casa_detalle).toEqual(DETAIL);
+  expect(got.activities).toEqual(['casa']);
+  expect(got.week[0].activity).toBe('casa');
+  expect(got.onboarding_state).toBe('done');
+});
+
+it('una app anterior guarda el perfil sin detalle y no borra el inventario', async () => {
+  await call('PUT', '/api/training-profile/home-gear', { casa: ['mancuernas'], casa_detalle: DETAIL });
+  const d = defaultTrainingProfile();
+  const put = await (
+    await call('PUT', '/api/training-profile', { ...d, equipment: { ...d.equipment, casa: ['mancuernas'] } })
+  ).json<any>();
+  expect(put.equipment.casa_detalle).toEqual(DETAIL);
+  const got = await (await call('GET', '/api/training-profile')).json<any>();
+  expect(got.equipment.casa_detalle).toEqual(DETAIL);
+});
+
+it('home-gear inválido → 400 y no guarda', async () => {
+  const bad = { ...DETAIL, dumbbells: { fixed: [{ kg: 101, count: 2 }], adjustable: null } };
+  const r = await call('PUT', '/api/training-profile/home-gear', { casa: ['mancuernas'], casa_detalle: bad });
+  expect(r.status).toBe(400);
+  const got = await (await call('GET', '/api/training-profile')).json<any>();
+  expect(got.equipment.casa_detalle).toBeUndefined();
+});

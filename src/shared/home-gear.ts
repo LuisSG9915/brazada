@@ -1,3 +1,4 @@
+import type { TrainingProfile } from './training-profile';
 import { KG_PER_LB, weightIn } from './units';
 
 /*
@@ -238,4 +239,30 @@ export function missingFor(ex: { id: string; place?: string | null }, g: Resolve
   if (hasPlace && weightsFor(ex, g)?.length === 0)
     out.push(place === 'kettlebell' ? 'un par de kettlebells del mismo peso' : 'un par de mancuernas del mismo peso');
   return out;
+}
+
+const NO_WEIGHTS: Weights = { fixed: [], adjustable: null };
+export const EMPTY_GEAR: HomeGear = { bench: 'no', extras: [], dumbbells: NO_WEIGHTS, kettlebells: NO_WEIGHTS };
+const BALLS: readonly Extra[] = ['pelota_grande', 'balon'];
+
+/**
+ * Lo que hay en casa según el perfil. Lo que no se sabe no se da por hecho, y lo desmarcado en `equipment.casa` manda sobre el
+ * detalle guardado.
+ */
+export function resolveGear(tp: Pick<TrainingProfile, 'equipment'> | null): ResolvedGear {
+  const casa = new Set(tp?.equipment.casa ?? []);
+  const d = tp?.equipment.casa_detalle ?? EMPTY_GEAR;
+  // «Pelota» marcada sin decir cuál: vale por las dos.
+  const anyBall = casa.has('pelota') && !d.extras.some((x) => BALLS.includes(x));
+  return {
+    places: new Set(['casa', ...casa]),
+    bench: d.bench,
+    extras: EXTRAS.filter((x) =>
+      BALLS.includes(x)
+        ? casa.has('pelota') && (anyBall || d.extras.includes(x))
+        : d.extras.includes(x) && (x !== 'anclaje' || casa.has('ligas')),
+    ),
+    dumbbells: casa.has('mancuernas') ? d.dumbbells : NO_WEIGHTS,
+    kettlebells: casa.has('kettlebell') ? d.kettlebells : NO_WEIGHTS,
+  };
 }

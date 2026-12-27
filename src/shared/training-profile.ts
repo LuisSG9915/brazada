@@ -1,3 +1,5 @@
+import { EMPTY_GEAR, EXTRAS, resolveGear, type Extra, type HomeGear } from './home-gear';
+
 export type Activity = 'natacion' | 'gimnasio' | 'casa' | 'caminata' | 'carrera' | 'bici' | 'futbol';
 export type DayActivity = Activity | 'descanso';
 
@@ -21,7 +23,8 @@ export function withCombine(d: DayPlanEntry, combine: Combine | undefined = d.co
 
 export type TrainingProfile = {
   activities: Activity[];
-  equipment: { natacion: string[]; gimnasio: string[]; casa: string[] };
+  /** `casa_detalle` falta en perfiles que no han capturado su inventario. */
+  equipment: { natacion: string[]; gimnasio: string[]; casa: string[]; casa_detalle?: HomeGear };
   week: DayPlanEntry[]; // 7 entradas, índice 0 = lunes
   onboarding_state: 'pending' | 'done' | 'skipped';
   updated_at: string;
@@ -63,5 +66,24 @@ export function removeEquipment(
   place: 'natacion' | 'gimnasio' | 'casa',
   item: string,
 ): TrainingProfile {
+  if (place === 'casa') {
+    const d = p.equipment.casa_detalle ?? EMPTY_GEAR;
+    const withDetail = (casa_detalle: HomeGear, casa = p.equipment.casa): TrainingProfile => ({
+      ...p,
+      equipment: { ...p.equipment, casa, casa_detalle },
+    });
+    if (item === 'banco_inclinable') return withDetail({ ...d, bench: d.bench === 'inclinable' ? 'plano' : d.bench });
+    if (item === 'banco_plano') return withDetail({ ...d, bench: 'no' });
+    if ((EXTRAS as readonly string[]).includes(item)) {
+      const isBall = (x: string) => x === 'pelota_grande' || x === 'balon';
+      const balls = resolveGear(p).extras.filter((x) => isBall(x) && x !== item);
+      const extras: Extra[] = [...d.extras.filter((x) => !isBall(x) && x !== item), ...balls];
+      // Sin ninguna de las dos, «pelota» deja de estar marcada: si no, volvería a contar como ambas.
+      return withDetail(
+        { ...d, extras },
+        balls.length ? p.equipment.casa : p.equipment.casa.filter((i) => i !== 'pelota'),
+      );
+    }
+  }
   return { ...p, equipment: { ...p.equipment, [place]: p.equipment[place].filter((i) => i !== item) } };
 }
