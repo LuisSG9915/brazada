@@ -1,3 +1,5 @@
+import { NextPreview } from '../components/NextPreview';
+import { RestBreath } from '../components/RestBreath';
 import { hapticsSupported } from '../breath/haptics';
 import { resolveGear, weightsFor } from '../../shared/home-gear';
 import { cachedTrainingProfile } from '../training-profile';
@@ -12,7 +14,7 @@ import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
-import { CountIn, RepStage, StageRing, TimedStage, reducedMotion } from '../components/RhythmStage';
+import { CountIn, RepStage, TimedStage, reducedMotion } from '../components/RhythmStage';
 import { Mascot } from '../components/Mascot';
 import { isGentleMode } from '../gentle-mode';
 import { canAskRestAlerts, stopRestTimer, syncRestTimer } from '../rest-timer';
@@ -2345,10 +2347,16 @@ export function ReproductorRutina({
         <section class="card player-rest" aria-label="Descanso">
           <span class="block-badge">{!nextStep ? 'Última serie' : changing ? 'Cambio' : 'Descanso'}</span>
           {awayNote}
-          <StageRing tone="rest" part={restTotal > 0 ? restLeft / restTotal : 0}>
-            <span class={paused ? 'breath-dot' : 'breath-dot on'} aria-hidden="true" />
+          <RestBreath
+            part={restTotal > 0 ? restLeft / restTotal : 0}
+            totalMs={restTotal * 1000}
+            leftMs={() => (!paused && restEndAtMs != null ? restEndAtMs - Date.now() : restLeft * 1000)}
+            paused={paused}
+            vibrates={vibrates}
+            enabled={nextStep != null && !changing}
+          >
             <div class="player-clock num">{formatClock(restLeft)}</div>
-          </StageRing>
+          </RestBreath>
           {hr.bpm != null && (
             <p class="rest-hr num">
               Pulso {hr.bpm}
@@ -2436,6 +2444,16 @@ export function ReproductorRutina({
                 </button>
               )}
             </div>
+          )}
+          {nextEx && nextStep && (
+            <NextPreview
+              key={`${nextStep.exIdx}-${nextStep.setIdx}-${nextEx.exercise_id}`}
+              id={nextEx.exercise_id}
+              name={nextEx.name}
+              images={nextEx.images}
+              startOpen={nextEx.exercise_id !== ex.exercise_id}
+              clock={`${paused ? 'En pausa, faltan' : 'Empiezas en'} ${formatClock(restLeft)}`}
+            />
           )}
 
           <div class="item-row">

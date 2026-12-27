@@ -2518,24 +2518,13 @@ details.more[open] summary::after {
   aspect-ratio: 1;
   border-radius: 50%;
   background: color-mix(in srgb, var(--stage-light) 32%, transparent);
-}
-.breath-dot.on {
-  animation: breathe 8s ease-in-out infinite;
+  transform: scale(0.68);
+  transition: transform 120ms linear;
 }
 .stage-ring .player-clock {
   position: relative;
   margin: 0;
   font-size: 2.6rem;
-}
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scale(0.78);
-  }
-  45%,
-  55% {
-    transform: scale(1);
-  }
 }
 .rest-last {
   display: flex;
@@ -2634,8 +2623,7 @@ details.more[open] summary::after {
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-count strong,
-  .count-in strong,
-  .breath-dot.on {
+  .count-in strong {
     animation: none;
   }
 }
@@ -7708,4 +7696,39 @@ details.more code {
 .gear-link {
   margin: 0;
   text-align: right;
+}
+
+/* Descanso guiado */
+.rest-breath {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 3rem;
+  margin: 0;
+  text-align: center;
+}
+.rest-breath strong {
+  font-size: 1.3rem;
+}
+.rest-rhythm {
+  align-self: center;
+  text-align: center;
+}
+.rest-rhythm summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.rest-rhythm .chips {
+  justify-content: center;
+}
+.rest-preview {
+  display: grid;
+  gap: 0.6rem;
+}
+.rest-preview p {
+  margin: 0;
+  text-align: center;
 }
