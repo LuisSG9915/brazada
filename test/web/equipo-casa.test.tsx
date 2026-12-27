@@ -71,12 +71,12 @@ it('las sesiones listas de casa se pueden hacer; en el gimnasio no se mira el in
 });
 
 it('las alternativas de la ficha en casa se pueden hacer', async () => {
-  const few = ['fx_Dumbbell_Floor_Press', 'fx_Dumbbell_Bench_Press', 'ex_aperturas', 'ex_lagartijas', 'ex_press_banca'];
+  const few = ['fx_Push-Up_Wide', 'fx_Dumbbell_Bench_Press', 'ex_aperturas', 'ex_lagartijas', 'ex_press_banca'];
   await localDb.exercises.clear();
   await localDb.exercises.bulkPut(seededCatalog().filter((e) => few.includes(e.id)) as never);
-  render(<FichaEjercicio id="fx_Dumbbell_Floor_Press" />);
+  render(<FichaEjercicio id="ex_lagartijas" />);
   const section = (await screen.findByRole('heading', { name: 'Alternativas suaves' })).parentElement!;
-  expect(within(section).getByRole('link', { name: /Lagartijas/ })).toBeTruthy();
+  expect(within(section).getByRole('link', { name: /Lagartijas abiertas/ })).toBeTruthy();
   expect(within(section).queryByRole('link', { name: /banca|Aperturas|Press de pecho/ })).toBeNull();
 });
 
