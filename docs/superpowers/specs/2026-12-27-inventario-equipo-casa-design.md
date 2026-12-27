@@ -1,6 +1,6 @@
 # Inventario de equipo en casa
 
-Fecha: 2026-12-27. Estado: por aprobar. Primero de tres proyectos; los otros dos son descanso (respiración, vibración y
+Fecha: 2026-12-27. Estado: aprobado por Luis el 2026-12-27. Primero de tres proyectos; los otros dos son descanso (respiración, vibración y
 vista previa) y voz de movimiento.
 
 ## Por qué
@@ -196,7 +196,7 @@ type Weights = {
 
 ## Decisiones que no pidió Luis
 
-Son propuestas de quien escribe este documento, para confirmar al revisarlo:
+Fueron propuestas de quien escribe este documento; Luis las aprobó con el diseño:
 
 - La silla o mueble firme se da por disponible; el cajón o escalón no.
 - Se agregan anclaje para ligas y la separación entre pelota grande y balón medicinal: tienen el mismo problema que el banco.
@@ -205,10 +205,9 @@ Son propuestas de quien escribe este documento, para confirmar al revisarlo:
 
 - Los ejercicios creados por la persona no declaran equipo adicional ni número de mancuernas.
 
-## Pendiente de Luis
+## Registros anteriores
 
-Si hasta ahora anotó el peso de una mancuerna o la suma de las dos. Este diseño supone una. Si fue la suma, sus registros anteriores
-de ejercicios con dos mancuernas necesitan corregirse antes de usarlos para sugerir pesos o compras.
+Luis confirmó que anotó el peso de una mancuerna. No hay nada que corregir.
 
 ## A criterio de quien lo construya
 
