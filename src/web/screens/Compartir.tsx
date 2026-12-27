@@ -1,3 +1,4 @@
+import { aiConsentMessage } from '../consent-message';
 import { useEffect, useState } from 'preact/hooks';
 import { Jargon } from '../components/Jargon';
 import { useLocation } from 'preact-iso';
@@ -149,9 +150,10 @@ export function Compartir({ onDone = () => {} }: { onDone?: () => void }) {
     } catch (err) {
       const status = (err as { status?: number }).status;
       setError(
-        status === 429
-          ? 'Llegaste al límite de lecturas con IA de hoy. Puedes registrarlo a mano.'
-          : 'No pudimos leer la captura ahora. Revisa tu conexión e inténtalo de nuevo.',
+        aiConsentMessage(err) ??
+          (status === 429
+            ? 'Llegaste al límite de lecturas con IA de hoy. Puedes registrarlo a mano.'
+            : 'No pudimos leer la captura ahora. Revisa tu conexión e inténtalo de nuevo.'),
       );
     } finally {
       setBusy('');

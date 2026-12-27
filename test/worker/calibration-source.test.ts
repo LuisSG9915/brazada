@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import {
   groupSamples,
   isUneditedCalibrated,
@@ -21,6 +21,7 @@ beforeEach(resetDb);
 
 async function user(u: string) {
   await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW).run();
+  await grantConsent(u).run();
 }
 async function meal(u: string, ai: number, final: number, mode: string, calFactor: number | null = null) {
   const id = `cm${++n}`;

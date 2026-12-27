@@ -1,3 +1,4 @@
+import { aiConsentMessage } from '../consent-message';
 import type { EntityName } from '../../shared/entities';
 import { setSyncStatus } from '../sync-status';
 import { hydratePreferences } from './preferences';
@@ -270,7 +271,7 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         if (item.cooking_method && item.cooking_method !== 'ninguno') body.cooking_method = item.cooking_method;
       }
 
-      const { res, parsed } = await withAbort(AI_TIMEOUT_MS, async (signal) => {
+      const { res, parsed, noConsent } = await withAbort(AI_TIMEOUT_MS, async (signal) => {
         const r = await fetchFn(isQuick ? '/api/ai/quick-log' : '/api/meals/parse', {
           method: 'POST',
           signal,
@@ -281,6 +282,7 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
         return {
           res: r,
           parsed: r.ok ? ((await r.json()) as { error?: string; crisis?: string; message?: string } | null) : null,
+          noConsent: r.status === 403 ? aiConsentMessage({ body: await r.json().catch(() => null) }) : null,
         };
       });
       if (res.status === 401) {
@@ -296,9 +298,10 @@ async function runPendingAi(fetchFn: typeof fetch): Promise<{ processed: number;
       processed++;
       if (!res.ok) {
         const msg =
-          res.status === 429
+          noConsent ??
+          (res.status === 429
             ? 'Llegaste al límite de interpretaciones de hoy.'
-            : `No se pudo analizar (${res.status}).`;
+            : `No se pudo analizar (${res.status}).`);
         await updatePendingAi(item.id, { status: 'error', error: msg, attempts, claimed_at: undefined });
         failed++;
         continue;

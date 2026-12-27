@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, it, expect } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { modelJsonSchema, parseMeal, parseMealInput } from '../../src/worker/meals/parse';
 
 it('refine opcional: acepta ítems previos y corrección corta', () => {
@@ -39,6 +39,7 @@ async function refine(
   extra: any = {},
 ) {
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')").run();
+  await grantConsent('u1').run();
   let sent: any;
   const provider = {
     name: 'fake',

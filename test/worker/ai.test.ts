@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { runAi } from '../../src/worker/ai/run';
 import { workersAi } from '../../src/worker/ai/workers-ai';
 import type { AiProvider, AiTier } from '../../src/worker/ai/provider';
@@ -14,6 +14,7 @@ const req = { system: 's', user: 'u' };
 beforeEach(async () => {
   await resetDb();
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')").run();
+  await grantConsent('u1').run();
 });
 
 function fake(steps: Array<string | Error>) {
@@ -172,6 +173,10 @@ it('workersAi: con imágenes manda content como partes text + image_url', async 
 it('JSON envuelto en ```json o con texto antes se acepta sin gastar el reintento', async () => {
   for (const text of ['```json\n{"a":1}\n```', 'Aquí está:\n{"a":1}', '```\n{"a":1}\n```']) {
     await resetDb();
+    await env.DB.prepare(
+      "INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')",
+    ).run();
+    await grantConsent('u1').run();
     const { provider, tiers } = fake([text]);
     const r = await runAi(ctx(provider), req, schema);
     expect(r.ok).toBe(true);

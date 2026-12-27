@@ -6,6 +6,7 @@ import { parseQuickLog, quickLogInput } from './quick-log';
 import { crisisKind, CRISIS_SUPPORT_MESSAGE, ED_COACH_MESSAGE } from '../../shared/crisis';
 import { coachAnswer, coachInput } from './coach';
 import { withIdempotency } from '../idempotency';
+import { aiBlockedStatus } from './run';
 
 export const aiRoutes = new Hono<AppEnv>();
 
@@ -22,8 +23,7 @@ aiRoutes.post('/quick-log', async (c) => {
     });
   return withIdempotency(c, 'ai/quick-log', async () => {
     const r = await parseQuickLog({ env: c.env, userId: c.var.userId }, input.data.text);
-    if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: r };
-    return { status: 200, body: r };
+    return { status: aiBlockedStatus(r) ?? 200, body: r };
   });
 });
 
@@ -38,9 +38,7 @@ aiRoutes.post('/coach', async (c) => {
       input.data.date,
       input.data.history,
     );
-    if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: r };
-    if ('error' in r && r.error === 'consentimiento_requerido') return { status: 403, body: r };
-    return { status: 200, body: r };
+    return { status: aiBlockedStatus(r) ?? 200, body: r };
   });
 });
 

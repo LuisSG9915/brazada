@@ -4,10 +4,24 @@ import { newId } from '../../shared/ids';
 import { localDate } from '../../shared/dates';
 import type { AiProvider, AiRequest, AiTier } from './provider';
 import { workersAi } from './workers-ai';
+import { hasHealthConsent } from '../consent';
+import { CONSENT_REQUIRED } from '../../shared/consent';
 
 export type AiCtx = { env: Env; userId: string; kind: string; provider?: AiProvider };
 export type AiResult<T> =
-  { ok: true; data: T; runId: string } | { ok: false; error: 'no_entendido' | 'cuota_ia'; runId?: string };
+  { ok: true; data: T; runId: string } | { ok: false; error: 'no_entendido' | AiBlocked; runId?: string };
+
+/** Motivos por los que no se llega a llamar a la IA. */
+export type AiBlocked = 'cuota_ia' | typeof CONSENT_REQUIRED;
+
+/** Código HTTP cuando la IA no se llamó por cuota (429) o por falta de permiso de salud (403); null en cualquier otro caso. */
+export function aiBlockedStatus(r: object): 403 | 429 | null {
+  const error = 'error' in r ? r.error : null;
+  return error === CONSENT_REQUIRED ? 403 : error === 'cuota_ia' ? 429 : null;
+}
+
+/** Usos que solo describen un producto, no a la persona. Todo lo demás exige permiso de datos de salud, también lo que se agregue. */
+const NO_CONSENT_KINDS = new Set(['food_label', 'portion_estimate']);
 
 /** Cuota diaria de usos de IA del usuario (texto, visión y voz comparten el mismo contador `ai_runs`). */
 export async function aiQuota(env: Env, userId: string): Promise<{ exceeded: boolean; today: string }> {
@@ -32,6 +46,8 @@ export async function runAi<T>(
   tiers: AiTier[] = ['standard', 'strong'],
 ): Promise<AiResult<T>> {
   const { env, userId, kind } = ctx;
+  if (!NO_CONSENT_KINDS.has(kind) && !(await hasHealthConsent(env.DB, userId)))
+    return { ok: false, error: CONSENT_REQUIRED };
   const q = await aiQuota(env, userId);
   if (q.exceeded) return { ok: false, error: 'cuota_ia' };
   const today = q.today;

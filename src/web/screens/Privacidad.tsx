@@ -152,7 +152,8 @@ export function Privacidad() {
         <p>
           <strong>Consentimiento.</strong> Tratamos tus datos de salud solo con tu consentimiento expreso, que das al
           empezar. Puedes retirarlo cuando quieras en Perfil → Datos y seguridad → Permiso sobre tus datos de salud:
-          dejamos de recibir esos datos y el Coach queda en pausa hasta que lo aceptes de nuevo.
+          dejamos de recibir esos datos y el Coach y la lectura con IA de fotos, voz, textos y capturas quedan en pausa
+          hasta que lo aceptes de nuevo.
         </p>
         <p>
           <strong>Fotos de progreso.</strong> Son opcionales y piden un permiso aparte. Se guardan en tu cuenta y solo

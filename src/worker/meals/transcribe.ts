@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Env } from '../env';
 import { newId } from '../../shared/ids';
-import { aiQuota } from '../ai/run';
+import { aiQuota, type AiBlocked } from '../ai/run';
+import { CONSENT_REQUIRED, hasHealthConsent } from '../consent';
 
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
 
@@ -14,7 +15,7 @@ export const transcribeInput = z.object({
 export type TranscribeInput = z.infer<typeof transcribeInput>;
 
 export type Transcriber = (audioBase64: string) => Promise<string>;
-export type TranscribeResult = { text: string; ai_run_id: string } | { error: 'cuota_ia' | 'no_entendido' };
+export type TranscribeResult = { text: string; ai_run_id: string } | { error: AiBlocked | 'no_entendido' };
 
 /** Pista de vocabulario para que Whisper acierte los nombres de comida casera mexicana. */
 const PROMPT =
@@ -40,6 +41,7 @@ export async function transcribeMeal(
   input: TranscribeInput,
 ): Promise<TranscribeResult> {
   const { env, userId } = ctx;
+  if (!(await hasHealthConsent(env.DB, userId))) return { error: CONSENT_REQUIRED };
   const q = await aiQuota(env, userId);
   if (q.exceeded) return { error: 'cuota_ia' };
   const base64 = input.audio.slice(input.audio.indexOf('base64,') + 7);

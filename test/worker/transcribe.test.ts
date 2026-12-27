@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { transcribeMeal, transcribeInput } from '../../src/worker/meals/transcribe';
 
 const NOW = '2026-12-10T12:00:00Z';
@@ -18,6 +18,7 @@ async function login(u: string, quota?: number) {
       `s_${u}`,
       u,
     ),
+    grantConsent(u),
   ]);
   return { cookie: `sid=s_${u}` };
 }

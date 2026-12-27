@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
-import { runAi } from '../ai/run';
+import { runAi, type AiBlocked } from '../ai/run';
 import { isHHMM, sleepHours } from '../../shared/sleep';
 
 export const parseSleepInput = z.object({
@@ -132,7 +132,7 @@ const numIn = (v: number | null, min: number, max: number, factor: number, exclu
 export async function parseSleepScreenshot(
   deps: { env: Env; userId: string; provider?: AiProvider },
   input: ParseSleepInput,
-): Promise<ParseSleepResult | { error: 'cuota_ia' }> {
+): Promise<ParseSleepResult | { error: AiBlocked }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'read_screenshot', provider: deps.provider },
     {
@@ -145,7 +145,7 @@ export async function parseSleepScreenshot(
   );
 
   if (!res.ok) {
-    if (res.error === 'cuota_ia') return { error: 'cuota_ia' };
+    if (res.error !== 'no_entendido') return { error: res.error };
     return { ...EMPTY_SLEEP, error: 'no_entendido' };
   }
 

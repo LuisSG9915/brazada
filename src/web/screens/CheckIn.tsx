@@ -1,3 +1,4 @@
+import { aiConsentMessage } from '../consent-message';
 import { NO_PAIN, PAIN_REGIONS, painLabel } from '../../shared/pain';
 import { GLOSSARY } from '../glossary';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -168,9 +169,10 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       const status = (err as { status?: number }).status;
       setExtracted(null);
       setShotError(
-        status === 429
-          ? 'Llegaste al límite de lecturas con IA de hoy. Llena el sueño manualmente.'
-          : 'La lectura de captura necesita conexión. Puedes llenar el sueño manualmente.',
+        aiConsentMessage(err) ??
+          (status === 429
+            ? 'Llegaste al límite de lecturas con IA de hoy. Llena el sueño manualmente.'
+            : 'La lectura de captura necesita conexión. Puedes llenar el sueño manualmente.'),
       );
     } finally {
       setAnalyzing(false);

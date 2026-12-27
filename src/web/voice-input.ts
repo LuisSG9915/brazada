@@ -1,3 +1,4 @@
+import { aiConsentMessage } from './consent-message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from './api';
 import { startRecording, type Recording } from './voice';
@@ -42,9 +43,10 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
       if (!mountedRef.current) return;
       const status = (err as { status?: number }).status;
       onError(
-        status === 429
-          ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.'
-          : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.',
+        aiConsentMessage(err) ??
+          (status === 429
+            ? 'Llegaste al límite de usos de IA de hoy. Escríbelo o usa Frecuentes.'
+            : 'Dictar necesita conexión. Escríbelo o usa Frecuentes.'),
       );
     } finally {
       if (mountedRef.current) setTranscribing(false);

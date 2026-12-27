@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import {
   generateWorkoutSuggestion,
   getTodayWorkoutSuggestion,
@@ -41,6 +41,7 @@ async function login(userId: string) {
       `s_${userId}`,
       userId,
     ),
+    grantConsent(userId),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
@@ -902,7 +903,9 @@ it('un plan nuevo rehace la sugerencia guardada, salvo que ya se haya aceptado; 
 // ─── Peso inicial estimado ───
 const bodyWeight = (kg: number) =>
   env.DB.batch([
-    env.DB.prepare("INSERT INTO profiles (user_id, sex, goal, updated_at) VALUES ('u1','M','mantener',?)").bind(NOW),
+    env.DB.prepare(
+      "INSERT INTO profiles (user_id, sex, goal, updated_at) VALUES ('u1','M','mantener',?) ON CONFLICT(user_id) DO UPDATE SET sex=excluded.sex, goal=excluded.goal, updated_at=excluded.updated_at",
+    ).bind(NOW),
     env.DB.prepare(
       "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-01',?,?)",
     ).bind(kg, NOW),
@@ -1024,7 +1027,7 @@ it('la variante por estancamiento también lleva peso estimado', async () => {
 // ---- Sin semana configurada, manda lo que la persona dijo en la bienvenida ----
 const answer = (movement: string | null, goal = 'ganar') =>
   env.DB.prepare(
-    "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,movement_profile,updated_at) VALUES ('u1','M','1991-03-15',178,?,1.8,?,?)",
+    "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,movement_profile,updated_at) VALUES ('u1','M','1991-03-15',178,?,1.8,?,?) ON CONFLICT(user_id) DO UPDATE SET sex=excluded.sex, birth_date=excluded.birth_date, height_cm=excluded.height_cm, goal=excluded.goal, protein_g_per_kg=excluded.protein_g_per_kg, movement_profile=excluded.movement_profile, updated_at=excluded.updated_at",
   )
     .bind(goal, movement, NOW)
     .run();
@@ -1553,7 +1556,9 @@ describe('perfil de salud y lo entrenado hoy', () => {
         cols,
       )
         .map(() => '?')
-        .join(',')})`,
+        .join(',')}) ON CONFLICT(user_id) DO UPDATE SET ${['goal', 'updated_at', ...Object.keys(cols)]
+        .map((k) => `${k} = excluded.${k}`)
+        .join(', ')}`,
     )
       .bind(NOW, ...Object.values(cols))
       .run();

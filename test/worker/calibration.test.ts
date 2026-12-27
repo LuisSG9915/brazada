@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { calibrationFactor, median, recalcPortionCalibration, MIN_SAMPLES } from '../../src/worker/meals/calibration';
 import { parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
@@ -11,6 +11,7 @@ let n = 0;
 
 async function user(u: string) {
   await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind(u, `${u}@x.com`, NOW).run();
+  await grantConsent(u).run();
 }
 /** Una comida con un ítem: la IA estimó `ai` g y la persona dejó `final` g. */
 async function meal(

@@ -1,3 +1,4 @@
+import { aiConsentMessage } from '../consent-message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { apiJson } from '../api';
@@ -112,9 +113,7 @@ export function Coach() {
       setError(
         status === 429
           ? 'Llegaste al límite de preguntas con IA de hoy. Se recuenta mañana.'
-          : status === 403
-            ? 'Para usar el Coach necesitamos tu permiso sobre tus datos de salud. Puedes darlo en /consentimiento.'
-            : 'No hubo respuesta. Revisa tu conexión e inténtalo de nuevo.',
+          : (aiConsentMessage(err) ?? 'No hubo respuesta. Revisa tu conexión e inténtalo de nuevo.'),
       );
       setPhase('idle');
     }

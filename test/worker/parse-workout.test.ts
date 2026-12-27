@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { parseWorkoutScreenshot } from '../../src/worker/workouts/parse-screenshot';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { applyMutations } from '../../src/worker/sync/apply';
@@ -15,6 +15,7 @@ async function login(userId: string) {
       `s_${userId}`,
       userId,
     ),
+    grantConsent(userId),
   ]);
   return { cookie: `sid=s_${userId}` };
 }

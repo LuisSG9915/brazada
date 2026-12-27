@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { makeFakeAi, makeFakeIndex, resetDb } from './helpers';
+import { grantConsent, makeFakeAi, makeFakeIndex, resetDb } from './helpers';
 import {
   FOOD_EMBEDDING_MODEL,
   embedFoodText,
@@ -18,6 +18,7 @@ async function seedUser(userId: string) {
   await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)')
     .bind(userId, `${userId}@x.com`, NOW)
     .run();
+  await grantConsent(userId).run();
 }
 
 beforeEach(resetDb);
