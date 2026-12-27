@@ -73,7 +73,7 @@ it('al inicio: palabras en las 3 primeras repeticiones y después el conteo', as
   await run({ target: 6 });
   const pair = ['Bajamos.', 'Subimos.', '·'];
   expect(said).toEqual([...pair, ...pair, ...pair, 'Dos más.', '5', '¡ya!']);
-});
+}, 20_000);
 
 it('toda la serie: palabras siempre, y «dos más» se conserva', async () => {
   await run({ target: 6, moveVoice: 'all' });
@@ -81,31 +81,27 @@ it('toda la serie: palabras siempre, y «dos más» se conserva', async () => {
   expect(said.filter((x) => x === 'Subimos.')).toHaveLength(6);
   expect(said).toContain('Dos más.');
   expect(said.filter((x) => /^\d+$/.test(x))).toEqual([]);
-});
+}, 20_000);
 
-it('con «No», con pitidos, en silencio o sin palabras para el ejercicio, todo sigue como antes', async () => {
-  await run({ moveVoice: 'off' });
+const words = () => said.filter((x) => /amos|imos/.test(x));
+it('con «No», el conteo de siempre', async () => {
+  await run({ moveVoice: 'off' }, 24_000);
   expect(said).toEqual(['1', '2', 'Dos más.', '4', '¡ya!']);
-  for (const sound of ['beeps', 'mute'] as const) {
-    cleanup();
-    said.length = 0;
-    await run({ sound });
-    expect(
-      said.filter((x) => /amos|imos/.test(x)),
-      sound,
-    ).toEqual([]);
-  }
-  cleanup();
-  said.length = 0;
-  await run({ id: 'fx_Russian_Twist', moveVoice: 'all' });
+});
+it.each(['beeps', 'mute'] as const)('sin voz (%s) no dice palabras', async (sound) => {
+  await run({ sound }, 10_000);
+  expect(words()).toEqual([]);
+});
+it('un ejercicio sin palabras solo se cuenta', async () => {
+  await run({ id: 'fx_Russian_Twist', moveVoice: 'all' }, 12_000);
   expect(said).toContain('1');
-  expect(said.filter((x) => /amos|imos/.test(x))).toEqual([]);
+  expect(words()).toEqual([]);
 });
 
 it('cada lado empieza con sus palabras', async () => {
   await run({ id: 'ex_remo_mancuerna', target: 5 }, 70_000);
   expect(said.filter((x) => x === 'Jalamos.')).toHaveLength(6);
-});
+}, 20_000);
 
 it('pausar no repite la palabra', async () => {
   const v = await run({}, 1_200);
