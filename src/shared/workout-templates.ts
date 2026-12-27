@@ -1,3 +1,5 @@
+import { MIN_EXERCISES, fillGym, pickFill, shortNote, type HomeFill } from './fill-gym';
+import { muscleOf } from './muscle-group';
 import { AVOID_BACK, AVOID_JUMP, AVOID_KNEE, AVOID_SHOULDER } from './exercise-meta';
 import type { DerivedConstraints, ReadinessSummary } from './readiness';
 import { chooseAutoKind } from './readiness';
@@ -112,7 +114,7 @@ export type CardioBlock = TimedExercise & {
   level: number;
   impact: boolean;
   /** Por qué no se sugiere la cuerda pedida. */
-  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'fatiga';
+  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'fatiga' | 'sin_cuerda';
   progression_note?: string;
 };
 
@@ -126,6 +128,8 @@ export type SportSuggestion = {
 };
 
 export type SuggestedWorkout = {
+  /** Por qué falta un músculo, si es por equipo de casa. */
+  short_note?: string;
   kind: 'swim' | 'gym' | 'rest' | 'walk' | 'coach' | 'sport';
   template_id: string;
   title: string;
@@ -1276,9 +1280,20 @@ export function resolveGymTemplate(
     allowedPlaces?: Set<string>;
     protectShoulders?: boolean;
     catalog: CatalogExercise[];
+    /** Solo en casa: los huecos sin candidato se llenan con otro ejercicio del mismo músculo. */
+    home?: HomeFill;
   },
 ): SuggestedWorkout | null {
   const byId = new Map(opts.catalog.map((e) => [e.id, e]));
+  const fullById = new Map(opts.home?.catalog.map((e) => [e.id, e]));
+  const fits = (e: CatalogExercise) =>
+    isExerciseAllowed(e, opts.constraints, opts.place, true, opts.allowedPlaces, opts.protectShoulders);
+  // Los avisos de hoy, sin mirar el equipo.
+  const suits = (e: CatalogExercise) =>
+    isExerciseAllowed(e, opts.constraints, 'cualquiera', true, undefined, opts.protectShoulders);
+  let short_note: string | undefined;
+  /** Huecos resueltos con un ejercicio de la propia plantilla. */
+  let native = 0;
   const pickedIds = new Set<string>();
 
   const slotLoad = (slot: GymSlot): { sets: number; rir: number } => ({
@@ -1288,6 +1303,10 @@ export function resolveGymTemplate(
 
   const pickExercises = (allowCasaFallback: boolean): SuggestedGymExercise[] => {
     pickedIds.clear();
+    native = 0;
+    short_note = undefined;
+    // Con equipo de casa, un candidato que viene después puede llenar su propio hueco: no se gasta antes.
+    const reserved = new Set(opts.home ? tpl.slots.flatMap((s) => s.candidates) : []);
     const out: SuggestedGymExercise[] = [];
     for (const slot of tpl.slots) {
       let chosen: CatalogExercise | undefined;
@@ -1309,6 +1328,19 @@ export function resolveGymTemplate(
           break;
         }
       }
+      let filled = false;
+      if (chosen) native++;
+      if (!chosen && opts.home) {
+        const like = slot.candidates.map((id) => fullById.get(id)).find(Boolean);
+        const muscle = like && muscleOf(like);
+        if (muscle) {
+          chosen =
+            pickFill(muscle, new Set([...pickedIds, ...reserved]), opts.catalog, fits, like) ??
+            pickFill(muscle, pickedIds, opts.catalog, fits, like);
+          filled = chosen != null;
+          if (!chosen) short_note ??= shortNote(muscle, opts.home, suits);
+        }
+      }
       if (!chosen) continue;
       pickedIds.add(chosen.id);
 
@@ -1323,7 +1355,8 @@ export function resolveGymTemplate(
         rir,
         rest_s: slot.rest_s,
         place: chosen.place,
-        ...(slot.notes ? { notes: slot.notes } : {}),
+        // La nota habla del ejercicio original.
+        ...(slot.notes && !filled ? { notes: slot.notes } : {}),
       });
     }
     if (opts.durationMin >= 90) {
@@ -1365,6 +1398,18 @@ export function resolveGymTemplate(
   if (exercises.length < 3 && opts.place !== 'cualquiera') {
     exercises = pickExercises(true);
   }
+  // Si casi todo sería relleno, ya no es esta sesión.
+  if (opts.home && native * 2 < tpl.slots.length) return null;
+  if (opts.home && exercises.length < MIN_EXERCISES && tpl.slots[0]) {
+    const { reps, rest_s } = tpl.slots[0];
+    exercises = fillGym({
+      exercises,
+      wanted: [],
+      catalog: opts.catalog,
+      isAllowed: fits,
+      dose: { ...slotLoad(tpl.slots[0]), reps, rest_s },
+    });
+  }
   if (exercises.length === 0) return null;
 
   const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
@@ -1381,6 +1426,7 @@ export function resolveGymTemplate(
     target_rpe: targetRpe,
     rationale_es: '',
     gym_exercises: exercises,
+    ...(short_note ? { short_note } : {}),
     ...(prehab ? { prehab_block: prehab } : {}),
   };
 }
@@ -1433,6 +1479,7 @@ export function filterGymTemplates(
   constraints: DerivedConstraints,
   prefs: SuggestPrefs,
   catalog: CatalogExercise[],
+  home?: HomeFill,
 ): { template: GymTemplate; resolved: SuggestedWorkout }[] {
   const codes = new Set(constraints.codes);
   const place = prefs.place ?? 'cualquiera';
@@ -1496,6 +1543,7 @@ export function filterGymTemplates(
         allowedPlaces: prefs.allowedPlaces,
         protectShoulders,
         catalog,
+        home,
       }),
     }))
     .filter(
@@ -1516,6 +1564,7 @@ export function filterGymTemplates(
         allowedPlaces: prefs.allowedPlaces,
         protectShoulders,
         catalog,
+        home,
       });
       if (resolved) resolvedList.push({ template, resolved });
     }
@@ -1588,6 +1637,8 @@ export function buildDeterministicSuggestion(opts: {
   prefs: SuggestPrefs;
   poolLengthM: number;
   catalog: CatalogExercise[];
+  /** Solo en casa. Va aparte de `prefs`, que se guarda con la sugerencia. */
+  home?: HomeFill;
   cssPace100s?: number | null;
 }): SuggestedWorkout {
   const kind =
@@ -1611,7 +1662,7 @@ export function buildDeterministicSuggestion(opts: {
   }
 
   if (kind === 'gym' || kind === 'casa') {
-    const options = filterGymTemplates(opts.constraints, opts.prefs, opts.catalog);
+    const options = filterGymTemplates(opts.constraints, opts.prefs, opts.catalog, opts.home);
     const chosen = options[0]?.resolved;
     if (chosen) {
       return {

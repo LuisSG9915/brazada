@@ -315,3 +315,12 @@ it('20 minutos seguidos de caminadora no son un intervalo', () => {
     expect.objectContaining({ seconds: [30, 40] }),
   ]);
 });
+
+it('pidió cuerda y no tiene: cardio sin impacto, y dice por qué', () => {
+  const catalog = CATALOG.filter((e) => e.id !== 'fx_Rope_Jumping' && e.place === 'casa');
+  expect(apply({ catalog }).cardio_block).toMatchObject({
+    exercise_id: 'fx_Air_Bike',
+    impact: false,
+    substitution: 'sin_cuerda',
+  });
+});

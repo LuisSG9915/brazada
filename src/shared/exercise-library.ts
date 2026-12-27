@@ -1,3 +1,5 @@
+import type { HomeFill } from './fill-gym';
+import { GROUP_OF, muscleOf, type MuscleGroup } from './muscle-group';
 import { levelOf, type Level } from './exercise-meta';
 import { fold, singular } from './food-query';
 import type { DerivedConstraints } from './readiness';
@@ -89,38 +91,7 @@ export function groupByMonth(rows: WorkoutRow[], sport: HistorySport | null = nu
 
 /* ── Ejercicios ── */
 
-export type MuscleGroup = 'pecho' | 'espalda' | 'hombro' | 'brazo' | 'pierna' | 'gluteo' | 'core';
-export const MUSCLE_GROUPS: [MuscleGroup, string][] = [
-  ['pecho', 'Pecho'],
-  ['espalda', 'Espalda'],
-  ['hombro', 'Hombro'],
-  ['brazo', 'Brazo'],
-  ['pierna', 'Pierna'],
-  ['gluteo', 'Glúteo'],
-  ['core', 'Core'],
-];
-const GROUP_OF: Record<string, MuscleGroup> = {
-  pecho: 'pecho',
-  espalda: 'espalda',
-  trapecio: 'espalda',
-  'espalda baja': 'espalda',
-  cuello: 'espalda',
-  hombro: 'hombro',
-  biceps: 'brazo',
-  triceps: 'brazo',
-  antebrazo: 'brazo',
-  cuadriceps: 'pierna',
-  femoral: 'pierna',
-  pantorrilla: 'pierna',
-  aductores: 'pierna',
-  abductores: 'gluteo',
-  gluteo: 'gluteo',
-  core: 'core',
-};
-
-/** Grupo del músculo principal (el primero de la lista). */
-export const muscleOf = (ex: Pick<CatalogExercise, 'muscle_groups'>): MuscleGroup | null =>
-  GROUP_OF[fold(ex.muscle_groups[0] ?? '')] ?? null;
+export { MUSCLE_GROUPS, muscleOf, type MuscleGroup } from './muscle-group';
 
 export const LEVEL_OPTIONS: [Level, string][] = [
   ['principiante', 'Principiante'],
@@ -251,6 +222,8 @@ export type SessionContext = {
   catalog: CatalogExercise[];
   /** Equipo del perfil; sin perfil, cualquiera. */
   allowedPlaces?: Set<string>;
+  /** Solo en casa: con qué completar los huecos. */
+  home?: HomeFill;
   gymActivity: 'gimnasio' | 'casa';
 };
 
@@ -293,6 +266,7 @@ export function listSessions(ctx: SessionContext): SessionOption[] {
       constraints,
       { mode: 'gym', duration_min: durationMin, allowedPlaces: ctx.allowedPlaces },
       ctx.catalog,
+      ctx.home,
     ).map((x) => [x.template.id, x.resolved]),
   );
   const free: DerivedConstraints = { ...constraints, codes: [] };
@@ -306,6 +280,7 @@ export function listSessions(ctx: SessionContext): SessionOption[] {
         place: 'cualquiera',
         allowedPlaces: ctx.allowedPlaces,
         catalog: ctx.catalog,
+        home: ctx.home,
       })?.gym_exercises?.length ?? 0) >= 3;
     return {
       id: t.id,

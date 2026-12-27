@@ -222,6 +222,7 @@ const SUBSTITUTION_LABEL: Record<NonNullable<CardioBlock['substitution']>, strin
   dolor_pierna: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor en la pierna.',
   dolor_espalda: 'Cambiamos la cuerda por algo sin impacto para cuidar tu espalda.',
   fatiga: 'Cambiamos la cuerda por algo suave y sin impacto porque tu cuerpo viene cansado.',
+  sin_cuerda: 'Cambiamos la cuerda por otro cardio porque no la tienes en tu equipo de casa.',
 };
 
 function cacheKey(date: string) {

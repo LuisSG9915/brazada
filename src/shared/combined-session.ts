@@ -145,7 +145,10 @@ export function strengthCatalog(
 }
 
 /** Motivo para cambiar los saltos por algo sin impacto. Cualquier dolor de pierna basta, aunque sea leve. */
-export function needsLowImpact(r: ReadinessSummary, c: DerivedConstraints): CardioBlock['substitution'] | null {
+export function needsLowImpact(
+  r: ReadinessSummary,
+  c: DerivedConstraints,
+): 'dolor_pierna' | 'dolor_espalda' | 'fatiga' | null {
   if (hasLegPain(r)) return 'dolor_pierna';
   if (hasPain(r, 'espalda_baja', 4)) return 'dolor_espalda';
   return isFatigued(c) ? 'fatiga' : null;
@@ -265,7 +268,7 @@ function buildCardio(
     rounds,
     level,
     impact: Boolean(jump),
-    ...(combine === 'cuerda' && reason ? { substitution: reason } : {}),
+    ...(combine === 'cuerda' && !jump ? { substitution: reason ?? 'sin_cuerda' } : {}),
     ...(note ? { progression_note: note } : {}),
   };
 }
