@@ -331,9 +331,9 @@ it('helpers de carga de gimnasio: series por duración y estado, RIR mínimo y m
   expect(estimateGymMinutes(Array(20).fill({ sets: 5 }), 120)).toBe(120);
 });
 
-it('protectShoulders evita plantillas de empuje/tracción superior y ejercicios de pecho, hombro o espalda', () => {
+it('protectShoulders completo evita plantillas de empuje/tracción superior y ejercicios de pecho, hombro o espalda', () => {
   const c = calm();
-  const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, protectShoulders: true }, CATALOG);
+  const opts = filterGymTemplates(c, { mode: 'gym', duration_min: 45, protectShoulders: 'completo' }, CATALOG);
   expect(opts.length).toBeGreaterThan(0);
   expect(opts.some((o) => o.template.id === 'gym_empuje_tren_sup' || o.template.id === 'gym_traccion_espalda')).toBe(
     false,

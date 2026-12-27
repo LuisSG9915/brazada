@@ -125,9 +125,12 @@ export function buildCoachFocus(args: {
   };
 }
 
-export function tomorrowNote(tomorrow: DayPlanEntry, todayActivity: DayActivity): string | null {
+/** `upper`: la rutina de hoy trae algo de pecho o espalda. */
+export function tomorrowNote(tomorrow: DayPlanEntry, todayActivity: DayActivity, upper = false): string | null {
   if (tomorrow.activity === 'natacion' && (todayActivity === 'gimnasio' || todayActivity === 'casa')) {
-    return 'Mañana nadas: hoy mejor piernas y core.';
+    return upper
+      ? 'Mañana nadas: hoy pecho y espalda van con pocas series y sin llegar al límite.'
+      : 'Mañana nadas: hoy mejor piernas y core.';
   }
   return null;
 }

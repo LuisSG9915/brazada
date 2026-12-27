@@ -63,3 +63,16 @@ export const PARITY_RECENT_RESULT: ReturnType<typeof summary> = [
   ['ex_zancadas', 3, 8, null, null],
   ['fx_Standing_Dumbbell_Calf_Raise', 3, 10, null, 8],
 ];
+/** Mañana (martes) se nada: cuidado ligero del hombro. */
+export const PARITY_SWIM = {
+  activities: ['casa' as const, 'natacion' as const],
+  week: PARITY_PROFILE.week.map((d, i) => (i === 1 ? { ...d, activity: 'natacion' as const } : d)),
+};
+export const PARITY_SWIM_RESULT: ReturnType<typeof summary> = [
+  'gym_casa_fuerza_core',
+  ['ex_lagartijas', 2, 8, null, null],
+  ['fx_Bodyweight_Squat', 3, 8, null, null],
+  ['fx_Single_Leg_Glute_Bridge', 3, 8, null, null],
+  ['ex_plancha', 3, 40, null, null],
+  ['ex_bird_dog', 3, 12, null, null],
+];

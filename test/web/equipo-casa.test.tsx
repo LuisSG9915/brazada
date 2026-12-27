@@ -25,6 +25,8 @@ import {
   PARITY_RECENT_DATE,
   PARITY_RECENT_RESULT,
   PARITY_RESULT,
+  PARITY_SWIM,
+  PARITY_SWIM_RESULT,
   summary,
 } from '../helpers/home-parity';
 
@@ -49,6 +51,12 @@ afterEach(cleanup);
 it('sin conexión, en casa da lo mismo que el servidor', async () => {
   const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
   expect(summary(workout)).toEqual(PARITY_RESULT);
+});
+
+it('la víspera de nadar, también', async () => {
+  saveProfile(PARITY_SWIM);
+  const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
+  expect(summary(workout)).toEqual(PARITY_SWIM_RESULT);
 });
 
 it('con pecho y espalda recientes, también', async () => {

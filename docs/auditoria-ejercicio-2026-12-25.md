@@ -22,6 +22,9 @@ Tamaño (columna «Esf.»): S, cambio acotado; M, varios archivos o reglas; L, p
 
 ## Estado
 
+**Corregidos el 2026-12-27, sin publicar todavía:** 2.9 a 2.13. Reglas en
+`docs/superpowers/specs/2026-12-27-recomendacion-pendientes-design.md`.
+
 **Bloque 1, publicado el 2026-12-25:** 1.1 a 1.6, 1.8, 2.1, 2.8 y 3.5. También el doble guardado en la rutina guiada, el encabezado
 que iba una serie atrás y las series viejas que se mostraban como «null».
 

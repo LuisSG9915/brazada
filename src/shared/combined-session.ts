@@ -9,6 +9,7 @@ import {
   isJumpExercise,
   type CardioBlock,
   type CatalogExercise,
+  type ShoulderCare,
   type GymPlace,
   type SuggestedWorkout,
   type SuggestPrefs,
@@ -311,7 +312,10 @@ export function applyCombination(w: SuggestedWorkout, a: Args): SuggestedWorkout
  * Una rutina guardada puede ser anterior al dolor o la fatiga de hoy: se le cambian los saltos sin rehacer lo demás.
  * Devuelve el mismo objeto si no hay nada que cambiar.
  */
-export function withoutUnsafeJumps(w: SuggestedWorkout, a: Args & { protectShoulders?: boolean }): SuggestedWorkout {
+export function withoutUnsafeJumps(
+  w: SuggestedWorkout,
+  a: Args & { protectShoulders?: ShoulderCare },
+): SuggestedWorkout {
   if (w.kind !== 'gym') return w;
   const leg = hasLegPain(a.readiness);
   if (!needsLowImpact(a.readiness, a.constraints)) return w;

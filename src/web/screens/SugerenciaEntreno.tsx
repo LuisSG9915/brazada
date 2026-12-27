@@ -1,6 +1,8 @@
 import { REST_FROM_PLAN } from '../../shared/plan';
 import { localWeekEntries } from '../db/programs';
 import { recentLoad } from '../../shared/recent-load';
+import { easeUpperBody, hasUpperWork, shoulderCare } from '../../shared/shoulder-care';
+import type { ShoulderCare } from '../../shared/workout-templates';
 import { homeCatalog } from '../../shared/home-catalog';
 import {
   NEEDS,
@@ -350,9 +352,11 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
         : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions,
     holdProgress: shouldHoldProgress(constraints),
-    protectShoulders: Boolean(
-      tp?.activities.length && (await localWeekEntries([addDays(date, 1)]))?.[0]?.activity === 'natacion',
-    ),
+    protectShoulders: shoulderCare({
+      swimsTomorrow: (await localWeekEntries([addDays(date, 1)]))?.[0]?.activity === 'natacion',
+      upperSets: recentLoad(starting.sessions, catalog, date).upperSets,
+      codes: constraints.codes,
+    }),
     beginner,
   });
   // El servidor ve más (descarga, deuda de sueño, reloj): se conserva lo que ya había frenado.
@@ -403,6 +407,7 @@ export async function buildLocalFallback(
   const starting = await loadStartingContext(date, { constraints: dose, readiness, beginner });
 
   const recent = recentLoad(starting.sessions, catalog, date);
+  const byId = new Map(catalog.map((e) => [e.id, e]));
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   // En casa, además, solo lo que se puede hacer con lo que hay.
@@ -419,7 +424,7 @@ export async function buildLocalFallback(
     durationMin: number,
     combine: Combine | undefined,
     allowed: Set<string> | undefined,
-    protectShoulders = false,
+    protectShoulders: ShoulderCare | undefined,
     onlyLogged = false,
   ) => {
     // La misma progresión del servidor, con lo registrado en el teléfono.
@@ -439,7 +444,8 @@ export async function buildLocalFallback(
             ...(gear ? { gear } : {}),
             onlyLogged,
           });
-    const out = applyCombination(gym, {
+    const eased = easeUpperBody(gym, protectShoulders, byId, strengthMinutes(durationMin, combine));
+    const out = applyCombination(eased, {
       combine,
       durationMin,
       readiness,
@@ -488,8 +494,12 @@ export async function buildLocalFallback(
         (targetKind === 'gym' && plan.activity === 'gimnasio'))
         ? plan.activity
         : null;
-    const protectShoulders =
-      tomorrow.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity;
+    const protectShoulders = shoulderCare({
+      swimsTomorrow:
+        tomorrow.activity === 'natacion' && (targetKind === 'gym' || targetKind === 'casa') && !coachActivity,
+      upperSets: recent.upperSets,
+      codes: constraints.codes,
+    });
 
     let workout: SuggestedWorkout;
     if (coachActivity) {
@@ -535,7 +545,7 @@ export async function buildLocalFallback(
     }
 
     if (workout.kind !== 'coach' && workout.kind !== 'rest') {
-      const tNote = tomorrowNote(tomorrow, workout.activity ?? 'descanso');
+      const tNote = tomorrowNote(tomorrow, workout.activity ?? 'descanso', hasUpperWork(workout, byId));
       if (tNote) workout = { ...workout, tomorrow_note: tNote };
     }
 
@@ -589,7 +599,7 @@ export async function buildLocalFallback(
     prefs.duration_min,
     combine,
     homeOnly ?? placesFor(prefs.place ?? 'cualquiera'),
-    false,
+    undefined,
     true,
   );
 

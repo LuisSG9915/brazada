@@ -15,6 +15,8 @@ import {
   PARITY_RECENT_DATE,
   PARITY_RECENT_RESULT,
   PARITY_RESULT,
+  PARITY_SWIM,
+  PARITY_SWIM_RESULT,
   summary,
 } from '../helpers/home-parity';
 import { NEEDS } from '../../src/shared/home-gear';
@@ -402,7 +404,32 @@ it('mañana natación y hoy gimnasio evita empuje/tracción superior y no pone t
   const res = await gen({});
   expect(res.workout.template_id).not.toBe('gym_empuje_tren_sup');
   expect(res.workout.template_id).not.toBe('gym_traccion_espalda');
-  expect(res.workout.tomorrow_note).toBe('Mañana nadas: hoy mejor piernas y core.');
+  // Sin nada de tren superior en la semana: entra, pero suave.
+  expect(res.workout.tomorrow_note).toMatch(/pecho y espalda van con pocas series/);
+  const upper = (w: typeof res.workout) =>
+    w.gym_exercises!.filter((e) => /press|lagartija|remo|jal[oó]n|dominada/i.test(e.name));
+  expect(upper(res.workout).length).toBeGreaterThan(0);
+  for (const e of upper(res.workout)) {
+    expect(e.sets).toBeLessThanOrEqual(2);
+    expect(e.rir).toBeGreaterThanOrEqual(3);
+  }
+
+  // Con ocho series ya hechas, descansan.
+  await env.DB.prepare(
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('wu','u1','2026-12-04','gym',45,'fuerza',?)",
+  )
+    .bind(NOW)
+    .run();
+  await env.DB.batch(
+    [1, 2, 3, 4, 5, 6, 7, 8].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,workout_id,user_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'wu','u1',?,?,10,40,2,?)",
+      ).bind(`u${ord}`, ord, ord > 4 ? 'ex_press_banca' : 'ex_remo_barra', NOW),
+    ),
+  );
+  const full = await gen({});
+  expect(upper(full.workout)).toEqual([]);
+  expect(full.workout.tomorrow_note).toBe('Mañana nadas: hoy mejor piernas y core.');
 
   const week = defaultTrainingProfile().week;
   week[0] = { activity: 'gimnasio', minutes: 60, coach: true };
@@ -1420,6 +1447,16 @@ it('en casa, el servidor da lo mismo que el teléfono sin conexión', async () =
     ),
   ]);
   expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_RESULT);
+
+  // La víspera de nadar, también.
+  const swims = { ...PARITY_PROFILE, ...PARITY_SWIM };
+  const setWeek = (x: typeof PARITY_SWIM | typeof PARITY_PROFILE) =>
+    env.DB.prepare('UPDATE training_profiles SET activities = ?, week = ?')
+      .bind(JSON.stringify(x.activities), JSON.stringify(x.week))
+      .run();
+  await setWeek(swims);
+  expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_SWIM_RESULT);
+  await setWeek(PARITY_PROFILE);
 
   // Con pecho y espalda recientes, también.
   await env.DB.batch([

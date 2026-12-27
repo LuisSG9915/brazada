@@ -33,6 +33,7 @@ import {
   minRirFor,
   scaleGymSets,
   type CatalogExercise,
+  type ShoulderCare,
   type SuggestedGymExercise,
   type SuggestedWorkout,
 } from './workout-templates';
@@ -138,7 +139,7 @@ type Args = {
   catalog: Map<string, CatalogExercise>;
   holdProgress: boolean;
   allowedPlaces?: Set<string>;
-  protectShoulders?: boolean;
+  protectShoulders?: ShoulderCare;
   /** Equipo de casa; solo se manda si la sesión es en casa. */
   gear?: ResolvedGear;
   /** Sin semana configurada: solo se toca lo que la persona registró hace poco. */

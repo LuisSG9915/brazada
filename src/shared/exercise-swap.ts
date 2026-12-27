@@ -7,6 +7,7 @@ import {
   isExerciseAllowed,
   isJumpExercise,
   type CatalogExercise,
+  type ShoulderCare,
   type SuggestedGymExercise,
   type SuggestedWorkout,
 } from './workout-templates';
@@ -17,7 +18,7 @@ export type SwapContext = {
   constraints: DerivedConstraints;
   /** Equipo que tiene; sin perfil, cualquiera. */
   allowedPlaces?: Set<string>;
-  protectShoulders?: boolean;
+  protectShoulders?: ShoulderCare;
   /** Ejercicios que ya ha registrado. */
   known: Set<string>;
 };

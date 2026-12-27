@@ -17,6 +17,8 @@ Fecha: 2026-12-27. Cierra 2.9 a 2.13 de `docs/auditoria-ejercicio-2026-12-25.md`
 - Entre las rutinas de fuerza posibles se elige la que trabaja lo menos entrenado en 7 días, contando más lo reciente. No se repite la del
   último entreno si hay otra. Los empates rotan por fecha.
 - Preventivo y core no entran a la rotación, salvo que el día pida recuperación o no haya otra.
+- Con dolor de hombro de 4 o más, o en recuperación, no se rota: sigue primero la rutina de cuidado.
+- Lo de hoy no cuenta, para que la rutina no cambie al terminarla.
 - Servidor y teléfono eligen lo mismo.
 
 ## 3. Una sola regla para «qué toca hoy» (2.9)
@@ -35,5 +37,7 @@ Fecha: 2026-12-27. Cierra 2.9 a 2.13 de `docs/auditoria-ejercicio-2026-12-25.md`
 - Cuidado completo, como hoy, si ya hizo 8 o más series de pecho, espalda y hombro en 7 días, si el hombro duele 2 o más o si ya hubo mucho
   trabajo de hombro.
 - Si no, cuidado ligero: entran pecho y espalda con 2 series y 3 en reserva; sin nada por encima de la cabeza ni fondos. El aviso lo dice.
+- Tampoco se arma un día solo de empuje o de tracción; el tren superior entra en la rutina de cuerpo completo.
+- Sin conexión el teléfono no calcula la carga de hombro por natación: puede dar cuidado ligero donde el servidor daría completo.
 
 Los números son criterio propio y prudente, no una tabla validada.

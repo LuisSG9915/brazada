@@ -26,7 +26,7 @@ export type SuggestPrefs = {
   note?: string;
   exclude_template_id?: string;
   goal?: Goal;
-  protectShoulders?: boolean;
+  protectShoulders?: ShoulderCare;
   noSwimFallback?: boolean;
   /** Cardio al final de las pesas; 'ninguno' apaga el del plan. */
   combine?: Combine | 'ninguno';
@@ -964,6 +964,12 @@ const NECK_STRAIN_IDS = new Set([
 const NECK_STRAIN_NAME =
   /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
 
+/**
+ * Cuidado del hombro la víspera de nadar. `ligero`: pecho y espalda sí, con pocas series, sin nada por encima de la cabeza;
+ * `completo`: solo pierna, core y brazo.
+ */
+export type ShoulderCare = 'ligero' | 'completo';
+
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
@@ -991,7 +997,7 @@ export function isExerciseAllowed(
   place: GymPlace = 'cualquiera',
   allowCasaFallback = false,
   allowed?: Set<string>,
-  protectShoulders = false,
+  protectShoulders?: ShoulderCare,
 ): boolean {
   if (allowed) {
     if (!allowed.has(ex.place ?? 'casa')) return false;
@@ -1030,7 +1036,11 @@ export function isExerciseAllowed(
       return false;
   }
 
-  if (protectShoulders) {
+  if (protectShoulders === 'ligero' && !ALLOWED_SHOULDER_REHAB_IDS.has(ex.id)) {
+    if (muscles[0] === 'hombro' || ex.id === 'fx_Overhead_Slam' || ex.id === 'fx_Kettlebell_Windmill') return false;
+    if (/sobre la cabeza|\bfondos\b/.test(fold(ex.name))) return false;
+  }
+  if (protectShoulders === 'completo') {
     if (BLOCKED_SHOULDER_IDS.has(ex.id)) return false;
     if (muscles.some((m) => m === 'pecho' || m === 'hombro' || m === 'espalda')) return false;
   }
@@ -1329,7 +1339,7 @@ export function resolveGymTemplate(
     constraints: DerivedConstraints;
     place: GymPlace;
     allowedPlaces?: Set<string>;
-    protectShoulders?: boolean;
+    protectShoulders?: ShoulderCare;
     catalog: CatalogExercise[];
     /** Solo en casa: los huecos sin candidato se llenan con otro ejercicio del mismo músculo. */
     home?: HomeFill;
@@ -1534,7 +1544,7 @@ export function filterGymTemplates(
 ): { template: GymTemplate; resolved: SuggestedWorkout }[] {
   const codes = new Set(constraints.codes);
   const place = prefs.place ?? 'cualquiera';
-  const protectShoulders = Boolean(prefs.protectShoulders);
+  const protectShoulders = prefs.protectShoulders;
 
   let candidates = GYM_TEMPLATES.filter((t) => {
     if (codes.has('solo_recuperacion') && !t.recoverySafe) return false;
@@ -1567,7 +1577,7 @@ export function filterGymTemplates(
     candidates = [...candidates].sort((a, b) =>
       a.id === 'gym_casa_fuerza_core' ? -1 : b.id === 'gym_casa_fuerza_core' ? 1 : 0,
     );
-  } else if (protectShoulders) {
+  } else if (protectShoulders === 'completo') {
     const rank = (id: string) => {
       const idx = PROTECT_SHOULDERS_ORDER.indexOf(id);
       return idx === -1 ? 99 : idx;

@@ -12,6 +12,7 @@ import {
   type PlanRow,
 } from '../../shared/plan';
 import { recentLoad } from '../../shared/recent-load';
+import { easeUpperBody, hasUpperWork, shoulderCare } from '../../shared/shoulder-care';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
 import {
@@ -278,6 +279,7 @@ Reglas:
 - Si "acwr_alto", "solo_recuperacion", "descarga", "cuidar_cuello" o "dolor_general" están en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
+- Si viene "light_upper_body_for_tomorrow_swim", mañana nada: máximo dos ejercicios de pecho o espalda, con 2 series y "rir" >= 3; el resto, piernas y core.
 - La app agrega el calentamiento y el cardio; no los incluyas.
 - La app calcula el peso de cada ejercicio; no menciones kilos ni libras en "notes".`;
 
@@ -1182,7 +1184,11 @@ export async function getTodayWorkoutSuggestion(
           : placesFor(prev.place ?? 'cualquiera'),
       sessions: ctx.cardio_history ?? [],
       holdProgress: shouldHoldProgress(ctx.constraints),
-      protectShoulders: Boolean(ctx.training && ctx.tomorrow_plan?.activity === 'natacion'),
+      protectShoulders: shoulderCare({
+        swimsTomorrow: ctx.training != null && ctx.tomorrow_plan?.activity === 'natacion',
+        upperSets: recentLoad(ctx.gym_sessions ?? new Map(), ctx.catalog, date).upperSets,
+        codes: ctx.constraints.codes,
+      }),
       beginner: ctx.beginner,
     });
     if (safe !== suggestion.workout) {
@@ -1287,12 +1293,17 @@ export async function generateWorkoutSuggestion(
       ? todayPlan.activity
       : null;
 
-  const protectShoulders = Boolean(
-    training &&
-    ctx.tomorrow_plan?.activity === 'natacion' &&
-    (targetKind === 'gym' || targetKind === 'casa') &&
-    !coachActivity,
-  );
+  const byId = new Map(ctx.catalog.map((e) => [e.id, e]));
+  const recent = recentLoad(ctx.gym_sessions ?? new Map(), ctx.catalog, date);
+  const protectShoulders = shoulderCare({
+    swimsTomorrow:
+      training != null &&
+      ctx.tomorrow_plan?.activity === 'natacion' &&
+      (targetKind === 'gym' || targetKind === 'casa') &&
+      !coachActivity,
+    upperSets: recent.upperSets,
+    codes: ctx.constraints.codes,
+  });
 
   const combine = resolveCombine({
     requested: rawInput.combine,
@@ -1311,7 +1322,7 @@ export async function generateWorkoutSuggestion(
     note: rawInput.note,
     exclude_template_id: rawInput.exclude_template_id,
     ...(training || ctx.auto_base !== 'swim' ? { goal, noSwimFallback: true } : {}),
-    ...(protectShoulders ? { protectShoulders: true } : {}),
+    ...(protectShoulders ? { protectShoulders } : {}),
     ...(gymAllowed ? { allowedPlaces: gymAllowed } : {}),
     ...(rawInput.combine ? { combine: rawInput.combine } : {}),
   };
@@ -1476,7 +1487,8 @@ export async function generateWorkoutSuggestion(
         duration_min: gymPrefs.duration_min,
         place,
         note: prefs.note ?? null,
-        ...(protectShoulders ? { protect_shoulders_for_tomorrow_swim: true } : {}),
+        ...(protectShoulders === 'completo' ? { protect_shoulders_for_tomorrow_swim: true } : {}),
+        ...(protectShoulders === 'ligero' ? { light_upper_body_for_tomorrow_swim: true } : {}),
         readiness: ctx.readiness,
         constraints: dose.codes,
         ...(dose.biofeedback_notes.length > 0 ? { biofeedback_notes: dose.biofeedback_notes } : {}),
@@ -1605,7 +1617,7 @@ export async function generateWorkoutSuggestion(
       catalog: gymCatalog,
       ...(home ? { home } : {}),
       cssPace100s: ctx.css_pace_100_s ?? null,
-      recent: recentLoad(ctx.gym_sessions ?? new Map(), ctx.catalog, date),
+      recent,
     };
     workout = buildDeterministicSuggestion(detOpts);
     source = 'deterministic';
@@ -1628,6 +1640,7 @@ export async function generateWorkoutSuggestion(
       ...(gear ? { gear } : {}),
       onlyLogged: !training,
     });
+    workout = easeUpperBody(workout, protectShoulders, byId, strengthMin);
     workout = applyCombination(workout, {
       combine,
       durationMin,
@@ -1662,7 +1675,7 @@ export async function generateWorkoutSuggestion(
   }
 
   if (training && ctx.tomorrow_plan && workout.kind !== 'coach' && workout.kind !== 'rest') {
-    const note = tomorrowNote(ctx.tomorrow_plan, workout.activity ?? 'descanso');
+    const note = tomorrowNote(ctx.tomorrow_plan, workout.activity ?? 'descanso', hasUpperWork(workout, byId));
     if (note) workout = { ...workout, tomorrow_note: note };
   }
 
