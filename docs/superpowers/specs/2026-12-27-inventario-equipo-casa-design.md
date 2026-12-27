@@ -35,7 +35,7 @@ Pantalla «Mi equipo», con entrada desde Ejercicio y desde Perfil, Entrenamient
 ```
 Mi equipo en casa
 Mancuernas   5 kg ×2   8 kg ×2   12 kg ×1   [+ Peso]
-             [ ] Son ajustables
+             [ ] También tengo ajustables
 Banco        [No]  [Plano]  [Inclinable]
 Otros        ligas · anclaje para puerta · kettlebell · pelota grande ·
              balón medicinal · tapete · rueda · cajón o escalón firme · cuerda
@@ -47,7 +47,7 @@ Qué te conviene comprar
 ```
 
 - «+ Peso» pide el peso, en la unidad de la persona, y si tiene una o dos.
-- Las ajustables piden mínimo, máximo, salto y si son una o dos. Las kettlebells se capturan igual que las mancuernas fijas.
+- Se pueden tener fijas y ajustables a la vez; los pesos disponibles son la suma de ambas. Las ajustables piden mínimo, máximo, salto y si son una o dos. Las kettlebells se capturan igual que las mancuernas fijas.
 - El anclaje solo aparece si hay ligas.
 - La bienvenida no crece: conserva sus opciones actuales. Después, Ejercicio muestra una vez «Dinos qué pesos tienes».
 
@@ -71,26 +71,51 @@ Cada ejercicio conserva su equipo principal y suma lo que necesita además:
 
 - Un banco inclinable también sirve como plano.
 - Los que se pueden hacer con una silla o mueble firme no piden banco: remo con mancuerna, búlgara, sentadilla al banco, press,
-  curl, laterales y pájaros sentado, curls de muñeca, fondos y lagartijas inclinadas o con pies elevados. Sus instrucciones dirán
+  curl, laterales, pájaros y rodillas al pecho sentado, curls de muñeca, fondos y lagartijas inclinadas o con pies elevados. Sus instrucciones dirán
   «banco o silla firme» cuando sea seguro.
-- Los ejercicios con dos mancuernas iguales piden un par del mismo peso. Los de una sola aceptan cualquiera.
+- El puente con liga no pide anclaje: la liga se sujeta con las manos.
+- Los ejercicios con dos mancuernas o kettlebells piden un par del mismo peso. Los de una sola aceptan cualquiera.
+- Cada ejercicio declara cuántas piezas se sostienen, junto a lo que necesita. No se deduce de los kilos movidos: los curls
+  alternos sostienen dos y mueven una por repetición, y varios ejercicios no tienen peso de referencia.
 - La regla vale para la sugerencia automática, la de IA, la que se arma sin conexión, «Cambiar», las alternativas de la ficha, el
   calentamiento de hombro y el cardio de la sesión combinada. El servidor y el teléfono usan la misma función.
 - En la lista de ejercicios no se oculta nada: dice «Te falta: banco». Se agrega el filtro «Con lo que tengo».
+- **Si faltan ejercicios:** el hueco se llena con otro permitido del mismo grupo muscular, aunque sea sin peso o con liga. Si aun así
+  quedan menos de 3, se agregan de otros grupos. Si no se puede, sale más corta y dice por qué: «Sin banco quedan pocas opciones de
+  pecho». Vale para las tres vías: IA, automática y sin conexión.
+- **Ejercicios creados por la persona:** no se les pide nada nuevo. Usan su equipo principal, cuentan una pieza, dicen «kg» y no
+  avisan que falte equipo.
 - Una rutina propia tampoco se recorta: avisa qué falta y ofrece «Cambiar».
 - El botón actual para decir que falta equipo nombra lo que falta («No tengo banco») y quita eso, no todas las mancuernas.
-- Las sesiones de gimnasio no cambian.
+- Las sesiones de gimnasio no revisan estas necesidades ni el inventario.
+
+**Qué cuenta como «en casa»:** la actividad de la sesión.
+
+- Sugerida: la que ya trae.
+- Repetida: la del entreno original.
+- Rutina propia o ejercicio suelto: casa si la persona solo entrena en casa. Si marcó casa y gimnasio, pregunta al empezar
+  «¿Casa o gimnasio?» y recuerda la última respuesta.
+- Sesiones listas para empezar: si la persona marcó casa y gimnasio, un selector «Casa / Gimnasio» arriba de la lista la rehace con
+  el equipo de ese lugar. Usa la misma última respuesta.
+- Registro a mano: el tipo elegido.
+- El reproductor, con sus botones − y +, usa la actividad de la rutina que tiene abierta.
 
 ### 2. Qué pesos se sugieren
 
 Se aplica solo en casa y solo a mancuernas y kettlebells. Si no hay pesos capturados, se conserva el salto actual de 2 kg.
 
 - **Primer peso:** el más pesado disponible que no pase de la estimación. Si todos pasan, se usa el más ligero solo si permite al
-  menos 6 repeticiones con la reserva pedida; si no, se elige otro ejercicio.
-- **Subir:** al siguiente peso disponible, cuando la fórmula actual calcule que se alcanza el mínimo del rango. Mientras, suben
-  las repeticiones hasta 25, como hoy.
-- **Tope:** con 25 repeticiones y sin un peso alcanzable, se mantiene y la nota dice «Este peso ya te quedó chico».
-  Nunca se salta a un peso demasiado grande por haber llegado a 25.
+  menos 6 repeticiones con la reserva pedida; si no, se elige otro ejercicio. Esto se decide al elegir los ejercicios, no al poner
+  los pesos: para entonces la rutina ya está armada.
+- **Subir, salto normal:** al siguiente peso disponible, cuando la fórmula actual calcule el mínimo del rango. Mientras, suben
+  las repeticiones, como hoy.
+- **Subir, salto grande:** si para eso harían falta más de 25, las repeticiones suben hasta 30 y se cambia en cuanto se calculen
+  al menos 6 con el peso nuevo. La meta con ese peso empieza en lo calculado y vuelve a subir. Mientras la persona cumpla esa meta,
+  no se considera demasiado pesado aunque esté debajo del rango. Ejemplos, con reserva de 2: de 5 a 8 kg se pasa cerca de 30; de 8
+  a 12, cerca de 25.
+- **Tope:** si ni con 30 se calculan 6, o no hay un peso mayor, se mantiene y la nota dice «Este peso ya te quedó chico». De 8 a 15
+  o de 12 a 20 kg no se salta: ahí toca comprar uno intermedio. Los ejercicios de cuidado conservan su tope de repeticiones y no
+  usan el salto grande.
 - **Bajar o descargar:** al siguiente más ligero disponible. Si no hay, se conserva el peso y bajan series o repeticiones.
 - **Peso anterior que no está en casa**, por ejemplo del gimnasio: se toma el disponible igual o menor.
 - **Botones − y + del reproductor:** recorren los pesos disponibles y se detienen en los extremos. Escribir otro peso sigue
@@ -106,7 +131,7 @@ Hasta 3 recomendaciones, en este orden:
    de repeticiones, entre pesos comunes: en kg 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20 y 25; en libras, múltiplos de 5.
 3. **Equipo**, según los ejercicios que agrega a los músculos con menos opciones en casa.
 
-- Si harían falta tres o más pesos, recomienda unas ajustables que los cubran.
+- Siempre recomienda pesos sueltos para ir comprando. Si propone tres, agrega una línea: «Unas ajustables cubrirían los tres».
 - Sin historial, usa el peso inicial estimado y propone hasta tres pesos: para músculos chicos, medianos y piernas. Lo dice como
   «estimado». Sin peso corporal ni historial, solo recomienda equipo e invita a completar el peso.
 - Con dolor o en semana de descarga no recomienda más peso.
@@ -118,7 +143,8 @@ Hasta 3 recomendaciones, en este orden:
 - Se anota el peso de **una**. El campo dice «kg cada una» o «lb cada una», con la ayuda «Si son distintas, anota la más ligera».
 - Aplica al reproductor, el registro a mano, la corrección y el detalle del entreno. Los de una sola pieza siguen diciendo «kg».
 - Lo guardado no cambia: historial, marcas y progresión ya usan el peso por mancuerna, y los kilos movidos ya cuentan las dos.
-- El press cubano se cuenta por dos; hoy cuenta una.
+- El press cubano y los dos curls de muñeca se cuentan por dos; hoy cuentan una. Los kilos movidos que ya se mostraron no se guardan,
+  así que no hay nada que migrar.
 
 ## Datos
 
@@ -131,9 +157,10 @@ type HomeGear = {
   dumbbells: Weights;
   kettlebells: Weights;
 };
-type Weights =
-  | { kind: 'fijas'; items: { kg: number; count: 1 | 2 }[] }
-  | { kind: 'ajustables'; min_kg: number; max_kg: number; step_kg: number; count: 1 | 2 };
+type Weights = {
+  fixed: { kg: number; count: 1 | 2 }[];
+  adjustable: { min_kg: number; max_kg: number; step_kg: number; count: 1 | 2 } | null;
+};
 ```
 
 - `equipment.casa` sigue diciendo si hay mancuernas, kettlebell, ligas, pelota y tapete. `pelota` queda marcada si hay pelota
@@ -159,7 +186,9 @@ type Weights =
 - Una prueba recorre todos los ejercicios de casa: si sus pasos mencionan banco, cajón, rueda, cuerda, anclaje o pelota, deben
   tener su necesidad declarada o estar en la lista de «sirve una silla».
 - Con mancuernas y sin banco: ninguna vía de sugerencia ofrece un ejercicio de banco.
-- Con 5, 8 y 15 kg: nunca se sugiere otro peso, y no se salta de 8 a 15 antes de tiempo.
+- Con 5, 8 y 15 kg: nunca se sugiere otro peso; de 5 a 8 sí se llega cumpliendo cada sesión, no se regresa a 5 de inmediato, y no se
+  salta de 8 a 15.
+- Sin banco y con pocas opciones, la rutina se completa o dice por qué quedó corta.
 - Con una sola de 12 kg: no aparece en ejercicios de dos mancuernas y sí en los de una.
 - El servidor y el teléfono dan el mismo resultado con el mismo inventario.
 - Un guardado de una versión anterior no borra el inventario.
@@ -172,7 +201,14 @@ Son propuestas de quien escribe este documento, para confirmar al revisarlo:
 - La silla o mueble firme se da por disponible; el cajón o escalón no.
 - Se agregan anclaje para ligas y la separación entre pelota grande y balón medicinal: tienen el mismo problema que el banco.
 - Las rutinas propias avisan y no se recortan.
-- Los umbrales de 6 y 25 repeticiones, los 90 días y las 3 recomendaciones son criterio propio, no una tabla validada.
+- Los umbrales de 6, 25 y 30 repeticiones, los 90 días y las 3 recomendaciones son criterio propio, no una tabla validada.
+
+- Los ejercicios creados por la persona no declaran equipo adicional ni número de mancuernas.
+
+## Pendiente de Luis
+
+Si hasta ahora anotó el peso de una mancuerna o la suma de las dos. Este diseño supone una. Si fue la suma, sus registros anteriores
+de ejercicios con dos mancuernas necesitan corregirse antes de usarlos para sugerir pesos o compras.
 
 ## A criterio de quien lo construya
 
