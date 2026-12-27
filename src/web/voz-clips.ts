@@ -6,6 +6,8 @@ const clip = (key: string): string | null => (Object.hasOwn(manifest, key) ? `/v
 /** Cambia con cada frase o silencio: lo que siga cargando de antes ya no suena. */
 let generation = 0;
 let playing: AudioBufferSourceNode[] = [];
+/** Cuándo termina lo último que se programó, en el reloj del audio. */
+let busyUntil = 0;
 
 export function clipsFor(text: string): string[] | null {
   const whole = clip(text);
@@ -80,6 +82,7 @@ export function stopClips(): void {
     }
   }
   playing = [];
+  busyUntil = 0;
 }
 
 /** Los clips ya van casi al máximo: sin limitador, subir la ganancia en alberca los satura. */
@@ -115,8 +118,39 @@ export function playClips(ctx: AudioContext, urls: string[], gain: number, onFai
         playing.push(source);
         at += buffer.duration;
       }
+      busyUntil = at;
     } catch {
       if (mine === generation) onFail();
+    }
+  })();
+}
+
+/** Tarde ya no nombra la fase, la contradice. */
+const CUE_LATE_MS = 300;
+/** Lo que puede esperar a que acabe un número o un «¡Vamos!». */
+const CUE_WAIT_S = 0.5;
+
+/** Palabra de movimiento: no corta lo que se está diciendo y, si no llega a tiempo, se calla. */
+export function playCue(ctx: AudioContext, url: string, gain: number): void {
+  const mine = generation;
+  const asked = Date.now();
+  void (async () => {
+    try {
+      if (ctx.state === 'suspended') await ctx.resume();
+      const buffer = await ctx.decodeAudioData(await clipBytes(url));
+      const wait = Math.max(0, busyUntil - ctx.currentTime);
+      if (mine !== generation || Date.now() - asked > CUE_LATE_MS || wait > CUE_WAIT_S) return;
+      const volume = ctx.createGain();
+      volume.gain.value = gain;
+      volume.connect(gain > 1 ? limiter(ctx) : ctx.destination);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(volume);
+      source.start(ctx.currentTime + wait);
+      playing.push(source);
+      busyUntil = ctx.currentTime + wait + buffer.duration;
+    } catch {
+      /* sin audio: la figura y el texto siguen marcando la fase */
     }
   })();
 }

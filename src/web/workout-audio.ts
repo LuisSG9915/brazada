@@ -1,4 +1,4 @@
-import { clipsFor, playClips, stopClips } from './voz-clips';
+import { clipsFor, playClips, playCue, stopClips } from './voz-clips';
 
 export type SoundMode = 'voice' | 'beeps' | 'mute';
 export type AudioProfile = 'standard' | 'pool';
@@ -226,6 +226,14 @@ export function speakEs(text: string, mode: SoundMode, profile: AudioProfile = l
     return;
   }
   speakSynth(text, profile);
+}
+
+/** Palabra de movimiento («Bajamos.»): solo con su audio grabado; la voz del sistema tarda en arrancar y sonaría fuera de fase. */
+export function speakCue(word: string, profile: AudioProfile = loadAudioProfile()): void {
+  const url = clipsFor(word)?.[0];
+  const ctx = url ? getContext() : null;
+  if (!url || !ctx || typeof ctx.createBufferSource !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
+  playCue(ctx, url, profile === 'pool' ? 1.6 : 1);
 }
 
 function speakSynth(text: string, profile: AudioProfile): void {

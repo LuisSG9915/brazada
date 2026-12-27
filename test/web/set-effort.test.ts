@@ -80,6 +80,15 @@ it('sin todos los números grabados, o muy rápido, cuenta con tonos; en silenci
   expect(audio.vibrate).toHaveBeenCalledTimes(1);
 });
 
+it('con voz de movimiento, la repetición se cierra con un tono; «dos más» sí se dice', () => {
+  repCue(2, 10, 4, 'voice', 'standard', true);
+  expect(audio.speakEs).not.toHaveBeenCalled();
+  expect(audio.playTone).toHaveBeenCalledTimes(1);
+  expect(audio.vibrate).toHaveBeenCalledTimes(1);
+  repCue(8, 10, 4, 'voice', 'standard', true);
+  expect(audio.speakEs.mock.calls.map((c) => c[0])).toEqual(['Dos más.']);
+});
+
 const entry = (exercise_id: string, name: string, reps: string, weight_kg: string) => ({
   exercise_id,
   name,

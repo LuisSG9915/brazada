@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clipsFor, prefetchClips } from '../../src/web/voz-clips';
-import { resetAudioContext, speakEs, stopSpeech } from '../../src/web/workout-audio';
+import { resetAudioContext, speakCue, speakEs, stopSpeech } from '../../src/web/workout-audio';
 
 let sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[];
 let gains: { gain: { value: number } }[];
@@ -234,4 +234,40 @@ it('si el clip tarda, lo dice la voz del sistema a tiempo y no suena doble', asy
   await vi.advanceTimersByTimeAsync(100);
   expect(sources).toHaveLength(0);
   vi.useRealTimers();
+});
+
+it('una palabra de movimiento no corta el número: espera a que acabe', async () => {
+  ctx.decodeAudioData = vi.fn(async () => ({ duration: 0.4 }));
+  speakEs('3', 'voice');
+  await flush();
+  speakCue('Bajamos.');
+  await flush();
+  expect(sources).toHaveLength(2);
+  expect(sources[0]!.stop).not.toHaveBeenCalled();
+  expect(sources[1]!.start).toHaveBeenCalledWith(0.4);
+});
+
+it('si tendría que esperar mucho, o falla, se calla; nunca usa la voz del sistema', async () => {
+  speakEs('Dos más.', 'voice');
+  await flush();
+  speakCue('Bajamos.');
+  await flush();
+  expect(sources).toHaveLength(1);
+  stopSpeech();
+  ctx.decodeAudioData = vi.fn(async () => {
+    throw new Error('dañado');
+  });
+  speakCue('Subimos.');
+  speakCue('No existe.');
+  await flush();
+  expect(sources).toHaveLength(1);
+  expect(speak).not.toHaveBeenCalled();
+});
+
+it('un número nuevo sí corta la palabra', async () => {
+  speakCue('Bajamos.');
+  await flush();
+  expect(sources).toHaveLength(1);
+  speakEs('4', 'voice');
+  expect(sources[0]!.stop).toHaveBeenCalled();
 });

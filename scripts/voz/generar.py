@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public" / "voz"
 MANIFEST = ROOT / "src" / "web" / "voz-manifest.json"
 
+# Voz de movimiento: las mismas palabras que CUE_WORDS en src/web/exercise-anim/cues.ts.
+CUES = ("Bajamos.", "Subimos.", "Empujamos.", "Jalamos.", "Regresamos.", "Abrimos.", "Cerramos.", "Estiramos.",
+        "Doblamos.", "Giramos.", "Cadera atrás.", "Paso.")
+# Deben caber en la fase que nombran.
+CUE_MAX_S = 1.15
+
 UNITS = ("cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
          "dieciséis diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés veinticuatro "
          "veinticinco veintiséis veintisiete veintiocho veintinueve").split()
@@ -45,6 +51,7 @@ def phrases() -> dict[str, str]:
     # Conteo de repeticiones: el reproductor lo dice con voz solo si están todos los números.
     out |= {str(n): f"{words(n).capitalize()}." for n in range(4, 31)}
     out |= {"Dos más.": "¡Dos más!", "Cambia de lado.": "Cambia de lado."}
+    out |= {w: w for w in CUES}
     for n in range(5, 301, 5):
         out[f"Empieza, {n} segundos"] = f"Empieza, {words(n)} segundos."
         out[f"Descansa {n} segundos."] = f"Descansa {words(n)} segundos."
@@ -55,6 +62,16 @@ def phrases() -> dict[str, str]:
 
 def filename(text: str) -> str:
     return hashlib.sha1(f"{VOICE}|{text}".encode()).hexdigest()[:12] + ".m4a"
+
+
+def trim(audio, rate: int):
+    """Quita el silencio de los extremos: una palabra de movimiento tiene que sonar justo al empezar la fase."""
+    import numpy as np
+
+    audio = np.asarray(audio).squeeze()
+    loud = np.flatnonzero(np.abs(audio) > 0.02 * np.abs(audio).max())
+    pad = int(0.03 * rate)
+    return audio[max(0, loud[0] - pad):loud[-1] + pad]
 
 
 def seconds(path: Path) -> float:
@@ -74,7 +91,8 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             for i, (file, text) in enumerate(pending.items(), 1):
                 wav = Path(tmp) / "clip.wav"
-                sf.write(wav, model.generate(text, voice=VOICE), model.sample_rate)
+                audio = model.generate(text, voice=VOICE)
+                sf.write(wav, trim(audio, model.sample_rate) if text in CUES else audio, model.sample_rate)
                 part = Path(tmp) / file
                 subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "32000", str(wav), str(part)], check=True)
                 part.replace(OUT / file) if part.stat().st_dev == OUT.stat().st_dev else (OUT / file).write_bytes(part.read_bytes())
@@ -85,7 +103,7 @@ def main() -> None:
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for key, file in sorted(manifest.items()):
         length = seconds(OUT / file)
-        if not 0.3 <= length <= 8:
+        if not 0.3 <= length <= (CUE_MAX_S if key in CUES else 8):
             print(f"REVISAR {length:.2f}s {file} {key}")
 
 

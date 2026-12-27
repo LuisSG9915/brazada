@@ -3,8 +3,20 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { videoOf, type ExerciseVideo } from '../../shared/exercise-videos';
 import { frame } from '../exercise-anim';
 import { repAt, rhythmOf, type Rhythm } from '../exercise-anim/reps';
-import { TEMPO_RATE, countInCue, isTwoMore, repCue, sideCue, type Tempo } from '../rhythm-cues';
-import type { AudioProfile, SoundMode } from '../workout-audio';
+import { cuesOf } from '../exercise-anim/cues';
+import {
+  MIN_CUE_S,
+  TEMPO_RATE,
+  countInCue,
+  isGuided,
+  isTwoMore,
+  repCue,
+  sideCue,
+  type MoveVoice,
+  type Tempo,
+} from '../rhythm-cues';
+import { clipsFor } from '../voz-clips';
+import { speakCue, type AudioProfile, type SoundMode } from '../workout-audio';
 
 const FRAME_S = 1 / 32;
 const R = 92;
@@ -219,6 +231,7 @@ export function RepStage({
   start,
   kick,
   tempo,
+  moveVoice = 'off',
   paused,
   sound,
   profile,
@@ -243,6 +256,8 @@ export function RepStage({
   /** Cambia para empezar desde fuera (audífonos). */
   kick: number;
   tempo: Tempo;
+  /** Decir «bajamos», «subimos» según la fase. */
+  moveVoice?: MoveVoice;
   paused: boolean;
   sound: SoundMode;
   profile: AudioProfile;
@@ -253,11 +268,16 @@ export function RepStage({
   useEffect(() => {
     setVideoFailed(false);
   }, [id]);
-  const showVideo = Boolean(video && !videoFailed);
   const { draw, caption, figure } = useFigure(rhythm, images);
   const still = useMemo(reducedMotion, []);
   const counting = tempo !== 'off' && target > 0;
+  const cues = useMemo(() => cuesOf(id), [id]);
+  /** Se puede decir: cabe en la fase a este ritmo y tiene su audio. */
+  const canSay = (c: (typeof cues)[number]) => c.seconds / TEMPO_RATE[tempo] >= MIN_CUE_S && clipsFor(c.word) != null;
+  const naming = counting && sound === 'voice' && moveVoice !== 'off' && cues.some(canSay);
   const [stage, setStage] = useState<Stage>(still ? 'idle' : start);
+  // El video corre libre y no se sabe cuándo baja o sube: mientras la voz lo nombra, se ve la figura, que va con ella.
+  const showVideo = Boolean(video && !videoFailed && !(naming && (stage === 'count' || stage === 'run')));
   const [rep, setRep] = useState(0);
   const [side, setSide] = useState(1);
   const [left, setLeft] = useState(COUNT_S);
@@ -270,13 +290,30 @@ export function RepStage({
     if (next.side) setSide(next.side);
   };
   const time = useRef(0);
+  /** Fases con palabra que ya empezaron desde el segundo 0. */
+  const named = useRef(0);
   const countdown = useRef(COUNT_S);
   const arc = useRef<SVGCircleElement>(null);
   const setArc = (part: number) =>
     arc.current?.setAttribute('stroke-dashoffset', String(LENGTH * (1 - Math.max(0, Math.min(1, part)))));
 
+  /** Dice la palabra de la fase que acaba de empezar. */
+  function nameMove(done: number) {
+    const loops = Math.floor(time.current / rhythm.cycle + 1e-9);
+    const within = time.current - loops * rhythm.cycle;
+    const passed = loops * cues.length + cues.filter((c) => c.at <= within + 1e-6).length;
+    if (passed <= named.current) return;
+    named.current = passed;
+    // Con el cambio a la mitad, el segundo lado también empieza con palabras.
+    const half = rhythm.sides === 'half' ? Math.ceil(target / 2) : 0;
+    const cue = cues[(passed - 1) % cues.length]!;
+    if (naming && canSay(cue) && isGuided(moveVoice, half && done >= half ? done - half : done))
+      speakCue(cue.word, profile);
+  }
+
   function begin() {
     time.current = 0;
+    named.current = 0;
     countdown.current = COUNT_S;
     setLeft(COUNT_S);
     setArc(0);
@@ -300,6 +337,7 @@ export function RepStage({
   useEffect(() => {
     if (counting) return;
     time.current = 0;
+    named.current = 0;
     setArc(0);
     go({ stage: 'idle', rep: 0, side: 1 });
   }, [counting]);
@@ -325,6 +363,7 @@ export function RepStage({
       if (next <= COUNT_S) countInCue(next, sound, profile);
       if (next === 0) {
         time.current = 0;
+        named.current = 0;
         go({ stage: 'run' });
       }
       return;
@@ -334,13 +373,28 @@ export function RepStage({
     if (now !== 'run') return;
     const { done, part } = repAt(rhythm, time.current);
     setArc((done + part) / target);
-    if (done === live.current.rep) return;
+    if (done === live.current.rep) {
+      nameMove(done);
+      return;
+    }
     go({ rep: Math.min(done, target) });
     if (done < target) {
-      if (rhythm.sides === 'half' && done === Math.ceil(target / 2)) {
+      const half = Math.ceil(target / 2);
+      if (rhythm.sides === 'half' && done === half) {
         sideCue(sound, profile);
         onMilestone('Cambia de lado.');
-      } else repCue(done, target, rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo], sound, profile);
+      } else {
+        const before = rhythm.sides === 'half' && done > half ? done - half : done;
+        repCue(
+          done,
+          target,
+          rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo],
+          sound,
+          profile,
+          naming && isGuided(moveVoice, before - 1),
+        );
+      }
+      nameMove(done);
       return;
     }
     if (rhythm.sides === 'after' && live.current.side === 1) {

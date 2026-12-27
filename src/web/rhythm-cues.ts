@@ -28,6 +28,33 @@ export function saveTempo(t: Tempo): void {
   }
 }
 
+/** Voz de movimiento: nunca, en las primeras repeticiones de cada serie o en todas. */
+export type MoveVoice = 'off' | 'start' | 'all';
+export const MOVE_VOICE_LABEL: Record<MoveVoice, string> = { off: 'No', start: 'Al inicio', all: 'Toda la serie' };
+const MOVE_VOICE_KEY = 'brazada.player_move_voice';
+/** Con esto se agarra el ritmo; después sigue el conteo. */
+const GUIDED_REPS = 3;
+/** En menos tiempo la palabra acabaría en la fase siguiente. */
+export const MIN_CUE_S = 0.85;
+
+export function loadMoveVoice(): MoveVoice {
+  try {
+    const v = localStorage.getItem(MOVE_VOICE_KEY);
+    return v && Object.hasOwn(MOVE_VOICE_LABEL, v) ? (v as MoveVoice) : 'start';
+  } catch {
+    return 'start';
+  }
+}
+export function saveMoveVoice(v: MoveVoice): void {
+  try {
+    localStorage.setItem(MOVE_VOICE_KEY, v);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+/** ¿Esta repetición lleva palabras? `done`: las ya completas de este lado. */
+export const isGuided = (v: MoveVoice, done: number): boolean => v === 'all' || (v === 'start' && done < GUIDED_REPS);
+
 export const TWO_MORE = 'Dos más.';
 export const CHANGE_SIDE = 'Cambia de lado.';
 /** Con menos repeticiones, «dos más» llegaría casi al empezar. */
@@ -48,8 +75,18 @@ export const canSayCount = (target: number) =>
 /** Menos que esto y un número pisa al siguiente. */
 const MIN_SPOKEN_S = 1.5;
 
-/** Aviso de una repetición completa: voz o tono, nunca los dos, y una sola vibración. */
-export function repCue(rep: number, target: number, repSeconds: number, mode: SoundMode, profile: AudioProfile): void {
+/**
+ * Aviso de una repetición completa: voz o tono, nunca los dos, y una sola vibración.
+ * `guided`: la voz va nombrando el movimiento, así que el número queda en tono; «dos más» sí se dice.
+ */
+export function repCue(
+  rep: number,
+  target: number,
+  repSeconds: number,
+  mode: SoundMode,
+  profile: AudioProfile,
+  guided = false,
+): void {
   if (rep >= target) {
     playGo(mode, profile);
     return;
@@ -58,7 +95,7 @@ export function repCue(rep: number, target: number, repSeconds: number, mode: So
     vibrate(35);
     return;
   }
-  if (mode === 'voice' && repSeconds >= MIN_SPOKEN_S && canSayCount(target)) {
+  if (mode === 'voice' && repSeconds >= MIN_SPOKEN_S && canSayCount(target) && (!guided || isTwoMore(rep, target))) {
     const two = isTwoMore(rep, target) && clipsFor(TWO_MORE) != null;
     vibrate(two ? [60, 50, 60] : 35);
     speakEs(two ? TWO_MORE : String(rep), mode, profile);

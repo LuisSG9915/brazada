@@ -1,3 +1,4 @@
+import { cuesOf } from '../exercise-anim/cues';
 import { NextPreview } from '../components/NextPreview';
 import { RestBreath } from '../components/RestBreath';
 import { hapticsSupported } from '../breath/haptics';
@@ -28,6 +29,10 @@ import {
   saveTempo,
   sideCue,
   type Tempo,
+  MOVE_VOICE_LABEL,
+  loadMoveVoice,
+  saveMoveVoice,
+  type MoveVoice,
 } from '../rhythm-cues';
 import { rhythmOf, type Sides } from '../exercise-anim/reps';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
@@ -308,6 +313,7 @@ export function ReproductorRutina({
   editingRef.current = editing || swapAt != null;
   const doneBtn = useRef<HTMLButtonElement>(null);
   const [tempo, setTempo] = useState<Tempo>(loadTempo);
+  const [moveVoice, setMoveVoice] = useState(loadMoveVoice);
   const [recap, setRecap] = useState<Recap | null>(null);
 
   const [timedRunning, setTimedRunning] = useState(false);
@@ -364,12 +370,15 @@ export function ReproductorRutina({
         .flatMap((s) => [
           ...(isTimedStep(s) ? [`Empieza, ${s.reps} segundos`] : []),
           ...(tempo !== 'off' && !isTimedStep(s) ? rhythmPhrases(s.reps) : []),
+          ...(tempo !== 'off' && moveVoice !== 'off' && !isTimedStep(s)
+            ? cuesOf(s.exercise_id).map((c) => c.word)
+            : []),
           `Descansa ${s.rest_s > 0 ? s.rest_s : 60} segundos.`,
           ...(s.superset_next ? ['Descansa 15 segundos.'] : []),
           `Sigue ${s.name}.`,
         ]),
     ]);
-  }, [exercises, sound, tempo]);
+  }, [exercises, sound, tempo, moveVoice]);
 
   useEffect(() => {
     if (exercises.length > 0) void prefetchVideos(exercises.map((s) => s.exercise_id));
@@ -1431,6 +1440,11 @@ export function ReproductorRutina({
     }
   }
 
+  function chooseMoveVoice(next: MoveVoice) {
+    setMoveVoice(next);
+    saveMoveVoice(next);
+  }
+
   function chooseTempo(next: Tempo) {
     setTempo(next);
     saveTempo(next);
@@ -2013,6 +2027,27 @@ export function ReproductorRutina({
                 </button>
               ))}
             </div>
+            <p class="sublabel" id="pl-move">
+              Voz de movimiento
+            </p>
+            <div class="chips" role="group" aria-labelledby="pl-move">
+              {(Object.keys(MOVE_VOICE_LABEL) as MoveVoice[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  class={moveVoice === v ? 'chip on' : 'chip'}
+                  aria-pressed={moveVoice === v}
+                  onClick={() => chooseMoveVoice(v)}
+                >
+                  {MOVE_VOICE_LABEL[v]}
+                </button>
+              ))}
+            </div>
+            <p class="muted field-hint">
+              {sound !== 'voice' || tempo === 'off'
+                ? 'Necesita «Voz» y un ritmo de conteo.'
+                : 'Dice «bajamos», «subimos» y muestra la figura en vez del video mientras cuenta.'}
+            </p>
             {hapticsSupported() ? (
               <label class="switch-row">
                 <input type="checkbox" checked={vibrates} onChange={toggleVibrate} /> Vibrar
@@ -2210,6 +2245,7 @@ export function ReproductorRutina({
               start={entry}
               kick={kick}
               tempo={tempo}
+              moveVoice={moveVoice}
               paused={paused || confirmExit}
               sound={sound}
               profile={audioProfile}
