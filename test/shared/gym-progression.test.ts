@@ -425,4 +425,23 @@ describe('con el inventario de casa', () => {
     const ex = run(id, new Map([[id, [{ date: DATE, sets }]]]), { gear, goal: 'ganar' });
     expect(ex).toMatchObject({ weight_kg: 8, capped: true, exact_weight: true });
   });
+
+  it('atascado con pesos muy separados: conserva el peso y baja repeticiones, no regresa al ligero', () => {
+    const id = 'ex_press_inclinado';
+    const session = (ago: number, reps: number[]) => S(ago, 8, reps, 1);
+    const stall = [
+      session(2, [20, 19, 17]),
+      session(5, [20, 19, 17]),
+      session(8, [20, 19, 17]),
+      session(11, [20, 19, 17]),
+    ];
+    const ex = run(id, new Map([[id, stall]]), { gear: home(5, 8), goal: 'ganar' });
+    expect(ex.weight_kg).toBe(8);
+    expect(ex.reps).toBeLessThan(20);
+    expect(ex.reps).toBeGreaterThanOrEqual(15);
+    expect(ex.progression_note).toMatch(/^Varias sesiones sin avanzar con 8 kg/);
+    // Con un peso cercano sí se baja, como siempre.
+    const near = [2, 5, 8, 11].map((ago) => S(ago, 10, [8, 7, 6], 1));
+    expect(run(id, new Map([[id, near]]), { gear: home(8, 9, 10), goal: 'ganar' }).weight_kg).toBe(9);
+  });
 });

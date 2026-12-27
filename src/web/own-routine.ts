@@ -1,8 +1,17 @@
 import { workoutName } from '../shared/exercise-library';
 import { rangeFor } from '../shared/gym-progression';
 import { withPlanDose } from '../shared/plan';
-import { missingFor, resolveGear, weightsFor } from '../shared/home-gear';
-import { GOAL_RANGES, atMost, isTimedExercise, mainSets, type Goal } from '../shared/progression';
+import { canDoAtHome } from '../shared/home-catalog';
+import { missingFor, resolveGear, sameKg, weightsFor } from '../shared/home-gear';
+import {
+  GOAL_RANGES,
+  atMost,
+  e1rmWithRir,
+  homeReps,
+  isTimedExercise,
+  mainSets,
+  type Goal,
+} from '../shared/progression';
 import { parseRoutineExercises, type Routine, type RoutineExercise } from '../shared/routines';
 import { LOAD, withStartingWeights } from '../shared/starting-weight';
 import { unsafeItems } from '../shared/suggestion-state';
@@ -151,6 +160,8 @@ async function build(a: {
   title: string;
   items: Item[];
   activity: Place;
+  /** Rutina propia: las repeticiones son las que escribió la persona. */
+  keepReps?: boolean;
 }): Promise<SuggestedWorkout> {
   const date = todayLocal();
   const ids = a.items.map((i) => i.exercise_id);
@@ -174,17 +185,24 @@ async function build(a: {
     const last_kg = fits ? prev.weight_kg : null;
     // En casa, el último peso pudo ser uno del gimnasio.
     const avail = gear && last_kg != null ? weightsFor({ id: it.exercise_id, place: cat?.place }, gear) : undefined;
+    const snapped = avail?.length ? atMost(last_kg!, avail) : last_kg;
+    // Si todo lo que hay pesa más, no se hereda: lo decide la estimación, que revisa si alcanza.
+    const heavier = snapped != null && last_kg != null && snapped > last_kg && !sameKg(snapped, last_kg);
+    const lighter = snapped != null && last_kg != null && snapped < last_kg && !sameKg(snapped, last_kg);
     return {
       exercise_id: it.exercise_id,
       name: cat?.name ?? it.name ?? 'Ejercicio',
       images: cat?.images ?? [],
       place: cat?.place ?? null,
       sets: it.sets,
-      reps,
+      reps:
+        lighter && !a.keepReps
+          ? homeReps(e1rmWithRir({ reps: prev!.reps, weight_kg: last_kg, rir: null }), snapped, range, avail!)
+          : reps,
       rir: Math.max(range.rir, minRirFor(constraints)),
       rest_s: it.rest_s ?? range.rest_s,
-      weight_kg: avail?.length ? atMost(last_kg!, avail) : last_kg,
-      ...(avail?.length ? { exact_weight: true as const } : {}),
+      weight_kg: heavier ? null : snapped,
+      ...(avail?.length && !heavier ? { exact_weight: true as const } : {}),
       ...(it.superset_next ? { superset_next: true } : {}),
     };
   });
@@ -206,7 +224,7 @@ async function build(a: {
       rationale_es: '',
     },
     { ...starting, ...(gear ? { gear } : {}) },
-    { keepReps: true },
+    { keepReps: a.keepReps },
   );
 }
 
@@ -237,7 +255,7 @@ export async function buildRepeat(workoutId: string): Promise<SuggestedWorkout |
 /** null si lo guardado no se puede leer. */
 export async function buildFromRoutine(r: Routine, activity: Place): Promise<SuggestedWorkout | null> {
   const items = parseRoutineExercises(r.exercises);
-  return items && build({ template_id: `rutina:${r.id}`, title: r.name, activity, items });
+  return items && build({ template_id: `rutina:${r.id}`, title: r.name, activity, items, keepReps: true });
 }
 
 /** Un ejercicio suelto con dosis y peso iniciales, para agregarlo a una rutina. */
@@ -316,8 +334,20 @@ export async function missingToday(w: SuggestedWorkout): Promise<MissingItem[]> 
   const gear = resolveGear(cachedTrainingProfile());
   const list = w.gym_exercises ?? [];
   const byId = await exercisesById(list.map((e) => e.exercise_id));
+  const date = todayLocal();
+  const { readiness, constraints, beginner, plan_dose } = await loadLocalContext(
+    date,
+    await localYesterdayMuscles(date),
+  );
+  const planned = withPlanDose(constraints, plan_dose);
+  const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
+  const profile = await localDb.table('profile').get('profile');
+  const kit = { gear, starting, goal: goalOf(profile?.goal), minRir: minRirFor(planned) };
   return list.flatMap((e, index) => {
-    const missing = missingFor({ id: e.exercise_id, place: byId.get(e.exercise_id)?.place ?? e.place }, gear);
+    const cat = byId.get(e.exercise_id);
+    const missing = missingFor({ id: e.exercise_id, place: cat?.place ?? e.place }, gear);
+    // Hay con qué, pero hasta lo más ligero es demasiado.
+    if (cat && !missing.length && e.weight_kg == null && !canDoAtHome(cat, kit)) missing.push('un peso más ligero');
     return missing.length ? [{ index, name: e.name, missing }] : [];
   });
 }

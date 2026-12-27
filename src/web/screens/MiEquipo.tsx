@@ -122,10 +122,14 @@ function readWeights(d: Draft): Weights | string {
 
 type Save = { casa: string[]; casa_detalle: HomeGear };
 function readForm(f: Form): Save | { at: 'd' | 'k'; error: string } {
-  const none: Weights = { fixed: [], adjustable: null };
-  const d = f.dumbbells ? readWeights(f.d) : none;
+  // Lo desmarcado no se usa, pero sus pesos se guardan por si se vuelve a marcar.
+  const kept = (x: Draft): Weights => {
+    const w = readWeights({ ...x, kg: '' });
+    return typeof w === 'string' ? { fixed: x.fixed, adjustable: null } : w;
+  };
+  const d = f.dumbbells ? readWeights(f.d) : kept(f.d);
   if (typeof d === 'string') return { at: 'd', error: d };
-  const k = f.kettlebells ? readWeights(f.k) : none;
+  const k = f.kettlebells ? readWeights(f.k) : kept(f.k);
   if (typeof k === 'string') return { at: 'k', error: k };
   const ball = f.extras.some((x) => x === 'pelota_grande' || x === 'balon');
   return {

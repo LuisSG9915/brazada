@@ -126,3 +126,21 @@ it('nunca más de tres, y lo oculto deja lugar a otra', () => {
   const hidden = new Set([list[0]!.key]);
   expect(advise(gear, { sessions: stuck(8), hidden }).map((x) => x.key)).not.toContain(list[0]!.key);
 });
+
+it('con historial pero sin pesos capturados también dice qué mancuernas comprar', () => {
+  const list = advise(homeGear(), { sessions: new Map([['fx_Dumbbell_Squat', done(12, 8)]]) });
+  expect(list.some((x) => x.kind === 'peso')).toBe(true);
+});
+
+it('si en el gimnasio levanta mucho más de lo que hay en casa, recomienda más peso', () => {
+  const list = advise(homeGear({ dumbbells: pairs([5, 2]) }), {
+    sessions: new Map([['fx_Dumbbell_Squat', done(20, 8)]]),
+  });
+  expect(list[0]).toMatchObject({ kind: 'peso', kg: 20, count: 2 });
+});
+
+it('en libras todo lo recomendado es múltiplo de 5', () => {
+  const list = advise(homeGear(), { units: 'imperial', starting: { bodyKg: 50, sex: 'F' } });
+  const lbs = list.flatMap((x) => (x.kind === 'peso' ? [Math.round(x.kg / 0.45359237)] : []));
+  expect(lbs.filter((lb) => lb % 5)).toEqual([]);
+});

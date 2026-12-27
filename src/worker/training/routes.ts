@@ -60,10 +60,13 @@ trainingRoutes.put('/', async (c) => {
   const parsed = trainingProfileInput.safeParse(body);
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
   const next = parsed.data;
-  if (!next.equipment.casa_detalle) {
+  const keepHome = (body as { keep_home?: unknown }).keep_home === true;
+  if (!next.equipment.casa_detalle || keepHome) {
     // Las apps anteriores y las pantallas que no editan el inventario no lo mandan: se conserva el guardado.
-    const casa_detalle = (await loadTrainingProfile(c.env.DB, c.var.userId))?.equipment.casa_detalle;
-    if (casa_detalle) next.equipment = { ...next.equipment, casa_detalle };
+    const stored = (await loadTrainingProfile(c.env.DB, c.var.userId))?.equipment;
+    if (stored?.casa_detalle) next.equipment = { ...next.equipment, casa_detalle: stored.casa_detalle };
+    // La pantalla no tocó lo de casa: su copia puede ser anterior a lo que se guardó en otro teléfono.
+    if (stored && keepHome) next.equipment = { ...next.equipment, casa: stored.casa };
   }
   return c.json(await save(c.env.DB, c.var.userId, next));
 });

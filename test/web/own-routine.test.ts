@@ -304,3 +304,51 @@ describe('en casa', () => {
     expect([5, 8]).toContain((await buildExercise('fx_Dumbbell_Shoulder_Press', 'casa')).est_weight_kg);
   });
 });
+
+describe('en casa, con pesos lejanos al último', () => {
+  const kg = (...list: number[]) =>
+    localStorage.setItem(
+      'brazada.training_profile',
+      JSON.stringify({
+        ...PARITY_PROFILE,
+        equipment: {
+          ...PARITY_PROFILE.equipment,
+          casa_detalle: {
+            ...PARITY_PROFILE.equipment.casa_detalle,
+            dumbbells: { fixed: list.map((x) => ({ kg: x, count: 2 })), adjustable: null },
+          },
+        },
+      }),
+    );
+  const E = (id: string, name: string) => ({ id, name, muscle_groups: ['hombro'], place: 'mancuernas', images: [] });
+  beforeEach(async () => {
+    await localDb.exercises.bulkPut([
+      E('ex_elev_laterales', 'Elevaciones laterales'),
+      E('fx_Dumbbell_Shoulder_Press', 'Press de hombro'),
+    ] as never);
+  });
+
+  it('si todos pesan mucho más no hereda el peso, y avisa', async () => {
+    kg(10);
+    await W('a', 3, { activity: 'casa' });
+    await S('a', 'ex_elev_laterales', 12, 4);
+    const r = { id: 'r', name: 'X', exercises: JSON.stringify([R('ex_elev_laterales', { reps: 12 })]) };
+    for (const w of [(await buildFromRoutine(r, 'casa'))!, (await buildRepeat('a'))!]) {
+      expect(w.gym_exercises![0]!.weight_kg).toBeNull();
+      expect(w.gym_exercises![0]!.est_weight_kg).toBeUndefined();
+      expect(await missingToday(w)).toEqual([
+        { index: 0, name: 'Elevaciones laterales', missing: ['un peso más ligero'] },
+      ]);
+    }
+  });
+  it('al repetir con menos peso suben las repeticiones; una rutina propia conserva las suyas', async () => {
+    kg(5, 8);
+    await W('a', 3, { activity: 'casa' });
+    await S('a', 'fx_Dumbbell_Shoulder_Press', 8, 20);
+    const again = (await buildRepeat('a'))!.gym_exercises![0]!;
+    expect(again.weight_kg).toBe(8);
+    expect(again.reps).toBeGreaterThan(8);
+    const r = { id: 'r', name: 'X', exercises: JSON.stringify([R('fx_Dumbbell_Shoulder_Press')]) };
+    expect((await buildFromRoutine(r, 'casa'))!.gym_exercises![0]).toMatchObject({ weight_kg: 8, reps: 8 });
+  });
+});

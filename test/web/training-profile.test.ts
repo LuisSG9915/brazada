@@ -41,3 +41,14 @@ it('guardar el inventario actualiza la copia del teléfono', async () => {
   expect(sent(f)).toEqual({ casa: ['mancuernas'], casa_detalle: detail });
   expect(cachedTrainingProfile()!.equipment.casa_detalle).toEqual(detail);
 });
+
+it('dice si no se tocó el equipo de casa, para que el servidor conserve el suyo', async () => {
+  localStorage.setItem('brazada.training_profile', JSON.stringify(saved));
+  let f = stub();
+  await saveTrainingProfile(saved);
+  expect(sent(f).keep_home).toBe(true);
+  f = stub();
+  await saveTrainingProfile({ ...saved, equipment: { ...saved.equipment, casa: ['ligas'] } });
+  expect(sent(f).keep_home).toBeUndefined();
+  expect(sent(f).equipment.casa).toEqual(['ligas']);
+});

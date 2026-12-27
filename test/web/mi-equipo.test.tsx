@@ -237,3 +237,12 @@ it('en un teléfono recién abierto sincroniza y luego recomienda', async () => 
   await open(profile(['mancuernas'], detail));
   expect((await within(await advice()).findAllByText(/^Par de /)).length).toBeGreaterThan(0);
 });
+
+it('desmarcar mancuernas no borra sus pesos', async () => {
+  const dumbbells = { fixed: [{ kg: 5, count: 2 }], adjustable: null };
+  await open(profile(['mancuernas'], { ...detail, dumbbells }));
+  fireEvent.click(chip('Tengo mancuernas'));
+  click('Guardar equipo');
+  await screen.findByText('Equipo guardado.');
+  expect(puts()[0]![1]).toMatchObject({ casa: [], casa_detalle: { dumbbells } });
+});

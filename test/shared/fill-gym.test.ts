@@ -109,3 +109,24 @@ it('las sesiones listas de casa usan el mismo relleno', () => {
     ['Trabajo en seco con ligas', 'equipo'],
   ]);
 });
+
+it('nunca rellena con un ejercicio de experto; si no hay otro, lo explica', () => {
+  const gear = homeGear({}, []);
+  const strength = strengthCatalog(full, { pain: [] } as never, calm, false);
+  const catalog = homeCatalog(strength, { gear, starting, goal: 'ganar', minRir: 1 });
+  const notes: string[] = [];
+  for (const t of GYM_TEMPLATES) {
+    const w = resolveGymTemplate(t, {
+      durationMin: 45,
+      constraints: calm,
+      place: 'cualquiera',
+      allowedPlaces: gear.places,
+      catalog,
+      home: { catalog: full, gear },
+    });
+    const ids = w?.gym_exercises!.map((e) => e.exercise_id) ?? [];
+    expect(ids, t.id).not.toContain('fx_Handstand_Push-Ups');
+    if (w?.short_note) notes.push(w.short_note);
+  }
+  expect(notes).toContain('Sin mancuernas quedan pocas opciones de hombro');
+});

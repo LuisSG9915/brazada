@@ -44,7 +44,7 @@ const MAX_ADVICE = 3;
 const RECENT_DAYS = 56;
 /** Pesos que se venden sueltos. */
 const COMMON_KG = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25];
-const COMMON_LB = [3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+const COMMON_LB = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 const REFERENCES = [
   ['ex_curl_martillo', 'músculos chicos'],
   ['fx_Dumbbell_Shoulder_Press', 'hombro y brazos'],
@@ -56,6 +56,7 @@ const FIRST = { reps: 10, rir: 2 };
 const CLOSE = 0.75;
 /** Con menos ejercicios nuevos no vale la compra. */
 const MIN_ADDS = 2;
+const TOO_MANY_REPS = 30;
 
 type Args = {
   gear: ResolvedGear;
@@ -74,7 +75,6 @@ type Lift = {
   pieces: 1 | 2;
   oneRm: number;
   rir: number;
-  top: number | null;
   stuck: boolean;
 };
 
@@ -103,7 +103,10 @@ function recentLifts(a: Args): Lift[] {
           .capped,
       );
     const oneRm = sets.reduce((sum, s) => sum + e1rmWithRir(s), 0) / sets.length;
-    return [{ ex, equip: ex.place, pieces, oneRm, rir: range.rir, top: avail?.at(-1) ?? null, stuck }];
+    // En el gimnasio levanta mucho más: con lo de casa ni las series largas le cuestan.
+    const top = avail?.at(-1);
+    const tooLight = range !== CAREFUL && top != null && repsWith(oneRm, top, range.rir) > TOO_MANY_REPS;
+    return [{ ex, equip: ex.place, pieces, oneRm, rir: range.rir, stuck: stuck || tooLight }];
   });
 }
 const NONE: Weights = { fixed: [], adjustable: null };
@@ -231,7 +234,9 @@ export function gearAdvice(a: Args): GearAdvice[] {
   const lifts = recentLifts(a);
   // Con dolor o en descarga no es momento de levantar más.
   const heavier = !a.starting.reduce.pain && !a.starting.reduce.deload && !a.constraints.codes.includes('descarga');
-  const weights = !heavier ? [] : lifts.length ? nextWeight(a, lifts) : firstWeights(a);
+  // Sin pesos capturados, su historial solo afina la estimación.
+  const captured = availableWeights(a.gear, 'mancuernas', 1) != null;
+  const weights = !heavier ? [] : lifts.length && captured ? nextWeight(a, lifts) : firstWeights(a);
   return [...pairAdvice(a, lifts), ...weights, ...itemAdvice(a)].slice(0, MAX_ADVICE);
 }
 

@@ -35,9 +35,15 @@ export function pickFill(
   const other = (e: CatalogExercise) =>
     like ? e.muscle_groups.filter((m) => !like.muscle_groups.includes(m)).length : 0;
   const rank = (e: CatalogExercise) => (LEVEL[levelOf(e.id) ?? ''] ?? 1) * 2 + ((e.place ?? 'casa') === 'casa' ? 1 : 0);
-  return catalog
-    .filter((e) => muscleOf(e) === group && !used.has(e.id) && strengthOnly(e) && isAllowed(e))
-    .sort((a, b) => other(a) - other(b) || rank(a) - rank(b) || (a.id < b.id ? -1 : 1))[0];
+  return (
+    catalog
+      // Uno de experto no se receta para tapar un hueco: mejor decir qué falta.
+      .filter(
+        (e) =>
+          muscleOf(e) === group && !used.has(e.id) && levelOf(e.id) !== 'experto' && strengthOnly(e) && isAllowed(e),
+      )
+      .sort((a, b) => other(a) - other(b) || rank(a) - rank(b) || (a.id < b.id ? -1 : 1))[0]
+  );
 }
 
 export const asSuggested = (e: CatalogExercise, dose: Dose): SuggestedGymExercise => ({

@@ -9,6 +9,7 @@ import {
   WEIGHT_STEP,
   foldMuscle,
   homeReps,
+  MIN_HOME_REPS,
   e1rmWithRir,
   isLb,
   isStalled,
@@ -52,6 +53,9 @@ const PAUSE_DAYS = 28;
 /** Lo que alcanza a leer el servidor; el teléfono se limita a lo mismo para decidir igual. */
 const HISTORY_DAYS = 120;
 const HISTORY_SESSIONS = 24;
+/** Bajar más que esto de un golpe no es retomar, es empezar otra vez. */
+const MIN_STEP_DOWN = 0.8;
+const EASED_REPS = 0.85;
 /** Lo que se mantiene una variante antes de volver al ejercicio original. */
 const VARIANT_DAYS = 42;
 const COMPOUND = new Set(['pecho', 'hombro', 'jalon', 'rodilla', 'cadera']);
@@ -357,23 +361,32 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
     const lighter = lighterWeight(kg * 0.9, kg, place, avail);
     const { sets: work, best } = mainSets(stretch[0]!.sets);
     const oneRm = work.reduce((sum, s) => sum + e1rmWithRir(s), 0) / work.length;
+    /** Con pocos pesos, el anterior puede quedar tan lejos que volver a él borraría el avance: se bajan las repeticiones. */
+    const stay = Boolean(avail?.length) && (lighter < kg * MIN_STEP_DOWN || lighter >= kg || best > range.max);
     const drop = (): SuggestedGymExercise =>
-      lighter < kg
+      stay
         ? {
             ...base,
-            weight_kg: lighter,
-            reps: avail?.length
-              ? homeReps(oneRm, lighter, range, avail)
-              : Math.min(range.max, Math.max(range.min, best)),
-            progression_note: `Varias sesiones sin avanzar con ${fmt(kg)} kg → ${fmt(lighter)} kg para retomar`,
+            weight_kg: rx.weight_kg,
+            reps: Math.max(Math.min(range.min, MIN_HOME_REPS), Math.floor(best * EASED_REPS)),
+            progression_note: `Varias sesiones sin avanzar con ${fmt(kg)} kg: menos repeticiones para retomar`,
           }
-        : base;
+        : lighter < kg
+          ? {
+              ...base,
+              weight_kg: lighter,
+              reps: avail?.length
+                ? homeReps(oneRm, lighter, range, avail)
+                : Math.min(range.max, Math.max(range.min, best)),
+              progression_note: `Varias sesiones sin avanzar con ${fmt(kg)} kg → ${fmt(lighter)} kg para retomar`,
+            }
+          : base;
 
     // Ya se bajó una vez por lo mismo y volvió a atascarse sin superar aquel peso.
     const droppedBefore = stretch.some(
       (s, i) =>
         i > 0 &&
-        weightOf(stretch[i - 1]!) < weightOf(s) &&
+        (weightOf(stretch[i - 1]!) < weightOf(s) || (stay && i >= 4)) &&
         weightOf(s) >= kg &&
         isStalled(
           stretch.slice(i).map((x) => x.sets),

@@ -124,3 +124,14 @@ it('home-gear inválido → 400 y no guarda', async () => {
   const got = await (await call('GET', '/api/training-profile')).json<any>();
   expect(got.equipment.casa_detalle).toBeUndefined();
 });
+
+it('una copia vieja que no tocó el equipo no revierte lo que se marcó en otro teléfono', async () => {
+  const d = defaultTrainingProfile();
+  await call('PUT', '/api/training-profile/home-gear', { casa: ['mancuernas', 'ligas'], casa_detalle: DETAIL });
+  const old = { ...d, activities: ['casa'], equipment: { ...d.equipment, casa: ['mancuernas'] } };
+  const put = await (await call('PUT', '/api/training-profile', { ...old, keep_home: true })).json<any>();
+  expect(put.equipment.casa).toEqual(['mancuernas', 'ligas']);
+  expect(put.activities).toEqual(['casa']);
+  const edited = await (await call('PUT', '/api/training-profile', old)).json<any>();
+  expect(edited.equipment.casa).toEqual(['mancuernas']);
+});
