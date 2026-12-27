@@ -75,7 +75,7 @@ const SMALL_MUSCLES = new Set([
   'cuello',
 ]);
 const ISOLATION_NAME = /\b(curl|elevacion(es)?|aperturas?|extension(es)?|patada|cruce)\b/;
-const CAREFUL: RepRange = { min: 12, max: 15, sets: 3, rir: 3, rest_s: 45 };
+export const CAREFUL: RepRange = { min: 12, max: 15, sets: 3, rir: 3, rest_s: 45 };
 
 /** `rows` del entreno más reciente al más antiguo y, dentro de cada uno, en orden. */
 export function groupGymSessions(rows: readonly GymSetRow[]): Map<string, GymSession[]> {

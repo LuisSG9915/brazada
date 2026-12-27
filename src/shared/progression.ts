@@ -133,6 +133,10 @@ function homeJump(
   };
 }
 
+/** ¿Se llega de un peso a otro subiendo antes las repeticiones? */
+export const canReach = (from: number, to: number, rir: number): boolean =>
+  homeJump(from, to, { min: MIN_HOME_REPS, max: MIN_HOME_REPS, sets: 1, rir, rest_s: 0 }) != null;
+
 /** Rango con el mínimo rebajado si es el peso más ligero que hay o si solo se llega a él con un salto grande. */
 function homeRange(range: RepRange, kg: number, avail: readonly number[]): RepRange {
   const before = avail.findLast((a) => a < kg && !sameKg(a, kg));

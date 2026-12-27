@@ -14,7 +14,7 @@ const LEVEL: Record<string, number> = { principiante: 0, intermedio: 1, experto:
 /** Se miden en segundos o van a toda velocidad: no sustituyen a un ejercicio de fuerza. */
 const NOT_STRENGTH = /plancha|colgarse|salto|sprint|skipping|despegue/i;
 const EXPLOSIVE_ID = /swing|slam|throw|clean|snatch|jerk|jump|plyo|pass/i;
-const isStrength: Allowed = (e) =>
+export const strengthOnly: Allowed = (e) =>
   e.muscle_groups.length > 0 &&
   !e.muscle_groups.includes('cardio') &&
   !isMobility(e.id) &&
@@ -36,7 +36,7 @@ export function pickFill(
     like ? e.muscle_groups.filter((m) => !like.muscle_groups.includes(m)).length : 0;
   const rank = (e: CatalogExercise) => (LEVEL[levelOf(e.id) ?? ''] ?? 1) * 2 + ((e.place ?? 'casa') === 'casa' ? 1 : 0);
   return catalog
-    .filter((e) => muscleOf(e) === group && !used.has(e.id) && isStrength(e) && isAllowed(e))
+    .filter((e) => muscleOf(e) === group && !used.has(e.id) && strengthOnly(e) && isAllowed(e))
     .sort((a, b) => other(a) - other(b) || rank(a) - rank(b) || (a.id < b.id ? -1 : 1))[0];
 }
 
@@ -79,7 +79,7 @@ const NOT_HOME = new Set(['equipo de gimnasio', 'barra y discos', 'máquinas', '
 export function shortNote(group: MuscleGroup, home: HomeFill, isAllowed: Allowed): string | undefined {
   const count = new Map<string, number>();
   for (const e of home.catalog) {
-    if (muscleOf(e) !== group || !isStrength(e) || !isAllowed(e)) continue;
+    if (muscleOf(e) !== group || !strengthOnly(e) || !isAllowed(e)) continue;
     const missing = missingFor(e, home.gear);
     if (missing.length === 1 && !NOT_HOME.has(missing[0]!)) count.set(missing[0]!, (count.get(missing[0]!) ?? 0) + 1);
   }

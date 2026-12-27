@@ -9,6 +9,7 @@ vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0,
 import { defaultTrainingProfile, type TrainingProfile } from '../../src/shared/training-profile';
 import { localDb } from '../../src/web/db/local';
 import { MiEquipo } from '../../src/web/screens/MiEquipo';
+import { seededCatalog } from '../helpers/catalog';
 import { setUnits } from '../../src/web/units';
 
 const none = { fixed: [], adjustable: null };
@@ -176,4 +177,53 @@ it('sin conexión ni copia guardada lo dice', async () => {
   render(<MiEquipo />);
   expect(await screen.findByText('Conéctate a internet para ver y editar tu equipo.')).toBeTruthy();
   expect(within(document.body).queryByRole('button', { name: 'Guardar equipo' })).toBeNull();
+});
+
+/* ── Compras ── */
+const seedBody = async () => {
+  await localDb.exercises.bulkPut(seededCatalog() as never);
+  await localDb.table('body_metric').put({ id: 'b', local_date: '2026-01-01', weight_kg: 80 });
+};
+const advice = () => screen.findByRole('region', { name: 'Qué te conviene comprar' });
+
+it('sin historial dice que son estimados y que unas ajustables cubrirían los tres', async () => {
+  await seedBody();
+  await open(profile(['mancuernas'], detail));
+  const box = await advice();
+  expect(within(box).getAllByText(/^Par de /)).toHaveLength(3);
+  expect(within(box).getAllByText(/estimado/).length).toBeGreaterThan(0);
+  expect(within(box).getByText('Unas ajustables cubrirían los tres.')).toBeTruthy();
+});
+
+it('«Ya lo tengo» lo guarda en el inventario sin perder lo que se estaba escribiendo', async () => {
+  await seedBody();
+  await open(profile(['mancuernas'], detail));
+  add('50');
+  const box = await advice();
+  const item = within(box).getAllByRole('listitem')[0]!;
+  const kg = Number(item.textContent!.match(/Par de ([\d.]+) kg/)![1]);
+  fireEvent.click(within(item).getByRole('button', { name: /^Ya lo tengo/ }));
+  await waitFor(() => expect(puts()).toHaveLength(1));
+  expect(puts()[0]![1].casa_detalle.dumbbells.fixed).toEqual([{ kg, count: 2 }]);
+  expect(await screen.findByText(`${kg} kg ×2`)).toBeTruthy();
+  expect(screen.getByText('50 kg ×2')).toBeTruthy();
+});
+
+it('«No me interesa» lo oculta 90 días', async () => {
+  await seedBody();
+  await open(profile(['mancuernas'], detail));
+  const first = within(await advice()).getAllByRole('listitem')[0]!;
+  const title = within(first).getByText(/^Par de /).textContent!;
+  fireEvent.click(within(first).getByRole('button', { name: /^No me interesa/ }));
+  await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+  cleanup();
+  await open(profile(['mancuernas'], detail));
+  await advice();
+  expect(screen.queryByText(title)).toBeNull();
+  cleanup();
+  const saved = JSON.parse(localStorage.getItem('brazada.gear_hidden')!) as Record<string, number>;
+  const old = Object.fromEntries(Object.entries(saved).map(([k, at]) => [k, at - 91 * 86_400_000]));
+  localStorage.setItem('brazada.gear_hidden', JSON.stringify(old));
+  await open(profile(['mancuernas'], detail));
+  expect(await screen.findByText(title)).toBeTruthy();
 });

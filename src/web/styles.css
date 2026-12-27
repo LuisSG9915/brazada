@@ -7695,10 +7695,13 @@ details.more code {
 }
 .gear-add {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 8px;
   align-items: center;
 }
 .gear-add > * {
   margin: 0;
+}
+.gear-add > .btn {
+  grid-column: 1 / -1;
 }

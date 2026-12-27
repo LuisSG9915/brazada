@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'preact/hooks';
-import { BENCHES, EXTRAS, resolveGear, sameKg, type Extra, type HomeGear, type Weights } from '../../shared/home-gear';
+import { withAdvice, type GearAdvice } from '../../shared/gear-advice';
+import {
+  BENCHES,
+  EMPTY_GEAR,
+  EXTRAS,
+  resolveGear,
+  sameKg,
+  type Extra,
+  type HomeGear,
+  type Weights,
+} from '../../shared/home-gear';
 import type { TrainingProfile } from '../../shared/training-profile';
 import { weightIn, weightOut, weightUnit } from '../../shared/units';
 import { navigateBack } from '../back';
 import { IconBack, IconCheck } from '../components/Icons';
+import { ComprasEquipo } from '../components/ComprasEquipo';
 import { fetchTrainingProfile, saveHomeGear } from '../training-profile';
 import { getUnits } from '../units';
 
@@ -132,6 +143,22 @@ function readForm(f: Form): Save | { at: 'd' | 'k'; error: string } {
       kettlebells: k,
     },
   };
+}
+
+const NOT_SAVED = 'No se pudo guardar. Revisa tu conexión e intenta de nuevo; lo que escribiste sigue aquí.';
+
+/** La compra recién marcada, también en lo que se está editando. */
+function formWith(f: Form, x: GearAdvice): Form {
+  if (x.kind === 'equipo') {
+    if (x.item === 'ligas') return { ...f, bands: true };
+    if (x.item === 'banco_plano') return { ...f, bench: 'plano' };
+    if (x.item === 'banco_inclinable') return { ...f, bench: 'inclinable' };
+    return f.extras.includes(x.item) ? f : { ...f, extras: [...f.extras, x.item] };
+  }
+  const key = x.equip === 'mancuernas' ? 'd' : 'k';
+  const count: Count = x.kind === 'par' ? 2 : x.count;
+  const fixed = [...f[key].fixed.filter((w) => !sameKg(w.kg, x.kg)), { kg: x.kg, count }].sort((a, b) => a.kg - b.kg);
+  return { ...f, [key === 'd' ? 'dumbbells' : 'kettlebells']: true, [key]: { ...f[key], fixed } };
 }
 
 function Chip({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
@@ -306,7 +333,26 @@ export function MiEquipo() {
       setForm(toForm(next));
       setSaved(true);
     } catch {
-      setFailed('No se pudo guardar. Revisa tu conexión e intenta de nuevo; lo que escribiste sigue aquí.');
+      setFailed(NOT_SAVED);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Lo guarda de una vez, sobre lo ya guardado: lo que se está escribiendo sigue sin guardar y no se pierde. */
+  async function have(x: GearAdvice) {
+    if (!tp || busy) return;
+    setFailed('');
+    setSaved(false);
+    setBusy(true);
+    try {
+      const casa_detalle = tp.equipment.casa_detalle ?? { ...EMPTY_GEAR, extras: resolveGear(tp).extras };
+      const next = await saveHomeGear(withAdvice({ casa: tp.equipment.casa, casa_detalle }, x));
+      setTp(next);
+      setForm((f) => f && formWith(f, x));
+      setSaved(true);
+    } catch {
+      setFailed(NOT_SAVED);
     } finally {
       setBusy(false);
     }
@@ -437,6 +483,7 @@ export function MiEquipo() {
           <button type="button" class="btn primary full" disabled={busy} onClick={() => void submit()}>
             Guardar equipo
           </button>
+          <ComprasEquipo tp={tp} busy={busy} onHave={(x) => void have(x)} />
         </>
       )}
     </main>
