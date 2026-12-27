@@ -1,3 +1,4 @@
+import { recentLoad } from '../../shared/recent-load';
 import { homeCatalog } from '../../shared/home-catalog';
 import {
   NEEDS,
@@ -386,6 +387,8 @@ export async function buildLocalFallback(
   const dose = withPlanDose(constraints, plan_dose);
   const starting = await loadStartingContext(date, { constraints: dose, readiness, beginner });
 
+  const recent = recentLoad(starting.sessions, catalog, date);
+
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
   // En casa, además, solo lo que se puede hacer con lo que hay.
   const catalogsFor = (gear: ResolvedGear | undefined) => {
@@ -501,6 +504,7 @@ export async function buildLocalFallback(
         poolLengthM: poolLen,
         catalog: cats.gym,
         home: cats.home,
+        recent,
       });
       if (workout.kind === 'gym') {
         workout = {
@@ -559,6 +563,7 @@ export async function buildLocalFallback(
             poolLengthM: poolLen,
             catalog: cats.gym,
             home: cats.home,
+            recent,
           });
   const workout = combined(
     base,

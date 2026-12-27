@@ -1,3 +1,4 @@
+import { leastTrained, type RecentLoad } from './rotation';
 import { MIN_EXERCISES, fillGym, pickFill, shortNote, type HomeFill } from './fill-gym';
 import { muscleOf } from './muscle-group';
 import { AVOID_BACK, AVOID_JUMP, AVOID_KNEE, AVOID_SHOULDER } from './exercise-meta';
@@ -1684,6 +1685,24 @@ export function plainRationale(text: string, fallback: string): string {
   return JARGON.test(text) ? fallback : text;
 }
 
+/** Preventivo y movilidad: para días de cuidado, no entran a la rotación. */
+const GENTLE_TEMPLATES = new Set(['gym_hombro_core', 'gym_core_movilidad']);
+/** Pensadas para entrenar sin gimnasio: ahí solo salen si no hay de dónde escoger. */
+const NO_GYM_TEMPLATES = new Set(['gym_ligas_seco', 'gym_casa_fuerza_core']);
+
+function pickGymOption(
+  options: ReturnType<typeof filterGymTemplates>,
+  { date, constraints, prefs, recent }: Parameters<typeof buildDeterministicSuggestion>[0],
+) {
+  // Con estos límites el orden ya pone primero la rutina de cuidado.
+  const careful = constraints.codes.includes('solo_recuperacion') || constraints.codes.includes('sin_empuje_hombro');
+  const strength = options.filter((o) => !GENTLE_TEMPLATES.has(o.template.id));
+  if (!recent || careful || strength.length === 0) return options[0];
+  const full = prefs.mode === 'gym' ? strength.filter((o) => !NO_GYM_TEMPLATES.has(o.template.id)) : strength;
+  const ids = (o: (typeof options)[number]) => (o.resolved.gym_exercises ?? []).map((e) => e.exercise_id);
+  return leastTrained(full.length > 1 ? full : strength, ids, date, recent) ?? options[0];
+}
+
 export function buildDeterministicSuggestion(opts: {
   date: string;
   readiness: ReadinessSummary;
@@ -1694,6 +1713,8 @@ export function buildDeterministicSuggestion(opts: {
   /** Solo en casa. Va aparte de `prefs`, que se guarda con la sugerencia. */
   home?: HomeFill;
   cssPace100s?: number | null;
+  /** Lo entrenado hace poco, para alternar rutinas; sin esto sale siempre la primera. */
+  recent?: RecentLoad;
 }): SuggestedWorkout {
   const kind =
     opts.prefs.mode === 'auto' ? chooseAutoKind(opts.readiness, opts.constraints, opts.date) : opts.prefs.mode;
@@ -1717,7 +1738,7 @@ export function buildDeterministicSuggestion(opts: {
 
   if (kind === 'gym' || kind === 'casa') {
     const options = filterGymTemplates(opts.constraints, opts.prefs, opts.catalog, opts.home);
-    const chosen = options[0]?.resolved;
+    const chosen = pickGymOption(options, opts)?.resolved;
     if (chosen) {
       return {
         ...chosen,

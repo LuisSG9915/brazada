@@ -1,3 +1,4 @@
+import { leastTrained } from './rotation';
 import { missingFor, type ResolvedGear } from './home-gear';
 import type { HomeFill } from './fill-gym';
 import { GROUP_OF, muscleOf, type MuscleGroup } from './muscle-group';
@@ -307,8 +308,6 @@ export function listSessions(ctx: SessionContext): SessionOption[] {
   return [...swim, ...gym];
 }
 
-/** Los primeros ejercicios dicen de qué es la sesión; los últimos son accesorios que casi todas comparten. */
-const MAIN_EXERCISES = 2;
 /**
  * Sesión que abre «Empezar»: la que trabaja lo que lleva más tiempo sin entrenarse; entre iguales, rota cada día.
  * `load` dice cuánto se ha trabajado hace poco el músculo de un ejercicio; `last`, los ejercicios del último entreno: esa sesión no se repite si hay otra.
@@ -319,21 +318,10 @@ export function sessionOfDay(
   load: (exerciseId: string) => number = () => 0,
   last: Set<string> = new Set(),
 ): SessionOption | null {
-  const least = (from: SessionOption[], exercises?: number) => {
-    const score = from.map((s) => {
-      const ids = (s.workout?.gym_exercises ?? []).slice(0, exercises);
-      return ids.length ? ids.reduce((a, e) => a + load(e.exercise_id), 0) / ids.length : 0;
-    });
-    const min = Math.min(...score);
-    return from.filter((_, i) => score[i]! <= min + 1e-6);
-  };
-  // Si empatan en lo principal, la que menos repite lo recién hecho.
-  const can = list.filter((s) => s.workout);
-  const repeats = (s: SessionOption) => {
-    const ids = s.workout?.gym_exercises ?? [];
-    return ids.length > 0 && ids.filter((e) => last.has(e.exercise_id)).length > ids.length / 2;
-  };
-  const fresh = can.filter((s) => !repeats(s));
-  const ok = least(least(fresh.length ? fresh : can, MAIN_EXERCISES));
-  return ok.length ? ok[Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000) % ok.length] : null;
+  return leastTrained(
+    list.filter((x) => x.workout),
+    (x) => (x.workout?.gym_exercises ?? []).map((e) => e.exercise_id),
+    date,
+    { load, last },
+  );
 }

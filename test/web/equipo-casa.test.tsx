@@ -20,6 +20,9 @@ import {
   PARITY_DATE,
   PARITY_LOG,
   PARITY_PROFILE,
+  PARITY_RECENT,
+  PARITY_RECENT_DATE,
+  PARITY_RECENT_RESULT,
   PARITY_RESULT,
   summary,
 } from '../helpers/home-parity';
@@ -45,6 +48,13 @@ afterEach(cleanup);
 it('sin conexión, en casa da lo mismo que el servidor', async () => {
   const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
   expect(summary(workout)).toEqual(PARITY_RESULT);
+});
+
+it('con pecho y espalda recientes, también', async () => {
+  await localDb.table('workout').put({ id: 'w2', local_date: PARITY_RECENT_DATE, kind: 'gym', duration_min: 45 });
+  await localDb.table('gym_set').bulkPut(PARITY_RECENT);
+  const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
+  expect(summary(workout)).toEqual(PARITY_RECENT_RESULT);
 });
 
 it('«Cambiar» en casa solo ofrece lo que se puede hacer, con pesos que hay', async () => {

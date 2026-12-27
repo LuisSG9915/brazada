@@ -27,18 +27,39 @@ export const PARITY_PROFILE: TrainingProfile = {
   updated_at: '2026-12-01T00:00:00.000Z',
 };
 export const PARITY_BODY_KG = 80;
-/** Un entreno anterior: tres series iguales. */
-export const PARITY_LOG = { date: '2026-12-04', exercise_id: 'fx_Dumbbell_Squat', reps: 25, weight_kg: 8, rir: 2 };
+/** Un entreno anterior: tres series iguales. Tiene más de 7 días para que no decida qué rutina toca. */
+export const PARITY_LOG = { date: '2026-11-27', exercise_id: 'fx_Dumbbell_Squat', reps: 25, weight_kg: 8, rir: 2 };
 export const summary = (w: { template_id: string; gym_exercises?: any[] }) => [
   w.template_id,
   ...(w.gym_exercises ?? []).map((e) => [e.exercise_id, e.sets, e.reps, e.weight_kg ?? null, e.est_weight_kg ?? null]),
 ];
-// Repeticiones, peso anotado y peso estimado. El remo es de una mano, pero 15 kg pasa de la estimación.
+// Repeticiones, peso anotado y peso estimado.
 export const PARITY_RESULT: ReturnType<typeof summary> = [
-  'gym_fullbody_nadador',
-  ['ex_remo_mancuerna', 3, 8, null, 8],
-  ['fx_Dumbbell_Squat', 3, 26, 8, null],
+  'gym_empuje_tren_sup',
   ['ex_lagartijas', 3, 8, null, null],
-  ['fx_External_Rotation', 3, 15, null, null],
+  ['fx_Dumbbell_Floor_Press', 3, 8, null, 5],
+  ['fx_Dumbbell_Shoulder_Press', 3, 8, null, 5],
+  ['fx_Standing_Dumbbell_Triceps_Extension', 3, 10, null, 5],
   ['ex_plancha', 3, 35, null, null],
+];
+/** Pecho y espalda hace dos días: toca pierna, y la sentadilla sigue desde su registro anterior. */
+export const PARITY_RECENT = ['ex_lagartijas', 'ex_remo_mancuerna'].flatMap((exercise_id, i) =>
+  [1, 2, 3].map((n) => ({
+    id: `r${i}${n}`,
+    workout_id: 'w2',
+    ord: i * 3 + n,
+    exercise_id,
+    reps: 10,
+    weight_kg: i ? 8 : null,
+    rir: 2,
+  })),
+);
+export const PARITY_RECENT_DATE = '2026-12-05';
+export const PARITY_RECENT_RESULT: ReturnType<typeof summary> = [
+  'gym_pierna_potencia',
+  ['fx_Dumbbell_Squat', 3, 26, 8, null],
+  ['fx_Stiff-Legged_Dumbbell_Deadlift', 3, 8, null, 8],
+  ['fx_Butt_Lift_Bridge', 3, 8, null, null],
+  ['ex_zancadas', 3, 8, null, null],
+  ['fx_Standing_Dumbbell_Calf_Raise', 3, 10, null, 8],
 ];

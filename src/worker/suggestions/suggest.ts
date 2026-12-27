@@ -3,6 +3,7 @@ import { homeCatalog } from '../../shared/home-catalog';
 import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
 import { muscleOf, type MuscleGroup } from '../../shared/muscle-group';
 import { activePlan, planDose, withPlanDose, type PlanDose, type PlanRow } from '../../shared/plan';
+import { recentLoad } from '../../shared/recent-load';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
 import {
@@ -1571,6 +1572,7 @@ export async function generateWorkoutSuggestion(
       catalog: gymCatalog,
       ...(home ? { home } : {}),
       cssPace100s: ctx.css_pace_100_s ?? null,
+      recent: recentLoad(ctx.gym_sessions ?? new Map(), ctx.catalog, date),
     };
     workout = buildDeterministicSuggestion(detOpts);
     source = 'deterministic';

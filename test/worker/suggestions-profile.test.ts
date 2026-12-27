@@ -11,6 +11,9 @@ import {
   PARITY_DATE,
   PARITY_LOG,
   PARITY_PROFILE,
+  PARITY_RECENT,
+  PARITY_RECENT_DATE,
+  PARITY_RECENT_RESULT,
   PARITY_RESULT,
   summary,
 } from '../helpers/home-parity';
@@ -356,7 +359,7 @@ it('GET regenera al cambiar el plan aunque la sugerencia previa se creó con otr
 it('progresión determinista en gimnasio con máquinas (+5 kg) y poleas (+2.5 kg)', async () => {
   await saveTraining({ activities: ['gimnasio'], days: { 0: { activity: 'gimnasio', minutes: 60, coach: false } } });
   await env.DB.prepare(
-    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',45,'fuerza',?)",
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-11-27','gym',45,'fuerza',?)",
   )
     .bind(NOW)
     .run();
@@ -438,7 +441,7 @@ it('natación sin entrenador ignora sesión previa con entrenador y escala desde
 it('peso corporal al tope (25 reps en lagartijas) pasa a variante más difícil del catálogo', async () => {
   await saveTraining({ activities: ['casa'], days: { 0: { activity: 'casa', minutes: 45, coach: false } } });
   await env.DB.prepare(
-    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-12-03','gym',35,'casa',?)",
+    "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES ('w1','u1','2026-11-27','gym',35,'casa',?)",
   )
     .bind(NOW)
     .run();
@@ -1417,6 +1420,19 @@ it('en casa, el servidor da lo mismo que el teléfono sin conexión', async () =
     ),
   ]);
   expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_RESULT);
+
+  // Con pecho y espalda recientes, también.
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES ('w2','u1',?,'gym',45,'manual',?)",
+    ).bind(PARITY_RECENT_DATE, NOW),
+    ...PARITY_RECENT.map((s) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,user_id,workout_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'u1','w2',?,?,?,?,?,?)",
+      ).bind(s.id, s.ord, s.exercise_id, s.reps, s.weight_kg, s.rir, NOW),
+    ),
+  ]);
+  expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_RECENT_RESULT);
 });
 
 it('si la IA propone algo que no se puede, se cambia por otro del mismo músculo; si no hay, se explica', async () => {

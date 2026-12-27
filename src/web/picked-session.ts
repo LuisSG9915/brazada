@@ -3,6 +3,7 @@ import { isStrengthSet, type StrengthSet } from '../shared/strength';
 import { listSessions, muscleOf, type SessionOption, type WorkoutRow } from '../shared/exercise-library';
 import { withPlanDose } from '../shared/plan';
 import type { DerivedConstraints, ReadinessSummary } from '../shared/readiness';
+import type { RecentLoad } from '../shared/rotation';
 import { needsLowImpact, strengthCatalog } from '../shared/combined-session';
 import { homeCatalog } from '../shared/home-catalog';
 import { missingFor, resolveGear, type ResolvedGear } from '../shared/home-gear';
@@ -83,7 +84,6 @@ const LOAD_DAYS = 6;
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 /** Series de los últimos 7 días por músculo principal, con más peso las recientes, y los ejercicios del último entreno de fuerza. */
-export type RecentLoad = { load: (exerciseId: string) => number; last: Set<string> };
 export async function loadRecentLoad(date: string): Promise<RecentLoad> {
   const workouts = (
     await localDb.table('workout').where('local_date').between(addDays(date, -LOAD_DAYS), date, true, true).toArray()

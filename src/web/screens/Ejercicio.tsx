@@ -26,15 +26,8 @@ import { rememberExerciseList, takeExerciseList } from '../exercise-list-memory'
 import { MisRutinas } from '../components/MisRutinas';
 import { OwnExercises } from '../components/OwnExercises';
 import { ContinuarRutina } from '../components/RutinaPendiente';
-import {
-  isDiscouraged,
-  loadLibrary,
-  missingHere,
-  loadRecentLoad,
-  loadWorkouts,
-  type Library,
-  type RecentLoad,
-} from '../picked-session';
+import { isDiscouraged, loadLibrary, missingHere, loadRecentLoad, loadWorkouts, type Library } from '../picked-session';
+import type { RecentLoad } from '../../shared/rotation';
 import { PLACES, currentPlace, fixedPlace, savePlace } from '../training-place';
 import { queryDate, todayLocal } from '../today';
 import { distanceLabel, swimUnit } from '../units';
