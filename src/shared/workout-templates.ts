@@ -63,6 +63,10 @@ export type SuggestedGymExercise = {
   /** La estimación sale de su propio registro: no se sabe si anotó una mancuerna o la suma. */
   est_from_log?: boolean;
   progression_note?: string | null;
+  /** El peso sale del inventario de casa: se muestra tal cual, sin llevarlo a otro escalón. */
+  exact_weight?: true;
+  /** Ya no se puede avanzar con los pesos que hay en casa. */
+  capped?: true;
   place?: string | null;
   /** Ejercicio de la rutina al que sustituye, si se cambió a media sesión. */
   swapped_from?: string;

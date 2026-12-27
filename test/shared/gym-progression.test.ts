@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/shared/dates';
 import { applyGymProgression, groupGymSessions, rangeFor, type GymSession } from '../../src/shared/gym-progression';
+import { resolveGear } from '../../src/shared/home-gear';
+import { defaultTrainingProfile } from '../../src/shared/training-profile';
 import { GOAL_RANGES, isLb, type Goal } from '../../src/shared/progression';
 import type { DerivedConstraints } from '../../src/shared/readiness';
 import type { CatalogExercise, SuggestedWorkout } from '../../src/shared/workout-templates';
@@ -375,5 +377,52 @@ describe('en libras los escalones son de libras', () => {
       expect(ex.weight_kg).toBe(w);
       expect(ex.progression_note).toMatch(/menos series/);
     }
+  });
+});
+
+describe('con el inventario de casa', () => {
+  const d = defaultTrainingProfile();
+  const home = (...kgs: number[]) =>
+    resolveGear({
+      equipment: {
+        ...d.equipment,
+        casa: ['mancuernas'],
+        casa_detalle: {
+          bench: 'inclinable',
+          extras: [],
+          dumbbells: { fixed: kgs.map((kg) => ({ kg, count: 2 as const })), adjustable: null },
+          kettlebells: { fixed: [], adjustable: null },
+        },
+      },
+    });
+
+  it('60 sesiones con 5, 8 y 15 kg: llega a 8, no rebota y nunca toca 15', () => {
+    const id = 'ex_press_inclinado';
+    const gear = home(5, 8, 15);
+    const history: GymSession[] = [
+      { date: DATE, sets: Array.from({ length: 4 }, () => ({ reps: 10, weight_kg: 5, rir: 2 })) },
+    ];
+    const used: number[] = [];
+    for (let i = 1; i <= 60; i++) {
+      const date = addDays(DATE, i * 3);
+      const ex = run(id, new Map([[id, history]]), { date, gear, goal: 'ganar' });
+      used.push(ex.weight_kg!);
+      history.unshift({
+        date,
+        sets: Array.from({ length: ex.sets }, () => ({ reps: ex.reps, weight_kg: ex.weight_kg!, rir: 2 })),
+      });
+    }
+    expect(new Set(used)).toEqual(new Set([5, 8]));
+    const first = used.indexOf(8);
+    expect(used.slice(first).every((kg) => kg === 8)).toBe(true);
+  });
+
+  it('una sola mancuerna pesada no cuenta para dos manos', () => {
+    const id = 'ex_press_inclinado';
+    const gear = home(8);
+    gear.dumbbells = { ...gear.dumbbells, fixed: [...gear.dumbbells.fixed, { kg: 10, count: 1 }] };
+    const sets = Array.from({ length: 4 }, () => ({ reps: 25, weight_kg: 8, rir: 2 }));
+    const ex = run(id, new Map([[id, [{ date: DATE, sets }]]]), { gear, goal: 'ganar' });
+    expect(ex).toMatchObject({ weight_kg: 8, capped: true, exact_weight: true });
   });
 });

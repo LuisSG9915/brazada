@@ -1,5 +1,6 @@
 import { addDays } from './dates';
 import { levelOf } from './exercise-meta';
+import { weightsFor, type ResolvedGear } from './home-gear';
 import { isExplosive, isOneSided } from './exercise-swap';
 import {
   BODYWEIGHT_UPGRADE,
@@ -7,6 +8,8 @@ import {
   GOAL_RANGES,
   WEIGHT_STEP,
   foldMuscle,
+  homeReps,
+  e1rmWithRir,
   isLb,
   isStalled,
   isTimedExercise,
@@ -132,6 +135,8 @@ type Args = {
   holdProgress: boolean;
   allowedPlaces?: Set<string>;
   protectShoulders?: boolean;
+  /** Equipo de casa; solo se manda si la sesión es en casa. */
+  gear?: ResolvedGear;
   /** Sin semana configurada: solo se toca lo que la persona registró hace poco. */
   onlyLogged?: boolean;
 };
@@ -147,14 +152,20 @@ const weightOf = (s: GymSession) => mainSets(s.sets).weight ?? 0;
  * No se sabe qué sesiones fueron de descarga, así que se reconocen por el peso exacto que receta la app y porque se hicieron menos
  * series o con más reserva. En la duda se conserva el peso menor: pudo bajarse a propósito, por molestia o por estar atascado.
  */
-function withoutDeload(list: GymSession[], range: RepRange, place: string, deloadNow: boolean): GymSession[] {
+function withoutDeload(
+  list: GymSession[],
+  range: RepRange,
+  place: string,
+  deloadNow: boolean,
+  avail?: readonly number[],
+): GymSession[] {
   const kg = list.length ? weightOf(list[0]!) : 0;
   // Si cambió de kilos a libras a media descarga, el redondeo deja unas sesiones apenas más pesadas que otras: siguen siendo de descarga.
   const heavy =
     kg > 0 ? list.findIndex((s) => weightOf(s) > kg + (isLb(kg) !== isLb(weightOf(s)) ? LB_ROUND_KG : 0)) : -1;
   if (heavy < 1 || days(list[heavy]!.date, list[0]!.date) > 14) return list;
   const before = list.slice(heavy);
-  const eased = deloadWeight(weightOf(before[0]!), place);
+  const eased = deloadWeight(weightOf(before[0]!), place, avail);
   // Con historial en kilos y pantalla en libras, lo que se anota es la receta llevada al múltiplo de 5 lb más cercano.
   const isEased = (w: number) => eased != null && Math.abs(eased - w) <= (isLb(w) ? LB_ROUND_KG : 1e-6);
   // Con la unidad cambiada a media descarga, la receta se reconoce en su primera sesión.
@@ -167,7 +178,7 @@ function withoutDeload(list: GymSession[], range: RepRange, place: string, deloa
     return didReps(s.sets, range) && (deloadNow || easy || work.length < setsBefore);
   });
   return light &&
-    !isTooHeavy(before[0]!.sets, range) &&
+    !isTooHeavy(before[0]!.sets, range, avail) &&
     !isStalled(
       before.map((s) => s.sets),
       range,
@@ -225,13 +236,15 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
     (a.sessions.get(id) ?? []).filter((s, i) => i === 0 || (i < HISTORY_SESSIONS && s.date >= from));
   const recent = (id: string) => (a.sessions.get(id)?.[0]?.date ?? '') >= since;
   const lastSets = (id: string) => (recent(id) ? a.sessions.get(id)![0]!.sets : null);
+  const weights = (id: string, place: string) => (a.gear ? weightsFor({ id, place }, a.gear) : undefined);
   let changed = false;
 
   const dose = (id: string, cat: CatalogExercise | undefined, ex: SuggestedGymExercise) => {
     const range = rangeFor(a.goal, id, cat);
     const careful = range === CAREFUL;
     const place = cat?.place ?? ex.place ?? 'casa';
-    const past = recent(id) ? withoutDeload(history(id), range, place, deload) : [];
+    const avail = weights(id, place);
+    const past = recent(id) ? withoutDeload(history(id), range, place, deload, avail) : [];
     const resumed = past.length > 0 && past[0] !== a.sessions.get(id)![0];
     const rx = nextGymPrescription({
       goal: a.goal,
@@ -242,6 +255,7 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
       deload,
       range,
       capReps: careful,
+      avail,
     });
     const reps = !careful
       ? rx.reps
@@ -257,6 +271,8 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
         rir: Math.max(range.rir, minRir, ex.rir),
         rest_s: range.rest_s,
         weight_kg: rx.weight_kg,
+        ...(rx.capped ? { capped: true as const } : {}),
+        ...(avail?.length && rx.weight_kg != null ? { exact_weight: true as const } : {}),
         progression_note:
           resumed && rx.progression_note
             ? rx.progression_note.replace(/^La vez pasada/, 'Antes de la descarga')
@@ -323,7 +339,8 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
     const step = WEIGHT_STEP[place];
     if (!cat || range === CAREFUL || step === undefined || !recent(ex.exercise_id)) return base;
 
-    const all = withoutDeload(history(ex.exercise_id), range, place, deload);
+    const avail = weights(ex.exercise_id, place);
+    const all = withoutDeload(history(ex.exercise_id), range, place, deload, avail);
     const cut = all.findIndex((s, i) => i > 0 && days(s.date, all[i - 1]!.date) > PAUSE_DAYS);
     const stretch = cut < 0 ? all : all.slice(0, cut);
     const kg = weightOf(stretch[0]!);
@@ -337,14 +354,17 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
     )
       return base;
 
-    const lighter = lighterWeight(kg * 0.9, kg, place);
-    const best = mainSets(stretch[0]!.sets).best;
+    const lighter = lighterWeight(kg * 0.9, kg, place, avail);
+    const { sets: work, best } = mainSets(stretch[0]!.sets);
+    const oneRm = work.reduce((sum, s) => sum + e1rmWithRir(s), 0) / work.length;
     const drop = (): SuggestedGymExercise =>
       lighter < kg
         ? {
             ...base,
             weight_kg: lighter,
-            reps: Math.min(range.max, Math.max(range.min, best)),
+            reps: avail?.length
+              ? homeReps(oneRm, lighter, range, avail)
+              : Math.min(range.max, Math.max(range.min, best)),
             progression_note: `Varias sesiones sin avanzar con ${fmt(kg)} kg → ${fmt(lighter)} kg para retomar`,
           }
         : base;

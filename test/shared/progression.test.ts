@@ -364,3 +364,71 @@ it('la dosis dice segundos en los ejercicios por tiempo', () => {
   expect(doseText({ exercise_id: 'ex_plancha', name: 'Plancha', sets: 3, reps: 35 })).toBe('3×35 s');
   expect(doseText({ exercise_id: 'a', name: 'Press de banca', sets: 3, reps: 10 })).toBe('3×10');
 });
+
+/* ── Con los pesos que hay en casa ── */
+{
+  const rx = (weight_kg: number, reps: number, avail?: number[], over: object = {}) =>
+    nextGymPrescription({
+      goal: 'ganar',
+      place: 'mancuernas',
+      holdProgress: false,
+      avail,
+      last: Array.from({ length: 4 }, () => ({ reps, weight_kg, rir: 2 })),
+      ...over,
+    });
+
+  it('inventario: de 5 a 8 kg espera a 29 repeticiones y entra con 6', () => {
+    expect(rx(5, 28, [5, 8, 15])).toMatchObject({ weight_kg: 5, reps: 29 });
+    expect(rx(5, 29, [5, 8, 15])).toMatchObject({ weight_kg: 8, reps: 6 });
+  });
+  it('inventario: 6 repeticiones con el peso nuevo no es demasiado, aunque el rango empiece en 12', () => {
+    const r = rx(8, 6, [5, 8], { goal: 'perder' });
+    expect(r).toMatchObject({ weight_kg: 8, reps: 7 });
+  });
+  it('inventario: de 8 a 15 no salta y avisa que el peso quedó chico', () => {
+    expect(rx(8, 30, [5, 8, 15])).toMatchObject({
+      weight_kg: 8,
+      reps: 30,
+      capped: true,
+      progression_note: expect.stringContaining('Este peso ya te quedó chico'),
+    });
+    expect(rx(8, 12, [5, 8, 15])).toMatchObject({ weight_kg: 8, reps: 13, capped: true });
+  });
+  it('inventario: sin un peso mayor se queda', () => {
+    expect(rx(8, 30, [5, 8])).toMatchObject({ weight_kg: 8, reps: 30, capped: true });
+  });
+  it('inventario: salto normal igual que siempre', () => {
+    expect(rx(10, 12, [10, 12])).toMatchObject({ weight_kg: 12, reps: 6 });
+    expect(rx(10, 12, [10, 12]).capped).toBeUndefined();
+  });
+  it('inventario: un peso del gimnasio baja al que hay, con más repeticiones', () => {
+    const r = rx(14, 8, [5, 8, 12]);
+    expect(r.weight_kg).toBe(12);
+    expect(r.reps).toBeGreaterThan(8);
+  });
+  it('inventario: demasiado pesado baja a uno que existe y calcula las repeticiones', () => {
+    const r = rx(8, 3, [5, 8], { last: Array.from({ length: 4 }, () => ({ reps: 3, weight_kg: 8, rir: 0 })) });
+    expect(r.weight_kg).toBe(5);
+    expect(r.reps).toBeGreaterThan(12);
+  });
+  it('inventario: la descarga baja 10 % a uno que existe; con uno solo, conserva el peso', () => {
+    expect(rx(20, 8, [18, 19, 20], { deload: true }).weight_kg).toBe(18);
+    expect(rx(8, 8, [8], { deload: true }).weight_kg).toBe(8);
+  });
+  it('inventario: los de cuidado no hacen saltos grandes ni piden comprar', () => {
+    const range = { min: 12, max: 15, sets: 3, rir: 3, rest_s: 45 };
+    const r = rx(5, 15, [5, 8], {
+      range,
+      capReps: true,
+      last: Array.from({ length: 3 }, () => ({ reps: 15, weight_kg: 5, rir: 3 })),
+    });
+    expect(r).toMatchObject({ weight_kg: 5, reps: 15 });
+    expect(r.capped).toBeUndefined();
+  });
+  it('inventario en libras: reconoce el mismo peso con otro redondeo', () => {
+    expect(rx(9.07, 12, [9.08, 11.34])).toMatchObject({ weight_kg: 9.08 });
+  });
+  it('sin inventario, o si ninguno sirve, no cambia nada', () => {
+    expect(rx(5, 12, [])).toEqual(rx(5, 12));
+  });
+}
