@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LOAD, withStartingWeights, type LiftLog, type StartingContext } from '../../src/shared/starting-weight';
+import { homeGear, pairs } from '../helpers/gear';
 import type { SuggestedGymExercise, SuggestedWorkout } from '../../src/shared/workout-templates';
 
 const DATE = '2026-12-23';
@@ -121,4 +122,43 @@ it('desde el propio registro: marca el origen y respeta el peso exacto, también
   expect(ex).toMatchObject({ est_weight_kg: 4.54, est_from_log: true });
   expect(est('ex_curl_biceps', { lifts: [log('ex_curl_biceps', '2026-12-16', 15)] })).toBe(15);
   expect(one('ex_curl_martillo')).not.toHaveProperty('est_from_log');
+});
+
+/* ── Con los pesos que hay en casa ── */
+// Press con mancuernas, hombre de 80 kg: 1RM 17.6, y para 10 repeticiones con 2 en reserva, 12.5 kg.
+const PRESS = 'fx_Dumbbell_Bench_Press';
+const at = (...kg: [number, 1 | 2][]) => ({ gear: homeGear({ bench: 'plano', dumbbells: pairs(...kg) }) });
+
+it('inventario: el más pesado que no pase de la estimación, tal cual', () => {
+  expect(one(PRESS, at([5, 2], [9.07, 2], [15, 2]))).toMatchObject({
+    est_weight_kg: 9.07,
+    exact_weight: true,
+    reps: 10,
+  });
+  expect(one(PRESS, at([5, 2], [12, 1], [15, 2])).est_weight_kg).toBe(5);
+});
+it('inventario: si todos pesan más, el más ligero con las repeticiones que alcanzan', () => {
+  // 30 × (17.6 ÷ 13.5 − 1) − 2 = 7.1
+  expect(one(PRESS, at([13.5, 2]))).toMatchObject({ est_weight_kg: 13.5, reps: 7 });
+  expect(one(PRESS, at([15, 2])).est_weight_kg).toBeUndefined();
+});
+it('inventario: abrir la rutina varias veces no sigue bajando', () => {
+  const ctx = { ...man, ...at([13.5, 2]) };
+  const w = { kind: 'gym', gym_exercises: [one(PRESS)] } as unknown as SuggestedWorkout;
+  const once = withStartingWeights(w, ctx);
+  expect(withStartingWeights(withStartingWeights(once, ctx), ctx)).toEqual(once);
+  const better = withStartingWeights(once, { ...ctx, gear: at([10, 2]).gear });
+  expect(better.gym_exercises![0]).toMatchObject({ est_weight_kg: 10, reps: 10 });
+});
+it('inventario: en una rutina propia no se cambian las repeticiones', () => {
+  const w = { kind: 'gym', gym_exercises: [one(PRESS)] } as unknown as SuggestedWorkout;
+  const out = withStartingWeights(w, { ...man, ...at([13.5, 2]) }, { keepReps: true }).gym_exercises![0]!;
+  expect(out).toMatchObject({ est_weight_kg: 13.5, reps: 10 });
+});
+it('inventario: su último peso del gimnasio baja al que hay', () => {
+  const lifts = [log(PRESS, '2026-12-16', 14)];
+  expect(one(PRESS, { ...at([5, 2], [12, 2]), lifts }).est_weight_kg).toBe(12);
+});
+it('inventario sin pesos capturados: igual que siempre', () => {
+  expect(one(PRESS, { gear: homeGear({ bench: 'plano' }) })).toEqual(one(PRESS));
 });

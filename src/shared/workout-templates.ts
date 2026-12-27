@@ -62,6 +62,8 @@ export type SuggestedGymExercise = {
   est_weight_kg?: number;
   /** La estimación sale de su propio registro: no se sabe si anotó una mancuerna o la suma. */
   est_from_log?: boolean;
+  /** Repeticiones pedidas antes de ajustarlas al peso más ligero que hay en casa. */
+  reps_before_est?: number;
   progression_note?: string | null;
   /** El peso sale del inventario de casa: se muestra tal cual, sin llevarlo a otro escalón. */
   exact_weight?: true;

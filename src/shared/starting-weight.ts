@@ -1,5 +1,6 @@
 import { addDays } from './dates';
-import { WEIGHT_STEP, e1rmWithRir, isTimedExercise, type LoggedSet } from './progression';
+import { weightsFor, type ResolvedGear } from './home-gear';
+import { MIN_HOME_REPS, WEIGHT_STEP, e1rmWithRir, isTimedExercise, type LoggedSet } from './progression';
 import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
 import { MAX_REPS_E1RM } from './strength';
 import type { SuggestedGymExercise, SuggestedWorkout } from './workout-templates';
@@ -15,6 +16,8 @@ export type StartingContext = {
   sex: 'M' | 'F' | null;
   beginner: boolean;
   reduce: { hold: boolean; pain: boolean; shortSleep: boolean; deload: boolean };
+  /** Equipo de casa; solo se manda si la sesión es en casa. */
+  gear?: ResolvedGear;
 };
 type Load = { family: string; ratio: number; equip: string; load: LoadUnit };
 
@@ -276,28 +279,22 @@ function convert(l: LiftLog, target: Load, date: string): number {
   return best1rm(sets) * (target.ratio / LOAD[l.exercise_id].ratio) * SIMILAR * (isOld(l, date) ? OLD_OWN : 1);
 }
 
-type Estimate = { kg: number; fromLog: boolean };
+type Estimate = { kg: number; fromLog: boolean; reps?: number };
+/** `last`: el peso de su último registro, que la estimación no pasa. */
+type Strength = { oneRm: number; care: number; own: { last: number; age: number } | null };
 
-function estimate(ex: SuggestedGymExercise, ctx: StartingContext): Estimate | null {
-  const target = LOAD[ex.exercise_id];
-  if (!target || ex.weight_kg != null || isTimedExercise({ id: ex.exercise_id, name: ex.name })) return null;
+/** 1RM estimado con lo que se sabe de la persona, sin contar cómo llega hoy (`care`). */
+function strengthOf(id: string, ctx: StartingContext): Strength | null {
+  const target = LOAD[id];
+  if (!target) return null;
   const active = Object.values(ctx.reduce).filter(Boolean).length;
   const care = Math.max(0.7, 0.9 ** active);
-  const at = (oneRm: number) => oneRm / (1 + (ex.reps + ex.rir) / 30);
-  const step = WEIGHT_STEP[target.equip];
-  // El margen evita que 7.9999 baje un escalón completo.
-  const down = (kg: number) => Math.floor(kg / step + 1e-6) * step;
-
-  const own = ctx.lifts.find((l) => l.exercise_id === ex.exercise_id);
+  const own = ctx.lifts.find((l) => l.exercise_id === id);
   if (own) {
     // Lo hizo sin anotar peso: no se sabe con cuánto, y adivinar contradiría su registro.
     const last = maxWeight(own.sets);
     if (last <= 0) return null;
-    const age = isOld(own, ctx.date) ? OLD_OWN : 1;
-    const kg = Math.min(at(best1rm(own.sets)), last) * age * care;
-    // Sin nada que bajar se deja tal cual: ese peso existe, aunque no caiga en un escalón (10 lb, barra ligera).
-    const rounded = kg >= last - 1e-6 ? last : down(kg);
-    return rounded > 0 ? { kg: rounded, fromLog: true } : null;
+    return { oneRm: best1rm(own.sets), care, own: { last, age: isOld(own, ctx.date) ? OLD_OWN : 1 } };
   }
 
   const byBody = from1rmOfBody(target, ctx);
@@ -322,19 +319,76 @@ function estimate(ex: SuggestedGymExercise, ctx: StartingContext): Estimate | nu
     const cap = target.equip === 'barra' && LOAD[similar.exercise_id].equip !== 'barra' ? 1 : SIMILAR_CAP;
     oneRm = Math.min(convert(similar, target, ctx.date), byBody != null ? byBody * cap : Infinity);
   }
-  if (!oneRm) return null;
+  return oneRm ? { oneRm, care, own: null } : null;
+}
+
+/** Lo que podría levantar hoy una vez, en la unidad que se anota. */
+export function estimated1rm(id: string, ctx: StartingContext): number | null {
+  const s = strengthOf(id, ctx);
+  return s && s.oneRm * s.care * (s.own?.age ?? 1);
+}
+/** Repeticiones que salen con `kg` dejando `rir` en reserva. */
+export const repsWith = (oneRm: number, kg: number, rir: number): number =>
+  Math.floor(30 * (oneRm / kg - 1) - rir + 1e-6);
+
+function estimate(ex: SuggestedGymExercise, ctx: StartingContext, keepReps: boolean): Estimate | null {
+  const target = LOAD[ex.exercise_id];
+  if (!target || ex.weight_kg != null || isTimedExercise({ id: ex.exercise_id, name: ex.name })) return null;
+  const s = strengthOf(ex.exercise_id, ctx);
+  if (!s) return null;
+  const { oneRm, care, own } = s;
+  const at = (rm: number) => rm / (1 + (ex.reps + ex.rir) / 30);
+
+  const avail = ctx.gear && weightsFor({ id: ex.exercise_id, place: target.equip }, ctx.gear);
+  if (avail) {
+    const max = (own ? Math.min(at(oneRm), own.last) * own.age : at(oneRm)) * care;
+    // El margen cubre el redondeo de las libras.
+    const fits = avail.findLast((a) => a <= max + 0.03);
+    if (fits != null) return { kg: fits, fromLog: own != null };
+    if (avail[0] == null) return null;
+    const reps = repsWith(oneRm * care * (own?.age ?? 1), avail[0], ex.rir);
+    if (reps < MIN_HOME_REPS) return null;
+    return { kg: avail[0], fromLog: own != null, ...(keepReps || reps >= ex.reps ? {} : { reps }) };
+  }
+
+  const step = WEIGHT_STEP[target.equip];
+  // El margen evita que 7.9999 baje un escalón completo.
+  const down = (kg: number) => Math.floor(kg / step + 1e-6) * step;
+  if (own) {
+    const kg = Math.min(at(oneRm), own.last) * own.age * care;
+    // Sin nada que bajar se deja tal cual: ese peso existe, aunque no caiga en un escalón (10 lb, barra ligera).
+    const rounded = kg >= own.last - 1e-6 ? own.last : down(kg);
+    return rounded > 0 ? { kg: rounded, fromLog: true } : null;
+  }
   const kg = down(at(oneRm) * care);
   return kg > 0 && (target.equip !== 'barra' || kg >= EMPTY_BAR_KG) ? { kg, fromLog: false } : null;
 }
 
-/** Pone un peso inicial estimado a los ejercicios con carga que quedaron sin peso; vuelve a calcular los que ya lo tenían. */
-export function withStartingWeights(w: SuggestedWorkout, ctx: StartingContext): SuggestedWorkout {
+/**
+ * Pone un peso inicial estimado a los ejercicios con carga que quedaron sin peso; vuelve a calcular los que ya lo tenían.
+ * Con pocos pesos en casa puede bajar las repeticiones para que alcance el más ligero; `keepReps` lo evita en rutinas propias.
+ */
+export function withStartingWeights(
+  w: SuggestedWorkout,
+  ctx: StartingContext,
+  { keepReps = false }: { keepReps?: boolean } = {},
+): SuggestedWorkout {
   if (!w.gym_exercises?.length) return w;
   return {
     ...w,
-    gym_exercises: w.gym_exercises.map(({ est_weight_kg: _kg, est_from_log: _from, ...ex }) => {
-      const est = estimate(ex, ctx);
-      return est == null ? ex : { ...ex, est_weight_kg: est.kg, ...(est.fromLog ? { est_from_log: true } : {}) };
+    gym_exercises: w.gym_exercises.map(({ est_weight_kg: _kg, est_from_log: _from, reps_before_est, ...prev }) => {
+      // Se parte siempre de las repeticiones originales: así, recalcular no las sigue bajando.
+      const ex = reps_before_est == null ? prev : { ...prev, reps: reps_before_est };
+      const est = estimate(ex, ctx, keepReps);
+      if (est == null) return ex;
+      const exact = ctx.gear && weightsFor({ id: ex.exercise_id, place: LOAD[ex.exercise_id]!.equip }, ctx.gear);
+      return {
+        ...ex,
+        est_weight_kg: est.kg,
+        ...(est.fromLog ? { est_from_log: true } : {}),
+        ...(exact ? { exact_weight: true as const } : {}),
+        ...(est.reps != null ? { reps: est.reps, reps_before_est: ex.reps } : {}),
+      };
     }),
   };
 }
