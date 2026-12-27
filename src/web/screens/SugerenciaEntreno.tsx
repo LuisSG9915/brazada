@@ -1,5 +1,6 @@
+import { MiEquipoLink } from '../components/EquipoPendiente';
 import { homeCatalog } from '../../shared/home-catalog';
-import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
+import { NEEDS, NEED_LABEL, missingFor, resolveGear, type Need, type ResolvedGear } from '../../shared/home-gear';
 import { withPlanDose, type DayTraining, type PlanDose } from '../../shared/plan';
 import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
@@ -929,8 +930,26 @@ export function SugerenciaEntreno({
     }
   }
 
+  /** En casa nombra lo que de verdad falta: sin banco no hay que quitar las mancuernas. */
+  function noHaveFor(ex: { exercise_id: string; place?: string | null }) {
+    const where = data?.workout.activity;
+    if (!configured || (where !== 'gimnasio' && where !== 'casa')) return null;
+    const need = where === 'casa' ? NEEDS[ex.exercise_id] : undefined;
+    const item = need && need !== 'no_en_casa' ? need : ex.place;
+    return item && item !== 'casa' ? noHaveButton(where, item) : null;
+  }
+  /** Cambió el equipo después de aceptarla. */
+  const homeGear = data?.workout.activity === 'casa' ? resolveGear(cachedTrainingProfile()) : null;
+  function missingNote(ex: { exercise_id: string; place?: string | null }) {
+    const missing = homeGear && configured ? missingFor({ id: ex.exercise_id, place: ex.place }, homeGear) : [];
+    return missing.length ? <span class="readiness-pill warn">Te falta: {missing.join(', ')}</span> : null;
+  }
   function noHaveButton(placeName: 'natacion' | 'gimnasio' | 'casa', item: string) {
-    const label = (EQUIP_LABEL[item] ?? item.replace('_', ' ')).toLowerCase();
+    const label = (
+      (placeName === 'casa' ? NEED_LABEL[item as Need] : undefined) ??
+      EQUIP_LABEL[item] ??
+      item.replace('_', ' ')
+    ).toLowerCase();
     return (
       <button
         type="button"
@@ -987,6 +1006,7 @@ export function SugerenciaEntreno({
         </div>
         {tabs && (
           <div class="subbar-links">
+            <MiEquipoLink />
             <a class="link" href="/progreso/musculatura">
               Musculatura
             </a>
@@ -1246,6 +1266,7 @@ export function SugerenciaEntreno({
               {data.workout.kind === 'gym' && (data.workout.warmup_block || data.workout.cardio_block) && (
                 <h3 class="sugg-part">Pesas</h3>
               )}
+              {data.workout.short_note && <p class="sugg-note">{data.workout.short_note}.</p>}
               {data.workout.kind === 'gym' && data.workout.gym_exercises && (
                 <ol class="sugg-ex-list">
                   {data.workout.gym_exercises.map((ex, i) => (
@@ -1266,12 +1287,8 @@ export function SugerenciaEntreno({
                       {change?.exercise_ids.includes(ex.exercise_id) && NOT_TODAY}
                       {ex.progression_note && <p class="muted sugg-progression">{progressionText(ex)}</p>}
                       <StartingWeight ex={ex} />
-                      {configured &&
-                        ex.place &&
-                        ex.place !== 'casa' &&
-                        data.workout.activity &&
-                        (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
-                        noHaveButton(data.workout.activity, ex.place)}
+                      {missingNote(ex)}
+                      {noHaveFor(ex)}
                       <ExerciseImages id={ex.exercise_id} name={ex.name} images={ex.images} />
                       <HowToSteps id={ex.exercise_id} name={ex.name} collapsible />
                       {ex.notes && <p class="sugg-note">{ex.notes}</p>}
@@ -1293,11 +1310,8 @@ export function SugerenciaEntreno({
                     {change?.exercise_ids.includes(cardio.exercise_id) && NOT_TODAY}
                     {cardio.substitution && <p class="sugg-note">{SUBSTITUTION_LABEL[cardio.substitution]}</p>}
                     {cardio.progression_note && <p class="muted sugg-progression">{cardio.progression_note}</p>}
-                    {configured &&
-                      cardio.place &&
-                      cardio.place !== 'casa' &&
-                      (data.workout.activity === 'gimnasio' || data.workout.activity === 'casa') &&
-                      noHaveButton(data.workout.activity, cardio.place)}
+                    {missingNote(cardio)}
+                    {noHaveFor(cardio)}
                     <ExerciseImages id={cardio.exercise_id} name={cardio.name} images={cardio.images} />
                     <HowToSteps id={cardio.exercise_id} name={cardio.name} collapsible />
                     {cardio.notes && <p class="sugg-note">{cardio.notes}</p>}

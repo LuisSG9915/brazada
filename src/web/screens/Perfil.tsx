@@ -1143,6 +1143,11 @@ export function Perfil({
                   setTp(v);
                 }}
               />
+              {tp.activities.includes('casa') && (
+                <a class="btn full" href="/perfil/equipo">
+                  Mi equipo en casa: pesos, banco y más
+                </a>
+              )}
               {!tp.week.some((d) => d.activity === 'descanso') && (
                 <p class="muted field-hint" role="note">
                   Tu semana no tiene ningún día de descanso. Descansar también es parte de entrenar.

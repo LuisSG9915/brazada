@@ -491,3 +491,40 @@ it('con casa y gimnasio, el selector rehace las sesiones con el equipo de ese lu
   const { loadLibrary } = await import('../../src/web/picked-session');
   expect((await loadLibrary(today)).gear).not.toBeNull();
 });
+
+const homeOnly = (casa_detalle?: object) =>
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({ ...PARITY_PROFILE, equipment: { ...PARITY_PROFILE.equipment, casa_detalle } }),
+  );
+
+it('si entrena en casa y no ha dicho qué tiene, lo pide una vez', async () => {
+  homeOnly();
+  const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  const card = await screen.findByRole('region', { name: 'Dinos qué pesos tienes' });
+  expect(within(card).getByRole('link', { name: 'Completar mi equipo' }).getAttribute('href')).toBe('/perfil/equipo');
+  fireEvent.click(within(card).getByRole('button', { name: 'Ahora no' }));
+  expect(screen.queryByRole('region', { name: 'Dinos qué pesos tienes' })).toBeNull();
+  v.unmount();
+  mount('/entreno/sugerido', <Ejercicio />);
+  await screen.findByRole('navigation', { name: 'Deportes' });
+  expect(screen.queryByRole('region', { name: 'Dinos qué pesos tienes' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Mi equipo' }).getAttribute('href')).toBe('/perfil/equipo');
+});
+
+it('la lista dice qué falta y se puede ver solo lo que tiene; al volver sigue filtrada', async () => {
+  homeOnly(PARITY_PROFILE.equipment.casa_detalle);
+  await localDb.exercises.clear();
+  const few = ['fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Floor_Press', 'ex_lagartijas'];
+  await localDb.exercises.bulkPut(seededCatalog().filter((e) => few.includes(e.id)) as any);
+  const v = mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  const bench = await screen.findByRole('link', { name: /Press de pecho con mancuernas/ });
+  expect(within(bench).getByText('Te falta: banco')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Equipo'), { target: { value: 'mio' } });
+  expect(screen.queryByRole('link', { name: /Press de pecho con mancuernas/ })).toBeNull();
+  const floor = screen.getByRole('link', { name: /Press de pecho en el piso/ });
+  fireEvent.click(floor);
+  v.unmount();
+  mount('/entreno/sugerido?ver=pesas', <Ejercicio />);
+  await waitFor(() => expect(screen.getByDisplayValue('Con lo que tengo')).toBeTruthy());
+});

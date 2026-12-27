@@ -1,3 +1,4 @@
+import { PARITY_PROFILE } from '../helpers/home-parity';
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
@@ -1047,4 +1048,65 @@ it('la aceptada sin red también avisa si después se anotó dolor, y el aviso n
     expect(screen.getByText('Press de banca').closest('li')!.textContent).toContain('Hoy no conviene');
     v.unmount();
   }
+});
+
+/* ── Equipo de casa ── */
+const homeWorkout = (exs: object[], over: object = {}) => ({
+  kind: 'gym',
+  activity: 'casa',
+  template_id: 't',
+  title: 'En casa',
+  focus: 'x',
+  estimated_duration_min: 30,
+  target_rpe: 5,
+  rationale_es: 'ok',
+  gym_exercises: exs.map((e) => ({ images: [], sets: 3, reps: 10, rir: 2, rest_s: 60, ...e })),
+  ...over,
+});
+const homePlan = { activity: 'casa', minutes: 45, coach: false };
+const homeProfile = (bench: string) =>
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      ...PARITY_PROFILE,
+      equipment: {
+        ...PARITY_PROFILE.equipment,
+        casa_detalle: { ...PARITY_PROFILE.equipment.casa_detalle, bench, extras: ['rueda'] },
+      },
+    }),
+  );
+
+it('«No tengo banco» quita el banco y no las mancuernas; la rueda también se puede quitar', async () => {
+  homeProfile('plano');
+  const w = homeWorkout([
+    { exercise_id: 'ex_aperturas', name: 'Aperturas', place: 'mancuernas' },
+    { exercise_id: 'ex_rueda', name: 'Rueda', place: 'casa' },
+    { exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla', place: 'mancuernas' },
+  ]);
+  apiJson.mockImplementation(async (_url: string, o?: { method?: string }) =>
+    o?.method === 'POST' ? { ...swimResponse, training_configured: true, workout: w } : cfgGet(w, homePlan),
+  );
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('button', { name: 'No tengo rueda abdominal' })).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'No tengo mancuernas' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'No tengo banco' }));
+  await waitFor(() =>
+    expect(apiJson).toHaveBeenCalledWith(
+      '/api/training-profile/remove-equipment',
+      expect.objectContaining({ body: JSON.stringify({ place: 'casa', item: 'banco_plano' }) }),
+    ),
+  );
+});
+
+it('una rutina aceptada que ya no se puede hacer dice qué falta, y se ve por qué quedó corta', async () => {
+  homeProfile('no');
+  const w = homeWorkout([{ exercise_id: 'ex_aperturas', name: 'Aperturas', place: 'mancuernas' }], {
+    short_note: 'Sin banco quedan pocas opciones de pecho',
+  });
+  const res = cfgGet(w, homePlan);
+  apiJson.mockResolvedValue({ ...res, suggestion: { ...res.suggestion, accepted: 1 } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Te falta: banco')).toBeTruthy();
+  expect(screen.queryByText('Hoy no conviene')).toBeNull();
+  expect(screen.getByText('Sin banco quedan pocas opciones de pecho.')).toBeTruthy();
 });

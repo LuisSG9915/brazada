@@ -47,6 +47,7 @@ const Compartir = lazy(() => import('./screens/Compartir').then((m) => m.Compart
 const Coach = lazy(() => import('./screens/Coach').then((m) => m.Coach));
 const Plan = lazy(() => import('./screens/Plan').then((m) => m.Plan));
 const Ciclo = lazy(() => import('./screens/Ciclo').then((m) => m.Ciclo));
+const MiEquipo = lazy(() => import('./screens/MiEquipo').then((m) => m.MiEquipo));
 const Medidas = lazy(() => import('./screens/Medidas').then((m) => m.Medidas));
 const Habitos = lazy(() => import('./screens/Habitos').then((m) => m.Habitos));
 const MiHistorial = lazy(() => import('./screens/MiHistorial').then((m) => m.MiHistorial));
@@ -360,6 +361,7 @@ export function App() {
               <Route path="/salud" component={AvisoSalud} />
               <Route path="/consentimiento" component={Consentimiento} />
               <Route path="/perfil" component={PerfilRoute} />
+              <Route path="/perfil/equipo" component={MiEquipo} />
               <Route path="/perfil/:seccion" component={PerfilRoute} />
               <Route path="/comida" component={NuevaComidaRoute} />
               <Route path="/comida/nueva" component={NuevaComidaRoute} />

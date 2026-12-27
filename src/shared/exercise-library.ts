@@ -1,3 +1,4 @@
+import { missingFor, type ResolvedGear } from './home-gear';
 import type { HomeFill } from './fill-gym';
 import { GROUP_OF, muscleOf, type MuscleGroup } from './muscle-group';
 import { levelOf, type Level } from './exercise-meta';
@@ -108,6 +109,8 @@ export const PLACE_OPTIONS: [string, string][] = [
   ['pelota', 'Pelota'],
   ['gimnasio', 'Gimnasio'],
 ];
+/** Filtro «Con lo que tengo». */
+export const MINE = 'mio';
 const GYM_PLACES = new Set(['gimnasio', 'barra', 'maquinas', 'poleas']);
 /** «Gimnasio» abarca barra, máquinas y poleas. */
 export const matchesPlace = (rowPlace: string | null | undefined, filter: string): boolean =>
@@ -175,13 +178,22 @@ export function searchByText<T extends Searchable>(list: T[], q: string): T[] {
 
 export function filterExercises<T extends Pick<CatalogExercise, 'name' | 'muscle_groups' | 'place'> & { id?: string }>(
   list: T[],
-  f: { q?: string; place?: string; muscle?: MuscleGroup | null; level?: Level | null },
+  f: {
+    q?: string;
+    place?: string;
+    muscle?: MuscleGroup | null;
+    level?: Level | null;
+    /** Equipo de casa, para `place: MINE`. */
+    gear?: ResolvedGear | null;
+  },
 ): T[] {
   return searchByText(
     list
       .filter(
         (x) =>
-          matchesPlace(x.place, f.place ?? '') &&
+          (f.place === MINE
+            ? !f.gear || missingFor({ id: x.id ?? '', place: x.place }, f.gear).length === 0
+            : matchesPlace(x.place, f.place ?? '')) &&
           (!f.muscle || muscleOf(x) === f.muscle) &&
           (!f.level || levelOf(x.id ?? '') === f.level),
       )

@@ -1,3 +1,4 @@
+import { EquipoPendiente, MiEquipoLink } from '../components/EquipoPendiente';
 import type { ComponentChildren } from 'preact';
 import { isMobility, levelOf, type Level } from '../../shared/exercise-meta';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -5,6 +6,7 @@ import { useLocation } from 'preact-iso';
 import {
   LEVEL_OPTIONS,
   MUSCLE_GROUPS,
+  MINE,
   PLACE_OPTIONS,
   SWIM_FOCUS_LABEL,
   filterExercises,
@@ -27,6 +29,7 @@ import { ContinuarRutina } from '../components/RutinaPendiente';
 import {
   isDiscouraged,
   loadLibrary,
+  missingHere,
   loadRecentLoad,
   loadWorkouts,
   type Library,
@@ -120,7 +123,18 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
       ))}
     </nav>
   );
-  if (tab === 'para-ti') return <SugerenciaEntreno onUseDraft={onUseDraft} tabs={tabs} />;
+  if (tab === 'para-ti')
+    return (
+      <SugerenciaEntreno
+        onUseDraft={onUseDraft}
+        tabs={
+          <>
+            {tabs}
+            <EquipoPendiente />
+          </>
+        }
+      />
+    );
   const rawGrupo = params.get('grupo');
   const initialMuscle: MuscleGroup | '' = MUSCLE_GROUPS.some(([k]) => k === rawGrupo) ? (rawGrupo as MuscleGroup) : '';
   return (
@@ -130,6 +144,7 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
           <h1>Ejercicio</h1>
         </div>
         <div class="subbar-links">
+          <MiEquipoLink />
           <a class="link" href="/progreso/musculatura">
             Musculatura
           </a>
@@ -140,6 +155,7 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
       </header>
       {tabs}
       <ContinuarRutina />
+      {(tab === 'pesas' || tab === 'movilidad') && <EquipoPendiente />}
       <SportPanel key={`${tab}:${initialMuscle}`} sport={tab} initialMuscle={initialMuscle} />
     </main>
   );
@@ -398,7 +414,15 @@ function Exercises({
   useLayoutEffect(() => {
     if (back && opened.current) window.scrollBy(0, opened.current.getBoundingClientRect().top - back.top);
   }, []);
-  const found = filterExercises(list, { q, place, muscle: muscle || null, level: level || null });
+  // «Con lo que tengo» solo existe en casa: al pasar a gimnasio se ven todos.
+  const equip = place === MINE && !lib.gear ? '' : place;
+  const found = filterExercises(list, {
+    q,
+    place: equip,
+    muscle: muscle || null,
+    level: level || null,
+    gear: lib.gear,
+  });
 
   return (
     <section aria-labelledby="ejercicios">
@@ -424,8 +448,11 @@ function Exercises({
           <div class="filter-pair">
             <div>
               <label for="ej-equipo">Equipo</label>
-              <select id="ej-equipo" value={place} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
-                {PLACE_OPTIONS.map(([v, l]) => (
+              <select id="ej-equipo" value={equip} onChange={(e) => setPlace((e.target as HTMLSelectElement).value)}>
+                {(lib.gear
+                  ? [PLACE_OPTIONS[0]!, [MINE, 'Con lo que tengo'] as [string, string], ...PLACE_OPTIONS.slice(1)]
+                  : PLACE_OPTIONS
+                ).map(([v, l]) => (
                   <option key={v} value={v}>
                     {l}
                   </option>
@@ -486,6 +513,12 @@ function Exercises({
                 <small class="muted">
                   {[x.muscle_groups.slice(0, 3).join(', '), levelOf(x.id)].filter(Boolean).join(' · ')}
                 </small>
+                {missingHere(x, lib).length > 0 && (
+                  <>
+                    <br />
+                    <small class="ex-warn">Te falta: {missingHere(x, lib).join(', ')}</small>
+                  </>
+                )}
                 {isDiscouraged(x, lib) && (
                   <>
                     <br />
