@@ -7,6 +7,8 @@ import { strengthCatalog } from '../../shared/combined-session';
 import type { TrainingProfile } from '../../shared/training-profile';
 import { weightOut, weightUnit } from '../../shared/units';
 import { localDb } from '../db/local';
+import { syncNow } from '../db/sync';
+import { refreshExerciseCatalog } from '../exercise-catalog';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from '../local-context';
 import { todayLocal } from '../today';
 import { getUnits } from '../units';
@@ -65,6 +67,17 @@ export function ComprasEquipo({
   const [list, setList] = useState<GearAdvice[]>([]);
   const [noBody, setNoBody] = useState(false);
   const [version, setVersion] = useState(0);
+
+  // Si se abre antes de sincronizar, faltan el peso corporal, los entrenos o el catálogo.
+  useEffect(() => {
+    let active = true;
+    void Promise.allSettled([syncNow(), refreshExerciseCatalog()]).then(() => {
+      if (active) setVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

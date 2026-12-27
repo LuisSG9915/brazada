@@ -1,4 +1,3 @@
-import { MiEquipoLink } from '../components/EquipoPendiente';
 import { homeCatalog } from '../../shared/home-catalog';
 import { NEEDS, NEED_LABEL, missingFor, resolveGear, type Need, type ResolvedGear } from '../../shared/home-gear';
 import { withPlanDose, type DayTraining, type PlanDose } from '../../shared/plan';
@@ -1006,7 +1005,6 @@ export function SugerenciaEntreno({
         </div>
         {tabs && (
           <div class="subbar-links">
-            <MiEquipoLink />
             <a class="link" href="/progreso/musculatura">
               Musculatura
             </a>

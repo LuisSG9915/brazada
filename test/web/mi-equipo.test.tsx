@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 const apiJson = vi.fn();
 vi.mock('../../src/web/api', async (orig) => ({ ...(await orig<any>()), apiJson: (...a: any[]) => apiJson(...a) }));
-vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+const syncNow = vi.fn(async () => ({ sent: 0, received: 0 }));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: () => syncNow() }));
 
 import { defaultTrainingProfile, type TrainingProfile } from '../../src/shared/training-profile';
 import { localDb } from '../../src/web/db/local';
@@ -226,4 +227,13 @@ it('«No me interesa» lo oculta 90 días', async () => {
   localStorage.setItem('brazada.gear_hidden', JSON.stringify(old));
   await open(profile(['mancuernas'], detail));
   expect(await screen.findByText(title)).toBeTruthy();
+});
+
+it('en un teléfono recién abierto sincroniza y luego recomienda', async () => {
+  syncNow.mockImplementationOnce(async () => {
+    await seedBody();
+    return { sent: 0, received: 1 };
+  });
+  await open(profile(['mancuernas'], detail));
+  expect((await within(await advice()).findAllByText(/^Par de /)).length).toBeGreaterThan(0);
 });

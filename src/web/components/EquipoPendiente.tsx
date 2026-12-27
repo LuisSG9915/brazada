@@ -10,11 +10,19 @@ const closed = () => {
   }
 };
 
-/** Entrena en casa y no ha dicho qué pesos ni qué banco tiene. Se cierra una vez y no vuelve. */
+/** Para quien entrena en casa: el acceso a su equipo y, si no ha dicho qué tiene, una tarjeta que se cierra una vez y no vuelve. */
 export function EquipoPendiente() {
   const [hidden, setHidden] = useState(closed);
   const tp = cachedTrainingProfile();
-  if (hidden || !tp?.activities.includes('casa') || tp.equipment?.casa_detalle) return null;
+  if (!tp?.activities.includes('casa')) return null;
+  if (hidden || tp.equipment?.casa_detalle)
+    return (
+      <p class="gear-link">
+        <a class="link" href="/perfil/equipo">
+          Mi equipo
+        </a>
+      </p>
+    );
   return (
     <section class="card" aria-labelledby="equipo-pendiente">
       <h2 id="equipo-pendiente">Dinos qué pesos tienes</h2>
@@ -39,11 +47,3 @@ export function EquipoPendiente() {
     </section>
   );
 }
-
-/** Solo para quien entrena en casa. */
-export const MiEquipoLink = () =>
-  cachedTrainingProfile()?.activities.includes('casa') ? (
-    <a class="link" href="/perfil/equipo">
-      Mi equipo
-    </a>
-  ) : null;

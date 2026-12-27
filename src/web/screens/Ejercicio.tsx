@@ -1,4 +1,4 @@
-import { EquipoPendiente, MiEquipoLink } from '../components/EquipoPendiente';
+import { EquipoPendiente } from '../components/EquipoPendiente';
 import type { ComponentChildren } from 'preact';
 import { isMobility, levelOf, type Level } from '../../shared/exercise-meta';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -144,7 +144,6 @@ export function Ejercicio({ onUseDraft }: { onUseDraft?: (href: string) => void 
           <h1>Ejercicio</h1>
         </div>
         <div class="subbar-links">
-          <MiEquipoLink />
           <a class="link" href="/progreso/musculatura">
             Musculatura
           </a>
