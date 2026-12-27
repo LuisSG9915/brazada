@@ -45,7 +45,7 @@ export async function transcribeMeal(
   const base64 = input.audio.slice(input.audio.indexOf('base64,') + 7);
   const t0 = Date.now();
   let text = '';
-  let status: 'ok' | 'invalid' | 'error' = 'invalid';
+  let status: 'ok' | 'invalid' | 'error';
   let error: string | null = null;
   try {
     text = (await (ctx.transcriber ?? whisper(env))(base64)).trim().slice(0, 500);

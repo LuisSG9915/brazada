@@ -12,7 +12,6 @@ import {
   move,
   type Point,
   type Pose,
-  type Side,
 } from './body';
 import {
   add,
@@ -51,16 +50,13 @@ import {
   type Move,
 } from './moves';
 import {
-  DOWN,
   FRONT,
   RIGHT,
   STAND,
   TALL,
-  UP,
   V,
   build,
   feet as feet3,
-  level,
   onHip,
   openArms,
   post,

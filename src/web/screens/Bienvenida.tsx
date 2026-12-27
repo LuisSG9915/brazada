@@ -30,6 +30,7 @@ import {
   NO_AGE_MESSAGE,
   type SafetyContext,
 } from '../../shared/safety';
+import type { ProfileData } from '../../shared/entities';
 import {
   ALLERGY_OPTIONS,
   CONDITION_OPTIONS,
@@ -141,7 +142,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     void localDb
       .table('profile')
       .get('profile')
-      .then((row: any) => {
+      .then((row: ProfileData | undefined) => {
         if (!row || touched.current) return;
         if (
           parseAllergies(row.allergies).length ||
@@ -227,7 +228,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
     setError('');
     try {
       if (!localSaved.current) {
-        const prev: any = (await localDb.table('profile').get('profile')) ?? {};
+        const prev: ProfileData = (await localDb.table('profile').get('profile')) ?? {};
         const now = new Date().toISOString();
         cacheGentleMode(edScreenPositive(screening));
         await save('profile', {

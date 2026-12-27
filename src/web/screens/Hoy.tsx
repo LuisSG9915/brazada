@@ -17,7 +17,7 @@ import { dayEntryOf, trainingForDate, type DayTraining } from '../../shared/plan
 import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
 import { type TrainingProfile } from '../../shared/training-profile';
-import { localDb, save, remove, restore, getRejected, clearRejected, type RejectedEntry } from '../db/local';
+import { localDb, remove, restore, getRejected, clearRejected, type RejectedEntry } from '../db/local';
 import { useActionToast } from '../components/ActionToast';
 import { canRetry, describeRejected, rejectedReasons, requeueRejected, type RejectedLine } from '../db/rejected-detail';
 import { weekReviewDue } from '../week-review-seen';
@@ -59,7 +59,7 @@ import { MoodPicker, MOOD_SAVED_EVENT } from '../components/MoodPicker';
 import { MovementGoalCard } from '../components/MovementGoalCard';
 import { isMovementProfile, movementDefaults, type MovementProfile } from '../../shared/movement-profile';
 import { getMovementProfile } from '../db/preferences';
-import { IconAlert, IconCheck, IconChevronLeft, IconChevronRight, IconUser, IconWifiOff } from '../components/Icons';
+import { IconAlert, IconChevronLeft, IconChevronRight, IconUser, IconWifiOff } from '../components/Icons';
 import { addDays, formatShortDateEs } from '../../shared/dates';
 import { getUserTz, queryDate, todayLocal } from '../today';
 import { localDay, type Day } from '../day-local';

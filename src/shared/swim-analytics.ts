@@ -205,7 +205,7 @@ export function computeSessionPaceDrift(sets: SwimAnalyticsSet[]): SessionPaceDr
 
   const driftS = round1(secondPace - firstPace);
   const driftPct = round1(((secondPace - firstPace) / firstPace) * 100);
-  let status: PaceDriftStatus = 'estable';
+  let status: PaceDriftStatus;
   if (driftPct <= -1.5) status = 'negativo';
   else if (driftPct <= 1.5) status = 'estable';
   else if (driftPct <= 4) status = 'leve';

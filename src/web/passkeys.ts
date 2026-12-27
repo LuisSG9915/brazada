@@ -1,4 +1,9 @@
-import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import {
+  startAuthentication,
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser';
 import { apiFetch, apiJson } from './api';
 
 /** La persona cerró el diálogo del sistema: no es un error. */
@@ -6,10 +11,13 @@ const cancelled = (e: unknown) => (e as Error)?.name === 'NotAllowedError' || (e
 
 /** true si entró; false si canceló. Lanza si falla. */
 export async function loginWithPasskey(): Promise<boolean> {
-  const o = await apiJson<{ challenge_id: string; options: any }>('/api/auth/passkey/options', {
-    method: 'POST',
-    body: '{}',
-  });
+  const o = await apiJson<{ challenge_id: string; options: PublicKeyCredentialRequestOptionsJSON }>(
+    '/api/auth/passkey/options',
+    {
+      method: 'POST',
+      body: '{}',
+    },
+  );
   let response;
   try {
     response = await startAuthentication({ optionsJSON: o.options });
@@ -26,10 +34,13 @@ export async function loginWithPasskey(): Promise<boolean> {
 }
 
 export async function registerPasskey(name: string): Promise<boolean> {
-  const o = await apiJson<{ challenge_id: string; options: any }>('/api/passkeys/register/options', {
-    method: 'POST',
-    body: '{}',
-  });
+  const o = await apiJson<{ challenge_id: string; options: PublicKeyCredentialCreationOptionsJSON }>(
+    '/api/passkeys/register/options',
+    {
+      method: 'POST',
+      body: '{}',
+    },
+  );
   let response;
   try {
     response = await startRegistration({ optionsJSON: o.options });

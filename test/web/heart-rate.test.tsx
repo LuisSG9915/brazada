@@ -160,7 +160,7 @@ it('sin permiso no pide nada al abrir y lo explica al tocar', async () => {
 
 it('en el descanso dice cuánto bajó; sobrevive a una recarga y guarda media y máximo', async () => {
   localStorage.setItem(HR_SENSOR_KEY, JSON.stringify({ id: 'AA', name: 'Banda' }));
-  let v = await start();
+  const v = await start();
   await waitFor(() => expect(native.connect).toHaveBeenCalled());
   clock();
   await emit('state', { state: 'connected' });
@@ -171,7 +171,7 @@ it('en el descanso dice cuánto bajó; sobrevive a una recarga y guarda media y 
   expect(screen.getByText('Pulso 120 · bajó 30')).toBeTruthy();
   vi.useRealTimers();
   v.unmount();
-  v = render(<ReproductorRutina />);
+  render(<ReproductorRutina />);
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
   fireEvent.click(await screen.findByRole('button', { name: /Terminé la serie/ }));
   expect((await screen.findByText(/Pulso medio/)).textContent).toMatch(/Pulso medio 1(49|50), máximo 150 lpm/);

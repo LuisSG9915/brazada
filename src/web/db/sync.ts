@@ -177,7 +177,7 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
 async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
   let sent = 0;
   let received = 0;
-  let more = false;
+  let more: boolean;
   let pulls = 0;
   do {
     const batch = await localDb.outbox.orderBy('seq').limit(SYNC_BATCH).toArray();

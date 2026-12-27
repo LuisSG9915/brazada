@@ -1,5 +1,4 @@
 import { ageOn } from './dates';
-import { hasPregnancyOrLactation } from './clinical';
 import { CRISIS_RESOURCES_LINE } from './crisis';
 
 /** Edad mínima para objetivos de déficit calórico. */

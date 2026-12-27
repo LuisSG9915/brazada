@@ -5,7 +5,6 @@ import { isLocalDate } from './dates';
 import { AI_NAME_MAX } from './entity-constants';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import { GRAM_SOURCES } from './kcal-range';
-import { DEVICE_METRICS } from './workout-metrics';
 import { PATTERN_IDS } from './breath/patterns';
 import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
 import { PROGRAM_DAYS_RE, PROGRAM_IDS } from './programs';
@@ -412,6 +411,9 @@ export const profileSchema = z.object({
   medications: opt(z.string().max(300)),
   updated_at: iso,
 });
+
+/** Perfil guardado en el teléfono: puede faltar cualquier campo. */
+export type ProfileData = Partial<z.infer<typeof profileSchema>>;
 
 export const ENTITY_SCHEMAS = {
   meal: mealSchema,

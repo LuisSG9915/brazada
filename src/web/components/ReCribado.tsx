@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { cacheGentleMode } from '../gentle-mode';
+import type { ProfileData } from '../../shared/entities';
 import {
   ED_SCREEN_QUESTIONS,
   ED_SUPPORT_MESSAGE,
@@ -48,7 +49,7 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
     setError('');
     try {
       const positive = edScreenPositive(answers);
-      const prev: any = (await localDb.table('profile').get('profile')) ?? {};
+      const prev: ProfileData = (await localDb.table('profile').get('profile')) ?? {};
       if (!positive && prev.ed_screen_positive === 1 && edPositiveLocked(prev.ed_screen_at, new Date())) {
         // Se conserva el resultado anterior (el servidor hace lo mismo): sin dar la vuelta a las protecciones.
         setKept(true);

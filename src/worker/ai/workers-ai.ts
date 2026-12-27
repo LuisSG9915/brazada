@@ -1,7 +1,13 @@
 import type { Env } from '../env';
 import type { AiProvider, AiRequest, AiTier } from './provider';
 
-type RunFn = (model: string, body: unknown, opts?: unknown) => Promise<any>;
+/** Lo que se lee de la respuesta; cambia según el modelo, así que nada se da por seguro. */
+type RunResult = {
+  choices?: Array<{ message?: { content?: unknown } }>;
+  response?: unknown;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+} | null;
+type RunFn = (model: string, body: unknown, opts?: unknown) => Promise<RunResult>;
 
 export const WORKERS_AI_MAX_TOKENS: Record<AiTier, number> = {
   standard: 2048,
@@ -105,7 +111,7 @@ export function workersAi(
       // Evita unhandledRejection si env.AI.run rechaza después de vencer el timeout.
       runPromise.catch(() => {});
       let timer: ReturnType<typeof setTimeout> | undefined;
-      let res: any;
+      let res: RunResult;
       try {
         res = await Promise.race([
           runPromise,

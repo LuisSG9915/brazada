@@ -1,4 +1,3 @@
-// @ts-ignore el tsconfig no carga tipos de Node
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, it } from 'vitest';
 

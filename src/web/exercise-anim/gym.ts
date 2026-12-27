@@ -12,21 +12,7 @@ import {
   type Pose,
   type Side,
 } from './body';
-import {
-  add,
-  armDir,
-  cord,
-  cos,
-  disc,
-  mixVec,
-  shadow,
-  sin,
-  solid,
-  unit,
-  type Piece,
-  type Pose3,
-  type Vec,
-} from './body3';
+import { add, armDir, cord, cos, mixVec, shadow, sin, solid, unit, type Piece, type Pose3, type Vec } from './body3';
 import { chestRow, seatedCalf, standCurl } from './dumbbells';
 import { RUN, WALK, gait, passing, still, type Gait } from './home';
 import {
@@ -49,7 +35,7 @@ import {
   toeOf,
   type Move,
 } from './moves';
-import { grip, inclinePress, nearChest, reps, rig, round } from './moves-more';
+import { grip, inclinePress, reps, rig, round } from './moves-more';
 import {
   K,
   SEAT,

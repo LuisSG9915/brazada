@@ -2,7 +2,7 @@
 // porque la CSP es script-src 'self'. Misma clave y colores que src/web/theme.ts, que luego toma el control.
 (function () {
   var pref = null;
-  try { pref = localStorage.getItem('brazada.theme'); } catch (e) { /* sin almacenamiento */ }
+  try { pref = localStorage.getItem('brazada.theme'); } catch { /* sin almacenamiento */ }
   var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   var theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;

@@ -1,26 +1,10 @@
-import {
-  BONES,
-  angle,
-  armAt,
-  armTo,
-  distance,
-  joint,
-  legAt,
-  legTo,
-  mix,
-  mixPoint,
-  move,
-  type Point,
-  type Pose,
-  type Side,
-} from './body';
+import { BONES, angle, armAt, armTo, joint, legAt, legTo, mix, mixPoint, move, type Point, type Pose } from './body';
 import {
   add,
   armDir,
   armIk,
   cos,
   cross,
-  hipOf,
   mixVec,
   shadow,
   shoulderOf,
@@ -39,7 +23,6 @@ import {
   bench,
   block,
   both,
-  feet,
   floor,
   kneeling,
   legs,
@@ -50,9 +33,7 @@ import {
 } from './moves';
 import { CRANK, cycling, grip, reps, rig, round } from './moves-more';
 import {
-  FRONT,
   RIGHT,
-  STAND,
   UP,
   V,
   build,
@@ -79,7 +60,6 @@ import {
   legNear,
   lieMat,
   loop,
-  lowLeg,
   stand,
 } from './stretches';
 

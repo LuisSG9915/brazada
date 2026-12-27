@@ -197,9 +197,9 @@ export function plannedExerciseEstimate(
     return { kcal: 0, carbs_bonus: 0, water_ml: 0 };
   }
   const hours = plan.minutes / 60;
-  let kcal = 0;
-  let carbShare = 0.5;
-  let waterPerHour = 400;
+  let kcal: number;
+  let carbShare: number;
+  let waterPerHour: number;
 
   if (plan.activity === 'natacion') {
     kcal = exerciseKcalNet(

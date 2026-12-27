@@ -12,7 +12,6 @@ import { apiJson } from '../api';
 import { navigateBack } from '../back';
 import { isDetailMode } from '../detail-mode';
 import { localDb } from '../db/local';
-import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { refreshExerciseCatalog } from '../exercise-catalog';
 import { ContinuarRutina, useGuidedStart } from '../components/RutinaPendiente';

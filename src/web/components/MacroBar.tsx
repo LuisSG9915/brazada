@@ -25,12 +25,12 @@ export function MacroBar({ label, unit, consumed, target, small, floats = 20, to
       </div>
       <div
         class={`lane-rope${ratio > 1 && !isGentleMode() ? ' over' : ''}`}
-        style={{ '--n': floats } as any}
+        style={{ '--n': floats }}
         role="img"
         aria-label={target ? `${label}: ${Math.round(ratio * 100)} % de la meta` : `${label}: sin meta`}
       >
         {Array.from({ length: floats }, (_, i) => (
-          <span key={i} style={{ '--i': i } as any} class={i < on ? 'on' : ''} />
+          <span key={i} style={{ '--i': i }} class={i < on ? 'on' : ''} />
         ))}
       </div>
     </div>

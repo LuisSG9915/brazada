@@ -4,7 +4,7 @@ import { plannedWeight, startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
 import { fmtWeight, weightUnit } from '../../shared/units';
-import { getUnits, inputToKgText, kgTextToInput, mToSwim, swimToM, swimUnit } from '../units';
+import { getUnits, inputToKgText, mToSwim, swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { planForDate } from '../../shared/training-profile';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';

@@ -166,8 +166,6 @@ export function heatLevelFor(series: number, period: MusclePeriod): HeatLevel {
   return series <= 12 ? 1 : series <= 28 ? 2 : 3;
 }
 
-const LABEL_OF: Record<MuscleGroup, string> = Object.fromEntries(MUSCLE_GROUPS) as Record<MuscleGroup, string>;
-
 const SWIM_WEIGHTS: Record<string, Partial<Record<MuscleGroup, number>>> = {
   patada: { pierna: 1, core: 0.5 },
   pull: { espalda: 1, hombro: 0.75, brazo: 0.5 },

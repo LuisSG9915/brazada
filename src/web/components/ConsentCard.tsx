@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isMinorProfile } from '../consent-gate';
 import { apiFetch } from '../api';
-import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { disableHcBackground } from '../health-bg';
 

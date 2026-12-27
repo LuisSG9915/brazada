@@ -28,7 +28,6 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
   const release = () => stream.getTracks().forEach((t) => t.stop());
   let settled = false;
   let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const finished = new Promise<Blob>((resolve, reject) => {
     rec.onstop = () => {
       clearTimeout(timer);
@@ -52,7 +51,7 @@ export async function startRecording(onAutoStop?: () => void): Promise<Recording
   });
   finished.catch(() => undefined);
   rec.start();
-  timer = setTimeout(() => {
+  const timer = setTimeout(() => {
     if (rec.state === 'recording') {
       rec.stop();
       onAutoStop?.();

@@ -60,6 +60,7 @@ import {
   type ConditionId,
 } from '../../shared/clinical';
 import { PREGNANCY_SUPPORT_MESSAGE } from '../../shared/safety';
+import type { ProfileData } from '../../shared/entities';
 import {
   getLocalReminders,
   isNativeReminders,
@@ -447,7 +448,7 @@ export function Perfil({
     setP({ ...p, [k]: (e.target as HTMLInputElement).value });
   };
 
-  const savedProfile = async () => (await localDb.table('profile').get('profile')) as Record<string, any> | undefined;
+  const savedProfile = async () => (await localDb.table('profile').get('profile')) as ProfileData | undefined;
 
   async function saveCuerpo(e: Event) {
     e.preventDefault();

@@ -146,7 +146,7 @@ it('voice.startRecording libera las pistas del micrófono y rechaza stop() si Me
   const fakeStream = { getTracks: () => [{ stop: stopTrack }] };
   const origMedia = navigator.mediaDevices;
   const origMR = (globalThis as any).MediaRecorder;
-  let mrInstance: any;
+  const recorders: any[] = [];
   class FakeMediaRecorder {
     state = 'inactive';
     mimeType = 'audio/webm';
@@ -154,7 +154,7 @@ it('voice.startRecording libera las pistas del micrófono y rechaza stop() si Me
     onstop: any = null;
     onerror: any = null;
     constructor(_s: any) {
-      mrInstance = this;
+      recorders.push(this);
     }
     start() {
       this.state = 'recording';
@@ -171,7 +171,7 @@ it('voice.startRecording libera las pistas del micrófono y rechaza stop() si Me
   (globalThis as any).MediaRecorder = FakeMediaRecorder;
   try {
     const rec = await actualVoice.startRecording();
-    mrInstance.onerror({ error: new Error('mic_fallo') });
+    recorders[0].onerror({ error: new Error('mic_fallo') });
     expect(stopTrack).toHaveBeenCalledTimes(1);
     await expect(rec.stop()).rejects.toThrow('mic_fallo');
   } finally {

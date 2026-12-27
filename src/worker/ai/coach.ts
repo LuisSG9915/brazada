@@ -70,7 +70,6 @@ const GOAL_LABEL: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = { swim: 'natación', gym: 'gimnasio', other: 'otro entreno' };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const fmt = (v: number | null | undefined, suffix = '') => (v == null ? '–' : `${v}${suffix}`);
 
 type DayRow = {
   local_date: string;

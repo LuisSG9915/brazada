@@ -7,6 +7,7 @@ import {
   type DerivedConstraints,
   type ReadinessSummary,
   type WorkoutHistoryRow,
+  type ReadinessInput,
 } from '../shared/readiness';
 import type { CatalogExercise } from '../shared/workout-templates';
 import { startingReductions, type StartingContext } from '../shared/starting-weight';
@@ -171,7 +172,7 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
 
   const derived = deriveReadinessAndConstraints({
     date,
-    wellness: wellness && !wellness.deleted_at ? (wellness as any) : null,
+    wellness: wellness && !wellness.deleted_at ? (wellness as ReadinessInput['wellness']) : null,
     workouts28d: allWorkouts,
     yesterdayGymMuscles,
   });

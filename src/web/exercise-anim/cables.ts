@@ -150,7 +150,6 @@ const pushTimes = (start: string, hold = 'Los codos no se mueven.', end = 'Sube 
 const lowCurl: Partial<Move> & Pick<Move, 'behind'> = {
   behind: (p) => floor(-60, 74) + tower(64, 14) + cable(wheelAt(64, 14), p.near.hand),
 };
-const PULLBOX: Move['box'] = [-72, -196, 160, 204];
 
 /* ── Barra ── */
 

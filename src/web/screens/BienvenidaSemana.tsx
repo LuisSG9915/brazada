@@ -6,6 +6,7 @@ import { fetchTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { useBackHandler } from '../back';
 import { localDb } from '../db/local';
 import { getMovementProfile } from '../db/preferences';
+import type { ProfileData } from '../../shared/entities';
 import { isMovementProfile, type MovementProfile } from '../../shared/movement-profile';
 
 type Value = Omit<TrainingProfile, 'updated_at'>;
@@ -44,7 +45,7 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
     let off = false;
     void (async () => {
       const p = await fetchTrainingProfile().catch(() => null);
-      const row: any = await localDb
+      const row: ProfileData | null | undefined = await localDb
         .table('profile')
         .get('profile')
         .catch(() => null);

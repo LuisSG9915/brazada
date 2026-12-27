@@ -318,11 +318,13 @@ export async function closeDay(
     return { date, remaining: rem, options: [], reason: 'nada_que_cerrar' };
   }
 
-  let [usual, recipes, tp] = await Promise.all([
+  const [frequent, userRecipes, tp] = await Promise.all([
     frequentFoods(env.DB, userId, addDays(date, -90), 30),
     loadUserRecipes(env.DB, userId),
     loadTrainingProfile(env.DB, userId),
   ]);
+  let usual = frequent;
+  let recipes = userRecipes;
   const have = haveTerms(input.have);
   if (have.length) {
     const match = (name: string) => have.some((t) => fold(name).includes(t));
