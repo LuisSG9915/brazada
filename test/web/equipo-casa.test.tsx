@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/preact';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 
 const apiJson = vi.fn();
 vi.mock('../../src/web/api', async (orig) => ({ ...(await orig<any>()), apiJson: (...a: any[]) => apiJson(...a) }));
@@ -134,7 +134,25 @@ it('sin conexión también es descanso cuando el plan ya cubrió sus días, y se
   expect(rest.today_plan?.activity).toBe('descanso');
   expect(rest.workout).toMatchObject({ kind: 'rest', rationale_es: expect.stringMatching(/toca descanso/) });
 
-  await localDb.meta.put({ key: `suggestion:${today}`, value: { ...first, requested: { mode: 'auto' } } });
+  await localDb.meta.put({ key: `suggestion:workout:${today}`, value: { ...first, requested: { mode: 'auto' } } });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/toca descanso/)).toBeTruthy();
+});
+
+it('al pasar de descanso a entreno sin conexión, conserva los límites que puso el servidor', async () => {
+  const today = todayLocal();
+  const plan = { id: 'pl', name: 'P', start_date: addDays(today, -2), weeks: 4, days_per_week: 2, status: 'activo' };
+  await localDb.table('plan').put(plan);
+  const rest = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  expect(rest.workout.kind).toBe('rest');
+  const constraints = { ...rest.constraints, codes: ['deuda_sueno', 'hold_progress'], rpe_max: 5 };
+  await localDb.meta.put({
+    key: `suggestion:workout:${today}`,
+    value: { ...rest, constraints, requested: { mode: 'auto' } },
+  });
+  // El mismo plan con más días: la semana del plan y su ajuste no cambian.
+  await localDb.table('plan').put({ ...plan, days_per_week: 7 });
+  render(<SugerenciaEntreno />);
+  await waitFor(() => expect(document.body.textContent).toMatch(/dormido poco varios días/));
+  expect(document.body.textContent).not.toMatch(/toca descanso/);
 });

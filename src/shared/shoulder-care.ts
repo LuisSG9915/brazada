@@ -1,8 +1,7 @@
-import { muscleOf } from './muscle-group';
 import type { ConstraintCode } from './readiness';
 import {
-  ALLOWED_SHOULDER_REHAB_IDS,
   estimateGymMinutes,
+  loadsShoulder,
   type CatalogExercise,
   type ShoulderCare,
   type SuggestedWorkout,
@@ -25,11 +24,10 @@ export function shoulderCare(a: {
   return loaded || a.upperSets >= UPPER_SETS_ENOUGH ? 'completo' : 'ligero';
 }
 
-type Catalog = ReadonlyMap<string, Pick<CatalogExercise, 'muscle_groups'>>;
+type Catalog = ReadonlyMap<string, Pick<CatalogExercise, 'id' | 'muscle_groups'>>;
 function isUpper(id: string, catalog: Catalog): boolean {
   const ex = catalog.get(id);
-  const m = ex && !ALLOWED_SHOULDER_REHAB_IDS.has(id) ? muscleOf(ex) : null;
-  return m === 'pecho' || m === 'espalda' || m === 'hombro';
+  return ex != null && loadsShoulder(ex);
 }
 /** ¿La rutina trae trabajo de pecho, espalda u hombro, aparte del preventivo? */
 export const hasUpperWork = (w: SuggestedWorkout, catalog: Catalog): boolean =>

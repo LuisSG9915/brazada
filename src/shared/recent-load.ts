@@ -3,7 +3,7 @@ import { isMobility } from './exercise-meta';
 import type { GymSession } from './gym-progression';
 import { muscleOf } from './muscle-group';
 import type { RecentLoad } from './rotation';
-import { ALLOWED_SHOULDER_REHAB_IDS, type CatalogExercise } from './workout-templates';
+import { loadsShoulder, type CatalogExercise } from './workout-templates';
 
 const DAYS = 7;
 const daysBetween = (from: string, to: string) =>
@@ -19,6 +19,7 @@ export function recentLoad(
   date: string,
 ): RecentLoad & { upperSets: number } {
   const muscles = new Map(catalog.map((e) => [e.id, muscleOf(e)]));
+  const upper = new Set(catalog.filter(loadsShoulder).map((e) => e.id));
   const from = addDays(date, -DAYS);
   const done = new Map<string, number>();
   let upperSets = 0;
@@ -37,8 +38,7 @@ export function recentLoad(
       if (!muscle) continue;
       const weight = 1 - (daysBetween(s.date, date) - 1) / DAYS;
       done.set(muscle, (done.get(muscle) ?? 0) + s.sets.length * weight);
-      const upper = muscle === 'pecho' || muscle === 'espalda' || muscle === 'hombro';
-      if (upper && !ALLOWED_SHOULDER_REHAB_IDS.has(id)) upperSets += s.sets.length;
+      if (upper.has(id)) upperSets += s.sets.length;
     }
   }
   return { load: (id) => done.get(muscles.get(id) ?? '') ?? 0, last, upperSets };

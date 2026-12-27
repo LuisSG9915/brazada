@@ -65,6 +65,13 @@ describe('dolor de cuello', () => {
     expect(c.labels_es.join()).toMatch(/Cuello sensible/);
   });
 
+  it('nada de colgarse; jalón y remos sí', () => {
+    const c = day(['cuello', 5]).constraints;
+    const hang = /dominada|colgad|colgarse/i;
+    expect(catalog.filter((e) => hang.test(e.name) && isExerciseAllowed(e, c)).map((e) => e.name)).toEqual([]);
+    for (const id of ['ex_jalon_pecho', 'ex_remo_sentado']) expect(allowed(id, c), id).toBe(true);
+  });
+
   it('todas las rutinas siguen completas y ninguna trae lo prohibido', () => {
     const { constraints: c } = day(['cuello', 5]);
     const list = filterGymTemplates(c, { mode: 'gym', duration_min: 45, goal: 'ganar' }, catalog);

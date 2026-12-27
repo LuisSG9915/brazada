@@ -322,7 +322,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     const entry = (await localWeekEntries([date]))?.[0];
     const trained = rawWorkouts.some((w) => w.local_date === date);
     if (entry && !trained && entry.activity !== cached.today_plan.activity)
-      return buildLocalFallback(date, { mode: 'auto', duration_min: entry.minutes });
+      return buildLocalFallback(date, { mode: 'auto', duration_min: entry.minutes }, cached.constraints);
   }
   const home = cached.workout.activity === 'casa';
   const gearChanged = home && cached.gear_key != null && cached.gear_key !== gearKey(tp);

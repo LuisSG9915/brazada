@@ -962,7 +962,7 @@ const NECK_STRAIN_IDS = new Set([
   'fx_Cable_Seated_Lateral_Raise',
 ]);
 const NECK_STRAIN_NAME =
-  /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
+  /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bdominadas?\b|\bcolgad[ao]\b|\bcolgarse\b|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
 
 /**
  * Cuidado del hombro la víspera de nadar. `ligero`: pecho y espalda sí, con pocas series, sin nada por encima de la cabeza;
@@ -1038,6 +1038,7 @@ export function isExerciseAllowed(
 
   if (protectShoulders === 'ligero' && !ALLOWED_SHOULDER_REHAB_IDS.has(ex.id)) {
     if (muscles[0] === 'hombro' || ex.id === 'fx_Overhead_Slam' || ex.id === 'fx_Kettlebell_Windmill') return false;
+    if (ex.id === 'fx_Dumbbell_One-Arm_Triceps_Extension') return false;
     if (/sobre la cabeza|\bfondos\b/.test(fold(ex.name))) return false;
   }
   if (protectShoulders === 'completo') {
@@ -1046,6 +1047,13 @@ export function isExerciseAllowed(
   }
 
   return true;
+}
+
+/** ¿Cansa el hombro para nadar? Pecho, espalda alta y hombro; no la espalda baja ni los ejercicios preventivos. */
+export function loadsShoulder(ex: Pick<CatalogExercise, 'id' | 'muscle_groups'>): boolean {
+  return (
+    !ALLOWED_SHOULDER_REHAB_IDS.has(ex.id) && ['pecho', 'espalda', 'hombro'].includes(fold(ex.muscle_groups[0] ?? ''))
+  );
 }
 
 /** Series de un ejercicio ajustadas a la duración y al estado del día. */
@@ -1555,17 +1563,9 @@ export function filterGymTemplates(
       return false;
     }
     if (codes.has('sin_impacto_pierna') && t.id === 'gym_pierna_potencia') return false;
-    if (
-      place === 'casa' &&
-      t.id !== 'gym_casa_fuerza_core' &&
-      t.id !== 'gym_core_movilidad' &&
-      t.id !== 'gym_hombro_core'
-    ) {
-      return false;
-    }
-    if (place === 'ligas' && t.id !== 'gym_ligas_seco' && t.id !== 'gym_hombro_core' && t.id !== 'gym_core_movilidad') {
-      return false;
-    }
+    // La rutina hecha para el otro lugar no va; las demás entran si alcanza el equipo.
+    if (place === 'casa' && t.id === 'gym_ligas_seco') return false;
+    if (place === 'ligas' && t.id === 'gym_casa_fuerza_core') return false;
     return true;
   });
 
@@ -1708,7 +1708,8 @@ function pickGymOption(
   const careful = constraints.codes.includes('solo_recuperacion') || constraints.codes.includes('sin_empuje_hombro');
   const strength = options.filter((o) => !GENTLE_TEMPLATES.has(o.template.id));
   if (!recent || careful || strength.length === 0) return options[0];
-  const full = prefs.mode === 'gym' ? strength.filter((o) => !NO_GYM_TEMPLATES.has(o.template.id)) : strength;
+  const atGym = prefs.mode === 'gym' && prefs.place !== 'casa' && prefs.place !== 'ligas';
+  const full = atGym ? strength.filter((o) => !NO_GYM_TEMPLATES.has(o.template.id)) : strength;
   const ids = (o: (typeof options)[number]) => (o.resolved.gym_exercises ?? []).map((e) => e.exercise_id);
   return leastTrained(full.length > 1 ? full : strength, ids, date, recent) ?? options[0];
 }

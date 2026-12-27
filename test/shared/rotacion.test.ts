@@ -66,6 +66,11 @@ describe('rutinas sin IA', () => {
     expect(new Set(ids).size).toBeGreaterThanOrEqual(3);
   });
 
+  it.each(['casa', 'ligas'] as const)('sin semana configurada y eligiendo «%s», tampoco repite', (place) => {
+    const ids = simulate({ prefs: { place } }, 2, 8);
+    expect(repeats(ids)).toBe(0);
+  });
+
   it('trabaja lo que lleva más tiempo sin entrenarse', () => {
     const sessions = new Map<string, GymSession[]>();
     const three = (date: string) => [

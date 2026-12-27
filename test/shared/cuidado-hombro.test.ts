@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { tomorrowNote } from '../../src/shared/day-builders';
 import type { GymSession } from '../../src/shared/gym-progression';
+import { homeCatalog } from '../../src/shared/home-catalog';
 import { muscleOf } from '../../src/shared/muscle-group';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
 import { recentLoad } from '../../src/shared/recent-load';
-import { easeUpperBody, shoulderCare } from '../../src/shared/shoulder-care';
+import { easeUpperBody, hasUpperWork, shoulderCare } from '../../src/shared/shoulder-care';
 import {
   buildDeterministicSuggestion,
   filterGymTemplates,
@@ -12,6 +13,7 @@ import {
   type ShoulderCare,
 } from '../../src/shared/workout-templates';
 import { seededCatalog } from '../helpers/catalog';
+import { homeGear, pairs } from '../helpers/gear';
 import { daysFrom, logWorkout } from '../helpers/weeks';
 
 const catalog = seededCatalog();
@@ -50,6 +52,7 @@ it('ligero deja pecho y espalda, sin nada por encima de la cabeza ni fondos', ()
     expect(allowed(id, 'ligero'), id).toBe(true);
   const risky = /press (militar|de hombro|arnold)|sobre la cabeza|fondos|parada de manos|thruster|turco|azote/i;
   expect(catalog.filter((e) => risky.test(e.name) && allowed(e.id, 'ligero')).map((e) => e.name)).toEqual([]);
+  expect(allowed('fx_Dumbbell_One-Arm_Triceps_Extension', 'ligero')).toBe(false);
   for (const id of ['ex_press_banca', 'ex_remo_mancuerna']) expect(allowed(id, 'completo'), id).toBe(false);
 });
 
@@ -97,34 +100,86 @@ it('el aviso no dice «mejor piernas y core» si la rutina trae pecho o espalda'
   );
 });
 
-it('pesas y natación alternadas, cuatro semanas: pecho y espalda salen cada semana, y al llegar a 8 series descansan', () => {
-  const sessions = new Map<string, GymSession[]>();
-  const log: { date: string; care: ShoulderCare; muscles: Set<string | null> }[] = [];
-  for (const date of daysFrom('2026-12-01', 14, 2)) {
-    const recent = recentLoad(sessions, catalog, date);
-    const care = shoulderCare({ swimsTomorrow: true, upperSets: recent.upperSets, codes: [] })!;
-    const w = easeUpperBody(
-      buildDeterministicSuggestion({
-        date,
-        ...day(),
-        prefs: { mode: 'gym', duration_min: 60, goal: 'mantener', protectShoulders: care, noSwimFallback: true },
-        poolLengthM: 25,
-        catalog,
-        recent,
-      }),
-      care,
-      byId,
-      60,
-    );
-    logWorkout(sessions, w, date);
-    log.push({ date, care, muscles: new Set(w.gym_exercises!.map((e) => muscleOf(byId.get(e.exercise_id)!))) });
-  }
-  for (let i = 0; i + 4 <= log.length; i++) {
-    const week = new Set(log.slice(i, i + 4).flatMap((d) => [...d.muscles]));
-    expect(week.has('pecho'), log[i]!.date).toBe(true);
-    expect(week.has('espalda'), log[i]!.date).toBe(true);
-    expect(week.has('pierna'), log[i]!.date).toBe(true);
-  }
-  for (const d of log)
-    if (d.care === 'completo') expect(d.muscles.has('pecho') || d.muscles.has('espalda')).toBe(false);
+it('la espalda baja no cuenta como trabajo de hombro', () => {
+  const ten = { date: '2026-12-09', sets: Array.from({ length: 10 }, () => ({ reps: 10, weight_kg: null, rir: 2 })) };
+  const past = new Map([
+    ['ex_superman', [ten]],
+    ['ex_peso_muerto', [ten]],
+  ]);
+  expect(recentLoad(past, catalog, '2026-12-10').upperSets).toBe(0);
+  const w = {
+    kind: 'gym',
+    gym_exercises: [{ exercise_id: 'ex_superman', name: 'Superman', sets: 3, reps: 12, rir: 2 }],
+  };
+  expect(hasUpperWork(w as never, byId)).toBe(false);
+  expect(easeUpperBody(w as never, 'ligero', byId, 45)).toBe(w as never);
 });
+
+const homeSetup = (gear: ReturnType<typeof homeGear>) => {
+  const starting = {
+    date: '2026-12-01',
+    sessions: new Map(),
+    lifts: [],
+    bodyKg: 75,
+    sex: 'M',
+    beginner: false,
+    reduce: {},
+  };
+  return {
+    prefs: { mode: 'casa' as const, allowedPlaces: gear.places },
+    cat: homeCatalog(catalog, { gear, starting: starting as never, goal: 'mantener', minRir: 1 }),
+    home: { catalog, gear },
+  };
+};
+it.each([
+  ['gimnasio', { prefs: { mode: 'gym' as const }, cat: catalog, home: undefined }, ['pecho', 'espalda', 'pierna']],
+  [
+    'casa con mancuernas',
+    homeSetup(homeGear({ dumbbells: pairs([5, 2], [8, 2], [12, 2]) })),
+    ['pecho', 'espalda', 'pierna'],
+  ],
+  // Sin nada para jalar no hay ejercicio de espalda alta.
+  ['casa sin equipo', homeSetup(homeGear({}, [])), ['pecho', 'pierna']],
+])(
+  'pesas y natación alternadas, cuatro semanas en %s: todo sale cada semana, y con 8 series descansa',
+  (_n, setup, must) => {
+    const sessions = new Map<string, GymSession[]>();
+    const log: { date: string; care: ShoulderCare; upper: boolean; muscles: Set<string | null> }[] = [];
+    for (const date of daysFrom('2026-12-01', 14, 2)) {
+      const recent = recentLoad(sessions, catalog, date);
+      const care = shoulderCare({ swimsTomorrow: true, upperSets: recent.upperSets, codes: [] })!;
+      const w = easeUpperBody(
+        buildDeterministicSuggestion({
+          date,
+          ...day(),
+          prefs: {
+            duration_min: 60,
+            goal: 'mantener',
+            protectShoulders: care,
+            noSwimFallback: true,
+            ...setup.prefs,
+          },
+          poolLengthM: 25,
+          catalog: setup.cat,
+          ...(setup.home ? { home: setup.home } : {}),
+          recent,
+        }),
+        care,
+        byId,
+        60,
+      );
+      logWorkout(sessions, w, date);
+      log.push({
+        date,
+        care,
+        upper: hasUpperWork(w, byId),
+        muscles: new Set(w.gym_exercises!.map((e) => muscleOf(byId.get(e.exercise_id)!))),
+      });
+    }
+    for (let i = 0; i + 4 <= log.length; i++) {
+      const week = new Set(log.slice(i, i + 4).flatMap((d) => [...d.muscles]));
+      for (const m of must) expect(week.has(m as never), `${m} ${log[i]!.date}`).toBe(true);
+    }
+    for (const d of log) if (d.care === 'completo') expect(d.upper).toBe(false);
+  },
+);
