@@ -6,6 +6,14 @@ import {
   getTodayWorkoutSuggestion,
   summarizeWorkoutSuggestion,
 } from '../../src/worker/suggestions/suggest';
+import {
+  PARITY_BODY_KG,
+  PARITY_DATE,
+  PARITY_LOG,
+  PARITY_PROFILE,
+  PARITY_RESULT,
+  summary,
+} from '../helpers/home-parity';
 import { NEEDS } from '../../src/shared/home-gear';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { defaultTrainingProfile, type DayPlanEntry, type TrainingProfile } from '../../src/shared/training-profile';
@@ -1390,4 +1398,23 @@ it('en el gimnasio el inventario de casa no cambia nada', async () => {
     .bind(JSON.stringify({ natacion: [], gimnasio: ['mancuernas', 'barra'], casa: ['mancuernas'] }))
     .run();
   expect((await gen({})).workout).toEqual(withGear);
+});
+
+it('en casa, el servidor da lo mismo que el teléfono sin conexión', async () => {
+  const p = PARITY_PROFILE;
+  await saveTraining({ activities: p.activities, equipment: p.equipment, days: { ...p.week } });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES ('b1','u1','2026-12-01',?,?)",
+    ).bind(PARITY_BODY_KG, NOW),
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES ('w1','u1',?,'gym',45,'manual',?)",
+    ).bind(PARITY_LOG.date, NOW),
+    ...[1, 2, 3].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,user_id,workout_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'u1','w1',?,?,?,?,?,?)",
+      ).bind(`g${ord}`, ord, PARITY_LOG.exercise_id, PARITY_LOG.reps, PARITY_LOG.weight_kg, PARITY_LOG.rir, NOW),
+    ),
+  ]);
+  expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_RESULT);
 });

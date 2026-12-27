@@ -1,0 +1,105 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/preact';
+
+const apiJson = vi.fn();
+vi.mock('../../src/web/api', async (orig) => ({ ...(await orig<any>()), apiJson: (...a: any[]) => apiJson(...a) }));
+vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
+
+import { NEEDS } from '../../src/shared/home-gear';
+import type { SuggestedWorkout } from '../../src/shared/workout-templates';
+import { localDb } from '../../src/web/db/local';
+import { loadLibrary } from '../../src/web/picked-session';
+import { FichaEjercicio } from '../../src/web/screens/FichaEjercicio';
+import { SugerenciaEntreno, buildLocalFallback } from '../../src/web/screens/SugerenciaEntreno';
+import { loadSwapOptions } from '../../src/web/swap-options';
+import { todayLocal } from '../../src/web/today';
+import { seededCatalog } from '../helpers/catalog';
+import {
+  PARITY_BODY_KG,
+  PARITY_DATE,
+  PARITY_LOG,
+  PARITY_PROFILE,
+  PARITY_RESULT,
+  summary,
+} from '../helpers/home-parity';
+
+const saveProfile = (over: object = {}) =>
+  localStorage.setItem('brazada.training_profile', JSON.stringify({ ...PARITY_PROFILE, ...over }));
+
+beforeEach(async () => {
+  apiJson.mockReset();
+  apiJson.mockRejectedValue(new TypeError('offline'));
+  localStorage.clear();
+  await Promise.all(localDb.tables.map((t) => t.clear()));
+  await localDb.exercises.bulkPut(seededCatalog() as never);
+  await localDb.table('body_metric').put({ id: 'b1', local_date: '2026-12-01', weight_kg: PARITY_BODY_KG });
+  await localDb.table('workout').put({ id: 'w1', local_date: PARITY_LOG.date, kind: 'gym', duration_min: 45 });
+  await localDb
+    .table('gym_set')
+    .bulkPut([1, 2, 3].map((ord) => ({ ...PARITY_LOG, id: `g${ord}`, workout_id: 'w1', ord })));
+  saveProfile();
+});
+afterEach(cleanup);
+
+it('sin conexión, en casa da lo mismo que el servidor', async () => {
+  const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
+  expect(summary(workout)).toEqual(PARITY_RESULT);
+});
+
+it('«Cambiar» en casa solo ofrece lo que se puede hacer, con pesos que hay', async () => {
+  const { workout } = await buildLocalFallback(PARITY_DATE, { mode: 'auto', duration_min: 45 });
+  for (const current of workout.gym_exercises!) {
+    const options = await loadSwapOptions(PARITY_DATE, workout, current);
+    expect(options.filter((o) => NEEDS[o.exercise_id]).map((o) => o.exercise_id)).toEqual([]);
+    for (const o of options)
+      if (o.place === 'mancuernas' && o.est_weight_kg != null) expect([5, 8, 15]).toContain(o.est_weight_kg);
+  }
+});
+
+it('las sesiones listas de casa se pueden hacer; en el gimnasio no se mira el inventario', async () => {
+  const home = await loadLibrary(PARITY_DATE);
+  const used = (l: typeof home) => l.sessions.flatMap((s) => s.workout?.gym_exercises ?? []).map((e) => e.exercise_id);
+  expect(used(home).length).toBeGreaterThan(10);
+  expect(used(home).filter((id) => NEEDS[id])).toEqual([]);
+  expect(home.gear?.bench).toBe('no');
+  saveProfile({
+    activities: ['gimnasio'],
+    equipment: { ...PARITY_PROFILE.equipment, gimnasio: ['mancuernas', 'barra', 'maquinas', 'poleas'] },
+  });
+  expect((await loadLibrary(PARITY_DATE)).gear).toBeNull();
+});
+
+it('las alternativas de la ficha en casa se pueden hacer', async () => {
+  const few = ['fx_Dumbbell_Floor_Press', 'fx_Dumbbell_Bench_Press', 'ex_aperturas', 'ex_lagartijas', 'ex_press_banca'];
+  await localDb.exercises.clear();
+  await localDb.exercises.bulkPut(seededCatalog().filter((e) => few.includes(e.id)) as never);
+  render(<FichaEjercicio id="fx_Dumbbell_Floor_Press" />);
+  const section = (await screen.findByRole('heading', { name: 'Alternativas suaves' })).parentElement!;
+  expect(within(section).getByRole('link', { name: /Lagartijas/ })).toBeTruthy();
+  expect(within(section).queryByRole('link', { name: /banca|Aperturas|Press de pecho/ })).toBeNull();
+});
+
+it('sin conexión, si cambió el equipo se rehace la rutina sin aceptar y no la aceptada', async () => {
+  const today = todayLocal();
+  const { workout } = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  const [first, ...rest] = workout.gym_exercises!;
+  const old: SuggestedWorkout = {
+    ...workout,
+    gym_exercises: [{ ...first!, exercise_id: 'fx_Dumbbell_Bench_Press', name: 'Press de banca viejo' }, ...rest],
+  };
+  const cached = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  const put = (accepted: number | null) =>
+    localDb.meta.put({
+      key: `suggestion:workout:${today}`,
+      value: { ...cached, id: 's1', accepted, workout: old, gear_key: 'otro equipo' },
+    });
+  await put(1);
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Press de banca viejo')).toBeTruthy();
+  cleanup();
+  await put(null);
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(new RegExp(first!.name))).toBeTruthy();
+  expect(screen.queryByText('Press de banca viejo')).toBeNull();
+});

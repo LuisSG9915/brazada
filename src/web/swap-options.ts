@@ -2,9 +2,13 @@ import { strengthCatalog } from '../shared/combined-session';
 import { addDays } from '../shared/dates';
 import { swapOptions } from '../shared/exercise-swap';
 import { withPlanDose } from '../shared/plan';
+import { homeCatalog } from '../shared/home-catalog';
+import { resolveGear } from '../shared/home-gear';
+import { GOAL_RANGES, type Goal } from '../shared/progression';
 import { withStartingWeights } from '../shared/starting-weight';
 import { allowedPlaces, planForDate } from '../shared/training-profile';
-import type { SuggestedGymExercise, SuggestedWorkout } from '../shared/workout-templates';
+import { minRirFor, type SuggestedGymExercise, type SuggestedWorkout } from '../shared/workout-templates';
+import { localDb } from './db/local';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
 import { cachedTrainingProfile } from './training-profile';
 
@@ -18,26 +22,26 @@ export async function loadSwapOptions(
     date,
     await localYesterdayMuscles(date),
   );
-  const starting = await loadStartingContext(date, {
-    constraints: withPlanDose(constraints, plan_dose),
-    readiness,
-    beginner,
-  });
+  const planned = withPlanDose(constraints, plan_dose);
+  const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
   const tp = cachedTrainingProfile();
   const home = workout.activity === 'casa';
-  const safe = strengthCatalog(catalog, readiness, constraints, beginner);
+  const gear = home ? resolveGear(tp) : undefined;
+  const saved = String((await localDb.table('profile').get('profile'))?.goal);
+  const goal = saved in GOAL_RANGES ? (saved as Goal) : 'mantener';
+  const usable = gear ? homeCatalog(catalog, { gear, starting, goal, minRir: minRirFor(planned) }) : catalog;
+  const safe = strengthCatalog(usable, readiness, constraints, beginner);
   // El que se cambia puede no ser apto hoy; aun así dice qué músculo toca.
   const now = catalog.find((e) => e.id === current.exercise_id);
   const options = swapOptions(current, workout, {
     catalog: now && !safe.includes(now) ? [...safe, now] : safe,
     constraints,
-    allowedPlaces: tp?.activities.length
-      ? allowedPlaces(tp, home ? 'casa' : 'gimnasio')
-      : home
-        ? new Set(['casa'])
-        : undefined,
+    allowedPlaces: gear?.places ?? (tp?.activities.length ? allowedPlaces(tp, 'gimnasio') : undefined),
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
     known: new Set(starting.lifts.map((l) => l.exercise_id)),
   });
-  return withStartingWeights({ ...workout, gym_exercises: options }, starting).gym_exercises ?? [];
+  return (
+    withStartingWeights({ ...workout, gym_exercises: options }, { ...starting, ...(gear ? { gear } : {}) })
+      .gym_exercises ?? []
+  );
 }

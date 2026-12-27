@@ -4,10 +4,14 @@ import { listSessions, muscleOf, type SessionOption, type WorkoutRow } from '../
 import { withPlanDose } from '../shared/plan';
 import type { DerivedConstraints, ReadinessSummary } from '../shared/readiness';
 import { needsLowImpact, strengthCatalog } from '../shared/combined-session';
+import { homeCatalog } from '../shared/home-catalog';
+import { missingFor, resolveGear, type ResolvedGear } from '../shared/home-gear';
+import { GOAL_RANGES, type Goal } from '../shared/progression';
 import { allowedPlaces } from '../shared/training-profile';
 import {
   isExerciseAllowed,
   isJumpExercise,
+  minRirFor,
   type CatalogExercise,
   type SuggestedWorkout,
 } from '../shared/workout-templates';
@@ -21,6 +25,8 @@ export type Library = {
   catalog: CatalogExercise[];
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  /** Equipo de casa; `null` si las sesiones son de gimnasio. */
+  gear: ResolvedGear | null;
 };
 
 /** Lo que hoy no conviene: dolor, fatiga o saltos que habría que cambiar. */
@@ -28,8 +34,12 @@ export const isDiscouraged = (ex: CatalogExercise, lib: Library): boolean =>
   !isExerciseAllowed(ex, lib.constraints) ||
   (needsLowImpact(lib.readiness, lib.constraints) != null && isJumpExercise(ex));
 
+/** Lo que falta para hacerlo en casa; vacío en el gimnasio. */
+export const missingHere = (ex: CatalogExercise, lib: Pick<Library, 'gear'>): string[] =>
+  lib.gear ? missingFor(ex, lib.gear) : [];
+
 /** Sesiones y ejercicios de la fecha, armados con lo guardado en el teléfono. */
-export async function loadLibrary(date: string, durationMin = 45): Promise<Library> {
+export async function loadLibrary(date: string, durationMin = 45, place?: 'casa' | 'gimnasio'): Promise<Library> {
   const [{ catalog, ownExercises, readiness, constraints, beginner, plan_dose }, profile] = await Promise.all([
     localYesterdayMuscles(date).then((m) => loadLocalContext(date, m)),
     localDb.table('profile').get('profile'),
@@ -37,7 +47,12 @@ export async function loadLibrary(date: string, durationMin = 45): Promise<Libra
   const pool = profile?.pool_length_m === 50 ? 50 : 25;
   const tp = cachedTrainingProfile();
   const acts = tp?.activities ?? [];
-  const gymActivity = acts.includes('casa') && !acts.includes('gimnasio') ? 'casa' : 'gimnasio';
+  const gymActivity = place ?? (acts.includes('casa') && !acts.includes('gimnasio') ? 'casa' : 'gimnasio');
+  const gear = gymActivity === 'casa' ? resolveGear(tp) : null;
+  const planned = withPlanDose(constraints, plan_dose);
+  const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
+  const goal = String(profile?.goal) in GOAL_RANGES ? (profile!.goal as Goal) : 'mantener';
+  const usable = gear ? homeCatalog(catalog, { gear, starting, goal, minRir: minRirFor(planned) }) : catalog;
   const sessions = listSessions({
     durationMin,
     constraints,
@@ -45,17 +60,18 @@ export async function loadLibrary(date: string, durationMin = 45): Promise<Libra
     medianSwimM: readiness.median_swim_m,
     // Sin perfil no se dan por hechas las paletas, igual que en la sugerencia.
     swimEquipment: tp && acts.includes('natacion') ? tp.equipment.natacion : ['aletas', 'pull_buoy', 'snorkel'],
-    catalog: strengthCatalog(catalog, readiness, constraints, beginner),
-    ...(tp && acts.includes(gymActivity) ? { allowedPlaces: allowedPlaces(tp, gymActivity) } : {}),
+    catalog: strengthCatalog(usable, readiness, constraints, beginner),
+    ...(gear
+      ? { allowedPlaces: gear.places, home: { catalog, gear } }
+      : tp && acts.includes('gimnasio')
+        ? { allowedPlaces: allowedPlaces(tp, 'gimnasio') }
+        : {}),
     gymActivity,
   });
-  const starting = await loadStartingContext(date, {
-    constraints: withPlanDose(constraints, plan_dose),
-    readiness,
-    beginner,
-  });
+  const weighed = { ...starting, ...(gear ? { gear } : {}) };
   return {
-    sessions: sessions.map((s) => ({ ...s, workout: s.workout && withStartingWeights(s.workout, starting) })),
+    gear,
+    sessions: sessions.map((s) => ({ ...s, workout: s.workout && withStartingWeights(s.workout, weighed) })),
     catalog: [...catalog, ...ownExercises],
     readiness,
     constraints,

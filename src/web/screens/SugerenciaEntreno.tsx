@@ -1,3 +1,5 @@
+import { homeCatalog } from '../../shared/home-catalog';
+import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
 import { withPlanDose, type DayTraining, type PlanDose } from '../../shared/plan';
 import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
@@ -39,6 +41,7 @@ import {
   buildDeterministicSuggestion,
   type CardioBlock,
   type GymPlace,
+  minRirFor,
   type SuggestPrefs,
   type SuggestedWorkout,
   type SwimFocus,
@@ -80,6 +83,8 @@ import { EQUIP_LABEL } from '../components/TrainingProfileForm';
 import { GOAL_RANGES, doseText, isTimedExercise, type Goal } from '../../shared/progression';
 
 type SuggestionApiResponse = {
+  /** Equipo de casa con que se guardó, para rehacerla sin conexión si cambia. */
+  gear_key?: string;
   id?: string;
   for_date?: string;
   accepted?: number | null;
@@ -246,6 +251,10 @@ function summarizeForHoy(id: string | undefined, w: SuggestedWorkout, accepted: 
   return { id: id ?? 'local', kind: w.kind, title: w.title, summary, accepted };
 }
 
+/** Cambia cuando cambia el equipo de casa. */
+const gearKey = (tp: ReturnType<typeof cachedTrainingProfile>): string =>
+  JSON.stringify([tp?.equipment?.casa ?? [], tp?.equipment?.casa_detalle ?? null]);
+
 /** Junta límites: manda siempre el más prudente. */
 const strictest = (a: DerivedConstraints, b: DerivedConstraints): DerivedConstraints => ({
   ...a,
@@ -265,15 +274,13 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   if (cached.accepted !== 1 && (cached.plan_dose?.key ?? '') !== (plan_dose?.key ?? '')) {
     return buildLocalFallback(date, { mode: 'auto', duration_min: minutes });
   }
-  if (!wellness || wellness.deleted_at) return cached;
   const done = isSuggestionDone(
     cached.workout,
     rawWorkouts.filter((w) => w.local_date === date),
   );
-  // Solo se compara el check-in: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
-  const worse = !done && checkinWorsened(cached, { readiness, constraints });
-  if (worse && cached.accepted !== 1) {
-    const fresh = await buildLocalFallback(
+  /** La misma petición, armada otra vez con lo de hoy. */
+  const rebuild = async () => ({
+    ...(await buildLocalFallback(
       date,
       {
         mode: 'auto',
@@ -283,35 +290,42 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
         ...(cached.combine_requested ? { combine: cached.combine_requested } : {}),
       },
       cached.constraints,
-    );
-    return {
-      ...fresh,
-      duration_min: cached.duration_min,
-      place: cached.place,
-      combine_requested: cached.combine_requested,
-      requested: cached.requested,
-    };
-  }
+    )),
+    duration_min: cached.duration_min,
+    place: cached.place,
+    combine_requested: cached.combine_requested,
+    requested: cached.requested,
+  });
   const tp = cachedTrainingProfile();
   const home = cached.workout.activity === 'casa';
+  const gearChanged = home && cached.gear_key != null && cached.gear_key !== gearKey(tp);
+  if (gearChanged && cached.accepted !== 1 && !done) return rebuild();
+  if (!wellness || wellness.deleted_at) return cached;
+  // Solo se compara el check-in: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
+  const worse = !done && checkinWorsened(cached, { readiness, constraints });
+  if (worse && cached.accepted !== 1) return rebuild();
+  const planned = withPlanDose(constraints, plan_dose);
+  const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
+  const gear = home ? resolveGear(tp) : undefined;
+  const kept = [
+    ...(cached.workout.gym_exercises ?? []),
+    ...(cached.workout.warmup_block?.exercises ?? []),
+    ...(cached.workout.cardio_block ? [cached.workout.cardio_block] : []),
+  ].map((e) => e.exercise_id);
+  const goal = toGoal((await localDb.table('profile').get('profile'))?.goal);
   const workout = withoutUnsafeJumps(cached.workout, {
     durationMin: minutes,
     readiness,
     constraints,
-    catalog,
-    allowedPlaces: tp?.activities.length
-      ? allowedPlaces(tp, home ? 'casa' : 'gimnasio')
-      : home
-        ? new Set(['casa'])
+    catalog: gear ? homeCatalog(catalog, { gear, starting, goal, minRir: minRirFor(planned) }, kept) : catalog,
+    allowedPlaces: gear
+      ? gear.places
+      : tp?.activities.length
+        ? allowedPlaces(tp, 'gimnasio')
         : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions,
     holdProgress: shouldHoldProgress(constraints),
     protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
-    beginner,
-  });
-  const starting = await loadStartingContext(date, {
-    constraints: withPlanDose(constraints, plan_dose),
-    readiness,
     beginner,
   });
   // El servidor ve más (descarga, deuda de sueño, reloj): se conserva lo que ya había frenado.
@@ -319,7 +333,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   starting.reduce.deload ||= cached.constraints.codes.includes('descarga');
   // Teléfono aún sin peso ni registros: se queda la estimación que mandó el servidor.
   const known = starting.bodyKg != null || starting.lifts.length > 0;
-  const weighted = known ? withStartingWeights(workout, starting) : workout;
+  const weighted = known ? withStartingWeights(workout, { ...starting, ...(gear ? { gear } : {}) }) : workout;
   if (worse) {
     const limits = strictest(constraints, cached.constraints);
     return {
@@ -336,6 +350,8 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     : { ...cached, workout: weighted, readiness, constraints, biofeedback_notes: constraints.biofeedback_notes ?? [] };
 }
 
+const toGoal = (goal: unknown): Goal => (String(goal) in GOAL_RANGES ? (goal as Goal) : 'mantener');
+
 export async function buildLocalFallback(
   date: string,
   prefs: SuggestPrefs,
@@ -343,8 +359,7 @@ export async function buildLocalFallback(
 ): Promise<SuggestionApiResponse> {
   const profile = await localDb.table('profile').get('profile');
   const poolLen = profile?.pool_length_m === 50 ? 50 : 25;
-  const rawGoal = String(profile?.goal ?? 'mantener');
-  const goal: Goal = rawGoal in GOAL_RANGES ? (rawGoal as Goal) : 'mantener';
+  const goal = toGoal(profile?.goal);
   const {
     wellness,
     rawWorkouts,
@@ -361,11 +376,17 @@ export async function buildLocalFallback(
   const starting = await loadStartingContext(date, { constraints: dose, readiness, beginner });
 
   // Igual que en el servidor: el cardio va en su bloque y las pesas se arman para el tiempo que queda.
-  const gymCatalog = strengthCatalog(catalog, readiness, constraints, beginner);
+  // En casa, además, solo lo que se puede hacer con lo que hay.
+  const catalogsFor = (gear: ResolvedGear | undefined) => {
+    const usable = gear ? homeCatalog(catalog, { gear, starting, goal, minRir: minRirFor(dose) }) : catalog;
+    const gym = strengthCatalog(usable, readiness, constraints, beginner);
+    return { usable, gym, gear, home: gear && { catalog, gear } };
+  };
   const strengthMinutes = (total: number, combine: Combine | undefined) =>
     combine ? combineBudget(total, combine).strengthMin : total;
   const combined = (
     w: SuggestedWorkout,
+    { usable, gym: gymCatalog, gear }: ReturnType<typeof catalogsFor>,
     durationMin: number,
     combine: Combine | undefined,
     allowed: Set<string> | undefined,
@@ -386,6 +407,7 @@ export async function buildLocalFallback(
             holdProgress: shouldHoldProgress(dose),
             allowedPlaces: allowed,
             protectShoulders,
+            ...(gear ? { gear } : {}),
             onlyLogged,
           });
     const out = applyCombination(gym, {
@@ -393,12 +415,15 @@ export async function buildLocalFallback(
       durationMin,
       readiness,
       constraints,
-      catalog,
+      catalog: usable,
       allowedPlaces: allowed,
       sessions: cardioSessions,
       holdProgress: shouldHoldProgress(dose),
     });
-    return withStartingWeights({ ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) }, starting);
+    return withStartingWeights(
+      { ...out, target_rpe: Math.min(out.target_rpe, dose.rpe_max) },
+      { ...starting, ...(gear ? { gear } : {}) },
+    );
   };
 
   const lastWalks = rawWorkouts
@@ -444,12 +469,8 @@ export async function buildLocalFallback(
     } else if (targetKind === 'walk') {
       workout = buildWalkSuggestion({ goal, dayMinutes: durationMin, lastWalks, constraints: dose });
     } else {
-      const allowed =
-        targetKind === 'casa'
-          ? allowedPlaces(tp, 'casa')
-          : targetKind === 'gym'
-            ? allowedPlaces(tp, 'gimnasio')
-            : undefined;
+      const cats = catalogsFor(targetKind === 'casa' ? resolveGear(tp) : undefined);
+      const allowed = cats.gear?.places ?? (targetKind === 'gym' ? allowedPlaces(tp, 'gimnasio') : undefined);
       const isGym = targetKind === 'gym' || targetKind === 'casa';
       const combine = resolveCombine({ requested: prefs.combine, plan, targetKind, coach: false });
       workout = buildDeterministicSuggestion({
@@ -467,11 +488,12 @@ export async function buildLocalFallback(
           noSwimFallback: true,
         },
         poolLengthM: poolLen,
-        catalog: gymCatalog,
+        catalog: cats.gym,
+        home: cats.home,
       });
       if (workout.kind === 'gym') {
         workout = {
-          ...combined(workout, durationMin, combine, allowed, protectShoulders),
+          ...combined(workout, cats, durationMin, combine, allowed, protectShoulders),
           activity: targetKind === 'casa' ? 'casa' : 'gimnasio',
         };
       } else if (workout.kind === 'swim') {
@@ -502,7 +524,8 @@ export async function buildLocalFallback(
   }
 
   // Como en el servidor: sin perfil, «casa» es solo lo que hay en casa.
-  const homeOnly = prefs.mode === 'casa' ? new Set(['casa']) : undefined;
+  const cats = catalogsFor(prefs.mode === 'casa' ? resolveGear(null) : undefined);
+  const homeOnly = cats.gear?.places;
   const autoBase = localAutoBase(profile, rawWorkouts);
   const autoKind = prefs.mode === 'auto' ? chooseAutoKind(readiness, constraints, date, autoBase) : prefs.mode;
   const combine = resolveCombine({ requested: prefs.combine, plan: null, targetKind: autoKind, coach: false });
@@ -523,10 +546,12 @@ export async function buildLocalFallback(
               ...(homeOnly ? { allowedPlaces: homeOnly } : {}),
             },
             poolLengthM: poolLen,
-            catalog: gymCatalog,
+            catalog: cats.gym,
+            home: cats.home,
           });
   const workout = combined(
     base,
+    cats,
     prefs.duration_min,
     combine,
     homeOnly ?? placesFor(prefs.place ?? 'cualquiera'),
@@ -598,7 +623,7 @@ export function SugerenciaEntreno({
   const [statusMsg, setStatusMsg] = useState('');
 
   async function saveCache(res: SuggestionApiResponse) {
-    await localDb.meta.put({ key: cacheKey(date), value: res });
+    await localDb.meta.put({ key: cacheKey(date), value: { ...res, gear_key: gearKey(cachedTrainingProfile()) } });
     await localDb.meta.put({
       key: `day_suggestion:${date}`,
       value: summarizeForHoy(res.id, res.workout, res.accepted ?? null),

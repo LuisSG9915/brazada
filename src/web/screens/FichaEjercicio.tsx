@@ -9,7 +9,7 @@ import { StrengthSection } from '../components/Strength';
 import { HowToSteps } from '../components/HowToSteps';
 import { IconAlert, IconBack } from '../components/Icons';
 import { EQUIP_LABEL } from '../components/TrainingProfileForm';
-import { isDiscouraged, loadLibrary } from '../picked-session';
+import { isDiscouraged, missingHere, loadLibrary } from '../picked-session';
 import { queryDate, todayLocal } from '../today';
 import { cachedTrainingProfile } from '../training-profile';
 
@@ -47,7 +47,11 @@ export function FichaEjercicio({ id }: { id: string }) {
         const picked = l.catalog
           .filter(
             (cand) =>
-              cand.id !== found.id && !isCardioExercise(cand) && muscleOf(cand) === group && !isDiscouraged(cand, l),
+              cand.id !== found.id &&
+              !isCardioExercise(cand) &&
+              muscleOf(cand) === group &&
+              !isDiscouraged(cand, l) &&
+              !missingHere(cand, l).length,
           )
           .sort((a, b) => {
             const la = LEVEL_RANK[levelOf(a.id) ?? ''] ?? 1;
