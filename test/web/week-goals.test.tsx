@@ -31,7 +31,9 @@ it('cuenta sola cada tipo: solo esta semana, hasta hoy y sin borrados', async ()
   await put('meal_item', { id: 'i3', meal_id: 'm3', protein_g: 130, deleted_at: at });
   await put('water_log', { id: 'a1', local_date: '2026-12-16', ml: 1500 }); await put('water_log', { id: 'a2', local_date: '2026-12-16', ml: 500 });
   const v = await loadWeekGoals(WEEK, T);
-  expect(v.map((x) => [x.goal.kind, x.count, x.reached])).toEqual([['workouts', 2, true], ['protein_days', 1, false], ['water_days', 1, true]]);
+  // Los ids (ULID) creados en el mismo milisegundo no tienen orden fijo.
+  const byKind = Object.fromEntries(v.map((x) => [x.goal.kind, [x.count, x.reached]]));
+  expect(byKind).toEqual({ workouts: [2, true], protein_days: [1, false], water_days: [1, true] });
   for (const m of await outbox()) if (m.entity === 'week_goal') expect(weekGoalSchema.safeParse(m.data).success).toBe(true);
 });
 

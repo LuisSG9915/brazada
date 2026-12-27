@@ -7,8 +7,14 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "test": "npm run test:web && npm run test:worker",
+    "test:web": "bun test --isolate --parallel",
+    "test:worker": "vitest run",
+    "check": "bun check",
+    "typecheck": "npm run check",
+    "lint": "bun lint",
+    "fmt": "bun fmt",
+    "fmt:check": "bun fmt --no-script --check",
     "dev": "vite",
     "build": "vite build",
     "deploy": "vite build && wrangler deploy"
@@ -42,6 +48,7 @@
     "@cloudflare/workers-types": "^5.20261208.1",
     "@preact/preset-vite": "^2.10.6",
     "@testing-library/preact": "^3.2.6",
+    "bun": "1.5.0",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "sharp": "^0.35.6",
@@ -58,6 +65,7 @@
     "workerd@1.20260815.1": true,
     "workerd@1.20261207.1": true,
     "esbuild@0.28.1": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "bun@1.5.0": true
   }
 }

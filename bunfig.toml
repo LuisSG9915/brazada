@@ -1,0 +1,30 @@
+# `bun test` solo corre test/shared y test/web (sustituye al proyecto "web" de Vitest).
+# test/worker sigue en Vitest: usa `cloudflare:test` (workerd + D1), que Bun no ofrece.
+# Usa `npm run test:web`: `--isolate` no se puede fijar aquí y sin él varios archivos se contaminan entre sí.
+[test]
+environment = "jsdom"
+globals = "vitest"
+preload = ["./test/web/setup.ts"]
+pathIgnorePatterns = ["test/worker/**"]
+
+[[lint.overrides]]
+files = ["test/**"]
+rules = { "@typescript-eslint/no-explicit-any" = "off" }
+
+[fmt]
+printWidth = 120
+singleQuote = true
+ignorePatterns = [
+  # Graphicle regenera su bloque.
+  "/AGENTS.md",
+  "/android/",
+  "/android-web/",
+  "/data/",
+  "/docs/",
+  "/migrations/",
+  "/public/",
+  # Generados por scripts/.
+  "/src/shared/exercise-meta.ts",
+  "/src/shared/exercise-videos.ts",
+  "/src/web/voz-manifest.json",
+]

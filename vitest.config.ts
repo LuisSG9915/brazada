@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
-import preact from '@preact/preset-vite';
 
+// Solo test/worker: test/shared y test/web corren con `bun test` (ver bunfig.toml).
 export default defineConfig(async () => {
   const migrations = await readD1Migrations('./migrations');
   return {
@@ -25,15 +25,6 @@ export default defineConfig(async () => {
             name: 'worker',
             include: ['test/worker/**/*.test.ts'],
             setupFiles: ['./test/worker/setup.ts'],
-          },
-        },
-        {
-          plugins: [preact()],
-          test: {
-            name: 'web',
-            environment: 'jsdom',
-            setupFiles: ['./test/web/setup.ts'],
-            include: ['test/shared/**/*.test.ts', 'test/web/**/*.test.{ts,tsx}'],
           },
         },
       ],
