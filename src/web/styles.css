@@ -2244,6 +2244,12 @@ details.more[open] summary::after {
 .plan-setup {
   margin: 0.75rem 0 1rem;
 }
+.plan-setup h3 {
+  margin: 0 0 0.25rem;
+}
+.plan-setup h3 + p {
+  margin-top: 0;
+}
 .plan-setup .grid2 {
   margin: 0.75rem 0;
 }
