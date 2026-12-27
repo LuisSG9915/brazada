@@ -6,6 +6,7 @@ import {
   getTodayWorkoutSuggestion,
   summarizeWorkoutSuggestion,
 } from '../../src/worker/suggestions/suggest';
+import { NEEDS } from '../../src/shared/home-gear';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { defaultTrainingProfile, type DayPlanEntry, type TrainingProfile } from '../../src/shared/training-profile';
 
@@ -1258,4 +1259,135 @@ it('corregir o quitar un entreno anterior rehace la rutina sin aceptar, una sola
   await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
   await env.DB.prepare("UPDATE workouts SET deleted_at = 'x', synced_at = '2999-01-01T00:00:00.000Z'").run();
   expect((await open(pressAi())).suggestion!.id).toBe(s.id);
+});
+
+/* ── Equipo de casa ── */
+const noWeights = { fixed: [], adjustable: null };
+const HOME = {
+  bench: 'no' as const,
+  extras: [],
+  dumbbells: {
+    fixed: [
+      { kg: 5, count: 2 as const },
+      { kg: 8, count: 2 as const },
+    ],
+    adjustable: null,
+  },
+  kettlebells: noWeights,
+};
+const homeDay = { 0: { activity: 'casa' as const, minutes: 45, coach: false } };
+const saveHome = (over: object = {}, days: Record<number, DayPlanEntry> = homeDay) =>
+  saveTraining({
+    activities: ['casa', 'gimnasio'],
+    equipment: { natacion: [], gimnasio: ['mancuernas', 'barra'], casa: ['mancuernas'], casa_detalle: HOME, ...over },
+    days,
+  });
+const weigh = () =>
+  env.DB.prepare(
+    "INSERT INTO body_metrics (id,user_id,local_date,weight_kg,source,updated_at) VALUES ('b1','u1','2026-12-01',80,'manual',?)",
+  )
+    .bind(NOW)
+    .run();
+const weightsOf = (w: any): number[] =>
+  w.gym_exercises
+    .filter((e: any) => e.place === 'mancuernas')
+    .map((e: any) => e.weight_kg ?? e.est_weight_kg)
+    .filter((kg: any) => kg != null);
+
+it('en casa solo salen ejercicios y pesos que hay', async () => {
+  await saveHome();
+  await weigh();
+  for (const focus of ['auto', 'fuerza', 'tecnica']) {
+    const w = (await gen({ focus })).workout;
+    expect(w.activity).toBe('casa');
+    expect(w.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+    expect(w.gym_exercises!.filter((e) => NEEDS[e.exercise_id]).map((e) => e.exercise_id)).toEqual([]);
+    for (const kg of weightsOf(w)) expect([5, 8]).toContain(kg);
+  }
+});
+
+const aiWith = (ids: string[], seen: { user?: string } = {}): AiProvider =>
+  ({
+    name: 'fake',
+    model: 'm',
+    async complete(req: any) {
+      seen.user = typeof req.user === 'string' ? req.user : JSON.stringify(req.user);
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_empuje_tren_sup',
+          title: 'Pecho en casa',
+          rationale_es: 'Hoy toca pecho.',
+          target_rpe: 6,
+          exercises: ids.map((exercise_id) => ({ exercise_id, sets: 3, reps: 10, rir: 2, rest_s: 60, notes: null })),
+        }),
+        usage: { input: 1, output: 1 },
+      };
+    },
+  }) as any;
+
+it('si la IA propone banco, se quita y la rutina se completa; tampoco lo ve en su lista', async () => {
+  await saveHome();
+  const seen: { user?: string } = {};
+  const res = await gen({}, aiWith(['fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Squat'], seen));
+  const ids = res.workout.gym_exercises!.map((e) => e.exercise_id);
+  expect(res.source).toBe('ai');
+  expect(ids).toContain('fx_Dumbbell_Squat');
+  expect(ids).not.toContain('fx_Dumbbell_Bench_Press');
+  expect(ids.length).toBeGreaterThanOrEqual(3);
+  const listed = JSON.parse(seen.user!).allowed_exercises.map((e: any) => e.id) as string[];
+  expect(listed.length).toBeGreaterThan(5);
+  expect(listed.filter((id) => NEEDS[id])).toEqual([]);
+});
+
+it('en casa la progresión no pide un peso que no hay', async () => {
+  await saveHome();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES ('w1','u1','2026-12-03','gym',45,'manual',?)",
+    ).bind(NOW),
+    ...[1, 2, 3].map((ord) =>
+      env.DB.prepare(
+        "INSERT INTO gym_sets (id,user_id,workout_id,ord,exercise_id,reps,weight_kg,rir,updated_at) VALUES (?,'u1','w1',?,'fx_Dumbbell_Squat',25,8,2,?)",
+      ).bind(`g${ord}`, ord, NOW),
+    ),
+  ]);
+  const res = await gen({}, aiWith(['fx_Dumbbell_Squat', 'ex_lagartijas', 'ex_plancha']));
+  const squat = res.workout.gym_exercises!.find((e) => e.exercise_id === 'fx_Dumbbell_Squat')!;
+  expect(squat).toMatchObject({ weight_kg: 8, capped: true, exact_weight: true });
+});
+
+it('cambiar el equipo rehace la rutina sin aceptar; la aceptada conserva sus ejercicios', async () => {
+  await saveHome({ casa_detalle: { ...HOME, bench: 'inclinable' } });
+  const bench = ['fx_Dumbbell_Bench_Press', 'ex_aperturas', 'fx_Dumbbell_Squat'];
+  const first = await gen({}, aiWith(bench));
+  expect(first.workout.gym_exercises!.map((e) => e.exercise_id)).toEqual(bench);
+  const change = () =>
+    env.DB.prepare("UPDATE training_profiles SET equipment = ?, updated_at = '2999-01-01T00:00:00Z'")
+      .bind(JSON.stringify({ natacion: [], gimnasio: [], casa: ['mancuernas'], casa_detalle: HOME }))
+      .run();
+  await env.DB.prepare('UPDATE suggestions SET accepted = 1').run();
+  await change();
+  const today = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing, today: MON }, MON);
+  const kept = (await today()).suggestion!.workout;
+  expect(kept.gym_exercises!.map((e) => e.exercise_id)).toEqual(bench);
+  await env.DB.prepare('UPDATE suggestions SET accepted = NULL').run();
+  const redone = (await today()).suggestion!.workout;
+  expect(redone.gym_exercises!.filter((e) => NEEDS[e.exercise_id])).toEqual([]);
+});
+
+it('sin cuerda en casa, la sesión combinada lleva otro cardio', async () => {
+  await saveHome();
+  const w = (await gen({ combine: 'cuerda' })).workout;
+  expect(w.cardio_block).toMatchObject({ impact: false, substitution: 'sin_cuerda' });
+});
+
+it('en el gimnasio el inventario de casa no cambia nada', async () => {
+  const gymDay = { 0: { activity: 'gimnasio' as const, minutes: 60, coach: false } };
+  await saveHome({}, gymDay);
+  await weigh();
+  const withGear = (await gen({})).workout;
+  await env.DB.prepare('UPDATE training_profiles SET equipment = ?')
+    .bind(JSON.stringify({ natacion: [], gimnasio: ['mancuernas', 'barra'], casa: ['mancuernas'] }))
+    .run();
+  expect((await gen({})).workout).toEqual(withGear);
 });

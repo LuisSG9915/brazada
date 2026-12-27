@@ -1,3 +1,7 @@
+import { fillGym, type HomeFill } from '../../shared/fill-gym';
+import { homeCatalog } from '../../shared/home-catalog';
+import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
+import { muscleOf, type MuscleGroup } from '../../shared/muscle-group';
 import { activePlan, planDose, withPlanDose, type PlanDose, type PlanRow } from '../../shared/plan';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
@@ -93,6 +97,8 @@ import {
   filterGymTemplates,
   filterSwimTemplates,
   isExerciseAllowed,
+  minRirFor,
+  scaleGymSets,
   scaleSwimTemplate,
   validateSuggestedWorkout,
   type CatalogExercise,
@@ -731,14 +737,32 @@ async function loadStartingData(
   };
 }
 
-const startingContext = (ctx: SuggestionContext, constraints: DerivedConstraints): StartingContext => ({
+const startingContext = (
+  ctx: SuggestionContext,
+  constraints: DerivedConstraints,
+  gear?: ResolvedGear,
+): StartingContext => ({
   date: ctx.date,
   lifts: ctx.lifts,
   bodyKg: ctx.body_kg,
   sex: ctx.sex,
   beginner: ctx.beginner ?? true,
   reduce: startingReductions(constraints, ctx.readiness),
+  ...(gear ? { gear } : {}),
 });
+
+/** Lo que se puede hacer en casa. `keepIds`: ejercicios de una rutina ya armada. */
+const homeCatalogOf = (
+  ctx: SuggestionContext,
+  gear: ResolvedGear,
+  constraints: DerivedConstraints,
+  keepIds?: Iterable<string>,
+) =>
+  homeCatalog(
+    ctx.catalog,
+    { gear, starting: startingContext(ctx, constraints), goal: toGoal(ctx.goal), minRir: minRirFor(constraints) },
+    keepIds,
+  );
 
 async function loadTrainingHistory(db: D1Database, userId: string, date: string, training: TrainingProfile) {
   const q = scoped(db, userId);
@@ -1105,15 +1129,22 @@ export async function getTodayWorkoutSuggestion(
     const duration = Number(prev.duration_min);
     suggestion = { ...suggestion, ...requestedOf(input.prefs) };
     const home = suggestion.workout.activity === 'casa';
+    const gear = home ? resolveGear(ctx.training) : undefined;
+    const planned = withPlanDose(ctx.constraints, ctx.plan_dose ?? null);
+    const kept = [
+      ...(suggestion.workout.gym_exercises ?? []),
+      ...(suggestion.workout.warmup_block?.exercises ?? []),
+      ...(suggestion.workout.cardio_block ? [suggestion.workout.cardio_block] : []),
+    ].map((e) => e.exercise_id);
     const safe = withoutUnsafeJumps(suggestion.workout, {
       durationMin: duration || 45,
       readiness: ctx.readiness,
       constraints: ctx.constraints,
-      catalog: ctx.catalog,
-      allowedPlaces: ctx.training
-        ? allowedPlaces(ctx.training, home ? 'casa' : 'gimnasio')
-        : home
-          ? new Set(['casa'])
+      catalog: gear ? homeCatalogOf(ctx, gear, planned, kept) : ctx.catalog,
+      allowedPlaces: gear
+        ? gear.places
+        : ctx.training
+          ? allowedPlaces(ctx.training, 'gimnasio')
           : placesFor(prev.place ?? 'cualquiera'),
       sessions: ctx.cardio_history ?? [],
       holdProgress: shouldHoldProgress(ctx.constraints),
@@ -1138,10 +1169,7 @@ export async function getTodayWorkoutSuggestion(
     // Sin guardar: así también lo ven las sugerencias anteriores y baja si después se anotó dolor o mal sueño.
     suggestion = {
       ...suggestion,
-      workout: withStartingWeights(
-        suggestion.workout,
-        startingContext(ctx, withPlanDose(ctx.constraints, ctx.plan_dose ?? null)),
-      ),
+      workout: withStartingWeights(suggestion.workout, startingContext(ctx, planned, gear)),
     };
   }
 
@@ -1213,7 +1241,9 @@ export async function generateWorkoutSuggestion(
     swimEquipment = rawInput.equipment ? rawInput.equipment.filter((e) => owned.includes(e)) : [...owned];
   }
   let gymAllowed: Set<string> | undefined;
-  if (targetKind === 'casa') gymAllowed = training ? allowedPlaces(training, 'casa') : new Set(['casa']);
+  // Solo en casa importa qué banco, qué pesas y qué más hay; el gimnasio lo tiene todo.
+  const gear = targetKind === 'casa' ? resolveGear(training) : undefined;
+  if (gear) gymAllowed = gear.places;
   else if (targetKind === 'gym' && training) gymAllowed = allowedPlaces(training, 'gimnasio');
 
   const coachActivity =
@@ -1255,7 +1285,9 @@ export async function generateWorkoutSuggestion(
   const strengthMin = combine ? combineBudget(durationMin, combine).strengthMin : durationMin;
   const gymPrefs: SuggestPrefs = { ...prefs, duration_min: strengthMin };
   // El cardio va en su propio bloque: ni las plantillas ni la IA lo ven como pesas.
-  const gymCatalog = strengthCatalog(ctx.catalog, ctx.readiness, ctx.constraints, ctx.beginner);
+  const usable = gear ? homeCatalogOf(ctx, gear, dose) : ctx.catalog;
+  const gymCatalog = strengthCatalog(usable, ctx.readiness, ctx.constraints, ctx.beginner);
+  const home: HomeFill | undefined = gear && { catalog: ctx.catalog, gear };
 
   // Natación sin entrenador: volumen según la última sesión sin entrenador (o mediana).
   const swimFactor = training ? swimVolumeFactor({ last: ctx.last_swim, holdProgress }) : 1;
@@ -1385,7 +1417,7 @@ export async function generateWorkoutSuggestion(
     }
   } else if (targetKind === 'gym' || targetKind === 'casa') {
     const place: GymPlace = prefs.place ?? 'cualquiera';
-    const gymOptions = filterGymTemplates(dose, gymPrefs, gymCatalog).slice(0, 4);
+    const gymOptions = filterGymTemplates(dose, gymPrefs, gymCatalog, home).slice(0, 4);
     let allowedExercises = gymCatalog.filter((e) =>
       isExerciseAllowed(e, dose, place, place !== 'cualquiera', prefs.allowedPlaces, protectShoulders),
     );
@@ -1450,10 +1482,17 @@ export async function generateWorkoutSuggestion(
       );
 
       if (aiRes.ok) {
-        const hydrated: SuggestedGymExercise[] = [];
+        let hydrated: SuggestedGymExercise[] = [];
+        /** Músculos de lo que propuso y no se puede hacer en casa. */
+        const dropped: MuscleGroup[] = [];
         for (const item of aiRes.data.exercises) {
           const cat = catalogMap.get(item.exercise_id);
           if (!cat) continue;
+          if (home && !allowedIds.has(cat.id)) {
+            const muscle = muscleOf(cat);
+            if (muscle && !dropped.includes(muscle)) dropped.push(muscle);
+            continue;
+          }
           hydrated.push({
             exercise_id: cat.id,
             name: cat.name,
@@ -1466,6 +1505,19 @@ export async function generateWorkoutSuggestion(
             ...(item.notes && !NAMES_WEIGHT.test(item.notes) ? { notes: item.notes } : {}),
           });
         }
+        if (home)
+          hydrated = fillGym({
+            exercises: hydrated,
+            wanted: dropped,
+            catalog: gymCatalog,
+            isAllowed: (e) => allowedIds.has(e.id),
+            dose: {
+              sets: scaleGymSets(3, gymPrefs.duration_min, dose),
+              reps: 10,
+              rir: Math.max(2, minRirFor(dose)),
+              rest_s: 60,
+            },
+          });
         const tplMatch = gymOptions.find((o) => o.template.id === aiRes.data.template_id);
         const totalSets = hydrated.reduce((s, e) => s + e.sets, 0);
         const candidate: SuggestedWorkout = {
@@ -1504,6 +1556,7 @@ export async function generateWorkoutSuggestion(
       },
       poolLengthM: ctx.pool_length_m,
       catalog: gymCatalog,
+      ...(home ? { home } : {}),
       cssPace100s: ctx.css_pace_100_s ?? null,
     };
     workout = buildDeterministicSuggestion(detOpts);
@@ -1524,6 +1577,7 @@ export async function generateWorkoutSuggestion(
       sessions: ctx.gym_sessions ?? new Map(),
       allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'),
       protectShoulders,
+      ...(gear ? { gear } : {}),
       onlyLogged: !training,
     });
     workout = applyCombination(workout, {
@@ -1531,14 +1585,14 @@ export async function generateWorkoutSuggestion(
       durationMin,
       readiness: ctx.readiness,
       constraints: ctx.constraints,
-      catalog: ctx.catalog,
+      catalog: usable,
       allowedPlaces: gymAllowed ?? placesFor(prefs.place ?? 'cualquiera'),
       sessions: ctx.cardio_history ?? [],
       holdProgress,
     });
     // El bloque de cardio puede subir el esfuerzo objetivo por encima de lo que pide el plan.
     workout = { ...workout, target_rpe: Math.min(workout.target_rpe, dose.rpe_max) };
-    workout = withStartingWeights(workout, startingContext(ctx, dose));
+    workout = withStartingWeights(workout, startingContext(ctx, dose, gear));
     if (targetKind === 'casa') workout = { ...workout, activity: 'casa' };
     else if (training) workout = { ...workout, activity: 'gimnasio' };
   } else if (workout.kind === 'swim' && training) {
