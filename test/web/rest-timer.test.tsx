@@ -161,3 +161,13 @@ it('ofrece pedir el permiso solo si todavía se puede', async () => {
   expect(native.request).toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Avisarme con el teléfono bloqueado' })).toBeNull();
 });
+
+it('el aviso con el teléfono bloqueado lleva si vibra, aparte del silencio', async () => {
+  (navigator as any).vibrate = () => true;
+  await toRest();
+  expect(last()).toMatchObject({ mute: false, vibrate: true });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Vibrar' }));
+  await flush();
+  expect(last()).toMatchObject({ mute: false, vibrate: false });
+  delete (navigator as any).vibrate;
+});

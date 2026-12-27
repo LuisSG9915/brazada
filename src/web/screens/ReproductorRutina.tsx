@@ -1,3 +1,4 @@
+import { hapticsSupported } from '../breath/haptics';
 import { resolveGear, weightsFor } from '../../shared/home-gear';
 import { cachedTrainingProfile } from '../training-profile';
 import { StartingWeight } from '../components/StartingWeight';
@@ -50,7 +51,12 @@ import {
   clearWorkoutMediaSession,
   loadAudioProfile,
   loadMediaKeys,
+  REST_END,
+  REST_START,
   loadSoundMode,
+  loadVibrate,
+  saveVibrate,
+  vibrate,
   playDone,
   playGo,
   playTick,
@@ -270,6 +276,7 @@ export function ReproductorRutina({
   const [setIdx, setSetIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>(loadSoundMode);
+  const [vibrates, setVibrates] = useState(loadVibrate);
   const [audioProfile, setAudioProfile] = useState<AudioProfile>(loadAudioProfile);
   const [mediaKeys, setMediaKeys] = useState<boolean>(loadMediaKeys);
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
@@ -771,6 +778,7 @@ export function ReproductorRutina({
         // Al volver con el descanso ya vencido, el aviso lo dio la notificación.
         if (!nativeRestRef.current || Date.now() - restEndAtMs < 1000) {
           playGo(sound, audioProfile);
+          vibrate(REST_END);
           speakEs('¡Vamos!', sound, audioProfile);
         }
         advanceRestRef.current();
@@ -1136,6 +1144,7 @@ export function ReproductorRutina({
     if (paused || startedAtMs == null) setStartedAtMs(now);
     setPaused(false);
     setPhase('rest');
+    vibrate(REST_START);
     setAnnouncement(`Descanso de ${restSec} segundos. Sigue ${nextEx.name}.`);
     speakEs(`Descansa ${restSec} segundos. Sigue ${nextEx.name}.`, sound, audioProfile);
   }
@@ -1447,6 +1456,14 @@ export function ReproductorRutina({
     else stopMediaKeepAlive();
   }
 
+  /** Aparte del sonido: en silencio también puede avisar. */
+  function toggleVibrate() {
+    const next = !vibrates;
+    setVibrates(next);
+    saveVibrate(next);
+    if (next) vibrate(REST_START);
+  }
+
   function toggleAudioProfile() {
     const next: AudioProfile = audioProfile === 'pool' ? 'standard' : 'pool';
     setAudioProfile(next);
@@ -1659,6 +1676,7 @@ export function ReproductorRutina({
             endText: 'Abre la app para guardarla',
             alert: true,
             mute: sound === 'mute',
+            vibrate: vibrates,
           })
         : syncRestTimer({
             state: phase !== 'rest' ? 'work' : paused ? 'paused' : 'rest',
@@ -1670,6 +1688,7 @@ export function ReproductorRutina({
             // Los tramos arrancan solos aunque la app esté oculta: ahí sigue guiando la voz.
             alert: !restNextEx?.block,
             mute: sound === 'mute',
+            vibrate: vibrates,
           })
     ).then((owns) => {
       if (!active) return;
@@ -1679,7 +1698,19 @@ export function ReproductorRutina({
     return () => {
       active = false;
     };
-  }, [loaded, isActiveWorkout, phase, paused, restEndAtMs, runEndAtMs, notifyTitle, notifyText, sound, askRestAlert]);
+  }, [
+    loaded,
+    isActiveWorkout,
+    phase,
+    paused,
+    restEndAtMs,
+    runEndAtMs,
+    notifyTitle,
+    notifyText,
+    sound,
+    vibrates,
+    askRestAlert,
+  ]);
 
   useEffect(() => {
     if (!isActiveWorkout) return;
@@ -1980,6 +2011,13 @@ export function ReproductorRutina({
                 </button>
               ))}
             </div>
+            {hapticsSupported() ? (
+              <label class="switch-row">
+                <input type="checkbox" checked={vibrates} onChange={toggleVibrate} /> Vibrar
+              </label>
+            ) : (
+              <p class="muted field-hint">Este teléfono o navegador no deja vibrar.</p>
+            )}
             <label class="switch-row">
               <input type="checkbox" checked={audioProfile === 'pool'} onChange={toggleAudioProfile} /> Silbato fuerte,
               para alberca o lugares ruidosos

@@ -1,3 +1,4 @@
+import { hapticsSupported } from '../breath/haptics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
@@ -17,6 +18,8 @@ import {
   loadAudioProfile,
   loadMediaKeys,
   loadSoundMode,
+  loadVibrate,
+  saveVibrate,
   playDone,
   playGo,
   playTick,
@@ -122,6 +125,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   const [splashLock, setSplashLock] = useState(false);
   const [paceClock, setPaceClock] = useState(false);
   const [soundMode, setSoundMode] = useState<SoundMode>(loadSoundMode);
+  const [vibrates, setVibrates] = useState(loadVibrate);
   const [audioProfile, setAudioProfile] = useState<AudioProfile>(loadAudioProfile);
   const [mediaKeys, setMediaKeys] = useState<boolean>(loadMediaKeys);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -668,6 +672,19 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
         >
           {audioProfile === 'pool' ? 'Silbato: ON' : 'Silbato'}
         </button>
+        {hapticsSupported() && (
+          <button
+            type="button"
+            class={`pool-toggle${vibrates ? ' is-on' : ''}`}
+            aria-pressed={vibrates}
+            onClick={() => {
+              setVibrates(!vibrates);
+              saveVibrate(!vibrates);
+            }}
+          >
+            {vibrates ? 'Vibrar: ON' : 'Vibrar'}
+          </button>
+        )}
         <button
           type="button"
           class={`pool-toggle${mediaKeys ? ' is-on' : ''}`}

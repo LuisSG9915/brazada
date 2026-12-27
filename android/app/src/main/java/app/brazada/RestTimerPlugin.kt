@@ -12,6 +12,7 @@ class RestTimerPlugin : Plugin() {
 
     @PluginMethod
     fun sync(call: PluginCall) {
+        val mute = call.getBoolean("mute", false) ?: false
         val s = RestTimerService.State(
             state = call.getString("state") ?: "work",
             remainingMs = (call.data.optLong("remainingMs", 0)).coerceIn(0, MAX_REST_MS),
@@ -20,11 +21,13 @@ class RestTimerPlugin : Plugin() {
             endTitle = call.getString("endTitle") ?: "",
             endText = call.getString("endText") ?: "",
             alert = call.getBoolean("alert", true) ?: true,
-            mute = call.getBoolean("mute", false) ?: false,
+            mute = mute,
+            // Una web anterior no lo manda: vibraba solo con sonido.
+            vibrate = call.getBoolean("vibrate", !mute) ?: !mute,
         )
         bridge.executeOnMainThread {
             val active = RestTimerService.sync(context.applicationContext, s, visible)
-            call.resolve(JSObject().put("active", active).put("canAlert", RestTimerService.canAlert(context, s.mute)))
+            call.resolve(JSObject().put("active", active).put("canAlert", RestTimerService.canAlert(context, s.mute, s.vibrate)))
         }
     }
 

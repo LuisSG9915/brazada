@@ -16,6 +16,8 @@ export type RestTimerState = {
   /** false: la web se encarga del final (tramos seguidos que arrancan solos). */
   alert: boolean;
   mute: boolean;
+  /** Los APK hasta 1.9 no lo leen: ahí el aviso vibra solo si no está en silencio. */
+  vibrate: boolean;
 };
 
 interface RestTimerPlugin {

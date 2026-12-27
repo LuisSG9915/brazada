@@ -34,6 +34,7 @@ class RestTimerService : Service() {
         val endText: String,
         val alert: Boolean,
         val mute: Boolean,
+        val vibrate: Boolean,
     )
 
     private val handler = Handler(Looper.getMainLooper())
@@ -81,7 +82,7 @@ class RestTimerService : Service() {
         if (s.alert && !RestTimerPlugin.visible) {
             notifySafe(
                 ALERT_ID,
-                NotificationCompat.Builder(this, if (s.mute) CH_END_MUTE else CH_END)
+                NotificationCompat.Builder(this, endChannel(s.mute, s.vibrate))
                     .setSmallIcon(R.drawable.ic_stat_rest)
                     .setContentTitle(s.endTitle)
                     .setContentText(s.endText)
@@ -154,6 +155,10 @@ class RestTimerService : Service() {
         private const val CH_ONGOING = "rutina_en_curso"
         private const val CH_END = "descanso_terminado"
         private const val CH_END_MUTE = "descanso_terminado_silencio"
+        // Android no deja cambiar la vibración de un canal ya creado: cada combinación tiene el suyo.
+        private const val CH_END_SOUND = "descanso_terminado_solo_sonido"
+        private const val CH_END_VIBRATE = "descanso_terminado_solo_vibracion"
+        private val END_PATTERN = longArrayOf(0, 250, 120, 250, 120, 400)
         private const val ONGOING_ID = 7101
         private const val ALERT_ID = 7102
         private const val IDLE_STOP_MS = 60 * 60 * 1000L
@@ -197,10 +202,17 @@ class RestTimerService : Service() {
 
         fun clearAlert(ctx: Context) { NotificationManagerCompat.from(ctx).cancel(ALERT_ID) }
 
-        fun canAlert(ctx: Context, mute: Boolean): Boolean {
+        private fun endChannel(mute: Boolean, vibrate: Boolean) = when {
+            mute && vibrate -> CH_END_VIBRATE
+            mute -> CH_END_MUTE
+            vibrate -> CH_END
+            else -> CH_END_SOUND
+        }
+
+        fun canAlert(ctx: Context, mute: Boolean, vibrate: Boolean): Boolean {
             ensureChannels(ctx)
             val nm = NotificationManagerCompat.from(ctx)
-            val ch = nm.getNotificationChannel(if (mute) CH_END_MUTE else CH_END)
+            val ch = nm.getNotificationChannel(endChannel(mute, vibrate))
             return nm.areNotificationsEnabled() && ch != null && ch.importance != NotificationManager.IMPORTANCE_NONE
         }
 
@@ -221,7 +233,15 @@ class RestTimerService : Service() {
                     },
                     NotificationChannel(CH_END, "Fin del descanso", NotificationManager.IMPORTANCE_HIGH).apply {
                         enableVibration(true)
-                        vibrationPattern = longArrayOf(0, 250, 120, 250, 120, 400)
+                        vibrationPattern = END_PATTERN
+                    },
+                    NotificationChannel(CH_END_SOUND, "Fin del descanso (sin vibrar)", NotificationManager.IMPORTANCE_HIGH).apply {
+                        enableVibration(false)
+                    },
+                    NotificationChannel(CH_END_VIBRATE, "Fin del descanso (solo vibrar)", NotificationManager.IMPORTANCE_HIGH).apply {
+                        setSound(null, null)
+                        enableVibration(true)
+                        vibrationPattern = END_PATTERN
                     },
                     NotificationChannel(CH_END_MUTE, "Fin del descanso (en silencio)", NotificationManager.IMPORTANCE_HIGH).apply {
                         setSound(null, null)

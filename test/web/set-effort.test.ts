@@ -66,15 +66,18 @@ it('cada repetición da un solo aviso', () => {
   repCue(8, 10, 4, 'voice', 'standard');
   expect(audio.speakEs.mock.calls.map((c) => c[0])).toEqual(['Dos más.']);
 });
-it('sin todos los números grabados, o muy rápido, cuenta con tonos; en silencio, nada', () => {
+it('sin todos los números grabados, o muy rápido, cuenta con tonos; en silencio solo vibra', () => {
   clips.ready = false;
   repCue(2, 10, 4, 'voice', 'standard');
   clips.ready = true;
   repCue(8, 10, 0.7, 'voice', 'standard');
   expect(audio.speakEs).not.toHaveBeenCalled();
   expect(audio.playTone).toHaveBeenCalledTimes(2);
+  audio.vibrate.mockClear();
   repCue(2, 10, 4, 'mute', 'standard');
   expect(audio.playTone).toHaveBeenCalledTimes(2);
+  expect(audio.speakEs).not.toHaveBeenCalled();
+  expect(audio.vibrate).toHaveBeenCalledTimes(1);
 });
 
 const entry = (exercise_id: string, name: string, reps: string, weight_kg: string) => ({

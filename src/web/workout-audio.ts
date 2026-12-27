@@ -139,7 +139,36 @@ function playWhistlePulse(freqA: number, freqB: number, durationMs: number, dela
   playTone(freqB, durationMs, delayMs, { type: 'sine', gain: peakGain * 0.85, attackSec: 0.008 });
 }
 
+const VIBRATE_KEY = 'brazada.player_vibrate';
+/** Respaldo si el teléfono no deja guardar la preferencia. */
+let vibrateOn: boolean | null = null;
+
+/** «Vibrar» es aparte del sonido: en silencio también avisa. Encendido mientras no se apague. */
+export function loadVibrate(): boolean {
+  try {
+    return localStorage.getItem(VIBRATE_KEY) !== '0';
+  } catch {
+    return vibrateOn ?? true;
+  }
+}
+export function saveVibrate(on: boolean): void {
+  vibrateOn = on;
+  try {
+    localStorage.setItem(VIBRATE_KEY, on ? '1' : '0');
+  } catch {
+    // almacenamiento no disponible
+  }
+  // Apagarlo corta lo que esté vibrando.
+  if (!on) vibrate(0);
+}
+
+/** Empieza el descanso: dos toques. */
+export const REST_START = [90, 70, 90];
+/** Termina el descanso: se nota aunque el teléfono esté en el piso o en la bolsa. */
+export const REST_END = [250, 120, 250, 120, 400];
+
 export function vibrate(pattern: number | number[]): void {
+  if (pattern !== 0 && !loadVibrate()) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(pattern);
@@ -150,42 +179,39 @@ export function vibrate(pattern: number | number[]): void {
 }
 
 export function playTick(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
+  const pool = profile === 'pool';
+  vibrate(pool ? 70 : 50);
   if (mode === 'mute') return;
-  if (profile === 'pool') {
-    playWhistlePulse(2400, 2720, 95, 0, 0.28);
-    vibrate(70);
-    return;
-  }
-  playTone(720, 90);
-  vibrate(50);
+  if (pool) playWhistlePulse(2400, 2720, 95, 0, 0.28);
+  else playTone(720, 90);
 }
 
 export function playGo(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
+  const pool = profile === 'pool';
+  vibrate(pool ? [120, 40, 180] : [100, 50, 100]);
   if (mode === 'mute') return;
-  if (profile === 'pool') {
+  if (pool) {
     playWhistlePulse(2800, 3150, 120, 0, 0.32);
     playWhistlePulse(3150, 3520, 210, 145, 0.34);
-    vibrate([120, 40, 180]);
     return;
   }
   playTone(880, 110, 0);
   playTone(1175, 180, 120);
-  vibrate([100, 50, 100]);
 }
 
 export function playDone(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {
+  const pool = profile === 'pool';
+  vibrate(pool ? [140, 60, 140, 60, 260] : [120, 60, 120, 60, 200]);
   if (mode === 'mute') return;
-  if (profile === 'pool') {
+  if (pool) {
     playWhistlePulse(2640, 2960, 110, 0, 0.3);
     playWhistlePulse(2800, 3150, 110, 140, 0.32);
     playWhistlePulse(3150, 3520, 260, 280, 0.34);
-    vibrate([140, 60, 140, 60, 260]);
     return;
   }
   playTone(523, 120, 0);
   playTone(659, 120, 130);
   playTone(784, 240, 260);
-  vibrate([120, 60, 120, 60, 200]);
 }
 
 /** Usa el clip pregenerado; si falta o falla, la voz del sistema dice la frase completa. */

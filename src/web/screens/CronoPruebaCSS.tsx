@@ -1,3 +1,4 @@
+import { hapticsSupported } from '../breath/haptics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { swimUnit } from '../units';
 import { localDb } from '../db/local';
@@ -7,6 +8,8 @@ import { useDialogFocus } from '../a11y';
 import {
   loadAudioProfile,
   loadSoundMode,
+  loadVibrate,
+  saveVibrate,
   playDone,
   playGo,
   playTick,
@@ -54,6 +57,7 @@ export function CronoPruebaCSS({
   const [splashLock, setSplashLock] = useState(false);
   const [paceClock, setPaceClock] = useState(false);
   const [soundMode, setSoundMode] = useState<SoundMode>(loadSoundMode);
+  const [vibrates, setVibrates] = useState(loadVibrate);
   const [audioProfile, setAudioProfile] = useState<AudioProfile>(loadAudioProfile);
   const [confirmExit, setConfirmExit] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -263,6 +267,19 @@ export function CronoPruebaCSS({
         >
           {audioProfile === 'pool' ? 'Silbato: ON' : 'Silbato'}
         </button>
+        {hapticsSupported() && (
+          <button
+            type="button"
+            class={`pool-toggle${vibrates ? ' is-on' : ''}`}
+            aria-pressed={vibrates}
+            onClick={() => {
+              setVibrates(!vibrates);
+              saveVibrate(!vibrates);
+            }}
+          >
+            {vibrates ? 'Vibrar: ON' : 'Vibrar'}
+          </button>
+        )}
       </div>
 
       {splashLock && (

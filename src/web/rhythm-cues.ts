@@ -50,9 +50,12 @@ const MIN_SPOKEN_S = 1.5;
 
 /** Aviso de una repetición completa: voz o tono, nunca los dos, y una sola vibración. */
 export function repCue(rep: number, target: number, repSeconds: number, mode: SoundMode, profile: AudioProfile): void {
-  if (mode === 'mute') return;
   if (rep >= target) {
     playGo(mode, profile);
+    return;
+  }
+  if (mode === 'mute') {
+    vibrate(35);
     return;
   }
   if (mode === 'voice' && repSeconds >= MIN_SPOKEN_S && canSayCount(target)) {
