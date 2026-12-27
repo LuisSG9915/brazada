@@ -17,6 +17,7 @@ import {
   type TrainingProfile,
 } from '../../shared/training-profile';
 import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
+import { PlanDays, hasSessions } from '../components/PlanDays';
 import { ActiveProgram, ProgramPicker } from '../components/ProgramCard';
 import { refreshLocalReminders } from '../local-reminders';
 import { IconBack } from '../components/Icons';
@@ -55,6 +56,8 @@ export function Plan({
 }) {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [profile, setProfile] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
+  /** Ya se preguntó al servidor: antes de eso no se sabe si falta elegir la semana. */
+  const [profileReady, setProfileReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
@@ -74,7 +77,8 @@ export function Plan({
       .then((p) => {
         if (p) setProfile(p);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setProfileReady(true));
   }, []);
 
   const date = todayLocal();
@@ -239,6 +243,21 @@ export function Plan({
               Avance: <strong class="num">{view.doneCount}</strong> de <strong class="num">{view.plannedCount}</strong>{' '}
               sesiones de esta semana
             </p>
+          )}
+          {profileReady && !hasSessions(profile) && (
+            <PlanDays
+              key={plan.id}
+              plan={plan}
+              profile={profile}
+              online={online}
+              weekdays={WEEKDAYS}
+              labels={ACTIVITY_LABEL}
+              onSaved={async (p) => {
+                setProfile(p);
+                void syncNow().catch(() => undefined);
+                await reload();
+              }}
+            />
           )}
           <ul class="plan-days">
             {view.days.map((d) => (

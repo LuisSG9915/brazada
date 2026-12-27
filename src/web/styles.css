@@ -2241,6 +2241,12 @@ details.more[open] summary::after {
 .tp-block {
   margin-bottom: 1rem;
 }
+.plan-setup {
+  margin: 0.75rem 0 1rem;
+}
+.plan-setup .grid2 {
+  margin: 0.75rem 0;
+}
 .week-day {
   display: flex;
   flex-wrap: wrap;
