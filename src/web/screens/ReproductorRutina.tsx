@@ -1,7 +1,7 @@
 import { resolveGear, weightsFor } from '../../shared/home-gear';
 import { cachedTrainingProfile } from '../training-profile';
 import { StartingWeight } from '../components/StartingWeight';
-import { plannedWeight, progressionText, startingWeight } from '../starting-weight-text';
+import { LIGHTER_HINT, eachText, plannedWeight, progressionText, startingWeight } from '../starting-weight-text';
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
@@ -123,14 +123,15 @@ import {
 
 /** « · 10 kg» si es dato de la persona, « · ~10 kg» si lo estimó la app. */
 function weightLabel(ex: PlayerStep): string {
-  if (ex.weight_kg != null) return ` · ${plannedWeight({ ...ex, weight_kg: ex.weight_kg })} ${weightUnit(getUnits())}`;
+  if (ex.weight_kg != null)
+    return ` · ${plannedWeight({ ...ex, weight_kg: ex.weight_kg })} ${weightUnit(getUnits())}${eachText(ex.exercise_id)}`;
   const est = startingWeight(ex);
-  return est ? ` · ${est.short}` : '';
+  return est ? ` · ${est.short}${eachText(ex.exercise_id)}` : '';
 }
 
 /** «10 reps · 12 kg», en la unidad de la pantalla. */
-const setText = (reps: string, weight: string, timed: boolean) =>
-  `${reps} ${timed ? 's' : 'reps'}${Number(weight) > 0 ? ` · ${weight} ${weightUnit(getUnits())}` : ''}`;
+const setText = (reps: string, weight: string, timed: boolean, id: string) =>
+  `${reps} ${timed ? 's' : 'reps'}${Number(weight) > 0 ? ` · ${weight} ${weightUnit(getUnits())}${eachText(id)}` : ''}`;
 
 /** « (+2)» si la serie que sigue cambia de peso. */
 function diffText(next: string, last: string): string {
@@ -226,7 +227,10 @@ function FixLast({
             />
           </div>
           <div>
-            <label for="fx-kg">Peso usado ({weightUnit(getUnits())})</label>
+            <label for="fx-kg">
+              Peso usado ({weightUnit(getUnits())}
+              {eachText(last.exercise_id)})
+            </label>
             <input
               id="fx-kg"
               type="number"
@@ -2206,7 +2210,10 @@ export function ReproductorRutina({
           {!ex.block && (
             <details class="player-fix">
               <summary>
-                Anotar <span class="num">{setText(repsInput.trim() || String(ex.reps), weightInput, timed)}</span>{' '}
+                Anotar{' '}
+                <span class="num">
+                  {setText(repsInput.trim() || String(ex.reps), weightInput, timed, ex.exercise_id)}
+                </span>{' '}
                 <span class="link">Corregir</span>
               </summary>
               <div class="player-inputs grid2">
@@ -2228,7 +2235,7 @@ export function ReproductorRutina({
                   />
                 </div>
                 <div>
-                  <label for="pl-kg">{weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}</label>
+                  <label for="pl-kg">{`${weightUnit(getUnits()) === 'lb' ? 'Lb' : 'Kg'}${eachText(ex.exercise_id)}`}</label>
                   <input
                     id="pl-kg"
                     type="number"
@@ -2242,6 +2249,7 @@ export function ReproductorRutina({
                   />
                 </div>
               </div>
+              {eachText(ex.exercise_id) && <p class="muted field-hint">{LIGHTER_HINT}</p>}
             </details>
           )}
 

@@ -3,6 +3,7 @@ import { fmtWeight, type UnitSystem } from '../../shared/units';
 import { isTimedExercise } from '../../shared/progression';
 import { localDb } from '../db/local';
 import { refreshExerciseCatalog } from '../exercise-catalog';
+import { eachText } from '../starting-weight-text';
 import { getUnits, mToSwim, swimUnit } from '../units';
 
 type Row = Record<string, unknown>;
@@ -65,7 +66,7 @@ export function summarizeSets(gym: Row[], swim: Row[], names: Map<string, string
           if (timed) return `${reps} s`;
           return kg != null ? `${reps} × ${fmtWeight(kg, units)}` : String(reps);
         })
-        .join(', ')}`;
+        .join(', ')}${!timed && run.some((x) => num(x.weight_kg)) ? eachText(id) && ` ·${eachText(id)}` : ''}`;
     }
     const title = hasBlocks ? BLOCK_TITLE[block] : null;
     const last = parts[parts.length - 1];

@@ -233,3 +233,18 @@ it('en yardas, corregir el descanso no mueve la distancia y corregir las repetic
   await waitFor(() => expect(again).toHaveBeenCalled());
   expect((await localDb.table('workout').get('w4')).distance_m).toBe(1829);
 });
+
+it('al corregir dos mancuernas, el peso es de cada una', async () => {
+  await localDb.table('gym_set').bulkPut([S(1, 10, { exercise_id: 'fx_Dumbbell_Squat' }), S(2, 60)]);
+  await localDb.exercises.put({
+    id: 'fx_Dumbbell_Squat',
+    name: 'Sentadilla',
+    muscle_groups: ['cuádriceps'],
+    place: 'mancuernas',
+    images: [],
+  } as any);
+  await open();
+  expect(screen.getByLabelText('Kg cada una, Sentadilla, serie 1')).toBeTruthy();
+  expect(screen.getByLabelText(/^Kg, Press de banca/)).toBeTruthy();
+  expect(screen.getAllByText('Es el peso de cada mancuerna. Si son distintas, anota la más ligera.')).toHaveLength(1);
+});

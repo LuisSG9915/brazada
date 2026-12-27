@@ -373,7 +373,7 @@ it('borrador de casa abre pestaña En casa, prellena peso, deja RIR vacío y gua
   render(<NuevoEntreno />);
   expect(await screen.findByText(/Cargado desde tu sugerencia/)).toBeTruthy();
   expect(screen.getByRole('tab', { name: 'En casa' }).getAttribute('aria-selected')).toBe('true');
-  expect((screen.getByLabelText('Kg Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText('Kg cada una, Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('10');
   expect((screen.getByLabelText('RIR Sentadilla con mancuernas 1') as HTMLInputElement).value).toBe('');
 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
@@ -674,7 +674,7 @@ it('peso estimado en el registro: solo es ayuda y no se guarda si no se escribe'
   window.history.replaceState(null, '', '/entreno/nuevo?draft=1');
   save.mockClear();
   render(<NuevoEntreno />);
-  const kg = (await screen.findByLabelText('Kg Sentadilla con mancuernas 1')) as HTMLInputElement;
+  const kg = (await screen.findByLabelText('Kg cada una, Sentadilla con mancuernas 1')) as HTMLInputElement;
   expect(kg.value).toBe('');
   expect(kg.placeholder).toBe('~12 kg');
   fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));

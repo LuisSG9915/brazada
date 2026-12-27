@@ -78,7 +78,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
 
   expect(await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' })).toBeTruthy();
   expect(screen.getByText('Serie 1 de 2')).toBeTruthy();
-  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText(/^Kg/) as HTMLInputElement).value).toBe('10');
   expect(screen.queryByLabelText('RIR')).toBeNull();
 
   fireEvent.input(screen.getByLabelText('Reps'), { target: { value: '12' } });
@@ -97,7 +97,7 @@ it('reproduce series, descanso con +15 s, plancha con cuenta regresiva y guarda 
   // Serie 2 hereda el peso; las repeticiones vuelven a la meta, como el conteo
   expect(await screen.findByText('Serie 2 de 2')).toBeTruthy();
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
-  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText(/^Kg/) as HTMLInputElement).value).toBe('10');
 
   fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
   expect(await screen.findByText('Sigue · Serie 1 de 1')).toBeTruthy();
@@ -406,7 +406,7 @@ it('recorre las tres partes: el primer paso espera, los intervalos arrancan solo
   await advance(10_250);
   // Las pesas no heredan los 50 s del calentamiento aunque sea el mismo ejercicio.
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('10');
-  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('10');
+  expect((screen.getByLabelText(/^Kg/) as HTMLInputElement).value).toBe('10');
   tapBtn(/Terminé la serie/);
   await advance(45_250);
   expect(screen.getByText('Intervalo 1 de 3')).toBeTruthy();
@@ -531,11 +531,11 @@ it('peso estimado: viene escrito, se puede cambiar y la serie 2 conserva lo que 
   render(<ReproductorRutina />);
   expect(await screen.findByText('10 reps · ~12 kg')).toBeTruthy();
   expect(screen.getByText(/^Empieza con ~12 kg cada una · estimado\./)).toBeTruthy();
-  expect(kgField().value).toBe('12');
-  fireEvent.input(kgField(), { target: { value: '' } });
+  expect(kgField('Kg cada una').value).toBe('12');
+  fireEvent.input(kgField('Kg cada una'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('button', { name: 'Terminé la serie' }));
   fireEvent.click(await screen.findByRole('button', { name: /Saltar descanso/ }));
-  await waitFor(() => expect(kgField().value).toBe(''));
+  await waitFor(() => expect(kgField('Kg cada una').value).toBe(''));
 });
 
 it('en libras, el texto y el campo dicen lo mismo y la barra vacía es de 45', async () => {
@@ -640,14 +640,14 @@ it('el esfuerzo propone el peso siguiente, se ve y se puede ajustar', async () =
   tapBtn('Más peso');
   expect(screen.getByText('12 kg (+2)')).toBeTruthy();
   tapBtn(/Saltar descanso/);
-  await waitFor(() => expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('12'));
+  await waitFor(() => expect((screen.getByLabelText(/^Kg/) as HTMLInputElement).value).toBe('12'));
 });
 
 it('corregir en el descanso cambia lo registrado', async () => {
   await openSample();
   tapBtn('Terminé la serie');
   edit('Repeticiones hechas', '8');
-  edit('Peso usado (kg)', '9');
+  edit('Peso usado (kg cada una)', '9');
   expect(screen.getByText('Hiciste 8 reps')).toBeTruthy();
   expect(document.querySelector('.player-fix summary')?.textContent).toBe('9 kg · Corregir');
   tapBtn(/Salir de la rutina/);
@@ -723,7 +723,7 @@ it('el descanso espera mientras se corrige y no guarda números a medias', async
   vi.useFakeTimers(FRAMES);
   await openSample();
   tapBtn('Terminé la serie');
-  const kg = screen.getByLabelText('Peso usado (kg)');
+  const kg = screen.getByLabelText(/^Peso usado \(kg/);
   act(() => kg.focus());
   fireEvent.input(kg, { target: { value: '1' } });
   await advance(60_000);
@@ -734,7 +734,7 @@ it('el descanso espera mientras se corrige y no guarda números a medias', async
   act(() => kg.blur());
   await advance(1000);
   expect(screen.getByText('Serie 2 de 2')).toBeTruthy();
-  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).toBe('12');
+  expect((screen.getByLabelText(/^Kg/) as HTMLInputElement).value).toBe('12');
 });
 
 it('una plancha cortada guarda los segundos aguantados y se puede corregir al final', async () => {
@@ -1151,4 +1151,27 @@ it('en casa, − y + recorren tus pesos y se apagan en el último', async () => 
   fireEvent.click(more);
   expect(screen.getByText(/15 kg \(\+5\)/)).toBeTruthy();
   expect(more.disabled).toBe(true);
+});
+
+it('dice que el peso es de cada mancuerna y guarda lo escrito, no la suma', async () => {
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
+  expect(screen.getByLabelText('Kg cada una')).toBeTruthy();
+  expect(screen.getByText('Si son distintas, anota la más ligera.')).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('Kg cada una'), { target: { value: '8' } });
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
+  expect(((await screen.findByLabelText('Peso usado (kg cada una)')) as HTMLInputElement).value).toBe('8');
+});
+it('con una sola pieza dice solo «Kg»', async () => {
+  const [squat, plank] = sampleDraft.workout.gym_exercises;
+  const goblet = { ...squat, exercise_id: 'ex_sentadilla_goblet', name: 'Sentadilla goblet' };
+  await localDb.meta.put({
+    key: 'workout_draft',
+    value: { ...sampleDraft, workout: { ...sampleDraft.workout, gym_exercises: [goblet, plank] } },
+  });
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla goblet' });
+  expect(screen.getByLabelText('Kg')).toBeTruthy();
+  expect(screen.queryByText(/anota la más ligera/)).toBeNull();
 });

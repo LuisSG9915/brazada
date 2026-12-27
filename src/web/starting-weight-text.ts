@@ -1,3 +1,4 @@
+import { heldPieces } from '../shared/home-gear';
 import { isLb } from '../shared/progression';
 import { LOAD, type LoadUnit } from '../shared/starting-weight';
 import { weightIn, weightOut, weightUnit, type UnitSystem } from '../shared/units';
@@ -79,3 +80,8 @@ export function progressionText(
     text.set(kilos[0]!, String(weightOut(kilos[0]!, s)));
   return note.replace(/(\d+(?:\.\d+)?) kg/g, (_, n: string) => `${text.get(Number(n))} ${weightUnit(s)}`);
 }
+
+/** « cada una» si se sostienen dos iguales: el número es el de una, no la suma. */
+export const eachText = (id: string): string => (heldPieces(id) === 2 ? ' cada una' : '');
+export const LIGHTER_HINT = 'Si son distintas, anota la más ligera.';
+export const EACH_HINT = `Es el peso de cada mancuerna. ${LIGHTER_HINT}`;

@@ -171,3 +171,21 @@ it('cardio seguido se lee en minutos, no como un intervalo', () => {
     )[0]!.items,
   ).toEqual(['Elíptica · 75 min']);
 });
+
+it('el detalle dice cuándo el peso es de cada mancuerna', () => {
+  const names = new Map([
+    ['fx_Dumbbell_Squat', 'Sentadilla'],
+    ['ex_press_banca', 'Banca'],
+  ]);
+  const rows = [
+    gs(1, 'fx_Dumbbell_Squat', { reps: 10, weight_kg: 8 }),
+    gs(2, 'fx_Dumbbell_Squat', { reps: 9, weight_kg: 8 }),
+    gs(3, 'ex_press_banca', { reps: 5, weight_kg: 60 }),
+    gs(4, 'fx_Dumbbell_Lunges', { reps: 10 }),
+  ];
+  expect(summarizeSets(rows, [], names, 'metric')[0]!.items).toEqual([
+    'Sentadilla · 10 × 8 kg, 9 × 8 kg · cada una',
+    'Banca · 5 × 60 kg',
+    'Ejercicio · 10',
+  ]);
+});

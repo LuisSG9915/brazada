@@ -20,6 +20,7 @@ vi.mock('../../src/web/api', () => ({ apiJson: vi.fn(async () => LIST), apiFetch
 
 import { localDb } from '../../src/web/db/local';
 import { NuevoEntreno } from '../../src/web/screens/NuevoEntreno';
+import { setUnits } from '../../src/web/units';
 import { todayLocal } from '../../src/web/today';
 
 const D = todayLocal();
@@ -216,4 +217,20 @@ it('desde una sugerencia: una duración escrita que no cuadra también se pregun
   type('Duración (min)', '50');
   saveIt();
   expect((await screen.findByRole('alert')).textContent).toMatch(/50 min.*20 min/);
+});
+
+it('con dos mancuernas pide el peso de cada una; en libras también', async () => {
+  await localDb.exercises.put({
+    id: 'fx_Dumbbell_Squat',
+    name: 'Sentadilla con mancuernas',
+    muscle_groups: ['cuádriceps'],
+    place: 'mancuernas',
+    images: [],
+  } as any);
+  setUnits('imperial');
+  history.replaceState(null, '', '/entreno/nuevo?tab=gym&ejercicio=fx_Dumbbell_Squat');
+  render(<NuevoEntreno />);
+  expect(await screen.findByLabelText('Lb cada una, Sentadilla con mancuernas 1')).toBeTruthy();
+  expect(screen.getByText('Es el peso de cada mancuerna. Si son distintas, anota la más ligera.')).toBeTruthy();
+  setUnits('metric');
 });

@@ -76,7 +76,7 @@ it('antes de la primera serie sustituye el ejercicio entero y sobrevive a una re
   fireEvent.click(await within(d).findByRole('button', { name: /Press con mancuernas/ }));
   expect(await screen.findByRole('heading', { level: 2, name: 'Press con mancuernas' })).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect((screen.getByLabelText('Kg') as HTMLInputElement).value).not.toBe('40');
+  expect((screen.getByLabelText('Kg cada una') as HTMLInputElement).value).not.toBe('40');
   await waitFor(async () =>
     expect(await steps()).toEqual([
       ['fx_Dumbbell_Bench_Press', 2],
