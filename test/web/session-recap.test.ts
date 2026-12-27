@@ -20,6 +20,15 @@ it('«cada una» suma las dos mancuernas; lo demás cuenta lo anotado', () => {
   expect(movedKg([l('ex_plancha', '40', '10', { name: 'Plancha' }), l('fx_Dumbbell_Bench_Press', '10', '')])).toBe(0);
 });
 
+it('press cubano y curls de muñeca suben las dos mancuernas', () => {
+  for (const id of [
+    'fx_Cuban_Press',
+    'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
+    'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench',
+  ])
+    expect(movedKg([l(id)]), id).toBe(400);
+});
+
 it('los alternos existen y se anotan por mancuerna', () => {
   for (const id of ONE_AT_A_TIME) {
     expect(LOAD[id]?.load, id).toBe('cada_una');

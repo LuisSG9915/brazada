@@ -10,8 +10,8 @@ const HOW_TO: Record<string, string[]> = {
     'Regresa lento, sin soltar la tensión.',
   ],
   ex_rot_externa: [
-    'Codo pegado al costado y doblado en ángulo recto, con la liga en la mano.',
-    'Gira el antebrazo hacia afuera sin despegar el codo del cuerpo.',
+    'Sujeta la liga con las dos manos, con los codos doblados en ángulo recto y pegados al costado.',
+    'Gira un antebrazo hacia afuera sin despegar el codo del cuerpo; la otra mano se queda quieta.',
     'Regresa lento. A mitad del tiempo cambia de brazo.',
   ],
   fx_Hip_Circles_prone: [
@@ -106,7 +106,7 @@ const HOW_TO: Record<string, string[]> = {
     'Baja lento.',
   ],
   ex_pajaros: [
-    'Siéntate en la orilla del banco e inclina el torso sobre las piernas, con las mancuernas colgando.',
+    'Siéntate en la orilla de un banco o silla firme e inclina el torso sobre las piernas, con las mancuernas colgando.',
     'Abre los brazos hacia los lados juntando los omóplatos, con los codos un poco doblados.',
     'Baja lento, sin mover el torso.',
   ],
@@ -131,7 +131,7 @@ const HOW_TO: Record<string, string[]> = {
     'Baja con control sin redondear la espalda.',
   ],
   ex_remo_mancuerna: [
-    'Apoya una rodilla y una mano en el banco, con la espalda recta y la mancuerna en la otra mano.',
+    'Apoya una rodilla y una mano en un banco o silla firme, con la espalda recta y la mancuerna en la otra mano.',
     'Jala la mancuerna hacia la cadera, con el codo pegado al cuerpo.',
     'Baja lento sin girar el torso. Al terminar, cambia de brazo.',
   ],
@@ -167,7 +167,7 @@ const HOW_TO: Record<string, string[]> = {
     'Sube empujando el piso con los talones.',
   ],
   ex_sentadilla_bulgara: [
-    'De espaldas a un banco, apoya encima el empeine de un pie y da un paso largo con el otro.',
+    'De espaldas a un banco o silla firme, apoya encima el empeine de un pie y da un paso largo con el otro.',
     'Baja recto hasta que el muslo de adelante quede casi paralelo al piso.',
     'Sube empujando con el pie de adelante. Al terminar, cambia de pierna.',
   ],
@@ -313,7 +313,7 @@ const HOW_TO: Record<string, string[]> = {
     'Empuja hasta estirar los brazos. Mientras más alto el apoyo, más fácil.',
   ],
   'fx_Push-Ups_With_Feet_Elevated': [
-    'Apoya los pies en un banco y las manos en el piso, un poco más abiertas que los hombros.',
+    'Apoya los pies en un banco o silla firme y las manos en el piso, un poco más abiertas que los hombros.',
     'Baja el pecho casi hasta el piso, con el abdomen firme.',
     'Empuja sin dejar caer la cadera.',
   ],
@@ -1081,7 +1081,7 @@ const HOW_TO: Record<string, string[]> = {
     'Sigue alternando con el cuerpo recto. Si cuesta, apoya las rodillas.',
   ],
   fx_Seated_Leg_Tucks: [
-    'Siéntate en la orilla de un banco, sujétate de los lados e inclina el torso hacia atrás.',
+    'Siéntate en la orilla de un banco o silla firme, sujétate de los lados e inclina el torso hacia atrás.',
     'Lleva las rodillas hacia el pecho y acerca el torso.',
     'Estira las piernas lento sin tocar el piso.',
   ],
@@ -1221,8 +1221,8 @@ const HOW_TO: Record<string, string[]> = {
     'Baja lento. Al terminar, cambia de pierna.',
   ],
   fx_Dumbbell_Squat_To_A_Bench: [
-    'De pie, de espaldas a un banco, con una mancuerna en cada mano.',
-    'Baja la cadera hasta tocar el banco, sin dejarte caer.',
+    'De pie, de espaldas a un banco o silla firme, con una mancuerna en cada mano.',
+    'Baja la cadera hasta tocar el asiento, sin dejarte caer.',
     'Sube empujando el piso con los talones.',
   ],
   fx_Hammer_Grip_Incline_DB_Bench_Press: [
@@ -1266,12 +1266,12 @@ const HOW_TO: Record<string, string[]> = {
     'Sube sin despegar el brazo. Al terminar, cambia de lado.',
   ],
   'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench': [
-    'De rodillas frente a un banco, apoya los antebrazos con las palmas hacia abajo y las muñecas fuera.',
+    'De rodillas frente a un banco o silla firme, apoya los antebrazos con las palmas hacia abajo y las muñecas fuera.',
     'Sube las mancuernas moviendo solo las muñecas.',
     'Baja lento. Usa poco peso.',
   ],
   'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench': [
-    'De rodillas frente a un banco, apoya los antebrazos con las palmas hacia arriba y las muñecas fuera.',
+    'De rodillas frente a un banco o silla firme, apoya los antebrazos con las palmas hacia arriba y las muñecas fuera.',
     'Sube las mancuernas moviendo solo las muñecas.',
     'Baja lento hasta sentir el estiramiento.',
   ],
@@ -1286,7 +1286,7 @@ const HOW_TO: Record<string, string[]> = {
     'Baja lento sin arquear la espalda.',
   ],
   fx_Seated_Side_Lateral_Raise: [
-    'Sentado en la orilla del banco, con las mancuernas a los lados.',
+    'Sentado en la orilla de un banco o silla firme, con las mancuernas a los lados.',
     'Sube los brazos hacia los lados hasta la altura de los hombros, sin balancearte.',
     'Baja lento.',
   ],

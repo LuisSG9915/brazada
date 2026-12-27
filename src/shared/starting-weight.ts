@@ -221,9 +221,17 @@ export const ONE_AT_A_TIME: readonly string[] = [
   'fx_Alternate_Incline_Dumbbell_Curl',
   'fx_Cross_Body_Hammer_Curl',
 ];
+/** Suben las dos mancuernas a la vez, pero no tienen carga de referencia en `LOAD`. */
+const TWO_WITHOUT_LOAD = new Set([
+  'fx_Cuban_Press',
+  'fx_Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench',
+  'fx_Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench',
+]);
 /** Piezas del peso anotado que se mueven en cada repetición. Sin saberlo, una: mejor quedarse corto. */
 export const piecesPerRep = (id: string): 1 | 2 =>
-  Object.hasOwn(LOAD, id) && LOAD[id]!.load === 'cada_una' && !ONE_AT_A_TIME.includes(id) ? 2 : 1;
+  TWO_WITHOUT_LOAD.has(id) || (Object.hasOwn(LOAD, id) && LOAD[id]!.load === 'cada_una' && !ONE_AT_A_TIME.includes(id))
+    ? 2
+    : 1;
 
 /** Días sin hacer un ejercicio a partir de los cuales su último peso ya no se da por vigente. */
 const RECENT_DAYS = 56;
