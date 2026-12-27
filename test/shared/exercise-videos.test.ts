@@ -150,14 +150,18 @@ describe('exercise-videos-lib', () => {
 });
 
 describe('generated src/shared/exercise-videos.ts manifest', () => {
-  it('contains 92 exercises and 88 unique video URLs (4 shared pairs)', () => {
-    expect(Object.keys(EXERCISE_VIDEOS)).toHaveLength(92);
-    expect(VIDEO_URLS.size).toBe(88);
+  it('contains 107 exercises and 99 unique video URLs', () => {
+    expect(Object.keys(EXERCISE_VIDEOS)).toHaveLength(107);
+    expect(VIDEO_URLS.size).toBe(99);
 
     expect(videoOf('fx_Seated_Dumbbell_Press')?.url).toBe(videoOf('fx_Dumbbell_Shoulder_Press')?.url);
     expect(videoOf('ex_pullover')?.url).toBe(videoOf('fx_Straight-Arm_Pulldown')?.url);
     expect(videoOf('ex_pajaros')?.url).toBe(videoOf('fx_Reverse_Flyes')?.url);
     expect(videoOf('ex_peso_muerto_rumano')?.url).toBe(videoOf('fx_Stiff-Legged_Barbell_Deadlift')?.url);
+    expect(videoOf('fx_Barbell_Shoulder_Press')?.url).toBe(videoOf('ex_press_militar')?.url);
+    expect(videoOf('ex_crunch')?.source).toBe('custom');
+    expect(videoOf('ex_bird_dog')?.source).toBe('custom');
+    expect(videoOf('ex_plancha_lateral')?.hold_at_s).toBe(1);
   });
 
   it('formats every url as /ex-video/<slug>-<8hex>.mp4', () => {

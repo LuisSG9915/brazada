@@ -48,16 +48,16 @@ describe('sync-exercise-videos', () => {
     expect(verifySha256(Buffer.from('abc'), '0'.repeat(64))).toBe(false);
   });
 
-  it('deduplicates the 4 shared pairs in data/exercise-videos.csv (92 rows -> 88 unique targets)', () => {
+  it('deduplicates shared pairs in data/exercise-videos.csv (107 rows -> 99 unique targets)', () => {
     const csv = readFileSync('data/exercise-videos.csv', 'utf8');
     const rows = parseExerciseVideosCsv(csv, loadCatalogIdsFromSqlite());
-    expect(rows).toHaveLength(92);
+    expect(rows).toHaveLength(107);
 
     const targets = uniqueUploadTargets(rows);
-    expect(targets).toHaveLength(88);
+    expect(targets).toHaveLength(99);
 
     const keys = targets.map((t) => t.key);
-    expect(new Set(keys).size).toBe(88);
+    expect(new Set(keys).size).toBe(99);
     expect(targets[0]).toMatchObject({
       key: expect.stringMatching(/^[a-z0-9-]+-[a-f0-9]{8}\.mp4$/),
       source: expect.stringMatching(/^(wfv|custom)$/),

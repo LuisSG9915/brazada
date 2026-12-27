@@ -76,8 +76,8 @@ it('la ficha deja ver las fotos y volver; sin fotos no lo ofrece', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Ver animación' }));
   expect(screen.getByRole('img', { name: 'Animación de Plancha' })).toBeTruthy();
   unmount();
-  render(<ExerciseImages id="ex_bird_dog" name="Bird dog" images={[]} photosToggle />);
-  expect(screen.getByRole('img', { name: 'Animación de Bird dog' })).toBeTruthy();
+  render(<ExerciseImages id="ex_burpees" name="Burpees" images={[]} photosToggle />);
+  expect(screen.getByRole('img', { name: 'Animación de Burpees' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Ver fotos' })).toBeNull();
 });
 
@@ -87,7 +87,7 @@ it('un ejercicio sin animación conserva sus fotos', () => {
   expect(screen.queryByRole('button', { name: 'Ver animación' })).toBeNull();
 });
 
-it('mientras corre el tiempo, la plancha se queda en la postura; el bicho muerto sigue moviéndose', () => {
+it('mientras corre el tiempo, la plancha se queda en la postura; los escaladores siguen moviéndose', () => {
   const plank = render(<ExerciseImages id="ex_plancha" name="Plancha" images={PHOTOS} holding />);
   const held = drawing(plank.container);
   for (let i = 0; i < 8; i++) {
@@ -96,7 +96,7 @@ it('mientras corre el tiempo, la plancha se queda en la postura; el bicho muerto
     expect(screen.getByText('Aprieta abdomen y glúteos, y respira.')).toBeTruthy();
   }
   plank.unmount();
-  const bug = render(<ExerciseImages id="ex_bird_dog" name="Bird dog" images={PHOTOS} holding />);
+  const bug = render(<ExerciseImages id="fx_Mountain_Climbers" name="Escaladores" images={PHOTOS} holding />);
   const start = drawing(bug.container);
   run(1500);
   expect(drawing(bug.container)).not.toBe(start);
