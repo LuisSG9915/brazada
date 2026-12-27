@@ -2,7 +2,15 @@ import { asSuggested, fillGym, pickFill, shortNote, type HomeFill } from '../../
 import { homeCatalog } from '../../shared/home-catalog';
 import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
 import { muscleOf, type MuscleGroup } from '../../shared/muscle-group';
-import { activePlan, planDose, withPlanDose, type PlanDose, type PlanRow } from '../../shared/plan';
+import {
+  activePlan,
+  planDose,
+  REST_FROM_PLAN,
+  weekEntry,
+  withPlanDose,
+  type PlanDose,
+  type PlanRow,
+} from '../../shared/plan';
 import { recentLoad } from '../../shared/recent-load';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
@@ -657,6 +665,16 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   }
 
   const training = loaded && loaded.activities.length > 0 ? loaded : null;
+  const active = activePlan(plans, date);
+  // La semana del plan empieza cualquier día: 6 días a cada lado de hoy y de mañana la cubren entera.
+  const planWorkouts =
+    training && active && !active.program
+      ? await scoped(db, userId).all<{ id: string; local_date: string; activity: string | null; rpe: number | null }>(
+          'SELECT id, local_date, activity, rpe FROM workouts WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?',
+          addDays(date, -6),
+          addDays(date, 7),
+        )
+      : [];
   const history = training ? await loadTrainingHistory(db, userId, date, training) : null;
 
   return {
@@ -681,8 +699,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     constraints,
     catalog,
     training,
-    today_plan: training ? planForDate(training, date) : null,
-    tomorrow_plan: training ? planForDate(training, addDays(date, 1)) : null,
+    today_plan: training ? weekEntry(plans, training, date, planWorkouts) : null,
+    tomorrow_plan: training ? weekEntry(plans, training, addDays(date, 1), planWorkouts) : null,
     gym_history: new Map(
       [...starting.sessions].filter(([, l]) => l[0]!.date >= addDays(date, -56)).map(([id, l]) => [id, l[0]!.sets]),
     ),
@@ -697,7 +715,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
         .filter((w) => w.activity === 'caminata' && w.local_date < date)
         .map((w) => ({ duration_min: Number(w.duration_min ?? 30), rpe: w.rpe ?? null })),
     last_swim: history?.lastSwim ?? null,
-    plan_dose: planDose(activePlan(plans, date), date),
+    plan_dose: planDose(active, date),
   };
 }
 
@@ -981,6 +999,8 @@ export function selectAllowedExercisesForPrompt(
 /** Sobrescribe la prescripción de cada ejercicio con la progresión según objetivo e historial. */
 type StoredInput = Partial<DayState> & {
   plan_key?: unknown;
+  /** Actividad que tocaba al armarla; falta en las guardadas antes de este dato. */
+  today_activity?: unknown;
   prefs?: {
     mode?: string;
     activity?: SportActivity;
@@ -1089,6 +1109,19 @@ export async function getTodayWorkoutSuggestion(
   const profileChanged =
     Boolean(ctx.training && latest && ctx.training.updated_at > latest.created_at) ||
     (latest != null && String(input.plan_key ?? '') !== (ctx.plan_dose?.key ?? ''));
+  // Lo que toca hoy cambió: por ejemplo, otro entreno completó los días del plan. Si ya entrenó, no se le propone más.
+  const dayChanged =
+    latest != null &&
+    latest.accepted !== 1 &&
+    date >= today &&
+    input.prefs?.mode === 'auto' &&
+    ctx.today_plan != null &&
+    typeof input.today_activity === 'string' &&
+    input.today_activity !== ctx.today_plan.activity &&
+    !(await q.first(
+      'SELECT 1 AS x FROM workouts WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL LIMIT 1',
+      date,
+    ));
   // Natación propuesta antes de saber que la persona no nada (cuentas anteriores o perfil sin subir).
   const wrongSwim = Boolean(
     latest &&
@@ -1097,12 +1130,12 @@ export async function getTodayWorkoutSuggestion(
     suggestion?.workout.kind === 'swim' &&
     input.prefs?.mode === 'auto',
   );
-  if (latest && latest.accepted !== 1 && (profileChanged || wrongSwim || moved)) {
+  if (latest && latest.accepted !== 1 && (profileChanged || dayChanged || wrongSwim || moved)) {
     const prev = input.prefs ?? {};
     // Al regenerar por cambio de perfil, siempre recalculamos en modo 'auto' y con los minutos del plan.
     // Sin perfil no hay minutos del plan: se conservan los que la persona pidió. Si solo cambió el estado, se conserva todo.
     const reInput = suggestWorkoutInput.safeParse(
-      ctx.training && profileChanged
+      ctx.training && (profileChanged || dayChanged)
         ? {
             date,
             mode: 'auto',
@@ -1577,7 +1610,7 @@ export async function generateWorkoutSuggestion(
     workout = buildDeterministicSuggestion(detOpts);
     source = 'deterministic';
     if (restFromPlan && workout.kind === 'rest') {
-      workout = { ...workout, rationale_es: 'Hoy toca descanso según tu semana. Aprovecha para recuperarte.' };
+      workout = { ...workout, rationale_es: REST_FROM_PLAN };
     }
   }
 
@@ -1641,6 +1674,7 @@ export async function generateWorkoutSuggestion(
     readiness: ctx.readiness,
     constraints: ctx.constraints,
     plan_key: ctx.plan_dose?.key ?? '',
+    ...(todayPlan ? { today_activity: todayPlan.activity } : {}),
   });
   const outputJson = JSON.stringify({ source, ai_run_id: aiRunId, workout });
 

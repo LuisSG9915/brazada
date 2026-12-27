@@ -1,5 +1,5 @@
 import { SELF, env } from 'cloudflare:test';
-import { it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
 import {
   generateWorkoutSuggestion,
@@ -1447,4 +1447,64 @@ it('si la IA propone algo que no se puede, se cambia por otro del mismo músculo
   const res = await gen({}, aiWith(legs));
   expect(res.source).toBe('ai');
   expect(res.workout.short_note).toBe('Sin mancuernas quedan pocas opciones de hombro');
+});
+
+describe('la sugerencia sigue los días del plan, igual que Hoy', () => {
+  const PLAN =
+    "INSERT INTO plans (id,user_id,name,start_date,weeks,days_per_week,status,updated_at) VALUES ('pl','u1','Mi plan','2026-12-07',4,2,'activo',?)";
+  const everyDay = (activity: 'gimnasio' | 'natacion' = 'gimnasio') =>
+    Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [i, { activity, minutes: 60, coach: false }]));
+  const get = (date: string, today = date) =>
+    getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing, today }, date);
+  const train = (id: string, date: string) =>
+    env.DB.prepare(
+      "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,activity,updated_at) VALUES (?,'u1',?,'gym',60,'fuerza',?)",
+    )
+      .bind(id, date, NOW)
+      .run();
+  beforeEach(async () => {
+    await saveTraining({ activities: ['gimnasio'], days: everyDay() });
+    await env.DB.prepare(PLAN).bind(NOW).run();
+  });
+
+  it('con los días del plan cubiertos, hoy es descanso', async () => {
+    expect((await gen({ date: '2026-12-08' })).workout.kind).toBe('gym');
+    const rest = await gen({ date: '2026-12-09' });
+    expect(rest.workout.kind).toBe('rest');
+    expect(rest.today_plan!.activity).toBe('descanso');
+    // La persona puede pedir otra cosa.
+    expect((await gen({ date: '2026-12-09', mode: 'gym' })).workout.kind).toBe('gym');
+  });
+
+  it('si lo que toca cambia después de armarla, se rehace', async () => {
+    await gen({ date: '2026-12-08' });
+    expect((await get('2026-12-08')).suggestion!.workout.kind).toBe('gym');
+    await train('w1', '2026-12-09');
+    await train('w2', '2026-12-10');
+    expect((await get('2026-12-08')).suggestion!.workout.kind).toBe('rest');
+  });
+
+  it.each([
+    ['aceptada', 'UPDATE suggestions SET accepted = 1'],
+    ['de antes de este cambio', "UPDATE suggestions SET input = json_remove(input, '$.today_activity')"],
+  ])('una %s se queda como está', async (_n, sql) => {
+    await gen({ date: '2026-12-08' });
+    await env.DB.prepare(sql).run();
+    await train('w1', '2026-12-09');
+    await train('w2', '2026-12-10');
+    expect((await get('2026-12-08')).suggestion!.workout.kind).toBe('gym');
+  });
+
+  it('la que pidió la persona, la de un día pasado y la de un día ya entrenado, también', async () => {
+    await gen({ date: '2026-12-09', mode: 'gym' });
+    expect((await get('2026-12-09')).suggestion!.workout.kind).toBe('gym');
+    await gen({ date: '2026-12-08' });
+    await train('w1', '2026-12-09');
+    await train('w2', '2026-12-10');
+    expect((await get('2026-12-08', '2026-12-11')).suggestion!.workout.kind).toBe('gym');
+    // Descanso por el tope, pero entrenó: no se le propone otro entreno.
+    await gen({ date: '2026-12-11' });
+    await train('w3', '2026-12-11');
+    expect((await get('2026-12-11')).suggestion!.workout.kind).toBe('rest');
+  });
 });

@@ -6,9 +6,10 @@ import { homeCatalog } from '../shared/home-catalog';
 import { resolveGear } from '../shared/home-gear';
 import { GOAL_RANGES, type Goal } from '../shared/progression';
 import { withStartingWeights } from '../shared/starting-weight';
-import { allowedPlaces, planForDate } from '../shared/training-profile';
+import { allowedPlaces } from '../shared/training-profile';
 import { minRirFor, type SuggestedGymExercise, type SuggestedWorkout } from '../shared/workout-templates';
 import { localDb } from './db/local';
+import { localWeekEntries } from './db/programs';
 import { loadLocalContext, loadStartingContext, localYesterdayMuscles } from './local-context';
 import { cachedTrainingProfile } from './training-profile';
 
@@ -37,7 +38,9 @@ export async function loadSwapOptions(
     catalog: now && !safe.includes(now) ? [...safe, now] : safe,
     constraints,
     allowedPlaces: gear?.places ?? (tp?.activities.length ? allowedPlaces(tp, 'gimnasio') : undefined),
-    protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
+    protectShoulders: Boolean(
+      tp?.activities.length && (await localWeekEntries([addDays(date, 1)]))?.[0]?.activity === 'natacion',
+    ),
     known: new Set(starting.lifts.map((l) => l.exercise_id)),
   });
   return (

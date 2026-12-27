@@ -6,6 +6,7 @@ const apiJson = vi.fn();
 vi.mock('../../src/web/api', async (orig) => ({ ...(await orig<any>()), apiJson: (...a: any[]) => apiJson(...a) }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
+import { addDays } from '../../src/shared/dates';
 import { NEEDS } from '../../src/shared/home-gear';
 import type { SuggestedWorkout } from '../../src/shared/workout-templates';
 import { localDb } from '../../src/web/db/local';
@@ -112,4 +113,20 @@ it('sin conexión, si cambió el equipo se rehace la rutina sin aceptar y no la 
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(new RegExp(first!.name))).toBeTruthy();
   expect(screen.queryByText('Press de banca viejo')).toBeNull();
+});
+
+it('sin conexión también es descanso cuando el plan ya cubrió sus días, y se rehace si cambia', async () => {
+  const today = todayLocal();
+  const plan = { id: 'pl', name: 'P', start_date: addDays(today, -2), weeks: 4, days_per_week: 3, status: 'activo' };
+  await localDb.table('plan').put(plan);
+  const first = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  expect(first.workout.kind).toBe('gym');
+  await localDb.table('plan').put({ ...plan, days_per_week: 2 });
+  const rest = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  expect(rest.today_plan?.activity).toBe('descanso');
+  expect(rest.workout).toMatchObject({ kind: 'rest', rationale_es: expect.stringMatching(/toca descanso/) });
+
+  await localDb.meta.put({ key: `suggestion:${today}`, value: { ...first, requested: { mode: 'auto' } } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/toca descanso/)).toBeTruthy();
 });

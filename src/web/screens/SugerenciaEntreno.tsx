@@ -1,3 +1,5 @@
+import { REST_FROM_PLAN } from '../../shared/plan';
+import { localWeekEntries } from '../db/programs';
 import { recentLoad } from '../../shared/recent-load';
 import { homeCatalog } from '../../shared/home-catalog';
 import {
@@ -73,7 +75,6 @@ import {
   COMBINE_LABEL,
   COMBINE_OPTIONS,
   allowedPlaces,
-  planForDate,
   type Activity,
   type Combine,
   type DayActivity,
@@ -309,6 +310,18 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     requested: cached.requested,
   });
   const tp = cachedTrainingProfile();
+  // Igual que el servidor: si ya no toca lo mismo y no pidió otra cosa ni ha entrenado, se rehace.
+  if (
+    cached.accepted !== 1 &&
+    cached.today_plan &&
+    (cached.requested?.mode ?? 'auto') === 'auto' &&
+    date >= todayLocal()
+  ) {
+    const entry = (await localWeekEntries([date]))?.[0];
+    const trained = rawWorkouts.some((w) => w.local_date === date);
+    if (entry && !trained && entry.activity !== cached.today_plan.activity)
+      return buildLocalFallback(date, { mode: 'auto', duration_min: entry.minutes });
+  }
   const home = cached.workout.activity === 'casa';
   const gearChanged = home && cached.gear_key != null && cached.gear_key !== gearKey(tp);
   if (gearChanged && cached.accepted !== 1 && !done) return rebuild();
@@ -337,7 +350,9 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
         : placesFor(cached.place ?? 'cualquiera'),
     sessions: cardioSessions,
     holdProgress: shouldHoldProgress(constraints),
-    protectShoulders: Boolean(tp?.activities.length && planForDate(tp, addDays(date, 1)).activity === 'natacion'),
+    protectShoulders: Boolean(
+      tp?.activities.length && (await localWeekEntries([addDays(date, 1)]))?.[0]?.activity === 'natacion',
+    ),
     beginner,
   });
   // El servidor ve más (descarga, deuda de sueño, reloj): se conserva lo que ya había frenado.
@@ -448,8 +463,7 @@ export async function buildLocalFallback(
   const tp = cachedTrainingProfile();
   const hasTp = Boolean(tp && tp.activities.length > 0);
   if (hasTp && tp) {
-    const plan = planForDate(tp, date);
-    const tomorrow = planForDate(tp, addDays(date, 1));
+    const [plan, tomorrow] = (await localWeekEntries([date, addDays(date, 1)]))! as [DayPlanEntry, DayPlanEntry];
     let effectiveMode = prefs.mode;
     if (effectiveMode !== 'auto' && effectiveMode !== 'rest') {
       const reqAct = effectiveMode === 'sport' ? prefs.activity : MODE_ACTIVITY[effectiveMode];
@@ -459,9 +473,11 @@ export async function buildLocalFallback(
     const sportActivity =
       effectiveMode === 'sport' ? prefs.activity : isSportActivity(plan.activity) ? plan.activity : undefined;
     let targetKind: SuggestPrefs['mode'];
+    let restFromPlan = false;
     if (effectiveMode === 'auto') {
       const auto = chooseAutoKind(readiness, constraints, date);
       targetKind = auto === 'rest' ? 'rest' : ACTIVITY_MODE[plan.activity];
+      restFromPlan = auto !== 'rest' && targetKind === 'rest';
     } else {
       targetKind = effectiveMode;
     }
@@ -513,6 +529,8 @@ export async function buildLocalFallback(
         };
       } else if (workout.kind === 'swim') {
         workout = { ...workout, activity: 'natacion' };
+      } else if (restFromPlan && workout.kind === 'rest') {
+        workout = { ...workout, rationale_es: REST_FROM_PLAN };
       }
     }
 
@@ -848,7 +866,11 @@ export function SugerenciaEntreno({
           setOffline(true);
           setLoading(false);
         } else {
-          const localRes = await buildLocalFallback(date, { mode: 'auto', duration_min: 45 });
+          const localRes = await buildLocalFallback(date, {
+            mode: 'auto',
+            // Con semana configurada mandan los minutos de ese día.
+            duration_min: cachedTrainingProfile()?.activities.length ? 0 : 45,
+          });
           if (!active) return;
           setData(localRes);
           if (localRes.training_configured) setConfigured(true);

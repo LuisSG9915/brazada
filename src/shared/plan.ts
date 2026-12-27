@@ -194,6 +194,23 @@ export function trainingForDate(
   return { kind: 'profile', entry };
 }
 
+/** Motivo del descanso cuando viene de la semana o del plan, no del cansancio. */
+export const REST_FROM_PLAN = 'Hoy toca descanso según tu semana. Aprovecha para recuperarte.';
+
+/**
+ * Lo que toca un día según la semana del perfil y los días del plan: la misma regla en Hoy y en la sugerencia.
+ * La sesión de un programa se abre aparte, así que sus días conservan la entrada del perfil.
+ */
+export function weekEntry(
+  plans: PlanRow[],
+  profile: TrainingProfile,
+  date: string,
+  workouts: Parameters<typeof trainingForDate>[3],
+): DayPlanEntry {
+  const t = trainingForDate(activePlan(plans, date), profile, date, workouts);
+  return t?.kind === 'profile' ? t.entry : planForDate(profile, date);
+}
+
 /** El entreno del día como entrada de la semana, para metas de comida y avisos. */
 export function dayEntryOf(t: DayTraining | null): DayPlanEntry | null {
   if (!t) return null;

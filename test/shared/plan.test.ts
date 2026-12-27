@@ -1,6 +1,14 @@
-import { it, expect } from 'vitest';
-import { activePlan, planEnd, planWeek, weekFocus, weekNumberFor, type PlanRow } from '../../src/shared/plan';
-import type { TrainingProfile } from '../../src/shared/training-profile';
+import { describe, it, expect } from 'vitest';
+import {
+  activePlan,
+  planEnd,
+  planWeek,
+  weekEntry,
+  weekFocus,
+  weekNumberFor,
+  type PlanRow,
+} from '../../src/shared/plan';
+import { defaultTrainingProfile, type TrainingProfile } from '../../src/shared/training-profile';
 
 const plan = (o: Partial<PlanRow> = {}): PlanRow => ({
   id: 'p1',
@@ -130,4 +138,36 @@ it('planWeek: days_per_week es el tope; las sesiones hechas tienen prioridad', (
   expect(despues).toMatchObject({ plannedCount: 1, doneCount: 1 });
   expect(despues.days[0].session).toBeNull();
   expect(despues.days[2]).toMatchObject({ done: true });
+});
+
+describe('weekEntry: qué toca según la semana y el plan', () => {
+  const profile = {
+    ...defaultTrainingProfile(),
+    updated_at: '2026-12-01T00:00:00.000Z',
+    activities: ['gimnasio' as const],
+    week: defaultTrainingProfile().week.map(() => ({ activity: 'gimnasio' as const, minutes: 60, coach: false })),
+  };
+  const row = (over: Partial<PlanRow> = {}): PlanRow =>
+    ({
+      id: 'p',
+      name: 'P',
+      start_date: '2026-12-07',
+      weeks: 4,
+      days_per_week: 2,
+      status: 'activo',
+      ...over,
+    }) as PlanRow;
+  it('lo que pasa de los días del plan es descanso; sin plan manda la semana', () => {
+    expect(weekEntry([row()], profile, '2026-12-08', []).activity).toBe('gimnasio');
+    expect(weekEntry([row()], profile, '2026-12-09', []).activity).toBe('descanso');
+    expect(weekEntry([], profile, '2026-12-09', []).activity).toBe('gimnasio');
+  });
+  it('un día ya entrenado cuenta para el tope', () => {
+    const done = ['2026-12-09', '2026-12-10'].map((d) => ({ id: d, local_date: d, activity: 'fuerza', rpe: null }));
+    expect(weekEntry([row()], profile, '2026-12-08', done).activity).toBe('descanso');
+  });
+  it('un programa no cambia la semana del perfil: su sesión se abre aparte', () => {
+    const p = row({ program: 'cero_a_5k', program_days: '024' } as Partial<PlanRow>);
+    expect(weekEntry([p], profile, '2026-12-07', []).activity).toBe('gimnasio');
+  });
 });

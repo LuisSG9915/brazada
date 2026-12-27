@@ -1,7 +1,8 @@
 import { addDays } from '../../shared/dates';
 import { newId } from '../../shared/ids';
-import { activePlan, programOf, trainingForDate, type DayTraining, type PlanRow } from '../../shared/plan';
+import { activePlan, programOf, trainingForDate, weekEntry, type DayTraining, type PlanRow } from '../../shared/plan';
 import { PROGRAMS, programBlocked, programSession, type ProgramId } from '../../shared/programs';
+import type { DayPlanEntry } from '../../shared/training-profile';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { loadLocalContext } from '../local-context';
 import { refreshLocalReminders } from '../local-reminders';
@@ -35,6 +36,15 @@ export async function localTrainings(dates: string[]): Promise<(DayTraining | nu
   const profile = cachedTrainingProfile();
   const workouts = await planWorkouts(activePlan(plans, dates[0]), dates[0]!);
   return dates.map((d) => trainingForDate(activePlan(plans, d), profile, d, workouts));
+}
+
+/** La actividad de cada día para la sugerencia, con la misma regla que Hoy; null sin semana configurada. */
+export async function localWeekEntries(dates: string[]): Promise<DayPlanEntry[] | null> {
+  const profile = cachedTrainingProfile();
+  if (!profile?.activities.length) return null;
+  const plans = (await localDb.table('plan').toArray()) as PlanRow[];
+  const workouts = await planWorkouts(activePlan(plans, dates[0]), dates[0]!);
+  return dates.map((d) => weekEntry(plans, profile, d, workouts));
 }
 
 /** Empieza un programa hoy y archiva los planes activos: solo hay uno a la vez. */
