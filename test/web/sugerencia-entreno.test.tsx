@@ -1110,3 +1110,16 @@ it('una rutina aceptada que ya no se puede hacer dice qué falta, y se ve por qu
   expect(screen.queryByText('Hoy no conviene')).toBeNull();
   expect(screen.getByText('Sin banco quedan pocas opciones de pecho.')).toBeTruthy();
 });
+
+it('una rutina aceptada avisa si ya no tienes ese peso', async () => {
+  homeProfile('no');
+  const w = homeWorkout([
+    { exercise_id: 'fx_Dumbbell_Squat', name: 'Sentadilla', place: 'mancuernas', weight_kg: 12, exact_weight: true },
+    { exercise_id: 'fx_Dumbbell_Lunges', name: 'Zancadas', place: 'mancuernas', weight_kg: 8, exact_weight: true },
+  ]);
+  const res = cfgGet(w, homePlan);
+  apiJson.mockResolvedValue({ ...res, suggestion: { ...res.suggestion, accepted: 1 } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Te falta: par de mancuernas de 12 kg')).toBeTruthy();
+  expect(screen.getAllByText(/^Te falta/)).toHaveLength(1);
+});

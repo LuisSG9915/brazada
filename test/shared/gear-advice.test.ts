@@ -144,3 +144,21 @@ it('en libras todo lo recomendado es múltiplo de 5', () => {
   const lbs = list.flatMap((x) => (x.kind === 'peso' ? [Math.round(x.kg / 0.45359237)] : []));
   expect(lbs.filter((lb) => lb % 5)).toEqual([]);
 });
+
+it('una sesión más pesada no quita la recomendación, y subir de peso sí', () => {
+  const s = (date: string, kg: number, reps: number, rir: number): GymSession => ({
+    date,
+    sets: Array.from({ length: 4 }, () => ({ reps, weight_kg: kg, rir })),
+  });
+  const id = 'fx_Dumbbell_Floor_Press';
+  const kg = (list: GymSession[], ...own: [number, 1 | 2][]) =>
+    advise(homeGear({ dumbbells: pairs(...own) }), { sessions: new Map([[id, list]]) }).flatMap((x) =>
+      x.kind === 'peso' ? [x.kg] : [],
+    );
+  const good = s('2026-12-18', 8, 18, 2);
+  const wanted = kg([good], [8, 2]);
+  expect(wanted).toHaveLength(1);
+  expect(kg([s('2026-12-20', 8, 18, 1), good], [8, 2])).toEqual(wanted);
+  // Ya pasó al siguiente peso: lo que le quedaba chico antes no cuenta.
+  expect(kg([s('2026-12-20', 15, 6, 2), good], [8, 2], [15, 2])).toEqual([]);
+});

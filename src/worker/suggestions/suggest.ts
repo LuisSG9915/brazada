@@ -1,4 +1,4 @@
-import { fillGym, type HomeFill } from '../../shared/fill-gym';
+import { asSuggested, fillGym, pickFill, shortNote, type HomeFill } from '../../shared/fill-gym';
 import { homeCatalog } from '../../shared/home-catalog';
 import { resolveGear, type ResolvedGear } from '../../shared/home-gear';
 import { muscleOf, type MuscleGroup } from '../../shared/muscle-group';
@@ -1505,18 +1505,30 @@ export async function generateWorkoutSuggestion(
             ...(item.notes && !NAMES_WEIGHT.test(item.notes) ? { notes: item.notes } : {}),
           });
         }
+        const doseFor = {
+          sets: scaleGymSets(3, gymPrefs.duration_min, dose),
+          reps: 10,
+          rir: Math.max(2, minRirFor(dose)),
+          rest_s: 60,
+        };
+        let short_note: string | undefined;
+        for (const muscle of home ? dropped : []) {
+          const used = new Set(hydrated.map((e) => e.exercise_id));
+          if ([...used].some((id) => muscleOf(catalogMap.get(id)!) === muscle)) continue;
+          const other = pickFill(muscle, used, gymCatalog, (e) => allowedIds.has(e.id));
+          if (other) hydrated.push(asSuggested(other, doseFor));
+          else
+            short_note ??= shortNote(muscle, home!, (e) =>
+              isExerciseAllowed(e, dose, 'cualquiera', true, undefined, protectShoulders),
+            );
+        }
         if (home)
           hydrated = fillGym({
             exercises: hydrated,
             wanted: dropped,
             catalog: gymCatalog,
             isAllowed: (e) => allowedIds.has(e.id),
-            dose: {
-              sets: scaleGymSets(3, gymPrefs.duration_min, dose),
-              reps: 10,
-              rir: Math.max(2, minRirFor(dose)),
-              rest_s: 60,
-            },
+            dose: doseFor,
           });
         const tplMatch = gymOptions.find((o) => o.template.id === aiRes.data.template_id);
         const totalSets = hydrated.reduce((s, e) => s + e.sets, 0);
@@ -1529,6 +1541,7 @@ export async function generateWorkoutSuggestion(
           target_rpe: aiRes.data.target_rpe,
           rationale_es: plainRationale(aiRes.data.rationale_es, buildRationaleEs(ctx.readiness, dose, 'gym')),
           gym_exercises: hydrated,
+          ...(short_note ? { short_note } : {}),
         };
         const check = validateSuggestedWorkout(candidate, {
           poolLengthM: ctx.pool_length_m,

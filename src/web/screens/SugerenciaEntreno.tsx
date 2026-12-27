@@ -1,12 +1,22 @@
 import { homeCatalog } from '../../shared/home-catalog';
-import { NEEDS, NEED_LABEL, missingFor, resolveGear, type Need, type ResolvedGear } from '../../shared/home-gear';
+import {
+  NEEDS,
+  NEED_LABEL,
+  heldPieces,
+  missingFor,
+  resolveGear,
+  sameKg,
+  weightsFor,
+  type Need,
+  type ResolvedGear,
+} from '../../shared/home-gear';
 import { withPlanDose, type DayTraining, type PlanDose } from '../../shared/plan';
 import { PROGRAMS } from '../../shared/programs';
 import { localDayTraining } from '../db/programs';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { HowToSteps } from '../components/HowToSteps';
-import { weightUnit } from '../../shared/units';
+import { weightOut, weightUnit } from '../../shared/units';
 import { plannedWeight, progressionText } from '../starting-weight-text';
 import { getUnits, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
@@ -939,8 +949,22 @@ export function SugerenciaEntreno({
   }
   /** Cambió el equipo después de aceptarla. */
   const homeGear = data?.workout.activity === 'casa' ? resolveGear(cachedTrainingProfile()) : null;
-  function missingNote(ex: { exercise_id: string; place?: string | null }) {
-    const missing = homeGear && configured ? missingFor({ id: ex.exercise_id, place: ex.place }, homeGear) : [];
+  function missingNote(ex: {
+    exercise_id: string;
+    place?: string | null;
+    weight_kg?: number | null;
+    exact_weight?: true;
+  }) {
+    const item = { id: ex.exercise_id, place: ex.place };
+    const missing = homeGear && configured ? missingFor(item, homeGear) : [];
+    // El peso salió del inventario y esa pesa ya no está.
+    const kg = ex.exact_weight ? ex.weight_kg : null;
+    const owned = homeGear && weightsFor(item, homeGear);
+    if (configured && !missing.length && kg != null && owned && !owned.some((w) => sameKg(w, kg))) {
+      const two = heldPieces(ex.exercise_id) === 2;
+      const noun = ex.place === 'kettlebell' ? 'kettlebell' : 'mancuerna';
+      missing.push(`${two ? `par de ${noun}s` : noun} de ${weightOut(kg, getUnits())} ${weightUnit(getUnits())}`);
+    }
     return missing.length ? <span class="readiness-pill warn">Te falta: {missing.join(', ')}</span> : null;
   }
   function noHaveButton(placeName: 'natacion' | 'gimnasio' | 'casa', item: string) {

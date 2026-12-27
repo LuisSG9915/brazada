@@ -84,4 +84,5 @@ export function progressionText(
 /** « cada una» si se sostienen dos iguales: el número es el de una, no la suma. */
 export const eachText = (id: string): string => (heldPieces(id) === 2 ? ' cada una' : '');
 export const LIGHTER_HINT = 'Si son distintas, anota la más ligera.';
-export const EACH_HINT = `Es el peso de cada mancuerna. ${LIGHTER_HINT}`;
+export const eachHint = (id: string): string =>
+  `Es el peso de cada ${/Kettlebell|Renegade/.test(id) ? 'kettlebell' : 'mancuerna'}. ${LIGHTER_HINT}`;

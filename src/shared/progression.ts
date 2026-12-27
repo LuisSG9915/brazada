@@ -308,7 +308,9 @@ export function nextGymPrescription(args: {
   const twice =
     isHeavyButDone(workingSets, range) &&
     isHeavyButDone(before.sets, range) &&
-    before.weight === weight0 &&
+    // Con el inventario, la misma pesa pudo anotarse una vez en kilos y otra en libras.
+    (before.weight === weight0 ||
+      (avail != null && before.weight != null && weight0 != null && sameKg(before.weight, weight0))) &&
     before.best === reps0;
   if (!isCompleted(workingSets, range) && !twice) return repeat;
 

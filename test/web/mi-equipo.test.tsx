@@ -246,3 +246,15 @@ it('desmarcar mancuernas no borra sus pesos', async () => {
   await screen.findByText('Equipo guardado.');
   expect(puts()[0]![1]).toMatchObject({ casa: [], casa_detalle: { dumbbells } });
 });
+
+it('«Ya lo tengo» no da por guardado lo demás que se estaba editando', async () => {
+  await seedBody();
+  await open(profile(['mancuernas'], detail));
+  fireEvent.click(chip('Ligas'));
+  const item = within(await advice()).getAllByRole('listitem')[0]!;
+  fireEvent.click(within(item).getByRole('button', { name: /^Ya lo tengo/ }));
+  expect(await screen.findByText('Se agregó a tu equipo. Aún faltan por guardar tus otros cambios.')).toBeTruthy();
+  expect(screen.queryByText('Equipo guardado.')).toBeNull();
+  click('Guardar equipo');
+  expect(await screen.findByText('Equipo guardado.')).toBeTruthy();
+});

@@ -1,6 +1,6 @@
 import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { isMobility } from '../../shared/exercise-meta';
-import { EACH_HINT, eachText, plannedWeight, startingWeight } from '../starting-weight-text';
+import { eachHint, eachText, plannedWeight, startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
 import { CoachReader } from '../components/CoachReader';
 import { fmtWeight, weightUnit } from '../../shared/units';
@@ -1548,7 +1548,7 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
                     </div>
                   )}
                   {!g.block && (i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && eachText(g.exercise_id) && (
-                    <p class="muted field-hint">{EACH_HINT}</p>
+                    <p class="muted field-hint">{eachHint(g.exercise_id)}</p>
                   )}
                   {!g.block && (i === 0 || gym[i - 1].exercise_id !== g.exercise_id) && lastText(g) && (
                     <p class="muted field-hint num">{lastText(g)}</p>

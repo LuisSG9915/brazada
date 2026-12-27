@@ -1,4 +1,4 @@
-import { EACH_HINT, eachText } from '../starting-weight-text';
+import { eachHint, eachText } from '../starting-weight-text';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatShortDateEs, isLocalDate } from '../../shared/dates';
 import { isMobility } from '../../shared/exercise-meta';
@@ -425,7 +425,7 @@ function Form({ data, onDone, onDirty }: { data: WorkoutEdit; onDone: () => void
                   </div>
                 )}
                 {!timed && !inSeconds(l) && nth(l, i) === 1 && eachText(String(l.base.exercise_id)) && (
-                  <p class="muted field-hint">{EACH_HINT}</p>
+                  <p class="muted field-hint">{eachHint(String(l.base.exercise_id))}</p>
                 )}
                 {!timed && !inSeconds(l) && (
                   <AvisoPeso kg={fieldValue(l, 'weight_kg')} usual={usual.get(String(l.base.exercise_id))} />

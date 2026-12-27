@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { plannedWeight, progressionText, startingWeight } from '../../src/web/starting-weight-text';
+import { eachHint, plannedWeight, progressionText, startingWeight } from '../../src/web/starting-weight-text';
 
 it('desde un registro propio no afirma «cada una» ni «total con barra»: no se sabe cómo lo anotó', () => {
   expect(
@@ -57,4 +57,10 @@ it('libras: un peso del inventario se lee tal cual, sin llevarlo a otro escalón
   expect(plannedWeight({ ...ex, weight_kg: 8 }, 'imperial')).toBe('17.6');
   expect(startingWeight({ ...ex, est_weight_kg: 8 }, 'imperial')!.input).toBe('17.6');
   expect(startingWeight({ ...ex, est_weight_kg: 5.44 }, 'imperial')!.input).toBe('12');
+});
+
+it('la ayuda nombra la pesa correcta', () => {
+  expect(eachHint('fx_Dumbbell_Squat')).toBe('Es el peso de cada mancuerna. Si son distintas, anota la más ligera.');
+  for (const id of ['fx_Two-Arm_Kettlebell_Row', 'fx_Alternating_Renegade_Row', 'fx_Kettlebell_Thruster'])
+    expect(eachHint(id), id).toBe('Es el peso de cada kettlebell. Si son distintas, anota la más ligera.');
 });

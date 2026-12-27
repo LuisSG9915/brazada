@@ -57,6 +57,7 @@ const CLOSE = 0.75;
 /** Con menos ejercicios nuevos no vale la compra. */
 const MIN_ADDS = 2;
 const TOO_MANY_REPS = 30;
+const LAST_SESSIONS = 3;
 
 type Args = {
   gear: ResolvedGear;
@@ -88,21 +89,30 @@ function recentLifts(a: Args): Lift[] {
     const ex = byId.get(id);
     const last = list[0];
     if (!ex || (ex.place !== 'mancuernas' && ex.place !== 'kettlebell') || !last || last.date < since) return [];
-    const { sets, weight } = mainSets(last.sets);
+    const { weight } = mainSets(last.sets);
     if (weight == null) return [];
     const pieces = heldPieces(id);
     // Que falte el banco no se arregla con otro peso.
     if (missingFor(ex, { ...a.gear, dumbbells: NONE, kettlebells: NONE }).length) return [];
     const avail = weightsFor(ex, a.gear);
     const range = rangeFor(a.goal, id, ex);
+    // Varias sesiones con el mismo peso: una más pesada no debe quitar la recomendación de ayer.
+    const same = list
+      .slice(0, LAST_SESSIONS)
+      .filter((s) => s.date >= since)
+      .map((s) => ({ all: s.sets, main: mainSets(s.sets) }))
+      .filter((s) => s.main.weight != null && sameKg(s.main.weight, weight));
     const stuck =
       range !== CAREFUL &&
-      Boolean(
-        avail?.length &&
-        nextGymPrescription({ goal: a.goal, place: ex.place, last: last.sets, holdProgress: false, range, avail })
-          .capped,
+      Boolean(avail?.length) &&
+      same.some(
+        (s) =>
+          nextGymPrescription({ goal: a.goal, place: ex.place!, last: s.all, holdProgress: false, range, avail })
+            .capped,
       );
-    const oneRm = sets.reduce((sum, s) => sum + e1rmWithRir(s), 0) / sets.length;
+    const oneRm = Math.max(
+      ...same.map((s) => s.main.sets.reduce((sum, x) => sum + e1rmWithRir(x), 0) / s.main.sets.length),
+    );
     // En el gimnasio levanta mucho más: con lo de casa ni las series largas le cuestan.
     const top = avail?.at(-1);
     const tooLight = range !== CAREFUL && top != null && repsWith(oneRm, top, range.rir) > TOO_MANY_REPS;

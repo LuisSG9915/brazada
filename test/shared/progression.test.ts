@@ -432,3 +432,16 @@ it('la dosis dice segundos en los ejercicios por tiempo', () => {
     expect(rx(5, 12, [])).toEqual(rx(5, 12));
   });
 }
+
+it('inventario: dos sesiones pesadas cuentan aunque una se anotara en libras', () => {
+  const heavy = (weight_kg: number) => Array.from({ length: 4 }, () => ({ reps: 8, weight_kg, rir: 1 }));
+  const rx = nextGymPrescription({
+    goal: 'ganar',
+    place: 'mancuernas',
+    holdProgress: false,
+    avail: [5, 8],
+    last: heavy(5),
+    prev: heavy(4.99),
+  });
+  expect(rx).toMatchObject({ weight_kg: 5, reps: 9 });
+});

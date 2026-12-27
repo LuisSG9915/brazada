@@ -301,7 +301,9 @@ export function MiEquipo() {
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<{ d: string; k: string }>({ d: '', k: '' });
   const [failed, setFailed] = useState('');
-  const [saved, setSaved] = useState(false);
+  /** `added`: se guardó una compra, pero quedan otros cambios sin guardar. */
+  const [saved, setSaved] = useState<false | 'all' | 'added'>(false);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -318,6 +320,7 @@ export function MiEquipo() {
 
   const edit = (patch: Partial<Form>) => {
     setSaved(false);
+    setDirty(true);
     setForm((f) => f && { ...f, ...patch });
   };
 
@@ -335,7 +338,8 @@ export function MiEquipo() {
       const next = await saveHomeGear(data);
       setTp(next);
       setForm(toForm(next));
-      setSaved(true);
+      setDirty(false);
+      setSaved('all');
     } catch {
       setFailed(NOT_SAVED);
     } finally {
@@ -354,7 +358,7 @@ export function MiEquipo() {
       const next = await saveHomeGear(withAdvice({ casa: tp.equipment.casa, casa_detalle }, x));
       setTp(next);
       setForm((f) => f && formWith(f, x));
-      setSaved(true);
+      setSaved(dirty ? 'added' : 'all');
     } catch {
       setFailed(NOT_SAVED);
     } finally {
@@ -481,7 +485,11 @@ export function MiEquipo() {
           {saved && (
             <p class="status-ok" role="status">
               <IconCheck size={16} />
-              <span>Equipo guardado.</span>
+              <span>
+                {saved === 'all'
+                  ? 'Equipo guardado.'
+                  : 'Se agregó a tu equipo. Aún faltan por guardar tus otros cambios.'}
+              </span>
             </p>
           )}
           <button type="button" class="btn primary full" disabled={busy} onClick={() => void submit()}>

@@ -1418,3 +1418,17 @@ it('en casa, el servidor da lo mismo que el teléfono sin conexión', async () =
   ]);
   expect(summary((await gen({ date: PARITY_DATE })).workout)).toEqual(PARITY_RESULT);
 });
+
+it('si la IA propone algo que no se puede, se cambia por otro del mismo músculo; si no hay, se explica', async () => {
+  await saveHome();
+  const four = ['fx_Dumbbell_Bench_Press', 'fx_Dumbbell_Squat', 'ex_remo_mancuerna', 'ex_plancha'];
+  const swapped = (await gen({}, aiWith(four))).workout;
+  expect(swapped.gym_exercises).toHaveLength(4);
+  expect(swapped.short_note).toBeUndefined();
+  await env.DB.prepare('DELETE FROM training_profiles').run();
+  await saveHome({ casa: [], casa_detalle: { ...HOME, dumbbells: noWeights } });
+  const legs = ['fx_Dumbbell_Shoulder_Press', 'fx_Bodyweight_Squat', 'ex_lagartijas', 'ex_plancha'];
+  const res = await gen({}, aiWith(legs));
+  expect(res.source).toBe('ai');
+  expect(res.workout.short_note).toBe('Sin mancuernas quedan pocas opciones de hombro');
+});
