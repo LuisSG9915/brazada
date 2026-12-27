@@ -266,7 +266,7 @@ Reglas:
 - "template_id" debe ser uno de los ids en "templates".
 - Cada "exercise_id" debe existir exactamente en "allowed_exercises". Nunca inventes IDs.
 - "target_rpe" debe ser <= "rpe_max".
-- Si "acwr_alto", "solo_recuperacion" o "descarga" están en "constraints", usa "rir" >= 3.
+- Si "acwr_alto", "solo_recuperacion", "descarga", "cuidar_cuello" o "dolor_general" están en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
 - La app agrega el calentamiento y el cardio; no los incluyas.

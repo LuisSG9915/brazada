@@ -32,6 +32,8 @@ describe('cuándo cambió el estado', () => {
   it.each([
     ['dolor de hombro', { pain: [['hombro_der', 5]] }],
     ['dolor leve de tobillo', { pain: [['tobillo_izq', 2]] }],
+    ['cuello sensible', { pain: [['cuello', 3]] }],
+    ['otro dolor', { pain: [['otro', 5]] }],
     ['poco sueño', { sleep_h: 4.5 }],
     ['mucho cansancio', { hooper: 23 }],
   ] as [string, any][])('%s sí, y empeora', (_n, w) => {
@@ -41,8 +43,8 @@ describe('cuándo cambió el estado', () => {
   });
   it.each([
     ['hombro 1', 'hombro_der', 1],
-    ['cuello 3', 'cuello', 3],
-    ['otro 5', 'otro', 5],
+    ['cuello 1', 'cuello', 1],
+    ['otro 3', 'otro', 3],
     ['espalda 2', 'espalda_baja', 2],
   ] as const)('%s no cambia ningún límite: ni rehace ni avisa', (_n, region, level) => {
     expect(stateChanged(calm, of({ pain: [[region, level]] }))).toBe(false);

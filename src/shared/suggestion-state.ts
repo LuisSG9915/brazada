@@ -22,6 +22,10 @@ const PAIN_CODES = [
   'sin_pecho_patada_fuerte',
   'sin_impacto_pierna',
   'sin_carga_axial',
+  'cuello_sensible',
+  'cuidar_cuello',
+  'dolor_general',
+  'dolor_fuerte',
 ] as const;
 function tiredness(r: ReadinessSummary): number {
   if (r.sleep_h != null && r.sleep_h < 5 && r.hooper != null && r.hooper >= 22) return 2;
@@ -32,7 +36,7 @@ function painLimits({ readiness, constraints }: DayState): string[] {
   const low = needsLowImpact(readiness, constraints);
   return [
     ...PAIN_CODES.filter((c) => constraints.codes.includes(c)),
-    ...(low === 'dolor_pierna' || low === 'dolor_espalda' ? ['sin_saltos'] : []),
+    ...(low === 'dolor_pierna' || low === 'dolor_espalda' || low === 'dolor' ? ['sin_saltos'] : []),
   ];
 }
 const known = (s: Partial<DayState> | null | undefined): s is DayState =>

@@ -236,6 +236,7 @@ const PAIN_LABEL: Record<string, string> = {
 const SUBSTITUTION_LABEL: Record<NonNullable<CardioBlock['substitution']>, string> = {
   dolor_pierna: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor en la pierna.',
   dolor_espalda: 'Cambiamos la cuerda por algo sin impacto para cuidar tu espalda.',
+  dolor: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor.',
   fatiga: 'Cambiamos la cuerda por algo suave y sin impacto porque tu cuerpo viene cansado.',
   sin_cuerda: 'Cambiamos la cuerda por otro cardio porque no la tienes en tu equipo de casa.',
 };

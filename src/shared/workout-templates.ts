@@ -114,7 +114,7 @@ export type CardioBlock = TimedExercise & {
   level: number;
   impact: boolean;
   /** Por qué no se sugiere la cuerda pedida. */
-  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'fatiga' | 'sin_cuerda';
+  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'dolor' | 'fatiga' | 'sin_cuerda';
   progression_note?: string;
 };
 
@@ -925,6 +925,44 @@ const BLOCKED_AXIAL_BACK_IDS = new Set([
   ...AVOID_BACK,
 ]);
 
+/** Cargan directo el cuello: encogerlo, jalarlo o apoyar una barra encima. */
+const NECK_LOAD_IDS = new Set([
+  'fx_Dumbbell_Shrug',
+  'fx_Barbell_Shrug',
+  'fx_Upright_Row_-_With_Bands',
+  'ex_sentadilla',
+  'fx_Smith_Machine_Squat',
+  'fx_Front_Barbell_Squat',
+  'fx_Barbell_Lunge',
+  'fx_Hack_Squat',
+  'fx_Band_Good_Morning',
+]);
+/** Lo tensan con el peso arriba, el cuerpo de cabeza o la nuca en el aire. */
+const NECK_STRAIN_IDS = new Set([
+  'fx_Handstand_Push-Ups',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Thruster',
+  'fx_Kettlebell_Windmill',
+  'fx_Overhead_Slam',
+  'fx_Elbow_to_Knee',
+  'fx_Jackknife_Sit-Up',
+  'fx_Russian_Twist',
+  'fx_Alternate_Heel_Touchers',
+  'fx_Dumbbell_One-Arm_Triceps_Extension',
+  'fx_Hyperextensions_With_No_Hyperextension_Bench',
+  'ex_superman',
+  'fx_Flutter_Kicks',
+  'fx_Scissor_Kick',
+  'ex_elev_laterales',
+  'fx_Lateral_Raise_-_With_Bands',
+  'fx_Seated_Side_Lateral_Raise',
+  'fx_One-Arm_Side_Laterals',
+  'fx_Alternating_Deltoid_Raise',
+  'fx_Cable_Seated_Lateral_Raise',
+]);
+const NECK_STRAIN_NAME =
+  /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
+
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Cardio del catálogo: va en su propio bloque, nunca entre las pesas. */
@@ -985,6 +1023,12 @@ export function isExerciseAllowed(
     if (BLOCKED_AXIAL_BACK_IDS.has(ex.id)) return false;
   }
 
+  if (codes.has('cuidar_cuello') || codes.has('cuello_sensible')) {
+    if (NECK_LOAD_IDS.has(ex.id)) return false;
+    if (codes.has('cuidar_cuello') && (NECK_STRAIN_IDS.has(ex.id) || NECK_STRAIN_NAME.test(fold(ex.name))))
+      return false;
+  }
+
   if (protectShoulders) {
     if (BLOCKED_SHOULDER_IDS.has(ex.id)) return false;
     if (muscles.some((m) => m === 'pecho' || m === 'hombro' || m === 'espalda')) return false;
@@ -1007,7 +1051,13 @@ export function scaleGymSets(baseSets: number, durationMin: number, constraints:
 /** RIR mínimo permitido según el estado del día. */
 export function minRirFor(constraints: DerivedConstraints): number {
   const codes = new Set(constraints.codes);
-  return codes.has('acwr_alto') || codes.has('solo_recuperacion') || codes.has('descarga') ? 3 : 1;
+  return codes.has('acwr_alto') ||
+    codes.has('solo_recuperacion') ||
+    codes.has('descarga') ||
+    codes.has('cuidar_cuello') ||
+    codes.has('dolor_general')
+    ? 3
+    : 1;
 }
 
 /** Minutos estimados de una rutina de ejercicios según el total de series. */
@@ -1600,6 +1650,10 @@ export function buildRationaleEs(
   }
   const back = readiness.pain.find((p) => p.region === 'espalda_baja');
   if (back && back.level >= 4) reasons.push(`espalda baja en ${back.level}/10`);
+  const neck = readiness.pain.find((p) => p.region === 'cuello' && p.level >= 2);
+  if (neck) reasons.push(`cuello en ${neck.level}/10`);
+  const other = readiness.pain.find((p) => p.region === 'otro' && p.level >= 4);
+  if (other) reasons.push(`otro dolor en ${other.level}/10`);
   if (readiness.gym_upper_push_yesterday) reasons.push('ayer trabajaste pecho/hombro');
   if (readiness.high_rpe_streak >= 3) reasons.push(`llevas ${readiness.high_rpe_streak} días seguidos intensos`);
   if (constraints.codes.includes('deuda_sueno')) reasons.push('has dormido poco varios días');
@@ -1754,7 +1808,10 @@ export function validateSuggestedWorkout(
 
   const exercises = workout.gym_exercises ?? [];
   if (exercises.length === 0) return { ok: false, reason: 'sin_ejercicios_gym' };
-  const minRir = codes.has('acwr_alto') || codes.has('solo_recuperacion') ? 3 : 0;
+  const gentle = (['acwr_alto', 'solo_recuperacion', 'cuidar_cuello', 'dolor_general'] as const).some((x) =>
+    codes.has(x),
+  );
+  const minRir = gentle ? 3 : 0;
   for (const ex of exercises) {
     if (!ctx.allowedExerciseIds.has(ex.exercise_id)) return { ok: false, reason: 'ejercicio_no_permitido' };
     if (!Number.isInteger(ex.sets) || ex.sets < 1 || ex.sets > 6) return { ok: false, reason: 'series_invalidas' };

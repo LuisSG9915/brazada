@@ -43,6 +43,9 @@ export type EnergyBalanceDay = {
   target_protein_g?: number | null;
 };
 
+/** De cuello u «otro», a partir de aquí el día es de recuperación. */
+const STRONG_PAIN = 7;
+
 export type ConstraintCode =
   | 'solo_recuperacion'
   | 'acwr_alto'
@@ -59,6 +62,10 @@ export type ConstraintCode =
   | 'sin_pecho_patada_fuerte'
   | 'sin_impacto_pierna'
   | 'sin_carga_axial'
+  | 'cuello_sensible'
+  | 'cuidar_cuello'
+  | 'dolor_general'
+  | 'dolor_fuerte'
   | 'sugerir_descanso'
   | 'descarga';
 
@@ -495,6 +502,36 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     codes.add('sin_mariposa');
     codes.add('sin_carga_axial');
     addLabel('Cuidar espalda baja: sin mariposa ni peso sobre la espalda');
+  }
+
+  const neckPain = maxPain(['cuello']);
+  const otherPain = maxPain(['otro']);
+  // Un dolor fuerte que no se sabe acotar a unos ejercicios: no es día de entrenar fuerte.
+  if (Math.max(neckPain, otherPain) >= STRONG_PAIN) {
+    codes.add('dolor_fuerte');
+    codes.add('solo_recuperacion');
+    rpeMax = Math.min(rpeMax, 4);
+    volumeFactor = Math.min(volumeFactor, 0.7);
+    // Va primero: el resumen de la rutina solo muestra dos.
+    labels.unshift('Dolor fuerte: hoy solo algo suave; si no baja, consulta a un profesional de la salud');
+  }
+  if (neckPain >= 4) {
+    codes.add('cuidar_cuello');
+    codes.add('sin_mariposa');
+    rpeMax = Math.min(rpeMax, 6);
+    volumeFactor = Math.min(volumeFactor, 0.8);
+    addLabel('Cuidar cuello: nada por encima de la cabeza ni sobre los hombros');
+  } else if (neckPain >= 2) {
+    codes.add('cuello_sensible');
+    addLabel('Cuello sensible: sin encogimientos ni barra sobre los hombros');
+  }
+  if (otherPain >= 4) {
+    // No se sabe dónde duele: se baja todo en vez de adivinar qué quitar.
+    codes.add('dolor_general');
+    codes.add('hold_progress');
+    rpeMax = Math.min(rpeMax, 6);
+    volumeFactor = Math.min(volumeFactor, 0.8);
+    addLabel('Marcaste otro dolor: vamos más suave. Si un ejercicio lo empeora, cámbialo');
   }
 
   if (gymUpperPushYesterday) {

@@ -4,9 +4,9 @@ Fecha: 2026-12-27. Cierra 2.9 a 2.13 de `docs/auditoria-ejercicio-2026-12-25.md`
 
 ## 1. Dolor de cuello y «otro» (2.12)
 
-- Cuello 2 o 3: 10 % menos volumen, y se dice.
+- Cuello 2 o 3: sin encogimientos, remo al mentón ni barra sobre los hombros, y se dice.
 - Cuello 4 o más: sin peso sobre los hombros ni por encima de la cabeza, sin encogimientos, sin remo al mentón y sin abdominales que jalan
-  el cuello; sin mariposa. Esfuerzo máximo 6, 15 % menos volumen y al menos 3 repeticiones en reserva.
+  el cuello; sin mariposa. Esfuerzo máximo 6, 20 % menos volumen y al menos 3 repeticiones en reserva.
 - «Otro» 4 o más: no se sabe dónde duele, así que no se quitan ejercicios; esfuerzo máximo 6, 20 % menos volumen, sin subir pesos y 3 en
   reserva. El aviso invita a cambiar lo que lo empeore.
 - Cualquiera de los dos en 7 o más: solo recuperación, y se sugiere consultar a un profesional.

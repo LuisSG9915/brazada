@@ -242,6 +242,9 @@ export function programBlocked(
   const hurts = (...parts: string[]) => painRegions.some((r) => parts.some((p) => r.startsWith(p)));
   if (has('solo_recuperacion', 'sugerir_descanso'))
     return 'Tu cuerpo pide descanso hoy. La sesión te espera para cuando te sientas mejor.';
+  if (program === 'primera_dominada' && has('cuidar_cuello')) {
+    return 'Tu cuello necesita descanso: hoy no te cuelgues. Si el dolor sigue, consulta a un profesional de la salud.';
+  }
   if (program === 'cero_a_5k' && (has('sin_impacto_pierna') || hurts('rodilla', 'tobillo', 'pantorrilla'))) {
     return 'Anotaste dolor de pierna: hoy no corras. Si no se quita en unos días, consulta a un profesional de la salud.';
   }
