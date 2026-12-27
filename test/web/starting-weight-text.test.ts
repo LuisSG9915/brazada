@@ -50,3 +50,11 @@ it('la nota nunca dice que se sube de un peso al mismo peso', () => {
     ),
   ).toBe('La vez pasada 3×21 con 17.6 lb y te sobraron 3 → 20 lb');
 });
+
+it('libras: un peso del inventario se lee tal cual, sin llevarlo a otro escalón', () => {
+  const ex = { exercise_id: 'fx_Dumbbell_Floor_Press', place: 'mancuernas', exact_weight: true as const };
+  expect(plannedWeight({ ...ex, weight_kg: 9.07 }, 'imperial')).toBe('20');
+  expect(plannedWeight({ ...ex, weight_kg: 8 }, 'imperial')).toBe('17.6');
+  expect(startingWeight({ ...ex, est_weight_kg: 8 }, 'imperial')!.input).toBe('17.6');
+  expect(startingWeight({ ...ex, est_weight_kg: 5.44 }, 'imperial')!.input).toBe('12');
+});

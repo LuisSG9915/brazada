@@ -143,3 +143,22 @@ it('más repeticiones con un peso ya hecho es marca aunque antes hubiera uno má
   before = [s(5, 62.5), s(6, 60, 'x')];
   expect(now(['10', '60'])).toEqual([]);
 });
+
+it('con los pesos de casa, − y + recorren los que hay y se detienen en los extremos', () => {
+  const press = step('fx_Dumbbell_Floor_Press', { place: 'mancuernas' });
+  const go = (kg: string, dir: 1 | -1) => stepWeight(kg, dir, press, 'metric', [5, 8, 15]);
+  expect([go('8', 1), go('15', 1), go('5', -1), go('10', 1), go('10', -1)]).toEqual(['15', '15', '5', '15', '8']);
+  expect(stepWeight('8', 1, press, 'metric', [])).toBe('10');
+});
+it('con los pesos de casa, «Fácil» no propone un salto grande a media sesión', () => {
+  const press = step('fx_Dumbbell_Floor_Press', { place: 'mancuernas' });
+  expect(nextSetWeight('8', 'facil', press, 'metric', [5, 8, 15])).toBe('8');
+  expect(nextSetWeight('8', 'pesada', press, 'metric', [5, 8, 15])).toBe('8');
+  expect(nextSetWeight('10', 'facil', press, 'metric', [8, 10, 12])).toBe('12');
+  expect(nextSetWeight('10', 'pesada', press, 'metric', [8, 10, 12])).toBe('8');
+});
+it('pesos de casa en libras: el número de la mancuerna, sin decimales de conversión', () => {
+  const press = step('fx_Dumbbell_Floor_Press', { place: 'mancuernas' });
+  expect(stepWeight('20', 1, press, 'imperial', [9.07, 13.61])).toBe('30');
+  expect(stepWeight('30', -1, press, 'imperial', [9.07, 13.61])).toBe('20');
+});

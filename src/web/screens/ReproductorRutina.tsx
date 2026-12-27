@@ -1,3 +1,5 @@
+import { resolveGear, weightsFor } from '../../shared/home-gear';
+import { cachedTrainingProfile } from '../training-profile';
 import { StartingWeight } from '../components/StartingWeight';
 import { plannedWeight, progressionText, startingWeight } from '../starting-weight-text';
 import { Fragment } from 'preact';
@@ -26,7 +28,7 @@ import {
 } from '../rhythm-cues';
 import { rhythmOf, type Sides } from '../exercise-anim/reps';
 import { loadRecap, type Mark, type Recap } from '../session-recap';
-import { SET_EFFORTS, effortOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
+import { SET_EFFORTS, effortOf, equipOf, nextSetWeight, rirOf, stepWeight, type SetEffort } from '../set-effort';
 import { SwapExercise } from '../components/SwapExercise';
 import { replaceExercise, swapExercise } from '../../shared/exercise-swap';
 import type { SuggestedGymExercise, SuggestedWorkout } from '../../shared/workout-templates';
@@ -1849,17 +1851,20 @@ export function ReproductorRutina({
   const lastSet = phase === 'rest' && !ex.block && tail && isSameStep(tail, ex) ? tail : null;
   /** La última serie no tiene descanso: se corrige en el resumen. */
   const finalSet = phase === 'summary' && tail && !tail.block ? tail : null;
+  const gear = draft.workout.activity === 'casa' ? resolveGear(cachedTrainingProfile()) : null;
+  /** Los pesos que hay en casa para ese ejercicio. */
+  const weightsAt = (s: PlayerStep) => (gear ? weightsFor({ id: s.exercise_id, place: equipOf(s) }, gear) : undefined);
   const effort = lastSet ? effortOf(lastSet.rir, ex.rir) : null;
   const lastWeight = lastSet ? kgTextToInput(lastSet.weight_kg) : '';
   const upcomingWeight = nextWeight ?? lastWeight;
   const chooseEffort = (e: SetEffort) => {
     patchLast({ rir: String(rirOf(e, ex.rir)) });
-    setNextWeight(nextSetWeight(lastWeight, e, ex, getUnits()));
+    setNextWeight(nextSetWeight(lastWeight, e, ex, getUnits(), weightsAt(ex)));
   };
   const fixLast = ({ reps, weight }: { reps?: string; weight?: string }) => {
     patchLast({ ...(reps ? { reps } : {}), ...(weight != null ? { weight_kg: inputToKgText(weight) } : {}) });
     // Solo el peso cambia la propuesta; corregir las repeticiones respeta lo que ya se ajustó.
-    if (weight != null) setNextWeight(effort ? nextSetWeight(weight, effort, ex, getUnits()) : null);
+    if (weight != null) setNextWeight(effort ? nextSetWeight(weight, effort, ex, getUnits(), weightsAt(ex)) : null);
   };
   /** El peso que de verdad se va a anotar; con «~» mientras sea la estimación de la app. */
   const nowWeight =
@@ -1875,9 +1880,15 @@ export function ReproductorRutina({
     phase !== 'work' || setIdx > 0 || (pairStart != null && pairStart !== exIdx)
       ? []
       : [
-          ...rampSets(ex, rampWeight.current, logged, getUnits()),
+          ...rampSets(ex, rampWeight.current, logged, getUnits(), weightsAt(ex)),
           ...(pairStart === exIdx
-            ? rampSets(exercises[exIdx + 1]!, planned(exercises[exIdx + 1]!), logged, getUnits()).map((x) => ({
+            ? rampSets(
+                exercises[exIdx + 1]!,
+                planned(exercises[exIdx + 1]!),
+                logged,
+                getUnits(),
+                weightsAt(exercises[exIdx + 1]!),
+              ).map((x) => ({
                 ...x,
                 of: exercises[exIdx + 1]!.name,
               }))
@@ -1889,7 +1900,7 @@ export function ReproductorRutina({
       : null;
   const nextRamp =
     phase === 'rest' && nextEx && nextStep?.setIdx === 0 && !changing
-      ? rampSets(nextEx, planned(nextEx), logged, getUnits())
+      ? rampSets(nextEx, planned(nextEx), logged, getUnits(), weightsAt(nextEx))
       : [];
   const rampText = (r: RampSet) => `${r.weight} ${weightUnit(getUnits())} × ${r.reps}`;
   if (phase === 'rest' && hr.bpm != null) {
@@ -2333,7 +2344,8 @@ export function ReproductorRutina({
                     type="button"
                     class="btn"
                     aria-label="Menos peso"
-                    onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits()))}
+                    disabled={stepWeight(upcomingWeight, -1, ex, getUnits(), weightsAt(ex)) === upcomingWeight}
+                    onClick={() => setNextWeight(stepWeight(upcomingWeight, -1, ex, getUnits(), weightsAt(ex)))}
                   >
                     −
                   </button>
@@ -2345,7 +2357,8 @@ export function ReproductorRutina({
                     type="button"
                     class="btn"
                     aria-label="Más peso"
-                    onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits()))}
+                    disabled={stepWeight(upcomingWeight, 1, ex, getUnits(), weightsAt(ex)) === upcomingWeight}
+                    onClick={() => setNextWeight(stepWeight(upcomingWeight, 1, ex, getUnits(), weightsAt(ex)))}
                   >
                     +
                   </button>

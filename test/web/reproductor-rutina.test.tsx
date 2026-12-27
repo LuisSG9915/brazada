@@ -1,3 +1,4 @@
+import { PARITY_PROFILE } from '../helpers/home-parity';
 import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/preact';
@@ -1126,4 +1127,28 @@ it('volver a una plancha cortada por error propone otra vez la meta completa', a
   await advance(100);
   expect(screen.getByRole('button', { name: /Empezar 40 s|^Seguir$/ })).toBeTruthy();
   expect(clock()).toBe('0:40');
+});
+
+it('en casa, − y + recorren tus pesos y se apagan en el último', async () => {
+  localStorage.setItem(
+    'brazada.training_profile',
+    JSON.stringify({
+      ...PARITY_PROFILE,
+      equipment: {
+        ...PARITY_PROFILE.equipment,
+        casa_detalle: {
+          ...PARITY_PROFILE.equipment.casa_detalle,
+          dumbbells: { fixed: [5, 10, 15].map((kg) => ({ kg, count: 2 })), adjustable: null },
+        },
+      },
+    }),
+  );
+  await localDb.meta.put({ key: 'workout_draft', value: sampleDraft });
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla con mancuernas' });
+  fireEvent.click(screen.getByRole('button', { name: /Terminé la serie/ }));
+  const more = (await screen.findByRole('button', { name: 'Más peso' })) as HTMLButtonElement;
+  fireEvent.click(more);
+  expect(screen.getByText(/15 kg \(\+5\)/)).toBeTruthy();
+  expect(more.disabled).toBe(true);
 });

@@ -15,13 +15,14 @@ const EMPTY_BAR_LB = 45;
 
 /** Peso inicial estimado, listo para la pantalla: `input` va en el campo y es el mismo número que se lee en los textos. */
 export function startingWeight(
-  ex: { exercise_id: string; est_weight_kg?: number; est_from_log?: boolean },
+  ex: { exercise_id: string; est_weight_kg?: number; est_from_log?: boolean; exact_weight?: true },
   s: UnitSystem = getUnits(),
 ): { input: string; short: string; text: string } | null {
   if (!ex.est_weight_kg) return null;
   const load = ex.est_from_log ? undefined : LOAD[ex.exercise_id]?.load;
   let n = ex.est_weight_kg;
-  if (s === 'imperial') {
+  if (s === 'imperial' && ex.exact_weight) n = weightOut(n, s);
+  else if (s === 'imperial') {
     n = Math.floor(weightOut(n, s) / LB_STEP) * LB_STEP;
     if (load === 'total_barra') n = Math.max(EMPTY_BAR_LB, n);
   }
@@ -34,7 +35,7 @@ export function startingWeight(
   };
 }
 
-type Planned = { exercise_id: string; place?: string | null; weight_kg: number };
+type Planned = { exercise_id: string; place?: string | null; weight_kg: number; exact_weight?: true };
 
 /** El número en libras que la persona anotó, si este peso salió de un registro en libras; si no, null. */
 function typedLb(kg: number): number | null {
@@ -51,6 +52,7 @@ function typedLb(kg: number): number | null {
 export function plannedWeight(ex: Planned, s: UnitSystem = getUnits()): string {
   const kg = Number(ex.weight_kg);
   if (s === 'metric') return String(ex.weight_kg);
+  if (ex.exact_weight) return String(weightOut(kg, s));
   const typed = typedLb(kg);
   if (typed != null) return String(typed);
   const bar = (LOAD[ex.exercise_id]?.equip ?? ex.place) === 'barra' && kg >= 20;
@@ -59,7 +61,13 @@ export function plannedWeight(ex: Planned, s: UnitSystem = getUnits()): string {
 
 /** Nota de progresión en la unidad de la persona, con el mismo peso que se lee en el campo. */
 export function progressionText(
-  ex: { exercise_id: string; place?: string | null; weight_kg?: number | null; progression_note?: string | null },
+  ex: {
+    exercise_id: string;
+    place?: string | null;
+    weight_kg?: number | null;
+    progression_note?: string | null;
+    exact_weight?: true;
+  },
   s: UnitSystem = getUnits(),
 ): string {
   const note = ex.progression_note ?? '';

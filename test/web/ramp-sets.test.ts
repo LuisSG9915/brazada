@@ -67,3 +67,13 @@ it('sin peso, aislados, sin tabla y bloques por tiempo no llevan', () => {
   expect(sets('ex_lagartijas', '40')).toEqual([]);
   expect(rampSets(step('ex_kettlebell_swing', { block: 'cardio' }), '24', [], 'metric')).toEqual([]);
 });
+
+it('con los pesos de casa solo usa los que hay, sin repetir ni acercarse al de trabajo', () => {
+  const ramp = (weight: string, avail: number[]) =>
+    rampSets(step('fx_Dumbbell_Floor_Press', { place: 'mancuernas' }), weight, [], 'metric', avail).map(
+      (r) => r.weight,
+    );
+  expect(ramp('20', [5, 8, 12, 20])).toEqual(['8', '12']);
+  expect(ramp('20', [8, 20])).toEqual(['8']);
+  expect(ramp('20', [18, 20])).toEqual([]);
+});

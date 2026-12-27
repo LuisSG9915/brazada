@@ -1,5 +1,5 @@
 import { LOAD } from '../shared/starting-weight';
-import type { UnitSystem } from '../shared/units';
+import { weightOut, type UnitSystem } from '../shared/units';
 import type { LoggedEntry, PlayerStep } from './rutina-player';
 import { EMPTY_BAR, equipOf, jumpOf } from './set-effort';
 
@@ -32,6 +32,8 @@ export function rampSets(
   weight: string,
   logged: Pick<LoggedEntry, 'exercise_id' | 'block'>[],
   units: UnitSystem,
+  /** Pesos que hay en casa, en kilos. */
+  avail?: readonly number[],
 ): RampSet[] {
   const zone = zoneOf(step.exercise_id);
   const work = Number(weight);
@@ -49,9 +51,12 @@ export function rampSets(
           [0.5, 8],
           [0.75, 4],
         ];
+  const owned = avail?.length ? avail.map((kg) => weightOut(kg, units)) : null;
   const out: RampSet[] = [];
   for (const [part, reps] of plan) {
-    const w = Math.max(floor, Math.floor((work * part) / jump) * jump);
+    const w = owned
+      ? (owned.findLast((v) => v <= work * part) ?? owned[0]!)
+      : Math.max(floor, Math.floor((work * part) / jump) * jump);
     if (w > work * MAX_PART || w <= Number(out[out.length - 1]?.weight ?? 0)) continue;
     out.push({ weight: String(w), reps });
   }

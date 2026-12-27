@@ -1,6 +1,6 @@
 import { WEIGHT_STEP } from '../shared/progression';
 import { LOAD } from '../shared/starting-weight';
-import type { UnitSystem } from '../shared/units';
+import { weightOut, type UnitSystem } from '../shared/units';
 import type { PlayerStep } from './rutina-player';
 
 /** Cómo estuvo la serie, en palabras. Se guarda como repeticiones en reserva (RIR). */
@@ -24,10 +24,27 @@ export const equipOf = (s: PlayerStep) => LOAD[s.exercise_id]?.equip ?? s.place 
 export const jumpOf = (s: PlayerStep, units: UnitSystem): number =>
   units === 'imperial' ? LB_STEP : (WEIGHT_STEP[equipOf(s)] ?? PLAIN_STEP);
 
-/** Sube o baja un escalón, en la unidad de la pantalla. Nunca a cero ni por debajo de la barra vacía. */
-export function stepWeight(weight: string, dir: 1 | -1, step: PlayerStep, units: UnitSystem): string {
+/** Un salto mayor es otra dosis, no un ajuste de la serie que sigue. */
+const MAX_AUTO_JUMP = 0.25;
+
+/**
+ * Sube o baja un escalón, en la unidad de la pantalla. Nunca a cero ni por debajo de la barra vacía.
+ * `avail`: los pesos que hay en casa, en kilos; recorre esos y se detiene en los extremos.
+ */
+export function stepWeight(
+  weight: string,
+  dir: 1 | -1,
+  step: PlayerStep,
+  units: UnitSystem,
+  avail?: readonly number[],
+): string {
   const now = Number(weight);
   if (!weight.trim() || !Number.isFinite(now) || now <= 0) return weight;
+  if (avail?.length) {
+    const shown = avail.map((kg) => weightOut(kg, units));
+    const to = dir === 1 ? shown.find((v) => v > now + 0.05) : shown.findLast((v) => v < now - 0.05);
+    return to == null ? weight : String(to);
+  }
   const jump = jumpOf(step, units);
   const next = Math.round((now + dir * jump) * 100) / 100;
   // Con una barra ligera (menos que la olímpica) no hay ese piso: ya venía por debajo.
@@ -36,8 +53,16 @@ export function stepWeight(weight: string, dir: 1 | -1, step: PlayerStep, units:
 }
 
 /** Peso para la serie que sigue del mismo ejercicio. En semana de descarga no sube aunque se sienta fácil. */
-export function nextSetWeight(weight: string, effort: SetEffort, step: PlayerStep, units: UnitSystem): string {
+export function nextSetWeight(
+  weight: string,
+  effort: SetEffort,
+  step: PlayerStep,
+  units: UnitSystem,
+  avail?: readonly number[],
+): string {
   if (effort === 'bien') return weight;
   if (effort === 'facil' && step.progression_note?.startsWith('Semana de descarga')) return weight;
-  return stepWeight(weight, effort === 'facil' ? 1 : -1, step, units);
+  const next = stepWeight(weight, effort === 'facil' ? 1 : -1, step, units, avail);
+  const tooFar = Math.abs(Number(next) / Number(weight) - 1) > MAX_AUTO_JUMP;
+  return avail?.length && tooFar ? weight : next;
 }
