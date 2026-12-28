@@ -16,6 +16,9 @@ it('Aviso de salud: sección de respiración con límites, precauciones y SOS', 
   expect(text).toMatch(/manejando/i);
   expect(text).toMatch(/embarazo/i);
   expect(text).toMatch(/epilepsia/i);
+  expect(text).toContain(
+    'Si marcaste embarazo o hipertensión en tu perfil, sugerimos ritmos sin retener el aire. Es una regla prudente de la app, no una indicación médica.',
+  );
   expect(text).toMatch(/solo para personas adultas|solo adultos|mayores de 18/i); // activación
   expect(text).toMatch(/SOS/);
   expect(text).toMatch(/no sustituye/i);
@@ -31,6 +34,7 @@ it('Aviso de salud: sigue diciendo que la respiración no trata condiciones', ()
 const PRIVACY_PHRASES = [
   /protocolo, duración, ciclos, ritmo guiado, cómo te sentías antes y después y qué la motivó/,
   /«Sugerido ahora» se calcula en tu teléfono/,
+  /con tu sueño, ánimo, estrés, energía, entrenos de hoy y las condiciones de salud de tu perfil/,
   /preferencias de sonido y vibración y tus ritmos guardados se quedan solo en tu teléfono/,
 ];
 

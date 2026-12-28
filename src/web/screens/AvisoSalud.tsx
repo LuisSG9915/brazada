@@ -74,7 +74,8 @@ export function AvisoSalud() {
           Respira siempre con comodidad. Si sientes mareo, hormigueo, falta de aire o malestar, para y vuelve a respirar
           con normalidad. Practica sentado/a o recostado/a, nunca en el agua ni manejando, y no hagas retenciones de
           aire dentro del agua. Si tienes asma, problemas del corazón o de las vías respiratorias, o estás en embarazo,
-          consulta a tu médico antes de usar ejercicios con retenciones.
+          consulta a tu médico antes de usar ejercicios con retenciones. Si marcaste embarazo o hipertensión en tu
+          perfil, sugerimos ritmos sin retener el aire. Es una regla prudente de la app, no una indicación médica.
         </p>
         <p>
           La «Activación suave» es opcional, solo para personas adultas, y dura un minuto como máximo. No la uses si
