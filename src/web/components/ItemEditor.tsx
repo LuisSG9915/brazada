@@ -4,6 +4,7 @@ import { FoodSearch, type FoodLite } from './FoodSearch';
 import { portionCountLabel } from '../../shared/barcode';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { useState } from 'preact/hooks';
+import { isGentleMode } from '../gentle-mode';
 import { AllergenNote, useAllergies } from './AllergenNote';
 import { isWide, kcalLabel, mealError, toRange, type GramSource, type RangeItem } from '../../shared/kcal-range';
 
@@ -131,6 +132,7 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
     const n = itemNutrients(i);
     return n ? [{ i, n }] : [];
   });
+  const gentle = isGentleMode();
   const range = toRange(total.kcal, mealError(withNutrients.map(({ i, n }) => rangeItem(i, n))));
   const adjustables = items.filter(adjustable);
   // El botón activo se deduce de los alimentos, no de un estado aparte.
@@ -263,7 +265,7 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
               <div class="item-row">
                 <span class="num muted">
                   {itemNutrients(i)
-                    ? `${kcalLabel(toRange(itemNutrients(i)!.kcal, mealError([rangeItem(i, itemNutrients(i)!)])))} · ${itemNutrients(i)!.protein_g} g prot.`
+                    ? `${gentle ? '' : `${kcalLabel(toRange(itemNutrients(i)!.kcal, mealError([rangeItem(i, itemNutrients(i)!)])))} · `}${itemNutrients(i)!.protein_g} g prot.`
                     : 'Sin datos'}
                 </span>
                 <button type="button" class="link" onClick={() => setPicking(i.key)}>
@@ -321,9 +323,14 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
           </div>
         )}
         <p class="total">
-          <span class="num">{kcalLabel(range)}</span> · <span class="num">{total.protein_g} g</span> de proteína
+          {!gentle && (
+            <>
+              <span class="num">{kcalLabel(range)}</span> ·{' '}
+            </>
+          )}
+          <span class="num">{total.protein_g} g</span> de proteína
         </p>
-        {isWide(range) && (
+        {!gentle && isWide(range) && (
           <p class="muted">Es un rango porque la porción es estimada. Ajusta los gramos y se cierra.</p>
         )}
       </fieldset>

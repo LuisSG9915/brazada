@@ -58,6 +58,29 @@ export function trendSeries(weights: Weight[], to: string): Map<string, number> 
   return out;
 }
 
+const SLOPE_DAYS = 21;
+const SLOPE_MIN_POINTS = 4;
+const SLOPE_MIN_SPAN = 10;
+
+/**
+ * Cambio de peso por día (kg) según la recta que mejor ajusta los pesajes de las últimas 3 semanas; null con pocos datos.
+ * La media móvil tarda semanas en reflejar una bajada que apenas empieza: medía menos pérdida de la real y con ella un
+ * gasto menor, justo cuando la persona empieza a comer menos.
+ */
+export function weightSlope(weights: Weight[], to: string): number | null {
+  const from = addDays(to, -(SLOPE_DAYS - 1));
+  const pts = weights
+    .filter((w) => w.date >= from && w.date <= to)
+    .map((w) => ({ x: (Date.parse(w.date) - Date.parse(from)) / 86_400_000, y: w.kg }));
+  if (pts.length < SLOPE_MIN_POINTS) return null;
+  const xs = pts.map((p) => p.x);
+  if (Math.max(...xs) - Math.min(...xs) < SLOPE_MIN_SPAN) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / pts.length;
+  const my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  const sxx = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0);
+  return pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / sxx;
+}
+
 export const weekIsValid = (loggedDays: number, weighIns: number): boolean =>
   loggedDays >= MIN_LOGGED_DAYS && weighIns >= MIN_WEIGH_INS;
 

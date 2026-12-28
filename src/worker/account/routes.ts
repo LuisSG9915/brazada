@@ -40,6 +40,7 @@ const USER_TABLES = [
   'suggestions',
   'integrations',
   'portion_calibration',
+  'calibration_resets',
   'training_profiles',
   'push_subscriptions',
   'sessions',

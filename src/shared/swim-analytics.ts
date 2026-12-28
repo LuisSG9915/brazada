@@ -388,7 +388,8 @@ export function buildSwimProgressSummary(sessions: SwimAnalyticsSession[]): Swim
     summary_es = `Mantienes tu ritmo con ${Math.abs(hrDelta)} lpm menos de esfuerzo.`;
   } else if (paceDelta != null && paceDelta <= -1) {
     summary_es = `Nadas 100 m ${Math.abs(paceDelta)} s más rápido que en tus sesiones anteriores.`;
-  } else if (swolfDelta != null && swolfDelta <= -1) {
+  } else if (swolfDelta != null && swolfDelta <= -1 && paceDelta != null && paceDelta <= 1) {
+    // Al nadar más lento el SWOLF normalizado baja solo: eso no es mejorar.
     summary_es = `Tu brazada rinde más: bajaste ${Math.abs(Math.round(swolfDelta))} puntos de SWOLF normalizado.`;
   } else if (paceDelta != null && paceDelta >= 2) {
     summary_es = `Tus últimas sesiones fueron ${paceDelta} s/100 m más tranquilas que tu referencia.`;

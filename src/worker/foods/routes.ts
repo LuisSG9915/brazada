@@ -11,6 +11,8 @@ import { foodValues, insertFood, resolveBarcode, FOOD_COLS_LIST } from './barcod
 import { isValidBarcode } from '../../shared/barcode';
 import { foodTokens } from '../../shared/food-query';
 import { estimatePortion, imageSchema, portionInput, readLabel } from './ai';
+import { hasHealthConsent } from '../consent';
+import { aiBudgetExceeded } from '../ai/budget';
 import { searchFoodsSemantic, upsertFoodEmbedding } from './semantic';
 import { withIdempotency } from '../idempotency';
 
@@ -39,6 +41,9 @@ export async function searchFoods(db: D1Database, userId: string, q: string, lim
   );
 }
 
+/** Un nombre de alimento cabe de sobra; un texto más largo no es una búsqueda. */
+const MAX_SEMANTIC_QUERY = 80;
+
 /** Busca con FTS5 y cae a búsqueda semántica (Vectorize) cuando FTS5 devuelve 0 o pocos resultados. */
 export async function searchFoodsWithFallback(
   env: Pick<Env, 'DB' | 'AI' | 'FOODS_INDEX'>,
@@ -49,6 +54,9 @@ export async function searchFoodsWithFallback(
   const fts = await searchFoods(env.DB, userId, q, limit);
   const weakThreshold = Math.min(3, limit);
   if (fts.length >= weakThreshold || !env.FOODS_INDEX) return fts;
+  // La búsqueda amplia usa IA: mismas reglas que las demás (permiso de la persona y tope de gasto de la app).
+  if (q.length > MAX_SEMANTIC_QUERY) return fts;
+  if (!(await hasHealthConsent(env.DB, userId)) || (await aiBudgetExceeded(env as Env))) return fts;
   const semantic = await searchFoodsSemantic(env, q, limit, userId);
   if (!semantic.length) return fts;
   const seen = new Set(fts.map((f) => f.id));

@@ -1,6 +1,7 @@
 import { aiBlockedMessage } from '../ai-blocked';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
+import { kcalMismatch } from '../../shared/label-check';
 import { cacheFoods, type FoodLite } from './FoodSearch';
 import { Camara } from './Camara';
 import type { BarcodeLookup, FoodDraft, LabelRead, PortionSource } from '../../shared/foods-api';
@@ -65,6 +66,8 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
   const [vals, setVals] = useState<Record<string, string>>(initialDraft ? draftVals(initialDraft) : {});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Valores que ya se avisó que no cuadran: con los mismos, guardar otra vez los acepta. */
+  const checked = useRef('');
 
   function applyDraft(d: FoodDraft) {
     setFromLabel(false);
@@ -162,6 +165,16 @@ export function NuevoAlimento({ initialName = '', initialDraft, onSubmitValues, 
       FIELDS.filter(([k]) => (vals[k] ?? '').trim() !== '').map(([k]) => [k, Number(vals[k])]),
     );
     const per100 = basis === 'porcion' ? toPer100(raw, portion!) : raw;
+    const nutrients = per100 as { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+    const expected = kcalMismatch(nutrients);
+    const check = JSON.stringify(nutrients);
+    if (expected != null && checked.current !== check) {
+      checked.current = check;
+      setError(
+        `Las calorías no cuadran con los macros: por 100 g darían unas ${expected} kcal y escribiste ${Math.round(nutrients.kcal)}. Revisa la etiqueta; si así lo dice, toca Guardar otra vez.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const body = {

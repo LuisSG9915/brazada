@@ -429,7 +429,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     return setupWorkoutMediaSession({
       title: `${b.reps} × ${b.distance_m} ${b.stroke} · Rep ${Math.min(done + 1, b.reps)}/${b.reps}`,
       artist: `Bloque ${s.block + 1}/${blocks.length} · ${BLOCK_LABEL[b.block] ?? b.block}`,
-      album: draft.workout.title || 'Modo piscina',
+      album: draft.workout.title || 'Modo alberca',
       playbackState: s.phase === 'ready' ? 'paused' : 'playing',
       onPlay: () => mediaHandlersRef.current.onPlay(),
       onPause: () => mediaHandlersRef.current.onPause(),
@@ -442,7 +442,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     updateWorkoutMediaSession({
       title: `${b.reps} × ${b.distance_m} ${b.stroke} · Rep ${Math.min(done + 1, b.reps)}/${b.reps}`,
       artist: `Bloque ${s.block + 1}/${blocks.length} · ${BLOCK_LABEL[b.block] ?? b.block}`,
-      album: draft.workout.title || 'Modo piscina',
+      album: draft.workout.title || 'Modo alberca',
       playbackState: s.phase === 'ready' ? 'paused' : 'playing',
     });
   }, [s.block, s.phase, done, b, blocks.length, draft.workout.title]);
@@ -680,7 +680,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
             setSplashLock((v) => !v);
           }}
         >
-          {splashLock ? 'Modo gotas: ON (mantén)' : 'Modo gotas'}
+          {splashLock ? 'Modo gotas: sí (mantén)' : 'Modo gotas'}
         </HoldButton>
         <button
           type="button"
@@ -691,7 +691,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
             setPaceClock((v) => !v);
           }}
         >
-          {paceClock ? 'Reloj 60s: ON' : 'Reloj 60s'}
+          {paceClock ? 'Reloj 60s: sí' : 'Reloj 60s'}
         </button>
         <button
           type="button"
@@ -708,7 +708,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
           aria-label={`Perfil acústico: ${audioProfile === 'pool' ? 'Silbato alberca' : 'Estándar'}`}
           onClick={toggleAudioProfile}
         >
-          {audioProfile === 'pool' ? 'Silbato: ON' : 'Silbato'}
+          {audioProfile === 'pool' ? 'Silbato: sí' : 'Silbato'}
         </button>
         {hapticsSupported() && (
           <button
@@ -720,7 +720,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
               saveVibrate(!vibrates);
             }}
           >
-            {vibrates ? 'Vibrar: ON' : 'Vibrar'}
+            {vibrates ? 'Vibrar: sí' : 'Vibrar'}
           </button>
         )}
         <button
@@ -731,7 +731,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
           title="Pausa la música de otras apps"
           onClick={toggleMediaKeys}
         >
-          {mediaKeys ? 'Audífonos: ON' : 'Audífonos'}
+          {mediaKeys ? 'Audífonos: sí' : 'Audífonos'}
         </button>
       </div>
 
@@ -836,11 +836,11 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
           class="pool-modal"
           role="dialog"
           aria-modal="true"
-          aria-label="Confirmar salida de piscina"
+          aria-label="Confirmar salida de alberca"
           tabIndex={-1}
         >
           <div class="pool-modal-box">
-            <h2>¿Salir del modo piscina?</h2>
+            <h2>¿Salir del modo alberca?</h2>
             <p>Tu progreso queda guardado para continuar después.</p>
             <div class="pool-modal-actions">
               <button type="button" class="pool-btn" onClick={() => setConfirmExit(false)}>

@@ -117,7 +117,16 @@ it('templates agrupa 3 desayunos iguales como times:3', async () => {
     label: 'Tortilla de maíz',
     times: 3,
     items: [
-      { food_id: TORTILLA, recipe_id: null, grams: 62, grams_source: 'persona', ai_confidence: null, cal_factor: null },
+      {
+        food_id: TORTILLA,
+        recipe_id: null,
+        grams: 62,
+        grams_source: 'persona',
+        ai_confidence: null,
+        cal_factor: null,
+        // Con el alimento completo: repetir funciona en un teléfono que nunca lo buscó.
+        food: expect.objectContaining({ id: TORTILLA, name_es: 'Tortilla de maíz', kcal: expect.any(Number) }),
+      },
     ],
   });
   expect(list[1].times).toBe(1);
@@ -240,7 +249,7 @@ it('templates devuelve origen, confianza y factor de la comida más reciente del
   const list = await (await get(h, '/api/meals/templates?slot=desayuno')).json<any[]>();
   expect(list).toHaveLength(1);
   expect(list[0].times).toBe(2);
-  expect(list[0].items[0]).toEqual({
+  expect(list[0].items[0]).toMatchObject({
     food_id: TORTILLA,
     recipe_id: null,
     grams: 100,

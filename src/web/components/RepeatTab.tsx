@@ -1,4 +1,5 @@
 import type { Template } from '../meal-model';
+import { isGentleMode } from '../gentle-mode';
 import type { RecipeLite } from './ItemEditor';
 
 /** Pestaña Repetir: "igual que ayer", combinaciones frecuentes y recetas guardadas. */
@@ -54,7 +55,8 @@ export function RepeatTab({
                 {r.name}
                 {r.is_combo ? ' · combo' : ''}{' '}
                 <span class="muted num">
-                  ({Math.round(r.yield_g)} g · {Math.round((r.per100.kcal * r.yield_g) / 100)} kcal)
+                  ({Math.round(r.yield_g)} g
+                  {isGentleMode() ? '' : ` · ${Math.round((r.per100.kcal * r.yield_g) / 100)} kcal`})
                 </span>
               </button>
               <button

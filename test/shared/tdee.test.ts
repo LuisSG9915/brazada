@@ -1,6 +1,15 @@
 import { it, expect } from 'vitest';
-import { measuredTdee, mondayOf, nextTdee, tdeeConfidence, trendSeries, weekIsValid } from '../../src/shared/tdee';
+import {
+  measuredTdee,
+  mondayOf,
+  nextTdee,
+  tdeeConfidence,
+  trendSeries,
+  weekIsValid,
+  weightSlope,
+} from '../../src/shared/tdee';
 import { dailyTargets, type WorkoutInput } from '../../src/shared/targets';
+import { addDays } from '../../src/shared/dates';
 
 it('lunes de la semana', () => {
   expect(mondayOf('2026-12-09')).toBe('2026-12-07');
@@ -105,4 +114,13 @@ it('el ajuste por objetivo y el suelo de mantenimiento siguen aplicando con TDEE
   });
   expect(floor.kcal).toBe(1500);
   expect(floor.basis).toMatchObject({ safety_floor: 1500, safety_floor_applied: true });
+});
+
+it('al empezar a bajar de peso mide la pérdida real, no la de la media móvil', () => {
+  // 0.1 kg al día durante 3 semanas desde el primer pesaje.
+  const w = Array.from({ length: 11 }, (_, i) => ({ date: addDays('2026-11-01', i * 2), kg: 80 - i * 0.2 }));
+  expect(weightSlope(w, '2026-11-21')).toBeCloseTo(-0.1, 5);
+  const trend = trendSeries(w, '2026-11-21');
+  expect((trend.get('2026-11-21')! - trend.get('2026-11-14')!) / 7).toBeGreaterThan(-0.095);
+  expect(weightSlope(w.slice(-2), '2026-11-21')).toBeNull();
 });

@@ -46,6 +46,7 @@ const TABLES: Record<string, string> = {
   training_profiles: 'SELECT * FROM training_profiles WHERE user_id = :uid',
   tdee_estimates: 'SELECT * FROM tdee_estimates WHERE user_id = :uid ORDER BY 1',
   portion_calibration: 'SELECT * FROM portion_calibration WHERE user_id = :uid',
+  calibration_resets: 'SELECT * FROM calibration_resets WHERE user_id = :uid',
   meal_reminders: 'SELECT * FROM meal_reminders WHERE user_id = :uid',
   own_foods: 'SELECT * FROM foods WHERE owner_user_id = :uid ORDER BY id',
   own_exercises: 'SELECT * FROM exercises WHERE owner_user_id = :uid ORDER BY id',

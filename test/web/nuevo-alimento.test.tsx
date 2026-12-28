@@ -85,7 +85,7 @@ it('error del servidor muestra cómo seguir', async () => {
   apiJson.mockRejectedValueOnce(Object.assign(new Error('api 400'), { status: 400 }));
   render(<NuevoAlimento initialName="Tortilla rara" onCreated={vi.fn()} onCancel={vi.fn()} />);
   for (const [l, v] of [
-    ['Calorías', '200'],
+    ['Calorías', '560'],
     ['Proteína (g)', '60'],
     ['Carbohidratos (g)', '60'],
     ['Grasa (g)', '10'],
@@ -94,6 +94,25 @@ it('error del servidor muestra cómo seguir', async () => {
   }
   fireEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }));
   expect(await screen.findByText(/Revisa los valores/)).toBeTruthy();
+});
+
+it('si las calorías no cuadran con los macros pregunta antes de guardar', async () => {
+  const onCreated = vi.fn();
+  render(<NuevoAlimento initialName="Galletas" onCreated={onCreated} onCancel={vi.fn()} />);
+  for (const [l, v] of [
+    ['Calorías', '1800'],
+    ['Proteína (g)', '7'],
+    ['Carbohidratos (g)', '75'],
+    ['Grasa (g)', '11'],
+  ])
+    fireEvent.input(screen.getByLabelText(l!), { target: { value: v } });
+  const guardar = screen.getByRole('button', { name: 'Guardar alimento' });
+  fireEvent.click(guardar);
+  expect(await screen.findByText(/darían unas 427 kcal y escribiste 1800/)).toBeTruthy();
+  expect(apiJson).not.toHaveBeenCalled();
+  // Con los mismos valores, la segunda vez se acepta.
+  fireEvent.click(guardar);
+  await waitFor(() => expect(onCreated).toHaveBeenCalled());
 });
 
 it('el buscador ofrece crear el alimento cuando no hay resultados', async () => {

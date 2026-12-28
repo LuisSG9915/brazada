@@ -260,6 +260,43 @@ it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez',
   expect(syncNow).toHaveBeenCalledTimes(1);
 });
 
+it('tras un fallo espera antes de reintentar solo; al volver la señal, no', async () => {
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  const day = todayLocal();
+  Health.readSamples.mockImplementation(async ({ dataType }: any) => ({
+    samples:
+      dataType === 'sleep'
+        ? [s({ startDate: `${addDays(day, -1)}T05:00:00Z`, endDate: `${addDays(day, -1)}T12:00:00Z`, value: 420 })]
+        : [],
+  }));
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockRejectedValue(new Error('sin red'));
+  await autoSyncHealthConnect(TZ);
+  const calls = Health.isAvailable.mock.calls.length;
+  await autoSyncHealthConnect(TZ);
+  expect(Health.isAvailable.mock.calls.length).toBe(calls);
+  startHealthConnectWatch(TZ);
+  window.dispatchEvent(new Event('online'));
+  await waitFor(() => expect(Health.isAvailable.mock.calls.length).toBeGreaterThan(calls));
+  stopHealthConnectWatch();
+});
+
+it('dos sincronizaciones a la vez comparten la misma lectura', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  Health.readSamples.mockResolvedValue({ samples: [] });
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+  const [a, b] = await Promise.all([hcSync(TZ), hcSync(TZ)]);
+  expect(a).toBe(b);
+});
+
 it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena los repetidos', async () => {
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');

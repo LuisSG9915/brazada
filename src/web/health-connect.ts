@@ -480,7 +480,16 @@ async function readDaily(
  * diagnóstico (`hc_diag`). Los errores de red o del servidor no se lanzan: quedan en `error` y la
  * marca de "última sincronización" no avanza, para que el siguiente reintento no deje huecos.
  */
-export async function hcSync(tz: string): Promise<HcSyncResult> {
+export function hcSync(tz: string): Promise<HcSyncResult> {
+  // El botón, la apertura de la app y la vuelta de la señal pueden coincidir: comparten la misma lectura.
+  syncing ??= runHcSync(tz).finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+let syncing: Promise<HcSyncResult> | null = null;
+
+async function runHcSync(tz: string): Promise<HcSyncResult> {
   const now = Date.now();
   const last = lastSync();
   const missingPermission = await missingReadPermissions();
@@ -704,6 +713,7 @@ export function startHealthConnectWatch(tz: string): void {
   watchTz = tz; // antes de salir: los vigías ya registrados deben usar la zona nueva
   if (watchCleanup || typeof window === 'undefined' || !isHealthConnectHost()) return;
   const onOnline = () => {
+    retryAt = 0; // volvió la señal: la causa más común del fallo ya no está
     void autoSyncHealthConnect(watchTz);
   };
   const onVis = () => {
@@ -720,6 +730,8 @@ export function startHealthConnectWatch(tz: string): void {
 
 /** Quita los reintentos registrados por `startHealthConnectWatch` (pruebas). */
 export function stopHealthConnectWatch(): void {
+  autoFailures = 0;
+  retryAt = 0;
   watchCleanup?.();
 }
 
@@ -730,10 +742,22 @@ export async function autoSyncHealthConnect(tz: string): Promise<void> {
   void rearmHcBackground(tz);
   const last = lastSync();
   if (last && Date.now() - last < AUTO_SYNC_MIN_MS) return;
+  if (Date.now() < retryAt) return;
   try {
     const s = await hcStatus();
-    if (s.available && s.authorized) await hcSync(tz);
+    if (!s.available || !s.authorized) return;
+    const r = await hcSync(tz);
+    if (!r.error) {
+      autoFailures = 0;
+      return;
+    }
   } catch {
     /* silencioso */
   }
+  // Leer 90 días gasta batería: tras fallar se espera cada vez más antes de repetirlo solo.
+  retryAt = Date.now() + Math.min(AUTO_SYNC_MIN_MS, RETRY_MS * 2 ** autoFailures++);
 }
+
+const RETRY_MS = 60_000;
+let autoFailures = 0;
+let retryAt = 0;

@@ -129,7 +129,7 @@ const ACC_BUCKET: Record<AccuracyBucket, string> = {
 };
 const pct = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)} %`);
 const accLine = (g: AccuracyGroup) =>
-  `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g.bucket]}: ${g.n} ${g.n === 1 ? 'corrección' : 'correcciones'}, error mediano ${pct(g.medianAbs)}, p90 ${pct(g.p90Abs)}, margen actual ${pct(g.configuredMargin)}${g.suggestedMargin != null && g.suggestedMargin !== g.configuredMargin ? `, sugerido ${pct(g.suggestedMargin)}` : ''}`;
+  `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g.bucket]}: ${g.n} ${g.n === 1 ? 'corrección' : 'correcciones'}, error mediano ${pct(g.medianAbs)}, 9 de cada 10 por debajo de ${pct(g.p90Abs)}, margen actual ${pct(g.configuredMargin)}${g.suggestedMargin != null && g.suggestedMargin !== g.configuredMargin ? `, sugerido ${pct(g.suggestedMargin)}` : ''}`;
 const MP_HINT_KEY = 'brazada.movement_profile_hint_dismissed';
 const readDismissed = () => {
   try {
@@ -956,8 +956,8 @@ export function Perfil({
             )}
             {screeningPositive && (
               <p class="muted field-hint" role="note">
-                Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con
-                un profesional. {CRISIS_RESOURCES_LINE}
+                Por tus respuestas sobre alimentación no calculamos metas para bajar de peso. Si necesitas apoyo, habla
+                con un profesional. {CRISIS_RESOURCES_LINE}
               </p>
             )}
             <div class="grid2">
@@ -1502,7 +1502,8 @@ export function Perfil({
                         <p class="muted">
                           {accuracy.correctedSamples}{' '}
                           {accuracy.correctedSamples === 1 ? 'corrección analizada' : 'correcciones analizadas'} de{' '}
-                          {accuracy.totalItems} {accuracy.totalItems === 1 ? 'ítem' : 'ítems'} estimados por IA.
+                          {accuracy.totalItems}{' '}
+                          {accuracy.totalItems === 1 ? 'alimento estimado' : 'alimentos estimados'} por IA.
                         </p>
                         {accuracy.groups.length === 0 && (
                           <p class="muted">Aún no hay correcciones de gramos para medir el error.</p>

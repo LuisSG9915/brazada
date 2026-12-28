@@ -25,6 +25,7 @@ const USER_TABLES = [
   'recipes',
   'water_logs',
   'portion_calibration',
+  'calibration_resets',
   'swim_sets',
   'gym_sets',
   'benchmarks',

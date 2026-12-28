@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { fmtWeight, weightOut, weightUnit } from '../../shared/units';
-import { getUnits } from '../units';
+import { getUnits, paceToSwim, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
 import { apiJson } from '../api';
 import { localDb } from '../db/local';
@@ -24,7 +24,7 @@ import { LevelProgress, Vestidor } from '../components/Vestidor';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY, useTali } from '../tali';
 import { StrengthCard } from '../components/Strength';
 import { GoalsCard } from '../components/GoalsCard';
-import { WeightForm, WEIGHT_EVENT, type WeightSaved } from '../components/WeightForm';
+import { WeightForm, WEIGHT_EVENT, WEIGHT_REMOVED_EVENT, type WeightSaved } from '../components/WeightForm';
 import { AdvancedMetrics } from '../components/AdvancedMetrics';
 import { isDetailMode } from '../detail-mode';
 import { isGentleMode } from '../gentle-mode';
@@ -125,9 +125,9 @@ function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
         color="var(--lane)"
       />
       <TrendLine
-        title="Ritmo /100 m (s)"
+        title={`Ritmo /100 ${swimUnit()} (s)`}
         view="week"
-        buckets={buckets((s) => s.pace_100_s)}
+        buckets={buckets((s) => (s.pace_100_s == null ? null : paceToSwim(s.pace_100_s)))}
         fmt={pace}
         color="var(--float-deep)"
       />
@@ -144,8 +144,8 @@ function SwimEfficiency({ sessions }: { sessions: SwimSession[] }) {
           .reverse()
           .map((s, i) => (
             <li key={`${s.date}-${i}`} class="muted">
-              {formatShortDateEs(s.date)}: SWOLF {s.swolf ?? '–'} · {s.pace_100_s ? `${pace(s.pace_100_s)}/100 m` : '–'}{' '}
-              · {s.avg_hr ?? '–'} lpm
+              {formatShortDateEs(s.date)}: SWOLF {s.swolf ?? '–'} ·{' '}
+              {s.pace_100_s ? `${pace(paceToSwim(s.pace_100_s))}/100 ${swimUnit()}` : '–'} · {s.avg_hr ?? '–'} lpm
             </li>
           ))}
       </ul>
@@ -237,7 +237,7 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
               Deriva intra-sesión ({formatShortDateEs(drift.date)}):{' '}
               <strong class="num">
                 {drift.drift_s >= 0 ? '+' : ''}
-                {drift.drift_s} s/100 m
+                {Math.round(paceToSwim(drift.drift_s) * 10) / 10} s/100 {swimUnit()}
               </strong>{' '}
               ({drift.drift_pct >= 0 ? '+' : ''}
               {drift.drift_pct}% · {DRIFT_LABEL[drift.status] ?? drift.status})
@@ -245,13 +245,19 @@ function RitmoInvisible({ analytics, detail }: { analytics: SwimAnalyticsReport;
           )}
           {css.source === 'pasivo' && css.estimated_css_100_s != null && (
             <li>
-              CSS pasivo estimado: <strong class="num">{fmtMmSs(css.estimated_css_100_s)}/100 m</strong>
+              CSS pasivo estimado:{' '}
+              <strong class="num">
+                {fmtMmSs(Math.round(paceToSwim(css.estimated_css_100_s)))}/100 {swimUnit()}
+              </strong>
               {css.confidence ? ` (confianza ${css.confidence}, ${css.sample_sets} series)` : ''}
             </li>
           )}
           {css.source === 'test' && css.effective_css_100_s != null && (
             <li>
-              CSS de prueba: <strong class="num">{fmtMmSs(css.effective_css_100_s)}/100 m</strong>
+              CSS de prueba:{' '}
+              <strong class="num">
+                {fmtMmSs(css.effective_css_100_s)}/100 {swimUnit()}
+              </strong>
             </li>
           )}
           {zones && (
@@ -338,8 +344,21 @@ export function Progreso() {
         return next;
       });
     };
+    const onRemoved = (e: Event) => {
+      const { date } = (e as CustomEvent<{ date: string }>).detail;
+      setData((cur) => {
+        if (!cur) return cur;
+        const next = { ...cur, weights: cur.weights.filter((w) => w.date !== date) };
+        void localDb.meta.put({ key: CACHE_KEY, value: next }).catch(() => undefined);
+        return next;
+      });
+    };
     window.addEventListener(WEIGHT_EVENT, on);
-    return () => window.removeEventListener(WEIGHT_EVENT, on);
+    window.addEventListener(WEIGHT_REMOVED_EVENT, onRemoved);
+    return () => {
+      window.removeEventListener(WEIGHT_EVENT, on);
+      window.removeEventListener(WEIGHT_REMOVED_EVENT, onRemoved);
+    };
   }, []);
 
   // La racha de Hoy enlaza a /progreso#racha: al cargar, lleva a la tarjeta y le pasa el foco

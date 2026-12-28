@@ -231,7 +231,7 @@ export function CronoPruebaCSS({
         >
           Salir
         </HoldButton>
-        <span>Test CSS · {stepLabel}</span>
+        <span>Prueba CSS · {stepLabel}</span>
         <span />
       </header>
 
@@ -245,7 +245,7 @@ export function CronoPruebaCSS({
             setSplashLock((v) => !v);
           }}
         >
-          {splashLock ? 'Modo gotas: ON (mantén)' : 'Modo gotas'}
+          {splashLock ? 'Modo gotas: sí (mantén)' : 'Modo gotas'}
         </HoldButton>
         <button
           type="button"
@@ -256,7 +256,7 @@ export function CronoPruebaCSS({
             setPaceClock((v) => !v);
           }}
         >
-          {paceClock ? 'Reloj 60s: ON' : 'Reloj 60s'}
+          {paceClock ? 'Reloj 60s: sí' : 'Reloj 60s'}
         </button>
         <button
           type="button"
@@ -273,7 +273,7 @@ export function CronoPruebaCSS({
           aria-label={`Perfil acústico: ${audioProfile === 'pool' ? 'Silbato alberca' : 'Estándar'}`}
           onClick={toggleAudioProfile}
         >
-          {audioProfile === 'pool' ? 'Silbato: ON' : 'Silbato'}
+          {audioProfile === 'pool' ? 'Silbato: sí' : 'Silbato'}
         </button>
         {hapticsSupported() && (
           <button
@@ -285,7 +285,7 @@ export function CronoPruebaCSS({
               saveVibrate(!vibrates);
             }}
           >
-            {vibrates ? 'Vibrar: ON' : 'Vibrar'}
+            {vibrates ? 'Vibrar: sí' : 'Vibrar'}
           </button>
         )}
       </div>

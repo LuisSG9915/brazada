@@ -12,6 +12,7 @@ import {
   nextTdee,
   trendSeries,
   weekIsValid,
+  weightSlope,
 } from '../../shared/tdee';
 
 const LOOKBACK_DAYS = 90;
@@ -112,7 +113,8 @@ export async function estimateTdeeWeek(db: Env['DB'], userId: string, weekStart:
     bmr({ sex: profile.sex, weightKg, heightCm: profile.height_cm, age: ageOn(profile.birth_date, weekEnd) }) * 1.2 +
       exerciseAvg;
 
-  const measured = measuredTdee(intakeAvg, trendStart, trendEnd);
+  const slope = weightSlope(weights, weekEnd);
+  const measured = measuredTdee(intakeAvg, slope == null ? trendStart : trendEnd - slope * 7, trendEnd);
   const tdee = nextTdee(prior, measured);
   await db
     .prepare(

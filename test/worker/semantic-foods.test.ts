@@ -88,6 +88,17 @@ it('upsertFoodEmbedding genera vector y lo sube a FOODS_INDEX con metadatos', as
   ]);
 });
 
+it('la búsqueda amplia no llama a la IA sin permiso de salud ni con textos largos', async () => {
+  await seedUser('u1');
+  const ai = makeFakeAi();
+  const e = { DB: env.DB, AI: ai, FOODS_INDEX: makeFakeIndex([]) };
+  expect(await searchFoodsWithFallback(e, 'u1', 'memela '.repeat(20), 10)).toEqual([]);
+  expect(ai.run).not.toHaveBeenCalled();
+  await env.DB.prepare('INSERT INTO users (id,email,created_at) VALUES (?,?,?)').bind('u9', 'u9@x.com', NOW).run();
+  expect(await searchFoodsWithFallback(e, 'u9', 'memela oaxaqueña', 10)).toEqual([]);
+  expect(ai.run).not.toHaveBeenCalled();
+});
+
 it('searchFoodsWithFallback cae a Vectorize cuando FTS5 no encuentra un coloquialismo mexicano', async () => {
   await seedUser('u1');
   const ai = makeFakeAi();

@@ -49,7 +49,7 @@ export const manifest = {
       icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
     },
     {
-      name: 'Modo piscina',
+      name: 'Modo alberca',
       short_name: 'Piscina',
       description: 'Abre el reloj y bloques para entrenar en alberca.',
       url: '/entreno/piscina',
