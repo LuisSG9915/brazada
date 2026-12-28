@@ -1,3 +1,4 @@
+import { buzz } from './vibration';
 import { clipsFor, playClips, playCue, stopClips } from './voz-clips';
 
 export type SoundMode = 'voice' | 'beeps' | 'mute';
@@ -169,13 +170,7 @@ export const REST_END = [250, 120, 250, 120, 400];
 
 export function vibrate(pattern: number | number[]): void {
   if (pattern !== 0 && !loadVibrate()) return;
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
-    }
-  } catch {
-    // vibración no disponible
-  }
+  buzz(pattern);
 }
 
 export function playTick(mode: SoundMode, profile: AudioProfile = loadAudioProfile()): void {

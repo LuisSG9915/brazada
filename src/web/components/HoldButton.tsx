@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { buzz } from '../vibration';
 
 export const SPLASH_HOLD_MS = 600;
-
-function vibrateShort(): void {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(40);
-    }
-  } catch {
-    // vibración no disponible
-  }
-}
 
 /**
  * Botón anti-gotas: con `locked=false` dispara al tocar; con `locked=true`
@@ -56,7 +47,7 @@ export function HoldButton({
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       setHolding(false);
-      vibrateShort();
+      buzz(40);
       onActionRef.current();
     }, holdMs);
   };

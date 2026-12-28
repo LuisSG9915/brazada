@@ -1,8 +1,9 @@
 import type { PhaseType } from '../../shared/breath/phases';
+import { buzz, canVibrate } from '../vibration';
 
 /**
- * Háptica por fase para respirar con los ojos cerrados. Usa `navigator.vibrate` (Android con permiso
- * VIBRATE; la mayoría de navegadores de escritorio e iOS no lo tienen y no pasa nada).
+ * Háptica por fase para respirar con los ojos cerrados. La mayoría de navegadores de escritorio e iOS no
+ * pueden vibrar y no pasa nada.
  * Cada fase se distingue al tacto: inhalar sube, retener es un doble toque, exhalar es un pulso largo y suave.
  */
 export const HAPTIC_PATTERNS: Record<PhaseType, number[]> = {
@@ -12,15 +13,8 @@ export const HAPTIC_PATTERNS: Record<PhaseType, number[]> = {
   exhale: [140],
 };
 
-export function hapticsSupported(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-}
+export const hapticsSupported = canVibrate;
 
 export function playHaptic(type: PhaseType, enabled: boolean): void {
-  if (!enabled || !hapticsSupported()) return;
-  try {
-    navigator.vibrate(HAPTIC_PATTERNS[type]);
-  } catch {
-    /* sin háptica */
-  }
+  if (enabled) buzz(HAPTIC_PATTERNS[type]);
 }

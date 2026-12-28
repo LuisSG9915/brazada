@@ -1,3 +1,4 @@
+import { buzz } from '../vibration';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { getDetector } from '../barcode';
@@ -81,7 +82,7 @@ export function Camara(props: Props) {
           if (found && found === last && !done) {
             done = true;
             clearInterval(timer);
-            navigator.vibrate?.(80);
+            buzz(80);
             stopCamera();
             props.onCode(found);
           }
