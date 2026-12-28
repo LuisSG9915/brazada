@@ -19,6 +19,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
   override render() {
     if (this.state.hasError) {
       return (
+        // `_top` recarga de verdad: con navegación interna cambiaría la URL y seguiría este respaldo.
         <main class="screen-enter">
           <h1>Algo salió mal</h1>
           <p class="muted">No pudimos mostrar esta pantalla. Puedes recargar para intentarlo de nuevo.</p>
@@ -28,8 +29,13 @@ export class ScreenErrorBoundary extends Component<Props, State> {
             </button>
           </p>
           <p>
-            <a class="link" href="/">
+            <a class="link" href="/" target="_top">
               Volver a hoy
+            </a>
+          </p>
+          <p>
+            <a class="link" href={`/ayuda?desde=${encodeURIComponent(location.pathname)}`} target="_top">
+              Contarnos qué pasó
             </a>
           </p>
         </main>

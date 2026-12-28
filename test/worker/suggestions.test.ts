@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import worker from '../../src/worker/index';
 import {
   generateWorkoutSuggestion,
@@ -31,6 +31,7 @@ async function login(userId: string) {
       `s_${userId}`,
       userId,
     ),
+    grantConsent(userId),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
@@ -64,7 +65,7 @@ it('rutas de sugerencia requieren sesión', async () => {
 it('POST /api/suggestions/workout persiste en suggestions y GET /workout + /api/day lo devuelven', async () => {
   const h = await login('u1');
   await env.DB.prepare(
-    "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,pool_length_m,updated_at) VALUES ('u1','M','1991-03-15',178,'rendimiento',1.8,25,?)",
+    "INSERT INTO profiles (user_id,sex,birth_date,height_cm,goal,protein_g_per_kg,pool_length_m,updated_at) VALUES ('u1','M','1991-03-15',178,'rendimiento',1.8,25,?) ON CONFLICT(user_id) DO UPDATE SET sex=excluded.sex, birth_date=excluded.birth_date, height_cm=excluded.height_cm, goal=excluded.goal, protein_g_per_kg=excluded.protein_g_per_kg, pool_length_m=excluded.pool_length_m, updated_at=excluded.updated_at",
   )
     .bind(NOW)
     .run();

@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { applyMutations } from '../../src/worker/sync/apply';
 import { parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
@@ -16,6 +16,7 @@ async function login(u: string) {
       `s_${u}`,
       u,
     ),
+    grantConsent(u),
   ]);
   return `sid=s_${u}`;
 }

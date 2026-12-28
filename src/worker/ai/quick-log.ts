@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from './provider';
-import { runAi } from './run';
+import { runAi, type AiBlocked } from './run';
 import { PAIN_REGIONS } from '../../shared/pain';
 
 export const quickLogInput = z.object({ text: z.string().trim().min(3).max(500) });
@@ -87,7 +87,7 @@ Reglas:
 export async function parseQuickLog(
   deps: { env: Env; userId: string; provider?: AiProvider },
   text: string,
-): Promise<QuickLogDraft | { error: 'cuota_ia' | 'no_entendido' }> {
+): Promise<QuickLogDraft | { error: AiBlocked | 'no_entendido' }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'quick_log', provider: deps.provider },
     { system: SYSTEM, user: text, jsonSchema: { name: 'quick_log', schema: quickLogJsonSchema } },

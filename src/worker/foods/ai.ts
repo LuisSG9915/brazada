@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { runAi, type AiCtx } from '../ai/run';
+import { runAi, type AiBlocked, type AiCtx } from '../ai/run';
 import { DATA_URL_IMAGE_RE, decodeDataUrl, isValidImageDataUrl } from '../image';
 import { newId } from '../../shared/ids';
 import type { FoodDraft, LabelRead } from '../../shared/foods-api';
 
-type AiError = { ok: false; error: 'no_entendido' | 'cuota_ia' };
+type AiError = { ok: false; error: 'no_entendido' | AiBlocked };
 
 /** Misma regla que parseMealInput.image. */
 export const imageSchema = z

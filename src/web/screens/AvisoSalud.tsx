@@ -34,8 +34,10 @@ export function AvisoSalud() {
           </strong>
         </p>
         <p>
-          Las metas de calorías, proteína y ejercicio son estimaciones calculadas con fórmulas generales. No consideran
-          embarazo, lactancia, medicamentos, enfermedades ni alergias.
+          Las metas de calorías, proteína y ejercicio son estimaciones calculadas con fórmulas generales. Si marcas
+          embarazo o lactancia en tu perfil, no calculamos metas para bajar de peso, pero tampoco sumamos la energía
+          extra que necesitas; si marcas enfermedad renal, limitamos la proteína y no ponemos meta de agua. Las metas no
+          consideran medicamentos, alergias ni otras enfermedades: revísalas con tu profesional de salud.
         </p>
         <p>
           La energía, el ánimo y la fase del ciclo menstrual son estimaciones de bienestar; el registro del ciclo{' '}

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { aiQuota, extractJson, runAi } from '../../src/worker/ai/run';
 import { workersAi, WORKERS_AI_MAX_TOKENS } from '../../src/worker/ai/workers-ai';
 import type { AiProvider, AiTier } from '../../src/worker/ai/provider';
@@ -15,6 +15,7 @@ const today = () => localDate(new Date().toISOString(), 'America/Mexico_City');
 beforeEach(async () => {
   await resetDb();
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','u1@x.com','2026-12-09T12:00:00Z')").run();
+  await grantConsent('u1').run();
 });
 
 it('escala a strong solo cuando status === invalid, nunca en status === error', async () => {

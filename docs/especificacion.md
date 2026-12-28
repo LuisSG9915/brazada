@@ -523,7 +523,7 @@ La operación es idempotente por `(user_id, source, external_id)`.
 
 ## 10. Decisiones tomadas (2026-12-09)
 - Teléfono: **Android**. Disponibles BarcodeDetector, Background Sync, Web Share Target y push. El respaldo con zxing queda para cuando haya usuarios de iOS. Puente automático: Huawei Health → Health Sync → Health Connect → Tasker → `/api/ingest/health`.
-- IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1214`, para texto y visión; su ID va en la variable `AI_MODEL`.
+- IA: todo en Workers AI. Un modelo, `@cf/deepseek-ai/deepseek-v4.1-flash-1214`, para texto y visión; su ID va en la variable `AI_MODEL`. Toda la app comparte un tope diario de gasto estimado, `AI_DAILY_BUDGET_USD` (USD, día UTC; "0" apaga la IA), que se suma en `ai_spend_daily` (migración `0060`, se aplica antes de desplegar). Al llegar, la IA se pausa y lo demás sigue.
 - Catálogo inicial: **no SMAE** (libro con derechos de autor, incompatible con una app multiusuario). Se usa USDA FoodData Central (dominio público: Foundation, SR Legacy y FNDDS, que incluye platillos mexicanos) traducido y curado en `data/seed-foods.csv`, más alimentos personales.
 - Catálogo mexicano (2026-12-15): todo sale de USDA FoodData Central, con cuatro aportes.
   - 11 platillos que FNDDS ya trae (`data/mx-usda-map.csv`, migración `0024`).

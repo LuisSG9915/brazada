@@ -42,8 +42,9 @@ export function ConsentCard({
         </p>
       )}
       <p class="muted">
-        Puedes retirarlo cuando quieras. Dejaremos de recibir sueño, ánimo, ciclo y peso, y el Coach quedará en pausa.
-        Tus datos actuales se conservan; si quieres borrarlos, usa «Eliminar cuenta y datos».
+        Puedes retirarlo cuando quieras. Dejaremos de recibir sueño, ánimo, ciclo y peso, y el Coach y la lectura con IA
+        de fotos, voz, textos y capturas quedarán en pausa. Tus datos actuales se conservan; si quieres borrarlos, usa
+        «Eliminar cuenta y datos».
       </p>
       <p class="muted">
         Las fotos de progreso tienen su propio permiso: <a href="/medidas">bórralas en Medidas</a>.

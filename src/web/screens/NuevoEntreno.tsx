@@ -1,3 +1,4 @@
+import { aiBlockedMessage } from '../ai-blocked';
 import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { isMobility } from '../../shared/exercise-meta';
 import { eachHint, eachText, plannedWeight, startingWeight } from '../starting-weight-text';
@@ -917,9 +918,10 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
         ...s,
         busy: '',
         error:
-          status === 429
+          aiBlockedMessage(err) ??
+          (status === 429
             ? 'Llegaste al límite de lecturas con IA de hoy. Llena el entreno a mano.'
-            : 'La lectura de la captura necesita conexión. Puedes llenarlo a mano.',
+            : 'La lectura de la captura necesita conexión. Puedes llenarlo a mano.'),
       }));
     }
   }

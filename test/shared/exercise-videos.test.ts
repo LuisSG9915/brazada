@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { loadCatalogIds } from '../helpers/catalog-ids';
 import {
   buildExerciseVideosModule,
   parseExerciseVideosCsv,
@@ -12,21 +11,6 @@ import { EXERCISE_VIDEOS, VIDEO_URLS, videoOf } from '../../src/shared/exercise-
 const VALID_SHA = 'a'.repeat(64);
 const KNOWN = new Set(['ex_press_banca', 'ex_plancha', 'fx_Dumbbell_Bench_Press']);
 const HEADER = 'exercise_id,slug,source,source_ref,sha256,duration_s,hold_at_s\n';
-
-function loadCatalogIdsFromSqlite(): Set<string> {
-  const sql = readdirSync('migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => readFileSync(`migrations/${f}`, 'utf8'))
-    .join('\n');
-  const raw = execFileSync('sqlite3', ['-json', ':memory:'], {
-    input: `${sql}\nSELECT id FROM exercises;\n`,
-    encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  const rows = JSON.parse(raw) as Array<{ id: string }>;
-  return new Set(rows.map((r) => r.id));
-}
 
 describe('exercise-videos-lib', () => {
   it('computes content-hashed videoObjectKey', () => {
@@ -172,7 +156,7 @@ describe('generated src/shared/exercise-videos.ts manifest', () => {
   });
 
   it('maps only exercise_ids that exist in SQLite migrations catalog', () => {
-    const catalogIds = loadCatalogIdsFromSqlite();
+    const catalogIds = loadCatalogIds();
     const missing = Object.keys(EXERCISE_VIDEOS).filter((id) => !catalogIds.has(id));
     expect(missing).toEqual([]);
   });

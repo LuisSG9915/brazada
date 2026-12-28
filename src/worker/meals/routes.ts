@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { parseMeal, parseMealInput } from './parse';
 import { withIdempotency } from '../idempotency';
+import { aiBlockedStatus } from '../ai/run';
 import { transcribeInput, transcribeMeal } from './transcribe';
 import { deletePortionCalibration, listPortionCalibration, MIN_SAMPLES } from './calibration';
 import { z } from 'zod';
@@ -21,8 +22,7 @@ mealRoutes.post('/parse', async (c) => {
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
   return withIdempotency(c, 'meals/parse', async (key) => {
     const r = await parseMeal({ env: c.env, userId: c.var.userId, idempotencyKey: key }, input.data);
-    if ('error' in r && r.error === 'cuota_ia') return { status: 429, body: { error: 'cuota_ia' } };
-    return { status: 200, body: r };
+    return { status: aiBlockedStatus(r) ?? 200, body: r };
   });
 });
 
@@ -30,8 +30,7 @@ mealRoutes.post('/transcribe', async (c) => {
   const input = transcribeInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json({ error: 'datos_invalidos' }, 400);
   const r = await transcribeMeal({ env: c.env, userId: c.var.userId }, input.data);
-  if ('error' in r && r.error === 'cuota_ia') return c.json({ error: 'cuota_ia' }, 429);
-  return c.json(r);
+  return c.json(r, aiBlockedStatus(r) ?? 200);
 });
 
 const SLOTS = ['desayuno', 'colacion_am', 'comida', 'colacion_pm', 'cena', 'post_entreno'] as const;

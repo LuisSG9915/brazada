@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
-import { runAi } from '../ai/run';
+import { runAi, type AiBlocked } from '../ai/run';
 
 export const parseWorkoutInput = z.object({
   image: z
@@ -180,7 +180,7 @@ export function normalizeWorkout(
 export async function parseWorkoutScreenshot(
   deps: { env: Env; userId: string; provider?: AiProvider },
   input: ParseWorkoutInput,
-): Promise<ParseWorkoutResult | { error: 'cuota_ia' }> {
+): Promise<ParseWorkoutResult | { error: AiBlocked }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'read_screenshot', provider: deps.provider },
     {
@@ -193,7 +193,7 @@ export async function parseWorkoutScreenshot(
   );
 
   if (!res.ok) {
-    if (res.error === 'cuota_ia') return { error: 'cuota_ia' };
+    if (res.error !== 'no_entendido') return { error: res.error };
     return { ...EMPTY, error: 'no_entendido' };
   }
 
@@ -268,7 +268,7 @@ Reglas:
 export async function parseCoachRoutine(
   deps: { env: Env; userId: string; provider?: AiProvider },
   input: z.infer<typeof parseCoachInput>,
-): Promise<{ sets: CoachSet[] } | { error: 'cuota_ia' | 'no_entendido' }> {
+): Promise<{ sets: CoachSet[] } | { error: AiBlocked | 'no_entendido' }> {
   const res = await runAi(
     { env: deps.env, userId: deps.userId, kind: 'read_coach', provider: deps.provider },
     {

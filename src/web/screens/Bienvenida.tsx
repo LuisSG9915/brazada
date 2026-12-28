@@ -324,8 +324,8 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
               <strong>No es un dispositivo médico ni sustituye la atención de un profesional de la salud.</strong>
             </p>
             <p>
-              Las metas son estimaciones con fórmulas generales y no consideran embarazo, lactancia, medicamentos,
-              enfermedades ni alergias.
+              Las metas son estimaciones con fórmulas generales. Con embarazo o lactancia no calculamos metas para bajar
+              de peso. No consideran medicamentos, alergias ni la mayoría de las enfermedades.
             </p>
             <p>
               Si tienes dolor en el pecho, te falta el aire o te desmayas, busca atención médica de inmediato (en

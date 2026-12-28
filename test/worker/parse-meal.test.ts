@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
-import { makeFakeAi, makeFakeIndex, resetDb } from './helpers';
+import { grantConsent, makeFakeAi, makeFakeIndex, resetDb } from './helpers';
 import { modelOutput, parseMeal } from '../../src/worker/meals/parse';
 import type { AiProvider } from '../../src/worker/ai/provider';
 import { localDate } from '../../src/shared/dates';
@@ -15,6 +15,7 @@ async function login(userId: string) {
       `s_${userId}`,
       userId,
     ),
+    grantConsent(userId),
   ]);
   return { cookie: `sid=s_${userId}` };
 }
@@ -221,9 +222,7 @@ it('cuota → 429', async () => {
 
 it('foto + plate_diameter_cm envía images al proveedor, incluye referencia y devuelve ai_run_id', async () => {
   await login('u1');
-  await env.DB.prepare('INSERT INTO profiles (user_id, plate_diameter_cm, updated_at) VALUES (?, ?, ?)')
-    .bind('u1', 26, NOW)
-    .run();
+  await env.DB.prepare("UPDATE profiles SET plate_diameter_cm = ? WHERE user_id = 'u1'").bind(26).run();
   let capturedReq: any;
   const p: AiProvider = {
     name: 'fake',

@@ -179,3 +179,12 @@ it('voice.startRecording libera las pistas del micrófono y rechaza stop() si Me
     (globalThis as any).MediaRecorder = origMR;
   }
 });
+
+it('sin permiso de salud dice cómo darlo, no culpa a la conexión', async () => {
+  transcribe = async () => {
+    throw Object.assign(new Error('x'), { status: 403, body: { error: 'consentimiento_requerido' } });
+  };
+  render(<NuevaComida />);
+  await dictate();
+  expect(await screen.findByText(/necesitamos tu permiso sobre tus datos de salud/)).toBeTruthy();
+});

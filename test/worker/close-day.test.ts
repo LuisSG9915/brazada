@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
-import { resetDb } from './helpers';
+import { grantConsent, resetDb } from './helpers';
 import { buildFallbackCloseDayOptions, closeDay } from '../../src/worker/suggestions/close-day';
 import type { AiProvider } from '../../src/worker/ai/provider';
 
@@ -31,6 +31,7 @@ async function user(u: string, o: { profile?: boolean; quota?: number } = {}) {
           env.DB.prepare(
             'INSERT INTO body_metrics (id,user_id,local_date,weight_kg,updated_at) VALUES (?,?,?,80,?)',
           ).bind(`b${++n}`, u, D, NOW),
+          grantConsent(u),
         ]),
   ]);
 }

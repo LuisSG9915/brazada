@@ -142,7 +142,14 @@ export function parentRouteFor(pathname: string, search = ''): string {
     return '/progreso';
   if (clean === '/habitos') return '/descubre';
   if (clean === '/respiracion/intensas') return '/respiracion';
-  if (clean.startsWith('/perfil/') || clean === '/revisar' || clean === '/uso') return '/perfil';
+  if (
+    clean.startsWith('/perfil/') ||
+    clean === '/revisar' ||
+    clean === '/uso' ||
+    clean === '/estado' ||
+    clean === '/ayuda'
+  )
+    return '/perfil';
   if (clean === '/prueba-css') return '/perfil/entrenamiento';
   if (clean === '/privacidad') return '/perfil/datos';
   if (clean === '/medidas') return '/perfil/cuerpo';

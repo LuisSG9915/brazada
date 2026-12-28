@@ -12,7 +12,7 @@ import { FOCUS_LABEL, activePlan, planEnd, planWeek, programOf, type PlanRow } f
 import type { TrainingProfile } from '../../shared/training-profile';
 import { loadSuggestionContext, type SuggestionContext } from '../suggestions/suggest';
 import type { AiProvider } from './provider';
-import { runAi } from './run';
+import { runAi, type AiBlocked } from './run';
 
 /** Pregunta del coach: texto y fecha de referencia opcional (YYYY-MM-DD en la zona del usuario). */
 export const coachInput = z.object({
@@ -371,10 +371,7 @@ export async function coachAnswer(
   question: string,
   date?: string,
   history: { q: string; a: string }[] = [],
-): Promise<
-  | { answer: string; crisis?: 'crisis' | 'alimentacion' }
-  | { error: 'cuota_ia' | 'no_entendido' | 'consentimiento_requerido' }
-> {
+): Promise<{ answer: string; crisis?: 'crisis' | 'alimentacion' } | { error: AiBlocked | 'no_entendido' }> {
   const { env, userId } = deps;
   // Crisis: respuesta fija determinista, sin modelo y sin gastar cuota de IA.
   const kind = crisisKind(question) ?? history.map((h) => crisisKind(h.q)).find((k) => k) ?? null;

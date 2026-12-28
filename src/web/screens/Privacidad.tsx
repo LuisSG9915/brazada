@@ -1,8 +1,6 @@
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
-
-/** Correo de contacto para solicitudes de acceso y borrado. Play exige uno visible en la política. */
-const CONTACTO = 'codigos@lectal.app';
+import { CONTACTO } from '../../shared/contact';
 
 /** Política de privacidad pública (sin sesión). Su URL va en Play Console y en strings.xml de Android. */
 export function Privacidad() {
@@ -25,7 +23,7 @@ export function Privacidad() {
           <h1>Política de privacidad</h1>
         </div>
       </header>
-      <p class="muted">Última actualización: 25 de diciembre de 2026.</p>
+      <p class="muted">Última actualización: 28 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">
         <h2>Qué datos usa Tali Fitness</h2>
@@ -88,10 +86,11 @@ export function Privacidad() {
           No vendemos tus datos, no los compartimos con terceros (salvo los proveedores que nos prestan el servicio,
           descritos más abajo), no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Si
           activas la sincronización en segundo plano (opcional, desde Perfil → Salud → Health Connect), Tali Fitness lee
-          sueño, frecuencia cardíaca en reposo, variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos
-          días cada unas 6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect;
-          puedes apagarla en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier
-          momento desde Health Connect; dejamos de leer de inmediato.
+          sueño, frecuencia cardíaca en reposo, frecuencia cardíaca durante el sueño (para estimar la de reposo si tu
+          reloj no la comparte), variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos días cada unas
+          6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect; puedes apagarla
+          en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier momento desde
+          Health Connect; dejamos de leer de inmediato.
         </p>
       </section>
 
@@ -136,9 +135,15 @@ export function Privacidad() {
           tardar hasta 30 días en purgarse.
         </p>
         <p>
-          <strong>Errores técnicos.</strong> Si la app falla, enviamos el mensaje del error y la pantalla donde ocurrió,
-          sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números largos). Los conservamos 30 días y
-          solo sirven para corregir fallas.
+          <strong>Errores técnicos.</strong> Si la app o el servidor fallan, guardamos el mensaje y el detalle técnico
+          del error y en qué parte ocurrió, sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números
+          largos). Los conservamos 30 días y solo sirven para corregir fallas.
+        </p>
+        <p>
+          <strong>Mensajes de ayuda.</strong> Si nos escribes desde Perfil → Ayuda y reportes, guardamos tu mensaje con
+          tu cuenta, el tipo de dispositivo y navegador y, si vienes de un error, la pantalla donde ocurrió. Lo lee el
+          equipo de Tali Fitness para ayudarte y corregir fallas, y puede contestarte a tu correo. Lo conservamos hasta
+          180 días o hasta que elimines tu cuenta.
         </p>
         <p>
           <strong>Conteos de uso (opcional).</strong> Solo si lo aceptas, contamos cuántas veces se termina cada paso de
@@ -152,7 +157,8 @@ export function Privacidad() {
         <p>
           <strong>Consentimiento.</strong> Tratamos tus datos de salud solo con tu consentimiento expreso, que das al
           empezar. Puedes retirarlo cuando quieras en Perfil → Datos y seguridad → Permiso sobre tus datos de salud:
-          dejamos de recibir esos datos y el Coach queda en pausa hasta que lo aceptes de nuevo.
+          dejamos de recibir esos datos y el Coach y la lectura con IA de fotos, voz, textos y capturas quedan en pausa
+          hasta que lo aceptes de nuevo.
         </p>
         <p>
           <strong>Fotos de progreso.</strong> Son opcionales y piden un permiso aparte. Se guardan en tu cuenta y solo
@@ -173,16 +179,8 @@ export function Privacidad() {
           Puedes exportar una copia de tus datos (JSON y CSV; las fotos de progreso se descargan una por una en Medidas)
           y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Datos y seguridad →
           Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad
-          pueden tardar hasta 30 días en purgarse. También puedes escribirnos
-          {CONTACTO ? (
-            <>
-              {' '}
-              a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a>
-            </>
-          ) : (
-            ''
-          )}
-          .
+          pueden tardar hasta 30 días en purgarse. Para ejercer tus derechos de acceso, rectificación, cancelación y
+          oposición (ARCO) o resolver dudas, escríbenos a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a>.
         </p>
       </section>
 

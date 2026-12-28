@@ -1,3 +1,4 @@
+import { aiBlockedMessage } from '../ai-blocked';
 import { useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { compressScreenshot } from '../image';
@@ -19,8 +20,8 @@ export function CoachReader({ onSets }: { onSets: (sets: CoachSet[]) => void }) 
       });
       if (r.sets) onSets(r.sets);
       else setError('No pude leer la rutina. Prueba con más luz o escríbela.');
-    } catch {
-      setError('No se pudo leer. Revisa tu señal o el límite diario.');
+    } catch (err) {
+      setError(aiBlockedMessage(err) ?? 'No se pudo leer. Revisa tu señal o el límite diario.');
     }
     setBusy(false);
   }

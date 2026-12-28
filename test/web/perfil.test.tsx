@@ -258,6 +258,11 @@ it('permite activar recordatorios de comidas y guardar horarios personalizados',
   );
 });
 
+it('el índice lleva a Ayuda', () => {
+  render(<Perfil />);
+  expect(screen.getByRole('link', { name: /Ayuda y reportes/ }).getAttribute('href')).toBe('/ayuda');
+});
+
 it('muestra el enlace Revisar alimentos solo si es revisor', async () => {
   apiJson.mockImplementation(async (path: string) =>
     path === '/api/me' ? { userId: 'u', email: 'a@b.c', tz: 'America/Mexico_City', is_reviewer: true } : undefined,

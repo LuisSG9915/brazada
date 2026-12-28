@@ -46,6 +46,7 @@ const USER_TABLES = [
   'meal_reminders',
   'reminder_logs',
   'weekly_review_logs',
+  'feedback',
   'idempotency_keys',
   'passkeys',
   'webauthn_challenges',

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { getCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
+import { recordServerError } from '../client-errors';
 import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
 import { checkSignup } from './signup';
@@ -26,6 +27,7 @@ authRoutes.post('/request', async (c) => {
     ok = await requestCode(c.env, body.data.email);
   } catch (e) {
     console.error('otp: no se pudo enviar el correo', e);
+    await recordServerError(c.env.DB, 'correo de acceso', e);
     return c.json({ error: 'correo_no_enviado' }, 503);
   }
   if (!ok) return c.json({ error: 'demasiadas_solicitudes' }, 429);

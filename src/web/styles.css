@@ -6285,6 +6285,55 @@ header.subbar > .link,
   font-weight: 700;
 }
 
+.error-groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.error-groups li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.error-groups li + li {
+  border-top: 1px solid var(--border);
+}
+.error-groups summary {
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
+.error-groups pre {
+  margin: 0;
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+}
+
+.help-alt {
+  margin-top: 0.9rem;
+}
+.error-groups .btn {
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.feedback-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.faq summary {
+  padding: 0.75rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.faq p {
+  margin: 0 0 0.75rem;
+}
+.faq + .faq {
+  border-top: 1px solid var(--border);
+}
+
 /* Índice de Perfil: una fila por sección. */
 .settings-list {
   list-style: none;

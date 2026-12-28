@@ -1,3 +1,4 @@
+import { aiBlockedStatus } from '../ai/run';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
@@ -106,7 +107,7 @@ foodRoutes.post('/label', async (c) => {
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   return withIdempotency(c, 'foods/label', async () => {
     const r = await readLabel({ env: c.env, userId: c.var.userId, kind: 'food_label' }, body.data.image);
-    if (!r.ok) return { status: r.error === 'cuota_ia' ? 429 : 422, body: { error: r.error } };
+    if (!r.ok) return { status: aiBlockedStatus(r) ?? 422, body: { error: r.error } };
     return { status: 200, body: r.read };
   });
 });
@@ -116,7 +117,7 @@ foodRoutes.post('/portion-estimate', async (c) => {
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   return withIdempotency(c, 'foods/portion-estimate', async () => {
     const r = await estimatePortion({ env: c.env, userId: c.var.userId, kind: 'portion_estimate' }, body.data);
-    if (!r.ok) return { status: r.error === 'cuota_ia' ? 429 : 422, body: { error: r.error } };
+    if (!r.ok) return { status: aiBlockedStatus(r) ?? 422, body: { error: r.error } };
     return { status: 200, body: { grams: r.grams } };
   });
 });

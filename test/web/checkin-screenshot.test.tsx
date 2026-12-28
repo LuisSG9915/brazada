@@ -133,3 +133,12 @@ it('si falla la lectura (no_entendido o 429) muestra aviso y deja capturar a man
     expect(save).toHaveBeenCalledWith('wellness', expect.objectContaining({ sleep_h: 6.5, source: 'manual' })),
   );
 });
+
+it('sin permiso de salud dice cómo darlo, no culpa a la conexión', async () => {
+  apiJson.mockRejectedValueOnce(
+    Object.assign(new Error('x'), { status: 403, body: { error: 'consentimiento_requerido' } }),
+  );
+  render(<CheckIn detailed />);
+  pickFile();
+  expect(await screen.findByText(/necesitamos tu permiso sobre tus datos de salud/)).toBeTruthy();
+});

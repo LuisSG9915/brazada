@@ -2,7 +2,7 @@ import { calibrationSource, pickCalibration } from './calibration';
 import { z } from 'zod';
 import type { Env } from '../env';
 import type { AiProvider } from '../ai/provider';
-import { runAi } from '../ai/run';
+import { runAi, type AiBlocked } from '../ai/run';
 import { scoped } from '../db/scoped';
 import { DATA_URL_IMAGE_RE, decodeDataUrl, isValidImageDataUrl } from '../image';
 export { decodeDataUrl };
@@ -221,7 +221,7 @@ type FoodRow = Pick<
 export async function parseMeal(
   deps: { env: Env; userId: string; provider?: AiProvider; idempotencyKey?: string | null },
   input: ParseMealInput,
-): Promise<ParseMealResult | { error: 'cuota_ia' }> {
+): Promise<ParseMealResult | { error: AiBlocked }> {
   const { env, userId } = deps;
   const db = env.DB;
   const [userRes, profileRes] = await db.batch([
@@ -260,7 +260,7 @@ export async function parseMeal(
     modelOutput,
   );
   if (!res.ok) {
-    if (res.error === 'cuota_ia') return { error: 'cuota_ia' };
+    if (res.error !== 'no_entendido') return { error: res.error };
     return { items: [], hidden_additions: [], question: null, error: 'no_entendido' };
   }
 

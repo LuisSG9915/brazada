@@ -1,3 +1,4 @@
+import { aiBlockedMessage } from '../ai-blocked';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import {
@@ -140,8 +141,8 @@ export function QuickLog({
       });
       if (r.text) setText((t) => `${t} ${r.text}`.trim());
       else setError('No te escuché bien. Escríbelo o intenta de nuevo.');
-    } catch {
-      setError('No se pudo usar el micrófono o no hay señal.');
+    } catch (err) {
+      setError(aiBlockedMessage(err) ?? 'No se pudo usar el micrófono o no hay señal.');
     }
     setBusy(false);
   }
@@ -165,13 +166,13 @@ export function QuickLog({
         setDraft(r);
         setMinutes(r.workout?.duration_min ? String(r.workout.duration_min) : '');
       }
-    } catch {
+    } catch (err) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         setBusy(false);
         await saveForLater();
         return;
       }
-      setError('Necesitas señal para interpretar el dictado.');
+      setError(aiBlockedMessage(err) ?? 'Necesitas señal para interpretar el dictado.');
     }
     setBusy(false);
   }

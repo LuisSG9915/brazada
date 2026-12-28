@@ -96,3 +96,21 @@ it('409 (en proceso en el servidor) deja el ítem pendiente; 429 suma intento', 
   await processPendingAi((async () => new Response('{}', { status: 429 })) as any);
   expect(await localDb.pending_ai.get('pend_m1')).toMatchObject({ status: 'error', attempts: 1 });
 });
+
+it('403 por falta de permiso conserva el ítem y dice cómo darlo', async () => {
+  await enqueuePendingAi({ id: 'pend_m1', local_date: '2026-12-14', slot: 'comida', text: 'huevo' });
+  const body = JSON.stringify({ error: 'consentimiento_requerido' });
+  await processPendingAi((async () => new Response(body, { status: 403 })) as any);
+  const item = await localDb.pending_ai.get('pend_m1');
+  expect(item).toMatchObject({ status: 'error', text: 'huevo' });
+  expect(item!.error).toMatch(/necesitamos tu permiso sobre tus datos de salud/);
+});
+
+it('503 por IA en pausa conserva el ítem y lo explica', async () => {
+  await enqueuePendingAi({ id: 'pend_m1', local_date: '2026-12-14', slot: 'comida', text: 'huevo' });
+  const body = JSON.stringify({ error: 'ia_pausada' });
+  await processPendingAi((async () => new Response(body, { status: 503 })) as any);
+  const item = await localDb.pending_ai.get('pend_m1');
+  expect(item).toMatchObject({ status: 'error', text: 'huevo' });
+  expect(item!.error).toMatch(/IA está en pausa por hoy/);
+});

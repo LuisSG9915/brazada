@@ -42,8 +42,8 @@ export function Consentimiento() {
         <h1>Tu permiso sobre tus datos de salud</h1>
         <div class="card">
           <p>
-            Para usar el sueño, el ánimo, el ciclo, el peso, Health Connect y el Coach necesitamos tu permiso expreso
-            para tratar tus datos de salud.
+            Para usar el sueño, el ánimo, el ciclo, el peso, Health Connect, el Coach y la lectura con IA de fotos, voz
+            y capturas necesitamos tu permiso expreso para tratar tus datos de salud.
           </p>
           <p>
             Mientras no lo des, esas funciones quedan en pausa y <strong>tus datos no se pierden</strong>: se guardan en
