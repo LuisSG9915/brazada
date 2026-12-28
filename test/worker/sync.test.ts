@@ -989,6 +989,14 @@ it('practice_log: valida kind, pattern y minutos; conserva cambios y delete', as
   );
 });
 
+it('practice_log: las prácticas intensas se guardan y vuelven', async () => {
+  await mkUser('u1');
+  const r = await applyMutations(env.DB, 'u1', [practiceMut('i1', T1, { pattern: 'apnea', minutes: 11, cycles: 6 })]);
+  expect(r.applied).toEqual(['i1']);
+  const pull = await changesSince(env.DB, 'u1', null);
+  expect(pull.changes.find((c) => c.entity === 'practice_log')?.data).toMatchObject({ pattern: 'apnea', cycles: 6 });
+});
+
 it('practice_log v2: patrones y campos nuevos viajan y se acotan; un cliente viejo con null no rompe', async () => {
   await mkUser('u1');
   const phases = '[{"type":"inhale","ms":4000},{"type":"exhale","ms":6000}]';

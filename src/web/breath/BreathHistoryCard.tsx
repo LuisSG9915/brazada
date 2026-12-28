@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addDays, formatShortDateEs } from '../../shared/dates';
-import { BREATH_PATTERNS, type CatalogPatternId } from '../../shared/breath/patterns';
+import { INTENSE } from '../../shared/breath/intense';
+import { BREATH_PATTERNS } from '../../shared/breath/patterns';
 import {
   summarizeBreathHistory,
   type BreathHistorySnapshot,
@@ -19,9 +20,8 @@ const fmtDelta = (d: number): string => (d > 0 ? `+${d}` : d < 0 ? `−${Math.ab
 
 function patternTitle(pattern: string): string {
   if (pattern === 'libre') return 'Modo libre';
-  return (
-    (BREATH_PATTERNS as Record<string, { label: string } | undefined>)[pattern as CatalogPatternId]?.label ?? pattern
-  );
+  const titles: Record<string, { label: string } | undefined> = { ...BREATH_PATTERNS, ...INTENSE };
+  return titles[pattern]?.label ?? pattern;
 }
 
 /**

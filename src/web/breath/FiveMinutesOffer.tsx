@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addDays } from '../../shared/dates';
 import type { PracticeHistoryRow } from '../../shared/breath/history';
+import type { PatternId } from '../../shared/breath/patterns';
 import { MOOD_LOW } from '../../shared/breath/recommender';
 import { PROGRESS_WINDOW_DAYS, shouldOfferFive } from '../../shared/breath/progress';
 import { localDb } from '../db/local';
@@ -13,11 +14,14 @@ import { loadProgress, setAsked } from './progress-store';
  */
 export function FiveMinutesOffer({
   session,
+  patternId: id,
   label,
   moodAfter,
   onAccept,
 }: {
   session: PracticeHistoryRow;
+  /** El ritmo de `session`. */
+  patternId: PatternId;
   label: string;
   /** Lo elegido ahora mismo: retira la pregunta sin esperar a que se guarde. */
   moodAfter: number | null;
@@ -29,7 +33,6 @@ export function FiveMinutesOffer({
   const [answer, setAnswer] = useState<'si' | 'no' | null>(null);
   const marked = useRef(false);
   const done = useRef<HTMLParagraphElement>(null);
-  const id = session.pattern;
   const askedOn = before.asked[id] ?? null;
 
   useEffect(() => {

@@ -868,3 +868,22 @@ it('el historial muestra el nombre de un ritmo nuevo', async () => {
   await screen.findByText(/Esta semana · 1 sesi/);
   expect(screen.getByText('Oceánica 5-5', { selector: 'strong' })).toBeTruthy();
 });
+
+it('el historial nombra las prácticas intensas', async () => {
+  vi.useRealTimers();
+  const today = todayLocal();
+  await localDb.table('practice_log').bulkPut(
+    ['kapalabhati', 'rondas'].map((pattern, i) => ({
+      id: `i${i}`,
+      local_date: today,
+      kind: 'respiracion',
+      pattern,
+      minutes: 4,
+      logged_at: `${today}T1${i}:00:00.000Z`,
+    })),
+  );
+  render(<Respiracion />);
+  await screen.findByText(/Esta semana · 2 sesiones/);
+  expect(screen.getByText('Kapalabhati', { selector: 'strong' })).toBeTruthy();
+  expect(screen.getByText('Rondas con retención', { selector: 'strong' })).toBeTruthy();
+});

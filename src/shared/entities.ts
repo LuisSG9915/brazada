@@ -5,6 +5,7 @@ import { isLocalDate } from './dates';
 import { AI_NAME_MAX } from './entity-constants';
 import { GRAMS_MIN, GRAMS_MAX } from './nutrition';
 import { GRAM_SOURCES } from './kcal-range';
+import { INTENSE_IDS } from './breath/intense';
 import { PATTERN_IDS } from './breath/patterns';
 import { parseCustomPhases, PHASE_LIMITS } from './breath/phases';
 import { PROGRAM_DAYS_RE, PROGRAM_IDS } from './programs';
@@ -257,7 +258,7 @@ export const practiceLogSchema = z.object({
   id,
   local_date: date,
   kind: z.enum(['respiracion', 'descanso']),
-  pattern: z.enum(PATTERN_IDS),
+  pattern: z.enum([...PATTERN_IDS, ...INTENSE_IDS]),
   minutes: num.positive().max(60),
   /** Duración real de la sesión, en segundos. */
   duration_sec: opt(z.number().int().min(1).max(3600)),

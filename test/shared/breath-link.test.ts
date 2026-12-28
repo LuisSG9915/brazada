@@ -21,3 +21,7 @@ it('go=1 solo vale con SOS y noche', () => {
   expect(parseBreathLink('?p=bajar&t=post_workout&go=1').autoGo).toBe(false);
   expect(parseBreathLink('?t=night&go=1').autoGo).toBe(false); // sin ritmo no hay qué iniciar
 });
+
+it.each(['rondas', 'apnea', 'kapalabhati', 'conectada'])('un enlace nunca abre la práctica intensa %s', (id) => {
+  expect(parseBreathLink(`?p=${id}&t=sos&go=1`)).toMatchObject({ patternId: null, autoGo: false });
+});

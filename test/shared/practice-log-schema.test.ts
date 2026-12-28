@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { practiceLogSchema } from '../../src/shared/entities';
+import { INTENSE_IDS } from '../../src/shared/breath/intense';
 import { PATTERN_IDS } from '../../src/shared/breath/patterns';
 import { serializePhases } from '../../src/shared/breath/phases';
 
@@ -25,6 +26,14 @@ describe('practiceLogSchema v2', () => {
   it('acepta todos los ids del catálogo y rechaza desconocidos', () => {
     for (const p of PATTERN_IDS) expect(parse({ pattern: p }).success, p).toBe(true);
     expect(parse({ pattern: 'owl' }).success).toBe(false);
+  });
+
+  it('acepta las prácticas intensas, que no son ritmos del catálogo', () => {
+    expect(INTENSE_IDS).toEqual(['rondas', 'apnea', 'kapalabhati', 'conectada']);
+    for (const p of INTENSE_IDS) {
+      expect(parse({ pattern: p }).success, p).toBe(true);
+      expect(PATTERN_IDS as readonly string[]).not.toContain(p);
+    }
   });
 
   it('acepta una sesión completa con los campos nuevos', () => {

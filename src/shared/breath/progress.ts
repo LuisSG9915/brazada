@@ -31,7 +31,7 @@ const moodFell = (r: PracticeHistoryRow): boolean =>
 
 export function shouldOfferFive({ session, rows, hour, acceptedMinutes, askedOn }: ProgressInput): boolean {
   const today = session.local_date;
-  if (!GROWS.includes(session.pattern) || acceptedMinutes !== null) return false;
+  if (!GROWS.some((id) => id === session.pattern) || acceptedMinutes !== null) return false;
   if (session.trigger_context === 'sos' || session.trigger_context === 'night' || isNightHour(hour)) return false;
   if (typeof session.mood_after === 'number' && session.mood_after <= MOOD_LOW) return false;
   if (askedOn !== null && addDays(askedOn, ASK_AGAIN_DAYS) > today) return false;

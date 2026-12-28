@@ -447,12 +447,13 @@ export function Respiracion() {
                   <FiveMinutesOffer
                     key={savedRow.id}
                     session={savedRow}
+                    patternId={patternId}
                     label={patternId === 'caja' ? 'Caja' : (catalog?.label ?? 'este ritmo')}
                     moodAfter={moodAfter}
                     onAccept={() => {
-                      setAccepted(acceptFive(savedRow.pattern));
+                      setAccepted(acceptFive(patternId));
                       // Lo elegido antes a mano sigue valiendo para los demás ritmos.
-                      setChosenSkips((ids) => [...ids, savedRow.pattern]);
+                      setChosenSkips((ids) => [...ids, patternId]);
                       setOfferedMinutes(null);
                     }}
                   />
