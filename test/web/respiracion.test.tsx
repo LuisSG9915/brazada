@@ -80,6 +80,8 @@ const renderCaja = () => {
   click('1 min');
   return r;
 };
+const groupNames = (group: string) =>
+  [...screen.getByRole('group', { name: group }).querySelectorAll('.breath-pattern-name')].map((n) => n.textContent);
 const pickMood = (name: string) =>
   fireEvent.click(within(screen.getByRole('region', { name: 'Cómo llegas' })).getByRole('button', { name }));
 const showControls = () => click('Mostrar controles');
@@ -431,6 +433,7 @@ it('activación: adulto confirmado la ve, debe aceptar aviso y la sesión no pas
   expect(screen.queryByRole('button', { name: /Activación suave/ })).toBeNull();
   await screen.findByRole('button', { name: /Activación suave/ });
   vi.useFakeTimers();
+  expect(groupNames('Sin retener el aire').at(-1)).toBe('Activación suave');
   click(/Activación suave/);
   expect(screen.getByText(/nunca en el agua ni manejando/)).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true);
@@ -784,4 +787,83 @@ it.each([
   hourMock.mockReturnValue(night ? 12 : 22);
   tick(5000);
   expect(!!document.querySelector('.breath-run.breath-night')).toBe(night);
+});
+
+it('separa los ritmos según tengan retención', () => {
+  render(<Respiracion />);
+  expect(groupNames('Sin retener el aire')).toEqual([
+    'Para empezar 3-4',
+    'Suave 4-6',
+    'Suspiro fisiológico',
+    'Labios fruncidos 2-4',
+    'Coherente 5.5',
+    'Oceánica 5-5',
+    'Bajar tras entrenar',
+  ]);
+  expect(groupNames('Con retención')).toEqual([
+    'Pausa breve 4-2-6',
+    'Descanso al exhalar 5-5-2',
+    'Caja 4-4-4-4',
+    '4-7-8',
+  ]);
+  expect(groupNames('A tu medida')).toEqual(['Modo libre']);
+});
+
+it('avisa de respirar suave antes de empezar', () => {
+  render(<Respiracion />);
+  const nota = screen.getByText('Respira suave, sin llenar al máximo. Si te mareas, vuelve a tu ritmo normal.');
+  const empezar = screen.getByRole('button', { name: 'Empezar' });
+  expect(nota.compareDocumentPosition(empezar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('Labios fruncidos muestra su indicación al exhalar, salvo con la guía apagada', () => {
+  const hint = () => document.querySelector('.breath-hint')?.textContent;
+  const r = render(<Respiracion />);
+  click(/Labios fruncidos/);
+  start();
+  tick(2000);
+  expect(phaseText()).toBe('Exhala');
+  expect(hint()).toBe('Como si soplaras una vela sin apagarla');
+  r.unmount();
+
+  render(<Respiracion />);
+  openSettings();
+  fireEvent.click(screen.getByLabelText('Mostrar por dónde respirar'));
+  closeSettings();
+  click(/Labios fruncidos/);
+  start();
+  tick(2000);
+  expect(phaseText()).toBe('Exhala');
+  expect(hint()).toBeUndefined();
+});
+
+it('guarda un ritmo nuevo con su id, sin fases propias', async () => {
+  render(<Respiracion />);
+  click(/Oceánica 5-5/);
+  click('1 min');
+  start();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_100);
+  });
+  await flush();
+  expect(save).toHaveBeenCalledTimes(1);
+  const row = save.mock.calls[0][1];
+  expect(row).toMatchObject({ pattern: 'oceanica', cycles: 6, rate_guided: 6 });
+  expect(row.custom_phases).toBeUndefined();
+});
+
+it('el historial muestra el nombre de un ritmo nuevo', async () => {
+  vi.useRealTimers();
+  const today = todayLocal();
+  await localDb.table('practice_log').put({
+    id: 'n1',
+    local_date: today,
+    kind: 'respiracion',
+    pattern: 'oceanica',
+    minutes: 1,
+    logged_at: `${today}T10:00:00.000Z`,
+  });
+  render(<Respiracion />);
+  await screen.findByText(/Esta semana · 1 sesi/);
+  expect(screen.getByText('Oceánica 5-5', { selector: 'strong' })).toBeTruthy();
 });

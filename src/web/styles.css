@@ -4811,6 +4811,13 @@ a.plan-line:active {
   background: var(--foam-soft);
   font-size: 0.85rem;
 }
+.breath-group-title {
+  margin: 1rem 0 0;
+  font-size: 0.95rem;
+}
+.breath-group-title + .breath-grid {
+  margin-top: 0.5rem;
+}
 .breath-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

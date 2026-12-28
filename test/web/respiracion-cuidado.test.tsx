@@ -110,6 +110,8 @@ it('modo libre: cambiar el ritmo borra la aceptación y el botón quita las rete
 it.each([
   ['478', /Suave 4-6/],
   ['caja', /Coherente 5\.5/],
+  ['pausa_breve', /Suave 4-6/],
+  ['descanso_exhalar', /Coherente 5\.5/],
 ])('un enlace a %s abre su equivalente', (id, name) => {
   careMock.value = evitar;
   window.history.pushState({}, '', `/respiracion?p=${id}&t=manual&m=3`);
@@ -242,4 +244,16 @@ it('el lector de pantalla también recibe el aviso de sustitución', async () =>
   tick(1200);
   const avisos = screen.getAllByRole('status').map((e) => e.textContent);
   expect(avisos).toContain(swapNote('evitar'));
+});
+
+it('Pausa breve pide aceptar y ofrece Suave', () => {
+  careMock.value = evitar;
+  render(<Respiracion />);
+  click(/Pausa breve/);
+  expect(empezar().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Lo entiendo' }));
+  expect(empezar().disabled).toBe(false);
+  click('Usar un ritmo sin retención');
+  expect(screen.getByRole('button', { name: /Suave 4-6/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(empezar().disabled).toBe(false);
 });

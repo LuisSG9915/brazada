@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { save } from '../db/local';
@@ -56,7 +57,20 @@ const INTENT_LABEL: Record<BreathIntent, string> = {
   equilibrio: 'Equilibrio',
   libre: 'Libre',
 };
-const CATALOG_ORDER: CatalogPatternId[] = ['suave', 'suspiro', 'caja', '478', 'coherente', 'bajar', 'activacion'];
+const CATALOG_ORDER: CatalogPatternId[] = [
+  'abdominal',
+  'suave',
+  'suspiro',
+  'labios',
+  'coherente',
+  'oceanica',
+  'bajar',
+  'activacion',
+  'pausa_breve',
+  'descanso_exhalar',
+  'caja',
+  '478',
+];
 const durationLabel = (m: number) => (m === 1.5 ? '90 s' : `${m} min`);
 /** Una sesión más corta que esto no se guarda. */
 const MIN_SAVE_MS = 30_000;
@@ -479,6 +493,11 @@ export function Respiracion() {
 
   // ─── Pre ────────────────────────────────────────────────────────────────────
   const visibleCatalog = CATALOG_ORDER.filter((id) => id !== 'activacion' || !activationOff);
+  const withHolds = (id: CatalogPatternId) => hasHolds(BREATH_PATTERNS[id].phases);
+  const catalogGroups = [
+    { id: 'ritmos-sin', title: 'Sin retener el aire', ids: visibleCatalog.filter((id) => !withHolds(id)) },
+    { id: 'ritmos-con', title: 'Con retención', ids: visibleCatalog.filter(withHolds) },
+  ];
   const hapticsOk = hapticsSupported();
   const heroIsSos = suggestion?.trigger === 'sos';
   const showMoodCrisis = moodBefore !== null && moodBefore <= MOOD_LOW && !suggestion?.showSupport;
@@ -524,6 +543,10 @@ export function Respiracion() {
         )}
       </section>
 
+      <p class="breath-care-note" role="note">
+        Respira suave, sin llenar al máximo. Si te mareas, vuelve a tu ritmo normal.
+      </p>
+
       {suggestion && (
         <section class="card breath-hero" aria-label="Sugerido ahora">
           <div class="breath-hero-head">
@@ -564,27 +587,39 @@ export function Respiracion() {
 
       <section class="card" aria-label="Patrón de respiración">
         <h2>Elige un ritmo</h2>
-        <div class="breath-grid" role="group" aria-label="Protocolos de respiración">
-          {visibleCatalog.map((id) => {
-            const p = BREATH_PATTERNS[id];
-            const selected = patternId === id;
-            const displayPhases = id === 'caja' ? boxPhases(selected ? boxSec : 4) : p.phases;
-            return (
-              <button
-                key={id}
-                type="button"
-                class={selected ? 'breath-pattern-card on' : 'breath-pattern-card'}
-                aria-pressed={selected}
-                onClick={() => choosePattern(id)}
-              >
-                <span class="breath-pattern-head">
-                  <span class="breath-pattern-name">{p.label}</span>
-                  <span class="breath-intent-badge">{INTENT_LABEL[p.intent]}</span>
-                </span>
-                <RhythmDiagram phases={displayPhases} compact />
-              </button>
-            );
-          })}
+        {catalogGroups.map((g) => (
+          <Fragment key={g.id}>
+            <h3 class="breath-group-title" id={g.id}>
+              {g.title}
+            </h3>
+            <div class="breath-grid" role="group" aria-labelledby={g.id}>
+              {g.ids.map((id) => {
+                const p = BREATH_PATTERNS[id];
+                const selected = patternId === id;
+                const displayPhases = id === 'caja' ? boxPhases(selected ? boxSec : 4) : p.phases;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    class={selected ? 'breath-pattern-card on' : 'breath-pattern-card'}
+                    aria-pressed={selected}
+                    onClick={() => choosePattern(id)}
+                  >
+                    <span class="breath-pattern-head">
+                      <span class="breath-pattern-name">{p.label}</span>
+                      <span class="breath-intent-badge">{INTENT_LABEL[p.intent]}</span>
+                    </span>
+                    <RhythmDiagram phases={displayPhases} compact />
+                  </button>
+                );
+              })}
+            </div>
+          </Fragment>
+        ))}
+        <h3 class="breath-group-title" id="ritmos-libre">
+          A tu medida
+        </h3>
+        <div class="breath-grid" role="group" aria-labelledby="ritmos-libre">
           <button
             type="button"
             class={patternId === 'libre' ? 'breath-pattern-card on' : 'breath-pattern-card'}
