@@ -3,6 +3,8 @@ import type { AppEnv } from '../env';
 
 export const IP_WINDOW_MS = 60 * 60 * 1000;
 export const IP_MAX_CODE_REQUESTS = 10;
+/** Comprobaciones de código por hora: holgado para una red compartida, corto para adivinar. */
+export const IP_MAX_VERIFY = 60;
 
 /** Huella de la IP del cliente (no se guarda la IP). Sin cabecera de Cloudflare (pruebas locales) cae en un valor fijo. */
 export async function ipHash(c: Context<AppEnv>): Promise<string> {

@@ -70,7 +70,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
 
       // Primer atrás: abre diálogo de confirmación, no llama onDone.
       expect(window.__brazadaBack?.()).toBe('handled');
-      expect(await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' })).toBeTruthy();
+      expect(await screen.findByRole('dialog', { name: 'Confirmar salida de alberca' })).toBeTruthy();
       expect(onDone).not.toHaveBeenCalled();
 
       // Segundo atrás: cierra el diálogo y sigue en la sesión.
@@ -80,7 +80,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
 
       // Confirmando en el botón "Salir" del diálogo sí llama onDone.
       expect(window.__brazadaBack?.()).toBe('handled');
-      const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+      const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de alberca' });
       const exitBtn = Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!;
       fireEvent.click(exitBtn);
       expect(onDone).toHaveBeenCalledTimes(1);
@@ -109,7 +109,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('4 × 100 crol')).toBeTruthy());
-    expect(screen.getByRole('button', { name: /Reloj 60s: ON/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Reloj 60s: sí/i })).toBeTruthy();
   });
 
   it('Modo gotas ignora toques accidentales y requiere mantener pulsado ~600 ms', async () => {
@@ -124,7 +124,7 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     const advanceBtn = screen.getByRole('button', { name: 'Bloque listo ✓' });
 
     // Toque simple (gota): ignorado.
-    fireEvent.click(advanceBtn);
+    fireEvent.click(advanceBtn, { detail: 1 });
     expect(screen.getByText('2 × 100 libre')).toBeTruthy();
 
     // Pulsación corta (<600 ms): ignorada.
@@ -143,13 +143,21 @@ describe('ReproductorPiscina — hardening anti-gotas y persistencia', () => {
     fireEvent.pointerUp(advanceBtn);
     // La pregunta tampoco se contesta con una gota.
     const all = screen.getByRole('button', { name: 'Hice las 2' });
-    fireEvent.click(all);
+    fireEvent.click(all, { detail: 1 });
     expect(screen.getByText('2 × 100 libre')).toBeTruthy();
     fireEvent.pointerDown(all);
     act(() => {
       vi.advanceTimersByTime(SPLASH_HOLD_MS);
     });
     expect(screen.getByText('4 × 100 crol')).toBeTruthy();
+  });
+
+  it('Modo gotas se puede usar con teclado o lector de pantalla', () => {
+    render(<ReproductorPiscina draft={draft} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Modo gotas' }));
+    // Enter y los lectores de pantalla mandan un clic sin puntero (detail 0).
+    fireEvent.click(screen.getByRole('button', { name: 'Bloque listo ✓' }), { detail: 0 });
+    expect(screen.getByRole('button', { name: 'Hice las 2' })).toBeTruthy();
   });
 
   it('muestra pulso visual de pantalla completa 3-2-1 antes de cada salida', async () => {
@@ -289,7 +297,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     await screen.findByText('En la pared · Rep 2/4');
     fireEvent.click(screen.getByText('Salir a nadar'));
     fireEvent.click(screen.getByText('Salir'));
-    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de alberca' });
     fireEvent.click(Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!);
     expect(v.onDone).toHaveBeenCalledTimes(1);
     await waitFor(async () => expect(await stored()).toMatchObject({ phase: 'ready', clockAtMs: null, done: [2, 1] }));
@@ -311,6 +319,49 @@ describe('ReproductorPiscina — salir no suma metros', () => {
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     expect(await screen.findByText('En la pared · Rep 3/4')).toBeTruthy();
     expect(screen.queryByText('¿Cuántas repeticiones hiciste?')).toBeNull();
+  });
+
+  it('el tiempo con la app cerrada no cuenta como nado', async () => {
+    useClock();
+    await localDb.meta.put({
+      key,
+      value: { ...at, startedAtMs: T0 - 180 * 60_000, savedAtMs: T0 - 160 * 60_000, phase: 'ready', clockAtMs: null },
+    });
+    open();
+    await screen.findByText('En la pared · Rep 2/4');
+    fireEvent.click(screen.getByText('Terminar'));
+    expect(((await screen.findByRole('spinbutton')) as HTMLInputElement).value).toBe('20');
+  });
+
+  it('guarda el ritmo medido de cada serie', async () => {
+    const { save: realSave } = await vi.importActual<any>('../../src/web/db/local');
+    await localDb.table('swim_set').clear();
+    await localDb.meta.put({
+      key,
+      value: {
+        block: 1,
+        done: [2, 4],
+        startedAtMs: T0,
+        phase: 'summary',
+        clockAtMs: null,
+        swum: [
+          { ms: 0, reps: 0 },
+          { ms: 400_000, reps: 4 },
+        ],
+      },
+    });
+    const { onDone } = open();
+    fireEvent.input(await screen.findByRole('spinbutton'), { target: { value: '30' } });
+    fireEvent.click(screen.getAllByRole('radio')[1]!);
+    saveMock.mockImplementation((async (...a: unknown[]) => realSave(...a)) as any);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar entreno' }));
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      const sets = (await localDb.table('swim_set').toArray()) as any[];
+      expect(sets.map((x) => x.avg_pace_100_s ?? null).sort()).toEqual([100, null]);
+    } finally {
+      saveMock.mockImplementation(async () => {});
+    }
   });
 
   it('un descanso vencido con la app cerrada no arranca solo', async () => {
@@ -362,7 +413,7 @@ describe('ReproductorPiscina — salir no suma metros', () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     fireEvent.click(screen.getByText('Salir'));
-    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de piscina' });
+    const dlg = await screen.findByRole('dialog', { name: 'Confirmar salida de alberca' });
     fireEvent.click(Array.from(dlg.querySelectorAll('button')).find((b) => b.textContent === 'Salir')!);
     v.unmount();
     vi.setSystemTime(T0 + 60 * 60_000);

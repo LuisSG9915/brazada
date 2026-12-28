@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { it, expect, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
 import { grantConsent, resetDb } from './helpers';
-import { aiQuota, extractJson, runAi } from '../../src/worker/ai/run';
+import { AI_MAX_ERRORS_DAY, aiQuota, extractJson, runAi } from '../../src/worker/ai/run';
 import { workersAi, WORKERS_AI_MAX_TOKENS } from '../../src/worker/ai/workers-ai';
 import type { AiProvider, AiTier } from '../../src/worker/ai/provider';
 import { newId } from '../../src/shared/ids';
@@ -115,4 +115,43 @@ it('extractJson prioriza bloque ```json y extrae objetos/arreglos balanceados re
 
   expect(extractJson('Lista: [1, {"x": "[2]"}] fin [3]')).toBe('[1, {"x": "[2]"}]');
   expect(JSON.parse(extractJson('Prefijo {"k": "a\\\\"} sufijo {"b":2}'))).toEqual({ k: 'a\\' });
+});
+
+it('la cuota se aparta antes de llamar: peticiones a la vez no la rebasan', async () => {
+  await env.DB.prepare('UPDATE users SET ai_daily_quota = 3').run();
+  let calls = 0;
+  const provider = {
+    name: 'fake',
+    model: 'fake',
+    async complete() {
+      calls++;
+      return { text: '{"ok":true}' };
+    },
+  };
+  const res = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      runAi(
+        { env, userId: 'u1', kind: 'food_label', provider },
+        { system: 's', user: 'u' } as any,
+        z.object({ ok: z.boolean() }),
+      ),
+    ),
+  );
+  expect(calls).toBe(3);
+  expect(res.filter((r) => r.ok)).toHaveLength(3);
+});
+
+it('los fallos del proveedor también tienen tope diario', async () => {
+  let calls = 0;
+  const provider = {
+    name: 'fake',
+    model: 'fake',
+    async complete(): Promise<{ text: string }> {
+      calls++;
+      throw new Error('caído');
+    },
+  };
+  for (let i = 0; i < AI_MAX_ERRORS_DAY + 3; i++)
+    await runAi({ env, userId: 'u1', kind: 'food_label', provider }, { system: 's', user: 'u' } as any, z.object({}));
+  expect(calls).toBe(AI_MAX_ERRORS_DAY);
 });

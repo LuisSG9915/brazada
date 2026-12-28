@@ -445,3 +445,13 @@ it('inventario: dos sesiones pesadas cuentan aunque una se anotara en libras', (
   });
   expect(rx).toMatchObject({ weight_kg: 5, reps: 9 });
 });
+
+it('repeticiones de más en una serie no frenan la subida de peso', () => {
+  const s = (reps: number) => ({ reps, weight_kg: 20, rir: 2 });
+  const rx = (reps: number[]) =>
+    nextGymPrescription({ goal: 'mantener', place: 'maquinas', last: reps.map(s), holdProgress: false });
+  const even = rx([20, 20, 20]);
+  expect(even.weight_kg).toBe(25);
+  expect(rx([22, 20, 20])).toEqual(even);
+  expect(rx([12, 10, 9]).weight_kg).toBe(20); // no llegó al tope en todas
+});

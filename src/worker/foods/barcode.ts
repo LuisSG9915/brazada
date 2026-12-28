@@ -1,7 +1,7 @@
 import type { Env } from '../env';
 import { scoped } from '../db/scoped';
 import { newId } from '../../shared/ids';
-import type { BarcodeLookup } from '../../shared/foods-api';
+import type { BarcodeLookup, FoodDraft } from '../../shared/foods-api';
 import { FOOD_COLS, type FoodHit } from './queries';
 import { visibleFood } from './visibility';
 import { fetchOffProduct, type Fetcher } from './off';
@@ -58,7 +58,21 @@ async function classifyShared(env: Env, userId: string, code: string): Promise<B
     row.id,
   );
   if (food) return { status: 'found', food };
-  if (row.review_status === 'pendiente') return { status: 'in_review' };
+  if (row.review_status === 'pendiente') {
+    // Lo que viene de Open Food Facts es público: se ofrece como borrador por revisar en vez de pedir que se capture todo.
+    // Lo que escribió otra persona no se muestra hasta aprobarlo.
+    const off = await env.DB.prepare(
+      `SELECT name_es, brand, barcode, kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, default_portion_g, portion_label
+         FROM foods WHERE id = ? AND source = 'off'`,
+    )
+      .bind(row.id)
+      .first<Record<string, string | number | null>>();
+    if (!off) return { status: 'in_review' };
+    return {
+      status: 'draft',
+      draft: Object.fromEntries(Object.entries(off).filter(([, v]) => v != null)) as FoodDraft,
+    };
+  }
   return { status: 'not_found', barcode: code };
 }
 

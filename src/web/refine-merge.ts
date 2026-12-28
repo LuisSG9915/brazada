@@ -159,7 +159,11 @@ function mergeItem(prev: EditItem, next: EditItem, amounts: boolean): EditItem {
     grams_touched: grams.grams_touched,
     // Cada aviso habla del alimento o de los gramos: se queda con la parte que lo causó.
     flag: [food, grams]
-      .map((i, n) => (i.flag === (n ? 'gramos_fuera_de_rango' : 'sin_coincidencia') ? i.flag : undefined))
+      .map((i, n) =>
+        (n ? ['gramos_fuera_de_rango'] : ['sin_coincidencia', 'por_confirmar']).includes(i.flag ?? '')
+          ? i.flag
+          : undefined,
+      )
       .find(Boolean),
     ai_name: prev.ai_name,
     ai_food_id: prev.ai_food_id,

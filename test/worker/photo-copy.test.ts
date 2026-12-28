@@ -46,16 +46,16 @@ it('reparte el trabajo en varias vueltas y dice cuánto falta', async () => {
   expect(await runPhotoCopy(e, { maxOps: 2 })).toMatchObject({ copied: 1, pending: 0 });
 });
 
-it('una foto borrada queda 28 días en la copia y luego desaparece', async () => {
+it('una foto borrada queda 27 días en la copia y luego desaparece', async () => {
   await PHOTOS.put('u1/a.webp', 'A');
   await runPhotoCopy(e);
   await PHOTOS.delete('u1/a.webp');
   await runPhotoCopy(e);
   expect(await keys(COPY, 'vivas/')).toEqual([]);
   expect(await text(COPY, 'borradas/u1/a.webp')).toBe('A');
-  await runPhotoCopy(e, { now: later(27) });
+  await runPhotoCopy(e, { now: later(26.9) });
   expect(await keys(COPY, 'borradas/')).toHaveLength(1);
-  await runPhotoCopy(e, { now: later(28.1) });
+  await runPhotoCopy(e, { now: later(27.1) });
   expect(await keys(COPY, 'borradas/')).toEqual([]);
 });
 
@@ -110,27 +110,27 @@ it('la limpieza se detiene si muchas fotos perdieron su registro, pero sí quita
   await orphans(12);
   await PHOTOS.put('u1/borrada', 'x');
   await meal('m1', 'u1/borrada', '2026-12-09').run();
-  await expect(runR2OrphanGc(e, { now: later(2) })).rejects.toThrow(/limpieza de fotos detenida/);
+  await expect(runR2OrphanGc(e, { now: later(31) })).rejects.toThrow(/limpieza de fotos detenida/);
   expect(await keys(PHOTOS)).toHaveLength(12);
   // Aceptarla vale para una sola limpieza.
   await PHOTOS.put(PHOTO_CONTROL.force, '');
-  expect(await runR2OrphanGc(e, { now: later(2) })).toMatchObject({ deleted: 12 });
+  expect(await runR2OrphanGc(e, { now: later(31) })).toMatchObject({ deleted: 12 });
   expect(await keys(PHOTOS)).toEqual([]);
 });
 
 it('unas pocas huérfanas se limpian como siempre; con la base sin cuentas no se borra ninguna', async () => {
   await orphans(3);
   await env.DB.prepare('DELETE FROM users').run();
-  await expect(runR2OrphanGc(e, { now: later(2) })).rejects.toThrow(/no hay cuentas/);
+  await expect(runR2OrphanGc(e, { now: later(31) })).rejects.toThrow(/no hay cuentas/);
   expect(await keys(PHOTOS)).toHaveLength(3);
   await env.DB.prepare("INSERT INTO users (id,email,created_at) VALUES ('u1','rev@x.com','2026-12-01')").run();
-  expect(await runR2OrphanGc(e, { now: later(2) })).toMatchObject({ deleted: 3 });
+  expect(await runR2OrphanGc(e, { now: later(31) })).toMatchObject({ deleted: 3 });
 });
 
 it('en pausa la limpieza no borra nada', async () => {
   await orphans(1);
   await PHOTOS.put(PHOTO_CONTROL.pause, '');
-  expect(await runR2OrphanGc(e, { now: later(2) })).toMatchObject({ deleted: 0 });
+  expect(await runR2OrphanGc(e, { now: later(31) })).toMatchObject({ deleted: 0 });
   expect(await keys(PHOTOS, 'u1/')).toHaveLength(1);
 });
 
@@ -162,7 +162,7 @@ it('ensayo: restaurar la base a ayer sin perder las fotos de hoy', async () => {
   // La base vuelve a ayer: conoce la foto borrada, no la de hoy.
   await PHOTOS.put(PHOTO_CONTROL.pause, '');
   await COPY.put(PHOTO_CONTROL.restore, '');
-  await runR2OrphanGc(e, { now: later(2) });
+  await runR2OrphanGc(e, { now: later(31) });
   await runPhotoCopy(e);
   expect(await keys(PHOTOS, 'u1/')).toEqual(['u1/ayer', 'u1/hoy']);
 });
@@ -174,4 +174,19 @@ it('si desaparecen muchas de golpe avisa, y aun así las guarda en la copia', as
   await expect(runPhotoCopy(e)).rejects.toThrow(/desaparecieron 12 de 12 fotos/);
   expect(await keys(COPY, 'borradas/')).toHaveLength(12);
   expect(await runPhotoCopy(e)).toMatchObject({ copied: 0 });
+});
+
+it('una foto recuperada no pierde su copia aunque se acabe el tope de la vuelta', async () => {
+  await PHOTOS.put('u1/a', 'A');
+  await meal('m1', 'u1/a').run();
+  await runPhotoCopy(e);
+  await PHOTOS.delete('u1/a');
+  await runPhotoCopy(e);
+  await COPY.put(PHOTO_CONTROL.restore, '');
+  expect(await runPhotoCopy(e, { maxOps: 1 })).toMatchObject({ restored: 1, pending: 1 });
+  expect(await keys(COPY, 'borradas/')).toEqual(['borradas/u1/a']);
+  await runPhotoCopy(e);
+  await runPhotoCopy(e);
+  expect(await keys(COPY, 'vivas/')).toEqual(['vivas/u1/a']);
+  expect(await keys(COPY, 'borradas/')).toEqual([]);
 });

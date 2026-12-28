@@ -18,7 +18,7 @@ declare global {
 }
 
 const EXIT_WINDOW_MS = 2000;
-const EXIT_TOAST_TEXT = 'Pulsa atrás otra vez para salir';
+const EXIT_TOAST_TEXT = 'Toca atrás otra vez para salir';
 
 let nextId = 1;
 const stack: BackEntry[] = [];

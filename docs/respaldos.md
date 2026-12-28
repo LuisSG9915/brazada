@@ -5,7 +5,7 @@
 | Dato | Dónde vive | Respaldo |
 | --- | --- | --- |
 | Cuentas y todos los registros | D1 `brazada` | **D1 Time Travel**, automático: permite volver a cualquier minuto de los últimos 30 días (7 en el plan gratuito de Workers; confirmar el plan en el panel de Cloudflare). |
-| Fotos de comida, etiquetas y progreso | R2 `brazada-fotos` | **Copia cada hora** en `brazada-fotos-copia`, otro bucket privado de la misma cuenta. Lo borrado se conserva ahí 28 días. Ver [Copia de las fotos](#copia-de-las-fotos). |
+| Fotos de comida, etiquetas y progreso | R2 `brazada-fotos` | **Copia cada hora** en `brazada-fotos-copia`, otro bucket privado de la misma cuenta. Lo borrado se conserva ahí 27 días. Ver [Copia de las fotos](#copia-de-las-fotos). |
 | Embeddings de alimentos | Vectorize `brazada-foods` | No hace falta: se reconstruyen con el backfill del cron (`backfillFoodEmbeddings`). |
 | Datos aún no sincronizados | IndexedDB del teléfono | El teléfono los reenvía al sincronizar; por eso se pide `navigator.storage.persist()`. |
 
@@ -27,6 +27,16 @@ Si la base vuelve atrás, las fotos recientes parecen no tener dueño y la limpi
 
 Antes de restaurar, avisa a quien use la app (la base queda con el estado viejo y los teléfonos reenviarán lo que tengan en su cola de sincronización, que es lo que repone la mayor parte de lo perdido).
 
+### Después de restaurar: que los teléfonos reenvíen lo suyo
+
+Cada teléfono solo manda lo que aún no confirmaba el servidor, así que lo ya sincronizado y perdido con el restore no vuelve solo. Para pedírselo a todos, cambia la época de sincronización (cualquier valor nuevo sirve):
+
+```bash
+npx wrangler d1 execute brazada --remote --command "UPDATE app_meta SET value='2026-12-28' WHERE key='sync_epoch'"
+```
+
+En su siguiente sincronización, el teléfono ve la época nueva y vuelve a mandar todo lo que guarda. Gana el `updated_at` más nuevo, así que no pisa cambios posteriores. Lo que ningún teléfono tenga guardado no se recupera.
+
 ## Cuentas borradas que reaparecen
 
 Un restore a un punto anterior revive las cuentas que se borraron después de ese punto. Para no violar el borrado:
@@ -43,7 +53,7 @@ El aviso de privacidad promete que las copias tardan hasta 30 días en purgarse:
 `src/worker/photo-copy.ts` corre en la primera vuelta del cron de cada hora:
 
 1. Copia las fotos nuevas a `vivas/`, en `brazada-fotos-copia`.
-2. Pasa a `borradas/` las que ya no están en el original y las elimina a los 28 días. Con el margen de la copia, cumple los 30 días que promete el aviso de privacidad.
+2. Pasa a `borradas/` las que ya no están en el original y las elimina a los 27 días. La limpieza puede tardar hasta 2 días en quitar la foto de una comida borrada; con ese margen se cumplen los 30 días que promete el aviso de privacidad.
 3. Anota el resultado en `estado.json`, que se ve en Estado de la app.
 
 Procesa hasta 200 fotos por vuelta; si hay más, sigue en la siguiente. Si desaparecen de golpe al menos 10 fotos y más del 25 %, registra un error, pero las guarda igual.
@@ -56,12 +66,12 @@ npx wrangler r2 bucket create brazada-fotos-copia
 
 ### Limpieza y freno
 
-La limpieza diaria (09:00 UTC, `src/worker/meals/r2-gc.ts`) borra las fotos con más de 24 horas que la base no usa. Se detiene si:
+La limpieza diaria (09:00 UTC, `src/worker/meals/r2-gc.ts`) borra las fotos con más de 24 horas que la base no usa; las de comidas analizadas que nadie guardó esperan 30 días (`photo-grace.ts`). Se detiene si:
 
 - no hay ninguna cuenta en la base y sí hay fotos sin registro, o
 - hay al menos 10 fotos sin registro y son más del 25 % de las revisadas.
 
-Eso apunta a una base restaurada o dañada. Al detenerse solo borra las fotos de comidas que la persona eliminó, y en Estado de la app aparece `limpieza de fotos detenida`. **No la fuerces sin averiguar antes por qué se detuvo.**
+Solo cuentan las que ya no están en espera. Eso apunta a una base restaurada o dañada. Al detenerse solo borra las fotos de comidas que la persona eliminó, y en Estado de la app aparece `limpieza de fotos detenida`. **No la fuerces sin averiguar antes por qué se detuvo.**
 
 ### Órdenes: `npm run fotos`
 
@@ -82,7 +92,7 @@ La confirmación se escribe en la terminal: no hay opción para saltársela y fa
 ### Restaurar la base sin perder fotos
 
 1. `npm run fotos -- pausar`.
-2. Restaura D1 como se explica arriba.
+2. Restaura D1 como se explica arriba y cambia la época de sincronización, para que los teléfonos reenvíen lo suyo.
 3. `npm run fotos -- recuperar`: la siguiente copia devuelve las fotos borradas después de ese punto, salvo las de cuentas eliminadas.
 4. Espera a que `npm run fotos -- estado` diga `Recuperar pendiente: no`. Con muchas fotos tarda varias horas.
 5. Da tiempo a que los teléfonos sincronicen y comprueba en la app que las fotos se ven.

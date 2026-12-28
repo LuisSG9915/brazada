@@ -4,6 +4,8 @@ import { FoodSearch, type FoodLite } from './FoodSearch';
 import { portionCountLabel } from '../../shared/barcode';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { useState } from 'preact/hooks';
+import { isGentleMode } from '../gentle-mode';
+import { AllergenNote, useAllergies } from './AllergenNote';
 import { isWide, kcalLabel, mealError, toRange, type GramSource, type RangeItem } from '../../shared/kcal-range';
 
 export type EditItem = {
@@ -116,6 +118,7 @@ const rangeItem = (i: EditItem, n: Nutrients): RangeItem => ({
 type Props = { items: EditItem[]; onChange: (items: EditItem[]) => void; disabled?: boolean };
 
 export function ItemEditor({ items, onChange, disabled }: Props) {
+  const allergies = useAllergies();
   const [picking, setPicking] = useState<string | null>(null);
   // Texto en edición por ítem: permite vaciar y reescribir; se limita a 1–2000 al salir del campo.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -129,6 +132,7 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
     const n = itemNutrients(i);
     return n ? [{ i, n }] : [];
   });
+  const gentle = isGentleMode();
   const range = toRange(total.kcal, mealError(withNutrients.map(({ i, n }) => rangeItem(i, n))));
   const adjustables = items.filter(adjustable);
   // El botón activo se deduce de los alimentos, no de un estado aparte.
@@ -164,12 +168,25 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
           {items.map((i) => (
             <li key={i.key} class={i.flag === 'sin_coincidencia' ? 'item item-enter unmatched' : 'item item-enter'}>
               <div class="item-name">{i.name_es}</div>
-              {i.food_name && fold(i.food_name) !== fold(i.name_es) && (
+              {i.flag === 'por_confirmar' && i.food_name && (
+                <p class="alert">
+                  No estamos seguros de que sea «{i.food_name}».{' '}
+                  <button
+                    type="button"
+                    class="link"
+                    onClick={() => update(i.key, { flag: undefined, food_picked: true })}
+                  >
+                    Sí es
+                  </button>
+                </p>
+              )}
+              {i.flag !== 'por_confirmar' && i.food_name && fold(i.food_name) !== fold(i.name_es) && (
                 <p class="muted">Calculado con: {i.food_name}</p>
               )}
               {i.flag === 'sin_coincidencia' && (
                 <p class="alert">No está en el catálogo. Elige el alimento más parecido.</p>
               )}
+              <AllergenNote name={i.name_es} also={i.food_name} allergies={allergies} />
               {i.flag === 'gramos_fuera_de_rango' && (
                 <p class="alert">Revisa los gramos: la estimación salió del rango normal.</p>
               )}
@@ -248,7 +265,7 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
               <div class="item-row">
                 <span class="num muted">
                   {itemNutrients(i)
-                    ? `${kcalLabel(toRange(itemNutrients(i)!.kcal, mealError([rangeItem(i, itemNutrients(i)!)])))} · ${itemNutrients(i)!.protein_g} g prot.`
+                    ? `${gentle ? '' : `${kcalLabel(toRange(itemNutrients(i)!.kcal, mealError([rangeItem(i, itemNutrients(i)!)])))} · `}${itemNutrients(i)!.protein_g} g prot.`
                     : 'Sin datos'}
                 </span>
                 <button type="button" class="link" onClick={() => setPicking(i.key)}>
@@ -306,9 +323,14 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
           </div>
         )}
         <p class="total">
-          <span class="num">{kcalLabel(range)}</span> · <span class="num">{total.protein_g} g</span> de proteína
+          {!gentle && (
+            <>
+              <span class="num">{kcalLabel(range)}</span> ·{' '}
+            </>
+          )}
+          <span class="num">{total.protein_g} g</span> de proteína
         </p>
-        {isWide(range) && (
+        {!gentle && isWide(range) && (
           <p class="muted">Es un rango porque la porción es estimada. Ajusta los gramos y se cierra.</p>
         )}
       </fieldset>

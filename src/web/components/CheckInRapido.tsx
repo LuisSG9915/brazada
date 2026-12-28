@@ -74,6 +74,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   const [bodySide, setBodySide] = useState<'front' | 'back'>('front');
   const [intensity, setIntensity] = useState<PainIntensity>('leve');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const answered = Object.keys(answers).length;
   const hasPain = answers.pain === PAIN_YES;
   const canSavePain = answers.sleep != null && answers.energy != null && hasPain;
@@ -89,6 +90,20 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   ) {
     if (saving) return;
     setSaving(true);
+    setError('');
+    try {
+      await store(sleep, energy, soreness, painRegions);
+    } catch {
+      setSaving(false);
+      setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
+      return;
+    }
+    setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
+    void syncNow().catch(() => undefined);
+    onDone();
+  }
+
+  async function store(sleep: number, energy: number, soreness: number, painRegions: string | null) {
     const date = d ?? todayLocal();
     const existing = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
     const prev = existing && !existing.deleted_at ? existing : undefined;
@@ -101,7 +116,8 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       local_date: date,
       sleep_quality: sleep,
       fatigue: energy,
-      stress: NEUTRAL_STRESS,
+      // Si ya lo contestó en el check-in detallado, no se cambia.
+      stress: prev?.stress ?? NEUTRAL_STRESS,
       soreness,
       sleep_h: prev?.sleep_h ?? null,
       bed_time: prev?.bed_time ?? null,
@@ -113,9 +129,6 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
       source: 'manual',
       ...(mood != null ? { mood } : {}),
     });
-    setCheckinResult(checkinSummary({ sleep, energy, pain: soreness >= 4, painZones: zones }));
-    void syncNow().catch(() => undefined);
-    onDone();
   }
 
   async function pick(key: Question['key'], value: number) {
@@ -139,10 +152,14 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
   async function savePain() {
     if (!canSavePain || saving) return;
     const cfg = INTENSITY_CONFIG[intensity];
-    const entries = PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map((z) => ({
-      region: z.region,
-      level: cfg.level,
-    }));
+    const entries: { region: string; level: number }[] = PAIN_ZONES.filter((z) => selectedZones.includes(z.id)).map(
+      (z) => ({
+        region: z.region,
+        level: cfg.level,
+      }),
+    );
+    // Un dolor fuerte sin zona también manda a descansar: se guarda como «otro» para que no se pierda.
+    if (!entries.length && intensity === 'fuerte') entries.push({ region: 'otro', level: cfg.level });
     const painRegions = entries.length ? JSON.stringify(entries) : null;
     await persist(
       answers.sleep!,
@@ -350,6 +367,11 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
           )}
         </fieldset>
       ))}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
       <button type="button" class="link quick-more" onClick={onMore}>
         Más detalle: horas, captura del reloj, zonas de dolor y peso
       </button>

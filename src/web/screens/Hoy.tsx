@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { mToSwim, swimUnit } from '../units';
 import { Jargon } from '../components/Jargon';
-import { needsConsent } from '../consent-gate';
+import { consentPostponed, needsConsent } from '../consent-gate';
 import { takeCheckinResult } from '../checkin-result';
 import { takeCelebration, celebrationText } from '../celebrate';
 import { GoalsCard } from '../components/GoalsCard';
@@ -10,6 +10,7 @@ import { InstallIosCard } from '../components/InstallIosCard';
 import { WeekGoalsCard } from '../components/WeekGoalsCard';
 import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { hasCheckinData } from '../../shared/pain';
 import { PainFollowUp } from '../components/PainFollowUp';
 import { useLocation } from 'preact-iso';
@@ -106,11 +107,19 @@ async function storedMovementProfile(): Promise<MovementProfile | null> {
 }
 
 export function Hoy() {
-  const { route } = useLocation();
-  const today = todayLocal();
+  const { route, query } = useLocation();
+  const [today, setToday] = useState(() => todayLocal());
   const [date, setDate] = useState(() => queryDate() ?? today);
+  const dateRef = useRef(date);
+  dateRef.current = date;
   const [navDir, setNavDir] = useState<-1 | 0 | 1>(0);
-  const [day, setDay] = useState<Day | null>(null);
+  const [day, setDayData] = useState<Day | null>(null);
+  /** De qué fecha son los datos en pantalla: al cambiar de día no se muestran los del anterior con el título nuevo. */
+  const [dayFor, setDayFor] = useState<string | null>(null);
+  const setDay = (d: Day | ((cur: Day | null) => Day | null), forDate?: string) => {
+    setDayData(d);
+    if (forDate) setDayFor(forDate);
+  };
   const [tp, setTp] = useState<TrainingProfile | null>(() => cachedTrainingProfile());
   const [storedMp, setStoredMp] = useState<MovementProfile | null>(null);
   /** Por qué se muestra lo guardado: sin señal, o el servidor falló o no contestó a tiempo. */
@@ -127,20 +136,23 @@ export function Hoy() {
   /** La primera carga terminó (con o sin red): lo secundario se pide después. */
   const [settled, setSettled] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [noConsent, setNoConsent] = useState(false);
   const loadSeq = useRef(0);
+  const loadingRef = useRef(false);
 
   async function load(targetDate = date) {
     const seq = ++loadSeq.current;
+    loadingRef.current = true;
     // Stale-while-revalidate: pinta inmediatamente lo guardado en Dexie si existe.
     const [initial, mpBefore] = await Promise.all([localDay(targetDate).catch(() => null), storedMovementProfile()]);
     if (loadSeq.current !== seq) return;
     setStoredMp(mpBefore);
-    if (initial?.hasData) setDay(initial.day);
+    if (initial?.hasData) setDay(initial.day, targetDate);
     // Un día vacío espera un poco al servidor; si no contesta, se muestra igual en vez de dejar la pantalla cargando.
     const slow =
       initial && !initial.hasData
         ? setTimeout(() => {
-            if (loadSeq.current === seq) setDay(initial.day);
+            if (loadSeq.current === seq) setDay(initial.day, targetDate);
           }, SLOW_LOAD_MS)
         : undefined;
 
@@ -163,13 +175,13 @@ export function Hoy() {
       const pending = await localDb.outbox.count();
       const own = pending > 0 ? await localDay(targetDate).catch(() => null) : null;
       if (loadSeq.current !== seq) return;
-      setDay(own?.day ?? { ...d, sleep_night: sleepNight });
+      setDay(own?.day ?? { ...d, sleep_night: sleepNight }, targetDate);
       setStale(null);
     } catch (err) {
       if (loadSeq.current !== seq) return;
       const fallback = await localDay(targetDate).catch(() => initial);
       if (loadSeq.current !== seq) return;
-      if (fallback) setDay(fallback.day);
+      if (fallback) setDay(fallback.day, targetDate);
       const status = (err as { status?: unknown } | null)?.status;
       setStale(
         typeof status === 'number' ||
@@ -180,6 +192,7 @@ export function Hoy() {
       );
     } finally {
       clearTimeout(slow);
+      if (loadSeq.current === seq) loadingRef.current = false;
     }
     const rej = await getRejected();
     const lines = await describeRejected(rej);
@@ -222,7 +235,9 @@ export function Hoy() {
         else if (p) {
           setTp(p);
           void needsConsent().then((need) => {
-            if (!off && need) route?.('/consentimiento', true);
+            if (off || !need) return;
+            if (consentPostponed()) setNoConsent(true);
+            else route?.('/consentimiento', true);
           });
         } else
           void fetchTrainingProfile()
@@ -254,6 +269,11 @@ export function Hoy() {
       if ((e as CustomEvent<string>).detail === date) void load(date);
     };
     window.addEventListener(DAY_CHANGED_EVENT, onDay);
+    // Lo que baja de otro teléfono o del reloj. Si la carga está en curso, ella misma lo leerá.
+    const onPulled = () => {
+      if (!loadingRef.current) void load(date);
+    };
+    window.addEventListener(DATA_PULLED_EVENT, onPulled);
     // Los brotes del diorama aparecen al guardar el ánimo, sin recargar el día.
     const onMood = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== date) return;
@@ -275,13 +295,58 @@ export function Hoy() {
       window.removeEventListener(MOOD_SAVED_EVENT, onMood);
       window.removeEventListener(WATER_EVENT, onWater);
       window.removeEventListener(DAY_CHANGED_EVENT, onDay);
+      window.removeEventListener(DATA_PULLED_EVENT, onPulled);
     };
   }, [date]);
 
+  /** La fecha vive en la URL: la barra de abajo la lee de ahí para saber en qué día registrar. */
+  function goDate(next: string) {
+    setDate(next);
+    dateRef.current = next;
+    const url = next === todayLocal() ? '/' : `/?date=${next}`;
+    if (route) route(url, true);
+    else history.replaceState(history.state, '', url);
+  }
+
   function stepDate(delta: -1 | 1) {
     setNavDir(delta);
-    setDate((d) => addDays(d, delta));
+    goDate(addDays(dateRef.current, delta));
   }
+
+  // Tocar la pestaña Hoy o abrir un enlace con otra fecha cambia la URL sin volver a montar la pantalla.
+  const urlDate = query?.date;
+  const firstUrl = useRef(true);
+  useEffect(() => {
+    if (firstUrl.current) {
+      firstUrl.current = false;
+      return;
+    }
+    const next = queryDate() ?? todayLocal();
+    if (next !== dateRef.current) {
+      setNavDir(0);
+      setDate(next);
+    }
+  }, [urlDate]);
+
+  // Pasó la medianoche con la app abierta: quien veía hoy pasa al día nuevo; quien consulta otro día se queda ahí.
+  useEffect(() => {
+    const check = () => {
+      const now = todayLocal();
+      if (now === today) return;
+      setToday(now);
+      if (dateRef.current === today) goDate(now);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(check, 60_000);
+    check();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(timer);
+    };
+  }, [today]);
 
   async function retryRejected() {
     setRetrying(true);
@@ -294,7 +359,12 @@ export function Hoy() {
   }
 
   async function addGlass() {
-    await addWater(date);
+    try {
+      await addWater(date);
+    } catch {
+      toast.show('No se pudo guardar el agua. Inténtalo de nuevo.');
+      return;
+    }
     void syncNow().catch(() => undefined);
   }
 
@@ -515,343 +585,365 @@ export function Hoy() {
         </a>
       </header>
 
-      <div key={date} class={stageClass}>
-        <SyncStatus />
-        {celebration && (
-          <p class="banner celebrate" role="status">
-            <span>{celebrationText(celebration, isGentleMode())}</span>
-            <button type="button" class="btn" onClick={() => setCelebration(null)}>
-              Ok
-            </button>
-          </p>
-        )}
-        {stale && (
-          <p class="banner offline">
-            {stale === 'red' ? <IconWifiOff size={18} /> : <IconAlert size={18} />}
-            <span>
-              {stale === 'red'
-                ? 'Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.'
-                : 'No pudimos actualizar tu día. Mostrando lo guardado en el teléfono; lo que registres no se pierde.'}
-            </span>
-          </p>
-        )}
-        {rejected.length > 0 && (
-          <div class="banner banner-alert" role="alert">
-            <div class="banner-lead">
-              <span class="banner-icon">
-                <IconAlert size={18} />
-              </span>
-              <p>
-                {rejected.length === 1
-                  ? '1 registro no se pudo guardar'
-                  : `${rejected.length} registros no se pudieron guardar`}{' '}
-                en tu cuenta: {rejectedReasons(rejected)}.
-                {rejectedLines.some((l) => l.href) ? ' Toca el registro para corregirlo.' : ''}
-              </p>
-            </div>
-            <ul class="rejected-list">
-              {rejectedLines.map((l) => (
-                <li key={`${l.text}${l.href ?? ''}`}>{l.href ? <a href={l.href}>{l.text}</a> : l.text}</li>
-              ))}
-            </ul>
-            {rejected.some(canRetry) && (
-              <button type="button" class="btn primary" disabled={retrying} onClick={() => void retryRejected()}>
-                {retrying ? 'Enviando…' : 'Volver a enviar'}
+      {dayFor !== date ? (
+        <div class="skeleton-stack" aria-busy="true">
+          <span class="sr">Cargando el día…</span>
+          <div class="sk-card sm" aria-hidden="true" />
+          <div class="sk-card" aria-hidden="true" />
+          <div class="sk-card" aria-hidden="true" />
+        </div>
+      ) : (
+        <div key={date} class={stageClass}>
+          <SyncStatus />
+          {celebration && (
+            <p class="banner celebrate" role="status">
+              <span>{celebrationText(celebration, isGentleMode())}</span>
+              <button type="button" class="btn" onClick={() => setCelebration(null)}>
+                Ok
               </button>
-            )}
-            <button
-              type="button"
-              class="btn"
-              onClick={async () => {
-                await clearRejected();
-                setRejected([]);
-              }}
-            >
-              Entendido
-            </button>
-          </div>
-        )}
-        <HcAlert />
-        <div class="scene">
-          <Diorama
-            isToday={date === today}
-            items={items}
-            mood={mood}
-            waterMl={day.water_ml}
-            onMascot={() => setDressing(true)}
-          />
-          <DayBand
-            energy={energy}
-            proteinG={day.consumed.protein_g}
-            proteinTargetG={t?.protein_g ?? null}
-            kcal={day.consumed.kcal}
-            kcalTarget={t?.kcal ?? null}
-            kcalRange={kcalRange}
-          />
-          <p class="sr">{registered ? `Ya registraste: ${registered}.` : 'Aún no hay registros este día.'}</p>
-        </div>
-        <div class="tali-says">
-          <p class="mascot-bubble">{mascotMsg}</p>
-          <StreakBadge streak={streak} />
-          <WeekStreakBadge weeks={trainingWeek?.streak?.weeks ?? 0} />
-        </div>
-
-        {checkinMsg && (
-          <p class="banner" role="status">
-            <span>{checkinMsg}</span>
-            <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>
-              Entendido
-            </button>
-          </p>
-        )}
-        {date === today && <ContinuarRutina />}
-        <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
-        <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
-        {date === today && <PainFollowUp date={date} />}
-        {/* El check-in ya pregunta el ánimo: mientras sea el siguiente paso, no se pregunta dos veces. */}
-        {nextStep.kind !== 'checkin' && (
-          <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />
-        )}
-        <MoodSupportCard />
-        <ReCribado onlyWhenDue />
-
-        {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
-          <a class="card week-link" href="/revision">
-            <strong>Tu resumen semanal está listo</strong>
-            <span class="muted">Mira tu semana y elige tus metas →</span>
-          </a>
-        )}
-        {date === today && <GoalsCard compact version={day} />}
-        {date === today && <WeekGoalsCard today={today} version={day} />}
-        <HabitsCard date={date} steps={day.steps} />
-
-        <NutritionCard
-          day={day}
-          kcalRange={kcalRange}
-          detail={detail}
-          date={date !== today ? date : null}
-          onAddWater={() => void addGlass()}
-          onUndoWater={(id) => void undoWater(id)}
-        />
-        {!!day.meals?.length && (
-          <section aria-label="Comidas">
-            <div class="section-head">
-              <h2>Comidas</h2>
-              <span class="count-pill">{day.meals.length}</span>
+            </p>
+          )}
+          {stale && (
+            <p class="banner offline">
+              {stale === 'red' ? <IconWifiOff size={18} /> : <IconAlert size={18} />}
+              <span>
+                {stale === 'red'
+                  ? 'Sin conexión. Mostrando lo guardado en el teléfono; se sincroniza al volver la señal.'
+                  : 'No pudimos actualizar tu día. Mostrando lo guardado en el teléfono; lo que registres no se pierde.'}
+              </span>
+            </p>
+          )}
+          {rejected.length > 0 && (
+            <div class="banner banner-alert" role="alert">
+              <div class="banner-lead">
+                <span class="banner-icon">
+                  <IconAlert size={18} />
+                </span>
+                <p>
+                  {rejected.length === 1
+                    ? '1 registro no se pudo guardar'
+                    : `${rejected.length} registros no se pudieron guardar`}{' '}
+                  en tu cuenta: {rejectedReasons(rejected)}.
+                  {rejectedLines.some((l) => l.href) ? ' Toca el registro para corregirlo.' : ''}
+                </p>
+              </div>
+              <ul class="rejected-list">
+                {rejectedLines.map((l) => (
+                  <li key={`${l.text}${l.href ?? ''}`}>{l.href ? <a href={l.href}>{l.text}</a> : l.text}</li>
+                ))}
+              </ul>
+              {rejected.some(canRetry) && (
+                <button type="button" class="btn primary" disabled={retrying} onClick={() => void retryRejected()}>
+                  {retrying ? 'Enviando…' : 'Volver a enviar'}
+                </button>
+              )}
+              <button
+                type="button"
+                class="btn"
+                onClick={async () => {
+                  await clearRejected();
+                  setRejected([]);
+                }}
+              >
+                Entendido
+              </button>
             </div>
-            <ul class="meals">
-              {day.meals.map((m) => {
-                const slotLabel = SLOT_LABEL[m.slot as Slot] ?? m.slot;
-                return (
-                  <li key={m.id} class="meal-row">
-                    {m.photo_key && (
-                      <img class="meal-thumb" src={`/api/meals/photo/${m.photo_key}`} alt={slotLabel} loading="lazy" />
-                    )}
-                    <div class="meal-body">
-                      <div class="meal-head">
-                        <strong>{slotLabel}</strong>
-                        <span class="muted">·</span>
-                        {!isGentleMode() && (
-                          <>
-                            <span class="num">
-                              {m.kcal_err != null ? kcalLabel(toRange(m.kcal, m.kcal_err)) : `${m.kcal} kcal`}
-                            </span>
-                            <span class="muted">·</span>
-                          </>
-                        )}
-                        <span class="num">{m.protein_g} g prot</span>
+          )}
+          {noConsent && (
+            <p class="banner" role="note">
+              <span>
+                Sin tu permiso, el sueño, el ánimo, el ciclo, el peso y las funciones con IA están en pausa.{' '}
+                <a href="/consentimiento">Dar permiso</a>
+              </span>
+            </p>
+          )}
+          <HcAlert />
+          <div class="scene">
+            <Diorama
+              isToday={date === today}
+              items={items}
+              mood={mood}
+              waterMl={day.water_ml}
+              onMascot={() => setDressing(true)}
+            />
+            <DayBand
+              energy={energy}
+              proteinG={day.consumed.protein_g}
+              proteinTargetG={t?.protein_g ?? null}
+              kcal={day.consumed.kcal}
+              kcalTarget={t?.kcal ?? null}
+              kcalRange={kcalRange}
+            />
+            <p class="sr">{registered ? `Ya registraste: ${registered}.` : 'Aún no hay registros este día.'}</p>
+          </div>
+          <div class="tali-says">
+            <p class="mascot-bubble">{mascotMsg}</p>
+            <StreakBadge streak={streak} />
+            <WeekStreakBadge weeks={trainingWeek?.streak?.weeks ?? 0} />
+          </div>
+
+          {checkinMsg && (
+            <p class="banner" role="status">
+              <span>{checkinMsg}</span>
+              <button type="button" class="btn" onClick={() => setCheckinMsg(null)}>
+                Entendido
+              </button>
+            </p>
+          )}
+          {date === today && <ContinuarRutina />}
+          <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
+          <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
+          {date === today && <PainFollowUp date={date} />}
+          {/* El check-in ya pregunta el ánimo: mientras sea el siguiente paso, no se pregunta dos veces. */}
+          {nextStep.kind !== 'checkin' && (
+            <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />
+          )}
+          <MoodSupportCard />
+          <ReCribado onlyWhenDue />
+
+          {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
+            <a class="card week-link" href="/revision">
+              <strong>Tu resumen semanal está listo</strong>
+              <span class="muted">Mira tu semana y elige tus metas →</span>
+            </a>
+          )}
+          {date === today && <GoalsCard compact version={day} />}
+          {date === today && <WeekGoalsCard today={today} version={day} />}
+          <HabitsCard date={date} steps={day.steps} />
+
+          <NutritionCard
+            day={day}
+            kcalRange={kcalRange}
+            detail={detail}
+            date={date !== today ? date : null}
+            onAddWater={() => void addGlass()}
+            onUndoWater={(id) => void undoWater(id)}
+          />
+          {!!day.meals?.length && (
+            <section aria-label="Comidas">
+              <div class="section-head">
+                <h2>Comidas</h2>
+                <span class="count-pill">{day.meals.length}</span>
+              </div>
+              <ul class="meals">
+                {day.meals.map((m) => {
+                  const slotLabel = SLOT_LABEL[m.slot as Slot] ?? m.slot;
+                  return (
+                    <li key={m.id} class="meal-row">
+                      {m.photo_key && (
+                        <img
+                          class="meal-thumb"
+                          src={`/api/meals/photo/${m.photo_key}`}
+                          alt={slotLabel}
+                          loading="lazy"
+                        />
+                      )}
+                      <div class="meal-body">
+                        <div class="meal-head">
+                          <strong>{slotLabel}</strong>
+                          <span class="muted">·</span>
+                          {!isGentleMode() && (
+                            <>
+                              <span class="num">
+                                {m.kcal_err != null ? kcalLabel(toRange(m.kcal, m.kcal_err)) : `${m.kcal} kcal`}
+                              </span>
+                              <span class="muted">·</span>
+                            </>
+                          )}
+                          <span class="num">{m.protein_g} g prot</span>
+                        </div>
+                        {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
+                        <div class="meal-actions">
+                          <a class="link" href={`/comida/editar/${m.id}${suffix}`}>
+                            Editar
+                          </a>
+                          <button
+                            type="button"
+                            class="link alert"
+                            aria-label={`Eliminar comida ${slotLabel}`}
+                            onClick={() => void removeMeal(m.id, slotLabel)}
+                          >
+                            Quitar
+                          </button>
+                        </div>
                       </div>
-                      {m.items.length > 0 && <div class="muted meal-items-line">{m.items.join(', ')}</div>}
-                      <div class="meal-actions">
-                        <a class="link" href={`/comida/editar/${m.id}${suffix}`}>
-                          Editar
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {!!day.workouts?.length && (
+            <section id="entrenos" aria-label="Entrenos">
+              <div class="section-head">
+                <h2>Entrenos</h2>
+                <span class="count-pill">{day.workouts.length}</span>
+              </div>
+              <ul class="workouts">
+                {day.workouts.map((w) => {
+                  const label =
+                    workoutName(w) ?? ((w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno');
+                  const metrics = deviceMetricItems(w);
+                  const zones = parseZones(w.hr_zones);
+                  const zoneTotal = zones ? zones.reduce((s, z) => s + z, 0) : 0;
+                  const dist = w.distance_m
+                    ? w.kind === 'swim'
+                      ? `${mToSwim(w.distance_m)} ${swimUnit()}`
+                      : w.distance_m < 1000
+                        ? `${Math.round(w.distance_m)} m`
+                        : `${(w.distance_m / 1000).toFixed(2)} km`
+                    : null;
+                  return (
+                    <li key={w.id} class="workout-row">
+                      <div class="workout-main">
+                        <span>
+                          {label}
+                          {w.stroke ? ` (${w.stroke})` : ''}:
+                          {dist ? (
+                            <>
+                              {' '}
+                              <span class="num">{dist}</span> ·
+                            </>
+                          ) : null}{' '}
+                          <span class="num">{Math.round(w.duration_min)} min</span>
+                          {detail && w.rpe ? (
+                            <>
+                              {' '}
+                              · <Jargon term="RPE" /> <span class="num">{w.rpe}</span>
+                            </>
+                          ) : null}
+                          {w.kcal_net && !isGentleMode() ? (
+                            <>
+                              {' '}
+                              · <span class="num">{Math.round(w.kcal_net)} kcal</span>
+                            </>
+                          ) : null}
+                        </span>
+                        <a
+                          class="link"
+                          href={`/entreno/editar/${w.id}${suffix}`}
+                          aria-label={`Corregir entreno ${label}`}
+                        >
+                          Corregir
                         </a>
                         <button
                           type="button"
                           class="link alert"
-                          aria-label={`Eliminar comida ${slotLabel}`}
-                          onClick={() => void removeMeal(m.id, slotLabel)}
+                          aria-label={`Eliminar entreno ${label}`}
+                          onClick={() =>
+                            void own
+                              .drop(
+                                w.id,
+                                label,
+                                () => load(date),
+                                () => window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date })),
+                              )
+                              .catch(() => toast.show('No se pudo quitar. Intenta de nuevo.'))
+                          }
                         >
                           Quitar
                         </button>
                       </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        {!!day.workouts?.length && (
-          <section id="entrenos" aria-label="Entrenos">
-            <div class="section-head">
-              <h2>Entrenos</h2>
-              <span class="count-pill">{day.workouts.length}</span>
-            </div>
-            <ul class="workouts">
-              {day.workouts.map((w) => {
-                const label =
-                  workoutName(w) ?? ((w.activity && ACTIVITY_LABEL[w.activity]) || KIND[w.kind] || 'Entreno');
-                const metrics = deviceMetricItems(w);
-                const zones = parseZones(w.hr_zones);
-                const zoneTotal = zones ? zones.reduce((s, z) => s + z, 0) : 0;
-                const dist = w.distance_m
-                  ? w.kind === 'swim'
-                    ? `${mToSwim(w.distance_m)} ${swimUnit()}`
-                    : w.distance_m < 1000
-                      ? `${Math.round(w.distance_m)} m`
-                      : `${(w.distance_m / 1000).toFixed(2)} km`
-                  : null;
-                return (
-                  <li key={w.id} class="workout-row">
-                    <div class="workout-main">
-                      <span>
-                        {label}
-                        {w.stroke ? ` (${w.stroke})` : ''}:
-                        {dist ? (
-                          <>
-                            {' '}
-                            <span class="num">{dist}</span> ·
-                          </>
-                        ) : null}{' '}
-                        <span class="num">{Math.round(w.duration_min)} min</span>
-                        {detail && w.rpe ? (
-                          <>
-                            {' '}
-                            · <Jargon term="RPE" /> <span class="num">{w.rpe}</span>
-                          </>
-                        ) : null}
-                        {w.kcal_net && !isGentleMode() ? (
-                          <>
-                            {' '}
-                            · <span class="num">{Math.round(w.kcal_net)} kcal</span>
-                          </>
-                        ) : null}
-                      </span>
-                      <a
-                        class="link"
-                        href={`/entreno/editar/${w.id}${suffix}`}
-                        aria-label={`Corregir entreno ${label}`}
-                      >
-                        Corregir
-                      </a>
-                      <button
-                        type="button"
-                        class="link alert"
-                        aria-label={`Eliminar entreno ${label}`}
-                        onClick={() =>
-                          void own
-                            .drop(
-                              w.id,
-                              label,
-                              () => load(date),
-                              () => window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date })),
-                            )
-                            .catch(() => toast.show('No se pudo quitar. Intenta de nuevo.'))
-                        }
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                    {sameAs.has(w.id) && (
-                      <MismoEntreno
-                        id={w.id}
-                        label={label}
-                        watches={sameAs.get(w.id)!}
-                        show={toast.show}
-                        onChange={() => {
-                          window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
-                        }}
-                      />
-                    )}
-                    <WorkoutSets workoutId={w.id} actions={own.actions} />
-                    {detail && (metrics.length > 0 || zones) && (
-                      <details class="more workout-device">
-                        <summary>Datos del reloj</summary>
-                        <dl class="metric-grid">
-                          {metrics.map(([k, v]) => (
-                            <div key={k}>
-                              <dt>{k}</dt>
-                              <dd class="num">{v}</dd>
+                      {sameAs.has(w.id) && (
+                        <MismoEntreno
+                          id={w.id}
+                          label={label}
+                          watches={sameAs.get(w.id)!}
+                          show={toast.show}
+                          onChange={() => {
+                            window.dispatchEvent(new CustomEvent(DAY_CHANGED_EVENT, { detail: date }));
+                          }}
+                        />
+                      )}
+                      <WorkoutSets workoutId={w.id} actions={own.actions} />
+                      {detail && (metrics.length > 0 || zones) && (
+                        <details class="more workout-device">
+                          <summary>Datos del reloj</summary>
+                          <dl class="metric-grid">
+                            {metrics.map(([k, v]) => (
+                              <div key={k}>
+                                <dt>{k}</dt>
+                                <dd class="num">{v}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {zones && zoneTotal > 0 && (
+                            <div class="hr-zones" aria-label="Zonas de frecuencia cardiaca">
+                              <div class="hr-zones-bar" aria-hidden="true">
+                                {zones
+                                  .map((z, i) =>
+                                    z > 0 ? <span key={i} class={`z${i + 1}`} style={{ flexGrow: z }} /> : null,
+                                  )
+                                  .reverse()}
+                              </div>
+                              <ul>
+                                {zones
+                                  .map((z, i) => ({ z, i }))
+                                  .reverse()
+                                  .map(({ z, i }) => (
+                                    <li key={i}>
+                                      <span class={`zone-dot z${i + 1}`} aria-hidden="true" />
+                                      {ZONE_LABELS[i]}{' '}
+                                      <span class="num">{z < 1 && z > 0 ? '<1' : Math.round(z)} min</span>
+                                    </li>
+                                  ))}
+                              </ul>
                             </div>
-                          ))}
-                        </dl>
-                        {zones && zoneTotal > 0 && (
-                          <div class="hr-zones" aria-label="Zonas de frecuencia cardiaca">
-                            <div class="hr-zones-bar" aria-hidden="true">
-                              {zones
-                                .map((z, i) =>
-                                  z > 0 ? <span key={i} class={`z${i + 1}`} style={{ flexGrow: z }} /> : null,
-                                )
-                                .reverse()}
-                            </div>
-                            <ul>
-                              {zones
-                                .map((z, i) => ({ z, i }))
-                                .reverse()
-                                .map(({ z, i }) => (
-                                  <li key={i}>
-                                    <span class={`zone-dot z${i + 1}`} aria-hidden="true" />
-                                    {ZONE_LABELS[i]}{' '}
-                                    <span class="num">{z < 1 && z > 0 ? '<1' : Math.round(z)} min</span>
-                                  </li>
-                                ))}
-                            </ul>
-                          </div>
-                        )}
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        <MedsTodayCard date={date} />
-        <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
-          <TrainingCard
-            workouts={day.workouts ?? []}
-            plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
-            suggestion={nextStep.kind === 'entreno' ? null : (day.workout_suggestion?.title ?? null)}
-            href={program ? '/plan' : `/entreno/sugerido${suffix}`}
-            onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
-          />
-          <RestCard
-            wellness={day.wellness}
-            night={day.sleep_night}
-            energy={energy}
-            detail={detail}
-            suffix={suffix}
-            askCheckin={!items.recovery && nextStep.kind !== 'checkin'}
-          />
-        </div>
-
-        {/* Instalar se propone cuando la app ya sirvió de algo: con un registro hecho. */}
-        {date === today && streak > 0 && <InstallIosCard dismissible />}
-        <details class="more-today">
-          <summary>Más de hoy</summary>
-          {settled && date === today && <FindingCard today={today} />}
-          {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
-            <MovementGoalCard
-              goal={ownWeek ? { kind: 'sessions_week', sessions: ownWeek.target } : goal}
-              steps={day.steps ?? null}
-              activeMin={activeMin}
-              sessionsWeek={ownWeek ? ownWeek.done : (day.sessions_week ?? 0)}
-              by={ownWeek?.by}
-            />
+                          )}
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
-        </details>
-        <a class="card week-link night-invite" href="/buenas-noches">
-          <strong>Ritual de buenas noches</strong>
-          <span class="muted">Respiración guiada y luz ámbar →</span>
-        </a>
-        <a class="card week-link" href="/coach">
-          <strong>Preguntar a Tali</strong>
-          <span class="muted">Coach IA con tus datos reales →</span>
-        </a>
-      </div>
+
+          <MedsTodayCard date={date} />
+          <div class={day.sleep_night ? 'pillars stacked' : 'pillars'}>
+            <TrainingCard
+              workouts={day.workouts ?? []}
+              plan={plan ? { text: planText, rest: plan.activity === 'descanso', done: planDone } : null}
+              suggestion={nextStep.kind === 'entreno' ? null : (day.workout_suggestion?.title ?? null)}
+              href={program ? '/plan' : `/entreno/sugerido${suffix}`}
+              onShowWorkouts={() => document.getElementById('entrenos')?.scrollIntoView({ block: 'start' })}
+            />
+            <RestCard
+              wellness={day.wellness}
+              night={day.sleep_night}
+              energy={energy}
+              detail={detail}
+              suffix={suffix}
+              askCheckin={!items.recovery && nextStep.kind !== 'checkin'}
+            />
+          </div>
+
+          {/* Instalar se propone cuando la app ya sirvió de algo: con un registro hecho. */}
+          {date === today && streak > 0 && <InstallIosCard dismissible />}
+          <details class="more-today">
+            <summary>Más de hoy</summary>
+            {settled && date === today && <FindingCard today={today} />}
+            {goal && (goal.kind === 'steps' || day.sessions_week != null) && (
+              <MovementGoalCard
+                goal={ownWeek ? { kind: 'sessions_week', sessions: ownWeek.target } : goal}
+                steps={day.steps ?? null}
+                activeMin={activeMin}
+                sessionsWeek={ownWeek ? ownWeek.done : (day.sessions_week ?? 0)}
+                by={ownWeek?.by}
+              />
+            )}
+          </details>
+          <a class="card week-link night-invite" href="/buenas-noches">
+            <strong>Ritual de buenas noches</strong>
+            <span class="muted">Respiración guiada y luz ámbar →</span>
+          </a>
+          <a class="card week-link" href="/coach">
+            <strong>Preguntar a Tali</strong>
+            <span class="muted">Coach IA con tus datos reales →</span>
+          </a>
+        </div>
+      )}
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
       {own.dialog}
       {toast.node}

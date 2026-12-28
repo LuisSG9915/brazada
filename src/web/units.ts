@@ -45,6 +45,9 @@ export const swimToM = (nominal: number, s: UnitSystem = getUnits()) =>
 export const mToSwim = (m: number, s: UnitSystem = getUnits()) =>
   s === 'imperial' ? Math.round(mToYd(m)) : Math.round(m);
 
+/** Ritmo real por 100 m → por 100 de la unidad de alberca. */
+export const paceToSwim = (s100m: number, s: UnitSystem = getUnits()) => (s === 'imperial' ? ydToM(s100m) : s100m);
+
 /** «1,500 m» en la alberca, «5.2 km» fuera de ella. */
 export const distanceLabel = (m: number, swim: boolean): string =>
   swim

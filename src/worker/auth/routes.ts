@@ -6,7 +6,7 @@ import { recordServerError } from '../client-errors';
 import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
 import { checkSignup } from './signup';
-import { ipHash, takeIpSlot } from './ip';
+import { IP_MAX_VERIFY, ipHash, takeIpSlot } from './ip';
 import { deleteSession, SESSION_COOKIE, sessionUser, startSession } from './session';
 import { deleteAccountData } from '../account/routes';
 
@@ -38,8 +38,10 @@ authRoutes.post('/request', async (c) => {
 });
 
 authRoutes.post('/verify', async (c) => {
+  const ip = await ipHash(c);
+  if (!(await takeIpSlot(c.env.DB, `v:${ip}`, IP_MAX_VERIFY))) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const body = VerifyBody.safeParse(await c.req.json().catch(() => null));
-  if (!body.success || !(await verifyCode(c.env, body.data.email, body.data.code))) {
+  if (!body.success || !(await verifyCode(c.env, body.data.email, body.data.code, new Date(), ip))) {
     return c.json({ error: 'codigo_invalido' }, 401);
   }
   const { email } = body.data;
@@ -63,10 +65,12 @@ authRoutes.post('/verify', async (c) => {
  * No pasa por /verify, que crearía la cuenta si no existe. `current`: era la cuenta abierta en este navegador.
  */
 authRoutes.post('/delete-account', async (c) => {
+  const ip = await ipHash(c);
+  if (!(await takeIpSlot(c.env.DB, `v:${ip}`, IP_MAX_VERIFY))) return c.json({ error: 'demasiadas_solicitudes' }, 429);
   const body = DeleteBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
   const { email, code } = body.data;
-  if (!(await verifyCode(c.env, email, code))) return c.json({ error: 'codigo_invalido' }, 401);
+  if (!(await verifyCode(c.env, email, code, new Date(), ip))) return c.json({ error: 'codigo_invalido' }, 401);
   const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
   if (!user) return c.json({ deleted: false, current: false });
   const sid = getCookie(c, SESSION_COOKIE);

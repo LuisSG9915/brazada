@@ -160,7 +160,7 @@ describe('back navigation coordinator', () => {
 
     expect(window.__brazadaBack?.()).toBe('handled');
     const toast = document.querySelector('.back-exit-toast');
-    expect(toast?.textContent).toBe('Pulsa atrás otra vez para salir');
+    expect(toast?.textContent).toBe('Toca atrás otra vez para salir');
 
     vi.advanceTimersByTime(500);
     expect(window.__brazadaBack?.()).toBe('exit');

@@ -89,7 +89,9 @@ export async function recalcPortionCalibration(db: Env['DB'], userId?: string): 
         WHERE mi.deleted_at IS NULL AND m.deleted_at IS NULL AND mi.food_id IS NOT NULL
           AND mi.ai_grams > 0 AND mi.grams > 0 AND m.input_mode IN ('text', 'voice', 'photo')
           -- Gramos estimados para otro alimento no enseñan nada de este.
-          AND (mi.ai_name IS NULL OR mi.ai_food_id = mi.food_id) ${where}
+          AND (mi.ai_name IS NULL OR mi.ai_food_id = mi.food_id)
+          AND NOT EXISTS (SELECT 1 FROM calibration_resets cr
+                           WHERE cr.user_id = mi.user_id AND cr.food_id = mi.food_id AND m.eaten_at <= cr.reset_at) ${where}
      ) WHERE rn <= ${WINDOW * 2}
      ORDER BY user_id, food_id, rn`,
     )
@@ -160,8 +162,14 @@ export async function listPortionCalibration(db: Env['DB'], userId: string): Pro
 
 /** Elimina (resetea) el factor de calibración de un alimento para un usuario (todos los orígenes). */
 export async function deletePortionCalibration(db: Env['DB'], userId: string, foodId: string): Promise<boolean> {
-  const res = await scoped(db, userId)
-    .stmt('DELETE FROM portion_calibration WHERE user_id = :uid AND food_id = ?', foodId)
-    .run();
-  return (res.meta?.changes ?? 0) > 0;
+  const q = scoped(db, userId);
+  const [res] = await db.batch([
+    q.stmt('DELETE FROM portion_calibration WHERE user_id = :uid AND food_id = ?', foodId),
+    q.stmt(
+      `INSERT INTO calibration_resets (user_id, food_id, reset_at) VALUES (:uid, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT (user_id, food_id) DO UPDATE SET reset_at = excluded.reset_at`,
+      foodId,
+    ),
+  ]);
+  return (res!.meta?.changes ?? 0) > 0;
 }

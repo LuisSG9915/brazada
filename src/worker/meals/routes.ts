@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { parseMeal, parseMealInput } from './parse';
 import { withIdempotency } from '../idempotency';
+import { FOOD_COLS, type FoodHit } from '../foods/queries';
+import { visibleFood } from '../foods/visibility';
 import { aiBlockedStatus } from '../ai/run';
 import { transcribeInput, transcribeMeal } from './transcribe';
 import { deletePortionCalibration, listPortionCalibration, MIN_SAMPLES } from './calibration';
@@ -206,7 +208,23 @@ mealRoutes.get('/templates', async (c) => {
         times: g.times,
       };
     });
-  return c.json(out);
+  // Con el alimento completo: en un teléfono nuevo o sin haberlo buscado, repetir no puede dejar filas sin datos.
+  const ids = [...new Set(out.flatMap((t) => t.items.map((i) => i.food_id)).filter((id): id is string => !!id))];
+  const foods = new Map<string, FoodHit>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50);
+    const found = await db.all<FoodHit>(
+      `SELECT ${FOOD_COLS} FROM foods f WHERE f.id IN (${part.map(() => '?').join(', ')}) AND ${visibleFood('f')}`,
+      ...part,
+    );
+    for (const f of found) foods.set(f.id, f);
+  }
+  return c.json(
+    out.map((t) => ({
+      ...t,
+      items: t.items.map((i) => ({ ...i, food: (i.food_id && foods.get(i.food_id)) || null })),
+    })),
+  );
 });
 
 mealRoutes.get('/photo/:uid/:file', async (c) => {

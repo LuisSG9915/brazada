@@ -1495,7 +1495,7 @@ export function SugerenciaEntreno({
                   {!alreadyDone && hasGuided(data.workout) && (
                     <button type="button" class="btn primary full" disabled={busy} onClick={startGuided}>
                       <IconPlay size={17} />
-                      <span>{data.workout.kind === 'swim' ? 'Modo piscina' : 'Empezar rutina'}</span>
+                      <span>{data.workout.kind === 'swim' ? 'Modo alberca' : 'Empezar rutina'}</span>
                     </button>
                   )}
                   {!alreadyDone &&

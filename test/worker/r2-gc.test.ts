@@ -8,6 +8,7 @@ import type { PushPayload, PushSubscriptionRow } from '../../src/worker/push/web
 
 const NOW = new Date('2026-12-10T09:00:00Z');
 const OLD_UPLOADED = new Date('2026-12-08T08:00:00Z'); // > 24h
+const LONG_AGO = new Date('2026-11-08T08:00:00Z'); // > 30 días
 const FRESH_UPLOADED = new Date('2026-12-10T05:00:00Z'); // 4h ago (< 24h)
 
 type FakeObj = { key: string; uploaded: Date };
@@ -73,21 +74,28 @@ describe('runR2OrphanGc', () => {
     const r2 = fakeR2([
       { key: 'u1/live.webp', uploaded: OLD_UPLOADED },
       { key: 'u1/soft-deleted.webp', uploaded: OLD_UPLOADED },
-      { key: 'u1/orphan-old.webp', uploaded: OLD_UPLOADED },
+      { key: 'u1/orphan-old.webp', uploaded: LONG_AGO },
+      // Analizada hace dos días y aún sin guardar en el teléfono: espera.
+      { key: 'u1/sin-guardar.webp', uploaded: OLD_UPLOADED },
       { key: 'u1/orphan-fresh.webp', uploaded: FRESH_UPLOADED },
       { key: 'labels/u1/label-live.webp', uploaded: OLD_UPLOADED },
       { key: 'labels/u1/label-orphan.webp', uploaded: OLD_UPLOADED },
     ]);
 
     const res = await runR2OrphanGc({ DB: env.DB, PHOTOS: r2.bucket }, { now: NOW });
-    expect(res).toEqual({ scanned: 6, deleted: 3, skipped: 3, truncated: false });
-    expect([...r2.store.keys()].sort()).toEqual(['labels/u1/label-live.webp', 'u1/live.webp', 'u1/orphan-fresh.webp']);
+    expect(res).toEqual({ scanned: 7, deleted: 3, skipped: 4, truncated: false });
+    expect([...r2.store.keys()].sort()).toEqual([
+      'labels/u1/label-live.webp',
+      'u1/live.webp',
+      'u1/orphan-fresh.webp',
+      'u1/sin-guardar.webp',
+    ]);
   });
 
   it('pagina correctamente y respeta maxPages cuando el bucket es grande', async () => {
     const objs: FakeObj[] = Array.from({ length: 5 }, (_, i) => ({
       key: `u1/orphan-${i}.webp`,
-      uploaded: OLD_UPLOADED,
+      uploaded: LONG_AGO,
     }));
     const r2 = fakeR2(objs);
 

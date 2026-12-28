@@ -48,6 +48,17 @@ describe('estadística pura (Hedges g + Welch t-test)', () => {
   });
 });
 
+it('con muchas comparaciones en datos al azar casi nunca aparece un patrón', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  let hits = 0;
+  for (let r = 0; r < 200; r++) {
+    const xs = Array.from({ length: 20 }, () => 2000 + rnd() * 600);
+    if (isStatisticallyMeaningful(xs.slice(0, 10), xs.slice(10))) hits++;
+  }
+  expect(hits).toBeLessThanOrEqual(4);
+});
+
 describe('sodio en alerta semanal de micronutrientes', () => {
   it('alerta sodio alto (> 2300 mg/día) en los últimos 7 días registrados', () => {
     const days = build(7, () => ({ fiber_g: 25, iron_mg: 12, sodium_mg: 2850 }));

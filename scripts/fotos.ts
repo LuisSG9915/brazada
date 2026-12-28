@@ -149,7 +149,7 @@ export async function runFotos(command: Command, { store, log, ask, now = new Da
         `La próxima limpieza BORRARÁ de ${PHOTOS_BUCKET} todas las fotos sin registro con más de 24 horas, sin freno.`,
       );
       log('Úsalo solo si ya comprobaste que la base está completa. Si está vacía o dañada, se borrarían todas.');
-      log('Quedarán 28 días en la copia y después se pierden.');
+      log('Quedarán 27 días en la copia y después se pierden.');
       await confirm('BORRAR');
       store.put(PHOTOS_BUCKET, PHOTO_CONTROL.force);
       log('Orden puesta: vale para una sola limpieza (09:00 UTC). Para arrepentirte: npm run fotos -- cancelar-forzar');

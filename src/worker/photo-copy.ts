@@ -6,8 +6,8 @@ import { findReferencedKeys } from './meals/photo-refs';
 
 const LIVE = 'vivas/';
 const TRASH = 'borradas/';
-/** Con la hora que tarda en notarse, queda por debajo de los 30 días que promete el aviso de privacidad. */
-export const TRASH_RETENTION_MS = 28 * 86_400_000;
+/** Más los 2 días que puede tardar la limpieza en quitar la original, cumple los 30 que promete el aviso de privacidad. */
+export const TRASH_RETENTION_MS = 27 * 86_400_000;
 /** Fotos por vuelta: cada una son 2 o 3 operaciones y un Worker tiene un tope por ejecución. */
 const MAX_OPS = 200;
 const PARALLEL = 6;
@@ -57,7 +57,7 @@ async function withoutDeletedAccounts(photos: R2Bucket, keys: string[]): Promise
  * Copia de seguridad de las fotos en otro almacén privado. Cada vuelta:
  * 1. si hay orden de recuperar, devuelve las que la base usa y faltan;
  * 2. copia las nuevas a `vivas/`;
- * 3. pasa a `borradas/` las que ya no están en el original y elimina las que llevan 28 días ahí.
+ * 3. pasa a `borradas/` las que ya no están en el original y elimina las que llevan 27 días ahí.
  * Lanza (después de terminar) si desaparecieron demasiadas de golpe, para que se vea en Estado de la app.
  */
 export async function runPhotoCopy(
@@ -110,7 +110,9 @@ export async function runPhotoCopy(
     if (await copyObject(copy, `${LIVE}${k}`, copy, `${TRASH}${k}`)) await copy.delete(`${LIVE}${k}`);
   });
 
-  const expired = [...trash].filter(([k, at]) => now.getTime() - at >= TRASH_RETENTION_MS || source.has(k));
+  const expired = [...trash].filter(
+    ([k, at]) => now.getTime() - at >= TRASH_RETENTION_MS || (source.has(k) && live.has(k)),
+  );
   for (let i = 0; i < expired.length; i += DELETE_CHUNK)
     await copy.delete(expired.slice(i, i + DELETE_CHUNK).map(([k]) => `${TRASH}${k}`));
 
@@ -121,7 +123,7 @@ export async function runPhotoCopy(
   };
   await copy.put(PHOTO_COPY_STATE_KEY, JSON.stringify(state));
   if (gone.length >= ALERT_MIN && gone.length > live.size * ALERT_SHARE)
-    throw new Error(`desaparecieron ${gone.length} de ${live.size} fotos; la copia las guarda 28 días`);
+    throw new Error(`desaparecieron ${gone.length} de ${live.size} fotos; la copia las guarda 27 días`);
   return { ...state, copied, restored };
 }
 

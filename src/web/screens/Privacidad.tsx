@@ -130,6 +130,12 @@ export function Privacidad() {
           Actúan por nuestra cuenta y solo para prestar el servicio; no usan tus datos para otros fines.
         </p>
         <p>
+          <strong>Otros servicios.</strong> Cuando escaneas un código de barras que no está en nuestro catálogo, nuestro
+          servidor consulta ese código en Open Food Facts; no le enviamos tu cuenta ni tus datos. Si activas avisos en
+          el navegador, estos pasan por el servicio de notificaciones de tu navegador (por ejemplo, de Google, Apple o
+          Mozilla), que recibe el mensaje cifrado y no puede leerlo.
+        </p>
+        <p>
           <strong>Cuánto tiempo.</strong> Conservamos tus datos mientras tengas cuenta. Tu sesión caduca tras 30 días
           sin usar la app. Al eliminar tu cuenta borramos tus datos y fotos de inmediato; las copias de seguridad pueden
           tardar hasta 30 días en purgarse.

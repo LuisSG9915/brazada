@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { apiJson } from '../api';
 import { IconBack } from '../components/Icons';
+import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { newId } from '../../shared/ids';
 import { getMascotName } from '../mascot-name';
 import { recordAiFeedback } from '../ai-feedback';
@@ -268,6 +269,8 @@ export function Coach() {
           {error}
         </p>
       )}
+      {/* Fija: también se ve si la IA está en pausa, sin cuota o sin red. */}
+      <p class="muted">{CRISIS_RESOURCES_LINE}</p>
     </main>
   );
 }

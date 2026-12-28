@@ -320,7 +320,7 @@ it('borrar cuenta deja un marcador en R2; si un restore de D1 la revive, se vuel
 
   // El GC de fotos huérfanas (que borra lo no referenciado en D1) deja el marcador.
   const { runR2OrphanGc } = await import('../../src/worker/meals/r2-gc');
-  const gc = () => runR2OrphanGc({ DB: env.DB, PHOTOS: env.PHOTOS }, { now: new Date(Date.now() + 5 * 86_400_000) });
+  const gc = () => runR2OrphanGc({ DB: env.DB, PHOTOS: env.PHOTOS }, { now: new Date(Date.now() + 31 * 86_400_000) });
   // Era la única cuenta: con la base vacía el freno no deja borrar fotos sin registro.
   await env.PHOTOS.put('otra/huerfana.webp', 'x');
   await expect(gc()).rejects.toThrow(/no hay cuentas en la base/);

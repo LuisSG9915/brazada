@@ -7,6 +7,9 @@ const token = (name: string) => {
   if (!m) throw new Error(`falta --${name}`);
   return m[1];
 };
+/** Valor en el tema oscuro; lo que no cambia se hereda del claro. */
+const dark = css.match(/:root\[data-theme='dark'\] \{([^}]*)\}/)![1]!;
+const darkToken = (name: string) => dark.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? token(name);
 const lum = (hex: string) => {
   const [r, g, b] = [1, 3, 5]
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -71,4 +74,23 @@ it('radios y casillas tienen un solo tamaño, sin el alto de los campos de texto
 it('--vital-ciclo (anillo del ciclo) llega a 3:1 sobre las superficies claras', () => {
   for (const bg of ['tile', 'foam'])
     expect(contrast(token('vital-ciclo'), token(bg)), `vital-ciclo sobre ${bg}`).toBeGreaterThanOrEqual(3);
+});
+
+it('el tema oscuro cumple los mismos contrastes', () => {
+  for (const bg of ['tile', 'foam', 'foam-soft'])
+    for (const name of ['ink', 'ink-2', 'muted', 'lane', 'terra-ink', 'float-deep', 'night', 'alert', 'ok'])
+      expect(contrast(darkToken(name), darkToken(bg)), `${name} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
+  for (const [fg, bg] of [
+    ['lane', 'lane-soft'],
+    ['float-deep', 'float-soft'],
+    ['ok', 'ok-soft'],
+    ['alert', 'alert-soft'],
+  ] as const)
+    expect(contrast(darkToken(fg), darkToken(bg)), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
+});
+
+it('el contorno de los campos se distingue (3:1) en los dos temas', () => {
+  for (const get of [token, darkToken])
+    for (const bg of ['tile', 'foam', 'foam-soft'])
+      expect(contrast(get('field-border'), get(bg)), bg).toBeGreaterThanOrEqual(3);
 });

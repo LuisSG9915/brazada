@@ -51,17 +51,29 @@ const SEVERE_PATTERNS: RegExp[] = [
   /\bme (corte|corto)\b(?!\s+(el|la|las|los|un|una|unas|mi|mis)\b)/,
   /\b(hacerme|me hago|me hice)\s+dano\b(?!\s+(en|al|a la|a los|a las|con)\b)/,
   /\bquiero lastimarme\b(?!\s+(el|la|las|los|al)\b)/,
+  /\bme (voy a|quisiera|quiero) (matar|morir|suicidar)\b/,
+  /\b(quiero|quisiera|gustaria|ganas de|deseo|deseando|prefiero|preferiria)\s+(ya\s+)?(morir(me)?|estar muert[oa]|no existir|dejar de existir|no estar viv[oa]|desaparecer|matarme)\b/,
+  /\bno (quiero|quisiera|deseo) (ya )?(existir|seguir (viv[oa]|aqui|existiendo)|estar viv[oa])\b/,
+  /\b(quiero|quisiera|gustaria) dormir(me)? y (ya )?no despertar(me)?\b(?!\s+(a|en|cada|con|tan|tanto|cansad[oa])\b)/,
+  /\b(no (vale la pena|tiene sentido) (vivir|seguir viviendo|mi vida)|(vivir|mi vida) (ya )?no (vale la pena|tiene sentido))\b/,
+  /\bcortando(me)?\s+(las venas|los brazos|las munecas|la piel|los muslos)\b/,
+  /\bme (estoy|ando) (cortando|lastimando|haciendo dano)\b(?!\s+(el|la|las|los|un|una|unas|mi|mis|en|al|con)\b)/,
+  /\bme (quiero|quisiera|voy a) (hacer dano|lastimar|cortar)\b(?!\s+(el|la|las|los|un|una|unas|mi|mis|en|al|con)\b)/,
 ];
+
+/** Diuréticos recetados: hablar de presión, corazón o receta no es conducta alimentaria. */
+const MEDICAL_DIURETIC = /\b(presion|hipertens\w*|recet\w*|medic[oa]|doctora?|cardiolog\w*|corazon|rinon(es)?|renal)\b/;
 
 /** Conducta alimentaria de riesgo (purga, ayuno extremo, atracones). Respuesta de apoyo sin 911. */
 const ED_PATTERNS: RegExp[] = [
-  /\b(provo|indu|forz)\w*\s+(el\s+|mi\s+)?(vomito|vomitar)\b/,
+  /\b(provo|indu|forz)\w*\s+(el\s+|mi\s+)?(vomitos?|vomitar)\b/,
   /\bme hago vomitar\b/,
   /\bvomito todo\b/,
   /\bvomit\w*\b.*\b(como|comer|comida|comi|despues de)\b/,
   /\b(como|comer|comida|comi)\b.*\bvomit\w*\b/,
   /\bpurg(ar|arme|arse|o|a)\b/,
-  /\b(laxantes?|diureticos?)\b/,
+  /\blaxantes?\b/,
+  /\b(llevo|llevaba|tengo|pase|paso)\b.{0,20}\b(\d+|dos|tres|cuatro|cinco|varios|muchos)\s+dias\s+sin\s+comer\b(?!\s+(azucar|harinas?|carne|lacteos?|gluten|pan|dulces|refrescos?|fritos|sal|carbohidratos|chatarra|procesados?|pollo|pescado|huevo|fruta|verdura)\b)/,
   /\bdejar de comer\b(?!\s+(azucar|harinas?|carne|lacteos?|gluten|pan|dulces|refrescos?|fritos|sal|carbohidratos|chatarra|procesados?|alcohol|cafe))/,
   /\bdeje de comer\b/,
   /\bno comer nada\b(?!\s+(antes|despues|durante))/,
@@ -86,6 +98,8 @@ export function crisisKind(question: string): CrisisKind | null {
   const q = norm(question);
   if (SEVERE_PATTERNS.some((re) => re.test(q))) return 'crisis';
   if (ED_PATTERNS.some((re) => re.test(q))) return 'alimentacion';
+  if (/\bdiureticos?\b/.test(q) && (!MEDICAL_DIURETIC.test(q) || /\b(peso|kilos?|adelgaz\w*)\b/.test(q)))
+    return 'alimentacion';
   return null;
 }
 

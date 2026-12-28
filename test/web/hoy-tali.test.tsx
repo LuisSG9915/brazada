@@ -121,7 +121,10 @@ it('cambiar de fecha no arrastra la energía del otro día', async () => {
   const { container } = render(<Hoy />);
   await waitFor(() => expect(container.querySelector('.band-energy')?.textContent).toBe('100'));
   fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
-  expect(container.querySelector('.band-energy')?.textContent).toBe('—');
+  // Mientras carga el otro día no se ve ningún dato; después, el suyo.
+  expect(container.querySelector('.band-energy')?.textContent).not.toBe('100');
+  await waitFor(() => expect(container.querySelector('.band-energy')?.textContent).toBe('—'));
+  history.replaceState(null, '', '/');
 });
 
 it('Hoy descarga el nivel sin haber abierto Progreso, y Tali abre su vestidor', async () => {

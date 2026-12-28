@@ -86,7 +86,9 @@ it('la política pública dice, párrafo por párrafo, lo mismo que la pantalla'
 it('Aviso de salud: dice qué condiciones sí cambian las metas y cuáles no', () => {
   render(<AvisoSalud />);
   const text = screen.getByRole('region', { name: 'Qué es Tali Fitness' }).textContent!.replace(/\s+/g, ' ');
-  expect(text).toContain('Si marcas embarazo o lactancia en tu perfil, no calculamos metas para bajar de peso');
+  expect(text).toContain(
+    'Si marcas embarazo o lactancia en tu perfil, no mostramos meta de calorías ni metas para bajar de peso',
+  );
   expect(text).toContain('si marcas enfermedad renal, limitamos la proteína y no ponemos meta de agua');
   expect(text).toContain('no consideran medicamentos, alergias ni otras enfermedades');
   expect(text).not.toMatch(/No consideran embarazo/);

@@ -9,6 +9,7 @@ import { watchSwUpdates } from './sw-update';
 import { uxReturn } from './ux';
 import { getUserTz, queryDate, setUserTz, todayLocal } from './today';
 import { deviceTz, deviceTzChanged, reconcileTz, type Me } from './device-tz';
+import { claimAccount } from './db/account';
 import { AUTH_EXPIRED_EVENT, startAutoSync, stopAutoSync, syncNow } from './db/sync';
 import { autoSyncHealthConnect } from './health-connect';
 import { installNativeShare } from './share-intent';
@@ -77,6 +78,15 @@ export function initSession(): Promise<void> {
     .then((r) => (r.ok ? (r.json() as Promise<Me>) : null))
     .then(async (me) => {
       if (!me) return;
+      if (me.userId) {
+        const { unsent, cleared } = await claimAccount(me.userId);
+        // Con cambios sin enviar de otra cuenta, la pantalla de acceso pregunta qué hacer con ellos.
+        if (unsent > 0 || cleared) {
+          stopAutoSync();
+          location.replace(unsent > 0 ? '/login' : '/');
+          return;
+        }
+      }
       uxReturn();
       await applyTz(me);
       const { userId } = me;

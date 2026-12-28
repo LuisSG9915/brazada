@@ -104,6 +104,7 @@ export function Habitos() {
   const [target, setTarget] = useState('');
   const [unit, setUnit] = useState('');
   const [error, setError] = useState('');
+  const [errorAt, setErrorAt] = useState<'lista' | 'crear'>('lista');
 
   useEffect(() => {
     let off = false;
@@ -133,7 +134,9 @@ export function Habitos() {
     };
   }, [today]);
 
-  const run = (f: () => Promise<void>) => {
+  /** `at`: dónde se muestra el error, junto al botón que se tocó. */
+  const run = (f: () => Promise<void>, at: 'lista' | 'crear' = 'lista') => {
+    setErrorAt(at);
     setError('');
     void f()
       .then(() => {
@@ -141,14 +144,14 @@ export function Habitos() {
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No se pudo guardar.'));
   };
-  const add = (input: HabitInput) =>
+  const add = (input: HabitInput, at: 'lista' | 'crear' = 'lista') =>
     run(async () => {
       await addHabit(input);
       setName('');
       setTarget('');
       setUnit('');
       if (input.source === 'steps') void refreshSteps(lastDays(today, 7)[0]!, today);
-    });
+    }, at);
   const names = new Set((views ?? []).map((v) => v.habit.name));
   const presets = HABIT_PRESETS.filter((p) => !names.has(p.name));
 
@@ -177,7 +180,7 @@ export function Habitos() {
       )}
       {!blocked && views && (
         <>
-          {error && (
+          {error && errorAt === 'lista' && (
             <p class="error" role="alert">
               {error}
             </p>
@@ -220,7 +223,7 @@ export function Habitos() {
             aria-label="Crear hábito"
             onSubmit={(e) => {
               e.preventDefault();
-              add({ name, kind, target: num(target), unit, source: 'manual' });
+              add({ name, kind, target: num(target), unit, source: 'manual' }, 'crear');
             }}
           >
             <h2>Crear el tuyo</h2>
@@ -263,6 +266,11 @@ export function Habitos() {
                   />
                 </div>
               </div>
+            )}
+            {error && errorAt === 'crear' && (
+              <p class="error" role="alert">
+                {error}
+              </p>
             )}
             <button class="btn primary full">Crear hábito</button>
           </form>

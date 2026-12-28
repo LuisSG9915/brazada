@@ -166,9 +166,13 @@ const neededSets = (range: RepRange) => Math.max(2, range.sets - 1);
 
 const evenReps = (work: readonly RealSet[]) => work.length > 0 && work.every((s) => s.reps === work[0]!.reps);
 
-/** Todas las series iguales y, en promedio, con la reserva pedida: que la última cueste más es fatiga normal. */
+/** Todas iguales, o todas en el tope del rango o más: hacer 15, 13 y 12 con meta de 12 también es cumplir. */
+const allDone = (work: readonly RealSet[], range: RepRange) =>
+  evenReps(work) || (work.length > 0 && work.every((s) => s.reps >= range.max));
+
+/** Todas las series cumplidas y, en promedio, con la reserva pedida: que la última cueste más es fatiga normal. */
 function isCompleted(work: readonly RealSet[], range: RepRange): boolean {
-  if (work.length < neededSets(range) || !evenReps(work)) return false;
+  if (work.length < neededSets(range) || !allDone(work, range)) return false;
   const known = work.map((s) => s.rir).filter((r): r is number => r != null);
   return !known.length || known.reduce((a, b) => a + b, 0) / known.length >= range.rir - 0.5;
 }
@@ -253,7 +257,12 @@ export function nextGymPrescription(args: {
   const grid = weightGrid(args.place, weight0);
   const step = grid?.step;
   const workingSets = logged0 != null ? logged.filter((s) => s.weight_kg === logged0) : logged;
-  const reps0 = Math.max(...workingSets.map((s) => s.reps));
+  // Con repeticiones de más en alguna serie cuenta la que hizo en todas; si no cumplió, la mejor es la meta a repetir.
+  const next0 = avail && weight0 != null ? heavierThan(weight0, avail) : null;
+  // En casa el tope es lo que pide el siguiente peso, que puede quedar muy por encima del rango.
+  const doneRange =
+    next0 === null ? range : { ...range, max: (next0 && homeJump(weight0!, next0, range)?.at) || Infinity };
+  const reps0 = (allDone(workingSets, doneRange) ? Math.min : Math.max)(...workingSets.map((s) => s.reps));
 
   // Muy por debajo de la meta: el peso era demasiado. Bajar no es progresar, así que no espera a un buen día.
   const tooHeavy = weight0 != null && isTooHeavy(logged, range);
@@ -312,7 +321,7 @@ export function nextGymPrescription(args: {
     (before.weight === weight0 ||
       (avail != null && before.weight != null && weight0 != null && sameKg(before.weight, weight0))) &&
     before.best === reps0;
-  if (!isCompleted(workingSets, range) && !twice) return repeat;
+  if (!isCompleted(workingSets, doneRange) && !twice) return repeat;
 
   const withW = step !== undefined && weight0 != null ? ` con ${fmt(weight0)} kg` : '';
   const prefix = `La vez pasada ${workingSets.length}×${reps0}${withW}`;

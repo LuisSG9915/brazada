@@ -11,6 +11,7 @@ import { newId } from '../../shared/ids';
 import { gramsFromCount, isServingVessel } from '../../shared/portion-count';
 import { matchStatedWeights, statedWeights } from '../../shared/stated-weights';
 import { clampGrams, nutrientsFor, type Nutrients } from '../../shared/nutrition';
+import { fold, foodTokens, isOnlyExtra, isRaw, isSameFood } from '../../shared/food-query';
 import { frequentFoods, searchFoods, type FoodHit } from '../foods/routes';
 import { foodById } from '../foods/queries';
 import {
@@ -138,7 +139,7 @@ export type ParsedItem = {
   ai_grams: number;
   confidence: number;
   nutrients: Nutrients | null;
-  flag?: 'gramos_fuera_de_rango' | 'sin_coincidencia';
+  flag?: 'gramos_fuera_de_rango' | 'sin_coincidencia' | 'por_confirmar';
   /** true si los gramos ya llevan el factor de calibración personal de esta persona. */
   calibrated?: true;
   /** Factor aplicado a `ai_grams` para proponer `grams` (se guarda en meal_items.cal_factor). */
@@ -266,31 +267,57 @@ export async function parseMeal(
 
   const sc = scoped(db, userId);
 
-  /** Proteínas de cada alimento, según su nombre y sus alias. */
-  async function proteinsById(foods: FoodRow[]): Promise<Map<string, Set<Protein>>> {
+  async function aliasesById(foods: FoodRow[]): Promise<Map<string, string>> {
     if (!foods.length) return new Map();
     const rows = await db
       .prepare(`SELECT id, aliases FROM foods WHERE id IN (${foods.map(() => '?').join(', ')})`)
       .bind(...foods.map((f) => f.id))
       .all<{ id: string; aliases: string | null }>();
-    const aliases = new Map(rows.results.map((r) => [r.id, r.aliases ?? '']));
+    return new Map(rows.results.map((r) => [r.id, r.aliases ?? '']));
+  }
+
+  /** Proteínas de cada alimento, según su nombre y sus alias. */
+  async function proteinsById(foods: FoodRow[]): Promise<Map<string, Set<Protein>>> {
+    const aliases = await aliasesById(foods);
     return new Map(foods.map((f) => [f.id, foodProteins(f.name_es, aliases.get(f.id) ?? '')]));
   }
 
-  async function resolveFood(name: string, matchId: string | null): Promise<FoodRow | null> {
+  type Resolved = { food: FoodRow; sure: boolean } | null;
+  async function resolveFood(name: string, matchId: string | null): Promise<Resolved> {
     if (matchId) {
       const match = freqIds.has(matchId)
         ? frequent.find((f) => f.id === matchId)!
         : await foodById(db, userId, matchId);
-      if (match && !proteinConflict(name, (await proteinsById([match])).get(match.id)!)) return match;
+      if (match && !proteinConflict(name, (await proteinsById([match])).get(match.id)!))
+        return { food: match, sure: true };
     }
-    const exact = (await searchFoods(db, userId, name, 1))[0];
-    if (exact) return exact;
+    // La búsqueda acepta prefijos («sal» → «Salmón») y platillos que contienen la palabra: aquí hace falta el alimento.
+    const hits = await searchFoods(db, userId, name, 12);
+    const aliases = await aliasesById(hits);
+    const same = hits.filter((f) => isSameFood(name, f.name_es, aliases.get(f.id)));
+    if (same.length) {
+      // Los gramos son de lo que está en el plato: entre crudo y cocido, el cocido.
+      const cooked = isRaw(same[0].name_es) && !isRaw(name) ? same.find((f) => !isRaw(f.name_es)) : undefined;
+      return { food: cooked ?? same[0], sure: true };
+    }
+    const asked = foodTokens(name).map((g) => g.map(fold));
+    const whole = hits.filter((f) => {
+      if (isOnlyExtra(name, f.name_es)) return false;
+      const has = new Set(
+        foodTokens(`${f.name_es} ${aliases.get(f.id) ?? ''}`)
+          .flat()
+          .map(fold),
+      );
+      return asked.every((g) => g.some((t) => has.has(t)));
+    });
+    const near = whole.find((f) => f.owner === 'global') ?? whole[0];
+    if (near) return { food: near, sure: false };
     // Un parecido nunca cambia la proteína: atún no se registra como pollo.
     const similar = await searchFoodsSemantic(env, name, 5, userId);
     const proteins = await proteinsById(similar);
     const allowed = similar.filter((f) => !proteinConflict(name, proteins.get(f.id)!));
-    return allowed.find((f) => sharesProtein(name, proteins.get(f.id)!)) ?? allowed[0] ?? null;
+    const close = allowed.find((f) => sharesProtein(name, proteins.get(f.id)!)) ?? allowed[0];
+    return close ? { food: close, sure: false } : null;
   }
 
   let photoKey: string | undefined;
@@ -304,6 +331,7 @@ export async function parseMeal(
     await env.PHOTOS.put(photoKey, bytes, { httpMetadata: { contentType } });
   }
 
+  const found = (r: Resolved) => ({ food: r?.food ?? null, sure: r?.sure ?? true });
   const [resolvedItems, resolvedHidden] = await Promise.all([
     Promise.all(
       res.data.items.map(async (i) => ({
@@ -313,7 +341,7 @@ export async function parseMeal(
         unit: i.unit,
         confidence: i.confidence,
         ref: i.ref ?? null,
-        food: await resolveFood(i.name_es, i.match_id),
+        ...found(await resolveFood(i.name_es, i.match_id)),
       })),
     ),
     Promise.all(
@@ -322,7 +350,7 @@ export async function parseMeal(
         rawGrams: h.grams,
         confidence: 0.5,
         ref: h.ref ?? null,
-        food: await resolveFood(h.name_es, null),
+        ...found(await resolveFood(h.name_es, null)),
       })),
     ),
   ]);
@@ -377,6 +405,7 @@ export async function parseMeal(
       confidence: number;
       ref: number | null;
       food: FoodRow | null;
+      sure: boolean;
     },
     counted: number | null = null,
     isStated = false,
@@ -419,7 +448,7 @@ export async function parseMeal(
       food_id: food.id,
       food_name: food.name_es,
       nutrients: nutrientsFor(food, grams),
-      ...(clampFlag ? { flag: clampFlag } : {}),
+      ...(clampFlag ? { flag: clampFlag } : !entry.sure ? { flag: 'por_confirmar' as const } : {}),
       ...(calFactor != null ? { calibrated: true as const, cal_factor: calFactor } : {}),
     };
   }

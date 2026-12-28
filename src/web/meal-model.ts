@@ -47,6 +47,8 @@ export type Template = {
     grams_source?: GramSource | null;
     ai_confidence?: number | null;
     cal_factor?: number | null;
+    /** Alimento completo; falta en respuestas de un servidor anterior. */
+    food?: FoodLite | null;
   }[];
   times: number;
 };
