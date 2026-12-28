@@ -30,6 +30,24 @@ export async function isConfirmedAdultProfile(): Promise<boolean | null> {
   }
 }
 
+const LATER_KEY = 'brazada.consent_later';
+
+/** La persona eligió seguir sin dar el permiso: Hoy deja de mandarla a la pantalla y muestra un aviso. */
+export function consentPostponed(): boolean {
+  try {
+    return localStorage.getItem(LATER_KEY) === CONSENT_VERSION;
+  } catch {
+    return false;
+  }
+}
+export function postponeConsent(): void {
+  try {
+    localStorage.setItem(LATER_KEY, CONSENT_VERSION);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 /** Hay perfil local ya creado pero sin consentimiento vigente (usuario previo, versión vieja o permiso retirado). */
 export async function needsConsent(): Promise<boolean> {
   try {

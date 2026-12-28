@@ -369,6 +369,10 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
             </span>
           </label>
           <p class="muted">Al continuar confirmas que leíste este aviso.</p>
+          <p class="muted">
+            ¿No quieres continuar? Puedes <a href="/perfil">cerrar sesión</a> o{' '}
+            <a href="/perfil/datos">eliminar tu cuenta</a>.
+          </p>
         </section>
       )}
 

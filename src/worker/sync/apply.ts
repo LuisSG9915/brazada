@@ -441,6 +441,17 @@ const FOOD_COLS = NUTRIENT_KEYS.join(', ');
 
 async function derive(db: D1Database, userId: string, name: EntityName, data: Row, ctx: MutationCtx) {
   const s = scoped(db, userId);
+  if (name === 'profile' && data.health_consent_at != null) {
+    // Un permiso ya retirado no vuelve porque lo reenvíe un teléfono que no se había enterado: hay que aceptarlo de nuevo.
+    const cur = await db
+      .prepare('SELECT consent_withdrawn_at AS at FROM profiles WHERE user_id = ?')
+      .bind(userId)
+      .first<{ at: string | null }>();
+    if (cur?.at && Date.parse(String(data.health_consent_at)) <= Date.parse(cur.at)) {
+      data.health_consent_at = null;
+      data.health_consent_version = null;
+    }
+  }
   if (name === 'profile' && data.ed_screen_positive != null && data.ed_screen_positive !== 1) {
     // Un positivo reciente no se borra repitiendo el cuestionario: se conserva el resultado y su fecha.
     const cur = await db

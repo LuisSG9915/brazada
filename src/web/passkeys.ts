@@ -9,8 +9,8 @@ import { apiFetch, apiJson } from './api';
 /** La persona cerró el diálogo del sistema: no es un error. */
 const cancelled = (e: unknown) => (e as Error)?.name === 'NotAllowedError' || (e as Error)?.name === 'AbortError';
 
-/** true si entró; false si canceló. Lanza si falla. */
-export async function loginWithPasskey(): Promise<boolean> {
+/** Quién entró, o null si canceló. Lanza si falla. */
+export async function loginWithPasskey(): Promise<{ userId?: string } | null> {
   const o = await apiJson<{ challenge_id: string; options: PublicKeyCredentialRequestOptionsJSON }>(
     '/api/auth/passkey/options',
     {
@@ -22,7 +22,7 @@ export async function loginWithPasskey(): Promise<boolean> {
   try {
     response = await startAuthentication({ optionsJSON: o.options });
   } catch (e) {
-    if (cancelled(e)) return false;
+    if (cancelled(e)) return null;
     throw e;
   }
   const res = await apiFetch('/api/auth/passkey/verify', {
@@ -30,7 +30,7 @@ export async function loginWithPasskey(): Promise<boolean> {
     body: JSON.stringify({ challenge_id: o.challenge_id, response }),
   });
   if (!res.ok) throw new Error(`passkey ${res.status}`);
-  return true;
+  return ((await res.json().catch(() => null)) as { userId?: string } | null) ?? {};
 }
 
 export async function registerPasskey(name: string): Promise<boolean> {

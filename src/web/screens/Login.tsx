@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { loginWithPasskey } from '../passkeys';
 import { apiFetch } from '../api';
+import { claimAccount } from '../db/account';
 import { Mascot } from '../components/Mascot';
 import { useBackHandler } from '../back';
 
@@ -11,6 +12,40 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Este teléfono guarda cambios sin enviar de otra cuenta: se pregunta antes de borrarlos. */
+  const [foreign, setForeign] = useState<{ userId: string; unsent: number } | null>(null);
+
+  async function enter(userId: string | undefined, discard = false) {
+    if (userId) {
+      const { unsent } = await claimAccount(userId, discard);
+      if (unsent > 0) {
+        setForeign({ userId, unsent });
+        return;
+      }
+    }
+    onDone();
+  }
+
+  async function cancelForeign() {
+    setBusy(true);
+    await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
+    setForeign(null);
+    setStep('email');
+    setCode('');
+    setBusy(false);
+  }
+
+  async function discardForeign() {
+    if (!foreign) return;
+    setBusy(true);
+    try {
+      await enter(foreign.userId, true);
+    } catch {
+      setError('No pudimos borrar los datos de la otra cuenta. Inténtalo de nuevo.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useBackHandler(step === 'code' && !busy, () => {
     setStep('email');
@@ -41,7 +76,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     setError('');
     try {
       const res = await apiFetch('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, code }) });
-      if (res.ok) onDone();
+      if (res.ok) await enter(((await res.json().catch(() => null)) as { userId?: string } | null)?.userId);
       else setError('Código incorrecto o vencido. Revisa el correo o pide uno nuevo.');
     } catch {
       setError('Sin conexión. Revisa tu internet e inténtalo otra vez.');
@@ -54,7 +89,8 @@ export function Login({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError('');
     try {
-      if (await loginWithPasskey()) onDone();
+      const who = await loginWithPasskey();
+      if (who) await enter(who.userId);
     } catch {
       setError('No pudimos entrar con la passkey. Usa tu correo.');
     } finally {
@@ -73,7 +109,21 @@ export function Login({ onDone }: { onDone: () => void }) {
       </div>
 
       <section key={step} class="card login-card tab-panel">
-        {step === 'email' ? (
+        {foreign ? (
+          <div role="alert">
+            <h2>Este teléfono tiene datos de otra cuenta</h2>
+            <p>
+              {foreign.unsent === 1 ? 'Hay 1 cambio' : `Hay ${foreign.unsent} cambios`} de la otra cuenta sin enviar.
+              Para conservar{foreign.unsent === 1 ? 'lo' : 'los'}, cancela y entra primero con esa cuenta.
+            </p>
+            <button type="button" class="btn primary full" disabled={busy} onClick={() => void cancelForeign()}>
+              Cancelar
+            </button>
+            <button type="button" class="btn alert full" disabled={busy} onClick={() => void discardForeign()}>
+              Borrar esos datos y entrar
+            </button>
+          </div>
+        ) : step === 'email' ? (
           <form onSubmit={send}>
             <label for="email">Correo</label>
             <input

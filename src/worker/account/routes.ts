@@ -143,7 +143,7 @@ accountRoutes.post('/delete', async (c) => {
 /** Retirar el consentimiento de datos de salud: el servidor deja de aceptar datos sensibles y el Coach, hasta que se acepte de nuevo. */
 accountRoutes.post('/consent/withdraw', async (c) => {
   await c.env.DB.prepare(
-    `UPDATE profiles SET health_consent_at = NULL, health_consent_version = NULL,
+    `UPDATE profiles SET consent_withdrawn_at = COALESCE(health_consent_at, consent_withdrawn_at), health_consent_at = NULL, health_consent_version = NULL,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), synced_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
      WHERE user_id = ?`,
   )

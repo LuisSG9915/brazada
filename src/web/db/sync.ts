@@ -1,8 +1,9 @@
 import { isPublicPage } from '../public-pages';
 import { aiBlockedMessage } from '../ai-blocked';
 import type { EntityName } from '../../shared/entities';
-import { setSyncStatus } from '../sync-status';
+import { DATA_PULLED_EVENT, setSyncStatus } from '../sync-status';
 import { hydratePreferences } from './preferences';
+import { localOwner, setLocalOwner } from './account';
 import {
   ENTITIES,
   localDb,
@@ -30,6 +31,8 @@ export class SyncAuthError extends Error {
 }
 
 type SyncResponse = {
+  /** Cuenta de la sesión; ausente en servidores anteriores. */
+  user_id?: string;
   applied: string[];
   rejected: { id: string; reason: string }[];
   changes: { entity: EntityName; data: Record<string, unknown> }[];
@@ -111,6 +114,7 @@ async function withAbort<T>(ms: number, fn: (signal: AbortSignal) => Promise<T>)
 
 async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<SyncResponse> {
   const cursor = ((await localDb.meta.get('cursor'))?.value as string | undefined) ?? null;
+  const owner = await localOwner();
   return withAbort(SYNC_TIMEOUT_MS, async (signal) => {
     const res = await fetchFn('/api/sync', {
       method: 'POST',
@@ -119,6 +123,8 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         cursor,
+        // De quién es esta base: si la sesión es de otra cuenta, el servidor responde 409 y no se mezcla nada.
+        ...(owner ? { user_id: owner } : {}),
         // Tablas que esta versión conoce: el servidor no manda filas de otras (romperían la sincronización).
         entities: ENTITIES,
         mutations: batch.map(({ id, entity, op, data, updated_at }) => ({ id, entity, op, data, updated_at })),
@@ -133,17 +139,23 @@ async function postBatch(fetchFn: typeof fetch, batch: OutboxEntry[]): Promise<S
   });
 }
 
+const sameRow = (a: Record<string, unknown> | undefined, b: Record<string, unknown>) =>
+  !!a && Object.keys(b).every((k) => (a[k] ?? null) === (b[k] ?? null));
+
 /**
  * Aplica cambios del servidor. Si hay una mutación pendiente en outbox para la misma
  * (entity, id), no se sobrescribe (incluso si el reloj local va atrasado). Sin pendientes,
  * con updated_at igual gana el servidor (trae valores derivados: nutrientes, carga, Hooper…).
+ * Devuelve cuántas filas cambiaron de verdad: el solape del cursor repite las ya vistas.
  */
-async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
-  if (!changes.length) return;
+async function applyChanges(changes: SyncResponse['changes']): Promise<number> {
+  if (!changes.length) return 0;
+  let changed = 0;
   const keyed = changes.map(({ entity, data }) => ({ entity, data, id: localKey(entity, data) }));
   const profiles: Record<string, unknown>[] = [];
   // Una transacción: pendientes, lecturas y escrituras ven lo mismo y un `save()` concurrente espera.
   await localDb.transaction('rw', localDb.tables, async () => {
+    changed = 0;
     const pending = new Set((await localDb.outbox.toArray()).map((m) => `${m.entity}\u0000${m.id}`));
     const ids = new Map<string, string[]>();
     for (const c of keyed) {
@@ -165,6 +177,7 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
       const cur = current.get(key);
       if (cur?.updated_at && String(cur.updated_at) > String(data.updated_at ?? '')) continue;
       const row = { ...data, id };
+      if (!sameRow(cur, row)) changed++;
       current.set(key, row);
       const list = puts.get(entity) ?? [];
       list.push(row);
@@ -174,16 +187,19 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<void> {
     for (const [entity, rows] of puts) await localDb.table(entity).bulkPut(rows);
   });
   for (const data of profiles) await hydratePreferences(data);
+  return changed;
 }
 
 async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
   let sent = 0;
   let received = 0;
+  let changed = 0;
   let more: boolean;
   let pulls = 0;
   do {
     const batch = await localDb.outbox.orderBy('seq').limit(SYNC_BATCH).toArray();
     const res = await postBatch(fetchFn, batch);
+    if (res.user_id && !(await localOwner())) await setLocalOwner(res.user_id);
     const rejectedIds = new Map(res.rejected.map((r) => [r.id, r.reason]));
     const at = new Date().toISOString();
     await localDb.transaction(
@@ -221,13 +237,14 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
       },
     );
     // El cursor avanza solo después de aplicar: si la app muere a la mitad, el siguiente pull lo repite.
-    await applyChanges(res.changes);
+    changed += await applyChanges(res.changes);
     if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
     sent += batch.length;
     received += res.changes.length;
     more = res.more === true;
     // Tope por corrida: un servidor que siempre diga «hay más» no deja el ciclo girando.
   } while (((await localDb.outbox.count()) > 0 || more) && ++pulls < 100);
+  if (changed > 0 && typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_PULLED_EVENT));
   return { sent, received };
 }
 

@@ -11,7 +11,21 @@ export const AI_NAME_MAX = 200;
  * `save()` (web/db/local.ts) para que guardar ánimo o check-in no borre datos del reloj del teléfono.
  */
 export const KEEP_IF_NULL: Partial<Record<EntityName, string[]>> = {
-  profile: ['mascot_name', 'detail_mode', 'movement_profile', 'allergies', 'conditions', 'medications'],
+  profile: [
+    'mascot_name',
+    'detail_mode',
+    'movement_profile',
+    'allergies',
+    'conditions',
+    'medications',
+    // Seguridad y permiso: un teléfono con el perfil anterior al cuestionario manda null y no debe borrarlos.
+    // Retirar el permiso tiene su propia ruta (account/consent/withdraw).
+    'ed_screen_positive',
+    'ed_screen_at',
+    'health_disclaimer_at',
+    'health_consent_at',
+    'health_consent_version',
+  ],
   recipe: ['is_combo'],
   // Al editar una comida, una pantalla que no conoce estos datos manda null y no debe borrarlos.
   meal_item: ['cal_factor', 'grams_source', 'ai_name', 'ai_food_id'],

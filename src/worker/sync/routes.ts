@@ -7,6 +7,8 @@ import { applyMutations, changesSince, staleRows } from './apply';
 export const MAX_MUTATIONS = 200;
 
 const body = z.object({
+  /** Cuenta dueña de la base local; ausente en versiones anteriores. */
+  user_id: z.string().max(64).optional(),
   cursor: z.string().refine(isIsoDateTime).nullable(),
   /** Entidades que conoce el cliente; ausente en versiones anteriores a los hábitos. */
   entities: z.array(z.string().max(40)).max(100).optional(),
@@ -30,6 +32,8 @@ syncRoutes.post('/', async (c) => {
   }
   const parsed = body.safeParse(raw);
   if (!parsed.success) return c.json({ error: 'peticion_invalida' }, 400);
+  // La sesión cambió de cuenta sin limpiar el teléfono: ni se guardan sus cambios ni se le mandan los de esta.
+  if (parsed.data.user_id && parsed.data.user_id !== c.var.userId) return c.json({ error: 'otra_cuenta' }, 409);
   const { applied, rejected, stale } = await applyMutations(
     c.env.DB,
     c.var.userId,
@@ -43,5 +47,12 @@ syncRoutes.post('/', async (c) => {
   );
   // Lo que perdió el last-write-wins vuelve con la fila ganadora aunque su synced_at quede antes del cursor.
   const winners = await staleRows(c.env.DB, c.var.userId, stale);
-  return c.json({ applied, rejected, changes: [...changes, ...winners], cursor: cursor || parsed.data.cursor, more });
+  return c.json({
+    user_id: c.var.userId,
+    applied,
+    rejected,
+    changes: [...changes, ...winners],
+    cursor: cursor || parsed.data.cursor,
+    more,
+  });
 });
