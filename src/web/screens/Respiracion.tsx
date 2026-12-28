@@ -10,6 +10,7 @@ import { IconBack } from '../components/Icons';
 import { useWakeLock } from '../pool-shared';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { MOOD_LOW, SOS, type Suggestion } from '../../shared/breath/recommender';
+import { useBreathCare } from '../breath/use-care';
 import { useSuggestion } from '../breath/use-suggestion';
 import {
   BREATH_PATTERNS,
@@ -112,7 +113,8 @@ export function Respiracion() {
   const [minutes, setMinutes] = useState(DURATIONS.includes(qMinutes) ? qMinutes : 1);
   /** Solo para arranque automático desde URL `?t=sos&go=1` (los clics arrancan síncronamente). */
   const [urlAutoGo, setUrlAutoGo] = useState(qTrigger === 'sos' && query.get('go') === '1');
-  const suggestion = useSuggestion();
+  const care = useBreathCare();
+  const suggestion = useSuggestion(care);
   const [prefs, setPrefs] = useState(() => loadPrefs());
   const [moodBefore, setMoodBefore] = useState<number | null>(null);
   const [moodAfter, setMoodAfter] = useState<number | null>(null);

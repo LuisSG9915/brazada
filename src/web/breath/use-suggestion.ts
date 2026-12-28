@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { useEnergy } from '../use-energy';
 import { hourInTz, todayLocal } from '../today';
+import { careSuggestion, type BreathCare } from '../../shared/breath/care';
 import { recommend, type Recommendation } from '../../shared/breath/recommender';
 
 type Context = { lastWorkoutEndMs: number | null; sleepH: number | null; mood: number | null; stress: number | null };
@@ -29,8 +30,8 @@ export function minutesSinceLastWorkout(rows: WorkoutRow[], nowMs: number): numb
   return end === null || end > nowMs ? null : (nowMs - end) / 60_000;
 }
 
-/** «Sugerido ahora» con lo guardado en el teléfono (sin red). null mientras carga. */
-export function useSuggestion(): Recommendation | null {
+/** «Sugerido ahora» con lo guardado en el teléfono (sin red). null mientras carga, también el cuidado del perfil. */
+export function useSuggestion(care: BreathCare | null): Recommendation | null {
   const date = todayLocal();
   const energy = useEnergy(date);
   const [ctx, setCtx] = useState<Context | null>(null);
@@ -71,19 +72,22 @@ export function useSuggestion(): Recommendation | null {
 
   return useMemo(
     () =>
-      ctx
-        ? recommend({
-            sleepH: ctx.sleepH,
-            mood: ctx.mood,
-            stress: ctx.stress,
-            minutesSinceWorkout:
-              ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now
-                ? null
-                : (now - ctx.lastWorkoutEndMs) / 60_000,
-            hour: hourInTz(undefined, new Date(now)),
-            energyLevel: energy?.level ?? null,
-          })
+      ctx && care
+        ? careSuggestion(
+            recommend({
+              sleepH: ctx.sleepH,
+              mood: ctx.mood,
+              stress: ctx.stress,
+              minutesSinceWorkout:
+                ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now
+                  ? null
+                  : (now - ctx.lastWorkoutEndMs) / 60_000,
+              hour: hourInTz(undefined, new Date(now)),
+              energyLevel: energy?.level ?? null,
+            }),
+            care,
+          )
         : null,
-    [ctx, energy, now],
+    [ctx, care, energy, now],
   );
 }
