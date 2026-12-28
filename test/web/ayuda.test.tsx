@@ -38,6 +38,8 @@ it('sin texto no envía y pide escribir algo', () => {
   render(<Ayuda />);
   send();
   expect(screen.getByRole('alert').textContent).toMatch(/Escribe/);
+  write('Ya escribí');
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(apiFetch).not.toHaveBeenCalled();
 });
 

@@ -6311,6 +6311,13 @@ header.subbar > .link,
   font-size: 0.8rem;
 }
 
+.help-alt {
+  margin-top: 0.9rem;
+}
+.error-groups .btn {
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+}
 .feedback-text {
   margin: 0;
   white-space: pre-wrap;

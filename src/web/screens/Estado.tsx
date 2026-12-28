@@ -7,7 +7,12 @@ import { getUserTz } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
 import type { StatusReport } from '../../shared/status';
 
-const usd = (n: number) => n.toFixed(2);
+const usd = (n: number) => (n > 0 && n < 0.01 ? '<0.01' : n.toFixed(2));
+/** Hora local en que cambia el día UTC y la IA vuelve. */
+const resetTime = (day: string) =>
+  new Intl.DateTimeFormat('es-MX', { timeZone: getUserTz(), timeStyle: 'short' }).format(
+    new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000),
+  );
 const when = (iso: string) =>
   new Intl.DateTimeFormat('es-MX', { timeZone: getUserTz(), dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(iso),
@@ -60,7 +65,7 @@ export function Estado() {
             <h2>Gasto en IA</h2>
             {report.ai.paused && (
               <p class="banner banner-alert" role="alert">
-                La IA está en pausa para todos: se alcanzó el tope de hoy. Vuelve a las 00:00 UTC.
+                La IA está en pausa para todos: se alcanzó el tope de hoy. Vuelve a las {resetTime(report.ai.today.day)}
               </p>
             )}
             <p>

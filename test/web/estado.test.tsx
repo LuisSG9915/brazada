@@ -26,10 +26,16 @@ it('muestra el gasto de hoy contra el tope y dice cuando no hay errores', async 
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('un gasto muy chico no se muestra como cero', async () => {
+  serve({ ...base, ai: { ...base.ai, days: [{ day: '2026-12-26', cost_usd: 0.004, runs: 1 }] } });
+  render(<Estado />);
+  expect(await screen.findByText('<0.01 USD · 1 uso')).toBeTruthy();
+});
+
 it('avisa cuando la IA está en pausa', async () => {
   serve({ ...base, ai: { ...base.ai, paused: true } });
   render(<Estado />);
-  expect((await screen.findByRole('alert')).textContent).toMatch(/IA está en pausa/);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/IA está en pausa.*Vuelve a las 6:00/);
 });
 
 it('lista cada error con cuántas veces pasó, dónde y de qué lado', async () => {

@@ -66,7 +66,7 @@ export function FeedbackInbox() {
                     <p class="muted">{it.device}</p>
                   </details>
                 )}
-                <a href={`mailto:${it.email}?subject=${encodeURIComponent('Tu mensaje en Tali Fitness')}`}>
+                <a class="btn" href={`mailto:${it.email}?subject=${encodeURIComponent('Tu mensaje en Tali Fitness')}`}>
                   Contestar a {it.email}
                 </a>
                 <button type="button" class="btn" disabled={busy === it.id} onClick={() => void resolve(it)}>

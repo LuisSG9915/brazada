@@ -72,7 +72,7 @@ export function Ayuda() {
             <p role="status">
               Recibimos tu mensaje. Gracias. Si hace falta, te contestamos al correo con el que entras.
             </p>
-            <button type="button" class="btn" onClick={() => setState('edit')}>
+            <button type="button" class="btn full" onClick={() => setState('edit')}>
               Escribir otro
             </button>
           </>
@@ -105,7 +105,10 @@ export function Ayuda() {
               maxLength={FEEDBACK_MAX}
               value={message}
               aria-describedby="ayuda-nota"
-              onInput={(e) => setMessage(e.currentTarget.value)}
+              onInput={(e) => {
+                setMessage(e.currentTarget.value);
+                setError('');
+              }}
             />
             <p class="muted" id="ayuda-nota">
               Si algo falla, dinos en qué pantalla y qué esperabas. Enviamos también tu correo y el modelo de tu
@@ -126,7 +129,7 @@ export function Ayuda() {
             </button>
           </form>
         )}
-        <p class="muted">
+        <p class="muted help-alt">
           También puedes escribir a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a>.
         </p>
       </section>
