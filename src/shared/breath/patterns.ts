@@ -17,6 +17,8 @@ export type BreathPattern = {
   phases: Phase[];
   /** Por dónde entra y sale el aire. */
   airway: { in: Airway; out: Airway };
+  /** Indicación de técnica que sustituye a la de vía de aire en esa fase. */
+  hints?: Partial<Record<PhaseType, string>>;
   /** Tema visual atenuado y cálido (sin luz azul antes de acostarte). */
   night?: boolean;
   /** Solo se ofrece si la persona lo elige expresamente. */
@@ -40,7 +42,19 @@ export function boxPhases(seconds: number): Phase[] {
   ];
 }
 
-export type CatalogPatternId = 'caja' | '478' | 'suave' | 'suspiro' | 'coherente' | 'bajar' | 'activacion';
+export type CatalogPatternId =
+  | 'caja'
+  | '478'
+  | 'suave'
+  | 'suspiro'
+  | 'coherente'
+  | 'bajar'
+  | 'activacion'
+  | 'abdominal'
+  | 'labios'
+  | 'pausa_breve'
+  | 'descanso_exhalar'
+  | 'oceanica';
 
 export const BREATH_PATTERNS: Record<CatalogPatternId, BreathPattern> = {
   caja: {
@@ -126,10 +140,84 @@ export const BREATH_PATTERNS: Record<CatalogPatternId, BreathPattern> = {
     safety:
       'Hazla sentado/a, nunca en el agua ni manejando. Si sientes mareo u hormigueo, para y respira normal. No la uses con embarazo, epilepsia o problemas del corazón.',
   },
+  abdominal: {
+    label: 'Para empezar 3-4',
+    intent: 'calmar',
+    description: 'Lleva el aire al abdomen, sin esfuerzo ni pausas. Un buen primer ritmo.',
+    phases: [
+      { type: 'inhale', ms: 3000 },
+      { type: 'exhale', ms: 4000 },
+    ],
+    airway: { in: 'nariz', out: 'nariz' },
+    hints: { inhale: 'Por la nariz, hacia el abdomen' },
+    minorAllowed: true,
+  },
+  labios: {
+    label: 'Labios fruncidos 2-4',
+    intent: 'recuperar',
+    description: 'Inhala por la nariz y suelta el aire despacio, con los labios casi cerrados.',
+    phases: [
+      { type: 'inhale', ms: 2000 },
+      { type: 'exhale', ms: 4000 },
+    ],
+    airway: { in: 'nariz', out: 'boca' },
+    hints: { exhale: 'Como si soplaras una vela sin apagarla' },
+    minorAllowed: true,
+  },
+  pausa_breve: {
+    label: 'Pausa breve 4-2-6',
+    intent: 'calmar',
+    description: 'Una pausa corta y cómoda antes de una exhalación larga.',
+    phases: [
+      { type: 'inhale', ms: 4000 },
+      { type: 'hold', ms: 2000 },
+      { type: 'exhale', ms: 6000 },
+    ],
+    airway: { in: 'nariz', out: 'nariz' },
+    minorAllowed: true,
+  },
+  descanso_exhalar: {
+    label: 'Descanso al exhalar 5-5-2',
+    intent: 'equilibrio',
+    description: 'Respiración pareja con un descanso corto después de soltar el aire.',
+    phases: [
+      { type: 'inhale', ms: 5000 },
+      { type: 'exhale', ms: 5000 },
+      { type: 'hold', ms: 2000 },
+    ],
+    airway: { in: 'nariz', out: 'nariz' },
+    minorAllowed: true,
+  },
+  oceanica: {
+    label: 'Oceánica 5-5',
+    intent: 'enfoque',
+    description: 'Respiración pareja con un sonido muy suave en la garganta, que solo oyes tú.',
+    phases: [
+      { type: 'inhale', ms: 5000 },
+      { type: 'exhale', ms: 5000 },
+    ],
+    airway: { in: 'nariz', out: 'nariz' },
+    hints: { inhale: 'Con un roce suave en la garganta', exhale: 'Con un roce suave en la garganta' },
+    minorAllowed: true,
+  },
 };
 
 /** Ids guardables en `practice_logs.pattern`: los originales primero, luego los nuevos y `libre` (fases propias). */
-export const PATTERN_IDS = ['caja', '478', 'suave', 'suspiro', 'coherente', 'bajar', 'activacion', 'libre'] as const;
+export const PATTERN_IDS = [
+  'caja',
+  '478',
+  'suave',
+  'suspiro',
+  'coherente',
+  'bajar',
+  'activacion',
+  'abdominal',
+  'labios',
+  'pausa_breve',
+  'descanso_exhalar',
+  'oceanica',
+  'libre',
+] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
 
 const DEFAULT_MINUTES: Partial<Record<PatternId, number>> = { coherente: 5, suspiro: 1.5, activacion: 1 };
@@ -147,8 +235,10 @@ export function patternsByIntent(intent: BreathIntent): CatalogPatternId[] {
 
 /** Micro-indicación bajo la fase («Por la nariz»…); null en retenciones. */
 export function airwayHint(id: CatalogPatternId, type: PhaseType): string | null {
-  const { airway } = BREATH_PATTERNS[id];
+  const { airway, hints } = BREATH_PATTERNS[id];
   if (type === 'hold') return null;
+  const own = hints?.[type];
+  if (own) return own;
   const way = type === 'exhale' ? airway.out : airway.in;
   if (way === 'nariz') return 'Por la nariz';
   return type === 'exhale' ? 'Suelta suave por la boca' : 'Por la boca';

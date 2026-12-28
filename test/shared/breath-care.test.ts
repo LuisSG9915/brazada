@@ -49,3 +49,8 @@ it('no nombra la condición a quien la marcó ni inventa que marcó algo', () =>
 it('la noche va de 21:00 a 4:59', () => {
   expect([20, 21, 0, 4, 5].map(isNightHour)).toEqual([false, true, true, true, false]);
 });
+
+it('los ritmos nuevos con retención tienen equivalente', () => {
+  expect(care.holdFreePattern('pausa_breve')).toBe('suave');
+  expect(care.holdFreePattern('descanso_exhalar')).toBe('coherente');
+});

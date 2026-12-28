@@ -153,3 +153,8 @@ it('el motivo no presume una causa', () => {
   const { reason } = sugiere([...filas('coherente', DIA, mas(0)), ...filas('suave', DIA, mas(1))]);
   expect(reason).not.toMatch(/ayud|funcion|cura|trata|ansiedad/i);
 });
+
+it('los ritmos nuevos no entran en la sugerencia, por buenas que sean sus sesiones', () => {
+  const rows = ['abdominal', 'labios', 'oceanica'].flatMap((id) => filas(id, DIA, mas(3)));
+  expect(sugiere([...rows, ...filas('coherente', DIA, mas(0))])).toEqual(regla());
+});

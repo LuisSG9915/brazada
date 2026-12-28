@@ -18,6 +18,7 @@ import {
   patternCycleMs,
   patternsByIntent,
   resolvePhases,
+  type CatalogPatternId,
 } from '../../src/shared/breath/patterns';
 
 const ok: Phase[] = [
@@ -227,7 +228,21 @@ describe('catálogo de patrones', () => {
   it('ids estables: los tres originales primero, luego los nuevos y libre', () => {
     expect(PATTERN_IDS.slice(0, 3)).toEqual(['caja', '478', 'suave']);
     expect([...PATTERN_IDS].sort()).toEqual(
-      ['activacion', 'bajar', 'caja', 'coherente', 'libre', '478', 'suave', 'suspiro'].sort(),
+      [
+        'abdominal',
+        'activacion',
+        'bajar',
+        'caja',
+        'coherente',
+        'descanso_exhalar',
+        'labios',
+        'libre',
+        'oceanica',
+        'pausa_breve',
+        '478',
+        'suave',
+        'suspiro',
+      ].sort(),
     );
   });
 
@@ -374,6 +389,52 @@ it('duración inicial de cada ritmo', () => {
     coherente: 5,
     bajar: 3,
     activacion: 1,
+    abdominal: 3,
+    labios: 3,
+    pausa_breve: 3,
+    descanso_exhalar: 3,
+    oceanica: 3,
     libre: 3,
   });
+});
+
+it('los cinco ritmos nuevos tienen los tiempos del diseño', () => {
+  const secs = (id: CatalogPatternId) => BREATH_PATTERNS[id].phases.map((p) => [p.type, p.ms / 1000]);
+  expect(secs('abdominal')).toEqual([
+    ['inhale', 3],
+    ['exhale', 4],
+  ]);
+  expect(secs('labios')).toEqual([
+    ['inhale', 2],
+    ['exhale', 4],
+  ]);
+  expect(secs('pausa_breve')).toEqual([
+    ['inhale', 4],
+    ['hold', 2],
+    ['exhale', 6],
+  ]);
+  expect(secs('descanso_exhalar')).toEqual([
+    ['inhale', 5],
+    ['exhale', 5],
+    ['hold', 2],
+  ]);
+  expect(secs('oceanica')).toEqual([
+    ['inhale', 5],
+    ['exhale', 5],
+  ]);
+});
+
+it('la indicación propia sustituye a la general solo en su fase', () => {
+  expect(airwayHint('abdominal', 'inhale')).toBe('Por la nariz, hacia el abdomen');
+  expect(airwayHint('abdominal', 'exhale')).toBe('Por la nariz');
+  expect(airwayHint('labios', 'inhale')).toBe('Por la nariz');
+  expect(airwayHint('labios', 'exhale')).toBe('Como si soplaras una vela sin apagarla');
+  expect(airwayHint('oceanica', 'inhale')).toBe('Con un roce suave en la garganta');
+  expect(airwayHint('oceanica', 'exhale')).toBe('Con un roce suave en la garganta');
+  expect(airwayHint('pausa_breve', 'hold')).toBeNull();
+});
+
+it('Labios fruncidos no se acelera por debajo de 4 s', () => {
+  expect(applyTempo(BREATH_PATTERNS.labios.phases, -1000)).not.toBeNull();
+  expect(applyTempo(BREATH_PATTERNS.labios.phases, -1500)).toBeNull();
 });

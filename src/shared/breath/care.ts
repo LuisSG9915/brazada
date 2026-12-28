@@ -41,7 +41,12 @@ export function withoutHolds(phases: readonly Phase[]): Phase[] | null {
   return isValidPhases(next) ? next : null;
 }
 
-const HOLD_FREE: Partial<Record<PatternId, CatalogPatternId>> = { '478': 'suave', caja: 'coherente' };
+const HOLD_FREE: Partial<Record<PatternId, CatalogPatternId>> = {
+  '478': 'suave',
+  caja: 'coherente',
+  pausa_breve: 'suave',
+  descanso_exhalar: 'coherente',
+};
 
 export function holdFreePattern<T extends PatternId>(id: T): T | CatalogPatternId {
   return HOLD_FREE[id] ?? id;
