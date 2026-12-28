@@ -4,6 +4,9 @@ import type { StatusReport } from '../../src/shared/status';
 
 const apiJson = vi.fn();
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: unknown[]) => apiJson(...a), apiFetch: vi.fn() }));
+/** La bandeja de mensajes pide lo suyo aparte. */
+const serve = (r: StatusReport) =>
+  apiJson.mockImplementation(async (path: string) => (path === '/api/status' ? r : []));
 import { Estado } from '../../src/web/screens/Estado';
 
 const today = { day: '2026-12-28', cost_usd: 0.254, runs: 12 };
@@ -16,7 +19,7 @@ beforeEach(() => {
 });
 
 it('muestra el gasto de hoy contra el tope y dice cuando no hay errores', async () => {
-  apiJson.mockResolvedValue(base);
+  serve(base);
   render(<Estado />);
   expect(await screen.findByText(/Hoy: 0\.25 de 1\.00 USD/)).toBeTruthy();
   expect(screen.getByText(/Sin errores en los últimos 30 días/)).toBeTruthy();
@@ -24,7 +27,7 @@ it('muestra el gasto de hoy contra el tope y dice cuando no hay errores', async 
 });
 
 it('avisa cuando la IA está en pausa', async () => {
-  apiJson.mockResolvedValue({ ...base, ai: { ...base.ai, paused: true } });
+  serve({ ...base, ai: { ...base.ai, paused: true } });
   render(<Estado />);
   expect((await screen.findByRole('alert')).textContent).toMatch(/IA está en pausa/);
 });
@@ -37,7 +40,7 @@ it('lista cada error con cuántas veces pasó, dónde y de qué lado', async () 
     last_at: '2026-12-28T10:00:00Z',
     stack: 'en Progreso.tsx',
   };
-  apiJson.mockResolvedValue({
+  serve({
     ...base,
     errors: {
       last_24h: 4,

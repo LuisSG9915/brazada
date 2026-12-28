@@ -6311,6 +6311,22 @@ header.subbar > .link,
   font-size: 0.8rem;
 }
 
+.feedback-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.faq summary {
+  padding: 0.75rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.faq p {
+  margin: 0 0 0.75rem;
+}
+.faq + .faq {
+  border-top: 1px solid var(--border);
+}
+
 /* Índice de Perfil: una fila por sección. */
 .settings-list {
   list-style: none;

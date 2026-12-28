@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { navigateBack } from '../back';
+import { FeedbackInbox } from '../components/FeedbackInbox';
 import { IconBack } from '../components/Icons';
 import { getUserTz } from '../today';
 import { formatShortDateEs } from '../../shared/dates';
@@ -54,6 +55,7 @@ export function Estado() {
       {!report && !error && <p class="muted">Cargando…</p>}
       {report && (
         <>
+          <FeedbackInbox />
           <section class="card" aria-label="Gasto en IA">
             <h2>Gasto en IA</h2>
             {report.ai.paused && (

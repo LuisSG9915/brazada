@@ -57,6 +57,7 @@ const Respiracion = lazy(() => import('./screens/Respiracion').then((m) => m.Res
 const RespiracionIntensa = lazy(() => import('./screens/RespiracionIntensa').then((m) => m.RespiracionIntensa));
 const BuenasNoches = lazy(() => import('./screens/BuenasNoches').then((m) => m.BuenasNoches));
 const Estado = lazy(() => import('./screens/Estado').then((m) => m.Estado));
+const Ayuda = lazy(() => import('./screens/Ayuda').then((m) => m.Ayuda));
 const MedicionUx = lazy(() => import('./screens/MedicionUx').then((m) => m.MedicionUx));
 const Descubre = lazy(() => import('./screens/Descubre').then((m) => m.Descubre));
 
@@ -391,6 +392,7 @@ export function App() {
               <Route path="/revisar" component={RevisarAlimentos} />
               <Route path="/uso" component={MedicionUx} />
               <Route path="/estado" component={Estado} />
+              <Route path="/ayuda" component={Ayuda} />
               <Route path="/compartir" component={CompartirRoute} />
               <Route path="/coach" component={Coach} />
               <Route path="/plan" component={PlanRoute} />

@@ -814,6 +814,15 @@ export function Perfil({
                 </a>
               </li>
             ))}
+            <li>
+              <a href="/ayuda">
+                <span>
+                  <strong>Ayuda y reportes</strong>
+                  <span class="muted">Dudas frecuentes y cómo avisarnos si algo falla</span>
+                </span>
+                <IconChevronRight size={18} />
+              </a>
+            </li>
           </ul>
           {isReviewer && (
             <section class="card">

@@ -49,6 +49,7 @@ const TABLES: Record<string, string> = {
   meal_reminders: 'SELECT * FROM meal_reminders WHERE user_id = :uid',
   own_foods: 'SELECT * FROM foods WHERE owner_user_id = :uid ORDER BY id',
   own_exercises: 'SELECT * FROM exercises WHERE owner_user_id = :uid ORDER BY id',
+  feedback: 'SELECT * FROM feedback WHERE user_id = :uid ORDER BY created_at',
   passkeys: 'SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = :uid ORDER BY created_at',
 };
 const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key', 'watch_id']);

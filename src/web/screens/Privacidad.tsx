@@ -1,8 +1,6 @@
 import { IconBack } from '../components/Icons';
 import { navigateBack } from '../back';
-
-/** Correo de contacto para solicitudes de acceso y borrado. Play exige uno visible en la política. */
-const CONTACTO = 'codigos@lectal.app';
+import { CONTACTO } from '../../shared/contact';
 
 /** Política de privacidad pública (sin sesión). Su URL va en Play Console y en strings.xml de Android. */
 export function Privacidad() {
@@ -140,6 +138,12 @@ export function Privacidad() {
           <strong>Errores técnicos.</strong> Si la app o el servidor fallan, guardamos el mensaje y el detalle técnico
           del error y en qué parte ocurrió, sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números
           largos). Los conservamos 30 días y solo sirven para corregir fallas.
+        </p>
+        <p>
+          <strong>Mensajes de ayuda.</strong> Si nos escribes desde Perfil → Ayuda y reportes, guardamos tu mensaje con
+          tu cuenta, el tipo de dispositivo y navegador y, si vienes de un error, la pantalla donde ocurrió. Lo lee el
+          equipo de Tali Fitness para ayudarte y corregir fallas, y puede contestarte a tu correo. Lo conservamos hasta
+          180 días o hasta que elimines tu cuenta.
         </p>
         <p>
           <strong>Conteos de uso (opcional).</strong> Solo si lo aceptas, contamos cuántas veces se termina cada paso de

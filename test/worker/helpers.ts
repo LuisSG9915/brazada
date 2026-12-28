@@ -5,6 +5,7 @@ const USER_TABLES = [
   'idempotency_keys',
   'pending_deletions',
   'client_errors',
+  'feedback',
   'ux_counters',
   'ai_spend_daily',
   'auth_ip_requests',
