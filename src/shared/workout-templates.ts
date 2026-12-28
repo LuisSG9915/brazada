@@ -1444,7 +1444,8 @@ export function scaleSwimTemplate(
   const durFactor = opts.durationMin / 45;
   const rawBaseDist = tpl.blocks.reduce((s, b) => s + b.reps * b.distance_m, 0);
   const targetRatio = opts.medianSwimM
-    ? Math.max(0.65, Math.min(1.4, opts.medianSwimM / Math.max(800, rawBaseDist)))
+    ? // Contra la distancia que ya toca por duración: la mediana incluye lo que la persona suele tardar.
+      Math.max(0.65, Math.min(1.4, opts.medianSwimM / Math.max(400, rawBaseDist * durFactor)))
     : 1;
   const scale = durFactor * opts.constraints.volume_factor * targetRatio;
 
@@ -1489,18 +1490,29 @@ export function scaleSwimTemplate(
   });
 
   const targetRpe = Math.max(2, Math.min(tpl.baseRpe, opts.constraints.rpe_max));
+  const estimateBlocks = () =>
+    estimateSeriesDuration(
+      blocks.map((b) => ({
+        reps: b.reps,
+        distanceM: b.distance_m,
+        stroke: b.stroke,
+        restS: b.rest_s,
+        sendOffS: b.send_off_s,
+      })),
+      targetRpe,
+      opts.cssPace100s,
+    );
+  let est = estimateBlocks();
+  // La sesión tiene que caber en el tiempo pedido: se quitan repeticiones del bloque principal más largo.
+  while (est && est.durationMin > opts.durationMin * 1.15) {
+    const longest = blocks
+      .filter((b) => b.block === 'principal' && b.reps > 2)
+      .sort((a, b) => b.reps * b.distance_m - a.reps * a.distance_m)[0];
+    if (!longest) break;
+    longest.reps--;
+    est = estimateBlocks();
+  }
   const totalDistance = blocks.reduce((s, b) => s + b.reps * b.distance_m, 0);
-  const est = estimateSeriesDuration(
-    blocks.map((b) => ({
-      reps: b.reps,
-      distanceM: b.distance_m,
-      stroke: b.stroke,
-      restS: b.rest_s,
-      sendOffS: b.send_off_s,
-    })),
-    targetRpe,
-    opts.cssPace100s,
-  );
 
   const prehab = codes.has('prehab_hombro')
     ? buildShoulderPrehabBlock({ allowedPlaces: opts.allowedPlaces, place: opts.place })

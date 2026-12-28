@@ -53,7 +53,7 @@ import {
 } from '../../shared/readiness';
 import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
 import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
-import { estimateSeriesDuration } from '../../shared/swim';
+import { estimateSeriesDuration, possibleSendOffS } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
 import {
   hasUnsafe,
@@ -1452,7 +1452,8 @@ export async function generateWorkoutSuggestion(
         distance_m: b.distance_m,
         stroke: b.stroke,
         rest_s: b.rest_s,
-        send_off_s: b.send_off_s,
+        // El modelo a veces propone una salida más corta que lo que se tarda en nadar la distancia.
+        send_off_s: possibleSendOffS(b.send_off_s, b.distance_m, b.stroke, ctx.css_pace_100_s),
         // Con perfil, nunca se propone equipo que la persona no tiene.
         equipment: training ? b.equipment.filter((eq) => prefs.equipment?.includes(eq)) : b.equipment,
         ...(b.notes ? { notes: b.notes } : {}),

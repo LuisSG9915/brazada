@@ -3,6 +3,7 @@ import { PLACE_OPTIONS, filterExercises } from '../../shared/exercise-library';
 import { isMobility } from '../../shared/exercise-meta';
 import { eachHint, eachText, plannedWeight, startingWeight } from '../starting-weight-text';
 import { isTimedExercise } from '../../shared/progression';
+import { durationError, measuresError, validReps } from '../../shared/workout-limits';
 import { CoachReader } from '../components/CoachReader';
 import { fmtWeight, weightUnit } from '../../shared/units';
 import { getUnits, inputToKgText, mToSwim, swimToM, swimUnit } from '../units';
@@ -743,15 +744,20 @@ function EntrenoForm({ onDone = () => {}, onRestart }: { onDone?: () => void; on
       setError('Elige qué tan duro fue.');
       return;
     }
-    if (duration > 1440) {
-      setError('Escribe una duración de hasta 1440 minutos.');
+    const outOfRange =
+      durationError(duration) ||
+      measuresError({
+        hr: n(f.hr),
+        swolf: kind === 'rapida' || kind === 'series' ? n(f.swolf) : null,
+        kcal: n(f.kcal),
+        meters: kind === 'rapida' ? n(f.meters) : kind === 'otro' ? (n(km) ?? 0) * 1000 : null,
+      });
+    if (outOfRange) {
+      setError(outOfRange);
       return;
     }
     // El servidor rechazaría estas series: mejor decirlo aquí, con la pantalla abierta.
-    if (
-      isGym &&
-      gym.some((g) => !g.block && counts(g) && !(Number.isInteger(Number(g.reps)) && Number(g.reps) <= 1000))
-    ) {
+    if (isGym && gym.some((g) => !g.block && counts(g) && !validReps(Number(g.reps)))) {
       setError('Las repeticiones van de 1 a 1000, sin decimales.');
       return;
     }

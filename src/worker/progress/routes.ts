@@ -5,6 +5,7 @@ import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
 import { consistency, type Progress, type ProgressDay, type SwimSession, type TdeeStatus } from '../../shared/progress';
 import { findPatterns, forGentleMode, type FindingDay } from '../../shared/findings';
+import { DAY_COMPLETE_SQL } from '../day/complete';
 import { parseSleepStages, scoreAll, stageTotals } from '../../shared/sleep';
 import { MIN_LOGGED_DAYS, MIN_WEIGH_INS, mondayOf, tdeeConfidence } from '../../shared/tdee';
 
@@ -174,6 +175,15 @@ function localDecimalHour(instantIso: string | null, tz: string, expectedLocalDa
   return Math.round(adjusted * 100) / 100;
 }
 
+/**
+ * Suma de un nutriente; null si los alimentos que sí lo informan no cubren al menos el 80 % de las calorías del día:
+ * sumar solo lo conocido haría ver bajo un nutriente que en realidad no se sabe.
+ */
+const coveredSum = (col: 'fiber_g' | 'iron_mg' | 'potassium_mg' | 'magnesium_mg') => {
+  const value = `COALESCE(mi.${col}, f.${col} * mi.grams / 100.0)`;
+  return `CASE WHEN SUM(CASE WHEN ${value} IS NOT NULL THEN COALESCE(mi.kcal, 0) ELSE 0 END) >= 0.8 * SUM(COALESCE(mi.kcal, 0)) THEN SUM(${value}) END`;
+};
+
 /** Días de los últimos 90 con comida, micronutrientes, entreno y biofeedback, para buscar patrones personales. */
 export async function loadFindingDays(db: D1Database, userId: string, end: string): Promise<FindingDay[]> {
   const q = scoped(db, userId);
@@ -188,13 +198,14 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
               SUM(mi.kcal) AS kcal,
               SUM(mi.protein_g) AS protein_g,
               SUM(mi.carbs_g) AS carbs_g,
-              SUM(COALESCE(mi.fiber_g, f.fiber_g * mi.grams / 100.0)) AS fiber_g,
-              SUM(COALESCE(mi.iron_mg, f.iron_mg * mi.grams / 100.0)) AS iron_mg,
-              SUM(COALESCE(mi.potassium_mg, f.potassium_mg * mi.grams / 100.0)) AS potassium_mg,
-              SUM(COALESCE(mi.magnesium_mg, f.magnesium_mg * mi.grams / 100.0)) AS magnesium_mg,
+              ${coveredSum('fiber_g')} AS fiber_g,
+              ${coveredSum('iron_mg')} AS iron_mg,
+              ${coveredSum('potassium_mg')} AS potassium_mg,
+              ${coveredSum('magnesium_mg')} AS magnesium_mg,
               SUM(COALESCE(mi.sodium_mg, f.sodium_mg * mi.grams / 100.0)) AS sodium_mg,
               MAX(${SODIUM_UNKNOWN}) AS sodium_incomplete,
-              MAX(m.eaten_at) AS last_eaten_at
+              MAX(m.eaten_at) AS last_eaten_at,
+              MAX(${DAY_COMPLETE_SQL}) AS complete
          FROM meals m
          LEFT JOIN meal_items mi ON mi.meal_id = m.id AND mi.user_id = :uid AND mi.deleted_at IS NULL
          LEFT JOIN foods f ON f.id = mi.food_id
@@ -274,6 +285,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
     sodium_mg: number | null;
     sodium_incomplete: number | null;
     last_eaten_at: string | null;
+    complete: number | null;
   };
   type WorkoutAgg = {
     local_date: string;
@@ -339,6 +351,7 @@ export async function loadFindingDays(db: D1Database, userId: string, end: strin
       kcal: Math.round(m?.kcal ?? 0),
       protein_g: round1(m?.protein_g ?? 0),
       meals: m?.meals ?? 0,
+      complete: m?.complete === 1,
       workouts: w?.n ?? 0,
       sleep_h: wl?.sleep_h ?? null,
       last_meal_hour: m ? localDecimalHour(m.last_eaten_at, tz, date) : null,

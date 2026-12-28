@@ -2,11 +2,12 @@ import { addDays } from '../shared/dates';
 import { isStrengthSet, type StrengthSet } from '../shared/strength';
 import { listSessions, muscleOf, type SessionOption, type WorkoutRow } from '../shared/exercise-library';
 import { withPlanDose } from '../shared/plan';
-import type { DerivedConstraints, ReadinessSummary } from '../shared/readiness';
+import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from '../shared/readiness';
 import type { RecentLoad } from '../shared/rotation';
 import { needsLowImpact, strengthCatalog } from '../shared/combined-session';
 import { homeCatalog } from '../shared/home-catalog';
 import { missingFor, resolveGear, type ResolvedGear } from '../shared/home-gear';
+import { applyGymProgression } from '../shared/gym-progression';
 import { GOAL_RANGES, type Goal } from '../shared/progression';
 import { allowedPlaces } from '../shared/training-profile';
 import {
@@ -55,6 +56,8 @@ export async function loadLibrary(date: string, durationMin = 45, place?: Place)
   const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
   const goal = String(profile?.goal) in GOAL_RANGES ? (profile!.goal as Goal) : 'mantener';
   const usable = gear ? homeCatalog(catalog, { gear, starting, goal, minRir: minRirFor(planned) }) : catalog;
+  const strength = strengthCatalog(usable, readiness, constraints, beginner);
+  const gymPlaces = gear?.places ?? (tp && acts.includes('gimnasio') ? allowedPlaces(tp, 'gimnasio') : undefined);
   const sessions = listSessions({
     durationMin,
     constraints,
@@ -62,18 +65,35 @@ export async function loadLibrary(date: string, durationMin = 45, place?: Place)
     medianSwimM: readiness.median_swim_m,
     // Sin perfil no se dan por hechas las paletas, igual que en la sugerencia.
     swimEquipment: tp && acts.includes('natacion') ? tp.equipment.natacion : ['aletas', 'pull_buoy', 'snorkel'],
-    catalog: strengthCatalog(usable, readiness, constraints, beginner),
-    ...(gear
-      ? { allowedPlaces: gear.places, home: { catalog, gear } }
-      : tp && acts.includes('gimnasio')
-        ? { allowedPlaces: allowedPlaces(tp, 'gimnasio') }
-        : {}),
+    catalog: strength,
+    ...(gymPlaces ? { allowedPlaces: gymPlaces } : {}),
+    ...(gear ? { home: { catalog, gear } } : {}),
     gymActivity,
   });
   const weighed = { ...starting, ...(gear ? { gear } : {}) };
+  const byId = new Map(strength.map((e) => [e.id, e]));
+  /** Lo que ya se registró sigue avanzando igual que en la sugerencia; lo demás conserva la dosis de la sesión. */
+  const progressed = (w: SuggestedWorkout) =>
+    w.kind !== 'gym'
+      ? w
+      : applyGymProgression(w, {
+          date,
+          goal,
+          durationMin,
+          constraints: planned,
+          sessions: starting.sessions,
+          catalog: byId,
+          holdProgress: shouldHoldProgress(planned),
+          ...(gymPlaces ? { allowedPlaces: gymPlaces } : {}),
+          ...(gear ? { gear } : {}),
+          onlyLogged: true,
+        });
   return {
     gear,
-    sessions: sessions.map((s) => ({ ...s, workout: s.workout && withStartingWeights(s.workout, weighed) })),
+    sessions: sessions.map((s) => ({
+      ...s,
+      workout: s.workout && withStartingWeights(progressed(s.workout), weighed),
+    })),
     catalog: [...catalog, ...ownExercises],
     readiness,
     constraints,

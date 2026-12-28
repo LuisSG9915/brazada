@@ -4,6 +4,7 @@ import { swimToM, swimUnit } from '../units';
 import { setCelebration } from '../celebrate';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
+import { durationError } from '../../shared/workout-limits';
 import { newId } from '../../shared/ids';
 import type { SuggestedSwimBlock, SuggestedWorkout } from '../../shared/workout-templates';
 import { EffortPicker } from '../components/EffortPicker';
@@ -34,6 +35,11 @@ import {
   type SoundMode,
 } from '../workout-audio';
 
+/** Con la app cerrada más que esto ya no se supone que seguía nadando. */
+const AWAY_GRACE_MS = 5 * 60_000;
+/** Cada cuánto se anota que la app sigue viva. */
+const ALIVE_MS = 30_000;
+
 export type SwimDraft = { date?: string; suggestionId?: string | null; workout: SuggestedWorkout };
 
 type State = {
@@ -48,6 +54,8 @@ type State = {
   /** Salió de la pantalla con la sesión a medias: ese rato no cuenta como nado. */
   pausedAtMs?: number | null;
   awayMs?: number;
+  /** Tiempo nadado y repeticiones cronometradas de cada bloque sin salida fija: de ahí sale el ritmo. */
+  swum?: { ms: number; reps: number }[];
   /** La app se cerró con el reloj de salida en marcha: hasta cuántas repeticiones pudo hacer. Se pregunta, no se suman. */
   askMax?: number | null;
   /** La pregunta la abrió «Bloque listo»: lo que se conteste cierra el bloque, y se puede cancelar. */
@@ -96,7 +104,16 @@ const minutesOf = (s: State, at: number): string => {
 type PoolPersisted = State & {
   splashLock?: boolean;
   paceClock?: boolean;
+  /** Última vez que la app estaba abierta: si Android la cerró, desde aquí no fue entreno. */
+  savedAtMs?: number;
 };
+
+/** Ritmo por 100 m del bloque; null si no se cronometró o el número no es de alguien nadando. */
+function pace100(swum: { ms: number; reps: number } | undefined, distanceM: number): number | null {
+  if (!swum?.reps || !(distanceM > 0)) return null;
+  const pace = Math.round((swum.ms / 1000 / swum.reps / distanceM) * 100);
+  return pace >= 40 && pace <= 420 ? pace : null;
+}
 
 const BLOCK_LABEL: Record<string, string> = {
   calentamiento: 'Calentamiento',
@@ -163,14 +180,21 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
         if (cancelled || dirtyRef.current) return;
         const saved = row?.value as PoolPersisted | undefined;
         if (saved && Array.isArray(saved.done) && saved.done.length === blocks.length) {
+          const at = Date.now();
+          const live = saved.phase !== 'summary' && saved.startedAtMs != null && saved.pausedAtMs == null;
+          // La app se cerró sin avisar: el rato desde la última señal cuenta como fuera.
+          const closed =
+            live && saved.savedAtMs != null && at - saved.savedAtMs > AWAY_GRACE_MS ? saved.savedAtMs : null;
+          const lostRep = closed != null && saved.phase === 'swim' && !blocks[saved.block]?.send_off_s;
           const state = resumed(
             {
               block: Math.min(Math.max(0, saved.block ?? 0), blocks.length - 1),
               done: saved.done,
-              phase: saved.phase ?? 'ready',
-              clockAtMs: saved.clockAtMs ?? null,
+              phase: lostRep ? 'ready' : (saved.phase ?? 'ready'),
+              clockAtMs: lostRep ? null : (saved.clockAtMs ?? null),
               startedAtMs: saved.startedAtMs ?? null,
-              pausedAtMs: saved.pausedAtMs ?? null,
+              pausedAtMs: saved.pausedAtMs ?? closed,
+              swum: Array.isArray(saved.swum) ? saved.swum : undefined,
               awayMs: saved.awayMs ?? 0,
               askMax: saved.askMax ?? null,
               closing: saved.closing ?? false,
@@ -180,7 +204,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
               extraMin: saved.extraMin ?? 0,
             },
             blocks,
-            Date.now(),
+            at,
           );
           setS(state);
           if (state.phase === 'summary')
@@ -203,8 +227,15 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   useEffect(() => {
     if (finished.current) return;
     if (!hydrated && !dirtyRef.current) return;
-    const payload: PoolPersisted = { ...s, splashLock, paceClock };
-    void localDb.meta.put({ key: metaKey, value: payload }).catch(() => undefined);
+    const put = () => {
+      if (finished.current) return;
+      const payload: PoolPersisted = { ...s, splashLock, paceClock, savedAtMs: Date.now() };
+      void localDb.meta.put({ key: metaKey, value: payload }).catch(() => undefined);
+    };
+    put();
+    if (s.phase === 'summary' || s.startedAtMs == null) return;
+    const t = setInterval(put, ALIVE_MS);
+    return () => clearInterval(t);
   }, [metaKey, s, splashLock, paceClock, hydrated]);
 
   // Protege contra gestos/botón atrás accidentales en piscina.
@@ -332,10 +363,15 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
 
   function arrive() {
     const reps = done + 1;
-    if (reps >= b.reps) return closeBlock(reps);
+    const ms = s.clockAtMs == null ? 0 : Math.max(0, Date.now() - s.clockAtMs);
+    const swum = blocks.map((_, i) => {
+      const cur = s.swum?.[i] ?? { ms: 0, reps: 0 };
+      return i === s.block && ms > 0 ? { ms: cur.ms + ms, reps: cur.reps + 1 } : cur;
+    });
+    if (reps >= b.reps) return closeBlock(reps, { ...s, swum });
     const counts = s.done.map((v, i) => (i === s.block ? reps : v));
-    if (b.rest_s) updateState({ ...s, done: counts, phase: 'rest', clockAtMs: Date.now() + b.rest_s * 1000 });
-    else updateState({ ...s, done: counts, phase: 'ready', clockAtMs: null });
+    if (b.rest_s) updateState({ ...s, swum, done: counts, phase: 'rest', clockAtMs: Date.now() + b.rest_s * 1000 });
+    else updateState({ ...s, swum, done: counts, phase: 'ready', clockAtMs: null });
   }
 
   function cycleSoundMode() {
@@ -446,14 +482,15 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
   async function submit() {
     setError('');
     const dur = Number(durationMin);
-    if (!Number.isFinite(dur) || dur <= 0) return setError('Escribe cuántos minutos nadaste.');
+    const durError = durationError(dur, 'Escribe cuántos minutos nadaste.');
+    if (durError) return setError(durError);
     if (rpe == null) return setError('Elige qué tan duro fue.');
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
     try {
       const id = newId();
-      const swum = blocks.map((block, i) => ({ block, reps: s.done[i] })).filter((x) => x.reps > 0);
+      const swum = blocks.map((block, i) => ({ block, reps: s.done[i], swum: s.swum?.[i] })).filter((x) => x.reps > 0);
       const total = swimToM(swum.reduce((m, x) => m + x.reps * x.block.distance_m, 0));
       const main = swum.find((x) => x.block.block === 'principal') ?? swum[0];
       const swimDate = draft.date ?? queryDate() ?? todayLocal();
@@ -484,7 +521,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
             source: 'manual',
           });
           let ord = 0;
-          for (const { block, reps } of swum) {
+          for (const { block, reps, swum: timed } of swum) {
             await save('swim_set', {
               id: newId(),
               workout_id: id,
@@ -495,6 +532,7 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
               stroke: block.stroke,
               rest_s: block.rest_s,
               send_off_s: block.send_off_s,
+              avg_pace_100_s: pace100(timed, swimToM(block.distance_m)),
               equipment: block.equipment.length ? JSON.stringify(block.equipment) : null,
             });
           }

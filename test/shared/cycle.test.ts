@@ -61,7 +61,7 @@ it('ciclos fuera de 21–45 días no cuentan para el promedio', () => {
 });
 
 it('cyclePhase reparte menstruación, folicular, ovulación y lutea', () => {
-  // Promedio 28: ovulación alrededor del día 14 (días 12 a 16 del ciclo).
+  // Promedio 28: ovulación alrededor del día 15; ventana ancha, del día 9 al 17.
   expect(cyclePhase('2026-12-01', '2026-12-01', 28)).toBe('menstruacion'); // día 1
   expect(cyclePhase('2026-12-05', '2026-12-01', 28)).toBe('menstruacion'); // día 5
   expect(cyclePhase('2026-12-08', '2026-12-01', 28)).toBe('folicular');
@@ -73,12 +73,22 @@ it('cyclePhase reparte menstruación, folicular, ovulación y lutea', () => {
   expect(cyclePhase('2026-12-13', '2026-12-01', null)).toBeNull(); // sin promedio no estima fase
 });
 
+it('la ovulación se cuenta hacia atrás desde el próximo periodo y no se estima con ciclos irregulares', () => {
+  // Ciclo de 40 días: ovulación hacia el día 27, no a la mitad (día 20).
+  expect(cyclePhase('2026-12-18', '2026-12-01', 40)).toBe('folicular');
+  expect(cyclePhase('2026-12-27', '2026-12-01', 40)).toBe('ovulacion');
+  const s = cycleSummary([log('2026-09-01', 2), log('2026-09-23', 2), log('2026-11-02', 2)], '2026-11-15'); // 22 y 40
+  expect(s.irregular).toBe(true);
+  expect(s.phase).toBeNull();
+});
+
 it('sin registros: resumen vacío', () => {
   expect(cycleSummary([], '2026-12-27')).toEqual({
     starts: [],
     avgLength: null,
     min: null,
     max: null,
+    irregular: false,
     nextPeriod: null,
     daysLate: null,
     dayOfCycle: null,
@@ -103,7 +113,12 @@ it('días solo con síntomas (flujo null) no cuentan como periodo', () => {
 it('un día sin registrar a mitad del periodo no abre otro; dos días sí', () => {
   expect(periodStarts([log('2026-11-29', 2), log('2026-11-30', 2), log('2026-12-02', 1)])).toEqual(['2026-11-29']);
   expect(periodStarts([log('2026-11-29', 2), log('2026-11-30', 0), log('2026-12-01', 1)])).toEqual(['2026-11-29']);
-  expect(periodStarts([log('2026-11-29', 2), log('2026-12-02', 1)])).toEqual(['2026-11-29', '2026-12-02']);
+  expect(periodStarts([log('2026-11-29', 2), log('2026-12-02', 2)])).toEqual(['2026-11-29', '2026-12-02']);
+  // Manchado leve a mitad del ciclo: no es otro periodo.
+  expect(periodStarts([log('2026-11-01', 2), log('2026-11-14', 1), log('2026-11-29', 2)])).toEqual([
+    '2026-11-01',
+    '2026-11-29',
+  ]);
 });
 
 it('con retraso: cuenta los días y deja de estimar fase', () => {

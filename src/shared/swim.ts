@@ -67,6 +67,22 @@ export function calibrateSendOffS(input: {
 }
 
 /**
+ * La salida si se alcanza a nadar la distancia en ese tiempo; si no, null (se descansa por tiempo). Con CSS el límite es
+ * algo más rápido que la zona rápida de la persona; sin ella, un ritmo que solo sostiene quien compite.
+ */
+export function possibleSendOffS(
+  sendOffS: number | null | undefined,
+  distanceM: number,
+  stroke?: string | null,
+  cssPace100s?: number | null,
+): number | null {
+  if (sendOffS == null || !(sendOffS > 0) || !(distanceM > 0)) return null;
+  const base = (stroke ? BASE_PACE_100_S[stroke] : undefined) ?? BASE_PACE_100_S.crol;
+  const crol = cssPace100s != null && cssPace100s > 0 ? cssPace100s * 0.9 : BASE_PACE_100_S.crol * 0.6;
+  return sendOffS >= (distanceM / 100) * crol * (base / BASE_PACE_100_S.crol) ? sendOffS : null;
+}
+
+/**
  * Estima la duración total y el tiempo en movimiento (en minutos)
  * a partir de la distancia, el estilo y el esfuerzo percibido.
  */

@@ -91,7 +91,7 @@ export function Hallazgos() {
           />
           <p class="muted">
             {res.days_logged >= FINDINGS_MIN_DAYS
-              ? 'Ya hay datos suficientes; si hoy no ves patrones es que tus días se parecen mucho.'
+              ? 'Si hoy no ves patrones es que tus días se parecen mucho. Para comparar calorías solo usamos los días que marcas como completos al cerrar el día.'
               : `Faltan unos ${FINDINGS_MIN_DAYS - res.days_logged} días con registro.`}
           </p>
           <a class="btn primary" href="/comida/nueva">

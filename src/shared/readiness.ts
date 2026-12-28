@@ -273,7 +273,8 @@ function computeSleepDebt(
     return { sleepDebtH: null, stageDeficit: false, severeStageDeficit: false };
   }
 
-  const targetH = sleepRange && isNum(sleepRange.lo) ? sleepRange.lo : 7.0;
+  // Quien siempre duerme poco tiene un rango bajo: el mínimo recomendado en adultos (7 h) sigue contando.
+  const targetH = Math.max(7, sleepRange && isNum(sleepRange.lo) ? sleepRange.lo : 7);
   const debtSum = withHours.reduce((sum, n) => sum + Math.max(0, targetH - (n.sleep_h as number)), 0);
   const sleepDebtH = round1(debtSum);
 

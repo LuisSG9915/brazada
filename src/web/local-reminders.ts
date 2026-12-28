@@ -310,6 +310,27 @@ export const getMedRemindersOn = (): boolean => {
   }
 };
 
+/**
+ * Qué impide que el aviso de una toma llegue a su hora: notificaciones apagadas (no llega) o sin alarmas exactas
+ * (Android puede retrasarlo). null si todo está bien o no se puede saber.
+ */
+export async function medReminderProblem(): Promise<'notificaciones' | 'exactas' | null> {
+  if (!isNativeReminders()) return null;
+  try {
+    if ((await LocalNotifications.checkPermissions()).display !== 'granted') return 'notificaciones';
+    return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' ? null : 'exactas';
+  } catch {
+    return null; // plugin viejo
+  }
+}
+
+/** Abre el ajuste de Android «Alarmas y recordatorios» y vuelve a programar las tomas con lo que se elija. */
+export async function allowExactReminders(): Promise<void> {
+  await LocalNotifications.changeExactNotificationSetting().catch(() => undefined);
+  applied.delete(MED_ID_BASE);
+  await refreshMedReminders();
+}
+
 export async function setMedRemindersOn(on: boolean): Promise<boolean> {
   if (on && !(await requestReminderPermission())) return false;
   try {

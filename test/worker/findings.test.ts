@@ -31,6 +31,11 @@ const workout = (u: string, date: string) =>
   env.DB.prepare(
     "INSERT INTO workouts (id,user_id,local_date,kind,duration_min,source,updated_at) VALUES (?,?,?,'gym',40,'manual',?)",
   ).bind(`w${++n}`, u, date, NOW);
+/** Marca completos todos los días con comida: los demás no se usan para comparar calorías. */
+const closeDays = () =>
+  env.DB.prepare(
+    "INSERT OR IGNORE INTO day_status (id,user_id,local_date,updated_at) SELECT DISTINCT 'dia_' || local_date, user_id, local_date, updated_at FROM meals",
+  ).run();
 const get = (u: string | null, end = END) =>
   SELF.fetch(`https://x/api/progress/findings/${end}`, { headers: u ? { cookie: `sid=s_${u}` } : {} });
 
@@ -51,6 +56,7 @@ it('detecta que comes más los días de entreno con datos reales de comidas y en
     if (trained) stmts.push(workout('u1', date));
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const body: any = await (await get('u1')).json();
   expect(body.days_logged).toBe(40);
   const f = body.findings.find((x: any) => x.id === 'entreno_calorias');
@@ -76,6 +82,7 @@ it('usa el sueño registrado para el patrón sueño → calorías del mismo día
     stmts.push(...meal('u1', date, short ? 2450 : 2000));
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const body: any = await (await get('u1')).json();
   const f = body.findings.find((x: any) => x.id === 'sueno_calorias');
   expect(f).toBeDefined();
@@ -121,6 +128,7 @@ it('detecta hallazgos cruzados v2 (cena tardía, sueño vs SWOLF, carbs vs RPE y
     );
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const body: any = await (await get('u1')).json();
   const foundIds = body.findings.map((f: any) => f.id);
   expect(foundIds).toContain('cena_tardia_sueno');
@@ -180,6 +188,7 @@ it('carga pre_workout_carbs_g, water_ml, deep/rem y cintura/peso desde D1 para l
     }
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const body: any = await (await get('u1')).json();
   const foundIds = body.findings.map((f: any) => f.id);
   expect(foundIds).toContain('carbs_pre_entreno');
@@ -261,6 +270,7 @@ it('sodio bajo no salta si los días incluyen platillos sin sodio conocido', asy
     );
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const body: any = await (await get('u1')).json();
   expect(body.findings.map((f: any) => f.detail).join(' ')).not.toMatch(/sodio/);
 });
@@ -275,6 +285,7 @@ it('con cribado de conducta alimentaria positivo (modo suave) el servidor no man
     if (trained) stmts.push(workout('u1', date));
   }
   await env.DB.batch(stmts);
+  await closeDays();
   const ids = async () => ((await (await get('u1')).json()) as any).findings.map((f: any) => f.id);
   expect(await ids()).toContain('entreno_calorias');
   await env.DB.prepare(
