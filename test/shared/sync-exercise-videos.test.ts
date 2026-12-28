@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { loadCatalogIds } from '../helpers/catalog-ids';
+import { readFileSync } from 'node:fs';
 import { parseExerciseVideosCsv, type VideoCsvRow } from '../../scripts/exercise-videos-lib';
 import {
   R2_BUCKET,
@@ -9,21 +9,6 @@ import {
   verifySha256,
   wfvDownloadUrl,
 } from '../../scripts/sync-exercise-videos';
-
-function loadCatalogIdsFromSqlite(): Set<string> {
-  const sql = readdirSync('migrations')
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => readFileSync(`migrations/${f}`, 'utf8'))
-    .join('\n');
-  const raw = execFileSync('sqlite3', ['-json', ':memory:'], {
-    input: `${sql}\nSELECT id FROM exercises;\n`,
-    encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  const rows = JSON.parse(raw) as Array<{ id: string }>;
-  return new Set(rows.map((r) => r.id));
-}
 
 describe('sync-exercise-videos', () => {
   it('pins WFV_REF to an immutable commit SHA and targets brazada-videos R2 bucket', () => {
@@ -50,7 +35,7 @@ describe('sync-exercise-videos', () => {
 
   it('deduplicates shared pairs in data/exercise-videos.csv (107 rows -> 99 unique targets)', () => {
     const csv = readFileSync('data/exercise-videos.csv', 'utf8');
-    const rows = parseExerciseVideosCsv(csv, loadCatalogIdsFromSqlite());
+    const rows = parseExerciseVideosCsv(csv, loadCatalogIds());
     expect(rows).toHaveLength(107);
 
     const targets = uniqueUploadTargets(rows);
