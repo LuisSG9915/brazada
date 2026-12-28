@@ -459,7 +459,8 @@ it('activación: fail-closed sin birth_date y bloqueada para menores', async () 
   render(<Respiracion />);
   await new Promise((r) => setTimeout(r, 80));
   expect(screen.queryByRole('button', { name: /Activación suave/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /Suspiro fisiológico/ })).toBeTruthy();
+  for (const n of [/Suspiro fisiológico/, /Para empezar/, /Labios/, /Pausa breve/, /Descanso al exhalar/, /Oceánica/])
+    expect(screen.getByRole('button', { name: n })).toBeTruthy();
 });
 
 it('respeta el origen del enlace: ?p=suspiro&t=sos', async () => {

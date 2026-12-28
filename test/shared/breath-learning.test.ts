@@ -154,7 +154,9 @@ it('el motivo no presume una causa', () => {
   expect(reason).not.toMatch(/ayud|funcion|cura|trata|ansiedad/i);
 });
 
-it('los ritmos nuevos no entran en la sugerencia, por buenas que sean sus sesiones', () => {
-  const rows = ['abdominal', 'labios', 'oceanica'].flatMap((id) => filas(id, DIA, mas(3)));
-  expect(sugiere([...rows, ...filas('coherente', DIA, mas(0))])).toEqual(regla());
-});
+it.each(['abdominal', 'labios', 'pausa_breve', 'descanso_exhalar', 'oceanica'])(
+  '%s no entra en la sugerencia, por buenas que sean sus sesiones',
+  (id) => {
+    expect(sugiere([...filas(id, DIA, mas(3)), ...filas('coherente', DIA, mas(0))])).toEqual(regla());
+  },
+);

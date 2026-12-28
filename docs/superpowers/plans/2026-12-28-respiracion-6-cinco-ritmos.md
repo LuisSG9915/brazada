@@ -48,7 +48,7 @@
 **Interfaces:**
 - Produces: `CatalogPatternId` y `PATTERN_IDS` con `abdominal`, `labios`, `pausa_breve`, `descanso_exhalar`, `oceanica`; `BreathPattern.hints?: Partial<Record<PhaseType, string>>`; `airwayHint` conserva su firma.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 En `breath-patterns.test.ts`, agregar los cinco ids a la lista esperada de `PATTERN_IDS`, y `3` para cada uno en la prueba de `defaultMinutes`. Además:
 
@@ -89,12 +89,12 @@ it('los ritmos nuevos con retención tienen equivalente', () => {
 
 En `breath-learning.test.ts`, con los ayudantes del archivo: tres sesiones de `abdominal` con ánimo 2 a 5 y tres de `coherente` con 3 a 3. `withLearning` devuelve el mismo `patternId` y `reason` que la regla.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/shared/breath-patterns.test.ts test/shared/breath-care.test.ts test/shared/breath-learning.test.ts`
 Expected: FAIL en los ids, tiempos, indicaciones y equivalentes. La de aprendizaje puede pasar ya: fija que siga así.
 
-- [ ] **Step 3: Implementar el catálogo**
+- [x] **Step 3: Implementar el catálogo**
 
 En `PATTERN_IDS`, los ids nuevos van antes de `libre`. Entradas de `BREATH_PATTERNS`:
 
@@ -108,12 +108,12 @@ En `PATTERN_IDS`, los ids nuevos van antes de `libre`. Entradas de `BREATH_PATTE
 
 `airwayHint` devuelve `null` en `hold`, luego `hints[type]` si existe y, si no, el texto actual. Agregar los dos equivalentes a `HOLD_FREE` en `care.ts`.
 
-- [ ] **Step 4: Comprobar que pasan, también el esquema y los enlaces**
+- [x] **Step 4: Comprobar que pasan, también el esquema y los enlaces**
 
 Run: `npx bun test --isolate test/shared && npm run check`
 Expected: PASS y sin errores de tipos. Si otra prueba fija la lista de `patternsByIntent`, agregar ahí los ids nuevos.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/shared/breath/patterns.ts src/shared/breath/care.ts test/shared
@@ -129,7 +129,7 @@ git commit -m "feat(respiracion): cinco ritmos suaves nuevos en el catálogo"
 **Interfaces:**
 - Consumes: ids y `airwayHint` de la tarea 1; `hasHolds(phases)` de `care.ts`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 En `respiracion.test.tsx`:
 
@@ -162,23 +162,23 @@ En `respiracion-cuidado.test.tsx`, con `holds: 'evitar'`:
 - `?p=descanso_exhalar&m=3` abre con Coherente 5.5 elegido, 3 min y «Elegimos un ritmo sin retener el aire por lo que marcaste en tu perfil.»
 - Elegir Pausa breve deja «Empezar» desactivado hasta marcar «Lo entiendo»; «Usar un ritmo sin retención» elige Suave 4-6.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/web/respiracion.test.tsx test/web/respiracion-cuidado.test.tsx`
 Expected: FAIL en los grupos, el aviso y los ritmos que aún no están en la cuadrícula.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 - `CATALOG_ORDER`: `abdominal, suave, suspiro, labios, coherente, oceanica, bajar, activacion, pausa_breve, descanso_exhalar, caja, 478`.
 - Tres grupos con `<h3>` visible, cada uno con su `.breath-grid` y `role="group"` nombrado por el título. Los dos primeros salen de filtrar `visibleCatalog` con `hasHolds`; Modo libre va en el tercero. Sustituyen al grupo «Protocolos de respiración».
 - El aviso va entre «¿Cómo llegas?» y «Sugerido ahora», para que se lea antes de cualquier botón de empezar. Usa `role="note"` y la clase `breath-care-note`; sin casilla.
 
-- [ ] **Step 4: Comprobar que pasan**
+- [x] **Step 4: Comprobar que pasan**
 
 Run: `npx bun test --isolate test/web/respiracion.test.tsx test/web/respiracion-cuidado.test.tsx`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/web/screens/Respiracion.tsx src/web/styles.css test/web
@@ -187,16 +187,16 @@ git commit -m "feat(respiracion): ritmos en grupos y aviso de respirar suave"
 
 ### Task 3: Verificación de la entrega
 
-- [ ] **Step 1: Suite completa**
+- [x] **Step 1: Suite completa**
 
 Run: `npm test && npm run check && npm run lint && npm run fmt:check && npm run build`
 Expected: todo pasa.
 
-- [ ] **Step 2: Revisar en el navegador a 320 px y en tema claro y oscuro**
+- [x] **Step 2: Revisar en el navegador a 320 px y en tema claro y oscuro**
 
 Los títulos y nombres largos no se cortan ni desbordan; una sesión de Labios fruncidos y otra de Descanso al exhalar muestran bien fases, indicación y diagrama.
 
-- [ ] **Step 3: Marcar las tareas de este plan y hacer commit**
+- [x] **Step 3: Marcar las tareas de este plan y hacer commit**
 
 ```bash
 git add docs/superpowers/plans/2026-12-28-respiracion-6-cinco-ritmos.md
