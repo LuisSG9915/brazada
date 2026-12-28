@@ -68,11 +68,6 @@ const flush = async () => {
     await Promise.resolve();
   });
 };
-const start = () => {
-  click('Empezar');
-  tick(3100);
-  tick(100);
-};
 const showControls = () => click('Mostrar controles');
 const evitar = { holds: 'evitar', hideActivation: true };
 const empezar = () => screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement;
