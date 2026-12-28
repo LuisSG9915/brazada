@@ -8,6 +8,7 @@ import { isConfirmedAdultProfile } from '../consent-gate';
 import { IconBack } from '../components/Icons';
 import { useWakeLock } from '../pool-shared';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
+import { hasHolds, holdFreePattern, holdNote, swapNote, withoutHolds } from '../../shared/breath/care';
 import { BREATH_DURATIONS, parseBreathLink } from '../../shared/breath/link';
 import { MOOD_LOW, SOS, isNightHour, type BreathTrigger, type Suggestion } from '../../shared/breath/recommender';
 import { useBreathCare } from '../breath/use-care';
@@ -106,7 +107,13 @@ export function Respiracion() {
   /** Duración que trae el enlace o la sugerencia: solo para el ritmo que venía con ella. */
   const [offeredMinutes, setOfferedMinutes] = useState<number | null>(link.minutes);
   /** Solo para arranque automático desde la URL (los clics arrancan síncronamente). */
-  const [urlAutoGo, setUrlAutoGo] = useState(link.autoGo && link.trigger === 'sos');
+  const [urlAutoGo, setUrlAutoGo] = useState(link.autoGo);
+  /** El ritmo del enlace ya se revisó contra el perfil, o la persona eligió otro antes. */
+  const [linkChecked, setLinkChecked] = useState(link.patternId === null);
+  /** El ritmo del enlace se cambió por uno sin retención: se le explica. */
+  const [linkSwapped, setLinkSwapped] = useState(false);
+  /** Viene de sustituir 4-7-8: conserva el tema nocturno. */
+  const [fromNight, setFromNight] = useState(false);
   /** Se decide al empezar: el tema no cambia a media sesión. */
   const [night, setNight] = useState(false);
   const care = useBreathCare();
@@ -127,12 +134,13 @@ export function Respiracion() {
   useEffect(() => {
     void isConfirmedAdultProfile().then(setAdult);
   }, []);
+  const activationOff = adult !== true || care?.hideActivation !== false;
   useEffect(() => {
-    if (adult !== 'loading' && adult !== true && patternId === 'activacion') {
+    if (adult !== 'loading' && care && activationOff && patternId === 'activacion') {
       setPatternId('coherente');
       setOfferedMinutes(null);
     }
-  }, [adult, patternId]);
+  }, [adult, care, activationOff, patternId]);
 
   const catalog = patternId === 'libre' ? null : BREATH_PATTERNS[patternId];
   const phases: Phase[] =
@@ -143,10 +151,13 @@ export function Respiracion() {
   const durations = BREATH_DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
   // El tope del patrón (p. ej. activación: 1 min) vale venga la duración de un chip o de la URL.
   const minutes = Math.min(offeredMinutes ?? chosenMinutes ?? defaultMinutes(patternId), maxMin ?? Infinity);
-  const needsAck = !!catalog?.safety;
-  // Fail-closed: `activacion` requiere edad adulta confirmada (`adult === true`).
-  const blocked = !!catalog && !catalog.minorAllowed && adult !== true;
-  const canStart = !error && !blocked && (!needsAck || acked);
+  const holds = hasHolds(phases);
+  const holdsNeedAck = holds && care !== null && care.holds !== 'libre';
+  const needsAck = !!catalog?.safety || holdsNeedAck;
+  // Fail-closed: `activacion` requiere edad adulta confirmada y que el perfil no la descarte.
+  const blocked = patternId === 'activacion' && activationOff;
+  // Sin saber qué dice el perfil no se empieza un ritmo con retención.
+  const canStart = !error && !blocked && !(holds && !care) && (!needsAck || acked);
 
   const run = useBreathRun({
     haptics: prefs.haptics && hapticsSupported(),
@@ -215,16 +226,20 @@ export function Respiracion() {
     const rawMin = overrides?.minutes ?? minutes;
     const targetMin = targetCatalog?.maxMinutes ? Math.min(rawMin, targetCatalog.maxMinutes) : rawMin;
     const targetTrigger = overrides?.trigger ?? trigger;
-    const isBlocked = !!targetCatalog && !targetCatalog.minorAllowed && adult !== true;
+    const isBlocked = targetPattern === 'activacion' && activationOff;
     const needsSafety = !!targetCatalog?.safety && !overrides?.patternId && !acked;
+    const holdsBlocked = hasHolds(targetPhases) && (!care || (care.holds !== 'libre' && !acked));
 
-    if (phasesError(targetPhases) || isBlocked || needsSafety) return;
-    if (overrides?.patternId) setPatternId(targetPattern);
+    if (phasesError(targetPhases) || isBlocked || needsSafety || holdsBlocked) return;
+    if (overrides?.patternId) {
+      setPatternId(targetPattern);
+      leaveLink();
+    }
     if (overrides?.boxSec !== undefined || (targetPattern === 'caja' && overrides?.patternId)) setBoxSec(targetBox);
     if (overrides?.minutes !== undefined) setOfferedMinutes(targetMin);
     if (overrides?.trigger !== undefined) setTrigger(targetTrigger);
 
-    setNight(!!targetCatalog?.night || isNightHour(hourInTz()));
+    setNight(!!targetCatalog?.night || (fromNight && !overrides?.patternId) || isNightHour(hourInTz()));
     setSummary(null);
     setMoodAfter(null);
     setControls(false);
@@ -232,8 +247,16 @@ export function Respiracion() {
     run.start(targetPhases, targetMin * 60_000);
   }
 
+  /** Desde aquí manda lo que eligió la persona, no el enlace. */
+  function leaveLink() {
+    setLinkChecked(true);
+    setLinkSwapped(false);
+    setFromNight(false);
+  }
+
   function choosePattern(id: PatternId) {
     setPatternId(id);
+    leaveLink();
     setOfferedMinutes(null);
     setTrigger('manual');
     setAcked(false);
@@ -242,19 +265,42 @@ export function Respiracion() {
   /** Carga una sugerencia en la pantalla previa para ajustarla sin empezar. */
   function applySuggestion(s: Suggestion) {
     setPatternId(s.patternId);
+    leaveLink();
     if (s.patternId === 'caja') setBoxSec(4);
     setOfferedMinutes(s.minutes);
     setTrigger(s.trigger);
     setAcked(false);
   }
 
-  // Solo para deep link `?p=suspiro&t=sos&m=1.5&go=1`.
+  /** Cambia a un equivalente sin retención; el origen y la duración ofrecida se conservan. */
+  function swapToHoldFree() {
+    setAcked(false);
+    if (patternId === 'libre') {
+      const next = withoutHolds(phases);
+      if (next) setFree(toFree(next));
+      else setPatternId('suave');
+      return;
+    }
+    setFromNight(patternId === '478');
+    setPatternId(holdFreePattern(patternId));
+  }
+
+  // El enlace se revisa una sola vez, al conocer el perfil y antes de cualquier arranque automático.
+  useEffect(() => {
+    if (linkChecked || !care) return;
+    setLinkChecked(true);
+    if (!holdsNeedAck) return;
+    swapToHoldFree();
+    setLinkSwapped(true);
+  }, [linkChecked, care, holdsNeedAck]);
+
+  // Solo para enlaces con `go=1` (SOS y Buenas noches). SOS no lleva retención: no espera al perfil.
   useEffect(() => {
     if (!urlAutoGo || run.stage !== 'idle') return;
-    if (blocked && adult === 'loading') return;
+    if ((blocked && adult === 'loading') || (holds && !linkChecked)) return;
     setUrlAutoGo(false);
     if (canStart) beginSession();
-  }, [urlAutoGo, canStart, blocked, adult]);
+  }, [urlAutoGo, canStart, blocked, adult, holds, linkChecked]);
 
   function setPref(p: Partial<typeof prefs>) {
     const nextSoundscape = p.soundscape ?? prefs.soundscape;
@@ -302,6 +348,7 @@ export function Respiracion() {
         night={night}
         patternLabel={patternLabel}
         airwayHintText={hint}
+        notice={linkSwapped && care ? swapNote(care.holds) : null}
         controls={controls}
         maxMin={maxMin}
         onToggleControls={() => setControls((c) => !c)}
@@ -385,7 +432,7 @@ export function Respiracion() {
   }
 
   // ─── Pre ────────────────────────────────────────────────────────────────────
-  const visibleCatalog = CATALOG_ORDER.filter((id) => id !== 'activacion' || adult === true);
+  const visibleCatalog = CATALOG_ORDER.filter((id) => id !== 'activacion' || !activationOff);
   const hapticsOk = hapticsSupported();
   const heroIsSos = suggestion?.trigger === 'sos';
   const showMoodCrisis = moodBefore !== null && moodBefore <= MOOD_LOW && !suggestion?.showSupport;
@@ -526,6 +573,7 @@ export function Respiracion() {
                 aria-pressed={boxSec === s}
                 onClick={() => {
                   setBoxSec(s);
+                  setAcked(false);
                   setTrigger('manual');
                 }}
               >
@@ -557,7 +605,10 @@ export function Respiracion() {
                   step={0.5}
                   value={free[k]}
                   aria-label={label}
-                  onInput={(e) => setFree({ ...free, [k]: Number((e.target as HTMLInputElement).value) })}
+                  onInput={(e) => {
+                    setFree({ ...free, [k]: Number((e.target as HTMLInputElement).value) });
+                    setAcked(false);
+                  }}
                 />
               </label>
             ))}
@@ -611,6 +662,7 @@ export function Respiracion() {
                           class="chip breath-preset-use"
                           onClick={() => {
                             setFree(toFree(p.phases));
+                            setAcked(false);
                             setTrigger('manual');
                           }}
                         >
@@ -647,6 +699,32 @@ export function Respiracion() {
           </div>
         )}
 
+        {linkSwapped && care && (
+          <p class="breath-care-note" role="note">
+            {swapNote(care.holds)}
+          </p>
+        )}
+        {holds && care?.holds === 'libre' && (
+          <p class="breath-care-note" role="note">
+            {holdNote('libre')}
+          </p>
+        )}
+        {holdsNeedAck && care && (
+          <div class="breath-safety">
+            <p>{holdNote(care.holds)}</p>
+            <button type="button" class="btn" onClick={swapToHoldFree}>
+              Usar un ritmo sin retención
+            </button>
+            <label class="breath-vibrate">
+              <input
+                type="checkbox"
+                checked={acked}
+                onChange={(e) => setAcked((e.target as HTMLInputElement).checked)}
+              />
+              Lo entiendo
+            </label>
+          </div>
+        )}
         {catalog?.safety && (
           <div class="breath-safety">
             <p>{catalog.safety}</p>

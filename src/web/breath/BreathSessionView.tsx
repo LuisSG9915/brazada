@@ -22,6 +22,7 @@ export function BreathSessionView({
   night,
   patternLabel,
   airwayHintText,
+  notice,
   controls,
   maxMin,
   onToggleControls,
@@ -30,6 +31,8 @@ export function BreathSessionView({
   night: boolean;
   patternLabel: string;
   airwayHintText: string | null;
+  /** Aviso que se lee durante la cuenta 3-2-1. */
+  notice: string | null;
   controls: boolean;
   maxMin: number | undefined;
   onToggleControls: () => void;
@@ -77,6 +80,7 @@ export function BreathSessionView({
           <>
             <span class="breath-phase">Prepárate</span>
             <span class="num breath-count">{view.count}</span>
+            {notice && <p class="breath-notice">{notice}</p>}
           </>
         ) : (
           <>

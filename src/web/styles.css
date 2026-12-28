@@ -4993,6 +4993,23 @@ a.plan-line:active {
   font-size: 0.9rem;
 }
 
+.breath-safety .btn {
+  margin-top: 0.6rem;
+}
+.breath-care-note {
+  margin: 0.8rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--r-sm);
+  background: var(--foam-soft);
+  font-size: 0.9rem;
+}
+.breath-notice {
+  margin: 0;
+  max-width: 18rem;
+  font-size: 1rem;
+  text-align: center;
+}
+
 /* Modo libre y presets nombrados */
 .breath-free {
   display: grid;
