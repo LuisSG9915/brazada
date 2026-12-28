@@ -14,6 +14,7 @@ import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
 import { CheckIn } from '../../src/web/screens/CheckIn';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
+import { buildRationaleEs } from '../../src/shared/workout-templates';
 
 beforeEach(async () => {
   save.mockClear();
@@ -95,11 +96,11 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
   );
   const parsed = JSON.parse(savedPayload.pain_regions as string);
   expect(parsed).toEqual([
-    { region: 'hombro_der', level: 6 },
-    { region: 'espalda_baja', level: 6 },
+    { region: 'hombro_der', level: 7 },
+    { region: 'espalda_baja', level: 7 },
   ]);
 
-  const { constraints } = deriveReadinessAndConstraints({
+  const { readiness, constraints } = deriveReadinessAndConstraints({
     date: savedPayload.local_date as string,
     wellness: {
       sleep_quality: savedPayload.sleep_quality as number,
@@ -114,6 +115,9 @@ it('flujo con dolor permite elegir múltiples zonas + intensidad Fuerte y genera
   expect(constraints.codes).toEqual(
     expect.arrayContaining(['sin_paletas', 'sin_mariposa', 'pull_limitado', 'sin_empuje_hombro', 'sin_carga_axial']),
   );
+  expect(constraints.codes).toContain('dolor_fuerte');
+  // Marcó una zona, no cansancio: el motivo no debe decir otra cosa.
+  expect(buildRationaleEs(readiness, constraints, 'rest')).not.toMatch(/cansancio/);
 });
 
 it('flujo con dolor Leve en Hombro der. activa protección suave y preserva sueño/fases de Health Connect', async () => {

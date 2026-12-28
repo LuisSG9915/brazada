@@ -1593,6 +1593,8 @@ describe('perfil de salud y lo entrenado hoy', () => {
     expect(constraints.health_notes!.join()).toMatch(/Embarazo/);
     expect(sent.length).toBeGreaterThan(0);
     expect(sent).not.toMatch(/embaraz/i);
+    const row = await env.DB.prepare('SELECT input, output FROM suggestions').first();
+    expect(JSON.stringify(row)).not.toMatch(/embaraz/i);
   });
 
   it('70 años: más repeticiones y reserva que a los 34', async () => {

@@ -1015,8 +1015,25 @@ const PRESSURE_IDS = new Set([
   'fx_Kettlebell_Turkish_Get-Up_Squat_style',
   'fx_Kettlebell_Windmill',
 ]);
-/** Se apoyan en el hombro aunque su músculo principal sea otro. */
-const LEANS_ON_SHOULDER = /plancha|lagartija|fondos|colg|rueda|gateo|renegado|gusano|escaladores|bird dog|superman/;
+/** Se apoyan en manos o antebrazos, o estiran los brazos con carga, aunque su músculo principal sea otro. */
+const LEANS_ON_SHOULDER_IDS = new Set([
+  'ex_bird_dog',
+  'ex_superman',
+  'fx_Exercise_Ball_Pull-In',
+  'fx_Butt-Ups',
+  'fx_Glute_Kickback',
+  'fx_Hip_Circles_prone',
+  'fx_Body_Tricep_Press',
+  'fx_Flat_Bench_Leg_Pull-In',
+  'fx_Leg_Pull-In',
+  'fx_Seated_Leg_Tucks',
+  'fx_Cocoons',
+  'fx_Crunch_-_Hands_Overhead',
+  'fx_Kettlebell_Figure_8',
+  'fx_Cat_Stretch',
+  'fx_Childs_Pose',
+]);
+const LEANS_ON_SHOULDER = /plancha|lagartija|fondos|colg|rueda|gateo|renegado|gusano|escaladores|sobre la cabeza/;
 const NECK_STRAIN_NAME =
   /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bdominadas?\b|\bcolgad[ao]\b|\bcolgarse\b|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
 
@@ -1102,7 +1119,7 @@ export function isExerciseAllowed(
   // Con el hombro muy mal, ni los preventivos.
   if (codes.has('dolor_fuerte') && codes.has('sin_empuje_hombro')) {
     if (muscles.some((m) => m === 'hombro' || m === 'pecho' || m === 'espalda')) return false;
-    if (LEANS_ON_SHOULDER.test(fold(ex.name))) return false;
+    if (LEANS_ON_SHOULDER_IDS.has(ex.id) || LEANS_ON_SHOULDER.test(fold(ex.name))) return false;
   }
 
   if (protectShoulders === 'ligero' && !ALLOWED_SHOULDER_REHAB_IDS.has(ex.id)) {
@@ -1721,7 +1738,9 @@ export function buildRationaleEs(
   const reasons: string[] = [];
   if (readiness.sleep_h != null && readiness.sleep_h < 6) reasons.push(`dormiste ${readiness.sleep_h} h`);
   if (readiness.hooper != null && readiness.hooper >= 20) reasons.push('tu check-in muestra cansancio');
-  else if (constraints.codes.includes('cansancio')) reasons.push('marcaste mucho cansancio o dolor muscular');
+  // El check-in rápido deduce el dolor muscular de la zona marcada: con la zona ya dicha, no se repite como cansancio.
+  else if (constraints.codes.includes('cansancio') && !readiness.pain.some((p) => p.level >= 4))
+    reasons.push('marcaste mucho cansancio o dolor muscular');
   if (constraints.codes.includes('entreno_fuerte_hoy')) reasons.push('hoy ya entrenaste fuerte');
   if (constraints.codes.includes('entreno_hoy')) reasons.push('hoy ya entrenaste');
   if (readiness.acwr != null && readiness.acwr > 1.5)

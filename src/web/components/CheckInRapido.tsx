@@ -60,9 +60,10 @@ const PAIN_ZONES: { id: string; region: string; label: string }[] = [
   { id: 'cuello', region: 'cuello', label: 'Cuello' },
 ];
 type PainIntensity = 'leve' | 'fuerte';
+/** «Fuerte» es lo más alto que se puede marcar aquí: guarda el nivel que manda a descansar. */
 const INTENSITY_CONFIG: Record<PainIntensity, { label: string; level: number; soreness: number }> = {
   leve: { label: 'Leve', level: 3, soreness: 4 },
-  fuerte: { label: 'Fuerte', level: 6, soreness: 6 },
+  fuerte: { label: 'Fuerte', level: 7, soreness: 6 },
 };
 /** El estrés no se pregunta en el modo rápido: se guarda en el punto medio de la escala. */
 const NEUTRAL_STRESS = 4;

@@ -1708,10 +1708,12 @@ export async function generateWorkoutSuggestion(
   const id = newId();
   const createdAt = new Date().toISOString();
   const { allowedPlaces: _allowed, goal: _g, protectShoulders: _ps, noSwimFallback: _nsf, ...storedPrefs } = prefs;
+  // Los avisos nombran la condición de salud: no se guarda otra copia, se arman al leer.
+  const { health_notes: _notes, ...storedConstraints } = ctx.constraints;
   const inputJson = JSON.stringify({
     prefs: storedPrefs,
     readiness: ctx.readiness,
-    constraints: ctx.constraints,
+    constraints: storedConstraints,
     plan_key: ctx.plan_dose?.key ?? '',
     ...(todayPlan ? { today_activity: todayPlan.activity } : {}),
   });

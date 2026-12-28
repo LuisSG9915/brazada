@@ -72,13 +72,19 @@ type TodayRow = Pick<WorkoutHistoryRow, 'local_date' | 'duration_min' | 'rpe' | 
 
 /** Lo que ya se entrenó en `date`. No se usa si lo entrenado es justo lo que se había sugerido. */
 export function withTodayTraining(c: DerivedConstraints, rows: readonly TodayRow[], date: string): DerivedConstraints {
-  const load = rows
-    .filter((w) => w.local_date === date)
-    .reduce(
-      (sum, w) => sum + (w.load_srpe ?? srpe(w.rpe ?? (w.activity === 'caminata' ? 3 : 5), w.duration_min || 0)),
-      0,
-    );
-  if (load >= TODAY_HARD_LOAD) {
+  const total = (list: readonly TodayRow[], rpe: number) =>
+    list.reduce((sum, w) => sum + (w.load_srpe ?? srpe(w.rpe ?? rpe, w.duration_min || 0)), 0);
+  const today = rows.filter((w) => w.local_date === date);
+  const trained = total(
+    today.filter((w) => w.activity !== 'caminata'),
+    5,
+  );
+  // Caminar mucho suaviza lo que sigue, pero no quita el entreno del día.
+  const walked = total(
+    today.filter((w) => w.activity === 'caminata'),
+    3,
+  );
+  if (trained >= TODAY_HARD_LOAD) {
     return limit(c, {
       codes: ['entreno_fuerte_hoy', 'solo_recuperacion'],
       label: 'Por hoy es suficiente: si acaso, algo muy suave',
@@ -86,7 +92,7 @@ export function withTodayTraining(c: DerivedConstraints, rows: readonly TodayRow
       volume: 0.7,
     });
   }
-  if (load >= TODAY_LOAD) {
+  if (trained + walked >= TODAY_LOAD) {
     return limit(c, {
       codes: ['entreno_hoy'],
       label: 'Es tu segunda sesión del día: va más suave',

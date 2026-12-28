@@ -243,7 +243,7 @@ export function programBlocked(
   if (has('solo_recuperacion', 'sugerir_descanso'))
     return 'Tu cuerpo pide descanso hoy. La sesión te espera para cuando te sientas mejor.';
   if (has('sin_acostarse'))
-    return 'Por lo que marcaste en tu perfil, consulta a un profesional de la salud antes de seguir este programa.';
+    return 'Por lo que marcaste en tu perfil, este programa no es para ahora. Pregunta a un profesional de la salud qué ejercicio te conviene.';
   if (program === 'primera_dominada' && has('cuidar_cuello')) {
     return 'Tu cuello necesita descanso: hoy no te cuelgues. Si el dolor sigue, consulta a un profesional de la salud.';
   }

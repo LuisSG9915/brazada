@@ -62,6 +62,9 @@ describe('dolor fuerte', () => {
       ['ex_plancha', 'Plancha'],
       ['ex_bird_dog', 'Bird dog'],
       ['ex_superman', 'Superman'],
+      ['fx_Exercise_Ball_Pull-In', 'Rodillas al pecho en pelota'],
+      ['fx_Butt-Ups', 'Elevación de cadera en antebrazos'],
+      ['fx_Glute_Kickback', 'Patada de glúteo'],
     ] as const)
       expect([id, isExerciseAllowed(ex(id, name, 'core'), constraints)]).toEqual([id, false]);
   });
@@ -204,6 +207,11 @@ describe('lo entrenado hoy', () => {
     expect(c.codes).toEqual(expect.arrayContaining(['entreno_fuerte_hoy', 'solo_recuperacion']));
     expect(chooseAutoKind(day().readiness, c, D, 'gym')).toBe('rest');
     expect(buildRationaleEs(day().readiness, c, 'rest')).toMatch(/hoy ya entrenaste fuerte/);
+  });
+  it('una caminata larga suaviza, pero nunca manda a descansar', () => {
+    const c = today({ duration_min: 200, activity: 'caminata', rpe: 5, load_srpe: 1000 });
+    expect(c.codes).toContain('entreno_hoy');
+    expect(c.codes).not.toContain('entreno_fuerte_hoy');
   });
   it('una caminata, o entrenos de otro día, no cuentan', () => {
     expect(today({ duration_min: 60, activity: 'caminata' })).toEqual(base());
