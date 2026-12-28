@@ -8,7 +8,12 @@ import type { practiceLogSchema } from '../entities';
 type BaseRow = z.infer<typeof practiceLogSchema>;
 
 export type PracticeHistoryRow = Pick<BaseRow, 'id' | 'local_date' | 'kind' | 'pattern' | 'minutes' | 'logged_at'> &
-  Partial<Pick<BaseRow, 'duration_sec' | 'cycles' | 'mood_before' | 'mood_after' | 'trigger_context' | 'deleted_at'>>;
+  Partial<
+    Pick<
+      BaseRow,
+      'duration_sec' | 'cycles' | 'mood_before' | 'mood_after' | 'trigger_context' | 'custom_phases' | 'deleted_at'
+    >
+  >;
 
 export type BreathWeekSummary = {
   sessions: number;

@@ -43,7 +43,8 @@ function scores(rows: readonly PracticeHistoryRow[], ctx: LearningContext): Scor
   const changes = new Map<CatalogPatternId, number[]>();
   for (const r of rows) {
     const id = candidates.find((c) => c === r.pattern);
-    if (!id || r.kind !== 'respiracion' || r.deleted_at || r.trigger_context === 'sos') continue;
+    // Una Caja de 6 s por lado se guarda con fases propias: no es el ritmo que se propondría.
+    if (!id || r.custom_phases || r.kind !== 'respiracion' || r.deleted_at || r.trigger_context === 'sos') continue;
     if (r.local_date < from || r.local_date > ctx.today) continue;
     // Quien empieza en 5 ya no puede subir: contarla castigaría al ritmo.
     if (!isMood(r.mood_before) || !isMood(r.mood_after) || r.mood_before === 5) continue;

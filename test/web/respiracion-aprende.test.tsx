@@ -96,11 +96,12 @@ it('si el historial no se puede leer, queda la regla normal', async () => {
 it('la hora de cada sesión es la de la persona, no UTC', async () => {
   // 03:30 UTC son las 21:30 en Ciudad de México: noche. 15:00 UTC son las 9:00: día.
   setUserTz('America/Mexico_City');
-  const spy = vi.spyOn(Date, 'now').mockImplementation(() => Date.parse('2026-12-29T03:45:00.000Z'));
+  const ayer = addDays(todayLocal(), -1);
+  const spy = vi.spyOn(Date, 'now').mockImplementation(() => Date.parse(`${ayer}T03:45:00.000Z`));
   try {
     const fila = (p: string, hora: string, c: number) => ({
-      ...sesion(p, `2026-12-20T${hora}:00.000Z`, 2, 2 + c),
-      local_date: '2026-12-20',
+      ...sesion(p, `${ayer}T${hora}:00.000Z`, 2, 2 + c),
+      local_date: ayer,
     });
     await tabla().bulkPut([1, 2, 3].flatMap(() => [fila('478', '03:30', 0), fila('suave', '03:30', 1)]));
     await tabla().bulkPut([1, 2, 3].map(() => fila('caja', '15:00', 3)));

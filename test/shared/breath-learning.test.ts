@@ -111,6 +111,7 @@ it('ignora lo que no cuenta', () => {
     { mood_before: null },
     { mood_after: 9 },
     { logged_at: 'ayer' },
+    { custom_phases: '[{"type":"inhale","ms":6000},{"type":"exhale","ms":6000}]' }, // otra duración, otro ritmo
   ];
   expect(LEARN_DAYS).toBe(90);
   for (const x of extras)
