@@ -1,4 +1,5 @@
 import type { ArcPart } from '../../shared/breath/arc';
+import { VOICE_LABEL, VOICE_MODES } from '../../shared/breath/voice';
 import type { PhaseType } from '../../shared/breath/phases';
 import { SOUNDSCAPE_LABEL, type SoundscapeId } from '../../shared/breath/sound';
 import { COUNTDOWN_MS, type useBreathRun } from './use-run';
@@ -14,6 +15,9 @@ export const PHASE_TEXT: Record<PhaseType, string> = {
 
 const PART_LABEL: Record<ArcPart, string> = { entrada: 'Entrada', principal: 'Principal', cierre: 'Cierre' };
 const PART_SPOKEN: Record<ArcPart, string> = { ...PART_LABEL, principal: 'Parte principal' };
+
+export const VOICE_MISSING_NOTE =
+  'La voz aún no está en este teléfono. Se descargará cuando tengas conexión; mientras, sigue el texto.';
 
 const ACTIVE_SOUNDSCAPES: readonly SoundscapeId[] = ['oleaje', 'acorde', 'campana'];
 
@@ -49,7 +53,7 @@ export function BreathSessionView({
     ? `Empieza en ${view.count}`
     : paused
       ? 'En pausa'
-      : `${partStarts}${PHASE_TEXT[view.type]}`;
+      : `${partStarts}${view.spoken ? '' : PHASE_TEXT[view.type]}`.trim();
 
   return (
     <main class={night ? 'breath-run breath-night' : 'breath-run'}>
@@ -127,10 +131,12 @@ export function BreathSessionView({
       </p>
 
       {run.audioBlocked && (
-        <button type="button" class="chip breath-audio-retry" onClick={() => run.setSoundscape(run.soundscape)}>
+        <button type="button" class="chip breath-audio-retry" onClick={run.retryAudio}>
           Audio bloqueado — toca para activar
         </button>
       )}
+
+      {run.voiceMode !== 'no' && run.voiceMissing && <p class="muted breath-voice-note">{VOICE_MISSING_NOTE}</p>}
 
       {controls && (
         <div class="breath-dock" role="group" aria-label="Controles de la sesión">
@@ -193,6 +199,22 @@ export function BreathSessionView({
                   ))}
                 </div>
               )}
+              <div class="breath-dock-sounds" role="group" aria-label="Voz de la sesión">
+                <span class="breath-dock-label" aria-hidden="true">
+                  Voz
+                </span>
+                {VOICE_MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    class={run.voiceMode === m ? 'chip on' : 'chip'}
+                    aria-pressed={run.voiceMode === m}
+                    onClick={() => run.setVoice(m)}
+                  >
+                    {VOICE_LABEL[m]}
+                  </button>
+                ))}
+              </div>
               {run.tempo !== 0 && (
                 <p class="muted breath-tempo">
                   Ritmo {run.tempo > 0 ? '+' : '−'}

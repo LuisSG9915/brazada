@@ -36,6 +36,8 @@ const PRIVACY_PHRASES = [
   /«Sugerido ahora» se calcula en tu teléfono/,
   /con tu sueño, ánimo, estrés, energía, entrenos de hoy y las condiciones de salud de tu perfil/,
   /preferencias de sonido y vibración y tus ritmos guardados se quedan solo en tu teléfono/,
+  /paisajes sonoros, voz, guía de aire/,
+  /La voz es opcional y sintética: sus audios se descargan de nuestro servidor la primera vez\. No usamos el micrófono en Respiración/,
 ];
 
 it('Privacidad (pantalla): qué se guarda de una sesión de respiración y qué se queda en el teléfono', () => {

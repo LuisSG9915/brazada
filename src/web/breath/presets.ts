@@ -1,5 +1,6 @@
 import { newId } from '../../shared/ids';
 import { parseCustomPhases, serializePhases, type Phase } from '../../shared/breath/phases';
+import { VOICE_MODES, type VoiceMode } from '../../shared/breath/voice';
 import { SOUNDSCAPE_IDS, type SoundscapeId } from '../../shared/breath/sound';
 
 /** Preferencias y presets propios: solo en este teléfono (localStorage). Las sesiones sí se sincronizan. */
@@ -14,6 +15,7 @@ export type BreathPrefs = {
   /** Espejo de `soundscape !== 'silencio'` para compatibilidad regresiva con clientes/tests previos. */
   sound: boolean;
   soundscape: SoundscapeId;
+  voice: VoiceMode;
 };
 export type BreathPreset = { id: string; name: string; phases: Phase[] };
 
@@ -49,6 +51,7 @@ export function loadPrefs(): BreathPrefs {
     guide: p?.guide !== false,
     sound: soundscape !== 'silencio',
     soundscape,
+    voice: VOICE_MODES.find((m) => m === p?.voice) ?? 'no',
   };
 }
 
@@ -63,6 +66,7 @@ export function savePrefs(prefs: BreathPrefs) {
     guide: prefs.guide !== false,
     sound: soundscape !== 'silencio',
     soundscape,
+    voice: prefs.voice,
   });
 }
 

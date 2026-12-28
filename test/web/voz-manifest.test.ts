@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { BREATH_WORDS } from '../../src/shared/breath/voice';
 
 const manifest = (): Record<string, string> => JSON.parse(readFileSync('src/web/voz-manifest.json', 'utf8'));
 
@@ -50,5 +51,26 @@ it('cada archivo existe y no está vacío', () => {
   for (const file of Object.values(manifest())) {
     expect(existsSync(`public/voz/${file}`), file).toBe(true);
     expect(statSync(`public/voz/${file}`).size, file).toBeGreaterThan(1000);
+  }
+});
+
+/** Duración del `mvhd` de un m4a, en segundos. */
+function clipSeconds(file: string): number {
+  const b = readFileSync(`public/voz/${file}`);
+  const at = b.indexOf('mvhd') + 4;
+  return b.readUInt8(at) === 1
+    ? Number(b.readBigUInt64BE(at + 24)) / b.readUInt32BE(at + 20)
+    : b.readUInt32BE(at + 16) / b.readUInt32BE(at + 12);
+}
+
+it('cada palabra de respiración existe y cabe en su momento', () => {
+  const m = manifest();
+  const words = Object.values(BREATH_WORDS);
+  expect(words).toHaveLength(7);
+  for (const { text, maxS } of words) {
+    expect(m).toHaveProperty([text]);
+    const s = clipSeconds(m[text]);
+    expect(s, text).toBeGreaterThan(0.3);
+    expect(s, text).toBeLessThanOrEqual(maxS);
   }
 });

@@ -5517,6 +5517,18 @@ input[type='checkbox'].breath-switch:checked::before {
   min-height: 2.75rem;
   font-size: 0.82rem;
 }
+.breath-dock-label {
+  align-self: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.breath-voice-title {
+  margin: 1rem 0 0.5rem;
+}
+.breath-voice-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}
 .breath-tempo {
   width: 100%;
   margin: 0;

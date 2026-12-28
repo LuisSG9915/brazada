@@ -3,8 +3,10 @@ import type { ArcPart, Segment } from '../../shared/breath/arc';
 import type { Phase, PhaseType } from '../../shared/breath/phases';
 import { createSession, type Session, type SessionState } from '../../shared/breath/session';
 import type { SoundscapeId } from '../../shared/breath/sound';
+import { BREATH_WORDS, phaseWord, type VoiceMode } from '../../shared/breath/voice';
 import { createBreathSound, type BreathSound } from './audio';
 import { playHaptic } from './haptics';
+import { createBreathVoice, type BreathVoice } from './voice';
 
 export type RunStage = 'idle' | 'countdown' | 'running' | 'paused' | 'done';
 /** `cycleMs`: tiempo repartido en ciclos completos (base del ritmo guiado, sin diluirlo con el ciclo a medias). */
@@ -31,6 +33,8 @@ export type RunView = {
   part: ArcPart | null;
   cycle: number;
   totalCycles: number;
+  /** La voz ya dijo esta fase: el lector de pantalla no la repite. */
+  spoken: boolean;
 };
 
 const EMPTY_VIEW: RunView = {
@@ -43,6 +47,7 @@ const EMPTY_VIEW: RunView = {
   part: null,
   cycle: 0,
   totalCycles: 0,
+  spoken: false,
 };
 
 type Engine = {
@@ -54,9 +59,13 @@ type Engine = {
   lastSoundAt: number;
   /** La app se ocultó durante la cuenta 3-2-1: se reinicia al volver. */
   hiddenInCountdown: boolean;
-  /** Evita colisionar `bell('start')` y `phaseChime('inhale')` en el primer fotograma. */
-  suppressInitialChime: boolean;
+  /** Ya se dijo la frase de la cuenta 3-2-1. */
+  greeted: boolean;
+  spoken: boolean;
 };
+
+/** Al activar el sonido de una sesión que empezó callada. */
+const UNMUTE_DEFAULT = { soundscape: 'oleaje', voice: 'no' } as const;
 
 /** Cada cuánto se actualiza el sonido (ms): con rampas suaves no hace falta cada fotograma. */
 const SOUND_UPDATE_MS = 50;
@@ -87,7 +96,7 @@ export function displayPhaseProgress(
   return { progress: clamped, remainingMs };
 }
 
-function viewOf(st: SessionState): RunView {
+function viewOf(st: SessionState, spoken = false): RunView {
   const phase = displayPhaseProgress(st.phases, st.phaseIdx, st.phaseProgress);
   return {
     count: 0,
@@ -99,6 +108,7 @@ function viewOf(st: SessionState): RunView {
     secondsLeft: Math.ceil(st.remainingMs / 1000),
     phaseSecondsLeft: Math.ceil(phase.remainingMs / 1000),
     phaseProgressPct: Math.round(phase.progress * 100),
+    spoken,
   };
 }
 
@@ -111,6 +121,7 @@ export function useBreathRun(opts: {
   haptics: boolean;
   sound?: boolean;
   soundscape?: SoundscapeId;
+  voice?: VoiceMode;
   onFinish: (s: RunSummary) => void;
   onAutoPause?: () => void;
 }) {
@@ -120,6 +131,10 @@ export function useBreathRun(opts: {
   const [tempo, setTempo] = useState(0);
   const [soundscape, setSoundscapeState] = useState<SoundscapeId>(prefMode);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const voicePref: VoiceMode = opts.voice ?? 'no';
+  const [voiceMode, setVoiceState] = useState<VoiceMode>(voicePref);
+  /** Falta algún clip en el teléfono y no se pudo traer. */
+  const [voiceMissing, setVoiceMissing] = useState(false);
 
   const circleRef = useRef<HTMLDivElement | null>(null);
   const haloRef = useRef<HTMLDivElement | null>(null);
@@ -134,16 +149,25 @@ export function useBreathRun(opts: {
     lastKey: -1,
     lastSoundAt: 0,
     hiddenInCountdown: false,
-    suppressInitialChime: false,
+    greeted: false,
+    spoken: false,
   });
   const hapticsRef = useRef(opts.haptics);
   hapticsRef.current = opts.haptics;
   const soundPrefRef = useRef<SoundscapeId>(prefMode);
   soundPrefRef.current = prefMode;
   const soundscapeRef = useRef<SoundscapeId>(prefMode);
-  const lastActiveSoundscapeRef = useRef<SoundscapeId>(prefMode === 'silencio' ? 'oleaje' : prefMode);
+  const voicePrefRef = useRef<VoiceMode>(voicePref);
+  voicePrefRef.current = voicePref;
+  const voiceModeRef = useRef<VoiceMode>(voicePref);
+  /** Lo que sonaba al silenciar, para devolverlo igual. */
+  const mutedRef = useRef<{ soundscape: SoundscapeId; voice: VoiceMode }>(UNMUTE_DEFAULT);
+  const endBellRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const soundRef = useRef<BreathSound | null>(null);
   const sound = () => (soundRef.current ??= createBreathSound());
+  const voiceRef = useRef<BreathVoice | null>(null);
+  const voice = () => (voiceRef.current ??= createBreathVoice());
+  const audible = () => soundscapeRef.current !== 'silencio' || voiceModeRef.current !== 'no';
   const onFinishRef = useRef(opts.onFinish);
   onFinishRef.current = opts.onFinish;
   const onAutoPauseRef = useRef(opts.onAutoPause);
@@ -177,8 +201,12 @@ export function useBreathRun(opts: {
 
   const finish = (completed: boolean) => {
     const summary = summarize(completed);
+    voiceRef.current?.stop();
+    const saidMs = completed && voiceModeRef.current !== 'no' ? voice().say(BREATH_WORDS.end.text) : 0;
     if (soundscapeRef.current !== 'silencio') {
-      if (completed) sound().bell('end');
+      // La campana final cierra la frase, no la tapa.
+      if (saidMs) endBellRef.current = setTimeout(() => sound().bell('end'), saidMs);
+      else if (completed) sound().bell('end');
       sound().stop();
     }
     setStageBoth('done');
@@ -195,6 +223,7 @@ export function useBreathRun(opts: {
       v.secondsLeft === next.secondsLeft &&
       v.phaseSecondsLeft === next.phaseSecondsLeft &&
       v.part === next.part &&
+      v.spoken === next.spoken &&
       v.cycle === next.cycle &&
       v.totalCycles === next.totalCycles
         ? v
@@ -209,7 +238,7 @@ export function useBreathRun(opts: {
   const syncView = () => {
     const st = e.current.session?.state();
     if (!st) return;
-    showView(viewOf(st));
+    showView(viewOf(st, e.current.spoken));
     drawRing(st);
   };
 
@@ -226,11 +255,13 @@ export function useBreathRun(opts: {
           r.session!.start();
           if (soundscapeRef.current !== 'silencio') {
             sound().start(soundscapeRef.current);
-            sound().bell('start');
-            if (soundscapeRef.current === 'campana') r.suppressInitialChime = true;
           }
           setStageBoth('running');
           return;
+        }
+        if (voiceModeRef.current !== 'no' && !r.greeted && count === 3 && document.visibilityState !== 'hidden') {
+          // Los clips pueden tardar unos cuadros en estar listos tras el toque.
+          r.greeted = voice().say(BREATH_WORDS.prepare.text, r.countdownEnd - now) > 0;
         }
         showView({
           ...viewOf(r.session!.state()),
@@ -250,12 +281,15 @@ export function useBreathRun(opts: {
         }
         const key = st.cycle * 16 + st.phaseIdx;
         if (key !== r.lastKey) {
+          const opening = r.lastKey === -1;
           r.lastKey = key;
           playHaptic(st.phase.type, hapticsRef.current);
-          if (r.suppressInitialChime) {
-            r.suppressInitialChime = false;
-          } else if (soundscapeRef.current === 'campana') {
-            sound().phaseChime(st.phase.type);
+          const word = phaseWord(voiceModeRef.current, st);
+          r.spoken = word !== null && voice().say(word, st.phase.ms) > 0;
+          // La campana cede su lugar solo si la voz de verdad habló.
+          if (!r.spoken && soundscapeRef.current !== 'silencio') {
+            if (opening) sound().bell('start');
+            else if (soundscapeRef.current === 'campana') sound().phaseChime(st.phase.type);
           }
         }
         if (
@@ -265,7 +299,7 @@ export function useBreathRun(opts: {
           r.lastSoundAt = now;
           sound().update(st.level, st.phase.type);
         }
-        const next = viewOf(st);
+        const next = viewOf(st, r.spoken);
         if (circleRef.current) circleRef.current.style.transform = `scale(${MIN_SCALE + SCALE_RANGE * st.level})`;
         if (haloRef.current) {
           haloRef.current.style.transform = `scale(${0.86 + 0.3 * st.level})`;
@@ -293,6 +327,8 @@ export function useBreathRun(opts: {
           onAutoPauseRef.current?.();
         } else if (r.stage === 'countdown') {
           r.hiddenInCountdown = true;
+          r.greeted = false;
+          voiceRef.current?.stop();
         }
       } else if (r.hiddenInCountdown) {
         r.hiddenInCountdown = false;
@@ -303,6 +339,21 @@ export function useBreathRun(opts: {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  /** Llamar dentro de un toque: permite desbloquear Web Audio en iOS/WebView, también solo para la voz. */
+  const unlock = () => {
+    if (!audible()) return;
+    void sound()
+      .prepare()
+      .then((ok) => {
+        const { stage: now } = e.current;
+        if (now !== 'idle' && now !== 'done' && audible()) setAudioBlocked(!ok);
+      });
+    if (voiceModeRef.current !== 'no')
+      void voice()
+        .prepare()
+        .then((ok) => setVoiceMissing(!ok));
+  };
+
   const start = useCallback((segments: Segment[]) => {
     const r = e.current;
     const mode = soundPrefRef.current;
@@ -312,22 +363,18 @@ export function useBreathRun(opts: {
       lastKey: -1,
       lastSoundAt: 0,
       hiddenInCountdown: false,
-      suppressInitialChime: false,
+      greeted: false,
+      spoken: false,
     });
+    clearTimeout(endBellRef.current);
+    voiceRef.current?.stop();
     soundscapeRef.current = mode;
     setSoundscapeState(mode);
+    voiceModeRef.current = voicePrefRef.current;
+    setVoiceState(voicePrefRef.current);
+    mutedRef.current = UNMUTE_DEFAULT;
     setAudioBlocked(false);
-    if (mode !== 'silencio') {
-      lastActiveSoundscapeRef.current = mode;
-      // Llamado dentro del toque de arranque: permite desbloquear Web Audio en iOS/WebView.
-      void sound()
-        .prepare()
-        .then((ok) => {
-          if (e.current.stage !== 'idle' && e.current.stage !== 'done' && soundscapeRef.current !== 'silencio') {
-            setAudioBlocked(!ok);
-          }
-        });
-    }
+    unlock();
     r.countdownEnd = performance.now() + COUNTDOWN_MS;
     setTempo(0);
     setView({ ...viewOf(r.session.state()), count: EMPTY_VIEW.count });
@@ -337,6 +384,9 @@ export function useBreathRun(opts: {
   const pause = () => {
     if (e.current.stage !== 'running') return;
     e.current.session?.pause();
+    voiceRef.current?.stop();
+    e.current.spoken = false; // al continuar, el lector vuelve a situar la fase
+    syncView();
     if (soundscapeRef.current !== 'silencio') sound().setMuted(true);
     setStageBoth('paused');
   };
@@ -361,34 +411,61 @@ export function useBreathRun(opts: {
     soundscapeRef.current = mode;
     setSoundscapeState(mode);
     if (mode === 'silencio') {
-      setAudioBlocked(false);
+      if (!audible()) setAudioBlocked(false);
       sound().stop();
       return;
     }
-    lastActiveSoundscapeRef.current = mode;
-    void sound()
-      .prepare()
-      .then((ok) => {
-        if (soundscapeRef.current === mode) setAudioBlocked(!ok);
-      });
+    unlock();
     if (e.current.stage === 'running') {
       sound().setMuted(false);
       sound().setMode(mode);
     }
   };
 
-  /** Silencia o reactiva el sonido (recordando el último paisaje activo) sin reiniciar la sesión. */
-  const toggleSound = () => {
-    if (soundscapeRef.current !== 'silencio') {
-      setSoundscape('silencio');
-    } else {
-      setSoundscape(lastActiveSoundscapeRef.current);
+  /** Cambia la voz en esta sesión; empieza a hablar en la fase siguiente. */
+  const setVoice = (mode: VoiceMode) => {
+    voiceModeRef.current = mode;
+    setVoiceState(mode);
+    if (mode === 'no') {
+      voiceRef.current?.stop();
+      if (!audible()) setAudioBlocked(false);
+      return;
     }
+    unlock();
   };
+
+  /** Silencia voz y fondo, o los devuelve como estaban, sin reiniciar la sesión. */
+  const toggleSound = () => {
+    if (audible()) {
+      mutedRef.current = { soundscape: soundscapeRef.current, voice: voiceModeRef.current };
+      setVoice('no');
+      setSoundscape('silencio');
+      return;
+    }
+    const back = mutedRef.current;
+    if (back.soundscape !== 'silencio') setSoundscape(back.soundscape);
+    if (back.voice !== 'no') setVoice(back.voice);
+  };
+
+  // Con la voz elegida, los clips se traen antes de empezar.
+  useEffect(() => {
+    if (voicePref === 'no') return;
+    let alive = true;
+    void voice()
+      .download()
+      .then((ok) => {
+        if (alive) setVoiceMissing(!ok);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [voicePref]);
 
   // Al salir de la pantalla no queda sonando nada.
   useEffect(
     () => () => {
+      clearTimeout(endBellRef.current);
+      voiceRef.current?.stop();
       soundRef.current?.stop();
     },
     [],
@@ -422,7 +499,7 @@ export function useBreathRun(opts: {
     syncView();
   };
 
-  const soundOn = soundscape !== 'silencio';
+  const soundOn = soundscape !== 'silencio' || voiceMode !== 'no';
 
   return {
     stage,
@@ -431,7 +508,11 @@ export function useBreathRun(opts: {
     soundscape,
     soundOn,
     audioBlocked,
+    voiceMode,
+    voiceMissing,
     setSoundscape,
+    setVoice,
+    retryAudio: unlock,
     toggleSound,
     circleRef,
     haloRef,

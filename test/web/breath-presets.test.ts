@@ -22,26 +22,30 @@ beforeEach(() => {
 describe('breath prefs migration', () => {
   it('migra sound booleano legado a soundscape y mantiene sound sincronizado al guardar', () => {
     localStorage.setItem('breath-prefs', JSON.stringify({ sound: true, haptics: true }));
-    expect(loadPrefs()).toEqual({ haptics: true, guide: true, sound: true, soundscape: 'oleaje' });
+    expect(loadPrefs()).toEqual({ haptics: true, guide: true, sound: true, soundscape: 'oleaje', voice: 'no' });
 
     localStorage.setItem('breath-prefs', JSON.stringify({ sound: false }));
     expect(loadPrefs().soundscape).toBe('silencio');
 
-    savePrefs({ haptics: false, guide: false, sound: true, soundscape: 'campana' });
+    savePrefs({ haptics: false, guide: false, sound: true, soundscape: 'campana', voice: 'toda' });
     expect(JSON.parse(localStorage.getItem('breath-prefs')!)).toEqual({
       haptics: false,
       guide: false,
       sound: true,
       soundscape: 'campana',
+      voice: 'toda',
     });
   });
 
   it('tolera JSON corrupto o soundscape desconocido', () => {
     localStorage.setItem('breath-prefs', '{invalido');
-    expect(loadPrefs()).toEqual({ haptics: false, guide: true, sound: false, soundscape: 'silencio' });
+    expect(loadPrefs()).toEqual({ haptics: false, guide: true, sound: false, soundscape: 'silencio', voice: 'no' });
 
     localStorage.setItem('breath-prefs', JSON.stringify({ soundscape: 'trueno', sound: true }));
     expect(loadPrefs().soundscape).toBe('oleaje');
+
+    localStorage.setItem('breath-prefs', JSON.stringify({ voice: 'grito', haptics: true }));
+    expect(loadPrefs()).toMatchObject({ voice: 'no', haptics: true });
   });
 });
 

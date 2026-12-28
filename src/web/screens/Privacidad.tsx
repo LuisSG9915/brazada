@@ -43,8 +43,9 @@ export function Privacidad() {
           hoy y las condiciones de salud de tu perfil; el resumen semanal y el historial reciente también se calculan
           localmente a partir de tus sesiones guardadas. Esa información no se envía a la inteligencia artificial ni a
           ningún servicio externo para elegir el ejercicio. Tus preferencias de sonido y vibración y tus ritmos
-          guardados se quedan solo en tu teléfono (paisajes sonoros, guía de aire y hasta 6 ritmos propios con nombre,
-          sin sincronizarse en tu cuenta); el sonido se genera en el dispositivo, sin grabaciones ni micrófono.
+          guardados se quedan solo en tu teléfono (paisajes sonoros, voz, guía de aire y hasta 6 ritmos propios con
+          nombre, sin sincronizarse en tu cuenta); el sonido de fondo se genera en el dispositivo. La voz es opcional y
+          sintética: sus audios se descargan de nuestro servidor la primera vez. No usamos el micrófono en Respiración.
         </p>
         <p>
           Si conectas una banda o un reloj de pulso por Bluetooth durante una rutina (Android, opcional), la app muestra

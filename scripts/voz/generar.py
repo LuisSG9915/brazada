@@ -18,6 +18,9 @@ CUES = ("Bajamos.", "Subimos.", "Empujamos.", "Jalamos.", "Regresamos.", "Abrimo
         "Doblamos.", "Giramos.", "Cadera atrás.", "Paso.")
 # Deben caber en la fase que nombran.
 CUE_MAX_S = 1.15
+# Voz de respiración: las mismas frases y límites (segundos) que src/shared/breath/voice.ts.
+BREATH = {"Busca una postura cómoda.": 2.5, "Inhala.": 1.15, "Y más.": 0.8, "Sostén.": 1.15, "Exhala.": 1.15,
+          "Vamos cerrando.": 1.5, "Listo. Respira normal.": 3}
 
 UNITS = ("cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
          "dieciséis diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés veinticuatro "
@@ -51,7 +54,7 @@ def phrases() -> dict[str, str]:
     # Conteo de repeticiones: el reproductor lo dice con voz solo si están todos los números.
     out |= {str(n): f"{words(n).capitalize()}." for n in range(4, 31)}
     out |= {"Dos más.": "¡Dos más!", "Cambia de lado.": "Cambia de lado."}
-    out |= {w: w for w in CUES}
+    out |= {w: w for w in (*CUES, *BREATH)}
     for n in range(5, 301, 5):
         out[f"Empieza, {n} segundos"] = f"Empieza, {words(n)} segundos."
         out[f"Descansa {n} segundos."] = f"Descansa {words(n)} segundos."
@@ -92,7 +95,7 @@ def main() -> None:
             for i, (file, text) in enumerate(pending.items(), 1):
                 wav = Path(tmp) / "clip.wav"
                 audio = model.generate(text, voice=VOICE)
-                sf.write(wav, trim(audio, model.sample_rate) if text in CUES else audio, model.sample_rate)
+                sf.write(wav, trim(audio, model.sample_rate) if text in CUES or text in BREATH else audio, model.sample_rate)
                 part = Path(tmp) / file
                 subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "32000", str(wav), str(part)], check=True)
                 part.replace(OUT / file) if part.stat().st_dev == OUT.stat().st_dev else (OUT / file).write_bytes(part.read_bytes())
@@ -103,7 +106,7 @@ def main() -> None:
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for key, file in sorted(manifest.items()):
         length = seconds(OUT / file)
-        if not 0.3 <= length <= (CUE_MAX_S if key in CUES else 8):
+        if not 0.3 <= length <= (CUE_MAX_S if key in CUES else BREATH.get(key, 8)):
             print(f"REVISAR {length:.2f}s {file} {key}")
 
 

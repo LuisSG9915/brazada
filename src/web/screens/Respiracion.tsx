@@ -24,6 +24,7 @@ import {
   type PatternId,
 } from '../../shared/breath/patterns';
 import { phasesError, serializePhases, type Phase, type PhaseType } from '../../shared/breath/phases';
+import { VOICE_LABEL, VOICE_MODES } from '../../shared/breath/voice';
 import { SOUNDSCAPE_LABEL } from '../../shared/breath/sound';
 import { hapticsSupported } from '../breath/haptics';
 import {
@@ -41,7 +42,7 @@ import { useBreathRun, type RunSummary } from '../breath/use-run';
 import { RhythmDiagram } from '../breath/RhythmDiagram';
 import { BreathHistoryCard } from '../breath/BreathHistoryCard';
 import { BreathSettingsSheet, MoodRow } from '../breath/BreathSettingsSheet';
-import { BreathSessionView } from '../breath/BreathSessionView';
+import { BreathSessionView, VOICE_MISSING_NOTE } from '../breath/BreathSessionView';
 
 const INTENT_LABEL: Record<BreathIntent, string> = {
   calmar: 'Calmar',
@@ -163,6 +164,7 @@ export function Respiracion() {
   const run = useBreathRun({
     haptics: prefs.haptics && hapticsSupported(),
     soundscape: prefs.soundscape,
+    voice: prefs.voice,
     onFinish: (s) => {
       setControls(false);
       setSummary(s);
@@ -768,6 +770,21 @@ export function Respiracion() {
             </button>
           ))}
         </div>
+        <h3 class="breath-voice-title">Voz</h3>
+        <div class="chips" role="group" aria-label="Voz">
+          {VOICE_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              class={prefs.voice === m ? 'chip on' : 'chip'}
+              aria-pressed={prefs.voice === m}
+              onClick={() => setPref({ voice: m })}
+            >
+              {VOICE_LABEL[m]}
+            </button>
+          ))}
+        </div>
+        {prefs.voice !== 'no' && run.voiceMissing && <p class="muted breath-voice-note">{VOICE_MISSING_NOTE}</p>}
         <div class="breath-settings-row">
           <p class="muted breath-settings-summary">
             {SOUNDSCAPE_LABEL[prefs.soundscape]}

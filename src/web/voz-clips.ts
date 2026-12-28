@@ -53,6 +53,12 @@ function clipBytes(url: string): Promise<ArrayBuffer> {
   return p.then((b) => b.slice(0)); // decodeAudioData se queda con el búfer
 }
 
+/** El audio de una frase con clip propio, guardado para la próxima vez. */
+export function clipBytesFor(text: string): Promise<ArrayBuffer> {
+  const url = clip(text);
+  return url ? clipBytes(url) : Promise.reject(new Error('sin clip'));
+}
+
 /** Descarga lo que dirá la rutina, para que la cuenta regresiva llegue a tiempo y siga sin señal. Nunca lanza. */
 export async function prefetchClips(texts: string[]): Promise<void> {
   const urls = [...new Set(texts.flatMap((t) => clipsFor(t) ?? []))];

@@ -121,6 +121,9 @@ it('el toque prepara el audio solo si hay un sonido elegido', () => {
   localStorage.setItem('breath-prefs', JSON.stringify({ soundscape: 'oleaje' }));
   fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
   expect(resume).toHaveBeenCalledTimes(1);
+  localStorage.setItem('breath-prefs', JSON.stringify({ soundscape: 'silencio', voice: 'inicio' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
+  expect(resume).toHaveBeenCalledTimes(2); // solo la voz también lo necesita
   vi.unstubAllGlobals();
 });
 

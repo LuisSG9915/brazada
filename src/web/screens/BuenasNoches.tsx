@@ -74,7 +74,8 @@ export function BuenasNoches() {
   /** El navegador solo deja arrancar el audio dentro de un toque: se prepara aquí para la sesión que sigue. */
   function handleBreathe() {
     persistRitual(closed);
-    const ctx = loadPrefs().soundscape === 'silencio' ? null : getContext();
+    const { soundscape, voice } = loadPrefs();
+    const ctx = soundscape === 'silencio' && voice === 'no' ? null : getContext();
     if (ctx) void ensureResumed(ctx);
   }
 
