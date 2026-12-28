@@ -21,6 +21,11 @@ const sound = vi.hoisted(() => ({
 }));
 vi.mock('../../src/web/breath/audio', () => ({ createBreathSound: () => sound }));
 
+const careMock = vi.hoisted(() => ({ value: null as { holds: string; hideActivation: boolean } | null }));
+vi.mock('../../src/web/breath/use-care', () => ({ useBreathCare: () => careMock.value }));
+const hourMock = vi.hoisted(() => vi.fn(() => 12));
+vi.mock('../../src/web/today', async (orig) => ({ ...(await orig<any>()), hourInTz: () => hourMock() }));
+
 import { Respiracion } from '../../src/web/screens/Respiracion';
 import { localDb } from '../../src/web/db/local';
 import { todayLocal } from '../../src/web/today';
@@ -29,6 +34,8 @@ import { displayPhaseProgress } from '../../src/web/breath/use-run';
 const vibrate = vi.fn((..._a: any[]) => true);
 
 beforeEach(async () => {
+  careMock.value = { holds: 'libre', hideActivation: false };
+  hourMock.mockReturnValue(12);
   save.mockClear();
   vibrate.mockClear();
   for (const f of Object.values(sound)) f.mockClear();
@@ -66,8 +73,17 @@ const start = () => {
   tick(3100);
   tick(100);
 };
+/** Caja durante 1 minuto: 4 ciclos de 16 s, fáciles de contar. */
+const renderCaja = () => {
+  const r = render(<Respiracion />);
+  click(/Caja 4-4-4-4/);
+  click('1 min');
+  return r;
+};
+const pickMood = (name: string) =>
+  fireEvent.click(within(screen.getByRole('region', { name: 'Cómo llegas' })).getByRole('button', { name }));
 const showControls = () => click('Mostrar controles');
-const openSettings = () => click('Ajustes y ánimo');
+const openSettings = () => click('Ajustes');
 const closeSettings = () => click('Listo');
 const selectSoundscape = (label: 'Oleaje' | 'Acorde' | 'Campana' | 'Silencio') => {
   openSettings();
@@ -76,7 +92,7 @@ const selectSoundscape = (label: 'Oleaje' | 'Acorde' | 'Campana' | 'Silencio') =
 };
 
 it('muestra la cuadrícula completa de protocolos visibles con diagramas de ritmo y duraciones', () => {
-  render(<Respiracion />);
+  renderCaja();
   for (const n of [
     /Caja 4-4-4-4/,
     /4-7-8/,
@@ -97,7 +113,7 @@ it('muestra la cuadrícula completa de protocolos visibles con diagramas de ritm
 });
 
 it('Empezar abre la sesión a pantalla completa con cuenta 3-2-1, ciclo y barra de fase accesible', () => {
-  render(<Respiracion />);
+  renderCaja();
   click('Empezar');
   expect(screen.queryByRole('heading', { name: 'Elige un ritmo' })).toBeNull();
   expect(phaseText()).toBe('Prepárate');
@@ -155,7 +171,7 @@ it('Pausa congela el tiempo exacto y Continuar lo retoma', () => {
 });
 
 it('completar guarda la sesión con ciclos, duración, ritmo guiado y origen, y muestra el resumen', async () => {
-  render(<Respiracion />);
+  renderCaja();
   start();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(64_100);
@@ -185,7 +201,7 @@ it('completar guarda la sesión con ciclos, duración, ritmo guiado y origen, y 
 });
 
 it('Terminar antes de 30 s no guarda; después de 30 s guarda la sesión corta', async () => {
-  const { unmount } = render(<Respiracion />);
+  const { unmount } = renderCaja();
   start();
   tick(10_000);
   showControls();
@@ -195,7 +211,7 @@ it('Terminar antes de 30 s no guarda; después de 30 s guarda la sesión corta',
   expect(screen.getByRole('heading', { name: 'Sesión muy corta' })).toBeTruthy();
   unmount();
 
-  render(<Respiracion />);
+  renderCaja();
   start();
   tick(40_000);
   showControls();
@@ -208,17 +224,10 @@ it('Terminar antes de 30 s no guarda; después de 30 s guarda la sesión corta',
   expect(screen.getByRole('heading', { name: 'Sesión registrada' })).toBeTruthy();
 });
 
-it('ánimo en hoja de ajustes: mood_before 2 muestra línea de crisis y mood_after actualiza el mismo id', async () => {
+it('ánimo a la vista: mood_before 2 muestra línea de crisis y mood_after actualiza el mismo id', async () => {
   render(<Respiracion />);
-  openSettings();
-  fireEvent.click(screen.getByRole('button', { name: 'Mal' }));
-  // Dentro de la hoja de ajustes aparece inmediatamente la línea de apoyo.
-  const sheet = document.querySelector('dialog.breath-sheet') as HTMLElement;
-  expect(within(sheet).getByText(/Línea de la Vida/)).toBeTruthy();
-  closeSettings();
-  // Al cerrar la hoja sigue visible en Pre-sesión.
-  const ctaCard = screen.getByRole('region', { name: 'Ajustes de la sesión' });
-  expect(within(ctaCard).getByText(/Línea de la Vida/)).toBeTruthy();
+  pickMood('Mal');
+  expect(within(screen.getByRole('region', { name: 'Cómo llegas' })).getByText(/Línea de la Vida/)).toBeTruthy();
 
   start();
   tick(40_000);
@@ -236,9 +245,7 @@ it('ánimo en hoja de ajustes: mood_before 2 muestra línea de crisis y mood_aft
 
 it('Otra vez reinicia moodBefore y trigger_context a manual para no duplicar SOS ni estrés', async () => {
   render(<Respiracion />);
-  openSettings();
-  fireEvent.click(screen.getByRole('button', { name: 'Mal' }));
-  closeSettings();
+  pickMood('Mal');
   click('SOS · 90 s');
   await flush();
   tick(3100);
@@ -262,7 +269,7 @@ it('Otra vez reinicia moodBefore y trigger_context a manual para no duplicar SOS
 });
 
 it('+2 min alarga la sesión (también en pausa) y Más lento / Más rápido cambian el ritmo', () => {
-  render(<Respiracion />);
+  renderCaja();
   click(/Suave 4-6/);
   start();
   expect(screen.getByText('1:00')).toBeTruthy();
@@ -313,7 +320,7 @@ it('suspiro fisiológico: doble inhalación guiada y vía aérea por la boca al 
   expect(screen.getByText('Suelta suave por la boca')).toBeTruthy();
 });
 
-it('la guía de vía aérea se puede ocultar desde Ajustes y ánimo', () => {
+it('la guía de vía aérea se puede ocultar desde Ajustes', () => {
   render(<Respiracion />);
   openSettings();
   fireEvent.click(screen.getByLabelText('Mostrar por dónde respirar'));
@@ -331,7 +338,7 @@ it('sin navigator.vibrate no se ofrece el interruptor de vibración', () => {
 
 it('háptica activada vibra al empezar cada fase y distinto en cada una', () => {
   (navigator as any).vibrate = vibrate;
-  render(<Respiracion />);
+  renderCaja();
   openSettings();
   fireEvent.click(screen.getByLabelText('Vibrar al cambiar de fase'));
   closeSettings();
@@ -352,7 +359,7 @@ it('háptica apagada no vibra', () => {
 });
 
 it('caja escalable: 6 s por lado se guarda con sus fases', async () => {
-  render(<Respiracion />);
+  renderCaja();
   click('6 s');
   start();
   expect(screen.getByText('1:12')).toBeTruthy();
@@ -492,7 +499,7 @@ it('con paisaje sonoro oleaje: prepara audio en el toque, arranca con campana y 
 });
 
 it('modo campana suprime phaseChime inicial para no colisionar con bell(start) y suena en fases siguientes', () => {
-  render(<Respiracion />);
+  renderCaja();
   selectSoundscape('Campana');
   start();
   expect(sound.bell).toHaveBeenCalledWith('start');
@@ -502,7 +509,7 @@ it('modo campana suprime phaseChime inicial para no colisionar con bell(start) y
 });
 
 it('completar suena campana final; terminar antes solo corta el audio; salir corta el audio', async () => {
-  const { unmount } = render(<Respiracion />);
+  const { unmount } = renderCaja();
   selectSoundscape('Oleaje');
   start();
   await act(async () => {
@@ -514,7 +521,7 @@ it('completar suena campana final; terminar antes solo corta el audio; salir cor
 
   sound.bell.mockClear();
   sound.stop.mockClear();
-  const r2 = render(<Respiracion />);
+  const r2 = renderCaja();
   selectSoundscape('Oleaje');
   start();
   tick(5000);
@@ -586,7 +593,7 @@ it('?p=activacion no salta el veto a menores ni a perfiles sin fecha de nacimien
   expect((screen.getByRole('button', { name: 'Empezar' }) as HTMLButtonElement).disabled).toBe(true);
   await new Promise((r) => setTimeout(r, 80));
   expect(screen.queryByRole('button', { name: /Activación suave/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /Caja 4-4-4-4/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: /Coherente 5\.5/ }).getAttribute('aria-pressed')).toBe('true');
 });
 
 it('?p=activacion en un adulto confirmado la deja elegida y pide el aviso', async () => {
@@ -603,7 +610,7 @@ const putWellness = (row: Record<string, unknown>) =>
   localDb.table('wellness').put({ id: todayLocal(), local_date: todayLocal(), ...row });
 const sugerido = () => screen.getByRole('region', { name: 'Sugerido ahora' });
 
-it('hero «Sugerido ahora»: «Usar esta sugerencia» carga sin iniciar; «Empezar ahora» inicia en 1 toque', async () => {
+it('hero «Sugerido ahora»: «Ajustar» carga sin iniciar; «Empezar ahora» inicia en 1 toque', async () => {
   vi.useRealTimers();
   await putWellness({ sleep_h: 7, mood: 4, stress: 2, fatigue: 2 });
   const end = Date.now() - 20 * 60_000;
@@ -614,7 +621,7 @@ it('hero «Sugerido ahora»: «Usar esta sugerencia» carga sin iniciar; «Empez
     duration_min: 30,
   });
   render(<Respiracion />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Usar esta sugerencia' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ajustar' }));
   expect(screen.getByRole('button', { name: /Bajar tras entrenar/ }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: '3 min' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
@@ -716,4 +723,64 @@ it('BreathHistoryCard muestra resumen semanal y sesiones recientes desde Dexie',
   render(<Respiracion />);
   await screen.findByText(/Esta semana · 2 sesiones · 5 min/);
   expect(screen.getByText(/Ánimo promedio \+1\.5 en 2 sesiones/)).toBeTruthy();
+});
+
+it('abre en Coherente 5.5 con 5 minutos y cada ritmo trae su duración', () => {
+  render(<Respiracion />);
+  const on = (name: string | RegExp) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  expect(on(/Coherente 5\.5/)).toBe('true');
+  expect(on('5 min')).toBe('true');
+  click(/Suspiro fisiológico/);
+  expect(on('90 s')).toBe('true');
+  click(/Suave 4-6/);
+  expect(on('3 min')).toBe('true');
+  click('10 min');
+  click(/Caja 4-4-4-4/);
+  expect(on('10 min')).toBe('true'); // una duración elegida se respeta
+});
+
+it('el ánimo de arriba se guarda desde SOS sin ser obligatorio', async () => {
+  render(<Respiracion />);
+  pickMood('Regular');
+  click('SOS · 90 s');
+  tick(3100);
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ trigger_context: 'sos', mood_before: 3 });
+});
+
+it('cambiar la duración conserva el origen; cambiar el ritmo no', async () => {
+  window.history.pushState({}, '', '/respiracion?p=suave&t=night&m=3');
+  render(<Respiracion />);
+  click('5 min');
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[0][1]).toMatchObject({ trigger_context: 'night' });
+  click('Listo');
+  click(/Coherente 5\.5/);
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(save.mock.calls[1][1]).toMatchObject({ trigger_context: 'manual' });
+});
+
+it.each([
+  [21, true],
+  [4, true],
+  [12, false],
+])('a las %i h, el tema ámbar es %s y no cambia a media sesión', (hour, night) => {
+  hourMock.mockReturnValue(hour);
+  render(<Respiracion />);
+  click('SOS · 90 s');
+  tick(3200);
+  hourMock.mockReturnValue(night ? 12 : 22);
+  tick(5000);
+  expect(!!document.querySelector('.breath-run.breath-night')).toBe(night);
 });

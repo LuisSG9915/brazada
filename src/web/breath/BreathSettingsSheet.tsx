@@ -1,6 +1,4 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
-import { MOOD_LOW } from '../../shared/breath/recommender';
 import { SOUNDSCAPE_IDS, SOUNDSCAPE_LABEL, type SoundscapeId } from '../../shared/breath/sound';
 import { MOODS } from '../components/MoodPicker';
 import type { BreathPrefs } from './presets';
@@ -35,7 +33,7 @@ export function MoodRow({
 }
 
 /**
- * Hoja modal nativa `<dialog>` para ajustes de sonido, vibración, guía aérea y ánimo inicial.
+ * Hoja modal nativa `<dialog>` para ajustes de sonido, vibración y guía aérea.
  * Sigue la guía moderna de `<dialog>`: sin `role="dialog"` ni trampa manual de foco, respaldo de
  * clic fuera para navegadores sin `closedby`, guardas para `jsdom` y soporte de Atrás en Android.
  */
@@ -44,16 +42,12 @@ export function BreathSettingsSheet({
   onClose,
   prefs,
   onPrefChange,
-  moodBefore,
-  onMoodBefore,
   hapticsAvailable,
 }: {
   open: boolean;
   onClose: () => void;
   prefs: BreathPrefs;
   onPrefChange: (patch: Partial<BreathPrefs>) => void;
-  moodBefore: number | null;
-  onMoodBefore: (v: number | null) => void;
   hapticsAvailable: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -137,8 +131,6 @@ export function BreathSettingsSheet({
     };
   }, [open]);
 
-  const showCrisis = moodBefore !== null && moodBefore <= MOOD_LOW;
-
   return (
     <dialog
       ref={dialogRef}
@@ -148,7 +140,7 @@ export function BreathSettingsSheet({
     >
       <div class="breath-sheet-inner">
         <div class="breath-sheet-head">
-          <h2 id="breath-sheet-title">Ajustes y ánimo</h2>
+          <h2 id="breath-sheet-title">Ajustes</h2>
           <button type="button" class="icon-btn" aria-label="Cerrar ajustes" onClick={onClose}>
             ✕
           </button>
@@ -202,18 +194,6 @@ export function BreathSettingsSheet({
               onChange={(e) => onPrefChange({ guide: (e.target as HTMLInputElement).checked })}
             />
           </label>
-        </div>
-
-        <div class="breath-sheet-section">
-          <h3>
-            ¿Cómo llegas? <span class="muted">(opcional)</span>
-          </h3>
-          <MoodRow label="Cómo llegas" value={moodBefore} onPick={onMoodBefore} />
-          {showCrisis && (
-            <p class="muted breath-crisis" role="note">
-              {CRISIS_RESOURCES_LINE}
-            </p>
-          )}
         </div>
 
         <div class="breath-sheet-foot">
