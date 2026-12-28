@@ -1,8 +1,10 @@
+import { bodyRangeError } from '../../shared/body-range';
 import { cacheGentleMode } from '../gentle-mode';
 import type { UnitSystem } from '../../shared/units';
 import { getUnits } from '../units';
 import { HeightField, WeightField } from '../components/UnitFields';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useStepFocus } from '../use-step-focus';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { withTimeout } from '../db/sync-wait';
@@ -83,14 +85,7 @@ export function bodyDataError(
   const age = f.birth_date ? ageOn(f.birth_date, today) : NaN;
   if (age >= 0 && age < 18) return 'Tali Fitness es para mayores de 18 años. Revisa tu fecha de nacimiento.';
   if (!(age >= 18 && age <= 100)) return 'Revisa tu fecha de nacimiento.';
-  const h = Number(f.height_cm),
-    w = Number(f.weight_kg);
-  if (!(h >= 120 && h <= 230))
-    return units === 'imperial'
-      ? 'La estatura va de 3 pies 11 pulgadas a 7 pies 7 pulgadas.'
-      : 'La estatura va de 120 a 230 cm.';
-  if (!(w >= 30 && w <= 250)) return units === 'imperial' ? 'El peso va de 66 a 551 lb.' : 'El peso va de 30 a 250 kg.';
-  return '';
+  return bodyRangeError(Number(f.height_cm), Number(f.weight_kg), units === 'imperial');
 }
 
 /** Pantalla de cribado: todas las preguntas deben responderse. */
@@ -100,6 +95,7 @@ export function screeningComplete(answers: readonly (boolean | null)[]): boolean
 
 export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () => void }) {
   const [step, setStep] = useState<Step>(1);
+  const root = useStepFocus(step);
   const [f, setF] = useState<Form>({
     movement: '',
     goal: '',
@@ -230,7 +226,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       if (!localSaved.current) {
         const prev: ProfileData = (await localDb.table('profile').get('profile')) ?? {};
         const now = new Date().toISOString();
-        cacheGentleMode(edScreenPositive(screening));
+        cacheGentleMode(edScreenPositive(screening) || pregnantOrLactating);
         await save('profile', {
           ...prev,
           sex: f.sex || null,
@@ -297,7 +293,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
   const blockReason = goalBlockedReason('perder', safetyCtx);
   const nextLabel = step === 1 ? 'Entendido, continuar' : 'Siguiente';
   return (
-    <main class="screen-enter onboarding">
+    <main ref={root} class="screen-enter onboarding">
       <div
         class="quick-steps"
         role="progressbar"
@@ -369,6 +365,10 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
             </span>
           </label>
           <p class="muted">Al continuar confirmas que leíste este aviso.</p>
+          <p class="muted">
+            ¿No quieres continuar? Puedes <a href="/perfil">cerrar sesión</a> o{' '}
+            <a href="/perfil/datos">eliminar tu cuenta</a>.
+          </p>
         </section>
       )}
 

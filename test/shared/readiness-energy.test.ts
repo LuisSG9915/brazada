@@ -94,6 +94,18 @@ describe('deuda de sueño multi-día', () => {
     expect(constraints.rpe_max).toBeLessThanOrEqual(6);
   });
 
+  it('dormir siempre 5.5 h no se vuelve lo normal: también acumula deuda', () => {
+    const { readiness } = deriveReadinessAndConstraints({
+      date: D,
+      wellness: { sleep_h: 5.5 },
+      workouts28d: [],
+      yesterdayGymMuscles: [],
+      sleepHistory7d: [-3, -2, -1, 0].map((o) => ({ local_date: addDays(D, o), sleep_h: 5.5 })),
+      sleep_range: { lo: 5.2, hi: 6 },
+    });
+    expect(readiness.sleep_debt_h).toBe(6);
+  });
+
   it('deuda moderada + déficit de deep/REM activa deuda_sueno', () => {
     const sleepHistory7d = [
       { local_date: addDays(D, -3), sleep_h: 6.5, deep_min: 32, rem_min: 50 },

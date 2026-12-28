@@ -260,6 +260,43 @@ it('autoSyncHealthConnect ejecuta hcSync y baja datos con syncNow una sola vez',
   expect(syncNow).toHaveBeenCalledTimes(1);
 });
 
+it('tras un fallo espera antes de reintentar solo; al volver la señal, no', async () => {
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  const day = todayLocal();
+  Health.readSamples.mockImplementation(async ({ dataType }: any) => ({
+    samples:
+      dataType === 'sleep'
+        ? [s({ startDate: `${addDays(day, -1)}T05:00:00Z`, endDate: `${addDays(day, -1)}T12:00:00Z`, value: 420 })]
+        : [],
+  }));
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockRejectedValue(new Error('sin red'));
+  await autoSyncHealthConnect(TZ);
+  const calls = Health.isAvailable.mock.calls.length;
+  await autoSyncHealthConnect(TZ);
+  expect(Health.isAvailable.mock.calls.length).toBe(calls);
+  startHealthConnectWatch(TZ);
+  window.dispatchEvent(new Event('online'));
+  await waitFor(() => expect(Health.isAvailable.mock.calls.length).toBeGreaterThan(calls));
+  stopHealthConnectWatch();
+});
+
+it('dos sincronizaciones a la vez comparten la misma lectura', async () => {
+  localStorage.setItem('hc_backfilled', '1');
+  isNativePlatform.mockReturnValue(true);
+  getPlatform.mockReturnValue('android');
+  Health.isAvailable.mockResolvedValue({ available: true });
+  Health.checkAuthorization.mockResolvedValue({ readAuthorized: ['sleep'] });
+  Health.readSamples.mockResolvedValue({ samples: [] });
+  Health.queryWorkouts.mockResolvedValue({ workouts: [] });
+  apiFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+  const [a, b] = await Promise.all([hcSync(TZ), hcSync(TZ)]);
+  expect(a).toBe(b);
+});
+
 it('el vigía reintenta el sync al volver la señal y el throttle de 6 h frena los repetidos', async () => {
   isNativePlatform.mockReturnValue(true);
   getPlatform.mockReturnValue('android');
@@ -485,10 +522,9 @@ it('no estima con menos de 12 cubetas ni con una siesta de menos de 3 horas', ()
     dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(11).fill(55)) } }).resting_hr,
   ).toBeUndefined();
   expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(12).fill(55)) } }).resting_hr).toBe(55);
+  // Una siesta ni siquiera cuenta como noche: sin más datos, ese día no se manda.
   const nap = s({ startDate: '2026-12-09T20:00:00Z', endDate: '2026-12-09T22:59:00Z' });
-  expect(
-    dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } }).resting_hr,
-  ).toBeUndefined();
+  expect(dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } })).toBeNull();
 });
 
 /** Noche de 7 h que terminó hace una hora, con FC cada 10 min; `over` cambia lo que responde un tipo de dato. */

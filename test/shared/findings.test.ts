@@ -70,7 +70,7 @@ it('día de la semana en que más se olvida registrar: pide 4 semanas y diferenc
   const miercoles = (i: number) => i % 7 === 2;
   const days = build(56, (i) => (miercoles(i) && i % 14 !== 2 ? { meals: 0, kcal: 0 } : {}));
   const f = findPatterns(days).find((x) => x.id === 'dia_olvidado')!;
-  expect(f.title).toBe('Los miércoles se te olvida registrar');
+  expect(f.title).toBe('Los miércoles registras menos');
   expect(f.detail).toContain('50 %');
   expect(f.detail).toContain('100 %');
   expect(ids(build(21, (i) => (i % 7 === 2 ? { meals: 0, kcal: 0 } : {})))).not.toContain('dia_olvidado'); // menos de 4 semanas
@@ -186,4 +186,19 @@ it('alerta suave de micronutrientes en los últimos 7 días registrados (fibra, 
 
   // Sin datos de micronutrientes (null), no dispara falsos positivos
   expect(ids(build(10, () => ({})))).not.toContain('micronutrientes_bajos');
+});
+
+it('los días a medio registrar no cuentan para comparar calorías ni para nutrientes bajos', () => {
+  const half = build(40, (i) => (i % 2 ? { workouts: 1, kcal: 2400, complete: false } : {}));
+  expect(ids(half)).not.toContain('entreno_calorias');
+  expect(ids(build(10, () => ({ fiber_g: 5, complete: false })))).not.toContain('micronutrientes_bajos');
+});
+
+it('los días antes del primer registro no son olvidos, y el día va en plural', () => {
+  // Empieza a usar la app en la semana 5; antes no hay nada.
+  const nuevo = build(56, (i) => (i < 30 ? { meals: 0, kcal: 0 } : {}));
+  expect(ids(nuevo)).not.toContain('dia_olvidado');
+  const domingos = build(56, (i) => (i % 7 === 6 ? { meals: 0, kcal: 0 } : {}));
+  const f = findPatterns(domingos).find((x) => x.id === 'dia_olvidado')!;
+  expect(f.title).toBe('Los domingos registras menos');
 });

@@ -47,6 +47,28 @@ export function pairWorkouts<T extends Pick<Row, 'id' | 'kind' | 'source' | 'sta
   return pairs;
 }
 
+const richness = (r: Row): number =>
+  (r.rpe != null || r.notes ? 100 : 0) + LINK_COLS.filter((c) => r[c] != null).length;
+
+/**
+ * Entrenos del reloj repetidos: dos apps escribieron la misma sesión en Health Connect. Nadie hace dos a la vez, así que
+ * se queda el que trae más datos (o lo que anotó la persona); sin esto contaría doble y tampoco se uniría al de la app.
+ */
+export function duplicateDeviceRows(rows: Row[]): Set<string> {
+  const device = rows
+    .filter((r) => r.source !== 'manual')
+    .sort((a, b) => richness(b) - richness(a) || (a.id < b.id ? -1 : 1));
+  const kept: Row[] = [];
+  const out = new Set<string>();
+  const sameActivity = (a: Row, b: Row) =>
+    a.kind !== 'other' || a.activity === b.activity || a.activity === 'otro' || b.activity === 'otro';
+  for (const r of device) {
+    if (kept.some((k) => k.kind === r.kind && sameActivity(k, r) && overlapRatio(k, r) >= MIN_OVERLAP)) out.add(r.id);
+    else kept.push(r);
+  }
+  return out;
+}
+
 /**
  * Sentencias para unir el entreno del reloj al de la app: copia lo que toca (`watchFill`), guarda el enlace y quita el del reloj.
  * Vacío si ya estaba todo: cada sincronización reenvía 7 días.
@@ -108,7 +130,7 @@ export async function mergeWatchWorkouts(db: D1Database, userId: string, dates: 
   const all = [...uniq].sort();
   const from = addDays(all[0], -1);
   const to = addDays(all[all.length - 1], 1);
-  const rows = await scoped(db, userId).all<Row>(
+  const found = await scoped(db, userId).all<Row>(
     `SELECT ${cols()} FROM workouts
       WHERE user_id = :uid AND deleted_at IS NULL AND started_at IS NOT NULL
         AND (source = 'manual' OR external_id IS NOT NULL)
@@ -116,6 +138,8 @@ export async function mergeWatchWorkouts(db: D1Database, userId: string, dates: 
     from,
     to,
   );
+  const repeated = duplicateDeviceRows(found);
+  const rows = found.filter((r) => !repeated.has(r.id));
   // Uno ya unido se compara por el horario del reloj al que se unió, no por la duración que escribió la persona: así absorbe
   // el mismo entreno llegado desde otra app, y no otra sesión distinta que caiga en su horario.
   const links = rows.some((r) => r.watch_id)
@@ -133,7 +157,14 @@ export async function mergeWatchWorkouts(db: D1Database, userId: string, dates: 
   const pairs = pairWorkouts(rows, (r) => links?.get(String(r.watch_id)) ?? r)
     // La persona deshizo su unión: no se vuelve a hacer sola.
     .filter((p) => p.manual.watch_id !== '');
-  const stmts: D1PreparedStatement[] = [];
+  const stmts: D1PreparedStatement[] = [...repeated].map((id) =>
+    scoped(db, userId).stmt(
+      `UPDATE workouts SET deleted_at = ${SQL_NOW}, updated_at = MAX(updated_at, ?), synced_at = ${SQL_NOW}
+        WHERE id = ? AND user_id = :uid AND deleted_at IS NULL`,
+      new Date().toISOString(),
+      id,
+    ),
+  );
   for (const { manual, device } of pairs)
     stmts.push(...(await mergeStmts(db, userId, manual, device, { first: !manual.watch_id })));
   if (stmts.length) await db.batch(stmts);

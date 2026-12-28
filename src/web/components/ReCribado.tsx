@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
-import { cacheGentleMode } from '../gentle-mode';
+import { cacheGentleMode, gentleProfile } from '../gentle-mode';
 import type { ProfileData } from '../../shared/entities';
 import {
   ED_SCREEN_QUESTIONS,
@@ -57,7 +57,7 @@ export function ReCribado({ onlyWhenDue, onResult }: Props) {
         return;
       }
       await save('profile', { ...prev, ed_screen_positive: positive ? 1 : 0, ed_screen_at: new Date().toISOString() });
-      cacheGentleMode(positive);
+      cacheGentleMode(gentleProfile({ ...prev, ed_screen_positive: positive }));
       setResult(positive);
       setDue(false);
       onResult?.(positive);

@@ -1,4 +1,5 @@
 import { cuesOf } from '../exercise-anim/cues';
+import { durationError, validReps } from '../../shared/workout-limits';
 import { NextPreview } from '../components/NextPreview';
 import { RestBreath } from '../components/RestBreath';
 import { hapticsSupported } from '../breath/haptics';
@@ -233,7 +234,7 @@ function FixLast({
               onFocus={() => onEditing?.(true)}
               onBlur={(e) => {
                 const v = (e.target as HTMLInputElement).value;
-                if (!(Number(v) > 0)) setReps(last.reps);
+                if (!validReps(Number(v))) setReps(last.reps);
                 else if (v !== last.reps) onChange({ reps: v });
                 onEditing?.(false);
               }}
@@ -1121,7 +1122,8 @@ export function ReproductorRutina({
       : {
           exercise_id: ex.exercise_id,
           name: ex.name,
-          reps: timed ? String(heldSec()) : repsInput.trim() || String(ex.reps),
+          // Un 0 o un 8.5 los rechazaría el servidor después: vale lo recetado, y se corrige en el descanso.
+          reps: timed ? String(heldSec()) : validReps(Number(repsInput)) ? repsInput.trim() : String(ex.reps),
           weight_kg: inputToKgText(weightInput.trim()),
           // El esfuerzo se pregunta en el descanso.
           rir: '',
@@ -1498,8 +1500,9 @@ export function ReproductorRutina({
     if (!draft || saving.current) return;
     setError('');
     const dur = Number(durationMin);
-    if (!Number.isFinite(dur) || dur <= 0) {
-      setError('Escribe cuántos minutos duró el entreno.');
+    const durError = durationError(dur);
+    if (durError) {
+      setError(durError);
       return;
     }
     if (rpe == null) {

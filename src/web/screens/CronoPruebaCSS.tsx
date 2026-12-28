@@ -1,3 +1,4 @@
+import { todayLocal } from '../today';
 import { hapticsSupported } from '../breath/haptics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { swimUnit } from '../units';
@@ -22,6 +23,9 @@ import { HoldButton } from '../components/HoldButton';
 import { POOL_SOUND_LABEL, POOL_SOUND_ORDER, mmss, olympicSec, useWakeLock } from '../pool-shared';
 
 export const CSS_TEST_META_KEY = 'brazada.pool.css_test';
+/** Tiempos de una prueba terminada que el servidor aún no confirma. */
+export const CSS_RESULT_META_KEY = 'css_result_pending';
+export type CssPendingResult = { t400_s: number; t200_s: number; date: string };
 export const CSS_REST_OPTIONS_MIN = [5, 6, 7, 8, 9, 10] as const;
 
 export type CssWallState = {
@@ -147,6 +151,10 @@ export function CronoPruebaCSS({
     const t400_s = st.t400_s ?? 0;
     finishedRef.current = true;
     playDone(soundMode, audioProfile);
+    // Una prueba al máximo no se repite por falta de señal: los tiempos se guardan antes de soltar el cronómetro.
+    await localDb.meta
+      .put({ key: CSS_RESULT_META_KEY, value: { t400_s, t200_s, date: todayLocal() } satisfies CssPendingResult })
+      .catch(() => undefined);
     await localDb.meta.delete(CSS_TEST_META_KEY).catch(() => undefined);
     onComplete({ t400_s, t200_s });
   }
@@ -223,7 +231,7 @@ export function CronoPruebaCSS({
         >
           Salir
         </HoldButton>
-        <span>Test CSS · {stepLabel}</span>
+        <span>Prueba CSS · {stepLabel}</span>
         <span />
       </header>
 
@@ -237,7 +245,7 @@ export function CronoPruebaCSS({
             setSplashLock((v) => !v);
           }}
         >
-          {splashLock ? 'Modo gotas: ON (mantén)' : 'Modo gotas'}
+          {splashLock ? 'Modo gotas: sí (mantén)' : 'Modo gotas'}
         </HoldButton>
         <button
           type="button"
@@ -248,7 +256,7 @@ export function CronoPruebaCSS({
             setPaceClock((v) => !v);
           }}
         >
-          {paceClock ? 'Reloj 60s: ON' : 'Reloj 60s'}
+          {paceClock ? 'Reloj 60s: sí' : 'Reloj 60s'}
         </button>
         <button
           type="button"
@@ -265,7 +273,7 @@ export function CronoPruebaCSS({
           aria-label={`Perfil acústico: ${audioProfile === 'pool' ? 'Silbato alberca' : 'Estándar'}`}
           onClick={toggleAudioProfile}
         >
-          {audioProfile === 'pool' ? 'Silbato: ON' : 'Silbato'}
+          {audioProfile === 'pool' ? 'Silbato: sí' : 'Silbato'}
         </button>
         {hapticsSupported() && (
           <button
@@ -277,7 +285,7 @@ export function CronoPruebaCSS({
               saveVibrate(!vibrates);
             }}
           >
-            {vibrates ? 'Vibrar: ON' : 'Vibrar'}
+            {vibrates ? 'Vibrar: sí' : 'Vibrar'}
           </button>
         )}
       </div>

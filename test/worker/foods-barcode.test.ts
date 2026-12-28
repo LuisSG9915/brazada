@@ -23,13 +23,19 @@ const send = (cookie: string, method: string, path: string, body?: unknown) =>
     body: body ? JSON.stringify(body) : undefined,
   });
 
-async function shared(id: string, by: string, status: 'pendiente' | 'aprobado' | 'oculto', barcode = CODE) {
+async function shared(
+  id: string,
+  by: string,
+  status: 'pendiente' | 'aprobado' | 'oculto',
+  barcode = CODE,
+  source: 'off' | 'user' = 'user',
+) {
   await env.DB.prepare(
     `INSERT INTO foods (id, owner_user_id, source, barcode, name_es, aliases, kcal, protein_g, carbs_g, fat_g,
        verified, updated_at, created_by, review_status)
-     VALUES (?, NULL, 'off', ?, ?, '', 410, 12, 72, 7.5, 0, ?, ?, ?)`,
+     VALUES (?, NULL, ?, ?, ?, '', 410, 12, 72, 7.5, 0, ?, ?, ?)`,
   )
-    .bind(id, barcode, `Galleta ${id}`, NOW, by, status)
+    .bind(id, source, barcode, `Galleta ${id}`, NOW, by, status)
     .run();
 }
 async function own(id: string, uid: string, barcode = CODE) {
@@ -94,6 +100,16 @@ it('pendiente propio → found; pendiente ajeno → in_review', async () => {
   expect(mine.food).toMatchObject({ id: 's1', owner: 'mio', review_status: 'pendiente' });
   await env.DB.prepare("UPDATE foods SET created_by = 'u1' WHERE id = 's1'").run();
   expect(await resolveBarcode(ctx('u2', noCall), CODE)).toEqual({ status: 'in_review' });
+});
+
+it('pendiente ajeno que vino de Open Food Facts → borrador para revisar', async () => {
+  await login('u1');
+  await login('u2');
+  await shared('s1', 'u1', 'pendiente', CODE, 'off');
+  const r: any = await resolveBarcode(ctx('u2', noCall), CODE);
+  expect(r.status).toBe('draft');
+  expect(r.draft).toMatchObject({ barcode: CODE });
+  expect(r.draft).not.toHaveProperty('id');
 });
 
 it('oculto de otro → not_found sin consultar OFF', async () => {

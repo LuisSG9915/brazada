@@ -186,6 +186,18 @@ it('GET /api/meals/calibration lista factores del usuario y DELETE /api/meals/ca
   expect(delRes.status).toBe(200);
   expect(await delRes.json()).toEqual({ ok: true, food_id: TORTILLA });
 
+  expect(await cal('u1')).toEqual([{ food_id: 'usda_171287', factor: 1.2, samples: 3 }]);
+
+  // Las comidas de antes ya no cuentan: la noche siguiente no revive el factor.
+  for (let i = 0; i < MIN_SAMPLES; i++) await meal('u1', 100, 150);
+  await env.DB.prepare("UPDATE calibration_resets SET reset_at = '2026-12-10T00:00:00.000Z'").run();
+  await recalcPortionCalibration(env.DB, 'u1');
+  expect((await cal('u1')).some((r) => r.food_id === TORTILLA)).toBe(false);
+  for (let i = 0; i < MIN_SAMPLES; i++) await meal('u1', 100, 150, { at: `2026-12-11T12:0${i}:00Z` });
+  await recalcPortionCalibration(env.DB, 'u1');
+  expect(await cal('u1')).toEqual([{ food_id: TORTILLA, factor: 1.5, samples: MIN_SAMPLES }]);
+  await env.DB.prepare('DELETE FROM portion_calibration WHERE user_id = ?').bind('u1').run();
+
   // Borrar de nuevo -> 404
   const delAgain = await SELF.fetch(`https://x/api/meals/calibration/${TORTILLA}`, {
     method: 'DELETE',
@@ -195,7 +207,6 @@ it('GET /api/meals/calibration lista factores del usuario y DELETE /api/meals/ca
 
   // u2 sigue intacto
   expect(await cal('u2')).toEqual([{ food_id: TORTILLA, factor: 0.6, samples: 10 }]);
-  expect(await cal('u1')).toEqual([{ food_id: 'usda_171287', factor: 1.2, samples: 3 }]);
 });
 
 /** Como `meal`, con el origen de los gramos. */

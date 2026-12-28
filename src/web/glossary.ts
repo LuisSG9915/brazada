@@ -6,7 +6,7 @@ export const GLOSSARY = {
   RPE: 'Esfuerzo percibido del 1 (muy suave) al 10 (máximo). Sin reloj: ¿cuánto podías hablar?',
   RIR: 'Repeticiones en reserva: cuántas repeticiones más podías hacer antes de no poder más.',
   SWOLF:
-    'Brazadas más segundos que tardas en una piscina. Más bajo con el mismo esfuerzo significa que nadas más eficiente.',
+    'Brazadas más segundos que tardas en un largo de la alberca. Más bajo con el mismo esfuerzo significa que nadas más eficiente.',
   CSS: 'Velocidad crítica de nado: el ritmo que puedes sostener mucho rato en la alberca. Se mide con una prueba de 400 m y otra de 200 m.',
   TDEE: 'Las calorías que gastas al día en total, contando el movimiento.',
   'Colchón semanal':

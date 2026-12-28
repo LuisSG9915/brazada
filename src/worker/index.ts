@@ -148,6 +148,9 @@ export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISO
     db
       .prepare('DELETE FROM auth_ip_requests WHERE created_at < ?')
       .bind(new Date(Date.parse(nowIso) - 24 * 3_600_000).toISOString()),
+    db
+      .prepare('DELETE FROM auth_failures WHERE created_at < ?')
+      .bind(new Date(Date.parse(nowIso) - 24 * 3_600_000).toISOString()),
     db.prepare('DELETE FROM webauthn_challenges WHERE expires_at < ?').bind(nowIso),
     db
       .prepare('DELETE FROM client_errors WHERE at < ?')

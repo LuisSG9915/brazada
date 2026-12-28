@@ -1,11 +1,15 @@
 import { env } from 'cloudflare:test';
-import { it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, it, expect, beforeEach, vi } from 'vitest';
 import { markComplete, resetDb } from './helpers';
 import { daySummary } from '../../src/worker/day/summary';
 import { loadSuggestionContext } from '../../src/worker/suggestions/suggest';
 
 const NOW = '2026-12-09T12:00:00Z';
 const D = '2026-12-09';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(async () => {
   await resetDb();
@@ -76,6 +80,7 @@ it('daySummary proyecta metas con sesión planeada cuando no hay entreno real y 
     )
     .run();
 
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T18:00:00Z') });
   const batchSpy = vi.spyOn(env.DB, 'batch');
   const planned = await daySummary(env.DB, 'u1', D);
   expect(batchSpy).toHaveBeenCalledTimes(1);
@@ -256,4 +261,47 @@ it('wellness expone spo2_pct', async () => {
     .bind(D, NOW)
     .run();
   expect((await daySummary(env.DB, 'u1', D)).wellness).toMatchObject({ spo2_pct: 96.4 });
+});
+
+const estimate = (week: string, trend = 80) =>
+  env.DB.prepare(
+    `INSERT INTO tdee_estimates (user_id, week_start, tdee_kcal, trend_weight_kg, intake_avg_kcal, days_logged, method, exercise_avg_kcal)
+     VALUES ('u1', ?, 3100, ?, 3000, 6, 'adaptive', 0)`,
+  )
+    .bind(week, trend)
+    .run();
+
+it('la estimación de gasto caduca a los 42 días o si el peso cambió más de 5 %', async () => {
+  const formula = (await daySummary(env.DB, 'u1', D)).targets!.kcal;
+  await estimate('2026-11-30');
+  expect((await daySummary(env.DB, 'u1', D)).targets!.kcal).toBe(3100);
+  await env.DB.prepare('UPDATE tdee_estimates SET trend_weight_kg = 90').run();
+  expect((await daySummary(env.DB, 'u1', D)).targets!.kcal).toBe(formula);
+  await env.DB.prepare("UPDATE tdee_estimates SET trend_weight_kg = 80, week_start = '2026-10-19'").run();
+  expect((await daySummary(env.DB, 'u1', D)).targets!.kcal).toBe(formula);
+});
+
+it('en embarazo ignora la estimación, no abre colchón y lo explica', async () => {
+  const formula = (await daySummary(env.DB, 'u1', D)).targets!.kcal;
+  await estimate('2026-11-30');
+  await env.DB.prepare('UPDATE profiles SET conditions = \'["embarazo"]\'').run();
+  const s = await daySummary(env.DB, 'u1', D);
+  expect(s).toMatchObject({ kcal_note: 'embarazo', targets: { kcal: formula } });
+  expect(s.weekly_buffer ?? null).toBeNull();
+});
+
+it('un entreno planeado y no hecho no cuenta en un día que ya pasó', async () => {
+  const week = Array.from({ length: 7 }, () => ({ activity: 'natacion', minutes: 60, coach: false }));
+  await env.DB.prepare(
+    "INSERT INTO training_profiles (user_id, activities, equipment, week, onboarding_state, updated_at) VALUES ('u1','[\"natacion\"]','{}',?,'done',?)",
+  )
+    .bind(JSON.stringify(week), NOW)
+    .run();
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T18:00:00Z') });
+  const today = await daySummary(env.DB, 'u1', D);
+  expect(today.planned_projection).toBeTruthy();
+  vi.setSystemTime(new Date('2026-12-10T18:00:00Z'));
+  const past = await daySummary(env.DB, 'u1', D);
+  expect(past.planned_projection).toBeNull();
+  expect(past.targets!.kcal).toBeLessThan(today.targets!.kcal);
 });

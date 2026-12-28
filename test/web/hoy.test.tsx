@@ -53,6 +53,7 @@ import { Hoy } from '../../src/web/screens/Hoy';
 import { localDb } from '../../src/web/db/local';
 
 beforeEach(async () => {
+  history.replaceState(null, '', '/');
   localStorage.clear();
   apiJson.mockReset();
   save.mockClear();
@@ -1260,4 +1261,66 @@ it('pregunta si el entreno registrado es el mismo que marcó el reloj, también 
   fireEvent.click(screen.getByRole('button', { name: 'No, son dos' }));
   await waitFor(() => expect(screen.queryByRole('group', { name: /¿es el mismo/ })).toBeNull());
   expect((await localDb.meta.get('watch_not_same'))?.value).toEqual(['m1:d1']);
+});
+
+describe('la fecha que se ve es la fecha en la que se registra', () => {
+  beforeEach(() => history.replaceState(null, '', '/'));
+  const perDate = () =>
+    apiJson.mockImplementation(async (path: string) =>
+      path.startsWith('/api/day/') ? { ...day, date: path.slice(-10) } : null,
+    );
+
+  it('las flechas cambian la URL, que es de donde la lee la barra', async () => {
+    perDate();
+    render(<Hoy />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Día anterior' }));
+    expect(location.search).toBe(`?date=${addDays(todayLocal(), -1)}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Día siguiente' }));
+    expect(location.search).toBe('');
+  });
+
+  it('un día lento no enseña los datos del anterior', async () => {
+    const yesterday = addDays(todayLocal(), -1);
+    apiJson.mockImplementation((path: string) =>
+      path === `/api/day/${yesterday}`
+        ? new Promise(() => {})
+        : Promise.resolve(path.startsWith('/api/day/') ? day : null),
+    );
+    render(<Hoy />);
+    expect(await screen.findByText('Faltan 38 g de proteína')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Día anterior' }));
+    await waitFor(() => expect(screen.queryByText('Faltan 38 g de proteína')).toBeNull());
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ayer');
+  });
+
+  it('pasada la medianoche, al volver a la app se pasa al día nuevo', async () => {
+    perDate();
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    render(<Hoy />);
+    await screen.findByText('Faltan 38 g de proteína');
+    const before = todayLocal();
+    clock.mockRestore();
+    vi.useFakeTimers({ toFake: ['Date'], now: start + 24 * 3_600_000 });
+    try {
+      expect(todayLocal()).not.toBe(before);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${todayLocal()}`));
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hoy');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('se refresca cuando la sincronización trae datos', async () => {
+    perDate();
+    render(<Hoy />);
+    await screen.findByText('Faltan 38 g de proteína');
+    await waitFor(() => expect(apiJson).toHaveBeenCalledWith(`/api/day/${todayLocal()}`));
+    await new Promise((r) => setTimeout(r, 50));
+    const calls = () => apiJson.mock.calls.filter(([p]) => String(p).startsWith('/api/day/')).length;
+    const n = calls();
+    window.dispatchEvent(new Event('brazada:data-pulled'));
+    await waitFor(() => expect(calls()).toBeGreaterThan(n));
+  });
 });

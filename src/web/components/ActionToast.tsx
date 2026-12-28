@@ -30,7 +30,13 @@ export function useActionToast() {
   }
 
   async function logWater(date: string) {
-    const added = await addWater(date, 250);
+    let added;
+    try {
+      added = await addWater(date, 250);
+    } catch {
+      show('No se pudo guardar el agua. Inténtalo de nuevo.');
+      return;
+    }
     show(
       isGentleMode() ? celebrationText('water', true) : `+${fmtVolume(250, getUnits())} de agua`,
       () => void undoWater({ id: added.id, date }),

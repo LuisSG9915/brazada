@@ -60,7 +60,7 @@ describe('PWA manifest shortcuts', () => {
     expect(manifest.shortcuts.map((s) => ({ name: s.name, url: s.url }))).toEqual([
       { name: '+250 ml agua', url: '/?quick=water' },
       { name: 'Dictar entreno o agua', url: '/?quick=voice' },
-      { name: 'Modo piscina', url: '/entreno/piscina' },
+      { name: 'Modo alberca', url: '/entreno/piscina' },
       { name: 'Nueva comida', url: '/comida' },
     ]);
   });

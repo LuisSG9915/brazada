@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
@@ -16,8 +17,10 @@ const apiJson = vi.fn(async (_p: string, init?: RequestInit) => {
 });
 vi.mock('../../src/web/api', () => ({ apiJson: (...a: any[]) => (apiJson as any)(...a), apiFetch: vi.fn() }));
 import { PruebaCSS } from '../../src/web/screens/PruebaCSS';
+import { localDb } from '../../src/web/db/local';
 
-beforeEach(() => {
+beforeEach(async () => {
+  await localDb.meta.clear();
   latest = null;
   history = [];
   apiJson.mockClear();
@@ -32,7 +35,7 @@ it('calcula el ritmo en vivo, guarda en segundos y muestra las zonas', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
   await waitFor(() => expect(screen.getByText(/Guardado/)).toBeTruthy());
   const post = apiJson.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'POST')!;
-  expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ t400_s: 400, t200_s: 190 });
+  expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ t400_s: 400, t200_s: 190, date: todayLocal() });
   expect(screen.getByLabelText('Tu ritmo actual').textContent).toMatch(/1:45.*Aeróbico.*1:52/);
 });
 
@@ -73,4 +76,29 @@ it('no muestra el aviso de 6 semanas cuando la última prueba es reciente', asyn
   render(<PruebaCSS />);
   expect(await screen.findByLabelText('Tu ritmo actual')).toBeTruthy();
   expect(screen.queryByText(/Han pasado más de 6 semanas/)).toBeNull();
+});
+
+it('sin conexión los tiempos se conservan, con su fecha, hasta que el servidor los guarda', async () => {
+  const { unmount } = render(<PruebaCSS />);
+  type(/400 m/, '6:40');
+  type(/200 m/, '3:10');
+  apiJson.mockRejectedValueOnce(new Error('sin red'));
+  apiJson.mockRejectedValueOnce(new Error('sin red'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/quedan en este teléfono/);
+  unmount();
+  await localDb.meta.put({ key: 'css_result_pending', value: { t400_s: 400, t200_s: 190, date: '2026-12-01' } });
+  apiJson.mockReset();
+  apiJson.mockImplementation(async (_p: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? { id: 'b', local_date: '2026-12-01', t400_s: 400, t200_s: 190, css_pace_100_s: 105 }
+      : { latest: null, history: [] },
+  );
+  render(<PruebaCSS />);
+  await waitFor(() => expect((screen.getByLabelText(/400 m/) as HTMLInputElement).value).toBe('6:40'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar prueba' }));
+  await screen.findByText(/Guardado/);
+  const post = apiJson.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'POST')!;
+  expect(JSON.parse(String((post[1] as RequestInit).body)).date).toBe('2026-12-01');
+  expect(await localDb.meta.get('css_result_pending')).toBeUndefined();
 });

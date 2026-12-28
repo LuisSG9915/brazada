@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { localDb, save } from '../db/local';
 import { syncNow } from '../db/sync';
+import { todayLocal } from '../today';
 
 /** Se dispara al guardar ánimo para que la tarjeta de energía se recalcule sin recargar. */
 export const MOOD_SAVED_EVENT = 'brazada:mood-saved';
@@ -22,6 +23,7 @@ export const MOODS = [
 export function MoodPicker({ date, compact = false }: { date: string; compact?: boolean }) {
   const [mood, setMood] = useState<number | null>(null);
   const [note, setNote] = useState('');
+  const [failed, setFailed] = useState(false);
   /** Con ánimo ya elegido la tarjeta se resume; "Cambiar" reabre los cinco emojis. */
   const [editing, setEditing] = useState(false);
   const savedNote = useRef<string | null>(null);
@@ -56,6 +58,7 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
 
   /** `mood_note` es KEEP_IF_NULL: un null conserva la nota vieja, así que limpiarla manda ''. */
   function persist(patch: { mood?: number; mood_note: string }) {
+    setFailed(false);
     queue.current = queue.current
       .then(async () => {
         const prev = (await localDb.table('wellness').get(date)) as Record<string, unknown> | undefined;
@@ -73,6 +76,7 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
       })
       .catch((e) => {
         console.error('ánimo: no se pudo guardar', e);
+        setFailed(true);
       });
   }
 
@@ -83,7 +87,8 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
       {current && !editing ? (
         <div class="mood-summary">
           <h2>
-            Hoy te sientes: <span aria-hidden="true">{current.emoji}</span> {current.label}
+            {date === todayLocal() ? 'Hoy te sientes' : 'Te sentiste'}: <span aria-hidden="true">{current.emoji}</span>{' '}
+            {current.label}
           </h2>
           <button type="button" class="btn-link" onClick={() => setEditing(true)}>
             Cambiar
@@ -91,7 +96,13 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
         </div>
       ) : (
         <>
-          <h2>{compact ? 'Pregunta del día: ¿cómo te sientes?' : '¿Cómo te sientes?'}</h2>
+          <h2>
+            {date !== todayLocal()
+              ? '¿Cómo te sentiste ese día?'
+              : compact
+                ? 'Pregunta del día: ¿cómo te sientes?'
+                : '¿Cómo te sientes?'}
+          </h2>
           <div class="mood-opts" role="group" aria-label="Elige cómo te sientes">
             {MOODS.map((m) => (
               <button
@@ -114,6 +125,11 @@ export function MoodPicker({ date, compact = false }: { date: string; compact?: 
             ))}
           </div>
         </>
+      )}
+      {failed && (
+        <p class="error" role="alert">
+          No se pudo guardar en este teléfono. Vuelve a elegirlo.
+        </p>
       )}
       {mood != null && (
         <div class="mood-note-field">

@@ -25,6 +25,16 @@ npx wrangler d1 time-travel restore brazada --timestamp=2026-12-18T09:00:00Z
 
 Antes de restaurar, avisa a quien use la app (la base queda con el estado viejo y los teléfonos reenviarán lo que tengan en su cola de sincronización, que es lo que repone la mayor parte de lo perdido).
 
+### Después de restaurar: que los teléfonos reenvíen lo suyo
+
+Cada teléfono solo manda lo que aún no confirmaba el servidor, así que lo ya sincronizado y perdido con el restore no vuelve solo. Para pedírselo a todos, cambia la época de sincronización (cualquier valor nuevo sirve):
+
+```bash
+npx wrangler d1 execute brazada --remote --command "UPDATE app_meta SET value='2026-12-28' WHERE key='sync_epoch'"
+```
+
+En su siguiente sincronización, el teléfono ve la época nueva y vuelve a mandar todo lo que guarda. Gana el `updated_at` más nuevo, así que no pisa cambios posteriores. Lo que ningún teléfono tenga guardado no se recupera.
+
 ## Cuentas borradas que reaparecen
 
 Un restore a un punto anterior revive las cuentas que se borraron después de ese punto. Para no violar el borrado:

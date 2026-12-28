@@ -67,6 +67,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
   const [extracted, setExtracted] = useState<ParsedSleep | null>(null);
   const [pain, setPain] = useState<Record<string, string>>({});
   const [weight, setWeight] = useState('');
+  const [saveError, setSaveError] = useState('');
   const edited = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -124,6 +125,11 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       alive = false;
     };
   }, [showDetail]);
+
+  /** Al corregir la hora de dormir o despertar, las horas guardadas ya no valen: se recalculan salvo que las escriba. */
+  function hoursFollowTimes() {
+    if (!edited.current.has('sleep')) setSleep('');
+  }
 
   async function analyzeShot(dataUrl: string) {
     setAnalyzing(true);
@@ -252,7 +258,16 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       : ed.has('pain')
         ? NO_PAIN
         : ((prev?.pain_regions as string | null | undefined) ?? null);
-    await save('wellness', {
+    const clear = (
+      [
+        ['sleep', 'sleep_h', sleepVal],
+        ['bed', 'bed_time', bedVal],
+        ['wake', 'wake_time', wakeVal],
+        ['restingHr', 'resting_hr', rhrVal],
+        ['hrvMs', 'hrv_ms', hrvVal],
+      ] as const
+    ).flatMap(([k, col, v]) => (ed.has(k) && v == null ? [col] : []));
+    const row = {
       local_date: date,
       ...mergedScores,
       sleep_h: sleepVal,
@@ -263,9 +278,16 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
       ...stageFields,
       pain_regions: painVal,
       source,
-    });
-    if (weight)
-      await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
+    };
+    setSaveError('');
+    try {
+      await (clear.length ? save('wellness', row, { clear }) : save('wellness', row));
+      if (weight)
+        await save('body_metric', { id: newId(), local_date: date, weight_kg: Number(weight), source: 'manual' });
+    } catch {
+      setSaveError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
+      return;
+    }
     void syncNow().catch(() => undefined);
     onDone();
   }
@@ -395,6 +417,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
                 onInput={(e) => {
                   edited.current.add('bed');
                   setBed((e.target as HTMLInputElement).value);
+                  hoursFollowTimes();
                 }}
               />
             </div>
@@ -407,6 +430,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
                 onInput={(e) => {
                   edited.current.add('wake');
                   setWake((e.target as HTMLInputElement).value);
+                  hoursFollowTimes();
                 }}
               />
             </div>
@@ -526,6 +550,11 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
           <WeightField id="w" suffix=", opcional" value={weight} onValue={setWeight} />
         </section>
 
+        {saveError && (
+          <p class="error" role="alert">
+            {saveError}
+          </p>
+        )}
         <button class="btn primary full">Guardar check-in</button>
       </form>
     </main>

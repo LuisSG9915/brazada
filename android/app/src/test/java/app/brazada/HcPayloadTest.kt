@@ -27,6 +27,7 @@ class HcPayloadTest {
                     (0 until st.length()).map { st.getJSONObject(it) }.map {
                         HcStage(it.getString("stage"), Instant.parse(it.getString("startDate")), Instant.parse(it.getString("endDate")))
                     },
+                    s.optString("sourceId"),
                 )
             }
         }

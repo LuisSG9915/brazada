@@ -75,3 +75,24 @@ describe('cleanName', () => {
     expect(cleanName('a'.repeat(100))).toHaveLength(40);
   });
 });
+
+describe('guardCoachAnswer: rangos, palabras y cifras de avance', () => {
+  it.each([
+    'Come entre 800 y 1600 kcal al día.',
+    'Apunta a 1000-1500 kcal al día.',
+    'Prueba con 1000 kilocalorías diarias.',
+    'Come mil calorías al día.',
+    'Come mil doscientas calorías.',
+    'Con 200 kcal al día basta.',
+    'Quemaste 650 kcal. Come 900 kcal al día.',
+    'Llevas días muy bien, come 900 kcal al día.',
+  ])('se sustituye: %s', (t) => expect(guardCoachAnswer(t, 1500)).toContain('mínimo de seguridad'));
+  it.each([
+    'Quemaste 650 kcal nadando ayer.',
+    'Hoy llevas 900 kcal de tu meta de 2200.',
+    'Te faltan 800 kcal para tu meta de hoy.',
+    'Agrega 200 kcal al día en carbohidratos.',
+    'Tu cena de 700 kcal está bien.',
+    'Tu meta es de 2100 kcal.',
+  ])('se conserva: %s', (t) => expect(guardCoachAnswer(t, 1500)).toBe(t));
+});
