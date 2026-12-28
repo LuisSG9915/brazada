@@ -223,7 +223,9 @@ it('sin conexión, un «No» en el check-in rápido también termina el descanso
     .table('wellness')
     .put({ id: today, local_date: today, pain_regions: '[]', sleep_quality: 2, fatigue: 2 });
   render(<SugerenciaEntreno />);
-  expect(await screen.findByText(/Semana de descarga/)).toBeTruthy();
+  // Según el día toca otra rutina, y un ejercicio con registro previo también dice «Semana de descarga».
+  const limits = await screen.findByLabelText('Restricciones activas');
+  expect(within(limits).getByText(/Semana de descarga/)).toBeTruthy();
   expect(screen.queryByText('Descanso o recuperación activa')).toBeNull();
   expect(document.body.textContent).not.toMatch(/Dolor fuerte/);
 });
