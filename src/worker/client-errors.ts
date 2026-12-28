@@ -24,19 +24,18 @@ export function scrubError(text: string, max: number): string {
     .slice(0, max);
 }
 
-export const clientErrorRoutes = new Hono<AppEnv>();
+/** Valor de `app` en los errores del propio servidor. */
+export const SERVER_APP = 'servidor';
 
-/** Requiere sesión (no es público) pero no guarda quién fue. */
-clientErrorRoutes.post('/', async (c) => {
-  const parsed = body.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
+async function insertError(
+  db: D1Database,
+  d: { route: string; message: string; stack?: string; app?: string },
+): Promise<void> {
   const since = new Date(Date.now() - 3_600_000).toISOString();
-  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM client_errors WHERE at > ?')
-    .bind(since)
-    .first<{ n: number }>();
-  if ((n?.n ?? 0) >= MAX_PER_HOUR) return c.body(null, 204);
-  const d = parsed.data;
-  await c.env.DB.prepare('INSERT INTO client_errors (id, at, route, message, stack, app) VALUES (?, ?, ?, ?, ?, ?)')
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM client_errors WHERE at > ?').bind(since).first<{ n: number }>();
+  if ((n?.n ?? 0) >= MAX_PER_HOUR) return;
+  await db
+    .prepare('INSERT INTO client_errors (id, at, route, message, stack, app) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(
       crypto.randomUUID(),
       new Date().toISOString(),
@@ -46,5 +45,29 @@ clientErrorRoutes.post('/', async (c) => {
       d.app ?? null,
     )
     .run();
+}
+
+/** Guarda una falla del servidor o de una tarea programada (`where`). Nunca lanza: puede que la base sea lo que falla. */
+export async function recordServerError(db: D1Database, where: string, err: unknown): Promise<void> {
+  try {
+    const e = err instanceof Error ? err : new Error(String(err));
+    // El mensaje de estos errores cita el texto recibido, que puede ser de la persona: queda solo el tipo y la pila.
+    const quotes = e.name === 'SyntaxError' || e.name.endsWith('ZodError');
+    const at = e.stack?.search(/\n\s+at /) ?? -1;
+    const stack = quotes ? (at >= 0 ? e.stack!.slice(at + 1) : undefined) : e.stack;
+    await insertError(db, { route: where, message: (!quotes && e.message) || e.name, stack, app: SERVER_APP });
+  } catch (e) {
+    console.error('no se pudo guardar la falla', where, e);
+  }
+}
+
+export const clientErrorRoutes = new Hono<AppEnv>();
+
+/** Requiere sesión (no es público) pero no guarda quién fue. */
+clientErrorRoutes.post('/', async (c) => {
+  const parsed = body.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
+  // `servidor` lo pone solo el servidor.
+  await insertError(c.env.DB, { ...parsed.data, app: parsed.data.app === SERVER_APP ? undefined : parsed.data.app });
   return c.body(null, 204);
 });

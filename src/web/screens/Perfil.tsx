@@ -823,6 +823,9 @@ export function Perfil({
               <p>
                 <a href="/uso">Uso de la app</a>
               </p>
+              <p>
+                <a href="/estado">Estado de la app</a>
+              </p>
             </section>
           )}
 

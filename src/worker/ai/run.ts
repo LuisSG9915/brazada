@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Env } from '../env';
+import { recordServerError } from '../client-errors';
 import { newId } from '../../shared/ids';
 import { localDate } from '../../shared/dates';
 import type { AiProvider, AiRequest, AiTier } from './provider';
@@ -82,6 +83,8 @@ export async function runAi<T>(
     } catch (e) {
       status = 'error';
       error = e instanceof Error ? e.message : String(e);
+      // Solo caídas del proveedor: el motivo de una respuesta inválida puede citar lo que escribió la persona.
+      await recordServerError(env.DB, `ia ${kind}`, e);
     }
     const id = newId();
     const cost = inTok != null || outTok != null ? ((inTok ?? 0) * 0.3 + (outTok ?? 0) * 1.2) / 1e6 : null;

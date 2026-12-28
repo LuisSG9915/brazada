@@ -6,7 +6,8 @@ import { authRoutes } from './auth/routes';
 import { processPendingDeletions } from './account/pending';
 import { reapplyDeletions } from './account/restore-guard';
 import { uxRoutes, UX_RETENTION_DAYS } from './ux-counters';
-import { clientErrorRoutes, CLIENT_ERRORS_RETENTION_DAYS } from './client-errors';
+import { clientErrorRoutes, CLIENT_ERRORS_RETENTION_DAYS, recordServerError } from './client-errors';
+import { statusRoutes } from './status';
 import { requireUser } from './auth/session';
 import { sessionRoutes } from './auth/sessions-routes';
 import { isReviewer, reviewRoutes } from './foods/review';
@@ -67,6 +68,7 @@ app.route('/api/passkeys', passkeyRoutes);
 app.route('/api/sessions', sessionRoutes);
 app.route('/api/client-errors', clientErrorRoutes);
 app.route('/api/ux', uxRoutes);
+app.route('/api/status', statusRoutes);
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env)));
 app.route('/api/ai', aiRoutes);
 app.route('/api/foods/review', reviewRoutes);
@@ -90,8 +92,9 @@ app.route('/api/push', pushRoutes);
 app.route('/api/suggestions', suggestionRoutes);
 app.route('/api/training-profile', trainingRoutes);
 
-app.onError((err, c) => {
+app.onError(async (err, c) => {
   console.error('unhandled worker error', err);
+  await recordServerError(c.env.DB, `${c.req.method} ${c.req.path}`, err);
   return c.json({ error: 'error_interno' }, 500);
 });
 
@@ -153,35 +156,36 @@ export async function purgeExpiredAuth(db: D1Database, nowIso = new Date().toISO
   ]);
 }
 
-function safeWait(label: string, p: Promise<unknown>): Promise<void> {
+function safeWait(db: D1Database, label: string, p: Promise<unknown>): Promise<void> {
   return p
     .then(() => undefined)
-    .catch((err) => {
+    .catch(async (err) => {
       console.error(`cron ${label} error`, err);
+      await recordServerError(db, `cron ${label}`, err);
     });
 }
 
 export default {
   fetch: app.fetch,
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(safeWait('meal-reminders', runMealReminders(env)));
-    ctx.waitUntil(safeWait('weekly-review', runWeeklyReview(env)));
+    ctx.waitUntil(safeWait(env.DB, 'meal-reminders', runMealReminders(env)));
+    ctx.waitUntil(safeWait(env.DB, 'weekly-review', runWeeklyReview(env)));
     // Backfill incremental de embeddings de alimentos (no-op si FOODS_INDEX no está configurado).
-    ctx.waitUntil(safeWait('food-embeddings', backfillFoodEmbeddings(env)));
-    ctx.waitUntil(safeWait('pending-deletions', processPendingDeletions(env)));
+    ctx.waitUntil(safeWait(env.DB, 'food-embeddings', backfillFoodEmbeddings(env)));
+    ctx.waitUntil(safeWait(env.DB, 'pending-deletions', processPendingDeletions(env)));
     // Una vez al día (09:00 UTC, de madrugada en México) se recalcula la calibración de porciones, se purgan sesiones/códigos expirados y se limpian fotos huérfanas en R2.
     const t = new Date(controller.scheduledTime);
     // Lunes y martes a las 10:00 UTC se estima el TDEE adaptativo de la semana anterior; el martes recoge el domingo marcado como completo el lunes.
     if ((t.getUTCDay() === 1 || t.getUTCDay() === 2) && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
-      ctx.waitUntil(safeWait('weekly-tdee', runWeeklyTdee(env)));
+      ctx.waitUntil(safeWait(env.DB, 'weekly-tdee', runWeeklyTdee(env)));
     }
     if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) {
-      ctx.waitUntil(safeWait('portion-calibration', recalcPortionCalibration(env.DB)));
-      ctx.waitUntil(safeWait('purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
-      ctx.waitUntil(safeWait('r2-orphan-gc', runR2OrphanGc(env, { now: t })));
-      ctx.waitUntil(safeWait('reapply-deletions', reapplyDeletions(env, t)));
-      ctx.waitUntil(safeWait('purge-idempotency', purgeIdempotencyKeys(env.DB, t)));
-      ctx.waitUntil(safeWait('purge-tombstones', purgeTombstones(env.DB, t)));
+      ctx.waitUntil(safeWait(env.DB, 'portion-calibration', recalcPortionCalibration(env.DB)));
+      ctx.waitUntil(safeWait(env.DB, 'purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));
+      ctx.waitUntil(safeWait(env.DB, 'r2-orphan-gc', runR2OrphanGc(env, { now: t })));
+      ctx.waitUntil(safeWait(env.DB, 'reapply-deletions', reapplyDeletions(env, t)));
+      ctx.waitUntil(safeWait(env.DB, 'purge-idempotency', purgeIdempotencyKeys(env.DB, t)));
+      ctx.waitUntil(safeWait(env.DB, 'purge-tombstones', purgeTombstones(env.DB, t)));
     }
   },
 };

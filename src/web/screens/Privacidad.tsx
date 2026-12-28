@@ -137,9 +137,9 @@ export function Privacidad() {
           tardar hasta 30 días en purgarse.
         </p>
         <p>
-          <strong>Errores técnicos.</strong> Si la app falla, enviamos el mensaje del error y la pantalla donde ocurrió,
-          sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números largos). Los conservamos 30 días y
-          solo sirven para corregir fallas.
+          <strong>Errores técnicos.</strong> Si la app o el servidor fallan, guardamos el mensaje y el detalle técnico
+          del error y en qué parte ocurrió, sin tu cuenta, tu correo ni tus datos de salud (quitamos correos y números
+          largos). Los conservamos 30 días y solo sirven para corregir fallas.
         </p>
         <p>
           <strong>Conteos de uso (opcional).</strong> Solo si lo aceptas, contamos cuántas veces se termina cada paso de
