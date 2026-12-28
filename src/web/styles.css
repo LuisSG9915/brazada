@@ -5478,6 +5478,42 @@ input[type='checkbox'].breath-switch:checked::before {
   font-size: 0.85rem;
 }
 
+/* Prácticas intensas: salir de una retención siempre en el mismo sitio, sin mirar. */
+.intense-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+.intense-top .btn {
+  min-height: 2.75rem;
+}
+.intense-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 0;
+}
+.intense-run .breath-orb {
+  width: min(60vw, 14rem, 32vh);
+}
+.intense-run .breath-cycle {
+  min-height: 1.4rem;
+}
+.intense-release {
+  width: 100%;
+  min-height: 5.5rem;
+}
+.intense-release .btn {
+  width: 100%;
+  min-height: 5.5rem;
+  font-size: 1.35rem;
+}
+
 /* Con los controles abiertos en una pantalla baja, el círculo cede espacio. */
 @media (max-height: 740px) {
   .breath-run.with-dock {
