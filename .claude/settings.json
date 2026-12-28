@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/src/shared/exercise-meta.ts)",
+      "Edit(/src/shared/exercise-videos.ts)",
+      "Edit(/src/web/voz-manifest.json)"
+    ]
+  }
+}
