@@ -234,7 +234,7 @@ export function RespiracionIntensa() {
                 <h2>{practice.label}</h2>
                 <span class="muted num">{mmss(stepsMs(buildSteps(id, holdSec)))}</span>
               </div>
-              <div class="breath-safety">
+              <div class="breath-safety intense-risk">
                 <p>{practice.risk}</p>
                 <p>
                   <strong>En el agua o manejando puede ser mortal.</strong>

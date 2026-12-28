@@ -5496,6 +5496,13 @@ input[type='checkbox'].breath-switch:checked::before {
   gap: 0.2rem;
   text-align: left;
 }
+.breath-safety.intense-risk {
+  border-color: var(--alert);
+  background: var(--alert-soft);
+}
+.intense-risk p + p {
+  margin-top: 0.5rem;
+}
 .intense-confirm {
   display: flex;
   align-items: flex-start;
