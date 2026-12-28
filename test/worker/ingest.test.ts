@@ -1,6 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb, grantConsent } from './helpers';
+import { applyMutations } from '../../src/worker/sync/apply';
 import { mapWorkoutType } from '../../src/worker/ingest/routes';
 
 const NOW = '2026-12-09T12:00:00Z';
@@ -427,4 +428,33 @@ it('el mismo entreno escrito por dos apps cuenta una vez, y reenviarlo no lo rev
   await ingest(tok, twice);
   const live = (await workouts('u1')).filter((x: any) => !x.deleted_at);
   expect(live.map((x: any) => x.external_id)).toEqual(['hw-123']);
+});
+
+const device = (u: string, data: Record<string, unknown>, manual?: string[]) =>
+  applyMutations(env.DB, u, [
+    {
+      id: '2026-12-09',
+      entity: 'wellness',
+      op: 'upsert',
+      updated_at: new Date().toISOString(),
+      data: { local_date: '2026-12-09', source: 'manual', ...data, ...(manual ? { manual } : {}) },
+    },
+  ]);
+
+it('tras el check-in, el reloj sigue completando la noche que la persona no tocó', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload({ sleep: { start: '2026-12-08T23:00:00-06:00', end: '2026-12-09T03:00:00-06:00' } }));
+  await device('u1', { sleep_quality: 2, fatigue: 2, stress: 2, soreness: 2, sleep_h: 4 }, []);
+  await ingest(tok, payload({ sleep: { start: '2026-12-08T23:00:00-06:00', end: '2026-12-09T07:00:00-06:00' } }));
+  expect((await wellness('u1'))[0]).toMatchObject({ sleep_h: 8, wake_time: '07:00', sleep_quality: 2 });
+});
+
+it('lo que la persona corrige o borra a mano no lo vuelve a poner el reloj', async () => {
+  await user('u1');
+  const tok = await token('u1');
+  await ingest(tok, payload());
+  await device('u1', { sleep_h: 6, resting_hr: null }, ['sleep_h', 'resting_hr']);
+  await ingest(tok, payload({ hrv_ms: 51 }));
+  expect((await wellness('u1'))[0]).toMatchObject({ sleep_h: 6, resting_hr: null, hrv_ms: 51 });
 });

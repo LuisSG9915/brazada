@@ -122,17 +122,42 @@ it('tope diario: con 10 códigos en 24 h la solicitud da 429 aunque pasen los 15
   expect((await post('/api/auth/request', { email: EMAIL })).status).toBe(429);
 });
 
-it('tope diario de intentos fallidos: con 20 fallos en 24 h ni el código correcto entra', async () => {
-  const old = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  for (let i = 0; i < 4; i++) {
+it('tope diario de intentos fallidos: con 20 fallos en 24 h desde una IP ni el código correcto entra', async () => {
+  const { verifyCode: vc, OTP_MAX_FAILED_DAY } = await import('../../src/worker/auth/otp');
+  for (let i = 0; i < OTP_MAX_FAILED_DAY / 5; i++) {
+    const at = new Date(Date.now() - (OTP_MAX_FAILED_DAY / 5 - i) * 60 * 60 * 1000);
     await env.DB.prepare(
-      "INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'x', ?, 5, ?)",
+      'INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)',
     )
-      .bind(EMAIL, old, old)
+      .bind(EMAIL, `x${i}`, new Date(at.getTime() + 600_000).toISOString(), at.toISOString())
       .run();
+    for (let n = 0; n < 5; n++) expect(await vc(env, EMAIL, '000000', at, 'ip-a')).toBe(false);
   }
   const code = await requestCode();
-  expect((await post('/api/auth/verify', { email: EMAIL, code })).status).toBe(401);
+  expect(await vc(env, EMAIL, code, new Date(), 'ip-a')).toBe(false);
+  expect(await vc(env, EMAIL, code, new Date(), 'ip-b')).toBe(true);
+});
+
+it('quien prueba códigos ajenos no le quita sus intentos a la persona', async () => {
+  const { verifyCode: vc } = await import('../../src/worker/auth/otp');
+  const code = await requestCode();
+  const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 30; i++) expect(await vc(env, EMAIL, wrong, new Date(), 'atacante')).toBe(false);
+  expect(await vc(env, EMAIL, code, new Date(), 'persona')).toBe(true);
+});
+
+it('una IP no puede comprobar códigos sin límite', async () => {
+  const last = [];
+  for (let i = 0; i < 61; i++) {
+    const r = await SELF.fetch('https://x/api/auth/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.50' },
+      body: JSON.stringify({ email: `v${i}@x.com`, code: '000000' }),
+    });
+    last.push(r.status);
+  }
+  expect(last[59]).toBe(401);
+  expect(last[60]).toBe(429);
 });
 
 it('si el envío del correo falla no queda código guardado, pasa signal de timeout y responde 503', async () => {

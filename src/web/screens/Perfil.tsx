@@ -1,3 +1,5 @@
+import { bodyRangeError } from '../../shared/body-range';
+import { getUnits } from '../units';
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { HeightField, WeightField } from '../components/UnitFields';
 import { swimUnit } from '../units';
@@ -463,6 +465,15 @@ export function Perfil({
       setError(`La proteína va de ${protMin} a 2.2 g por kg.`);
       return;
     }
+    const bodyError = bodyRangeError(
+      p.height_cm ? Number(p.height_cm) : null,
+      weight ? Number(weight) : null,
+      getUnits() === 'imperial',
+    );
+    if (bodyError) {
+      setError(bodyError);
+      return;
+    }
     if (p.plate_diameter_cm) {
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) {
@@ -509,9 +520,11 @@ export function Perfil({
   }
 
   /** Solo toca lo clínico. Si deja bloqueado el objetivo guardado, lo cambia a mantener en el mismo guardado y lo dice. */
+  const [needsConsent, setNeedsConsent] = useState(false);
   async function saveSalud(e: Event) {
     e.preventDefault();
     setError('');
+    setNeedsConsent(false);
     setMsg('');
     const prev = await savedProfile().catch(() => undefined);
     if (!prev) {
@@ -523,6 +536,11 @@ export function Perfil({
       edScreenPositive: screeningPositive || prev.ed_screen_positive === 1,
       pregnantOrLactating: hasPregnancyOrLactation(conditions),
     };
+    // Sin el permiso vigente, el servidor no guarda estos datos: decirlo aquí en vez de que desaparezcan después.
+    if (!prev.health_consent_at && (allergies.length || conditions.length || medications.trim())) {
+      setNeedsConsent(true);
+      return;
+    }
     const goalOff = Boolean(prev.goal && goalBlockedReason(prev.goal, ctx));
     // El mínimo de proteína baja solo con enfermedad renal; al quitarla vuelve el mínimo normal.
     const protUp =
@@ -1073,6 +1091,12 @@ export function Perfil({
               </p>
             </section>
 
+            {needsConsent && (
+              <p class="error" role="alert">
+                Para guardar esto necesitamos tu permiso sobre tus datos de salud.{' '}
+                <a href="/consentimiento">Darlo ahora</a>
+              </p>
+            )}
             {error && (
               <p class="error" role="alert">
                 {error}

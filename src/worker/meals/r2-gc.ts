@@ -1,5 +1,6 @@
 import type { Env } from '../env';
 import { DELETION_MARKER_PREFIX } from '../account/pending';
+import { pastGrace } from './photo-grace';
 
 export const R2_GC_DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const R2_GC_DEFAULT_LIST_LIMIT = 500;
@@ -90,6 +91,7 @@ export async function runR2OrphanGc(
     pages++;
     scanned += page.objects.length;
 
+    const uploadedAt = new Map<string, number>();
     const candidates: string[] = [];
     for (const obj of page.objects) {
       // Marcadores de cuentas borradas (ver account/restore-guard.ts): no son fotos y no están en D1.
@@ -103,11 +105,17 @@ export async function runR2OrphanGc(
         continue;
       }
       candidates.push(obj.key);
+      uploadedAt.set(obj.key, uploadedMs);
     }
 
     if (candidates.length > 0) {
       const referenced = await findReferencedKeys(env.DB, candidates);
-      const orphans = candidates.filter((key) => !referenced.has(key));
+      const orphans = await pastGrace(
+        env.DB,
+        candidates.filter((key) => !referenced.has(key)),
+        uploadedAt,
+        nowMs,
+      );
       skipped += candidates.length - orphans.length;
 
       for (let i = 0; i < orphans.length; i += R2_DELETE_CHUNK_SIZE) {

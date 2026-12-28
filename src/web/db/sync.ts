@@ -37,6 +37,10 @@ type SyncResponse = {
   rejected: { id: string; reason: string }[];
   changes: { entity: EntityName; data: Record<string, unknown> }[];
   cursor: string | null;
+  /** Versión de la base del servidor; cambia si se restauró un respaldo. */
+  epoch?: string | null;
+  /** Cambios con hora futura (reloj adelantado) y la hora con que quedaron. */
+  clipped?: { entity: EntityName; id: string; updated_at: string }[];
   /** Hay más cambios del servidor por traer (la respuesta es una página). */
   more?: boolean;
 };
@@ -190,6 +194,47 @@ async function applyChanges(changes: SyncResponse['changes']): Promise<number> {
   return changed;
 }
 
+/** Con la hora del futuro, este teléfono descartaría lo que el servidor calcule o corrija después. */
+async function fixClipped(clipped: SyncResponse['clipped'], batch: OutboxEntry[]): Promise<void> {
+  for (const c of clipped ?? []) {
+    const sent = batch.filter((m) => m.entity === c.entity && m.id === c.id).at(-1);
+    if (!sent || !(ENTITIES as readonly string[]).includes(c.entity)) continue;
+    const table = localDb.table(c.entity);
+    await localDb.transaction('rw', table, async () => {
+      const row = (await table.get(c.id)) as Row | undefined;
+      if (row && row.updated_at === sent.updated_at) await table.update(c.id, { updated_at: c.updated_at });
+    });
+  }
+}
+
+/**
+ * El servidor volvió a un respaldo: lo ya enviado después de ese punto se perdió allá y aquí ya no está en la cola. Se
+ * encola todo con su hora original; lo que el servidor aún tenga igual o más nuevo no cambia.
+ */
+async function resendAll(epoch: string): Promise<void> {
+  await localDb.transaction('rw', localDb.tables, async () => {
+    const pending = new Set((await localDb.outbox.toArray()).map((m) => `${m.entity}\u0000${m.id}`));
+    // El perfil primero (trae el permiso de datos de salud) y los padres antes que sus hijos.
+    const first: EntityName[] = ['profile', 'recipe', 'meal', 'workout', 'medication', 'habit'];
+    for (const entity of [...first, ...ENTITIES.filter((e) => !first.includes(e))]) {
+      const rows = (await localDb.table(entity).toArray()) as Row[];
+      await localDb.outbox.bulkAdd(
+        rows
+          .filter((r) => r.updated_at && !pending.has(`${entity}\u0000${r.id}`))
+          .map((r) => ({
+            id: r.id,
+            entity,
+            op: r.deleted_at ? ('delete' as const) : ('upsert' as const),
+            data: r.deleted_at ? {} : r,
+            updated_at: r.updated_at!,
+          })),
+      );
+    }
+    await localDb.meta.delete('cursor');
+    await localDb.meta.put({ key: 'sync_epoch', value: epoch });
+  });
+}
+
 async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received: number }> {
   let sent = 0;
   let received = 0;
@@ -237,8 +282,14 @@ async function runSync(fetchFn: typeof fetch): Promise<{ sent: number; received:
       },
     );
     // El cursor avanza solo después de aplicar: si la app muere a la mitad, el siguiente pull lo repite.
+    await fixClipped(res.clipped, batch);
     changed += await applyChanges(res.changes);
-    if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
+    const epoch = (await localDb.meta.get('sync_epoch'))?.value as string | undefined;
+    if (res.epoch && epoch && epoch !== res.epoch) await resendAll(res.epoch);
+    else {
+      if (res.cursor) await localDb.meta.put({ key: 'cursor', value: res.cursor });
+      if (res.epoch && !epoch) await localDb.meta.put({ key: 'sync_epoch', value: res.epoch });
+    }
     sent += batch.length;
     received += res.changes.length;
     more = res.more === true;

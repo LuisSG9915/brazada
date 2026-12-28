@@ -180,7 +180,12 @@ export function localKey(entity: EntityName, data: Record<string, unknown>): str
 const nowIso = () => new Date().toISOString();
 
 /** Escribe local y encola la mutación. `data.id` es obligatorio (ULID; wellness = fecha; profile = 'profile'). */
-export async function save(entity: EntityName, data: Record<string, unknown>): Promise<void> {
+export async function save(
+  entity: EntityName,
+  data: Record<string, unknown>,
+  /** Datos del reloj que la persona borró a propósito: ahí el null sí cuenta. */
+  { clear = [] }: { clear?: readonly string[] } = {},
+): Promise<void> {
   if (entity === 'wellness' && data.local_date) data = { ...data, id: data.local_date };
   if (entity === 'profile') data = { ...data, id: 'profile' };
   if (typeof data.id !== 'string' || !data.id) throw new Error('save: falta id');
@@ -189,12 +194,16 @@ export async function save(entity: EntityName, data: Record<string, unknown>): P
     // Fusión como en el servidor: una pantalla que no conoce los datos del reloj (o el ánimo)
     // manda null y no debe borrarlos del teléfono. Mismo criterio que KEEP_IF_NULL en sync/apply.ts.
     const keep = KEEP_IF_NULL[entity];
+    let manual: string[] | null = null;
     if (entity === 'wellness' && keep) {
       const prev = await localDb.table(entity).get(row.id);
-      if (prev) for (const k of keep) if (row[k] == null && prev[k] != null) row[k] = prev[k];
+      if (prev) for (const k of keep) if (row[k] == null && prev[k] != null && !clear.includes(k)) row[k] = prev[k];
+      // Qué cambió la persona: solo eso queda fijo; lo demás lo sigue actualizando el reloj.
+      manual = keep.filter((k) => (row[k] ?? null) !== (prev?.[k] ?? null) || (clear.includes(k) && row[k] == null));
     }
     await localDb.table(entity).put(row);
-    await localDb.outbox.add({ id: row.id, entity, op: 'upsert', data: row, updated_at: row.updated_at! });
+    const sent = manual ? { ...row, manual } : row;
+    await localDb.outbox.add({ id: row.id, entity, op: 'upsert', data: sent, updated_at: row.updated_at! });
   });
   requestBackgroundSync();
 }
@@ -251,8 +260,11 @@ export async function requeueConsentRejected(): Promise<number> {
   return n;
 }
 
+/** Quita el aviso. Lo que espera el permiso se conserva: al darlo, se vuelve a mandar. */
 export async function clearRejected(): Promise<void> {
-  await localDb.meta.delete('rejected');
+  const waiting = (await getRejected()).filter((r) => r.reason === 'consentimiento_requerido');
+  if (waiting.length) await localDb.meta.put({ key: 'rejected', value: waiting });
+  else await localDb.meta.delete('rejected');
 }
 
 export async function enqueuePendingAi(

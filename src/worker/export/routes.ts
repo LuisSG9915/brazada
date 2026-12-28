@@ -50,9 +50,12 @@ const TABLES: Record<string, string> = {
   own_foods: 'SELECT * FROM foods WHERE owner_user_id = :uid ORDER BY id',
   own_exercises: 'SELECT * FROM exercises WHERE owner_user_id = :uid ORDER BY id',
   feedback: 'SELECT * FROM feedback WHERE user_id = :uid ORDER BY created_at',
+  suggestions: 'SELECT * FROM suggestions WHERE user_id = :uid ORDER BY 1',
+  ai_runs:
+    'SELECT id, kind, provider, model, status, local_date, created_at FROM ai_runs WHERE user_id = :uid ORDER BY created_at',
   passkeys: 'SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = :uid ORDER BY created_at',
 };
-const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key', 'watch_id']);
+const INTERNAL = new Set(['user_id', 'synced_at', 'deleted_at', 'photo_key', 'watch_id', 'manual_cols']);
 
 type Row = Record<string, unknown>;
 const clean = (rows: Row[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !INTERNAL.has(k))));
@@ -117,13 +120,13 @@ exportRoutes.get('/data.json', async (c) => {
 exportRoutes.get('/csv/:table', async (c) => {
   const table = c.req.param('table');
   if (!Object.hasOwn(TABLES, table)) return c.json({ error: 'tabla_desconocida' }, 404);
+  const denied = await requireRecentAuth(c);
+  if (denied) return denied;
   const q = scoped(c.env.DB, c.var.userId);
+  const { rows, truncated } = await readTable(q, TABLES[table]);
+  const note = truncated ? `\r\n"Archivo incompleto: solo las primeras ${MAX_EXPORT_ROWS} filas"` : '';
   // BOM: Excel abre los acentos bien.
-  return c.body(
-    `﻿${toCsv((await readTable(q, TABLES[table])).rows)}`,
-    200,
-    download(`tali-fitness-${table}.csv`, 'text/csv'),
-  );
+  return c.body(`﻿${toCsv(rows)}${note}`, 200, download(`tali-fitness-${table}.csv`, 'text/csv'));
 });
 
 const esc = (v: unknown) =>

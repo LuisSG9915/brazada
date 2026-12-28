@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useStepFocus } from '../use-step-focus';
 import { TrainingProfileForm } from '../components/TrainingProfileForm';
 import { defaultTrainingProfile, type TrainingProfile } from '../../shared/training-profile';
 import { trainingProfileInput } from '../../shared/training-profile-schema';
@@ -32,6 +33,7 @@ function preloadWeek(base: Value, mp: MovementProfile): Value {
 export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
   const [value, setValue] = useState<Value>(defaultTrainingProfile);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const root = useStepFocus(step);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -96,7 +98,7 @@ export function BienvenidaSemana({ onDone }: { onDone: () => void }) {
   useBackHandler(step > 1 && !busy, back);
 
   return (
-    <main class="screen-enter">
+    <main ref={root} class="screen-enter">
       <header class="subbar">
         <div class="subbar-title">
           <h1>Tu semana de entrenos</h1>

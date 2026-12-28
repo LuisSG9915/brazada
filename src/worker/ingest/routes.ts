@@ -117,7 +117,7 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   if (hasWellness) {
     // Un día de bienestar que la persona borró no resucita (misma regla que los entrenos). Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes. Sin cambios no escribe nada, y `updated_at` no se toca: un check-in hecho sin conexión antes de esta ingesta debe ganar.
     const fill = (col: string) =>
-      `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
+      `${col} = CASE WHEN instr(',' || wellness.manual_cols || ',', ',${col},') > 0 THEN wellness.${col} WHEN wellness.manual_cols IS NULL AND wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
     const filled = (col: string) => fill(col).slice(col.length + 3);
     const cols = [
       'sleep_h',

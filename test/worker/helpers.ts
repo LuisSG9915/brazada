@@ -57,6 +57,8 @@ const USER_TABLES = [
 export async function resetDb() {
   await env.DB.batch([
     ...USER_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    env.DB.prepare('DELETE FROM auth_failures'),
+    env.DB.prepare("UPDATE app_meta SET value = '1' WHERE key = 'sync_epoch'"),
     env.DB.prepare('DELETE FROM foods WHERE owner_user_id IS NOT NULL OR created_by IS NOT NULL'),
     env.DB.prepare('DELETE FROM exercises WHERE owner_user_id IS NOT NULL'),
   ]);

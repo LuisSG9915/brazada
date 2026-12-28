@@ -62,18 +62,27 @@ type MutationCtx = {
   userTz?: string;
   /** Entrenos que la persona quita en este mismo envío: no se reviven al separar o quitar el que tenían unido. */
   removed?: Set<string>;
+  /** Hora con que quedó un cambio que venía del futuro: el teléfono debe corregir la suya. */
+  clipped?: { entity: EntityName; id: string; updated_at: string }[];
 };
 
 export async function applyMutations(
   db: D1Database,
   userId: string,
   muts: Mutation[],
-): Promise<{ applied: string[]; rejected: Rejection[]; stale: { entity: EntityName; id: string }[] }> {
+): Promise<{
+  applied: string[];
+  rejected: Rejection[];
+  stale: { entity: EntityName; id: string }[];
+  clipped: { entity: EntityName; id: string; updated_at: string }[];
+}> {
   const applied: string[] = [];
   const rejected: Rejection[] = [];
   /** Mutaciones que perdieron el last-write-wins: el cliente debe recibir la fila ganadora para no quedar desalineado. */
   const stale: { entity: EntityName; id: string }[] = [];
+  const clipped: NonNullable<MutationCtx['clipped']> = [];
   const ctx: MutationCtx = {
+    clipped,
     removed: new Set(muts.flatMap((m) => (m.entity === 'workout' && m.op === 'delete' ? [m.id] : []))),
   };
   for (const m of muts) {
@@ -95,7 +104,7 @@ export async function applyMutations(
       }
     }
   }
-  return { applied, rejected, stale };
+  return { applied, rejected, stale, clipped };
 }
 
 /** Violación de restricción de SQLite: determinista, reintentar no ayuda. */
@@ -110,6 +119,7 @@ const HEALTH_ENTITIES = new Set<EntityName>([
   'medication_log',
   'habit',
   'habit_log',
+  'practice_log',
 ]);
 
 /** Margen de reloj que se tolera hacia el futuro; más allá se recorta al presente (un teléfono adelantado no gana todos los conflictos). */
@@ -130,7 +140,10 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
   )
     throw new Reject('datos_invalidos');
   const maxAt = new Date(Date.now() + MAX_CLOCK_SKEW_MS).toISOString();
-  if (m.updated_at > maxAt) m = { ...m, updated_at: maxAt };
+  if (m.updated_at > maxAt) {
+    m = { ...m, updated_at: maxAt };
+    ctx.clipped?.push({ entity: name, id: m.id, updated_at: maxAt });
+  }
   if (name === 'profile' && (m.id !== 'profile' || m.op === 'delete')) throw new Reject('datos_invalidos');
   // Datos sensibles de salud: sin consentimiento expreso no se tratan (la app lo pide antes; esto es la red de seguridad).
   const isHealth =
@@ -232,6 +245,8 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     }
   }
 
+  const manual = name === 'wellness' ? await wellnessManual(db, userId, data, m.data?.manual) : null;
+
   await derive(db, userId, name, data, ctx);
 
   // Antes de guardar: si la petición se corta aquí, el reintento lo repite.
@@ -242,8 +257,16 @@ async function applyOne(db: D1Database, userId: string, m: Mutation, ctx: Mutati
     userId,
     name,
     data,
-    name === 'goal' && m.data?.reopen === true ? [] : unlinked ? ['title'] : undefined,
+    name === 'goal' && m.data?.reopen === true
+      ? []
+      : unlinked
+        ? ['title']
+        : manual
+          ? KEEP_IF_NULL.wellness!.filter((c) => !manual.sent.includes(c) || data[c] != null)
+          : undefined,
   );
+  if (manual)
+    await db_.run('UPDATE wellness SET manual_cols = ? WHERE user_id = :uid AND local_date = ?', manual.cols, m.id);
   // Si el lote actualiza el perfil (p. ej. otorga consentimiento), invalidar la caché para las siguientes mutaciones.
   if (name === 'profile') ctx.healthConsent = undefined;
 
@@ -298,6 +321,36 @@ async function checkGoal(db: D1Database, userId: string, g: Goal): Promise<void>
     addDays(day, -1),
   );
   if (error) throw new Reject('meta_no_segura');
+}
+
+/** Lo que puede medir el reloj. */
+const WELLNESS_WATCH_COLS = KEEP_IF_NULL.wellness!.filter((c) => c !== 'mood' && c !== 'mood_note');
+
+/**
+ * Datos del reloj que la persona tocó en este guardado (`manual`, lo manda el teléfono). Los demás se quedan como estén
+ * en el servidor: la copia del teléfono pudo ser de antes de la última lectura. null si es una versión que no lo manda.
+ */
+async function wellnessManual(
+  db: D1Database,
+  userId: string,
+  data: Row,
+  raw: unknown,
+): Promise<{ sent: string[]; cols: string } | null> {
+  if (!Array.isArray(raw)) return null;
+  const sent = WELLNESS_WATCH_COLS.filter((c) => raw.includes(c));
+  const cur = await db
+    .prepare('SELECT * FROM wellness WHERE user_id = ? AND local_date = ?')
+    .bind(userId, data.local_date)
+    .first<Row>();
+  const before =
+    cur?.manual_cols != null
+      ? String(cur.manual_cols).split(',').filter(Boolean)
+      : cur?.source === 'manual'
+        ? WELLNESS_WATCH_COLS.filter((c) => cur[c] != null)
+        : [];
+  if (cur && !cur.deleted_at)
+    for (const c of WELLNESS_WATCH_COLS) if (!sent.includes(c) && cur[c] != null) data[c] = null;
+  return { sent, cols: [...new Set([...before, ...sent])].join(',') };
 }
 
 const WELLNESS_MANUAL_COLS = [
@@ -451,6 +504,14 @@ async function derive(db: D1Database, userId: string, name: EntityName, data: Ro
       data.health_consent_at = null;
       data.health_consent_version = null;
     }
+  }
+  if (name === 'profile' && data.health_consent_at == null) {
+    // Sin permiso vigente no se guardan datos clínicos nuevos; el resto del perfil sí.
+    const cur = await db
+      .prepare('SELECT health_consent_at AS at FROM profiles WHERE user_id = ?')
+      .bind(userId)
+      .first<{ at: string | null }>();
+    if (!cur?.at) for (const c of ['allergies', 'conditions', 'medications']) data[c] = null;
   }
   if (name === 'profile' && data.ed_screen_positive != null && data.ed_screen_positive !== 1) {
     // Un positivo reciente no se borra repitiendo el cuestionario: se conserva el resultado y su fecha.

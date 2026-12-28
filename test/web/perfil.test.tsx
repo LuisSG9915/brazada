@@ -62,9 +62,13 @@ it('guarda perfil con diámetro de plato y, si se captura, el peso', async () =>
 });
 
 it('Salud guarda lo clínico, cambia el objetivo que ya no es seguro y Cuerpo deja de ofrecerlo', async () => {
-  await localDb
-    .table('profile')
-    .put({ id: 'profile', goal: 'perder', birth_date: '1991-03-02', protein_g_per_kg: 1.8 });
+  await localDb.table('profile').put({
+    id: 'profile',
+    goal: 'perder',
+    birth_date: '1991-03-02',
+    protein_g_per_kg: 1.8,
+    health_consent_at: '2026-01-01T00:00:00.000Z',
+  });
   const { rerender } = render(<Perfil seccion="salud" />);
   await waitFor(() =>
     expect((screen.getByRole('button', { name: 'Guardar salud' }) as HTMLButtonElement).disabled).toBe(false),
@@ -89,6 +93,18 @@ it('Salud guarda lo clínico, cambia el objetivo que ya no es seguro y Cuerpo de
   const goal = screen.getByLabelText('Objetivo') as unknown as HTMLSelectElement;
   expect([...goal.options].map((o) => o.value)).not.toContain('perder');
   expect(screen.getByText(/En embarazo o lactancia no calculamos metas para bajar de peso/)).toBeTruthy();
+});
+
+it('sin permiso de datos de salud no aparenta guardar: ofrece darlo', async () => {
+  await localDb.table('profile').put({ id: 'profile', goal: 'mantener', birth_date: '1991-03-02' });
+  render(<Perfil seccion="salud" />);
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Guardar salud' }) as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Leche' }));
+  await saveBtn('Guardar salud');
+  expect((await screen.findByRole('link', { name: 'Darlo ahora' })).getAttribute('href')).toBe('/consentimiento');
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('quitar la última condición o alergia manda vacío explícito, no null', async () => {

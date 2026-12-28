@@ -359,7 +359,12 @@ export function Hoy() {
   }
 
   async function addGlass() {
-    await addWater(date);
+    try {
+      await addWater(date);
+    } catch {
+      toast.show('No se pudo guardar el agua. Inténtalo de nuevo.');
+      return;
+    }
     void syncNow().catch(() => undefined);
   }
 

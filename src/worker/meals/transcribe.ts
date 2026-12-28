@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Env } from '../env';
-import { newId } from '../../shared/ids';
 import { aiBudgetExceeded, recordAiSpend, TRANSCRIBE_RUN_USD } from '../ai/budget';
-import { aiQuota, type AiBlocked } from '../ai/run';
+import { finishAiRun, reserveAiRun, type AiBlocked } from '../ai/run';
+import { buildGatewayOptions } from '../ai/workers-ai';
 import { CONSENT_REQUIRED, hasHealthConsent } from '../consent';
 
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
@@ -26,7 +26,8 @@ const whisper =
   (env: Env): Transcriber =>
   async (audioBase64) => {
     const run = (env.AI as unknown as { run: (m: string, b: unknown, o?: unknown) => Promise<{ text?: string }> }).run;
-    const opts = env.AI_GATEWAY_ID ? { gateway: { id: env.AI_GATEWAY_ID } } : undefined;
+    // Con las mismas opciones que el resto: el gateway no guarda el audio ni el texto.
+    const opts = buildGatewayOptions(env.AI_GATEWAY_ID);
     const res = await run.call(
       env.AI,
       WHISPER_MODEL,
@@ -44,8 +45,8 @@ export async function transcribeMeal(
   const { env, userId } = ctx;
   if (!(await hasHealthConsent(env.DB, userId))) return { error: CONSENT_REQUIRED };
   if (await aiBudgetExceeded(env)) return { error: 'ia_pausada' };
-  const q = await aiQuota(env, userId);
-  if (q.exceeded) return { error: 'cuota_ia' };
+  const id = await reserveAiRun(env, { userId, kind: 'transcribe_meal', provider: 'workers-ai', model: WHISPER_MODEL });
+  if (!id) return { error: 'cuota_ia' };
   const base64 = input.audio.slice(input.audio.indexOf('base64,') + 7);
   const t0 = Date.now();
   let text = '';
@@ -60,23 +61,6 @@ export async function transcribeMeal(
     error = e instanceof Error ? e.message : String(e);
   }
   await recordAiSpend(env, TRANSCRIBE_RUN_USD);
-  const id = newId();
-  await env.DB.prepare(
-    `INSERT INTO ai_runs (id,user_id,kind,provider,model,input_tokens,output_tokens,cost_usd,latency_ms,status,error,local_date,created_at)
-     VALUES (?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?)`,
-  )
-    .bind(
-      id,
-      userId,
-      'transcribe_meal',
-      'workers-ai',
-      WHISPER_MODEL,
-      Date.now() - t0,
-      status,
-      error ? error.slice(0, 500) : null,
-      q.today,
-      new Date().toISOString(),
-    )
-    .run();
+  await finishAiRun(env, id, { status, error, latencyMs: Date.now() - t0 });
   return status === 'ok' ? { text, ai_run_id: id } : { error: 'no_entendido' };
 }
