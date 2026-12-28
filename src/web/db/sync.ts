@@ -1,3 +1,4 @@
+import { isPublicPage } from '../public-pages';
 import { aiBlockedMessage } from '../ai-blocked';
 import type { EntityName } from '../../shared/entities';
 import { setSyncStatus } from '../sync-status';
@@ -54,7 +55,7 @@ function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
 function handleUnauthorized(): void {
   stopAutoSync();
   if (typeof window === 'undefined' || typeof location === 'undefined') return;
-  if (/^\/(login|privacidad)/.test(location.pathname)) return;
+  if (isPublicPage(location.pathname)) return;
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
   const isJsdomDefault =
     typeof navigator !== 'undefined' &&

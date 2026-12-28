@@ -1,3 +1,4 @@
+import { isPublicPage } from './public-pages';
 import { render } from 'preact';
 import './styles.css';
 import { App, initSession } from './app';
@@ -10,6 +11,6 @@ installClientErrorReporting();
 void requestPersistentStorage();
 
 render(<App />, document.getElementById('app')!);
-if (!/^\/(login|privacidad)/.test(location.pathname)) {
+if (!isPublicPage(location.pathname)) {
   void initSession();
 }

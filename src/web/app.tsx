@@ -40,6 +40,7 @@ const Revision = lazy(() => import('./screens/Revision').then((m) => m.Revision)
 const PruebaCSS = lazy(() => import('./screens/PruebaCSS').then((m) => m.PruebaCSS));
 const Hallazgos = lazy(() => import('./screens/Hallazgos').then((m) => m.Hallazgos));
 const Privacidad = lazy(() => import('./screens/Privacidad').then((m) => m.Privacidad));
+const EliminarCuenta = lazy(() => import('./screens/EliminarCuenta').then((m) => m.EliminarCuenta));
 const Consentimiento = lazy(() => import('./screens/Consentimiento').then((m) => m.Consentimiento));
 const AvisoSalud = lazy(() => import('./screens/AvisoSalud').then((m) => m.AvisoSalud));
 const Sueno = lazy(() => import('./screens/Sueno').then((m) => m.Sueno));
@@ -361,6 +362,7 @@ export function App() {
               <Route path="/" component={Hoy} />
               <Route path="/login" component={LoginRoute} />
               <Route path="/privacidad" component={Privacidad} />
+              <Route path="/eliminar-cuenta" component={EliminarCuenta} />
               <Route path="/salud" component={AvisoSalud} />
               <Route path="/consentimiento" component={Consentimiento} />
               <Route path="/perfil" component={PerfilRoute} />

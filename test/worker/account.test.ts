@@ -329,3 +329,49 @@ it('borrar cuenta deja un marcador en R2; si un restore de D1 la revive, se vuel
   expect(late.expired).toBeGreaterThanOrEqual(1);
   expect(await env.PHOTOS.get(`deletions/${userId}`)).toBeNull();
 });
+
+const askCode = async (email: string) => {
+  await post('/api/auth/request', { email });
+  const line = logSpy.mock.calls
+    .map((c: any[]) => String(c[0]))
+    .reverse()
+    .find((l: string) => l.startsWith(`[otp] ${email}`));
+  return line!.split(' ').pop()!;
+};
+const del = (body: object, cookie?: string) => post('/api/auth/delete-account', body, cookie);
+const userRow = (email: string) => env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+
+it('sin sesión: el código del correo y ELIMINAR borran la cuenta, y el código no sirve otra vez', async () => {
+  const { cookie } = await login();
+  const code = await askCode(EMAIL);
+  expect((await del({ email: EMAIL, code })).status).toBe(400);
+  const wrong = code === '000000' ? '111111' : '000000';
+  expect((await del({ email: EMAIL, code: wrong, confirm: 'ELIMINAR' })).status).toBe(401);
+  expect(await userRow(EMAIL)).not.toBeNull();
+  const res = await del({ email: ' Borrar@Example.com ', code, confirm: 'ELIMINAR' });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ deleted: true, current: false });
+  expect(res.headers.get('set-cookie')).toBeNull();
+  expect(await userRow(EMAIL)).toBeNull();
+  expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(401);
+  expect((await del({ email: EMAIL, code, confirm: 'ELIMINAR' })).status).toBe(401);
+});
+
+it('dice si la cuenta borrada era la de este navegador, y no toca la sesión de otra', async () => {
+  const { cookie } = await login();
+  const otro = 'otro@example.com';
+  await post('/api/auth/verify', { email: otro, code: await askCode(otro) });
+  const a = await del({ email: otro, code: await askCode(otro), confirm: 'ELIMINAR' }, cookie);
+  expect(await a.json()).toEqual({ deleted: true, current: false });
+  expect((await SELF.fetch('https://x/api/me', { headers: { cookie } })).status).toBe(200);
+  const b = await del({ email: EMAIL, code: await askCode(EMAIL), confirm: 'ELIMINAR' }, cookie);
+  expect(await b.json()).toEqual({ deleted: true, current: true });
+  expect(b.headers.get('set-cookie')).toMatch(/sid=;.*Max-Age=0/i);
+});
+
+it('un correo sin cuenta no crea una para borrarla', async () => {
+  const code = await askCode('nadie@example.com');
+  const res = await del({ email: 'nadie@example.com', code, confirm: 'ELIMINAR' });
+  expect(await res.json()).toEqual({ deleted: false, current: false });
+  expect(await userRow('nadie@example.com')).toBeNull();
+});

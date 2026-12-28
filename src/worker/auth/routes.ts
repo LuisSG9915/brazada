@@ -7,10 +7,13 @@ import { newId } from '../../shared/ids';
 import { normalizeEmail, requestCode, verifyCode } from './otp';
 import { checkSignup } from './signup';
 import { ipHash, takeIpSlot } from './ip';
-import { deleteSession, SESSION_COOKIE, startSession } from './session';
+import { deleteSession, SESSION_COOKIE, sessionUser, startSession } from './session';
+import { deleteAccountData } from '../account/routes';
 
 const EmailBody = z.object({ email: z.string().transform(normalizeEmail).pipe(z.email()) });
 const VerifyBody = EmailBody.extend({ code: z.string().regex(/^\d{6}$/) });
+
+const DeleteBody = VerifyBody.extend({ confirm: z.literal('ELIMINAR') });
 
 export const authRoutes = new Hono<AppEnv>();
 
@@ -53,6 +56,24 @@ authRoutes.post('/verify', async (c) => {
   const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
   await startSession(c, user!.id);
   return c.json({ userId: user!.id });
+});
+
+/**
+ * Borrar la cuenta sin sesión (página pública /eliminar-cuenta): lo autoriza el código del correo.
+ * No pasa por /verify, que crearía la cuenta si no existe. `current`: era la cuenta abierta en este navegador.
+ */
+authRoutes.post('/delete-account', async (c) => {
+  const body = DeleteBody.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'datos_invalidos' }, 400);
+  const { email, code } = body.data;
+  if (!(await verifyCode(c.env, email, code))) return c.json({ error: 'codigo_invalido' }, 401);
+  const user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+  if (!user) return c.json({ deleted: false, current: false });
+  const sid = getCookie(c, SESSION_COOKIE);
+  const current = !!sid && (await sessionUser(c.env.DB, sid)) === user.id;
+  await deleteAccountData(c.env, user.id);
+  if (current) deleteCookie(c, SESSION_COOKIE, { path: '/' });
+  return c.json({ deleted: true, current });
 });
 
 authRoutes.post('/logout', async (c) => {

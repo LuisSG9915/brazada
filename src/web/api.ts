@@ -1,3 +1,5 @@
+import { isPublicPage } from './public-pages';
+
 /** fetch a la API con cookie de sesión; en 401 manda a /login. */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, {
@@ -5,7 +7,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     credentials: 'include',
     headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
   });
-  if (res.status === 401 && !/^\/(login|privacidad)/.test(location.pathname)) {
+  if (res.status === 401 && !isPublicPage(location.pathname)) {
     if (typeof location.replace === 'function') location.replace('/login');
     else location.assign?.('/login');
   }
