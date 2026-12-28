@@ -109,6 +109,8 @@ export function Respiracion() {
   const [trigger, setTrigger] = useState<BreathTrigger>(link.trigger);
   /** Duración elegida a mano: vale para cualquier ritmo durante la visita. */
   const [chosenMinutes, setChosenMinutes] = useState<number | null>(null);
+  /** Ritmos que aceptaron 5 minutos después de esa elección: para ellos ya no vale. */
+  const [chosenSkips, setChosenSkips] = useState<PatternId[]>([]);
   /** Duración que trae el enlace o la sugerencia: solo para el ritmo que venía con ella. */
   const [offeredMinutes, setOfferedMinutes] = useState<number | null>(link.minutes);
   /** Solo para arranque automático desde la URL (los clics arrancan síncronamente). */
@@ -158,8 +160,9 @@ export function Respiracion() {
   const maxMin = catalog?.maxMinutes;
   const durations = BREATH_DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
   // El tope del patrón (p. ej. activación: 1 min) vale venga la duración de un chip o de la URL.
+  const byHand = chosenSkips.includes(patternId) ? null : chosenMinutes;
   const minutes = Math.min(
-    offeredMinutes ?? chosenMinutes ?? accepted[patternId] ?? defaultMinutes(patternId),
+    offeredMinutes ?? byHand ?? accepted[patternId] ?? defaultMinutes(patternId),
     maxMin ?? Infinity,
   );
   const holds = hasHolds(phases);
@@ -265,6 +268,12 @@ export function Respiracion() {
     setUrlAutoGo(false);
     setLinkSwapped(false);
     setFromNight(false);
+  }
+
+  function resetMinutes() {
+    // La sugerencia pudo dejar cargada la duración que se está quitando.
+    if (offeredMinutes === accepted[patternId]) setOfferedMinutes(null);
+    setAccepted(clearAccepted());
   }
 
   function choosePattern(id: PatternId) {
@@ -424,11 +433,12 @@ export function Respiracion() {
                   <FiveMinutesOffer
                     key={savedRow.id}
                     session={savedRow}
-                    label={catalog?.label ?? 'este ritmo'}
+                    label={patternId === 'caja' ? 'Caja' : (catalog?.label ?? 'este ritmo')}
+                    moodAfter={moodAfter}
                     onAccept={() => {
                       setAccepted(acceptFive(savedRow.pattern));
-                      // Lo que se eligió antes para esta sesión ya no manda.
-                      setChosenMinutes(null);
+                      // Lo elegido antes a mano sigue valiendo para los demás ritmos.
+                      setChosenSkips((ids) => [...ids, savedRow.pattern]);
                       setOfferedMinutes(null);
                     }}
                   />
@@ -787,6 +797,7 @@ export function Respiracion() {
               aria-pressed={minutes === m}
               onClick={() => {
                 setChosenMinutes(m);
+                setChosenSkips([]);
                 setOfferedMinutes(null);
               }}
             >
@@ -837,7 +848,7 @@ export function Respiracion() {
         prefs={prefs}
         onPrefChange={setPref}
         hapticsAvailable={hapticsOk}
-        onResetMinutes={Object.keys(accepted).length > 0 ? () => setAccepted(clearAccepted()) : null}
+        onResetMinutes={Object.keys(accepted).length > 0 ? resetMinutes : null}
       />
     </main>
   );

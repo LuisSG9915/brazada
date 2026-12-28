@@ -170,3 +170,71 @@ it('datos dañados no rompen ni cambian duraciones', () => {
     expect(loadProgress(), raw).toEqual({ minutes: {}, asked: {} });
   }
 });
+
+it('un «Sí» no alarga otro ritmo al que ya se le había elegido duración a mano', async () => {
+  render(<Respiracion />);
+  fireEvent.click(boton(/Suave 4-6/));
+  fireEvent.click(boton('3 min'));
+  await correr(() => fireEvent.click(boton('Empezar')), 183);
+  await waitFor(() => expect(pregunta()).toBeTruthy());
+  fireEvent.click(boton('Sí, 5 minutos'));
+  fireEvent.click(boton('Listo'));
+  expect(elegida('5 min')).toBe('true');
+  fireEvent.click(boton(/Coherente 5\.5/));
+  expect(elegida('3 min')).toBe('true');
+  fireEvent.click(boton(/Suave 4-6/));
+  expect(elegida('5 min')).toBe('true');
+  fireEvent.click(boton('3 min'));
+  expect(elegida('3 min')).toBe('true'); // elegir a mano sigue mandando
+});
+
+it('al responder, el foco pasa a la confirmación', async () => {
+  await practicar();
+  await waitFor(() => expect(pregunta()).toBeTruthy());
+  boton('Así está bien').focus();
+  fireEvent.click(boton('Así está bien'));
+  expect(document.activeElement?.textContent).toBe('Seguimos con 3 minutos.');
+});
+
+it('ánimo bajo y «Listo» seguidos tampoco gastan los 30 días', async () => {
+  await practicar();
+  await waitFor(() => expect(pregunta()).toBeTruthy());
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Cómo te sientes ahora' })).getByRole('button', { name: 'Mal' }),
+  );
+  fireEvent.click(boton('Listo'));
+  expect(loadProgress().asked).toEqual({});
+});
+
+it('volver a las duraciones iniciales también quita los 5 minutos ya cargados de la sugerencia', async () => {
+  localStorage.setItem(CLAVE, JSON.stringify({ minutes: { bajar: 5 } }));
+  await localDb.table('workout').put({
+    id: 'w',
+    local_date: todayLocal(),
+    started_at: new Date(Date.now() - 50 * 60_000).toISOString(),
+    duration_min: 30,
+  });
+  render(<Respiracion />);
+  await waitFor(() => expect(screen.getByText('Bajar tras entrenar · 5 min')).toBeTruthy());
+  fireEvent.click(boton('Ajustar'));
+  expect(elegida('5 min')).toBe('true');
+  fireEvent.click(boton('Ajustes'));
+  fireEvent.click(boton('Volver a las duraciones iniciales'));
+  expect(elegida('3 min')).toBe('true');
+});
+
+it('en Caja la confirmación no nombra otra duración', async () => {
+  const tabla = localDb.table('practice_log');
+  await tabla.toCollection().modify({
+    pattern: 'caja',
+    duration_sec: 180,
+    custom_phases: JSON.stringify(['inhale', 'hold', 'exhale', 'hold'].map((type) => ({ type, ms: 5000 }))),
+  });
+  render(<Respiracion />);
+  fireEvent.click(boton(/Caja 4-4-4-4/));
+  fireEvent.click(boton('5 s'));
+  await correr(() => fireEvent.click(boton('Empezar')), 200);
+  await waitFor(() => expect(pregunta()).toBeTruthy());
+  fireEvent.click(boton('Sí, 5 minutos'));
+  expect(screen.getByText('Listo: Caja empezará en 5 minutos.')).toBeTruthy();
+});
