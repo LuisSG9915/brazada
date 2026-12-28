@@ -5471,7 +5471,18 @@ input[type='checkbox'].breath-switch:checked::before {
   font-size: 0.85rem;
 }
 
-/* Dock compacto de 2 filas (cabe en 320 px con objetivos >= 44 px y superficie sólida legible). */
+/* Con los controles abiertos en una pantalla baja, el círculo cede espacio. */
+@media (max-height: 740px) {
+  .breath-run.with-dock {
+    gap: 0.5rem;
+  }
+  .with-dock .breath-orb {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
+}
+
+/* Dock compacto (cabe en 320 px con objetivos >= 44 px y superficie sólida legible). */
 .breath-dock {
   display: flex;
   flex-direction: column;

@@ -56,7 +56,7 @@ export function BreathSessionView({
       : `${partStarts}${view.spoken ? '' : PHASE_TEXT[view.type]}`.trim();
 
   return (
-    <main class={night ? 'breath-run breath-night' : 'breath-run'}>
+    <main class={`breath-run${night ? ' breath-night' : ''}${controls ? ' with-dock' : ''}`}>
       <div
         class="breath-tap"
         role="button"
@@ -209,9 +209,10 @@ export function BreathSessionView({
                     type="button"
                     class={run.voiceMode === m ? 'chip on' : 'chip'}
                     aria-pressed={run.voiceMode === m}
+                    aria-label={VOICE_LABEL[m]}
                     onClick={() => run.setVoice(m)}
                   >
-                    {VOICE_LABEL[m]}
+                    {m === 'toda' ? 'Toda' : VOICE_LABEL[m]}
                   </button>
                 ))}
               </div>
