@@ -1,19 +1,19 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { getMascotName } from '../mascot-name';
 import { todayLocal } from '../today';
 import { IconBack } from '../components/Icons';
 import { Mascot } from '../components/Mascot';
+import { holdFreePattern } from '../../shared/breath/care';
+import { BREATH_PATTERNS } from '../../shared/breath/patterns';
+import { loadPrefs } from '../breath/presets';
+import { RhythmDiagram } from '../breath/RhythmDiagram';
+import { useBreathCare } from '../breath/use-care';
+import { ensureResumed, getContext } from '../workout-audio';
 
 const RITUAL_KEY = 'brazada.night_ritual';
-const TOTAL_CYCLES = 4;
-
-type PhaseKey = 'inhale' | 'hold' | 'exhale';
-const PHASES: readonly { key: PhaseKey; label: string; seconds: number }[] = [
-  { key: 'inhale', label: 'Inhala suave', seconds: 4 },
-  { key: 'hold', label: 'Sostén con calma', seconds: 7 },
-  { key: 'exhale', label: 'Exhala largo', seconds: 8 },
-];
+/** La sesión común de Respiración: empieza sola y, según el perfil, cambia a un ritmo sin retención. */
+const BREATH_HREF = '/respiracion?p=478&t=night&m=3&go=1';
 
 const CHECK_ITEMS: readonly { id: string; label: string }[] = [
   { id: 'phone', label: 'Dejé el celular en silencio' },
@@ -24,7 +24,7 @@ const CHECK_ITEMS: readonly { id: string; label: string }[] = [
 const MOOD_CHIPS = ['En calma', 'Cansancio rico', 'Mente inquieta'] as const;
 type NightMood = (typeof MOOD_CHIPS)[number];
 
-type SavedRitual = { date: string; checks: string[]; mood: NightMood | null; cyclesDone: number };
+type SavedRitual = { date: string; checks: string[]; mood: NightMood | null };
 
 function readRitual(date: string): SavedRitual | null {
   try {
@@ -50,72 +50,29 @@ export function BuenasNoches() {
   const initial = readRitual(today);
   const name = getMascotName();
 
-  const [timer, setTimer] = useState(() => ({
-    running: false,
-    cycle: 1,
-    phaseIdx: 0,
-    secLeft: PHASES[0].seconds,
-    doneCycles: initial?.cyclesDone ?? 0,
-    completed: (initial?.cyclesDone ?? 0) >= TOTAL_CYCLES,
-  }));
+  const care = useBreathCare();
+  const pattern = care && BREATH_PATTERNS[care.holds === 'libre' ? '478' : holdFreePattern('478')];
 
   const [checks, setChecks] = useState<string[]>(initial?.checks ?? []);
   const [nightMood, setNightMood] = useState<NightMood | null>(initial?.mood ?? null);
   const [savedNotice, setSavedNotice] = useState(initial ? 'Ritual guardado para esta noche.' : '');
 
-  const { running, cycle, phaseIdx, secLeft, doneCycles, completed } = timer;
-  const phase = PHASES[phaseIdx];
-
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => {
-      setTimer((s) => {
-        if (!s.running) return s;
-        if (s.secLeft > 1) return { ...s, secLeft: s.secLeft - 1 };
-        if (s.phaseIdx < PHASES.length - 1) {
-          const nextIdx = s.phaseIdx + 1;
-          return { ...s, phaseIdx: nextIdx, secLeft: PHASES[nextIdx].seconds };
-        }
-        if (s.cycle < TOTAL_CYCLES) {
-          return {
-            ...s,
-            cycle: s.cycle + 1,
-            doneCycles: Math.max(s.doneCycles, s.cycle),
-            phaseIdx: 0,
-            secLeft: PHASES[0].seconds,
-          };
-        }
-        return { ...s, doneCycles: TOTAL_CYCLES, completed: true, running: false, secLeft: 0 };
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [running]);
-
-  function startOrToggle() {
-    setTimer((s) => {
-      if (s.completed) {
-        return { ...s, running: true, cycle: 1, phaseIdx: 0, secLeft: PHASES[0].seconds, completed: false };
-      }
-      return { ...s, running: !s.running };
-    });
-  }
-
-  function resetBreath() {
-    setTimer((s) => ({ ...s, running: false, cycle: 1, phaseIdx: 0, secLeft: PHASES[0].seconds, completed: false }));
-  }
-
   function toggleCheck(id: string) {
     setChecks((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
+  const persistRitual = () => saveRitual({ date: today, checks, mood: nightMood });
+
   function handleSaveNight() {
-    saveRitual({
-      date: today,
-      checks,
-      mood: nightMood,
-      cyclesDone: Math.max(doneCycles, completed ? TOTAL_CYCLES : 0),
-    });
+    persistRitual();
     setSavedNotice('Buenas noches. Que descanses con calma.');
+  }
+
+  /** El navegador solo deja arrancar el audio dentro de un toque: se prepara aquí para la sesión que sigue. */
+  function handleBreathe() {
+    persistRitual();
+    const ctx = loadPrefs().soundscape === 'silencio' ? null : getContext();
+    if (ctx) void ensureResumed(ctx);
   }
 
   return (
@@ -135,9 +92,6 @@ export function BuenasNoches() {
         <div class="subbar-title">
           <h1>Buenas noches</h1>
         </div>
-        <a class="link night-link" href="/respiracion?p=478">
-          Respirar
-        </a>
       </header>
 
       <section class="night-card night-hero" aria-label={`Acompañamiento nocturno de ${name}`}>
@@ -147,39 +101,17 @@ export function BuenasNoches() {
         </p>
       </section>
 
-      <section class="night-card night-breath" aria-label="Respiración 4-7-8">
-        <div class="section-head">
-          <h2>Respiración 4-7-8</h2>
-          <span class="night-pill num">{completed ? '4 de 4' : `Ciclo ${cycle} de ${TOTAL_CYCLES}`}</span>
-        </div>
-
-        <div class="night-orb-wrap" data-phase={completed ? 'done' : running ? phase.key : 'idle'}>
-          <div class="night-orb" aria-hidden="true">
-            <span class="night-sec num">{completed ? '✓' : secLeft}</span>
-          </div>
-          <p class="night-phase-label" aria-live="polite">
-            {completed
-              ? '4 ciclos completos. Tu cuerpo ya puede soltar el día.'
-              : running
-                ? `${phase.label} · ${secLeft} s`
-                : '76 s en total · 4 ciclos tranquilos'}
-          </p>
-        </div>
-
-        <div class="night-actions">
-          <button type="button" class="night-btn primary" aria-pressed={running} onClick={startOrToggle}>
-            {completed
-              ? 'Repetir 4 ciclos'
-              : running
-                ? 'Pausar'
-                : cycle > 1 || secLeft !== PHASES[0].seconds
-                  ? 'Reanudar'
-                  : 'Empezar 4-7-8'}
-          </button>
-          <button type="button" class="night-btn" onClick={resetBreath}>
-            Reiniciar
-          </button>
-        </div>
+      <section class="night-card night-breath" aria-label="Respirar antes de dormir">
+        <h2>Respirar antes de dormir</h2>
+        {pattern && (
+          <>
+            <p class="night-copy">{pattern.label} · 3 min</p>
+            <RhythmDiagram phases={pattern.phases} compact />
+          </>
+        )}
+        <a class="night-btn primary full" href={BREATH_HREF} onClick={handleBreathe}>
+          Empezar
+        </a>
       </section>
 
       <section class="night-card" aria-label="Cierre tranquilo">

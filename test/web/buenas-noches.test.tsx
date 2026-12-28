@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 
 vi.mock('../../src/web/today', async (orig) => ({
@@ -9,46 +9,18 @@ vi.mock('../../src/web/today', async (orig) => ({
   todayLocal: () => '2026-12-26',
 }));
 
+const careMock = vi.hoisted(() => ({ value: null as { holds: string; hideActivation: boolean } | null }));
+vi.mock('../../src/web/breath/use-care', () => ({ useBreathCare: () => careMock.value }));
+
 import { BuenasNoches } from '../../src/web/screens/BuenasNoches';
 
 beforeEach(() => {
   localStorage.clear();
-  vi.useFakeTimers();
+  careMock.value = { holds: 'libre', hideActivation: false };
 });
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
-});
-
-it('ejecuta los 4 ciclos completos de 4-7-8 (76 s) y permite reiniciar', () => {
-  render(
-    <LocationProvider>
-      <BuenasNoches />
-    </LocationProvider>,
-  );
-  expect(screen.getByText('Ciclo 1 de 4')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar 4-7-8' }));
-
-  act(() => {
-    vi.advanceTimersByTime(4_000);
-  });
-  expect(screen.getByText(/Sostén con calma/)).toBeTruthy();
-
-  act(() => {
-    vi.advanceTimersByTime(7_000);
-  });
-  expect(screen.getByText(/Exhala largo/)).toBeTruthy();
-
-  // Avanzar los 65 s restantes para completar los 4 ciclos
-  act(() => {
-    vi.advanceTimersByTime(65_000);
-  });
-  expect(screen.getByText(/4 ciclos completos/)).toBeTruthy();
-  expect(screen.getByText('4 de 4')).toBeTruthy();
-
-  fireEvent.click(screen.getByRole('button', { name: 'Reiniciar' }));
-  expect(screen.getByText('Ciclo 1 de 4')).toBeTruthy();
 });
 
 it('guarda checkboxes y estado nocturno en brazada.night_ritual', () => {
@@ -64,4 +36,90 @@ it('guarda checkboxes y estado nocturno en brazada.night_ritual', () => {
   expect(screen.getByText(/Buenas noches\. Que descanses con calma\./)).toBeTruthy();
   const saved = JSON.parse(localStorage.getItem('brazada.night_ritual') ?? '{}');
   expect(saved).toMatchObject({ date: '2026-12-26', checks: ['phone'], mood: 'En calma' });
+});
+
+it('Empezar lleva a la sesión nocturna y guarda el ritual antes de salir', () => {
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Bajé la luz del cuarto' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mente inquieta' }));
+  const link = screen.getByRole('link', { name: 'Empezar' });
+  expect(link.getAttribute('href')).toBe('/respiracion?p=478&t=night&m=3&go=1');
+  fireEvent.click(link);
+  cleanup();
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  expect(screen.getByRole('checkbox', { name: 'Bajé la luz del cuarto' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Mente inquieta' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('muestra el ritmo que de verdad empezará', () => {
+  const r = render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  expect(screen.getByText('4-7-8 · 3 min')).toBeTruthy();
+  careMock.value = { holds: 'evitar', hideActivation: true };
+  r.rerender(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  expect(screen.getByText('Suave 4-6 · 3 min')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Respirar' })).toBeNull();
+});
+
+it('lee un ritual antiguo con cyclesDone', () => {
+  localStorage.setItem(
+    'brazada.night_ritual',
+    JSON.stringify({ date: '2026-12-26', checks: ['phone'], mood: null, cyclesDone: 4 }),
+  );
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  expect(screen.getByRole('checkbox', { name: 'Dejé el celular en silencio' }).getAttribute('aria-checked')).toBe(
+    'true',
+  );
+});
+
+it('mientras se lee el perfil no promete un ritmo, pero ya se puede empezar', () => {
+  careMock.value = null;
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  expect(screen.queryByText(/· 3 min/)).toBeNull();
+  expect(screen.getByRole('link', { name: 'Empezar' })).toBeTruthy();
+});
+
+it('el toque prepara el audio solo si hay un sonido elegido', () => {
+  const resume = vi.fn(async () => undefined);
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state = 'suspended';
+      resume = resume;
+    },
+  );
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
+  expect(resume).not.toHaveBeenCalled();
+  localStorage.setItem('breath-prefs', JSON.stringify({ soundscape: 'oleaje' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
+  expect(resume).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
 });

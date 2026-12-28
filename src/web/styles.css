@@ -7244,68 +7244,11 @@ details.more code {
   font-size: 0.9375rem;
   color: #d2bea8;
 }
-.night-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.75rem;
-  padding: 0 0.7rem;
-  border-radius: var(--r-pill);
-  background: #33261d;
-  color: #e8bc82;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-.night-orb-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 0;
-}
-.night-orb {
-  width: 7.5rem;
-  height: 7.5rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(217, 160, 91, 0.36) 0%, rgba(217, 160, 91, 0.1) 70%);
-  border: 2px solid #d9a05b;
-  display: grid;
-  place-items: center;
-  transition:
-    transform 1s var(--ease-in-out),
-    box-shadow 1s var(--ease-in-out);
-}
-.night-orb-wrap[data-phase='inhale'] .night-orb {
-  transform: scale(1.16);
-  box-shadow: 0 0 28px rgba(217, 160, 91, 0.32);
-}
-.night-orb-wrap[data-phase='hold'] .night-orb {
-  transform: scale(1.16);
-  box-shadow: 0 0 20px rgba(217, 160, 91, 0.22);
-}
-.night-orb-wrap[data-phase='exhale'] .night-orb {
-  transform: scale(0.92);
-}
-.night-orb-wrap[data-phase='done'] .night-orb {
-  background: rgba(217, 160, 91, 0.24);
-  transform: scale(1);
-}
-.night-sec {
-  font-family: var(--display);
-  font-size: 2rem;
-  color: #f6e7d4;
-}
-.night-phase-label {
-  margin: 0;
-  font-size: 0.9375rem;
+.night-breath .breath-diagram-labels {
   color: #e8d7c3;
-  text-align: center;
-}
-.night-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.5rem;
 }
 .night-btn {
+  text-decoration: none;
   min-height: 2.9rem;
   padding: 0 1.1rem;
   border-radius: var(--r-pill);
@@ -7397,16 +7340,6 @@ details.more code {
 .night-ritual :focus-visible {
   outline: 2px solid #d9a05b;
   outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .night-orb {
-    transition: none;
-  }
-  .night-orb-wrap[data-phase='inhale'] .night-orb,
-  .night-orb-wrap[data-phase='hold'] .night-orb,
-  .night-orb-wrap[data-phase='exhale'] .night-orb {
-    transform: none;
-  }
 }
 
 /* Travesías SVG, Postales (C4) y tarjetas accionables en Coach (C12) */
