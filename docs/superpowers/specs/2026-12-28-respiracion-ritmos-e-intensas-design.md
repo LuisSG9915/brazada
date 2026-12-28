@@ -1,7 +1,7 @@
 # Respiración: cinco ritmos nuevos y prácticas intensas
 
 - **Fecha:** 2026-12-28
-- **Estado:** Pendiente de aprobación de Luis
+- **Estado:** Aprobado por Luis el 2026-12-28
 - **Parte de:** [Respiración guiada que se adapta](2026-12-27-respiracion-guiada-adaptativa-design.md)
 
 ## 1. Intención
