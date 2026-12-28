@@ -274,6 +274,12 @@ export const PAIN_FRONT_ZONES = [
   'cuello',
   'hombro_izq',
   'hombro_der',
+  'codo_izq',
+  'codo_der',
+  'muneca_izq',
+  'muneca_der',
+  'cadera_izq',
+  'cadera_der',
   'rodilla_izq',
   'rodilla_der',
   'tobillo_izq',
@@ -410,6 +416,36 @@ export function PainAnatomySvg({
             d="M 146 64 C 157 64.5 165.5 70.5 168 80.5 C 169.5 87 167 93 161 94.5 C 156.5 92.5 153.5 84.5 152 77 C 149.5 71 147 67.5 146 64 Z"
             class="muscle-shape"
           />
+        </g>
+        <g {...zone('codo_der', 'Codo der.')}>
+          <rect x="51" y="108" width="44" height="40" fill="transparent" />
+          <circle cx="73" cy="128" r="13" class="muscle-halo" />
+          <ellipse cx="73" cy="128" rx="7" ry="8" class="muscle-shape" />
+        </g>
+        <g {...zone('codo_izq', 'Codo izq.')}>
+          <rect x="145" y="108" width="44" height="40" fill="transparent" />
+          <circle cx="167" cy="128" r="13" class="muscle-halo" />
+          <ellipse cx="167" cy="128" rx="7" ry="8" class="muscle-shape" />
+        </g>
+        <g {...zone('muneca_der', 'Muñeca der.')}>
+          <rect x="39" y="148" width="44" height="40" fill="transparent" />
+          <circle cx="61" cy="168" r="12" class="muscle-halo" />
+          <ellipse cx="61" cy="168" rx="6" ry="6" class="muscle-shape" />
+        </g>
+        <g {...zone('muneca_izq', 'Muñeca izq.')}>
+          <rect x="157" y="148" width="44" height="40" fill="transparent" />
+          <circle cx="179" cy="168" r="12" class="muscle-halo" />
+          <ellipse cx="179" cy="168" rx="6" ry="6" class="muscle-shape" />
+        </g>
+        <g {...zone('cadera_der', 'Cadera der.')}>
+          <rect x="78" y="142" width="44" height="40" fill="transparent" />
+          <circle cx="100" cy="162" r="14" class="muscle-halo" />
+          <ellipse cx="100" cy="162" rx="9" ry="8" class="muscle-shape" />
+        </g>
+        <g {...zone('cadera_izq', 'Cadera izq.')}>
+          <rect x="118" y="142" width="44" height="40" fill="transparent" />
+          <circle cx="140" cy="162" r="14" class="muscle-halo" />
+          <ellipse cx="140" cy="162" rx="9" ry="8" class="muscle-shape" />
         </g>
         <g {...zone('rodilla_der', 'Rodilla der.')}>
           <rect x="76" y="206" width="44" height="44" fill="transparent" />

@@ -10,6 +10,7 @@ import { InstallIosCard } from '../components/InstallIosCard';
 import { WeekGoalsCard } from '../components/WeekGoalsCard';
 import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
+import { PainFollowUp } from '../components/PainFollowUp';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
 import { cachedTrainingProfile, fetchFreshTrainingProfile, fetchTrainingProfile } from '../training-profile';
@@ -605,6 +606,7 @@ export function Hoy() {
         {date === today && <ContinuarRutina />}
         <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
         <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
+        {date === today && <PainFollowUp date={date} />}
         {/* El check-in ya pregunta el ánimo: mientras sea el siguiente paso, no se pregunta dos veces. */}
         {nextStep.kind !== 'checkin' && (
           <MoodPicker date={date} compact={date === today && day.wellness?.mood == null} />

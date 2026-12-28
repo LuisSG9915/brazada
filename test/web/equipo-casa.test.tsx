@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 
 const apiJson = vi.fn();
 vi.mock('../../src/web/api', async (orig) => ({ ...(await orig<any>()), apiJson: (...a: any[]) => apiJson(...a) }));
@@ -179,4 +179,26 @@ it('sin conexión y sin check-in, cuenta el perfil de salud y lo que ya entrenó
   await localDb.table('workout').put({ ...hard, kind: 'other', activity: 'carrera' });
   render(<SugerenciaEntreno />);
   expect(await screen.findByText(/hoy ya entrenaste fuerte/)).toBeTruthy();
+});
+
+it('el dolor de ayer sin contestar sigue contando sin conexión, y al decir cómo sigue se rehace', async () => {
+  const today = todayLocal();
+  await localDb.table('wellness').put({
+    id: addDays(today, -1),
+    local_date: addDays(today, -1),
+    pain_regions: '[{"region":"espalda_baja","level":8}]',
+  });
+  // El reloj ya creó el día de hoy.
+  await localDb
+    .table('wellness')
+    .put({ id: today, local_date: today, sleep_h: 8, hrv_ms: 60, source: 'health_connect' });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Ayer marcaste: espalda baja/)).toBeTruthy();
+  expect(await screen.findByText('Descanso o recuperación activa')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ya no duele' }));
+  await waitFor(() => expect(screen.queryByText('Descanso o recuperación activa')).toBeNull());
+  expect(screen.queryByText(/Ayer marcaste/)).toBeNull();
+  const row = await localDb.table('wellness').get(today);
+  expect(row).toMatchObject({ pain_regions: '[]', sleep_h: 8, hrv_ms: 60, source: 'health_connect' });
+  expect((await buildLocalFallback(today, { mode: 'auto', duration_min: 45 })).workout.kind).toBe('gym');
 });

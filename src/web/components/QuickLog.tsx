@@ -17,6 +17,7 @@ import { addWater } from '../water';
 import { newId } from '../../shared/ids';
 import type { QuickLogDraft } from '../../worker/ai/quick-log';
 import { useBackHandler } from '../back';
+import { carriedPain, painLabel, parsePainRegions } from '../../shared/pain';
 
 const ACTIVITY: Record<string, string> = {
   natacion: 'Natación',
@@ -26,19 +27,6 @@ const ACTIVITY: Record<string, string> = {
   bici: 'Bici',
   futbol: 'Fútbol',
   otro: 'Entreno',
-};
-const REGION: Record<string, string> = {
-  hombro_izq: 'Hombro izquierdo',
-  hombro_der: 'Hombro derecho',
-  cuello: 'Cuello',
-  espalda_baja: 'Espalda baja',
-  rodilla_izq: 'Rodilla izquierda',
-  rodilla_der: 'Rodilla derecha',
-  tobillo_izq: 'Tobillo izquierdo',
-  tobillo_der: 'Tobillo derecho',
-  pantorrilla_izq: 'Pantorrilla izquierda',
-  pantorrilla_der: 'Pantorrilla derecha',
-  otro: 'Otro',
 };
 const KIND: Record<string, string> = { natacion: 'swim', fuerza: 'gym' };
 
@@ -219,12 +207,9 @@ export function QuickLog({
         await syncWithin();
         const prev = await localDb.table('wellness').get(targetDate);
         const base = prev && !prev.deleted_at ? prev : { source: 'manual' };
-        let old: { region: string; level: number }[] = [];
-        try {
-          old = JSON.parse(base.pain_regions ?? '[]');
-        } catch {
-          /* se reemplaza */
-        }
+        // Dictar un dolor nuevo no da por curado el que venía de antes.
+        const pending = carriedPain(await localDb.table('wellness').toArray(), targetDate);
+        const old = pending?.regions ?? parsePainRegions(base.pain_regions);
         const merged = [...old.filter((o) => !draft.pain.some((p) => p.region === o.region)), ...draft.pain];
         await save('wellness', {
           ...base,
@@ -338,7 +323,7 @@ export function QuickLog({
             )}
             {draft.pain.map((p) => (
               <li key={p.region}>
-                <strong>{REGION[p.region]}</strong> · molestia {p.level}/10
+                <strong>{painLabel(p.region)}</strong> · molestia {p.level}/10
                 <button
                   type="button"
                   class="link alert"

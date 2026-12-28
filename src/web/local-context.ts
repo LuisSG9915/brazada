@@ -1,5 +1,6 @@
 import { activePlan, planDose, type PlanRow } from '../shared/plan';
 import { addDays } from '../shared/dates';
+import { withCarriedPain } from '../shared/pain';
 import { parseConditions } from '../shared/clinical';
 import { withProfileCare, withTodayTraining } from '../shared/day-limits';
 import { ageFromBirthDate } from '../shared/safety';
@@ -176,7 +177,11 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
 
   const derived = deriveReadinessAndConstraints({
     date,
-    wellness: wellness && !wellness.deleted_at ? (wellness as ReadinessInput['wellness']) : null,
+    wellness: withCarriedPain(
+      wellness && !wellness.deleted_at ? (wellness as NonNullable<ReadinessInput['wellness']>) : null,
+      await localDb.table('wellness').toArray(),
+      date,
+    ),
     workouts28d: allWorkouts,
     yesterdayGymMuscles,
   });

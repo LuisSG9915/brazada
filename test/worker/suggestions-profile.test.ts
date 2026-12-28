@@ -1625,4 +1625,21 @@ describe('perfil de salud y lo entrenado hoy', () => {
     expect(res.suggestion!.state_change).toBeUndefined();
     expect(res.constraints.codes).not.toContain('entreno_fuerte_hoy');
   });
+
+  it('el dolor fuerte de ayer sigue contando aunque hoy solo haya datos del reloj, hasta que conteste', async () => {
+    await gymDay();
+    const well = (date: string, cols: string, ...v: unknown[]) =>
+      env.DB.prepare(
+        `INSERT OR REPLACE INTO wellness (user_id, local_date, updated_at, ${cols}) VALUES ('u1',?,?,${v.map(() => '?')})`,
+      )
+        .bind(date, NOW, ...v)
+        .run();
+    await well('2026-12-06', 'pain_regions, soreness', '[{"region":"rodilla_izq","level":8}]', 6);
+    await well(MON, 'sleep_h', 8);
+    const first = await gen({});
+    expect(first.workout.kind).toBe('rest');
+    expect(first.readiness.pain).toEqual([{ region: 'rodilla_izq', level: 8 }]);
+    await well(MON, 'sleep_h, pain_regions', 8, '[]');
+    expect((await today()).suggestion!.workout.kind).toBe('gym');
+  });
 });

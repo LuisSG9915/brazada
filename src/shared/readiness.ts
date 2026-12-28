@@ -1,4 +1,5 @@
 import { addDays } from './dates';
+import { parsePainRegions, type PainEntry } from './pain';
 import {
   SHOULDER_LOAD_HIGH_THRESHOLD,
   computeEwmaAcwr,
@@ -11,7 +12,7 @@ import {
   type ShoulderSwimEntry,
 } from './load';
 
-export type PainEntry = { region: string; level: number };
+export { parsePainRegions, type PainEntry };
 
 export type WorkoutHistoryRow = {
   local_date: string;
@@ -73,6 +74,9 @@ export type ConstraintCode =
   | 'sugerir_descanso'
   | 'descarga'
   | 'cansancio'
+  | 'cuidar_muneca'
+  | 'cuidar_codo'
+  | 'cuidar_cadera'
   | 'intensidad_moderada'
   | 'sin_acostarse'
   | 'bajo_impacto'
@@ -162,29 +166,6 @@ export type ReadinessInput = {
 };
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-export function parsePainRegions(raw: string | null | undefined): PainEntry[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: PainEntry[] = [];
-    for (const item of parsed) {
-      if (
-        item &&
-        typeof item.region === 'string' &&
-        typeof item.level === 'number' &&
-        Number.isFinite(item.level) &&
-        item.level > 0
-      ) {
-        out.push({ region: item.region, level: item.level });
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
 
 function workoutLoad(w: WorkoutHistoryRow): number {
   if (w.load_srpe != null && Number.isFinite(w.load_srpe) && w.load_srpe >= 0) return w.load_srpe;
@@ -524,6 +505,26 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
   if (lowerLegPain >= 4) {
     codes.add('sin_impacto_pierna');
     addLabel('Cuidar tobillo y pantorrilla: sin impacto');
+  }
+
+  if (maxPain(['cadera_izq', 'cadera_der']) >= 4) {
+    codes.add('cuidar_cadera');
+    codes.add('sin_impacto_pierna');
+    codes.add('sin_pecho_patada_fuerte');
+    addLabel('Cuidar cadera: sin impacto, zancadas ni patada de pecho');
+  }
+
+  if (maxPain(['muneca_izq', 'muneca_der']) >= 4) {
+    codes.add('cuidar_muneca');
+    codes.add('sin_paletas');
+    addLabel('Cuidar muñeca: sin apoyarte en las manos ni colgarte');
+  }
+
+  if (maxPain(['codo_izq', 'codo_der']) >= 4) {
+    codes.add('cuidar_codo');
+    codes.add('sin_paletas');
+    codes.add('pull_limitado');
+    addLabel('Cuidar codo: sin curls, tríceps ni dominadas');
   }
 
   const backPain = maxPain(['espalda_baja']);

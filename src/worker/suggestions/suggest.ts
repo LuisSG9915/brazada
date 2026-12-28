@@ -13,6 +13,7 @@ import {
 } from '../../shared/plan';
 import { recentLoad } from '../../shared/recent-load';
 import { easeUpperBody, hasUpperWork, shoulderCare } from '../../shared/shoulder-care';
+import { withCarriedPain } from '../../shared/pain';
 import { parseConditions } from '../../shared/clinical';
 import { withProfileCare, withTodayTraining } from '../../shared/day-limits';
 import { ageFromBirthDate } from '../../shared/safety';
@@ -470,6 +471,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   };
   const wellnessRows = batchRes[1].results as WellnessRow[];
   const wellness = wellnessRows.find((r) => r.local_date === date) ?? null;
+  // El reloj puede crear el día sin que la persona haya dicho cómo sigue su dolor.
+  const withPain = withCarriedPain(wellness, wellnessRows, date);
   const workouts28d = batchRes[2].results as (WorkoutHistoryRow & { id?: string; activity?: string | null })[];
   const gymSets7dRows = batchRes[3].results as {
     local_date: string;
@@ -618,7 +621,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
 
   const { readiness, constraints } = deriveReadinessAndConstraints({
     date,
-    wellness,
+    wellness: withPain,
     workouts28d,
     yesterdayGymMuscles,
     hrv_ms: wellness?.hrv_ms ?? null,

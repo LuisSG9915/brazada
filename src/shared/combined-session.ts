@@ -120,7 +120,7 @@ export const combineSuffix = (w: SuggestedWorkout): string =>
 
 const hasPain = (r: ReadinessSummary, prefix: string, min = 1) =>
   r.pain.some((p) => p.region.startsWith(prefix) && p.level >= min);
-const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla'].some((x) => hasPain(r, x));
+const hasLegPain = (r: ReadinessSummary) => ['rodilla', 'tobillo', 'pantorrilla', 'cadera'].some((x) => hasPain(r, x));
 
 /** Entrenos de pesas en 28 días a partir de los que se sugieren ejercicios de experto. */
 const BEGINNER_BELOW = 8;

@@ -45,6 +45,9 @@ import {
 import { loadLocalContext, loadStartingContext, localAutoBase, localYesterdayMuscles } from '../local-context';
 import { withStartingWeights } from '../../shared/starting-weight';
 import { addDays } from '../../shared/dates';
+import { painLabel } from '../../shared/pain';
+import { PainFollowUp } from '../components/PainFollowUp';
+import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { formatHours } from '../../shared/sleep';
 import {
   chooseAutoKind,
@@ -223,19 +226,6 @@ const BLOCK_LABEL: Record<string, string> = {
   principal: 'Principal',
   afloje: 'Afloje',
 };
-const PAIN_LABEL: Record<string, string> = {
-  hombro_izq: 'Hombro izq.',
-  hombro_der: 'Hombro der.',
-  cuello: 'Cuello',
-  espalda_baja: 'Espalda baja',
-  rodilla_izq: 'Rodilla izq.',
-  rodilla_der: 'Rodilla der.',
-  tobillo_izq: 'Tobillo izq.',
-  tobillo_der: 'Tobillo der.',
-  pantorrilla_izq: 'Pantorrilla izq.',
-  pantorrilla_der: 'Pantorrilla der.',
-  otro: 'Otro',
-};
 
 const SUBSTITUTION_LABEL: Record<NonNullable<CardioBlock['substitution']>, string> = {
   dolor_pierna: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor en la pierna.',
@@ -300,7 +290,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   // Lo entrenado hoy no cuenta contra la rutina si es justo la que se sugirió.
   const constraints = done ? local.constraints_before_today : local.constraints;
   /** La misma petición, armada otra vez con lo de hoy. */
-  const rebuild = async () => ({
+  const rebuild = async (floor: DerivedConstraints | undefined = cached.constraints) => ({
     ...(await buildLocalFallback(
       date,
       {
@@ -310,7 +300,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
         ...(cached.place ? { place: cached.place } : {}),
         ...(cached.combine_requested ? { combine: cached.combine_requested } : {}),
       },
-      cached.constraints,
+      floor,
     )),
     duration_min: cached.duration_min,
     place: cached.place,
@@ -335,6 +325,13 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   if (gearChanged && cached.accepted !== 1 && !done) return rebuild();
   // Solo se compara lo que la persona anota: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
   const worse = !done && checkinWorsened(cached, { readiness, constraints });
+  // Dijo que ya le duele menos: los límites guardados eran por ese dolor y no deben seguir mandando.
+  const eased =
+    !done &&
+    cached.accepted !== 1 &&
+    wellness?.pain_regions != null &&
+    cached.readiness.pain.some((p) => p.level > (readiness.pain.find((x) => x.region === p.region)?.level ?? 0));
+  if (eased) return rebuild({ ...constraints, codes: [], labels_es: [], rpe_max: 9, volume_factor: 1 });
   if ((!wellness || wellness.deleted_at) && !worse) return cached;
   if (worse && cached.accepted !== 1) return rebuild();
   const planned = withPlanDose(constraints, plan_dose);
@@ -668,6 +665,7 @@ export function SugerenciaEntreno({
       .catch(() => undefined);
   }, [date]);
   const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -903,6 +901,17 @@ export function SugerenciaEntreno({
     return () => {
       active = false;
     };
+  }, [date, version]);
+
+  // Al contestar cómo sigue el dolor se vuelve a pedir la rutina.
+  useEffect(() => {
+    const onDay = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== date) return;
+      setLoading(true);
+      setVersion((v) => v + 1);
+    };
+    window.addEventListener(DAY_CHANGED_EVENT, onDay);
+    return () => window.removeEventListener(DAY_CHANGED_EVENT, onDay);
   }, [date]);
 
   async function acceptAndUse(target: 'nuevo' | 'guiado' = 'nuevo') {
@@ -1113,6 +1122,7 @@ export function SugerenciaEntreno({
       ) : (
         data && (
           <>
+            {date === today && <PainFollowUp date={date} />}
             <section class="card" aria-label="Tu estado de hoy">
               <div class="section-head">
                 <h2>Tu estado hoy</h2>
@@ -1142,7 +1152,7 @@ export function SugerenciaEntreno({
                 )}
                 {data.readiness.pain.map((p) => (
                   <span key={p.region} class="readiness-pill warn">
-                    {PAIN_LABEL[p.region] ?? p.region}: <strong class="num">{p.level}/10</strong>
+                    {painLabel(p.region, true)}: <strong class="num">{p.level}/10</strong>
                   </span>
                 ))}
               </div>

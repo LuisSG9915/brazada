@@ -923,6 +923,33 @@ const BLOCKED_AXIAL_BACK_IDS = new Set([
   'ex_peso_muerto_rumano',
   'fx_Stiff-Legged_Dumbbell_Deadlift',
   'fx_Kettlebell_One-Legged_Deadlift',
+  'ex_hip_thrust',
+  'fx_Barbell_Glute_Bridge',
+  'ex_remo_barra',
+  'fx_Bent_Over_Two-Dumbbell_Row',
+  'fx_Two-Arm_Kettlebell_Row',
+  'ex_kettlebell_swing',
+  'ex_press_militar',
+  'fx_Dumbbell_Shoulder_Press',
+  'fx_Arnold_Dumbbell_Press',
+  'fx_Two-Arm_Kettlebell_Military_Press',
+  'fx_Kettlebell_Thruster',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Windmill',
+  'fx_Kettlebell_Figure_8',
+  'fx_Overhead_Slam',
+  'fx_Medicine_Ball_Full_Twist',
+  'fx_Russian_Twist',
+  'fx_Sit-Up',
+  'fx_Jackknife_Sit-Up',
+  'fx_Frog_Sit-Ups',
+  'fx_Elbow_to_Knee',
+  'fx_Dumbbell_Side_Bend',
+  'fx_Hanging_Pike',
+  'ex_elev_piernas',
+  'ex_rueda',
+  'fx_Hyperextensions_With_No_Hyperextension_Bench',
+  'fx_Rowing_Stationary',
   ...AVOID_BACK,
 ]);
 
@@ -1034,6 +1061,69 @@ const LEANS_ON_SHOULDER_IDS = new Set([
   'fx_Childs_Pose',
 ]);
 const LEANS_ON_SHOULDER = /plancha|lagartija|fondos|colg|rueda|gateo|renegado|gusano|escaladores|sobre la cabeza/;
+/** Muñeca: apoyarse en las manos, colgarse, agarre pesado o girarla con carga. */
+const WRIST_IDS = new Set([
+  'ex_bird_dog',
+  'ex_burpees',
+  'ex_curl_biceps',
+  'ex_press_banca',
+  'ex_press_militar',
+  'ex_peso_muerto',
+  'ex_remo_barra',
+  'ex_kettlebell_swing',
+  'fx_Barbell_Shoulder_Press',
+  'fx_Barbell_Incline_Bench_Press_-_Medium_Grip',
+  'fx_Close-Grip_Barbell_Bench_Press',
+  'fx_Front_Barbell_Squat',
+  'fx_Reverse_Barbell_Curl',
+  'fx_Reverse_Grip_Bent-Over_Rows',
+  'fx_Zottman_Curl',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Windmill',
+  'fx_Kettlebell_Thruster',
+  'fx_Kettlebell_Figure_8',
+  'fx_Two-Arm_Kettlebell_Military_Press',
+  'fx_Overhead_Slam',
+  'fx_Isometric_Chest_Squeezes',
+  'fx_Isometric_Wipers',
+  'fx_Exercise_Ball_Pull-In',
+  'fx_Body_Tricep_Press',
+  'fx_Hip_Circles_prone',
+  'fx_Glute_Kickback',
+  'fx_Cat_Stretch',
+  'fx_Hanging_Pike',
+  'fx_Chin-Up',
+  'fx_Wrist_Circles',
+]);
+const ON_HANDS_NAME = /lagartija|fondos|dominada|\bcolg|rueda|gateo|renegado|gusano|escaladores/;
+/** Codo: además de lo que trabaja directo el brazo, jalar o empujar con el peso del cuerpo. */
+const ELBOW_NAME =
+  /\bcurl (de biceps|martillo|predicador|inclinado|concentrado|zottman|inverso|de muneca)|triceps|lagartijas? cerrada|fondos|dominada|\bcolg|remo invertido|parada de manos|renegado/;
+const ELBOW_MUSCLES = new Set(['biceps', 'triceps', 'antebrazo']);
+/** Cadera: abrirla o cerrarla con carga, zancadas y flexión profunda; el impacto y las sentadillas ya salen con los de rodilla. */
+const HIP_IDS = new Set([
+  'ex_hip_thrust',
+  'ex_peso_muerto',
+  'ex_peso_muerto_rumano',
+  'ex_kettlebell_swing',
+  'ex_elev_piernas',
+  'fx_Barbell_Glute_Bridge',
+  'fx_Single_Leg_Glute_Bridge',
+  'fx_Stiff-Legged_Dumbbell_Deadlift',
+  'fx_Stiff-Legged_Barbell_Deadlift',
+  'fx_Trap_Bar_Deadlift',
+  'fx_Kettlebell_One-Legged_Deadlift',
+  'fx_Band_Good_Morning',
+  'fx_Pull_Through',
+  'fx_One-Legged_Cable_Kickback',
+  'fx_Monster_Walk',
+  'fx_Scissor_Kick',
+  'fx_Flutter_Kicks',
+  'fx_Flat_Bench_Lying_Leg_Raise',
+  'fx_Hanging_Pike',
+  'fx_Rowing_Stationary',
+  'fx_Elliptical_Trainer',
+]);
 const NECK_STRAIN_NAME =
   /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bdominadas?\b|\bcolgad[ao]\b|\bcolgarse\b|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
 
@@ -1109,6 +1199,16 @@ export function isExerciseAllowed(
       return false;
   }
 
+  if (codes.has('cuidar_muneca')) {
+    if (muscles[0] === 'antebrazo' || WRIST_IDS.has(ex.id) || ON_HANDS_NAME.test(fold(ex.name))) return false;
+  }
+  if (codes.has('cuidar_codo')) {
+    if (ELBOW_MUSCLES.has(muscles[0] ?? '') || ELBOW_NAME.test(fold(ex.name))) return false;
+  }
+  if (codes.has('cuidar_cadera')) {
+    if (HIP_IDS.has(ex.id) || muscles[0] === 'abductores' || muscles[0] === 'aductores') return false;
+    if (/zancada|sentadilla/.test(fold(ex.name))) return false;
+  }
   if (codes.has('bajo_impacto') && isJumpExercise(ex)) return false;
   if (codes.has('intensidad_moderada') && PRESSURE_IDS.has(ex.id)) return false;
   if (codes.has('sin_acostarse')) {
@@ -1752,8 +1852,14 @@ export function buildRationaleEs(
   }
   const knee = readiness.pain.find((p) => p.region === 'rodilla_der' || p.region === 'rodilla_izq');
   if (knee && knee.level >= 4) reasons.push(`rodilla en ${knee.level}/10`);
-  for (const name of ['tobillo', 'pantorrilla']) {
-    const p = readiness.pain.find((x) => x.region.startsWith(name) && x.level >= 4);
+  for (const [part, name] of [
+    ['tobillo', 'tobillo'],
+    ['pantorrilla', 'pantorrilla'],
+    ['cadera', 'cadera'],
+    ['muneca', 'muñeca'],
+    ['codo', 'codo'],
+  ] as const) {
+    const p = readiness.pain.find((x) => x.region.startsWith(part) && x.level >= 4);
     if (p) reasons.push(`${name} en ${p.level}/10`);
   }
   const back = readiness.pain.find((p) => p.region === 'espalda_baja');
@@ -1823,7 +1929,7 @@ function restActivities({ codes }: DerivedConstraints): string[] {
   if (codes.includes('dolor_fuerte')) {
     return [
       codes.includes('sin_impacto_pierna')
-        ? 'Reposo de la pierna: evita cargarla y caminar de más'
+        ? 'Reposo de la pierna y la cadera: evita cargar peso y caminar de más'
         : 'Si no lo empeora, camina suave 10–20 min',
       sleep,
       'Si el dolor no baja en unos días, o empeora, consulta a un profesional de la salud',

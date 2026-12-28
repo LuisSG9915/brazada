@@ -449,3 +449,30 @@ it('el halo de Tali responde al ánimo seleccionado', () => {
   fireEvent.click(screen.getByRole('button', { name: '¿Cómo te sientes? Muy bien' }));
   expect(container.querySelector('.checkin-halo')?.getAttribute('data-mood')).toBe('5');
 });
+
+it('«Medio» cuida la zona sin mandar a descansar, y se puede marcar muñeca, codo y cadera', async () => {
+  const onDone = vi.fn();
+  render(<CheckIn onDone={onDone} />);
+  tap('¿Cómo dormiste? Bien');
+  tap('¿Y tu energía? Normal');
+  tap('¿Algún dolor o molestia? Sí');
+  for (const z of ['Muñeca izq.', 'Codo der.', 'Cadera izq.']) tap(z);
+  tap('Medio');
+  tap('Guardar');
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  const row = save.mock.calls[0][1] as Record<string, any>;
+  expect(JSON.parse(row.pain_regions)).toEqual([
+    { region: 'codo_der', level: 5 },
+    { region: 'muneca_izq', level: 5 },
+    { region: 'cadera_izq', level: 5 },
+  ]);
+  const { constraints } = deriveReadinessAndConstraints({
+    date: row.local_date,
+    wellness: row,
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  });
+  expect(constraints.codes).toEqual(expect.arrayContaining(['cuidar_codo', 'cuidar_muneca', 'cuidar_cadera']));
+  expect(constraints.codes).not.toContain('dolor_fuerte');
+  expect(constraints.codes).not.toContain('cansancio');
+});

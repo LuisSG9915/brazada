@@ -7,6 +7,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
 import { MOODS } from './MoodPicker';
 import { IconBack } from './Icons';
+import { PAIN_REGIONS, painLabel } from '../../shared/pain';
 import { PAIN_BACK_ZONES, PAIN_FRONT_ZONES, PainAnatomySvg } from './BodyAnatomySvg';
 import { checkinSummary, setCheckinResult } from '../checkin-result';
 
@@ -47,22 +48,17 @@ const QUESTIONS: Question[] = [
 ];
 const PAIN_YES = 5;
 // El lado importa (sobre todo en nadadores): cada zona con lado va por separado.
-const PAIN_ZONES: { id: string; region: string; label: string }[] = [
-  { id: 'hombro_izq', region: 'hombro_izq', label: 'Hombro izq.' },
-  { id: 'hombro_der', region: 'hombro_der', label: 'Hombro der.' },
-  { id: 'espalda_baja', region: 'espalda_baja', label: 'Espalda baja' },
-  { id: 'rodilla_izq', region: 'rodilla_izq', label: 'Rodilla izq.' },
-  { id: 'rodilla_der', region: 'rodilla_der', label: 'Rodilla der.' },
-  { id: 'tobillo_izq', region: 'tobillo_izq', label: 'Tobillo izq.' },
-  { id: 'tobillo_der', region: 'tobillo_der', label: 'Tobillo der.' },
-  { id: 'pantorrilla_izq', region: 'pantorrilla_izq', label: 'Pantorrilla izq.' },
-  { id: 'pantorrilla_der', region: 'pantorrilla_der', label: 'Pantorrilla der.' },
-  { id: 'cuello', region: 'cuello', label: 'Cuello' },
-];
-type PainIntensity = 'leve' | 'fuerte';
+/** «Otro» solo se ofrece en el check-in detallado. */
+const PAIN_ZONES = PAIN_REGIONS.filter((r) => r !== 'otro').map((r) => ({
+  id: r,
+  region: r,
+  label: painLabel(r, true),
+}));
+type PainIntensity = 'leve' | 'medio' | 'fuerte';
 /** «Fuerte» es lo más alto que se puede marcar aquí: guarda el nivel que manda a descansar. */
 const INTENSITY_CONFIG: Record<PainIntensity, { label: string; level: number; soreness: number }> = {
   leve: { label: 'Leve', level: 3, soreness: 4 },
+  medio: { label: 'Medio', level: 5, soreness: 5 },
   fuerte: { label: 'Fuerte', level: 7, soreness: 6 },
 };
 /** El estrés no se pregunta en el modo rápido: se guarda en el punto medio de la escala. */
@@ -328,7 +324,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
               )}
               <p class="muted pain-detail-label-next">Intensidad</p>
               <div class="chips" role="group" aria-label="Intensidad del dolor">
-                {(['leve', 'fuerte'] as const).map((levelKey) => (
+                {(['leve', 'medio', 'fuerte'] as const).map((levelKey) => (
                   <button
                     key={levelKey}
                     type="button"
