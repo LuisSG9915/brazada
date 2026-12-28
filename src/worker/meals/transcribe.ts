@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../env';
 import { newId } from '../../shared/ids';
+import { aiBudgetExceeded, recordAiSpend, TRANSCRIBE_RUN_USD } from '../ai/budget';
 import { aiQuota, type AiBlocked } from '../ai/run';
 import { CONSENT_REQUIRED, hasHealthConsent } from '../consent';
 
@@ -42,6 +43,7 @@ export async function transcribeMeal(
 ): Promise<TranscribeResult> {
   const { env, userId } = ctx;
   if (!(await hasHealthConsent(env.DB, userId))) return { error: CONSENT_REQUIRED };
+  if (await aiBudgetExceeded(env)) return { error: 'ia_pausada' };
   const q = await aiQuota(env, userId);
   if (q.exceeded) return { error: 'cuota_ia' };
   const base64 = input.audio.slice(input.audio.indexOf('base64,') + 7);
@@ -57,6 +59,7 @@ export async function transcribeMeal(
     status = 'error';
     error = e instanceof Error ? e.message : String(e);
   }
+  await recordAiSpend(env, TRANSCRIBE_RUN_USD);
   const id = newId();
   await env.DB.prepare(
     `INSERT INTO ai_runs (id,user_id,kind,provider,model,input_tokens,output_tokens,cost_usd,latency_ms,status,error,local_date,created_at)

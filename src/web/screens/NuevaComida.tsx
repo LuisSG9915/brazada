@@ -1,4 +1,4 @@
-import { aiConsentMessage } from '../consent-message';
+import { aiBlockedMessage } from '../ai-blocked';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { takeMealPhoto } from '../photo-handoff';
 import { recordAiFeedback } from '../ai-feedback';
@@ -350,7 +350,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
       if (stale()) return null;
       const status = (err as { status?: number }).status;
       setNote(
-        aiConsentMessage(err) ??
+        aiBlockedMessage(err) ??
           (status === 429
             ? 'Llegaste al límite de interpretaciones de hoy. Usa Frecuentes o Buscar.'
             : 'La interpretación necesita conexión. Usa Frecuentes o Buscar.'),

@@ -1,3 +1,4 @@
+import { aiBlockedMessage } from '../ai-blocked';
 import { useState } from 'preact/hooks';
 import { apiJson } from '../api';
 import { cacheFoods, type FoodLite } from './FoodSearch';
@@ -31,6 +32,8 @@ type Props = {
 const str = (n: number | undefined) => (n == null ? '' : String(n));
 
 function aiError(err: unknown): string {
+  const blocked = aiBlockedMessage(err);
+  if (blocked) return blocked;
   const code = (err as { body?: { error?: string } }).body?.error;
   if (code === 'cuota_ia') return 'Llegaste al límite de IA de hoy.';
   if (code === 'no_entendido') return 'No pudimos leer la etiqueta. Captura los valores a mano.';

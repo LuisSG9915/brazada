@@ -6,6 +6,7 @@ const USER_TABLES = [
   'pending_deletions',
   'client_errors',
   'ux_counters',
+  'ai_spend_daily',
   'auth_ip_requests',
   'passkeys',
   'webauthn_challenges',

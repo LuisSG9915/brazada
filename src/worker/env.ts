@@ -9,6 +9,8 @@ export type Env = {
   EXERCISE_VIDEOS?: R2Bucket;
   AI_MODEL: string;
   AI_GATEWAY_ID: string;
+  /** Tope de gasto diario estimado en IA de toda la app, en USD (0 la apaga). Ver ai/budget.ts. */
+  AI_DAILY_BUDGET_USD?: string;
   RESEND_API_KEY: string;
   MAIL_FROM: string;
   DEV_LOG_OTP?: string;

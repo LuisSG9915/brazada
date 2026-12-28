@@ -1,4 +1,4 @@
-import { aiConsentMessage } from '../consent-message';
+import { aiBlockedMessage } from '../ai-blocked';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { apiJson } from '../api';
@@ -113,7 +113,7 @@ export function Coach() {
       setError(
         status === 429
           ? 'Llegaste al límite de preguntas con IA de hoy. Se recuenta mañana.'
-          : (aiConsentMessage(err) ?? 'No hubo respuesta. Revisa tu conexión e inténtalo de nuevo.'),
+          : (aiBlockedMessage(err) ?? 'No hubo respuesta. Revisa tu conexión e inténtalo de nuevo.'),
       );
       setPhase('idle');
     }

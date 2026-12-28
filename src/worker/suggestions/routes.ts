@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { isLocalDate } from '../../shared/dates';
+import { aiBlockedStatus } from '../ai/run';
 import { closeDay, closeDayInput } from './close-day';
 import {
   SportNotInProfileError,
@@ -39,7 +40,7 @@ suggestionRoutes.post('/close-day', async (c) => {
   const parsed = closeDayInput.safeParse((await c.req.json().catch(() => ({}))) ?? {});
   if (!parsed.success) return c.json({ error: 'datos_invalidos' }, 400);
   const r = await closeDay({ env: c.env, userId: c.var.userId }, parsed.data);
-  if ('error' in r) return c.json(r, r.error === 'cuota_ia' ? 429 : 409);
+  if ('error' in r) return c.json(r, aiBlockedStatus(r) ?? 409);
   return c.json(r);
 });
 

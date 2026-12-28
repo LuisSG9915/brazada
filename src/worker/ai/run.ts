@@ -5,6 +5,7 @@ import { localDate } from '../../shared/dates';
 import type { AiProvider, AiRequest, AiTier } from './provider';
 import { workersAi } from './workers-ai';
 import { hasHealthConsent } from '../consent';
+import { aiBudgetExceeded, recordAiSpend } from './budget';
 import { CONSENT_REQUIRED } from '../../shared/consent';
 
 export type AiCtx = { env: Env; userId: string; kind: string; provider?: AiProvider };
@@ -12,12 +13,14 @@ export type AiResult<T> =
   { ok: true; data: T; runId: string } | { ok: false; error: 'no_entendido' | AiBlocked; runId?: string };
 
 /** Motivos por los que no se llega a llamar a la IA. */
-export type AiBlocked = 'cuota_ia' | typeof CONSENT_REQUIRED;
+export type AiBlocked = 'cuota_ia' | 'ia_pausada' | typeof CONSENT_REQUIRED;
 
-/** Código HTTP cuando la IA no se llamó por cuota (429) o por falta de permiso de salud (403); null en cualquier otro caso. */
-export function aiBlockedStatus(r: object): 403 | 429 | null {
+/** Código HTTP cuando no se llamó a la IA: falta permiso (403), cuota personal (429) o tope de toda la app (503). */
+export function aiBlockedStatus(r: object): 403 | 429 | 503 | null {
   const error = 'error' in r ? r.error : null;
-  return error === CONSENT_REQUIRED ? 403 : error === 'cuota_ia' ? 429 : null;
+  if (error === CONSENT_REQUIRED) return 403;
+  if (error === 'cuota_ia') return 429;
+  return error === 'ia_pausada' ? 503 : null;
 }
 
 /** Usos que solo describen un producto, no a la persona. Todo lo demás exige permiso de datos de salud, también lo que se agregue. */
@@ -48,6 +51,7 @@ export async function runAi<T>(
   const { env, userId, kind } = ctx;
   if (!NO_CONSENT_KINDS.has(kind) && !(await hasHealthConsent(env.DB, userId)))
     return { ok: false, error: CONSENT_REQUIRED };
+  if (await aiBudgetExceeded(env)) return { ok: false, error: 'ia_pausada' };
   const q = await aiQuota(env, userId);
   if (q.exceeded) return { ok: false, error: 'cuota_ia' };
   const today = q.today;
@@ -81,6 +85,7 @@ export async function runAi<T>(
     }
     const id = newId();
     const cost = inTok != null || outTok != null ? ((inTok ?? 0) * 0.3 + (outTok ?? 0) * 1.2) / 1e6 : null;
+    await recordAiSpend(env, cost);
     await env.DB.prepare(
       `INSERT INTO ai_runs (id,user_id,kind,provider,model,input_tokens,output_tokens,cost_usd,latency_ms,status,error,local_date,created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
