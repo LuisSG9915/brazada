@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConsentCard } from '../../src/web/components/ConsentCard';
 import { ProgressPhotos } from '../../src/web/components/ProgressPhotos';
-import { localDb } from '../../src/web/db/local';
+import { clearLocalData, localDb } from '../../src/web/db/local';
 
 const { apiJson, apiFetch } = vi.hoisted(() => ({ apiJson: vi.fn(), apiFetch: vi.fn() }));
 vi.mock('../../src/web/api', () => ({ apiJson, apiFetch }));
@@ -15,6 +15,7 @@ let state: { consent: boolean; photos: ReturnType<typeof P>[] };
 beforeEach(async () => {
   apiJson.mockReset();
   apiFetch.mockReset();
+  localStorage.clear();
   apiJson.mockImplementation(async (_p: string, init?: RequestInit) => (init?.method ? { ok: true } : state));
   await localDb.table('body_metric').clear();
 });
@@ -79,4 +80,33 @@ it('retirar el permiso general manda JSON: sin cuerpo el servidor responde 415',
   fireEvent.click(screen.getByRole('button', { name: 'Retirar permiso' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(apiFetch).toHaveBeenCalledWith('/api/account/consent/withdraw', { method: 'POST', body: '{}' });
+});
+
+const NOTICE = 'Aviso sobre tus fotos';
+
+it('avisa de la copia de seguridad una sola vez, y otra cuenta en el teléfono vuelve a verlo', async () => {
+  state = { consent: true, photos: [P('a', '2026-01-01')] };
+  render(<ProgressPhotos />);
+  expect((await screen.findByRole('group', { name: NOTICE })).textContent).toMatch(/30 días como máximo/);
+  fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+  expect(screen.queryByRole('group', { name: NOTICE })).toBeNull();
+  cleanup();
+  render(<ProgressPhotos />);
+  await screen.findByLabelText('Elegir foto');
+  expect(screen.queryByRole('group', { name: NOTICE })).toBeNull();
+  cleanup();
+  await clearLocalData();
+  render(<ProgressPhotos />);
+  expect(await screen.findByRole('group', { name: NOTICE })).toBeTruthy();
+});
+
+it('el aviso de la copia sale con la sección oculta si hay fotos, y no a quien nunca dio permiso', async () => {
+  state = { consent: false, photos: [P('a', '2026-01-01')] };
+  render(<ProgressPhotos onlyDelete />);
+  expect(await screen.findByRole('group', { name: NOTICE })).toBeTruthy();
+  cleanup();
+  state = { consent: false, photos: [] };
+  render(<ProgressPhotos />);
+  await screen.findByRole('button', { name: 'Activar fotos' });
+  expect(screen.queryByRole('group', { name: NOTICE })).toBeNull();
 });

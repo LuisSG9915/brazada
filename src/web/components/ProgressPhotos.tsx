@@ -18,6 +18,46 @@ const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).val
 const src = (p: ProgressPhoto) => `${API}/${encodeURIComponent(p.id)}/image`;
 const when = (d: string) => `${formatShortDateEs(d)} ${d.slice(0, 4)}`;
 
+// Se borra al cerrar sesión: otra cuenta en este teléfono también debe ver el aviso.
+const COPY_NOTICE_KEY = 'brazada.aviso_copia_fotos';
+const copyNoticeSeen = () => {
+  try {
+    return localStorage.getItem(COPY_NOTICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** Avisa de la copia de seguridad antes de activarla: al dar el permiso se dijo que no había respaldo. */
+function CopyNotice() {
+  const [seen, setSeen] = useState(copyNoticeSeen);
+  if (seen) return null;
+  return (
+    <div role="group" aria-label="Aviso sobre tus fotos">
+      <h3>Vamos a guardar una copia de seguridad de tus fotos</h3>
+      <p>
+        Antes te dijimos que no había respaldo. Pronto guardaremos una copia privada, también de tus fotos de comida,
+        por si se pierden por un error. Si borras una foto, su copia se elimina en 30 días como máximo. Si no quieres
+        copia de tus fotos de progreso, puedes borrarlas aquí antes.
+      </p>
+      <button
+        type="button"
+        class="btn full"
+        onClick={() => {
+          try {
+            localStorage.setItem(COPY_NOTICE_KEY, '1');
+          } catch {
+            /* sin almacenamiento */
+          }
+          setSeen(true);
+        }}
+      >
+        Entendido
+      </button>
+    </div>
+  );
+}
+
 /** Un error del servidor en palabras de la persona. */
 function why(e: unknown, fallback: string): string {
   const code = (e as { body?: { error?: string } | null }).body?.error;
@@ -179,6 +219,8 @@ export function ProgressPhotos({
           {status}
         </p>
       )}
+
+      {(consent || photos.length > 0) && <CopyNotice />}
 
       {!consent && !onlyDelete && (
         <>
