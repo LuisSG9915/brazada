@@ -103,8 +103,8 @@ export function createSession(opts: { segments: Segment[]; now?: () => number })
       const flex = rest.findIndex((s) => s.part === part);
       const fixed = rest.filter((s) => s.part !== part);
       const left = targetMs - total(head) - total(fixed);
-      // Al llegar a la parte principal siempre queda al menos un ciclo; dentro de ella puede no caber otro.
-      const min = current.part === part ? 0 : 1;
+      // Si faltaba algún ciclo queda al menos uno: el ritmo que se acaba de pedir tiene que llegar a sonar.
+      const min = rest.some((s) => s.part === part && s.cycles > 0) ? 1 : 0;
       const cycles = Math.max(min, Math.round(left / cycleMs(rest[flex].phases)));
       segments = [
         ...head,

@@ -198,6 +198,32 @@ describe('sesión con arco', () => {
     expect(cycleOf(s)).toBe(11_000);
   });
 
+  it('un segundo cambio de ritmo cerca del final no se come el ciclo que faltaba', () => {
+    const run = (id: 'suspiro' | '478', totalMs: number, changes: [number, number][]) => {
+      const c = clock();
+      const s = createSession({ segments: buildArc(id, BREATH_PATTERNS[id].phases, totalMs), now: c.now });
+      s.start();
+      let t = 0;
+      for (const [ms, tempo] of changes) {
+        c.advance(ms - t);
+        t = ms;
+        s.setTempo(tempo);
+      }
+      return s;
+    };
+    const sos = run('suspiro', 90_000, [
+      [40_000, 500],
+      [78_000, 1000],
+    ]);
+    expect(sos.state().partCycles).toBe(10);
+    expect(sos.plannedMs).toBe(96_000);
+    const night = run('478', 180_000, [
+      [15_000, 500],
+      [172_000, 0],
+    ]);
+    expect(night.state()).toMatchObject({ part: 'cierre', partCycle: 0, partCycles: 2 });
+  });
+
   it('solo ofrece ritmos seguros en todo lo que falta', () => {
     const c = clock();
     const s = createSession({ segments: buildArc('bajar', BREATH_PATTERNS.bajar.phases, 180_000), now: c.now });
