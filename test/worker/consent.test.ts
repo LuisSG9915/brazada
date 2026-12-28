@@ -163,3 +163,58 @@ it('medicamentos: hora o tipo inválidos y un log sin padre se rechazan; borrar 
     )?.deleted_at,
   ).toBeNull();
 });
+
+const profileData = {
+  sex: 'F',
+  birth_date: '1996-01-01',
+  height_cm: 162,
+  goal: 'mantener',
+  protein_g_per_kg: 1.8,
+  pool_length_m: 25,
+};
+const profileMut = (at: string, extra: Record<string, unknown>) => ({
+  entity: 'profile',
+  id: 'profile',
+  op: 'upsert',
+  updated_at: at,
+  data: { ...profileData, ...extra },
+});
+const later = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+
+it('un teléfono atrasado no revive el permiso retirado; aceptarlo de nuevo sí', async () => {
+  const h = await mk('u1', false);
+  const old = '2026-12-01T00:00:00.000Z';
+  await sync(h, [profileMut('2026-12-01T00:00:00.000Z', { health_consent_at: old, health_consent_version: 'x' })]);
+  await SELF.fetch('https://x/api/account/consent/withdraw', { method: 'POST', headers: h });
+  const at = () =>
+    env.DB.prepare("SELECT health_consent_at a FROM profiles WHERE user_id='u1'")
+      .first<{ a: string | null }>()
+      .then((r) => r!.a);
+  await sync(h, [profileMut(later(1), { mascot_name: 'Nube', health_consent_at: old, health_consent_version: 'x' })]);
+  expect(await at()).toBeNull();
+  const now = new Date().toISOString();
+  await sync(h, [profileMut(later(2), { health_consent_at: now, health_consent_version: 'x' })]);
+  expect(await at()).toBe(now);
+});
+
+it('un perfil viejo con null no borra el cuestionario ni el permiso', async () => {
+  const h = await mk('u1', false);
+  const c = '2026-12-01T00:00:00.000Z';
+  await sync(h, [profileMut(c, { ed_screen_positive: 1, ed_screen_at: c, health_consent_at: c })]);
+  await sync(h, [profileMut(later(1), { ed_screen_positive: null, health_consent_at: null })]);
+  const row = await env.DB.prepare(
+    "SELECT ed_screen_positive p, health_consent_at c FROM profiles WHERE user_id='u1'",
+  ).first();
+  expect(row).toEqual({ p: 1, c });
+});
+
+it('una base local de otra cuenta recibe 409 y no guarda nada', async () => {
+  const h = await mk('u1', true);
+  const r = await SELF.fetch('https://x/api/sync', {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({ user_id: 'u2', cursor: null, mutations: [wellness] }),
+  });
+  expect(r.status).toBe(409);
+  expect((await env.DB.prepare('SELECT count(*) n FROM wellness').first<{ n: number }>())!.n).toBe(0);
+});

@@ -1,11 +1,16 @@
 import type { Env } from '../env';
 
 export const OTP_TTL_MS = 10 * 60 * 1000;
+/** Intentos por código desde una misma IP. */
 export const OTP_MAX_ATTEMPTS = 5;
+/** Tope por código desde todas las IP: acota las adivinanzas sin que un tercero agote los intentos de la persona. */
+export const OTP_MAX_ATTEMPTS_CODE = 15;
 export const OTP_MAX_REQUESTS = 3;
 export const OTP_WINDOW_MS = 15 * 60 * 1000;
 export const OTP_MAX_REQUESTS_DAY = 10;
+/** Fallos por día desde una misma IP, y desde todas. */
 export const OTP_MAX_FAILED_DAY = 20;
+export const OTP_MAX_FAILED_DAY_ALL = 100;
 export const RESEND_TIMEOUT_MS = 8000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -90,17 +95,52 @@ async function sendCode(env: Env, email: string, code: string) {
   if (!res.ok) throw new Error(`resend ${res.status}`);
 }
 
-/** Verifica el código más reciente vigente; lo consume atómicamente si coincide. */
-export async function verifyCode(env: Env, email: string, code: string, now = new Date()): Promise<boolean> {
+/** Verifica el código más reciente vigente; lo consume atómicamente si coincide. `ip`: huella de quien lo intenta. */
+export async function verifyCode(
+  env: Env,
+  email: string,
+  code: string,
+  now = new Date(),
+  ip = 'sin-ip',
+): Promise<boolean> {
   const nowIso = now.toISOString();
+  const daySince = new Date(now.getTime() - DAY_MS).toISOString();
   const failed = await env.DB.prepare(
     'SELECT coalesce(sum(attempts), 0) AS n FROM auth_codes WHERE email = ? AND created_at > ?',
   )
-    .bind(email, new Date(now.getTime() - DAY_MS).toISOString())
+    .bind(email, daySince)
     .first<{ n: number }>();
-  if ((failed?.n ?? 0) >= OTP_MAX_FAILED_DAY) return false;
-  if (isStoreReview(env, email)) {
-    if (code === env.STORE_REVIEW_CODE) return true;
+  if ((failed?.n ?? 0) >= OTP_MAX_FAILED_DAY_ALL) return false;
+
+  const review = isStoreReview(env, email);
+  const latest = review
+    ? null
+    : await env.DB.prepare(
+        'SELECT code_hash FROM auth_codes WHERE email = ? AND expires_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
+      )
+        .bind(email, nowIso)
+        .first<{ code_hash: string }>();
+  if (!review && !latest) return false;
+  // Se aparta el intento antes de comparar: varias peticiones a la vez no pasan del tope.
+  const key = await hashCode(email, `ip:${ip}`);
+  const codeKey = latest?.code_hash ?? 'store-review';
+  const slot = await env.DB.prepare(
+    `INSERT INTO auth_failures (key, code_key, created_at)
+     SELECT ?1, ?2, ?3
+      WHERE (SELECT count(*) FROM auth_failures WHERE key = ?1 AND created_at > ?4) < ?5
+        AND (SELECT count(*) FROM auth_failures WHERE key = ?1 AND code_key = ?2 AND created_at > ?4) < ?6
+     RETURNING rowid`,
+  )
+    .bind(key, codeKey, nowIso, daySince, OTP_MAX_FAILED_DAY, review ? OTP_MAX_FAILED_DAY : OTP_MAX_ATTEMPTS)
+    .first();
+  if (!slot) return false;
+  const forgive = () => env.DB.prepare('DELETE FROM auth_failures WHERE key = ?').bind(key).run();
+
+  if (review) {
+    if (code === env.STORE_REVIEW_CODE) {
+      await forgive();
+      return true;
+    }
     // Cada fallo cuenta contra el límite diario, igual que con códigos normales.
     await env.DB.prepare(
       "INSERT INTO auth_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, 'store-review', ?, 1, ?)",
@@ -123,7 +163,7 @@ export async function verifyCode(env: Env, email: string, code: string, now = ne
         AND attempts < ?
      RETURNING rowid, code_hash`,
   )
-    .bind(email, nowIso, OTP_MAX_ATTEMPTS)
+    .bind(email, nowIso, OTP_MAX_ATTEMPTS_CODE)
     .first<{ rowid: number; code_hash: string }>();
   if (!claimed || claimed.code_hash !== expectedHash) return false;
 
@@ -133,5 +173,6 @@ export async function verifyCode(env: Env, email: string, code: string, now = ne
   if (!consumed) return false;
 
   await env.DB.prepare('DELETE FROM auth_codes WHERE email = ?').bind(email).run();
+  await forgive();
   return true;
 }

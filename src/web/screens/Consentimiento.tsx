@@ -4,6 +4,7 @@ import { localDb, save, requeueConsentRejected } from '../db/local';
 import { syncNow } from '../db/sync';
 import { syncWithin } from '../db/sync-wait';
 import { CONSENT_VERSION } from '../../shared/consent';
+import { postponeConsent } from '../consent-gate';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 
@@ -78,6 +79,21 @@ export function Consentimiento() {
         <button type="button" class="btn primary full" disabled={!ok || busy} onClick={() => void accept()}>
           {busy ? 'Guardando…' : 'Aceptar y continuar'}
         </button>
+        <button
+          type="button"
+          class="btn full"
+          disabled={busy}
+          onClick={() => {
+            postponeConsent();
+            route('/', true);
+          }}
+        >
+          Ahora no
+        </button>
+        <p class="muted">
+          Puedes seguir usando la app sin esas funciones. En <a href="/perfil/datos">Tus datos</a> puedes exportarlos o
+          eliminar tu cuenta.
+        </p>
       </section>
     </main>
   );

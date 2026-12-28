@@ -152,7 +152,19 @@ export function NutritionCard({ day, kcalRange, detail, date, onAddWater, onUndo
       </ul>
       {day.planned_projection?.active && (
         <p class="muted planned-note">
-          {day.planned_projection.label} (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
+          {day.planned_projection.label}
+          {!isGentleMode() && (
+            <>
+              {' '}
+              (+<span class="num">{day.planned_projection.exercise_kcal}</span> kcal)
+            </>
+          )}
+        </p>
+      )}
+      {day.kcal_note === 'embarazo' && (
+        <p class="muted planned-note">
+          En embarazo o lactancia no mostramos una meta de calorías, porque tu cuerpo necesita energía extra que la app
+          no puede calcular. Defínela con tu profesional de salud.
         </p>
       )}
       {!isGentleMode() && (day.active_extra_kcal ?? 0) > 0 && (

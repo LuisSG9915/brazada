@@ -611,3 +611,20 @@ it('un match_id de tilapia sirve para mojarra', async () => {
   const r = await parseSimilar({ name_es: 'Mojarra frita zzq', match_id: 'usda_175177' });
   expect(r.items[0].food_id).toBe('usda_175177');
 });
+
+it('no registra un alimento distinto solo porque su nombre contiene la palabra', async () => {
+  await login('u1');
+  const names = ['chile', 'pescado', 'sal', 'avena', 'arroz', 'huevos revueltos', 'plátano'];
+  const r: any = await parseMeal(
+    { env, userId: 'u1', provider: fake(out(names.map((name_es) => item({ name_es })))) },
+    input,
+  );
+  const got = Object.fromEntries(r.items.map((i: any) => [i.name_es, [i.food_name ?? null, i.flag ?? null]]));
+  expect(got.chile[1]).toBe('por_confirmar');
+  expect(got.pescado).toEqual(['Tilapia cocida', null]);
+  expect(got.sal).toEqual([null, 'sin_coincidencia']);
+  expect(got.avena).toEqual(['Avena cocida con agua', null]);
+  expect(got.arroz).toEqual(['Arroz blanco cocido', null]);
+  expect(got['huevos revueltos']).toEqual(['Huevo revuelto', null]);
+  expect(got['plátano']).toEqual(['Plátano', null]);
+});

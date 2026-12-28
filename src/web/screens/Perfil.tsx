@@ -1,3 +1,5 @@
+import { bodyRangeError } from '../../shared/body-range';
+import { getUnits } from '../units';
 import { isDetailMode, setDetailMode } from '../detail-mode';
 import { HeightField, WeightField } from '../components/UnitFields';
 import { swimUnit } from '../units';
@@ -36,7 +38,7 @@ import { trainingProfileInput } from '../../shared/training-profile-schema';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { ReCribado } from '../components/ReCribado';
 import { isUxOn, setUxOn } from '../ux';
-import { cacheGentleMode, isGentleMode } from '../gentle-mode';
+import { cacheGentleMode, gentleProfile, isGentleMode } from '../gentle-mode';
 import {
   ageFromBirthDate,
   bmiOf,
@@ -127,7 +129,7 @@ const ACC_BUCKET: Record<AccuracyBucket, string> = {
 };
 const pct = (v: number | null) => (v == null ? '–' : `${Math.round(v * 100)} %`);
 const accLine = (g: AccuracyGroup) =>
-  `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g.bucket]}: ${g.n} ${g.n === 1 ? 'corrección' : 'correcciones'}, error mediano ${pct(g.medianAbs)}, p90 ${pct(g.p90Abs)}, margen actual ${pct(g.configuredMargin)}${g.suggestedMargin != null && g.suggestedMargin !== g.configuredMargin ? `, sugerido ${pct(g.suggestedMargin)}` : ''}`;
+  `${ACC_SOURCE[g.source]} · ${ACC_BUCKET[g.bucket]}: ${g.n} ${g.n === 1 ? 'corrección' : 'correcciones'}, error mediano ${pct(g.medianAbs)}, 9 de cada 10 por debajo de ${pct(g.p90Abs)}, margen actual ${pct(g.configuredMargin)}${g.suggestedMargin != null && g.suggestedMargin !== g.configuredMargin ? `, sugerido ${pct(g.suggestedMargin)}` : ''}`;
 const MP_HINT_KEY = 'brazada.movement_profile_hint_dismissed';
 const readDismissed = () => {
   try {
@@ -299,7 +301,7 @@ export function Perfil({
           const pos = row.ed_screen_positive === 1 || row.ed_screen_positive === true;
           const conds = parseConditions(row.conditions);
           setScreeningPositive(pos);
-          cacheGentleMode(pos);
+          cacheGentleMode(gentleProfile(row));
           setAllergies(parseAllergies(row.allergies));
           setConditions(conds);
           setMedications(typeof row.medications === 'string' ? row.medications : '');
@@ -463,6 +465,15 @@ export function Perfil({
       setError(`La proteína va de ${protMin} a 2.2 g por kg.`);
       return;
     }
+    const bodyError = bodyRangeError(
+      p.height_cm ? Number(p.height_cm) : null,
+      weight ? Number(weight) : null,
+      getUnits() === 'imperial',
+    );
+    if (bodyError) {
+      setError(bodyError);
+      return;
+    }
     if (p.plate_diameter_cm) {
       const plate = Number(p.plate_diameter_cm);
       if (!(plate >= 10 && plate <= 45)) {
@@ -509,9 +520,11 @@ export function Perfil({
   }
 
   /** Solo toca lo clínico. Si deja bloqueado el objetivo guardado, lo cambia a mantener en el mismo guardado y lo dice. */
+  const [needsConsent, setNeedsConsent] = useState(false);
   async function saveSalud(e: Event) {
     e.preventDefault();
     setError('');
+    setNeedsConsent(false);
     setMsg('');
     const prev = await savedProfile().catch(() => undefined);
     if (!prev) {
@@ -523,6 +536,11 @@ export function Perfil({
       edScreenPositive: screeningPositive || prev.ed_screen_positive === 1,
       pregnantOrLactating: hasPregnancyOrLactation(conditions),
     };
+    // Sin el permiso vigente, el servidor no guarda estos datos: decirlo aquí en vez de que desaparezcan después.
+    if (!prev.health_consent_at && (allergies.length || conditions.length || medications.trim())) {
+      setNeedsConsent(true);
+      return;
+    }
     const goalOff = Boolean(prev.goal && goalBlockedReason(prev.goal, ctx));
     // El mínimo de proteína baja solo con enfermedad renal; al quitarla vuelve el mínimo normal.
     const protUp =
@@ -539,6 +557,7 @@ export function Perfil({
       setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
       return;
     }
+    cacheGentleMode(ctx.edScreenPositive || ctx.pregnantOrLactating === true);
     setP((cur) => ({
       ...cur,
       goal: goalBlockedReason(cur.goal, ctx) ? 'mantener' : cur.goal,
@@ -937,8 +956,8 @@ export function Perfil({
             )}
             {screeningPositive && (
               <p class="muted field-hint" role="note">
-                Tu cribado de alimentación fue positivo; no calculamos déficits calóricos. Si necesitas apoyo, habla con
-                un profesional. {CRISIS_RESOURCES_LINE}
+                Por tus respuestas sobre alimentación no calculamos metas para bajar de peso. Si necesitas apoyo, habla
+                con un profesional. {CRISIS_RESOURCES_LINE}
               </p>
             )}
             <div class="grid2">
@@ -1072,6 +1091,12 @@ export function Perfil({
               </p>
             </section>
 
+            {needsConsent && (
+              <p class="error" role="alert">
+                Para guardar esto necesitamos tu permiso sobre tus datos de salud.{' '}
+                <a href="/consentimiento">Darlo ahora</a>
+              </p>
+            )}
             {error && (
               <p class="error" role="alert">
                 {error}
@@ -1477,7 +1502,8 @@ export function Perfil({
                         <p class="muted">
                           {accuracy.correctedSamples}{' '}
                           {accuracy.correctedSamples === 1 ? 'corrección analizada' : 'correcciones analizadas'} de{' '}
-                          {accuracy.totalItems} {accuracy.totalItems === 1 ? 'ítem' : 'ítems'} estimados por IA.
+                          {accuracy.totalItems}{' '}
+                          {accuracy.totalItems === 1 ? 'alimento estimado' : 'alimentos estimados'} por IA.
                         </p>
                         {accuracy.groups.length === 0 && (
                           <p class="muted">Aún no hay correcciones de gramos para medir el error.</p>

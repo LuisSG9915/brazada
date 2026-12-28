@@ -53,7 +53,7 @@ import {
 } from '../../shared/readiness';
 import type { ShoulderGymEntry, ShoulderSwimEntry } from '../../shared/load';
 import { parseSleepStages, personalRange, scoreAll, stageTotals } from '../../shared/sleep';
-import { estimateSeriesDuration } from '../../shared/swim';
+import { estimateSeriesDuration, possibleSendOffS } from '../../shared/swim';
 import { loadTrainingProfile } from '../training/routes';
 import {
   hasUnsafe,
@@ -96,7 +96,7 @@ import {
 } from '../../shared/starting-weight';
 import { swimZones } from '../../shared/css';
 import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
-import { carbReloadKcal } from '../../shared/targets';
+import { carbReloadKcal, plannedKcal } from '../../shared/targets';
 import { estimatePassiveCss, isCssTestStale } from '../../shared/swim-analytics';
 import {
   buildCoachFocus,
@@ -605,7 +605,10 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     energyBalance3d.push({
       local_date: row.local_date,
       intake_kcal: row.intake_kcal,
-      target_kcal: t.kcal - carbReloadKcal(t.basis),
+      target_kcal:
+        t.kcal -
+        carbReloadKcal(t.basis) -
+        (workouts28d.some((x) => x.local_date === t.local_date) ? 0 : plannedKcal(t.basis)),
       intake_protein_g: row.intake_protein_g,
       target_protein_g: t.protein_g,
     });
@@ -1449,7 +1452,8 @@ export async function generateWorkoutSuggestion(
         distance_m: b.distance_m,
         stroke: b.stroke,
         rest_s: b.rest_s,
-        send_off_s: b.send_off_s,
+        // El modelo a veces propone una salida más corta que lo que se tarda en nadar la distancia.
+        send_off_s: possibleSendOffS(b.send_off_s, b.distance_m, b.stroke, ctx.css_pace_100_s),
         // Con perfil, nunca se propone equipo que la persona no tiene.
         equipment: training ? b.equipment.filter((eq) => prefs.equipment?.includes(eq)) : b.equipment,
         ...(b.notes ? { notes: b.notes } : {}),

@@ -155,7 +155,7 @@ export function Ciclo() {
               <p class="muted">
                 Ciclos de <span class="num">{summary.min}</span> a <span class="num">{summary.max}</span> días ·
                 promedio <span class="num">{summary.avgLength}</span> días
-                {summary.nextPeriod && !stale ? (
+                {summary.nextPeriod && !stale && !summary.irregular ? (
                   late > 0 ? (
                     <>
                       {' '}
@@ -169,6 +169,12 @@ export function Ciclo() {
               </p>
             ) : (
               <p class="muted">Con dos periodos registrados calculo tu promedio y el próximo periodo estimado.</p>
+            )}
+            {summary.irregular && !stale && (
+              <p class="muted">
+                Tus ciclos varían {summary.max! - summary.min!} días entre sí, así que no estimamos una fecha ni la
+                ventana fértil. Si es algo nuevo o te preocupa, coméntalo con un profesional de salud.
+              </p>
             )}
             {amenorrheaDays(logs, today) != null && (
               <p class="banner banner-alert" role="note">

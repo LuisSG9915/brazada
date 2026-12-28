@@ -59,7 +59,8 @@ export function HoldButton({
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
       onClick={(e) => {
-        if (locked) {
+        // Un clic sin puntero viene del teclado o del lector de pantalla: no puede ser una gota.
+        if (locked && e.detail !== 0) {
           e.preventDefault();
           return;
         }

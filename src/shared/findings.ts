@@ -9,6 +9,8 @@ export type FindingDay = {
   kcal: number;
   protein_g: number;
   meals: number;
+  /** false: el día no se marcó completo. Un día a medio registrar no sirve para comparar calorías ni nutrientes. */
+  complete?: boolean;
   workouts: number;
   /** Horas dormidas esa noche (la que termina en `date`); null si no hay dato. */
   sleep_h: number | null;
@@ -88,8 +90,10 @@ export const MIN_KCAL_DIFF = 150;
 export const MIN_KCAL_PCT = 0.08;
 export const SHORT_SLEEP_H = 6.5;
 export const GOOD_SLEEP_H = 7.5;
-/** Umbral de significancia estadística (Welch bilateral) y tamaño de efecto mínimo (Hedges' g). */
-export const STAT_ALPHA = 0.05;
+/** Comparaciones que se intentan en cada búsqueda: con tantas, un 5 % daría patrones falsos con frecuencia. */
+const COMPARISONS = 12;
+/** Umbral de significancia (Welch bilateral, corrección de Bonferroni) y tamaño de efecto mínimo (Hedges' g). */
+export const STAT_ALPHA = 0.05 / COMPARISONS;
 export const MIN_HEDGES_G = 0.5;
 const MIN_SPAN_DAYS = 28;
 const DAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -100,6 +104,7 @@ const variance = (xs: number[], mean: number) =>
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const isNum = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 const logged = (d: FindingDay) => d.meals > 0;
+const plural = (day: string) => (day.endsWith('o') ? `${day}s` : day);
 const significantKcal = (a: number, b: number) =>
   Math.abs(a - b) >= MIN_KCAL_DIFF && Math.abs(a - b) / Math.max(a, b) >= MIN_KCAL_PCT;
 const gap = (a: number, b: number) => Math.round(Math.abs(a - b) / 10) * 10;
@@ -258,9 +263,10 @@ function medianSplit<T>(
 export function findPatterns(days: FindingDay[]): Finding[] {
   const out: Finding[] = [];
   const loggedDays = days.filter(logged);
+  const fullDays = loggedDays.filter((d) => d.complete !== false);
 
   // 1. Cómo come tras dormir poco frente a dormir bien (sueño de la noche que termina en `date` vs. calorías de ese mismo día).
-  const withSleep = (pred: (h: number) => boolean) => loggedDays.filter((d) => d.sleep_h != null && pred(d.sleep_h));
+  const withSleep = (pred: (h: number) => boolean) => fullDays.filter((d) => d.sleep_h != null && pred(d.sleep_h));
   const sleepCmp = compare(
     withSleep((h) => h < SHORT_SLEEP_H),
     withSleep((h) => h >= GOOD_SLEEP_H),
@@ -277,8 +283,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
 
   // 2. Días de entreno frente a días sin entreno.
   const trainCmp = compare(
-    loggedDays.filter((d) => d.workouts > 0),
-    loggedDays.filter((d) => d.workouts === 0),
+    fullDays.filter((d) => d.workouts > 0),
+    fullDays.filter((d) => d.workouts === 0),
   );
   if (trainCmp) {
     out.push({
@@ -293,8 +299,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
   // 3. Fin de semana frente a entre semana.
   const weekend = (d: FindingDay) => weekdayIndex(d.date) >= 5;
   const weekCmp = compare(
-    loggedDays.filter(weekend),
-    loggedDays.filter((d) => !weekend(d)),
+    fullDays.filter(weekend),
+    fullDays.filter((d) => !weekend(d)),
   );
   if (weekCmp) {
     out.push({
@@ -307,9 +313,11 @@ export function findPatterns(days: FindingDay[]): Finding[] {
   }
 
   // 4. El día de la semana en que más se te olvida registrar (necesita al menos 4 semanas).
-  if (days.length >= MIN_SPAN_DAYS) {
+  // Se cuenta desde el primer registro: antes de usar la app no se «olvidó» nada.
+  const sinceFirst = loggedDays.length ? days.filter((d) => d.date >= loggedDays[0].date) : [];
+  if (sinceFirst.length >= MIN_SPAN_DAYS) {
     const rate = DAY_NAMES.map((_, w) => {
-      const ds = days.filter((d) => weekdayIndex(d.date) === w);
+      const ds = sinceFirst.filter((d) => weekdayIndex(d.date) === w);
       return { w, n: ds.length, r: ds.length ? ds.filter(logged).length / ds.length : 1 };
     });
     const worst = rate.reduce((m, x) => (x.r < m.r ? x : m));
@@ -319,8 +327,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
       out.push({
         id: 'dia_olvidado',
         category: 'habitos',
-        title: `Los ${DAY_NAMES[worst.w]} se te olvida registrar`,
-        detail: `Registraste el ${Math.round(worst.r * 100)} % de tus ${DAY_NAMES[worst.w]}, frente al ${Math.round(othersAvg * 100)} % de los demás días.`,
+        title: `Los ${plural(DAY_NAMES[worst.w])} registras menos`,
+        detail: `Registraste el ${Math.round(worst.r * 100)} % de tus ${plural(DAY_NAMES[worst.w])}, frente al ${Math.round(othersAvg * 100)} % de los demás días.`,
         samples: worst.n,
       });
     }
@@ -389,7 +397,9 @@ export function findPatterns(days: FindingDay[]): Finding[] {
     out.push({
       id: 'cena_tardia_sueno',
       category: 'sueno',
-      title: higher ? 'Cenar tarde sube tu pulso en reposo' : 'Cenar tarde baja tu pulso en reposo',
+      title: higher
+        ? 'Cenar tarde coincide con un pulso en reposo más alto'
+        : 'Cenar tarde coincide con un pulso en reposo más bajo',
       detail: `Tras cenar a las 21:30 o después tu FC en reposo amanece en ${a} lpm; cuando cenas antes de las 20:30, en ${b} lpm.`,
       samples: lateRhr.length + earlyRhr.length,
     });
@@ -474,7 +484,7 @@ export function findPatterns(days: FindingDay[]): Finding[] {
   }
 
   // 7. Carbohidratos vs. rendimiento percibido (RPE o distancia) en días de entreno.
-  const carbWorkoutDays = loggedDays.filter((d) => d.workouts > 0 && isNum(d.carbs_g) && d.carbs_g > 0);
+  const carbWorkoutDays = fullDays.filter((d) => d.workouts > 0 && isNum(d.carbs_g) && d.carbs_g > 0);
   const carbRpeDays = carbWorkoutDays.filter((d) => isNum(d.workout_rpe));
   const carbDistDays = carbWorkoutDays.filter((d) => isNum(d.workout_distance_m) && d.workout_distance_m > 0);
   let carbPatternFound = false;
@@ -533,7 +543,11 @@ export function findPatterns(days: FindingDay[]): Finding[] {
         (d.has_swim || isNum(d.swim_swolf) || (isNum(d.workout_distance_m) && d.workout_distance_m > 0)),
     );
     const lowMicro = (pick: (d: FindingDay) => number | null | undefined, threshold: number): number | null => {
-      const vals = recentLogged.map(pick).filter(isNum);
+      // A un día a medio registrar siempre le faltan nutrientes.
+      const vals = recentLogged
+        .filter((d) => d.complete !== false)
+        .map(pick)
+        .filter(isNum);
       if (vals.length < 5) return null;
       const m = avg(vals);
       return m < threshold ? m : null;
@@ -619,8 +633,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
         category: 'entreno',
         title:
           highSwolf < lowSwolf
-            ? 'Cargar carbohidratos antes de nadar mejora tu SWOLF'
-            : 'Tu SWOLF es mejor con menos carbohidratos previos',
+            ? 'Más carbohidratos antes de nadar coinciden con mejor SWOLF'
+            : 'Menos carbohidratos antes de nadar coinciden con mejor SWOLF',
         detail: `Cuando comes más carbohidratos antes de entrenar (~${Math.round(preCarbSwolfSplit.highAvg)} g) tu SWOLF promedia ${highSwolf}, frente a ${lowSwolf} con menos (~${Math.round(preCarbSwolfSplit.lowAvg)} g).`,
         samples: preCarbSwolfSplit.low.length + preCarbSwolfSplit.high.length,
       });
@@ -643,8 +657,8 @@ export function findPatterns(days: FindingDay[]): Finding[] {
           category: 'entreno',
           title:
             highRpe < lowRpe
-              ? 'Comer carbohidratos antes de entrenar aligera tu esfuerzo'
-              : 'Con más carbohidratos previos entrenas más intenso',
+              ? 'Más carbohidratos antes de entrenar coinciden con menos esfuerzo'
+              : 'Más carbohidratos antes de entrenar coinciden con más esfuerzo',
           detail: `Con ~${Math.round(preCarbRpeSplit.highAvg)} g de carbohidratos antes del entreno tu RPE promedia ${highRpe}, frente a ${lowRpe} con ~${Math.round(preCarbRpeSplit.lowAvg)} g.`,
           samples: preCarbRpeSplit.low.length + preCarbRpeSplit.high.length,
         });
@@ -672,7 +686,7 @@ export function findPatterns(days: FindingDay[]): Finding[] {
         category: 'habitos',
         title:
           highSwolf < lowSwolf
-            ? 'Hidratarte mejor mejora tu eficiencia en alberca'
+            ? 'Los días que tomas más agua coinciden con mejor SWOLF'
             : 'Tu SWOLF cambia según tu hidratación diaria',
         detail: `En días con mejor hidratación (~${Math.round(waterSwolfSplit.highAvg)} ml) tu SWOLF promedia ${highSwolf}, frente a ${lowSwolf} en días con menos agua (~${Math.round(waterSwolfSplit.lowAvg)} ml).`,
         samples: waterSwolfSplit.low.length + waterSwolfSplit.high.length,
@@ -728,7 +742,7 @@ export function findPatterns(days: FindingDay[]): Finding[] {
         category: 'sueno',
         title:
           highSwolf < lowSwolf
-            ? 'Más sueño profundo y REM mejora tu SWOLF al día siguiente'
+            ? 'Más sueño profundo y REM coincide con mejor SWOLF al día siguiente'
             : 'Tu SWOLF varía según tu sueño profundo y REM',
         detail: `Tras noches con más sueño profundo + REM (~${Math.round(stageSwolfSplit.highAvg)} min) tu SWOLF promedia ${highSwolf}, frente a ${lowSwolf} tras noches con menos (~${Math.round(stageSwolfSplit.lowAvg)} min).`,
         samples: stageSwolfSplit.low.length + stageSwolfSplit.high.length,
@@ -753,7 +767,7 @@ export function findPatterns(days: FindingDay[]): Finding[] {
           category: 'sueno',
           title:
             highRpe < lowRpe
-              ? 'Más sueño profundo y REM aligera el entreno del día siguiente'
+              ? 'Más sueño profundo y REM coincide con un entreno más ligero al día siguiente'
               : 'Tu esfuerzo percibido cambia según tu sueño profundo y REM',
           detail: `Tras noches con ~${Math.round(stageRpeSplit.highAvg)} min de sueño profundo + REM tu RPE promedia ${highRpe}, frente a ${lowRpe} con ~${Math.round(stageRpeSplit.lowAvg)} min.`,
           samples: stageRpeSplit.low.length + stageRpeSplit.high.length,
@@ -815,7 +829,7 @@ export function findPatterns(days: FindingDay[]): Finding[] {
           out.push({
             id: 'recomposicion_corporal',
             category: 'nutricion',
-            title: 'Señales de recomposición corporal real',
+            title: 'Señales de recomposición corporal',
             detail: `Tu cintura bajó ${round1(Math.abs(waistDelta))} cm mientras tu peso tendencia se mantuvo estable (${sign}${weightEmaDelta} kg) con un promedio de ${Math.round(avgProtein)} g/día de proteína.`,
             samples: waistDays.length,
           });

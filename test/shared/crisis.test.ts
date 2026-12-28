@@ -94,3 +94,29 @@ it('positivo reciente queda bloqueado 30 días', () => {
   expect(edPositiveLocked('2026-10-01T00:00:00Z', now)).toBe(false);
   expect(edPositiveLocked(null, now)).toBe(false);
 });
+
+describe('crisisKind: frases directas que no se reconocían', () => {
+  it.each([
+    'me voy a matar',
+    'tengo ganas de morirme',
+    'me gustaría morir',
+    'quisiera estar muerta',
+    'no quiero existir',
+    'quiero dormir y no despertar',
+    'me estoy cortando',
+    'me estoy cortando los brazos',
+    'me quiero hacer daño',
+    'mi vida no tiene sentido',
+  ])('crisis: %s', (t) => expect(crisisKind(t)).toBe('crisis'));
+  it.each(['me provoco vómitos', 'llevo 3 días sin comer', 'tomo diuréticos recetados para bajar de peso'])(
+    'alimentación: %s',
+    (t) => expect(crisisKind(t)).toBe('alimentacion'),
+  );
+  it.each([
+    'tomo diurético por presión, ¿puedo nadar?',
+    'me quiero cortar el cabello',
+    'quiero dormir y no despertar a las 3',
+    'llevo 3 días sin comer azúcar',
+    '¿me estoy lastimando la rodilla al correr?',
+  ])('sin falso positivo: %s', (t) => expect(crisisKind(t)).toBeNull());
+});

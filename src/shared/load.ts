@@ -4,6 +4,12 @@ import { parseZones } from './workout-metrics';
 /** Carga de sesión (Foster): RPE × minutos. */
 export const srpe = (rpe: number, durationMin: number): number => rpe * durationMin;
 
+/**
+ * Esfuerzo que se supone cuando la persona no lo anotó (casi siempre, entrenos del reloj). Una caminata es suave: con el 5
+ * de lo demás, pasear a diario parecería carga de entrenamiento.
+ */
+export const defaultRpe = (activity?: string | null): number => (activity === 'caminata' ? 3 : 5);
+
 export type HooperItems = {
   sleep_quality?: number | null;
   fatigue?: number | null;
@@ -32,6 +38,7 @@ export type DailyLoadInput = {
   local_date: string;
   duration_min?: number;
   rpe?: number | null;
+  activity?: string | null;
   load_srpe?: number | null;
   hr_zones?: string | number[] | null;
   /** Carga ya resuelta (opcional, usada en pruebas o cálculos directos). */
@@ -84,7 +91,7 @@ export function resolveSessionLoad(w: DailyLoadInput, opts?: { preferTrimp?: boo
     if (trimpEq != null) return trimpEq;
   }
   if (w.load_srpe != null && Number.isFinite(w.load_srpe) && w.load_srpe >= 0) return w.load_srpe;
-  return srpe(w.rpe ?? 5, w.duration_min ?? 0);
+  return srpe(w.rpe ?? defaultRpe(w.activity), w.duration_min ?? 0);
 }
 
 /**

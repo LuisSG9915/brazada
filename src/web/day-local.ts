@@ -69,6 +69,7 @@ export type Day = {
   planned_projection?: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip?: string | null;
   weekly_buffer?: WeeklyBuffer | null;
+  kcal_note?: 'embarazo';
 };
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -235,6 +236,7 @@ export async function localDay(date: string): Promise<{ day: Day; hasData: boole
     planned_projection: cached?.planned_projection ?? null,
     fueling_tip: cached?.fueling_tip ?? null,
     weekly_buffer: cached?.weekly_buffer ?? null,
+    kcal_note: cached?.kcal_note,
   };
   const hasData =
     !!cached ||

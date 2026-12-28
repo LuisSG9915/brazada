@@ -129,6 +129,7 @@ class HcSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             }
             name?.let { HcStage(it, st.startTime, st.endTime) }
         },
+        r.metadata.dataOrigin.packageName,
     )
 
     /** FC de cada noche sin FC en reposo del reloj, para estimarla. Es un extra: si una noche falla, se omite. */

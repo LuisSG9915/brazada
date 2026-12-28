@@ -111,6 +111,7 @@ describe('Ola 3: datos', () => {
     const res = await h.request('/data.json', { headers: { cookie: 'sid=s_old' } }, env);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'reautenticacion_requerida' });
+    expect((await h.request('/csv/wellness', { headers: { cookie: 'sid=s_old' } }, env)).status).toBe(403);
   });
 
   it('la exportación incluye planes, ciclo, respiración y ánimo sin columnas internas', async () => {
@@ -163,7 +164,7 @@ describe('Ola 3: datos', () => {
     expect(data.goals[0].user_id).toBeUndefined();
     expect(data.week_goals).toEqual([expect.objectContaining({ id: 'wg1', kind: 'workouts', target: 3 })]);
     for (const t of ['plans', 'cycle_logs', 'practice_logs', 'goals', 'week_goals']) {
-      expect((await h.request(`/csv/${t}`, {}, env)).status, t).toBe(200);
+      expect((await h.request(`/csv/${t}`, { headers: { cookie: 'sid=s_x1' } }, env)).status, t).toBe(200);
     }
   });
 

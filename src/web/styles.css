@@ -39,6 +39,7 @@
 
   /* Bordes, radios y sombras */
   --border: #e5dec9;
+  --field-border: #75836f; /* contorno de campos: 3:1 sobre cualquier superficie */
   --border-strong: rgba(79, 111, 82, 0.32);
   --r-sm: 0.65rem;
   --r-md: 0.95rem;
@@ -98,6 +99,7 @@
   --lvl-3: #e07a52;
 
   --border: #3d382f;
+  --field-border: #7d9480;
   --border-strong: rgba(143, 179, 146, 0.4);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -10px rgba(0, 0, 0, 0.5);
   --shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
@@ -763,7 +765,7 @@ button,
   border: 0;
   background: none;
   border-radius: calc(var(--r-md) - 4px);
-  min-height: 2.55rem;
+  min-height: 2.75rem;
   padding: 0.45rem 0.2rem;
   font: 700 clamp(0.84rem, 3.2vw, 0.98rem) var(--num);
   letter-spacing: 0.01em;
@@ -834,7 +836,7 @@ textarea {
   width: 100%;
   min-height: 3rem;
   padding: 0.65rem 0.85rem;
-  border: 1.5px solid color-mix(in srgb, var(--lane) 35%, transparent);
+  border: 1.5px solid var(--field-border);
   border-radius: var(--r-sm);
   background: var(--foam-soft);
   color: var(--ink);
@@ -1041,7 +1043,7 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 2.45rem;
+  min-height: 2.75rem;
   padding: 0.35rem 0.85rem;
   font: 700 0.98rem var(--num);
   border: 1.5px solid color-mix(in srgb, var(--lane) 35%, transparent);
@@ -3007,8 +3009,8 @@ a.next-card:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.25rem;
-  min-height: 2.25rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
@@ -3490,6 +3492,19 @@ main > .card h2 {
   height: 1.9rem;
   border-radius: 50%;
   background: var(--tile-deep);
+}
+/* El círculo es chico; el enlace se puede tocar en 44 px. */
+.cal-day a {
+  position: relative;
+}
+.cal-day a::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  transform: translate(-50%, -50%);
 }
 .cal-day.on {
   background: var(--lane);
@@ -4693,8 +4708,9 @@ a.plan-line:active {
   font-weight: 700;
 }
 .ciclo-day {
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 100%;
+  max-width: 2.75rem;
+  height: 2.75rem;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--tile);

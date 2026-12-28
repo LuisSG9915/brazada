@@ -6,6 +6,7 @@ import {
   dayLoadClass,
   dailyTargets,
   plannedExerciseEstimate,
+  referenceWeight,
   otherMet,
   MAX_ACTIVE_EXTRA_KCAL,
 } from '../../src/shared/targets';
@@ -91,7 +92,7 @@ it('dailyTargets nunca da carbohidratos negativos', () => {
 
 it('dailyTargets nunca da grasas negativas cuando protein * 4 > kcal', () => {
   const t = dailyTargets({
-    profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 4 },
+    profile: { sex: 'F', heightCm: 150, goal: 'perder', protein_g_per_kg: 5 },
     weightKg: 90,
     age: 60,
     workouts: [],
@@ -180,4 +181,18 @@ it('kcal activas: con TDEE adaptativo descuenta la actividad habitual que ya tra
   const adaptive = { tdeeKcal: 2500, exerciseAvgKcal: 0 }; // 757.5 kcal sobre el BMR
   expect(dailyTargets({ ...rest, adaptive, workouts: [], activeKcal: 700 }).kcal).toBe(2500);
   expect(dailyTargets({ ...rest, adaptive, workouts: [], activeKcal: 857.5 }).kcal).toBe(2600);
+});
+
+it('en obesidad la proteína y la grasa usan un peso de referencia y quedan carbohidratos', () => {
+  expect(referenceWeight(80, 178)).toBe(80);
+  expect(referenceWeight(130, 165)).toBeCloseTo(81.675 + 0.25 * 48.325, 3);
+  const t = dailyTargets({
+    profile: { sex: 'F', heightCm: 165, goal: 'perder', protein_g_per_kg: 2 },
+    weightKg: 130,
+    age: 40,
+    workouts: [],
+    adaptive: null,
+  });
+  expect(t.protein_g).toBeLessThan(200);
+  expect(t.carbs_g).toBeGreaterThan(50);
 });

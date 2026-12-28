@@ -115,9 +115,10 @@ export const handleIngest = async (c: Context<AppEnv>) => {
   if (d.sleep && !(sleepH! > 0 && sleepH! <= 16)) return c.json({ error: 'datos_invalidos' }, 400);
   const hasWellness = Boolean(d.sleep) || d.resting_hr != null || d.hrv_ms != null || d.spo2_pct != null;
   if (hasWellness) {
-    // Un día de bienestar que la persona borró no resucita (misma regla que los entrenos). Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes.
+    // Un día de bienestar que la persona borró no resucita (misma regla que los entrenos). Lo capturado a mano no se pisa: el puente solo llena huecos, y actualiza lo que él mismo escribió antes. Sin cambios no escribe nada, y `updated_at` no se toca: un check-in hecho sin conexión antes de esta ingesta debe ganar.
     const fill = (col: string) =>
-      `${col} = CASE WHEN wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
+      `${col} = CASE WHEN instr(',' || wellness.manual_cols || ',', ',${col},') > 0 THEN wellness.${col} WHEN wellness.manual_cols IS NULL AND wellness.source = 'manual' THEN COALESCE(wellness.${col}, excluded.${col}) ELSE COALESCE(excluded.${col}, wellness.${col}) END`;
+    const filled = (col: string) => fill(col).slice(col.length + 3);
     const cols = [
       'sleep_h',
       'bed_time',
@@ -133,8 +134,10 @@ export const handleIngest = async (c: Context<AppEnv>) => {
       'sleep_stages',
     ];
     const sl = d.sleep;
+    // Horas dormidas, no horas en la cama: se resta lo que el reloj marcó despierto.
+    const asleepH = sleepH != null ? round(sleepH - (sl?.awake_min ?? 0) / 60) : null;
     const vals = [
-      sleepH,
+      asleepH != null && asleepH > 0 ? asleepH : sleepH,
       sl ? hhmmIn(sl.start, tz) : null,
       sl ? hhmmIn(sl.end, tz) : null,
       d.resting_hr ?? null,
@@ -153,8 +156,8 @@ export const handleIngest = async (c: Context<AppEnv>) => {
           `INSERT INTO wellness (user_id, local_date, ${cols.join(', ')}, source, updated_at, synced_at)
        VALUES (?, ?, ${cols.map(() => '?').join(', ')}, ?, ?, ${SQL_NOW})
        ON CONFLICT (user_id, local_date) DO UPDATE SET ${cols.map(fill).join(', ')},
-         updated_at = excluded.updated_at, synced_at = ${SQL_NOW}
-       WHERE wellness.deleted_at IS NULL`,
+         synced_at = ${SQL_NOW}
+       WHERE wellness.deleted_at IS NULL AND (${cols.map((c) => `wellness.${c} IS NOT (${filled(c)})`).join(' OR ')})`,
         )
         .bind(userId, d.date, ...vals, d.source, now),
     );

@@ -1,4 +1,6 @@
 export const SYNC_STATUS_EVENT = 'brazada:sync-status';
+/** La sincronización trajo filas nuevas o distintas: las pantallas abiertas pueden volver a leer. */
+export const DATA_PULLED_EVENT = 'brazada:data-pulled';
 
 export type SyncState = 'idle' | 'syncing' | 'error' | 'offline';
 export interface SyncStatus {

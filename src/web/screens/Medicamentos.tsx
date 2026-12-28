@@ -6,7 +6,14 @@ import { newId } from '../../shared/ids';
 import { IconBack } from '../components/Icons';
 import { ConsentCard } from '../components/ConsentCard';
 import { isMinorProfile, needsConsent } from '../consent-gate';
-import { isNativeReminders, getMedRemindersOn, setMedRemindersOn, refreshMedReminders } from '../local-reminders';
+import {
+  allowExactReminders,
+  getMedRemindersOn,
+  isNativeReminders,
+  medReminderProblem,
+  refreshMedReminders,
+  setMedRemindersOn,
+} from '../local-reminders';
 import type { Med } from '../meds';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -22,7 +29,21 @@ export function Medicamentos() {
   const [time, setTime] = useState('');
   const [error, setError] = useState('');
   const [remOn, setRemOn] = useState(() => getMedRemindersOn());
+  const [problem, setProblem] = useState<Awaited<ReturnType<typeof medReminderProblem>>>(null);
   const native = isNativeReminders();
+  // Se revisa también al volver de los ajustes de Android.
+  useEffect(() => {
+    if (!native || !remOn) {
+      setProblem(null);
+      return;
+    }
+    const check = () => {
+      if (document.visibilityState === 'visible') void medReminderProblem().then(setProblem);
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [native, remOn]);
 
   async function load() {
     try {
@@ -236,6 +257,20 @@ export function Medicamentos() {
                   <span class="muted">El aviso no muestra el nombre, para que no se vea en la pantalla bloqueada.</span>
                 </span>
               </label>
+              {remOn && problem === 'notificaciones' && (
+                <p class="error" role="alert">
+                  Las notificaciones de Tali Fitness están apagadas en Android: estos avisos no van a llegar. Actívalas
+                  en Ajustes, Aplicaciones, Tali Fitness, Notificaciones.
+                </p>
+              )}
+              {remOn && problem === 'exactas' && (
+                <p class="muted" role="note">
+                  Android puede retrasar estos avisos varios minutos.{' '}
+                  <button type="button" class="link" onClick={() => void allowExactReminders()}>
+                    Permitir avisos a la hora exacta
+                  </button>
+                </p>
+              )}
             </section>
           )}
         </>

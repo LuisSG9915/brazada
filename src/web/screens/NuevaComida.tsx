@@ -644,6 +644,9 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
 
   async function useTemplate(t: Template) {
     const cached = new Map((await localDb.foods.toArray()).map((f) => [f.id, f as unknown as FoodLite]));
+    const sent = t.items.flatMap((i) => (i.food ? [i.food] : []));
+    for (const f of sent) cached.set(f.id, f);
+    await cacheFoods(sent).catch(() => undefined);
     const recMap = new Map(recipes.map((r) => [r.id, r]));
     parseRequest.current++;
     setItems(

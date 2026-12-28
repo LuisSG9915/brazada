@@ -90,6 +90,27 @@ export function carbReloadKcal(basisJson: string | null | undefined): number {
   }
 }
 
+/** Kcal que un plan sumó a la meta guardada de un día. */
+export function plannedKcal(basisJson: string | null | undefined): number {
+  if (!basisJson) return 0;
+  try {
+    const v = (JSON.parse(basisJson) as { planned_exercise_kcal?: unknown }).planned_exercise_kcal;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+const REFERENCE_BMI = 30;
+/**
+ * Peso para calcular proteína, grasa y agua. Sobre un IMC de 30 solo cuenta una cuarta parte del exceso: con el peso
+ * total, la proteína y la grasa mínima se llevarían casi todas las kcal y dejarían los carbohidratos en cero.
+ */
+export function referenceWeight(weightKg: number, heightCm: number): number {
+  const top = REFERENCE_BMI * (heightCm / 100) ** 2;
+  return weightKg <= top || !(top > 0) ? weightKg : top + 0.25 * (weightKg - top);
+}
+
 export type DailyTargets = {
   kcal: number;
   protein_g: number;
@@ -145,19 +166,20 @@ export function dailyTargets(input: {
   const rawKcal = Math.round(maintenance * (1 + adjust));
   const safetyFloor = kcalSafetyFloor(profile.sex, age);
   const kcal = Math.max(rawKcal, safetyFloor);
+  const refKg = referenceWeight(kg, profile.heightCm);
   const renal = parseConditions(profile.conditions).includes('renal');
   const protein = Math.round(
-    (renal ? Math.min(profile.protein_g_per_kg, RENAL_PROTEIN_G_PER_KG) : profile.protein_g_per_kg) * kg,
+    (renal ? Math.min(profile.protein_g_per_kg, RENAL_PROTEIN_G_PER_KG) : profile.protein_g_per_kg) * refKg,
   );
-  const fatMin = FAT_MIN_G_PER_KG * kg;
+  const fatMin = FAT_MIN_G_PER_KG * refKg;
   const carbs = Math.max(
     0,
-    Math.round(Math.min(CARBS_G_PER_KG[loadClass] * kg, (kcal - protein * 4 - fatMin * 9) / 4)),
+    Math.round(Math.min(CARBS_G_PER_KG[loadClass] * refKg, (kcal - protein * 4 - fatMin * 9) / 4)),
   );
   const fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));
   const swimMinutes = workouts.filter((w) => w.kind === 'swim').reduce((s, w) => s + w.durationMin, 0);
   // 0 = sin meta de agua (la UI lo trata como sin objetivo).
-  const water = renal ? 0 : Math.round(WATER_ML_PER_KG * kg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
+  const water = renal ? 0 : Math.round(WATER_ML_PER_KG * refKg + (WATER_ML_PER_SWIM_HOUR * swimMinutes) / 60);
 
   return {
     kcal,

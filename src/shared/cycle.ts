@@ -56,17 +56,28 @@ const daysBetween = (from: string, to: string) =>
 /**
  * Inicios de periodo: primer día de cada tanda de días con flujo > 0.
  * Un solo día intermedio sin flujo o sin registrar sigue siendo el mismo periodo;
- * un hueco de dos días o más abre uno nuevo.
+ * un hueco de dos días o más abre uno nuevo. Un manchado leve de uno o dos días a menos de 21 días del inicio
+ * anterior no es un periodo: contarlo partiría el ciclo y movería todas las estimaciones.
  */
 export function periodStarts(logs: CycleLogRow[]): string[] {
   const live = logs
     .filter((l) => !l.deleted_at && l.flow != null && l.flow > 0)
     .sort((a, b) => a.local_date.localeCompare(b.local_date));
-  const starts: string[] = [];
+  const runs: { start: string; days: number; maxFlow: number }[] = [];
   let prev: string | null = null;
   for (const l of live) {
-    if (prev === null || daysBetween(prev, l.local_date) > 2) starts.push(l.local_date);
+    if (prev === null || daysBetween(prev, l.local_date) > 2) runs.push({ start: l.local_date, days: 0, maxFlow: 0 });
+    const run = runs[runs.length - 1]!;
+    run.days++;
+    run.maxFlow = Math.max(run.maxFlow, l.flow!);
     prev = l.local_date;
+  }
+  const starts: string[] = [];
+  for (const r of runs) {
+    const last = starts[starts.length - 1];
+    const spotting = r.maxFlow <= 1 && r.days <= 2;
+    if (last && spotting && daysBetween(last, r.start) < CYCLE_MIN_DAYS) continue;
+    starts.push(r.start);
   }
   return starts;
 }
@@ -97,6 +108,8 @@ export type CycleSummary = {
   avgLength: number | null;
   min: number | null;
   max: number | null;
+  /** Los ciclos varían tanto que no se estima la ventana fértil ni una sola fecha. */
+  irregular: boolean;
   /** Próximo periodo estimado desde el último inicio; null sin promedio. */
   nextPeriod: string | null;
   /** Días pasados desde la fecha estimada sin un inicio nuevo (0 si aún no llega); null sin estimación. */
@@ -107,16 +120,32 @@ export type CycleSummary = {
   phase: CyclePhase | null;
 };
 
-/** Fase estimada a partir del último inicio y del promedio: menstruación días 1–5, ovulación alrededor del día medio. */
-export function cyclePhase(date: string, lastStart: string | null, avgLength: number | null): CyclePhase | null {
+/** Diferencia entre el ciclo más largo y el más corto a partir de la cual se consideran irregulares. */
+export const IRREGULAR_SPREAD_DAYS = 9;
+/** La ovulación suele ocurrir unos 14 días antes del siguiente periodo; lo que varía es lo que la precede. */
+const LUTEAL_DAYS = 14;
+
+/**
+ * Fase estimada a partir del último inicio y del promedio: menstruación días 1–5 y ventana fértil contada hacia atrás
+ * desde el próximo periodo. La ventana es ancha (6 días antes y 2 después de la ovulación, más la mitad de lo que
+ * varían los ciclos) porque la fecha exacta no se puede saber con el calendario.
+ */
+export function cyclePhase(
+  date: string,
+  lastStart: string | null,
+  avgLength: number | null,
+  spread = 0,
+): CyclePhase | null {
   if (!lastStart || avgLength == null) return null;
   const d = daysBetween(lastStart, date);
   // Pasada la fecha estimada del próximo periodo ya no hay base para estimar la fase.
   if (d < 0 || d >= avgLength) return null;
   if (d <= 4) return 'menstruacion';
-  const ovulation = Math.round(avgLength / 2);
-  if (d >= ovulation - 2 && d <= ovulation + 2) return 'ovulacion';
-  return d < ovulation - 2 ? 'folicular' : 'lutea';
+  if (spread >= IRREGULAR_SPREAD_DAYS) return null;
+  const ovulation = avgLength - LUTEAL_DAYS;
+  const extra = Math.ceil(spread / 2);
+  if (d < ovulation - 6 - extra) return 'folicular';
+  return d <= ovulation + 2 + extra ? 'ovulacion' : 'lutea';
 }
 
 /** Resumen del ciclo a partir de los registros vigentes hasta `date`. */
@@ -130,15 +159,17 @@ export function cycleSummary(logs: CycleLogRow[], date: string): CycleSummary {
   const avgLength = lengths.length ? Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length) : null;
   const lastStart = starts.length ? starts[starts.length - 1] : null;
   const d = lastStart ? daysBetween(lastStart, date) : null;
+  const spread = lengths.length ? Math.max(...lengths) - Math.min(...lengths) : 0;
   const nextPeriod = lastStart && avgLength ? addDays(lastStart, avgLength) : null;
   return {
     starts,
     avgLength,
     min: lengths.length ? Math.min(...lengths) : null,
     max: lengths.length ? Math.max(...lengths) : null,
+    irregular: spread >= IRREGULAR_SPREAD_DAYS,
     nextPeriod,
     daysLate: nextPeriod ? Math.max(0, daysBetween(nextPeriod, date)) : null,
     dayOfCycle: d != null && d >= 0 ? d + 1 : null,
-    phase: cyclePhase(date, lastStart, avgLength),
+    phase: cyclePhase(date, lastStart, avgLength, spread),
   };
 }

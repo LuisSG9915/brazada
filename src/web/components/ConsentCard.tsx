@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { isMinorProfile } from '../consent-gate';
+import { isMinorProfile, postponeConsent } from '../consent-gate';
 import { apiFetch } from '../api';
 import { syncWithin } from '../db/sync-wait';
 import { disableHcBackground } from '../health-bg';
 
 /** Retira el consentimiento de datos de salud: el servidor deja de aceptarlos y se apaga Health Connect en segundo plano. */
-export function ConsentCard({
-  onWithdrawn = () => location.assign('/consentimiento'),
-}: { onWithdrawn?: () => void } = {}) {
+export function ConsentCard({ onWithdrawn = () => location.assign('/') }: { onWithdrawn?: () => void } = {}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,6 +22,7 @@ export function ConsentCard({
       const res = await apiFetch('/api/account/consent/withdraw', { method: 'POST', body: '{}' });
       if (!res.ok) throw new Error(String(res.status));
       await disableHcBackground().catch(() => undefined);
+      postponeConsent();
       await syncWithin(); // trae el perfil sin consentimiento
       onWithdrawn();
     } catch {
