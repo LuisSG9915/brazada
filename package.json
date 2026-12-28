@@ -15,6 +15,7 @@
     "lint": "bun lint",
     "fmt": "bun fmt",
     "fmt:check": "bun fmt --no-script --check",
+    "fotos": "tsx scripts/fotos.ts",
     "dev": "vite",
     "build": "vite build",
     "deploy": "vite build && wrangler deploy"

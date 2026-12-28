@@ -13,6 +13,7 @@ const today = { day: '2026-12-28', cost_usd: 0.254, runs: 12 };
 const base: StatusReport = {
   ai: { budget_usd: 1, paused: false, today, days: [today, { day: '2026-12-26', cost_usd: 0.1, runs: 5 }] },
   errors: { last_24h: 0, groups: [] },
+  photos: { last: { at: new Date().toISOString(), total: 6, pending: 0 }, cleanup_paused: false },
 };
 beforeEach(() => {
   apiJson.mockReset();
@@ -69,4 +70,17 @@ it('quien no es revisor lo ve explicado', async () => {
   });
   render(<Estado />);
   expect(await screen.findByText(/Solo los revisores/)).toBeTruthy();
+});
+
+it('avisa si las fotos no se han copiado o la copia dejó de correr', async () => {
+  serve({ ...base, photos: { last: null, cleanup_paused: false } });
+  const r = render(<Estado />);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/no tienen copia/);
+  r.unmount();
+  const at = new Date(Date.now() - 4 * 3_600_000).toISOString();
+  serve({ ...base, photos: { last: { at, total: 6, pending: 2 }, cleanup_paused: true } });
+  render(<Estado />);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/más de 3 horas/);
+  expect(screen.getByText(/6 fotos · faltan 2/)).toBeTruthy();
+  expect(screen.getByText(/limpieza de fotos sin registro está en pausa/)).toBeTruthy();
 });

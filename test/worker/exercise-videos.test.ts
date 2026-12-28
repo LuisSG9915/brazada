@@ -176,8 +176,14 @@ describe('integración pública y aislamiento de R2', () => {
   it('runR2OrphanGc solo inspecciona env.PHOTOS y nunca EXERCISE_VIDEOS', async () => {
     const photosList = vi.fn(async () => ({ objects: [], truncated: false }));
     const videosList = vi.fn(async () => ({ objects: [], truncated: false }));
-    const photosBucket = { list: photosList } as unknown as R2Bucket;
-    const videosBucket = { list: videosList } as unknown as R2Bucket;
+    const videosHead = vi.fn(async () => null);
+    const videosDelete = vi.fn(async () => {});
+    const photosBucket = {
+      list: photosList,
+      head: async () => null,
+      delete: async () => {},
+    } as unknown as R2Bucket;
+    const videosBucket = { list: videosList, head: videosHead, delete: videosDelete } as unknown as R2Bucket;
 
     await runR2OrphanGc(
       { DB: env.DB, PHOTOS: photosBucket, EXERCISE_VIDEOS: videosBucket } as Parameters<typeof runR2OrphanGc>[0],
@@ -186,5 +192,7 @@ describe('integración pública y aislamiento de R2', () => {
 
     expect(photosList).toHaveBeenCalledTimes(1);
     expect(videosList).not.toHaveBeenCalled();
+    expect(videosHead).not.toHaveBeenCalled();
+    expect(videosDelete).not.toHaveBeenCalled();
   });
 });

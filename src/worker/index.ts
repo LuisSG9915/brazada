@@ -7,6 +7,7 @@ import { processPendingDeletions } from './account/pending';
 import { reapplyDeletions } from './account/restore-guard';
 import { uxRoutes, UX_RETENTION_DAYS } from './ux-counters';
 import { clientErrorRoutes, CLIENT_ERRORS_RETENTION_DAYS, recordServerError } from './client-errors';
+import { runPhotoCopy } from './photo-copy';
 import { statusRoutes } from './status';
 import { feedbackRoutes, FEEDBACK_RETENTION_DAYS } from './feedback';
 import { requireUser } from './auth/session';
@@ -184,6 +185,8 @@ export default {
     if ((t.getUTCDay() === 1 || t.getUTCDay() === 2) && t.getUTCHours() === 10 && t.getUTCMinutes() < 15) {
       ctx.waitUntil(safeWait(env.DB, 'weekly-tdee', runWeeklyTdee(env)));
     }
+    // Cada hora se copian las fotos nuevas al almacén de respaldo.
+    if (t.getUTCMinutes() < 15) ctx.waitUntil(safeWait(env.DB, 'photo-copy', runPhotoCopy(env, { now: t })));
     if (t.getUTCHours() === 9 && t.getUTCMinutes() < 15) {
       ctx.waitUntil(safeWait(env.DB, 'portion-calibration', recalcPortionCalibration(env.DB)));
       ctx.waitUntil(safeWait(env.DB, 'purge-expired-auth', purgeExpiredAuth(env.DB, t.toISOString())));

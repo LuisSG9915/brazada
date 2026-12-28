@@ -165,7 +165,8 @@ export function Privacidad() {
           se muestran con tu sesión; quien administra el servidor podría tener acceso técnico a ellas. No se analizan
           con inteligencia artificial, no se envían al Coach y no se comparten. Antes de subirlas quitamos los
           metadatos, incluida la ubicación. Puedes descargar o borrar cada una, o borrarlas todas y retirar el permiso,
-          en Medidas.
+          en Medidas. Guardamos una copia de seguridad privada de tus fotos, también las de comida, por si se pierden
+          por un error; cuando borras una, su copia se elimina en 30 días como máximo.
         </p>
         <p>
           <strong>Menores de edad.</strong> Tali Fitness es solo para personas de 18 años o más y no está dirigida a

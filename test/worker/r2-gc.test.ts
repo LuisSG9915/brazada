@@ -18,6 +18,9 @@ function fakeR2(initial: FakeObj[]) {
   const listCalls: { cursor?: string; limit?: number }[] = [];
 
   const bucket = {
+    async head(key: string) {
+      return store.get(key) ?? null;
+    },
     async list(opts?: { cursor?: string; limit?: number }) {
       listCalls.push({ cursor: opts?.cursor, limit: opts?.limit });
       const all = [...store.values()].sort((a, b) => a.key.localeCompare(b.key));

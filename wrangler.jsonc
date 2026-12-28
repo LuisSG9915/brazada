@@ -19,6 +19,7 @@
   ],
   "r2_buckets": [
     { "binding": "PHOTOS", "bucket_name": "brazada-fotos" },
+    { "binding": "PHOTOS_COPY", "bucket_name": "brazada-fotos-copia" },
     { "binding": "EXERCISE_VIDEOS", "bucket_name": "brazada-videos" },
   ],
   "ai": { "binding": "AI" },

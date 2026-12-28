@@ -4,6 +4,7 @@ import { addDays } from '../shared/dates';
 import type { AiSpendDay, ErrorGroup, StatusReport } from '../shared/status';
 import { aiBudgetUsd } from './ai/budget';
 import { CLIENT_ERRORS_RETENTION_DAYS, SERVER_APP } from './client-errors';
+import { photoStatus } from './photo-copy';
 import { onlyReviewers } from './foods/review';
 
 const SPEND_DAYS = 14;
@@ -34,5 +35,6 @@ statusRoutes.get('/', onlyReviewers, async (c) => {
   return c.json({
     ai: { budget_usd, paused: today.cost_usd >= budget_usd, today, days },
     errors: { last_24h: (recent!.results[0] as { n: number }).n, groups: groups!.results as ErrorGroup[] },
+    photos: await photoStatus(c.env),
   } satisfies StatusReport);
 });

@@ -186,7 +186,10 @@ export function ProgressPhotos({
           <ul>
             <li>Solo se abren con tu sesión. Quien administra el servidor podría tener acceso técnico a ellas.</li>
             <li>No se analizan con inteligencia artificial ni se envían al Coach.</li>
-            <li>Puedes borrarlas cuando quieras. No hay copia de respaldo: descarga las que no quieras perder.</li>
+            <li>
+              Puedes borrarlas cuando quieras. Desaparecen de tu cuenta al momento y de nuestra copia de seguridad
+              privada en 30 días como máximo.
+            </li>
           </ul>
           <label class="check-row">
             <input type="checkbox" checked={ok} onChange={(e) => setOk((e.target as HTMLInputElement).checked)} />{' '}
@@ -392,7 +395,10 @@ export function ProgressPhotos({
       {(consent || photos.length > 0) &&
         (confirm === 'todas' ? (
           <div class="goal-actions">
-            <p>Se borran {photos.length} fotos de todas las poses y se retira tu permiso. No se pueden recuperar.</p>
+            <p>
+              Se borran {photos.length} fotos de todas las poses y se retira tu permiso. Ya no podrás verlas ni
+              descargarlas.
+            </p>
             <button
               type="button"
               class="btn danger"

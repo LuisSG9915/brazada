@@ -18,6 +18,8 @@ const when = (iso: string) =>
     new Date(iso),
   );
 
+const copyLate = (last: { at: string } | null) => !last || Date.now() - Date.parse(last.at) > 3 * 3_600_000;
+
 /** Gasto de IA y errores recientes de toda la app, para quien revisa. */
 export function Estado() {
   const [report, setReport] = useState<StatusReport | null>(null);
@@ -81,6 +83,26 @@ export function Estado() {
                   </div>
                 ))}
               </dl>
+            )}
+          </section>
+          <section class="card" aria-label="Copia de fotos">
+            <h2>Copia de fotos</h2>
+            {copyLate(report.photos.last) && (
+              <p class="banner banner-alert" role="alert">
+                {report.photos.last
+                  ? 'La copia lleva más de 3 horas sin correr. Revisa los errores de abajo.'
+                  : 'Las fotos no tienen copia todavía.'}
+              </p>
+            )}
+            {report.photos.last && (
+              <p>
+                {`Última: ${when(report.photos.last.at)} · ${report.photos.last.total} fotos${report.photos.last.pending ? ` · faltan ${report.photos.last.pending}` : ''}`}
+              </p>
+            )}
+            {report.photos.cleanup_paused && (
+              <p class="banner" role="status">
+                La limpieza de fotos sin registro está en pausa.
+              </p>
             )}
           </section>
           <section class="card" aria-label="Errores">
