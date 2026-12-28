@@ -27,7 +27,6 @@ const HAPTIC: Record<Step['kind'], PhaseType> = {
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export const isClosing = (s: IntenseState): boolean => s.stepRemainingMs === s.remainingMs;
 /** En Apnea, los últimos segundos antes de aguantar son para tomar aire. */
 export const isInhaleCue = (s: IntenseState, next: Step | undefined): boolean =>
   s.step.kind === 'normal' && next?.kind === 'retener' && s.stepRemainingMs <= INHALE_CUE_MS;
@@ -54,10 +53,14 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
     countdownEnd: 0,
     last: null as IntenseState | null,
     lastAt: 0,
+    lastWallAt: 0,
     viewKey: '',
     signalKey: '',
     still: false,
   });
+
+  /** En algunos teléfonos `performance.now` se detiene al dormir: también se mira la hora. */
+  const slept = () => Math.max(performance.now() - e.current.lastAt, Date.now() - e.current.lastWallAt) > ASLEEP_MS;
 
   const go = (s: IntenseStage) => {
     e.current.stage = s;
@@ -89,6 +92,7 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
     r.signalKey = key;
     playHaptic(newStep || !inner ? HAPTIC[st.step.kind] : inner, opts.current.haptics);
     if (!opts.current.bell) return;
+    retryAudio(); // el sistema pudo suspender el audio a mitad
     if (newStep || !inner) sound().bell('start');
     else sound().phaseChime(inner);
   };
@@ -99,6 +103,7 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
     const st = r.session.state();
     r.last = st;
     r.lastAt = performance.now();
+    r.lastWallAt = Date.now();
     if (st.done) return finish(st, true);
     const cue = isInhaleCue(st, r.steps[st.stepIdx + 1]);
     signal(st, cue);
@@ -123,13 +128,14 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
         else {
           r.session!.start();
           r.lastAt = now;
+          r.lastWallAt = Date.now();
           if (opts.current.bell) sound().start('campana');
           go('running');
           draw();
           return;
         }
       } else if (r.stage === 'running') {
-        if (now - r.lastAt > ASLEEP_MS) return finish(r.last, false);
+        if (slept()) return finish(r.last, false);
         draw();
       }
       if (e.current.stage === 'countdown' || e.current.stage === 'running') id = requestAnimationFrame(tick);
@@ -147,7 +153,7 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
         setAudioBlocked(false);
         go('idle');
       } else if (r.stage === 'running') {
-        finish(performance.now() - r.lastAt > ASLEEP_MS ? r.last : r.session!.state(), false);
+        finish(slept() ? r.last : r.session!.state(), false);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -156,7 +162,7 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
 
   useEffect(() => () => soundRef.current?.stop(), []);
 
-  /** Dentro de un toque: el navegador solo deja arrancar el audio así. */
+  /** Activa el audio y avisa si no se pudo. La primera vez, dentro de un toque: el navegador solo lo deja así. */
   const retryAudio = () => {
     if (!opts.current.bell) return;
     void sound()

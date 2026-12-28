@@ -234,3 +234,30 @@ it('con movimiento reducido el círculo no se mueve y queda el contador', () => 
   expect(phase()).toBe('Exhala corto');
   expect(hint()).toBe('5 de 30');
 });
+
+it('si el audio se apaga a mitad, lo dice en el siguiente paso', async () => {
+  begin({ id: 'rondas' }, 60);
+  await act(async () => {});
+  expect(button('Audio bloqueado — toca para activar')).toBeNull();
+  sound.prepare.mockResolvedValue(false);
+  tick(31_000);
+  await act(async () => {});
+  expect(phase()).toBe('Sin aire');
+  expect(button('Audio bloqueado — toca para activar')).toBeTruthy();
+});
+
+it('si el reloj interno se detuvo mientras el teléfono dormía, también termina', () => {
+  begin({ id: 'rondas' }, 100);
+  vi.setSystemTime(Date.now() + 300_000); // solo avanza la hora del teléfono
+  tick(100);
+  expect(onFinish).toHaveBeenCalledTimes(1);
+  expect(Math.abs(onFinish.mock.calls[0][0].activeMs - 100_000)).toBeLessThan(500);
+});
+
+it('el foco empieza en «Parar» y vuelve ahí al soltar', () => {
+  begin({ id: 'rondas' }, 95);
+  expect(document.activeElement).toBe(button('Parar'));
+  button('Respirar ya')!.focus();
+  click('Respirar ya');
+  expect(document.activeElement).toBe(button('Parar'));
+});

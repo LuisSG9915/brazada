@@ -59,6 +59,7 @@ export function RespiracionIntensa() {
   const [waitMs, setWaitMs] = useState(0);
   const [summary, setSummary] = useState<IntenseSummary | null>(null);
   const [mood, setMood] = useState<number | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const row = useRef<Record<string, unknown> | null>(null);
 
   useEffect(() => {
@@ -73,10 +74,14 @@ export function RespiracionIntensa() {
     onFinish: (s) => {
       setSummary(s);
       setMood(null);
-      setConfirmed(NONE_CONFIRMED);
       void persist(s);
     },
   });
+
+  // El final no es una región viva: con el foco en el título, el lector lo lee.
+  useEffect(() => {
+    if (run.stage === 'done') titleRef.current?.focus();
+  }, [run.stage]);
 
   // Apnea se libera sola al cumplirse la espera, sin salir de la pantalla.
   useEffect(() => {
@@ -138,6 +143,9 @@ export function RespiracionIntensa() {
     noteIntenseStart(id, now);
     setSummary(null);
     run.start(buildSteps(id, holdSec));
+    // La confirmación y la retención valen para una sola vez, también si la cuenta se cancela.
+    setConfirmed(NONE_CONFIRMED);
+    setHoldSec(30);
   }
 
   if (id && (run.stage === 'countdown' || run.stage === 'running')) return <IntenseSessionView run={run} id={id} />;
@@ -151,7 +159,9 @@ export function RespiracionIntensa() {
           </div>
         </header>
         <section class="card breath-summary" aria-label="Final de la práctica">
-          <h2>{summary.completed ? 'Práctica completada' : 'Práctica terminada'}</h2>
+          <h2 ref={titleRef} tabIndex={-1}>
+            {summary.completed ? 'Práctica completada' : 'Práctica terminada'}
+          </h2>
           <p>Quédate sentado/a un momento antes de levantarte.</p>
           {summary.activeMs < MIN_SAVE_MS ? (
             <p class="muted">Menos de 30 segundos: no se guardó.</p>
@@ -260,10 +270,11 @@ export function RespiracionIntensa() {
                 </>
               )}
 
-              {!bell && !haptics && (
+              {!haptics && (
                 <p class="breath-care-note" role="note">
-                  Con sonido y vibración apagados, no cierres los ojos: no sabrás cuándo termina cada paso. Puedes
-                  activarlos en los Ajustes de Respiración.
+                  {bell
+                    ? 'Sin vibración, no cierres los ojos: si el sonido falla, no sabrás cuándo termina cada paso.'
+                    : 'Con sonido y vibración apagados, no cierres los ojos: no sabrás cuándo termina cada paso. Puedes activarlos en los Ajustes de Respiración.'}
                 </p>
               )}
 

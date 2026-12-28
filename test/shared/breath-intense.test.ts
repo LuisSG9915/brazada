@@ -107,3 +107,19 @@ it('cuenta respiraciones y retenciones de cada práctica', () => {
 it('Apnea retiene con aire', () => {
   expect(at('apnea').to(121)).toMatchObject({ step: { kind: 'retener' }, level: 1, canRelease: true });
 });
+
+it('reconoce el cierre aunque el reloj dé fracciones', () => {
+  for (let k = 0; k < 200; k++) {
+    let t = 0.1 + k * 0.037;
+    const s = createIntenseSession({ steps: buildSteps('apnea', 30), now: () => t });
+    s.start();
+    for (let i = 0; i < 30 && !s.state().last; i++) {
+      t += s.state().step.kind === 'retener' ? 7.3331 + k / 7 : s.state().stepRemainingMs + 0.0137;
+      s.release();
+    }
+    t += 1234.567;
+    expect(s.state()).toMatchObject({ last: true, step: { kind: 'normal', ms: 60_000 } });
+  }
+  const { to } = at('apnea');
+  expect(to(1).last).toBe(false);
+});

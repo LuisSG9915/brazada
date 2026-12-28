@@ -223,3 +223,45 @@ it('Atrás a media retención termina y muestra el final, sin salir', async () =
   expect(window.location.pathname).toBe('/respiracion/intensas');
   expect(save.mock.calls[0][1]).toMatchObject({ pattern: 'rondas', cycles: 30 });
 });
+
+it('si la app pasa al fondo durante la cuenta, hay que confirmar otra vez y la retención vuelve a 30 s', async () => {
+  await open();
+  click(/Rondas con retención/);
+  click('90 s');
+  accept();
+  click('Empezar');
+  await run(1);
+  let state = 'hidden';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  state = 'visible';
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  delete (document as any).visibilityState;
+  expect(boxes().map((b) => b.checked)).toEqual([false, false]);
+  expect(button('30 s')!.getAttribute('aria-pressed')).toBe('true');
+  expect(button('Empezar')!.disabled).toBe(true);
+});
+
+it('solo con sonido, avisa que tampoco se cierren los ojos', async () => {
+  savePrefs({ ...loadPrefs(), soundscape: 'campana', sound: true, haptics: true }); // aquí no se puede vibrar
+  await open();
+  click(/Rondas con retención/);
+  expect(body()).toContain('Sin vibración, no cierres los ojos');
+});
+
+it('al terminar, el foco va al título del final', async () => {
+  await open();
+  await begin(/Kapalabhati/);
+  await run(240);
+  expect(document.activeElement?.textContent).toBe('Práctica completada');
+});
+
+it('mientras falta leer las condiciones no se ve nada', async () => {
+  mocks.care = null;
+  await open();
+  for (const l of LABELS) expect(body()).not.toContain(l);
+});

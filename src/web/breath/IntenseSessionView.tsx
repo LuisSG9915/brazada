@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'preact/hooks';
 import { INTENSE, type IntenseId } from '../../shared/breath/intense';
 import type { IntenseState } from '../../shared/breath/intense-session';
 import { PHASE_TEXT } from './BreathSessionView';
-import { isClosing, type useIntenseRun } from './use-intense-run';
+import type { useIntenseRun } from './use-intense-run';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -24,7 +25,7 @@ function stepText(id: IntenseId, st: IntenseState, inhaleCue: boolean): StepText
     case 'recuperar':
       return { title: phase, hint: 'Un respiro completo', spoken: phase };
     case 'normal': {
-      const hint = isClosing(st)
+      const hint = st.last
         ? 'Quédate donde estás'
         : id === 'apnea'
           ? 'No respires de más para aguantar'
@@ -47,11 +48,18 @@ export function IntenseSessionView({ run, id }: { run: ReturnType<typeof useInte
   const text = running ? stepText(id, st, run.inhaleCue) : null;
   const round = running ? roundText(id, st) : '';
 
+  // «Respirar ya» aparece y desaparece: el foco no debe quedarse sin sitio.
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const canRelease = running && st.canRelease;
+  useEffect(() => {
+    if (!canRelease) stopRef.current?.focus();
+  }, [canRelease]);
+
   return (
     <main class="breath-run intense-run">
       <div class="intense-top">
         <span class="breath-pattern-pill">{INTENSE[id].label}</span>
-        <button type="button" class="btn" onClick={run.stop}>
+        <button type="button" class="btn" ref={stopRef} onClick={run.stop}>
           Parar
         </button>
       </div>
@@ -86,7 +94,7 @@ export function IntenseSessionView({ run, id }: { run: ReturnType<typeof useInte
       )}
 
       <div class="intense-release">
-        {running && st.canRelease && (
+        {canRelease && (
           <button type="button" class="btn primary" onClick={run.release}>
             Respirar ya
           </button>

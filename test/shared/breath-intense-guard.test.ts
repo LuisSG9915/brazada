@@ -12,6 +12,8 @@ it('solo entra una persona adulta confirmada y sin condiciones marcadas', () => 
   expect(intenseAccess(true, breathCareFrom('["embarazo"]'))).toBe('perfil');
   expect(intenseAccess(true, breathCareFrom('["hipertension"]'))).toBe('perfil');
   expect(intenseAccess(true, CARE_UNREADABLE)).toBe('sin_dato');
+  expect(intenseAccess(null, CARE_UNREADABLE)).toBe('sin_dato'); // falló la lectura, no la edad
+  expect(intenseAccess(false, CARE_UNREADABLE)).toBe('no_adulto');
   expect(intenseAccess(true, libre)).toBe('ok');
 });
 

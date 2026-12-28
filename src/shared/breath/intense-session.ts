@@ -22,6 +22,8 @@ export type IntenseState = {
   elapsedMs: number;
   remainingMs: number;
   done: boolean;
+  /** Es el paso de cierre. */
+  last: boolean;
   /** Respiraciones completas en los pasos `respirar`. */
   breaths: number;
   /** Retenciones iniciadas, sin contar la de recuperación. */
@@ -64,6 +66,7 @@ export function createIntenseSession(o: { steps: Step[]; now?: () => number }): 
       elapsedMs,
       remainingMs: total - elapsedMs,
       done,
+      last: stepIdx === steps.length - 1,
       breaths: breathing.reduce((sum, [s, ms]) => sum + cyclesIn(s, ms), 0),
       holds: steps.slice(0, stepIdx + 1).filter((s) => s.kind === 'retener').length,
     };

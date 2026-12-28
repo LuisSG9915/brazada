@@ -6,6 +6,8 @@ export type IntenseAccess = 'cargando' | 'no_adulto' | 'perfil' | 'sin_dato' | '
 /** `adult` null: no hay fecha de nacimiento o no se pudo leer. */
 export function intenseAccess(adult: boolean | null | 'loading', care: BreathCare | null): IntenseAccess {
   if (adult === 'loading') return 'cargando';
+  // Sin edad y sin condiciones legibles, lo que falló es la lectura.
+  if (adult === null && care?.holds === 'sin_dato') return 'sin_dato';
   if (adult !== true) return 'no_adulto';
   if (!care) return 'cargando';
   if (care.holds === 'evitar') return 'perfil';
