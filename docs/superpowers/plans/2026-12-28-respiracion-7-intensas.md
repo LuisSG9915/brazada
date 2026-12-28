@@ -63,7 +63,7 @@
 **Interfaces:**
 - Produces: `INTENSE_IDS = ['rondas', 'apnea', 'kapalabhati', 'conectada'] as const`; `type IntenseId`; `INTENSE: Record<IntenseId, { label: string; description: string; risk: string; hasHold: boolean }>`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 - Esquema: acepta cada id de `INTENSE_IDS` y sigue rechazando `'otro'`.
 - Esquema: `PATTERN_IDS` no contiene ningún id de `INTENSE_IDS`.
@@ -71,12 +71,12 @@
 - Historial: una fila `kapalabhati` se muestra como «Kapalabhati», y una `rondas`, como «Rondas con retención».
 - Worker: una fila `practice_log` con `pattern: 'apnea'` se sincroniza y vuelve igual, con `practiceMut`, que ya está en ese archivo.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/shared/practice-log-schema.test.ts test/shared/breath-link.test.ts test/web/respiracion.test.tsx; npx vitest run test/worker/sync.test.ts`
 Expected: FAIL por el módulo que falta y el id rechazado.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 `pattern: z.enum([...PATTERN_IDS, ...INTENSE_IDS])`. `patternTitle` busca en `BREATH_PATTERNS` y luego en `INTENSE`. Donde la pantalla de Respiración pasa `savedRow.pattern` a funciones de `PatternId`, usa su `patternId`, que es el mismo ritmo.
 
@@ -89,12 +89,12 @@ Expected: FAIL por el módulo que falta y el id rechazado.
 
 `hasHold` es `true` en `rondas` y `apnea`.
 
-- [ ] **Step 4: Comprobar que pasan**
+- [x] **Step 4: Comprobar que pasan**
 
 Run: el comando del paso 2 y `npm run check`
 Expected: PASS y sin errores de tipos.
 
-- [ ] **Step 5: Commit** — `feat(respiracion): guarda y nombra las prácticas intensas`
+- [x] **Step 5: Commit** — `feat(respiracion): guarda y nombra las prácticas intensas`
 
 ### Task 2: Pasos y reloj
 
@@ -134,7 +134,7 @@ export type IntenseSession = { start(): void; release(): void; state(): IntenseS
 export function createIntenseSession(o: { steps: Step[]; now?: () => number }): IntenseSession;
 ```
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 ```ts
 it.each([
@@ -172,12 +172,12 @@ Reloj, con `now` controlado y Rondas de 30 s:
 - Un salto de reloj de 200 s cae en el paso correcto. Uno mayor que el total da `done: true`, `elapsedMs` igual al total y `breaths: 90`.
 - Conectada completa: `breaths: 75`, `holds: 0`. Kapalabhati: `breaths: 90`. Apnea: `breaths: 0`, `holds: 6`.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/shared/breath-intense.test.ts`
 Expected: FAIL por módulos o funciones que faltan.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 Fases en ms:
 
@@ -190,12 +190,12 @@ Fases en ms:
 
 Descansos entre rondas: 15 s en Rondas y 45 s en Kapalabhati; ninguno después de la última, solo el cierre de 60 s. `release()` guarda como duración del paso el tiempo ya transcurrido en él, y todo lo demás sale de sumar duraciones. `stateAt` no valida límites, así que sirve para estas fases sin tocar `phases.ts`.
 
-- [ ] **Step 4: Comprobar que pasan**
+- [x] **Step 4: Comprobar que pasan**
 
 Run: el mismo comando.
 Expected: PASS.
 
-- [ ] **Step 5: Commit** — `feat(respiracion): reloj por pasos para las prácticas intensas`
+- [x] **Step 5: Commit** — `feat(respiracion): reloj por pasos para las prácticas intensas`
 
 ### Task 3: Quién puede entrar y espera de Apnea
 
@@ -217,7 +217,7 @@ export function noteIntenseStart(id: IntenseId, now?: number): void; // Apnea no
 export function lastFastAt(now?: number): number | null;
 ```
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 - `intenseAccess`: `loading` o `care` nulo da `cargando`; `false` o `null` da `no_adulto`, aunque `care` siga cargando; `evitar` da `perfil`; `sin_dato` da `sin_dato`; adulto con `libre` da `ok`.
 - `apneaWaitMs(null, t)` es 0; justo al iniciar, 1 800 000; a los 29:59, 1000; a los 30:00, 0; con una hora futura, nunca más de 1 800 000.
@@ -225,16 +225,16 @@ export function lastFastAt(now?: number): number | null;
 - Almacén: con texto dañado, lectura que falla u hora futura devuelve `now` y lo guarda como nueva hora. Una segunda lectura 10 min después devuelve la misma hora, así que la espera termina.
 - Almacén: si `setItem` falla, la hora se conserva en memoria mientras la app siga abierta.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/shared/breath-intense-guard.test.ts test/web/intense-store.test.ts`
 Expected: FAIL por módulos que faltan.
 
-- [ ] **Step 3: Implementar** con la clave `breath-intense-last` y milisegundos desde 1970.
+- [x] **Step 3: Implementar** con la clave `breath-intense-last` y milisegundos desde 1970.
 
-- [ ] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
+- [x] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
 
-- [ ] **Step 5: Commit** — `feat(respiracion): límites de acceso a las prácticas intensas`
+- [x] **Step 5: Commit** — `feat(respiracion): límites de acceso a las prácticas intensas`
 
 ### Task 4: La práctica en marcha
 
@@ -262,7 +262,7 @@ export function useIntenseRun(o: {
 export function IntenseSessionView(p: { run: ReturnType<typeof useIntenseRun>; id: IntenseId }): JSX.Element;
 ```
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 Con los mismos dobles de audio y relojes falsos de `test/web/respiracion.test.tsx`:
 
@@ -277,12 +277,12 @@ Con los mismos dobles de audio y relojes falsos de `test/web/respiracion.test.ts
 - El lector anuncia cada cambio de paso una vez; no lee segundos ni respiraciones.
 - Con movimiento reducido, el círculo no se escala y se lee «Respiración 5 de 30».
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/web/intense-run.test.tsx`
 Expected: FAIL por módulos que faltan.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 Audio: `prepare()` dentro del toque, `start('campana')`, `bell('start')` al cambiar de paso y `bell('end')` al completar. Vibración al cambiar de paso: `hold` en retención, `inhale` en respirar y recuperar, `exhale` en normal.
 
@@ -303,9 +303,9 @@ Texto principal y ayuda de cada paso:
 
 La cabecera muestra «Ronda 2 de 3» o «Retención 2 de 6». «Respirar ya» ocupa todo el ancho abajo, con al menos 5 rem de alto; «Parar» queda arriba y separado, para no confundirlos con los ojos cerrados. A 320 px deben caber ambos sin desplazarse.
 
-- [ ] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
+- [x] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
 
-- [ ] **Step 5: Commit** — `feat(respiracion): sesión guiada para prácticas intensas`
+- [x] **Step 5: Commit** — `feat(respiracion): sesión guiada para prácticas intensas`
 
 ### Task 5: Pantalla, aviso y guardado
 
@@ -317,7 +317,7 @@ La cabecera muestra «Ronda 2 de 3» o «Retención 2 de 6». «Respirar ya» oc
 **Interfaces:**
 - Consumes: todo lo anterior; `isConfirmedAdultProfile`, `useBreathCare`, `loadPrefs`, `hapticsSupported`, `save`, `syncNow`, `MoodRow`, `CRISIS_RESOURCES_LINE`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 Acceso:
 
@@ -349,12 +349,12 @@ Entrada:
 - `/respiracion?p=rondas&t=sos&go=1` abre Coherente 5.5 sin empezar.
 - `parentRouteFor('/respiracion/intensas')` es `/respiracion`.
 
-- [ ] **Step 2: Comprobar que fallan**
+- [x] **Step 2: Comprobar que fallan**
 
 Run: `npx bun test --isolate test/web/respiracion-intensa.test.tsx test/web/respiracion.test.tsx test/web/back-navigation.test.tsx`
 Expected: FAIL por la pantalla, el enlace y la ruta que faltan.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
 
 Textos de las casillas:
 
@@ -363,9 +363,9 @@ Textos de las casillas:
 
 `noteIntenseStart` se llama al tocar «Empezar», antes de la cuenta. El manejador de arranque vuelve a comprobar acceso, casillas y espera de Apnea; no confía solo en el botón desactivado. `minutes` y `duration_sec` se calculan como en `persist` de `Respiracion.tsx`. La ruta se carga con `lazy`, junto a la de Respiración. El enlace va después del historial.
 
-- [ ] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
+- [x] **Step 4: Comprobar que pasan** con el mismo comando. Expected: PASS.
 
-- [ ] **Step 5: Commit** — `feat(respiracion): pantalla de prácticas intensas con aviso y confirmación`
+- [x] **Step 5: Commit** — `feat(respiracion): pantalla de prácticas intensas con aviso y confirmación`
 
 ### Task 6: Textos legales y verificación
 
@@ -373,30 +373,30 @@ Textos de las casillas:
 - Modify: `src/web/screens/AvisoSalud.tsx`, `src/web/screens/Privacidad.tsx`, `docs/superpowers/specs/2026-12-28-respiracion-ritmos-e-intensas-design.md`
 - Test: `test/web/legal-respiracion.test.tsx`
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
 
 Las dos pantallas contienen exactamente:
 
 - Aviso de salud: «Las prácticas intensas (Rondas con retención, Apnea en seco, Kapalabhati y Respiración conectada) son opcionales y solo para personas adultas. Pueden causar mareo, calambres o pérdida del conocimiento sin aviso. En el agua o manejando pueden ser mortales. No las hagas a solas ni con problemas del corazón o pulmonares, presión alta, epilepsia, glaucoma, pánico, embarazo, cirugía reciente o desmayos previos. Los límites de la app son prudentes, pero no eliminan el riesgo.»
 - Privacidad: «La hora de tu última práctica intensa se queda solo en tu teléfono, para no ofrecerte Apnea justo después.»
 
-- [ ] **Step 2: Comprobar que fallan, agregar los textos y comprobar que pasan**
+- [x] **Step 2: Comprobar que fallan, agregar los textos y comprobar que pasan**
 
 Run: `npx bun test --isolate test/web/legal-respiracion.test.tsx`
 Expected: primero FAIL y luego PASS.
 
-- [ ] **Step 3: Anotar en el diseño** las seis «Decisiones de este plan», en su sección 11.
+- [x] **Step 3: Anotar en el diseño** las seis «Decisiones de este plan», en su sección 11.
 
-- [ ] **Step 4: Suite completa**
+- [x] **Step 4: Suite completa**
 
 Run: `npm test && npm run check && npm run lint && npm run fmt:check && npm run build`
 Expected: todo pasa.
 
-- [ ] **Step 5: Revisar en el navegador**
+- [x] **Step 5: Revisar en el navegador**
 
 A 320 × 640, en claro y oscuro: aviso completo, retención con «Respirar ya» y «Parar» visibles, Kapalabhati con y sin movimiento reducido, y final. Nada se corta ni se desplaza durante la práctica.
 
-- [ ] **Step 6: Marcar las tareas y hacer commit** — `docs(respiracion): textos legales y cierre de las prácticas intensas`
+- [x] **Step 6: Marcar las tareas y hacer commit** — `docs(respiracion): textos legales y cierre de las prácticas intensas`
 
 ## Pendiente a mano
 
