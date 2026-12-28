@@ -2,6 +2,7 @@ import { it, expect } from 'vitest';
 import {
   hasPregnancyOrLactation,
   matchesAllergens,
+  mayContainAllergens,
   parseAllergies,
   parseConditions,
   serializeAllergies,
@@ -53,4 +54,15 @@ it('dailyTargets ignora el déficit si hay embarazo o lactancia', () => {
     safety_override: true,
     goal_adjust: 0,
   });
+});
+
+it('avisa de platillos que suelen llevar el alérgeno sin decirlo en su nombre', () => {
+  const all = ['leche', 'huevo', 'trigo', 'cacahuate', 'nueces', 'pescado', 'mariscos'];
+  expect(mayContainAllergens('Mazapán', all)).toContain('cacahuate');
+  expect(mayContainAllergens('Flan napolitano', all)).toEqual(expect.arrayContaining(['leche', 'huevo']));
+  expect(mayContainAllergens('Hot cakes', all)).toEqual(expect.arrayContaining(['leche', 'huevo', 'trigo']));
+  expect(mayContainAllergens('Ceviche', all)).toEqual(expect.arrayContaining(['pescado', 'mariscos']));
+  expect(mayContainAllergens('Pollo en mole', ['cacahuate'])).toEqual(['cacahuate']);
+  expect(mayContainAllergens('Manzana', all)).toEqual([]);
+  expect(mayContainAllergens('Huevo cocido', ['huevo'])).toEqual([]);
 });

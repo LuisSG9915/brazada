@@ -1,5 +1,5 @@
 import type { ConditionId } from './clinical';
-import { srpe } from './load';
+import { defaultRpe, srpe } from './load';
 import type { ConstraintCode, DerivedConstraints, WorkoutHistoryRow } from './readiness';
 import { ADULT_AGE } from './safety';
 
@@ -72,18 +72,12 @@ type TodayRow = Pick<WorkoutHistoryRow, 'local_date' | 'duration_min' | 'rpe' | 
 
 /** Lo que ya se entrenó en `date`. No se usa si lo entrenado es justo lo que se había sugerido. */
 export function withTodayTraining(c: DerivedConstraints, rows: readonly TodayRow[], date: string): DerivedConstraints {
-  const total = (list: readonly TodayRow[], rpe: number) =>
-    list.reduce((sum, w) => sum + (w.load_srpe ?? srpe(w.rpe ?? rpe, w.duration_min || 0)), 0);
+  const total = (list: readonly TodayRow[]) =>
+    list.reduce((sum, w) => sum + (w.load_srpe ?? srpe(w.rpe ?? defaultRpe(w.activity), w.duration_min || 0)), 0);
   const today = rows.filter((w) => w.local_date === date);
-  const trained = total(
-    today.filter((w) => w.activity !== 'caminata'),
-    5,
-  );
+  const trained = total(today.filter((w) => w.activity !== 'caminata'));
   // Caminar mucho suaviza lo que sigue, pero no quita el entreno del día.
-  const walked = total(
-    today.filter((w) => w.activity === 'caminata'),
-    3,
-  );
+  const walked = total(today.filter((w) => w.activity === 'caminata'));
   if (trained >= TODAY_HARD_LOAD) {
     return limit(c, {
       codes: ['entreno_fuerte_hoy', 'solo_recuperacion'],

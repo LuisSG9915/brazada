@@ -122,7 +122,8 @@ it('parseMeal usa fallback semántico para reducir sin_coincidencia en platillos
   );
   expect(res.items).toHaveLength(1);
   expect(res.items[0].food_id).toBe('usda_2707823');
-  expect(res.items[0].flag).toBeUndefined();
+  // Un parecido por significado se ofrece, pero la persona lo confirma.
+  expect(res.items[0].flag).toBe('por_confirmar');
   expect(res.items[0].nutrients).not.toBeNull();
 });
 

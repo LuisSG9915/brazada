@@ -485,10 +485,9 @@ it('no estima con menos de 12 cubetas ni con una siesta de menos de 3 horas', ()
     dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(11).fill(55)) } }).resting_hr,
   ).toBeUndefined();
   expect(dayWith({ nightHr: { '2026-12-09': beats(NIGHT.startDate, 10, Array(12).fill(55)) } }).resting_hr).toBe(55);
+  // Una siesta ni siquiera cuenta como noche: sin más datos, ese día no se manda.
   const nap = s({ startDate: '2026-12-09T20:00:00Z', endDate: '2026-12-09T22:59:00Z' });
-  expect(
-    dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } }).resting_hr,
-  ).toBeUndefined();
+  expect(dayWith({ sleep: [nap], nightHr: { '2026-12-09': beats(nap.startDate, 5, Array(30).fill(55)) } })).toBeNull();
 });
 
 /** Noche de 7 h que terminó hace una hora, con FC cada 10 min; `over` cambia lo que responde un tipo de dato. */

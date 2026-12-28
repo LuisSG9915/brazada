@@ -10,6 +10,7 @@ import { isoForLocalDate } from '../../shared/dates';
 import { newId } from '../../shared/ids';
 import { NUTRIENT_KEYS, clampGrams, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import type { WeeklyBuffer } from '../../shared/targets';
+import { AllergenNote, useAllergies } from '../components/AllergenNote';
 import { DayCompleteToggle } from '../components/DayCompleteToggle';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
@@ -123,29 +124,41 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
     setGramsMap((prev) => ({ ...prev, [`${optIdx}:${itemIdx}`]: clampGrams(Math.round(parsed)).grams }));
   }
 
+  const [saveError, setSaveError] = useState(false);
+  const allergies = useAllergies();
   async function register(o: Option, idx: number) {
     setSaving(idx);
+    setSaveError(false);
     const items = currentItems(o, idx);
     const now = new Date();
     const mealId = newId();
-    await save('meal', {
-      id: mealId,
-      local_date: date,
-      slot: slotForTime(now.getHours(), now.getMinutes()),
-      input_mode: 'manual',
-      eaten_at: date === todayLocal() ? now.toISOString() : isoForLocalDate(date, getUserTz()),
-      raw_input: `Cerrar el día: ${o.name}`,
-      ...(res?.ai_run_id ? { ai_run_id: res.ai_run_id } : {}),
-    });
-    for (const i of items) {
-      await save('meal_item', {
-        id: newId(),
-        meal_id: mealId,
-        food_id: i.food_id ?? null,
-        recipe_id: i.recipe_id ?? null,
-        grams: i.grams,
-        ...i.nutrients,
+    try {
+      // Todo o nada: un fallo a la mitad dejaría una comida sin sus alimentos.
+      await localDb.transaction('rw', localDb.table('meal'), localDb.table('meal_item'), localDb.outbox, async () => {
+        await save('meal', {
+          id: mealId,
+          local_date: date,
+          slot: slotForTime(now.getHours(), now.getMinutes()),
+          input_mode: 'manual',
+          eaten_at: date === todayLocal() ? now.toISOString() : isoForLocalDate(date, getUserTz()),
+          raw_input: `Cerrar el día: ${o.name}`,
+          ...(res?.ai_run_id ? { ai_run_id: res.ai_run_id } : {}),
+        });
+        for (const i of items) {
+          await save('meal_item', {
+            id: newId(),
+            meal_id: mealId,
+            food_id: i.food_id ?? null,
+            recipe_id: i.recipe_id ?? null,
+            grams: i.grams,
+            ...i.nutrients,
+          });
+        }
       });
+    } catch {
+      setSaving(null);
+      setSaveError(true);
+      return;
     }
     uxFirstMeal();
     void syncNow().catch(() => undefined);
@@ -251,6 +264,11 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
           {!isGentleMode() && weeklyBuffer?.meaningful && weeklyBuffer.message && (
             <WeeklyBufferNote class="muted" message={weeklyBuffer.message} />
           )}
+          {saveError && (
+            <p class="error" role="alert">
+              No se pudo guardar en este teléfono. Inténtalo de nuevo.
+            </p>
+          )}
           {res.options.map((o, idx) => {
             const items = currentItems(o, idx);
             const totals = sumNutrients(items.map((i) => i.nutrients));
@@ -274,6 +292,7 @@ export function CerrarDia({ onDone = () => {} }: { onDone?: () => void }) {
                         onInput={(e) => updateGrams(idx, itemIdx, (e.currentTarget as HTMLInputElement).value)}
                       />{' '}
                       g <span>{i.name_es}</span>
+                      <AllergenNote name={i.name_es} allergies={allergies} />
                     </li>
                   ))}
                 </ul>

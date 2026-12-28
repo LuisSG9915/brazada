@@ -867,6 +867,29 @@ const BLOCKED_SHOULDER_IDS = new Set([
   'fx_Push_Up_to_Side_Plank',
   'fx_Plyo_Push-up',
   'fx_Handstand_Push-Ups',
+  // Colgarse o jalar el peso del cuerpo con el brazo arriba.
+  'ex_dominadas',
+  'ex_dominada_negativa',
+  'ex_dominada_escapular',
+  'ex_colgarse',
+  'ex_elev_piernas',
+  'fx_Chin-Up',
+  'fx_V-Bar_Pullup',
+  'fx_Band_Assisted_Pull-Up',
+  'fx_Hanging_Pike',
+  'fx_Wind_Sprints',
+  // Carga por encima de la cabeza, elevaciones del brazo y apoyo brusco en las manos.
+  'fx_Overhead_Slam',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Windmill',
+  'fx_Cuban_Press',
+  'fx_Dumbbell_Scaption',
+  'fx_Upright_Row_-_With_Bands',
+  'fx_Lateral_Raise_-_With_Bands',
+  'fx_Speed_Band_Overhead_Triceps',
+  'fx_Standing_Dumbbell_Triceps_Extension',
+  'ex_rueda',
+  'ex_burpees',
   ...AVOID_SHOULDER,
 ]);
 
@@ -912,6 +935,9 @@ const BLOCKED_KNEE_IDS = new Set([
   'fx_Running_Treadmill',
   'fx_Trail_Running_Walking',
   'fx_Stairmaster',
+  'fx_Kettlebell_Thruster',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Mountain_Climbers',
   ...AVOID_KNEE,
 ]);
 

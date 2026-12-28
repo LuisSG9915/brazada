@@ -11,7 +11,8 @@ data class HcStage(val stage: String, val start: Instant, val end: Instant) {
     val minutes: Long get() = Duration.between(start, end).toMinutes()
 }
 
-data class HcSleep(val start: Instant, val end: Instant, val stages: List<HcStage>)
+/** `source`: app que lo anotó (el reloj y el teléfono pueden registrar la misma noche). */
+data class HcSleep(val start: Instant, val end: Instant, val stages: List<HcStage>, val source: String = "")
 data class HcSample(val time: Instant, val value: Double)
 
 /** Datos leídos de Health Connect; `steps` ya viene agregado por día local (fecha → pasos). */
@@ -40,32 +41,81 @@ object HcPayload {
 
     private const val SLEEP_MERGE_GAP_MS = 60 * 60_000L
 
-    /** Une sesiones de una misma noche (hueco <= 60 min) y devuelve la tanda con más sueño; ante empate, la primera. */
-    internal fun pickNight(sessions: List<HcSleep>): HcSleep? {
-        val sorted = sessions.sortedBy { it.start }
-        val groups = ArrayList<MutableList<HcSleep>>()
-        for (s in sorted) {
-            val g = groups.lastOrNull()
-            val prev = g?.lastOrNull()
-            if (g != null && prev != null && Duration.between(prev.end, s.start).toMillis() <= SLEEP_MERGE_GAP_MS) g.add(s)
-            else groups.add(mutableListOf(s))
+    private fun sumMs(xs: List<HcSleep>) = xs.sumOf { spanMs(it) }
+
+    /** Tandas de sesiones separadas por 60 min o menos. */
+    private fun sleepRuns(sessions: List<HcSleep>): List<List<HcSleep>> {
+        val runs = ArrayList<MutableList<HcSleep>>()
+        var end = Instant.MIN
+        for (s in sessions.sortedWith(compareBy<HcSleep> { it.start }.thenByDescending { it.end })) {
+            if (runs.isNotEmpty() && s.start.toEpochMilli() - end.toEpochMilli() <= SLEEP_MERGE_GAP_MS) {
+                runs.last().add(s)
+                if (s.end.isAfter(end)) end = s.end
+            } else {
+                runs.add(mutableListOf(s))
+                end = s.end
+            }
         }
-        var best: List<HcSleep>? = null
-        var bestMs = -1L
-        for (g in groups) {
-            val ms = g.sumOf { Duration.between(it.start, it.end).toMillis() }
-            if (ms > bestMs) { best = g; bestMs = ms }
+        return runs
+    }
+
+    /** Quita lo que se encima dentro de una misma fuente. */
+    private fun withoutOverlaps(run: List<HcSleep>): List<HcSleep> {
+        val out = ArrayList<HcSleep>()
+        for (s in run) {
+            val prev = out.lastOrNull()
+            if (prev == null || !s.start.isBefore(prev.end)) out.add(s)
+            else if (s.end.isAfter(prev.end)) out.add(s.copy(start = prev.end, stages = s.stages.filter { !it.start.isBefore(prev.end) }))
         }
-        val b = best ?: return null
-        if (b.size == 1) return b[0]
-        val withStages = b.any { it.stages.isNotEmpty() }
+        return out
+    }
+
+    private fun hasStages(xs: List<HcSleep>) = xs.any { it.stages.isNotEmpty() }
+
+    /** Noches posibles; si varias apps anotaron el mismo sueño se usa una sola (misma regla que sleepCandidates en JS). */
+    private fun sleepCandidates(sessions: List<HcSleep>): List<List<HcSleep>> = sleepRuns(sessions).flatMap { run ->
+        val sources = run.groupBy { it.source }.values.map(::withoutOverlaps)
+        val top = sources.maxOf(::sumMs)
+        val usable = sources.filter { sumMs(it) * 2 >= top }
+        val pool = if (usable.any(::hasStages)) usable.filter(::hasStages) else usable
+        sleepRuns(pool.reduce { best, x -> if (sumMs(x) > sumMs(best)) x else best })
+    }
+
+    /** Une las sesiones de una tanda; el hueco entre ellas cuenta como "awake". */
+    private fun joinRun(run: List<HcSleep>): HcSleep {
+        if (run.size == 1) return run[0]
+        val withStages = hasStages(run)
         val stages = ArrayList<HcStage>()
-        b.forEachIndexed { i, s ->
-            if (i > 0 && withStages) stages.add(HcStage("awake", b[i - 1].end, s.start))
+        run.forEachIndexed { i, s ->
+            if (i > 0 && withStages && s.start.isAfter(run[i - 1].end)) stages.add(HcStage("awake", run[i - 1].end, s.start))
             stages.addAll(s.stages)
         }
-        return HcSleep(b.first().start, b.last().end, if (withStages) stages else emptyList())
+        return HcSleep(run.first().start, run.last().end, if (withStages) stages else emptyList(), run.first().source)
     }
+
+    /** Menos de 3 h y a mitad del día: es siesta, no la noche. */
+    private fun isNap(run: List<HcSleep>, zone: ZoneId): Boolean {
+        if (sumMs(run) >= RHR_MIN_NIGHT_MS) return false
+        val mid = Instant.ofEpochMilli((run.first().start.toEpochMilli() + run.last().end.toEpochMilli()) / 2)
+        return mid.atZone(zone).hour in 8..21
+    }
+
+    /** Noche de cada día local de despertar: la tanda con más sueño que termina ese día; ante empate, la primera. */
+    internal fun nightsByDay(zone: ZoneId, sessions: List<HcSleep>): Map<String, HcSleep> {
+        val best = LinkedHashMap<String, List<HcSleep>>()
+        for (run in sleepCandidates(sessions)) {
+            if (isNap(run, zone)) continue
+            val day = run.last().end.atZone(zone).toLocalDate().toString()
+            val cur = best[day]
+            if (cur == null || sumMs(run) > sumMs(cur)) best[day] = run
+        }
+        return best.mapValues { joinRun(it.value) }
+    }
+
+    /** Límites que acepta el servidor: un valor imposible se omite, no tumba el día. */
+    private const val MAX_NIGHT_MS = 16 * 3_600_000L
+    private const val MAX_STAGES = 400
+    private const val HRV_AFTER_WAKE_MS = 2 * 3_600_000L
 
     private const val RHR_MIN_NIGHT_MS = 3 * 3_600_000L // menos es siesta
     private const val RHR_BUCKET_MS = 5 * 60_000L
@@ -90,8 +140,7 @@ object HcPayload {
     fun nightsToEstimate(zone: ZoneId, sleep: List<HcSleep>, restingHr: List<HcSample>): Map<String, HcSleep> {
         fun dayOf(t: Instant) = t.atZone(zone).toLocalDate().toString()
         val measured = restingHr.map { dayOf(it.time) }.toSet()
-        return sleep.groupBy { dayOf(it.end) }.filterKeys { it !in measured }
-            .mapValues { pickNight(it.value)!! }.filterValues { spanMs(it) >= RHR_MIN_NIGHT_MS }
+        return nightsByDay(zone, sleep).filter { (day, n) -> day !in measured && spanMs(n) >= RHR_MIN_NIGHT_MS }
     }
 
     fun build(date: String, zone: ZoneId, d: HcDay): Map<String, Any>? {
@@ -100,9 +149,8 @@ object HcPayload {
         out["source"] = "health_connect"
         fun dayOf(t: Instant) = t.atZone(zone).toLocalDate().toString()
 
-        // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día. Las sesiones
-        // separadas por <= 60 min se unen y el hueco cuenta como "awake" (igual que pickNight en JS).
-        val sleep = pickNight(d.sleep.filter { dayOf(it.end) == date })
+        // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día.
+        val sleep = nightsByDay(zone, d.sleep)[date]?.takeIf { spanMs(it) in 1..MAX_NIGHT_MS }
         if (sleep != null) {
             fun mins(k: String) = sleep.stages.filter { s -> s.stage == k }.sumOf { s -> s.minutes }
             val deep = mins("deep"); val rem = mins("rem"); val light = mins("light"); val awake = mins("awake")
@@ -116,19 +164,24 @@ object HcPayload {
             if (rem > 0) s["rem_min"] = rem
             if (light > 0) s["light_min"] = light
             if (awake > 0) s["awake_min"] = awake
-            if (segs.isNotEmpty()) {
+            if (segs.isNotEmpty() && segs.size <= MAX_STAGES) {
                 s["awakenings"] = awakenings
                 s["stages"] = segs.map { listOf(it.stage, it.start.toString(), it.end.toString()) }
             }
             out["sleep"] = s
         }
 
-        val rhr = d.restingHr.filter { dayOf(it.time) == date }.map { it.value }
+        val rhr = d.restingHr.filter { dayOf(it.time) == date && it.value in 25.0..140.0 }.map { it.value }
         val estimated = if (rhr.isEmpty() && sleep != null) estimateRestingHr(sleep, d.nightHr[date].orEmpty()) else null
         if (rhr.isNotEmpty()) out["resting_hr"] = round(rhr.average())
         else if (estimated != null) out["resting_hr"] = estimated
 
-        val hrv = d.hrv.filter { dayOf(it.time) == date }.map { it.value }
+        // VFC: la medida durmiendo o, si no hay, la que el reloj escribe al despertar; sin noche, la del día.
+        val validHrv = d.hrv.filter { it.value in 1.0..300.0 }
+        val hrv = (if (sleep == null) validHrv.filter { dayOf(it.time) == date } else {
+            fun between(from: Instant, to: Instant) = validHrv.filter { !it.time.isBefore(from) && !it.time.isAfter(to) }
+            between(sleep.start, sleep.end).ifEmpty { between(sleep.end, sleep.end.plusMillis(HRV_AFTER_WAKE_MS)) }
+        }).map { it.value }
         if (hrv.isNotEmpty()) out["hrv_ms"] = floor(hrv.average() * 10 + 0.5) / 10
 
         // SpO₂: media de lo medido mientras dormía; fuera de 70-100 es error del sensor.
@@ -137,10 +190,10 @@ object HcPayload {
         if (oxygen.isNotEmpty()) out["spo2_pct"] = floor(oxygen.average() * 10 + 0.5) / 10
 
         val activeKcal = round(d.activeKcal[date] ?: 0.0)
-        if (activeKcal > 0) out["active_kcal"] = activeKcal
+        if (activeKcal in 1..15_000) out["active_kcal"] = activeKcal
 
         val steps = d.steps[date]
-        if (steps != null && steps != 0L) out["steps"] = steps
+        if (steps != null && steps in 1..200_000) out["steps"] = steps
 
         return if (out.containsKey("sleep") || out.containsKey("resting_hr") || out.containsKey("hrv_ms") || out.containsKey("steps") || out.containsKey("active_kcal")) out else null
     }

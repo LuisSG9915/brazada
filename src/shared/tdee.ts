@@ -11,6 +11,13 @@ export const MIN_WEIGH_INS = 2;
 /** Suelo de seguridad para un TDEE adaptativo: nunca se recomienda menos que esto. */
 export const MIN_TDEE_KCAL = 1200;
 
+/** Una estimación sin semanas nuevas deja de usarse a los 42 días, o antes si el peso cambió más de 5 %. */
+export const TDEE_MAX_AGE_DAYS = 42;
+export const TDEE_MAX_WEIGHT_CHANGE = 0.05;
+
+export const tdeeStillValid = (trendKg: number | null | undefined, weightKg: number): boolean =>
+  trendKg == null || trendKg <= 0 || Math.abs(weightKg - trendKg) / trendKg <= TDEE_MAX_WEIGHT_CHANGE;
+
 export type Weight = { date: string; kg: number };
 
 export const mondayOf = (date: string): string => addDays(date, -weekdayIndex(date));

@@ -8,7 +8,13 @@ import { formatShortDateEs } from '../../shared/dates';
 import { IconBack, IconCheck } from '../components/Icons';
 import { navigateBack } from '../back';
 import { localDb } from '../db/local';
-import { CronoPruebaCSS, CSS_TEST_META_KEY, type CssWallState } from './CronoPruebaCSS';
+import {
+  CronoPruebaCSS,
+  CSS_RESULT_META_KEY,
+  CSS_TEST_META_KEY,
+  type CssPendingResult,
+  type CssWallState,
+} from './CronoPruebaCSS';
 
 type Result = { id: string; local_date: string; t400_s: number; t200_s: number; css_pace_100_s: number };
 
@@ -95,6 +101,7 @@ export function PruebaCSS() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState<CssPendingResult | null>(null);
   const [wallMode, setWallMode] = useState(false);
   const [hasPendingWallTest, setHasPendingWallTest] = useState(false);
 
@@ -123,6 +130,24 @@ export function PruebaCSS() {
     };
   }, [wallMode]);
 
+  // Tiempos que no llegaron al servidor (sin señal en la alberca, app cerrada): se recuperan con su fecha.
+  useEffect(() => {
+    let cancelled = false;
+    void localDb.meta
+      .get(CSS_RESULT_META_KEY)
+      .then((row) => {
+        const p = row?.value as CssPendingResult | undefined;
+        if (cancelled || !p) return;
+        setPending(p);
+        setT400((cur) => cur || fmtMmSs(p.t400_s));
+        setT200((cur) => cur || fmtMmSs(p.t200_s));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const a = parseMmSs(t400);
   const b = parseMmSs(t200);
   const problem = a != null && b != null ? cssInputError({ t400_s: a, t200_s: b }) : null;
@@ -141,18 +166,30 @@ export function PruebaCSS() {
     setBusy(true);
     setError('');
     setSaved(false);
+    const date = pending?.date ?? todayLocal();
+    try {
+      await localDb.meta.put({
+        key: CSS_RESULT_META_KEY,
+        value: { t400_s: a, t200_s: b, date } satisfies CssPendingResult,
+      });
+    } catch {
+      /* sin base local: se intenta guardar igual */
+    }
     try {
       const created = await apiJson<Result>('/api/benchmarks/css', {
         method: 'POST',
-        body: JSON.stringify({ t400_s: a, t200_s: b }),
+        body: JSON.stringify({ t400_s: a, t200_s: b, date }),
       });
+      await localDb.meta.delete(CSS_RESULT_META_KEY).catch(() => undefined);
+      setPending(null);
       setLatest(created);
       setHistory((prev) => [created, ...prev.filter((h) => h.id !== created.id)]);
       setSaved(true);
       setT400('');
       setT200('');
     } catch {
-      setError('No se pudo guardar. Intenta de nuevo con conexión.');
+      setPending({ t400_s: a, t200_s: b, date });
+      setError('No se pudo guardar. Tus tiempos quedan en este teléfono: intenta de nuevo con conexión.');
     }
     setBusy(false);
   }
@@ -166,6 +203,7 @@ export function PruebaCSS() {
         onComplete={({ t400_s, t200_s }) => {
           setT400(fmtMmSs(t400_s));
           setT200(fmtMmSs(t200_s));
+          setPending({ t400_s, t200_s, date: todayLocal() });
           setError('');
           setSaved(false);
           setHasPendingWallTest(false);
@@ -256,6 +294,11 @@ export function PruebaCSS() {
               onInput={(e) => setT200((e.target as HTMLInputElement).value)}
             />
           </label>
+          {pending && !busy && !saved && (
+            <p class="banner" role="status">
+              Tienes una prueba del {formatShortDateEs(pending.date)} sin guardar.
+            </p>
+          )}
           {preview != null && (
             <p class="muted" role="status">
               Tu ritmo sería <strong class="num">{fmtMmSs(preview)}</strong> por 100 {swimUnit()}.

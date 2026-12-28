@@ -274,6 +274,83 @@ const cases: Case[] = [
     input: { ...empty, spo2: [{ startDate: '2026-12-17T07:00:00Z', value: 97 }] },
   },
   {
+    name: 'reloj y teléfono anotan la misma noche: solo cuenta el que trae fases',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { sourceId: 'telefono', startDate: '2026-12-17T04:00:00Z', endDate: '2026-12-17T13:00:00Z', stages: [] },
+        {
+          sourceId: 'reloj',
+          startDate: '2026-12-17T05:00:00Z',
+          endDate: '2026-12-17T08:00:00Z',
+          stages: [stage('light', '2026-12-17T05:00:00Z', '2026-12-17T08:00:00Z')],
+        },
+        {
+          sourceId: 'reloj',
+          startDate: '2026-12-17T08:15:00Z',
+          endDate: '2026-12-17T12:00:00Z',
+          stages: [stage('deep', '2026-12-17T08:15:00Z', '2026-12-17T12:00:00Z')],
+        },
+      ],
+    },
+  },
+  {
+    name: 'una sesión corta dentro de otra larga no acorta la noche',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T04:00:00Z', endDate: '2026-12-17T12:00:00Z', stages: [] },
+        { startDate: '2026-12-17T05:00:00Z', endDate: '2026-12-17T06:00:00Z', stages: [] },
+      ],
+    },
+  },
+  {
+    name: 'un despertar antes de medianoche no parte la noche',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: [
+        { startDate: '2026-12-17T03:30:00Z', endDate: '2026-12-17T05:50:00Z', stages: [] },
+        { startDate: '2026-12-17T06:10:00Z', endDate: '2026-12-17T12:00:00Z', stages: [] },
+      ],
+    },
+  },
+  {
+    name: 'una siesta sola no es la noche',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      steps: { '2026-12-17': 100 },
+      sleep: [{ startDate: '2026-12-17T21:00:00Z', endDate: '2026-12-17T22:00:00Z', stages: [] }],
+    },
+  },
+  {
+    name: 'VFC: solo la de la noche',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      sleep: night,
+      hrv: [
+        { startDate: '2026-12-17T05:30:00Z', value: 50 },
+        { startDate: '2026-12-17T09:00:00Z', value: 60 },
+        { startDate: '2026-12-17T22:00:00Z', value: 15 },
+      ],
+    },
+  },
+  {
+    name: 'valores imposibles: se omiten sin perder el resto del día',
+    date: '2026-12-17',
+    input: {
+      ...empty,
+      steps: { '2026-12-17': 4000 },
+      restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 250 }],
+      hrv: [{ startDate: '2026-12-17T14:00:00Z', value: 900 }],
+      activeKcal: { '2026-12-17': 99999 },
+    },
+  },
+  {
     name: 'día sin datos',
     date: '2026-12-16',
     input: { ...empty, restingHr: [{ startDate: '2026-12-17T14:00:00Z', value: 59 }] },

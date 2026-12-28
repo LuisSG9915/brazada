@@ -230,7 +230,7 @@ export function Bienvenida({ onDone, onWeek }: { onDone: () => void; onWeek: () 
       if (!localSaved.current) {
         const prev: ProfileData = (await localDb.table('profile').get('profile')) ?? {};
         const now = new Date().toISOString();
-        cacheGentleMode(edScreenPositive(screening));
+        cacheGentleMode(edScreenPositive(screening) || pregnantOrLactating);
         await save('profile', {
           ...prev,
           sex: f.sex || null,

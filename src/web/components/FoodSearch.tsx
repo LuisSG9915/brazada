@@ -6,7 +6,7 @@ import { Camara } from './Camara';
 import { NuevoAlimento } from './NuevoAlimento';
 import { useBackHandler } from '../back';
 import { foodTokens, fold } from '../../shared/food-query';
-import { allergyLabel, matchesAllergens, parseAllergies } from '../../shared/clinical';
+import { allergyLabel, matchesAllergens, mayContainAllergens, parseAllergies } from '../../shared/clinical';
 
 export type FoodLite = {
   id: string;
@@ -239,6 +239,7 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
         <ul class="hits">
           {hits.map((f) => {
             const found = matchesAllergens(f.name_es, allergies);
+            const maybe = mayContainAllergens(f.name_es, allergies);
             return (
               <li key={f.id}>
                 <button type="button" class="hit" onClick={() => onPick(f)}>
@@ -259,6 +260,12 @@ export function FoodSearch({ initial = '', onPick }: { initial?: string; onPick:
                     <>
                       {' '}
                       <span class="alert">contiene {found.map(allergyLabel).join(', ')}</span>
+                    </>
+                  )}
+                  {maybe.length > 0 && (
+                    <>
+                      {' '}
+                      <span class="alert">puede contener {maybe.map(allergyLabel).join(', ')}</span>
                     </>
                   )}{' '}
                   <span class="muted num">

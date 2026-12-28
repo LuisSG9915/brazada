@@ -3,6 +3,7 @@ import {
   allergyLabel,
   hasPregnancyOrLactation,
   matchesAllergens,
+  mayContainAllergens,
   parseAllergies,
   parseConditions,
 } from '../../shared/clinical';
@@ -156,10 +157,8 @@ export function allergenNote(answer: string, allergiesRaw: string | null): strin
   const allergies = parseAllergies(allergiesRaw);
   if (allergies.length === 0) return '';
   const trimmed = allergies.filter((id) => ALLERGY_OPTIONS.some((o) => o.id === id));
-  const hits = matchesAllergens(
-    answer.replace(new RegExp(`\\b(?:${[...AMBIGUOUS].join('|')})\\b`, 'gi'), ' '),
-    trimmed,
-  );
+  const text = answer.replace(new RegExp(`\\b(?:${[...AMBIGUOUS].join('|')})\\b`, 'gi'), ' ');
+  const hits = [...matchesAllergens(text, trimmed), ...mayContainAllergens(text, trimmed)];
   if (hits.length === 0) return '';
   const names = hits.map((h) => allergyLabel(h).toLowerCase()).join(', ');
   return `\n\nOjo: en tu perfil registraste alergia a ${names}. Revisa que lo que elijas no lo contenga, también en etiquetas y preparaciones.`;

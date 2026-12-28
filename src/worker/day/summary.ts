@@ -2,7 +2,8 @@ import { dayEntryOf } from '../../shared/plan';
 import { loadDayTraining } from '../training/day-plan';
 import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
-import { addDays, ageOn, weekOf } from '../../shared/dates';
+import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
+import { addDays, ageOn, localDate, weekOf } from '../../shared/dates';
 import { NUTRIENT_KEYS, sumNutrients, type Nutrients } from '../../shared/nutrition';
 import {
   CARB_RELOAD_G_PER_KG,
@@ -10,15 +11,18 @@ import {
   computeWeeklyBuffer,
   dailyTargets,
   plannedExerciseEstimate,
+  plannedKcal,
   type Goal,
   type Sex,
   type WeeklyBuffer,
   type WorkoutKind,
 } from '../../shared/targets';
-import { kcalSafetyFloor } from '../../shared/safety';
+import { bmiOf, goalBlockedReason, kcalSafetyFloor } from '../../shared/safety';
+import { TDEE_MAX_AGE_DAYS, tdeeStillValid } from '../../shared/tdee';
 import { type DayActivity, type DayPlanEntry, type TrainingProfile } from '../../shared/training-profile';
 import { summarizeWorkoutSuggestion } from '../suggestions/suggest';
 import { computeEnergyBalance3d, type EnergyBalanceDay } from '../../shared/readiness';
+import { defaultRpe } from '../../shared/load';
 import { mealError, type GramSource, type RangeItem } from '../../shared/kcal-range';
 import { DEVICE_COLS, type DeviceMetrics } from '../../shared/workout-metrics';
 
@@ -86,6 +90,8 @@ export type DaySummary = {
   planned_projection: { active: boolean; label: string; exercise_kcal: number } | null;
   fueling_tip: string | null;
   weekly_buffer?: WeeklyBuffer | null;
+  /** Por qué la app no muestra una meta de kcal: en embarazo o lactancia no conocemos el gasto extra. */
+  kcal_note?: 'embarazo';
 };
 
 const PLANNED_LABEL: Record<Exclude<DayActivity, 'descanso'>, string> = {
@@ -213,6 +219,8 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     sessionsWeekRes,
     completeRes,
     energyRes,
+    trainedRes,
+    tzRes,
   ] = await db.batch([
     q.stmt(
       `SELECT m.local_date, ${NUTRIENT_SUMS}
@@ -264,10 +272,11 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt(
-      `SELECT tdee_kcal, exercise_avg_kcal FROM tdee_estimates
-        WHERE user_id = :uid AND method = 'adaptive' AND exercise_avg_kcal IS NOT NULL AND week_start <= ?
+      `SELECT tdee_kcal, exercise_avg_kcal, trend_weight_kg FROM tdee_estimates
+        WHERE user_id = :uid AND method = 'adaptive' AND exercise_avg_kcal IS NOT NULL AND week_start <= ? AND week_start >= ?
         ORDER BY week_start DESC LIMIT 1`,
       date,
+      addDays(date, -TDEE_MAX_AGE_DAYS),
     ),
     q.stmt(
       `SELECT local_date, kcal, protein_g, carbs_g, fat_g, water_ml, basis FROM daily_targets
@@ -290,7 +299,18 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       date,
     ),
     q.stmt('SELECT active_kcal FROM daily_energy WHERE user_id = :uid AND local_date = ?', date),
+    q.stmt(
+      'SELECT DISTINCT local_date FROM workouts WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL',
+      addDays(date, -6),
+      date,
+    ),
+    q.stmt('SELECT tz FROM users WHERE id = :uid'),
   ]);
+  const trainedDays = new Set((trainedRes.results as { local_date: string }[]).map((r) => r.local_date));
+  const userToday = localDate(
+    new Date().toISOString(),
+    (tzRes.results[0] as { tz: string } | undefined)?.tz ?? 'America/Mexico_City',
+  );
   /** Solo los días marcados como completos comparan consumo contra meta. */
   const completeDays = new Set((completeRes.results as { local_date: string }[]).map((r) => r.local_date));
 
@@ -421,11 +441,16 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     return out;
   }
 
-  const adaptive =
-    (adaptiveRes.results[0] as { tdee_kcal: number; exercise_avg_kcal: number | null } | undefined) ?? null;
+  const pregnant = hasPregnancyOrLactation(parseConditions(profile.conditions));
+  if (pregnant) out.kcal_note = 'embarazo';
+  const estimate =
+    (adaptiveRes.results[0] as
+      { tdee_kcal: number; exercise_avg_kcal: number | null; trend_weight_kg: number | null } | undefined) ?? null;
+  const adaptive = estimate && !pregnant && tdeeStillValid(estimate.trend_weight_kg, w.weight_kg) ? estimate : null;
   const age = ageOn(profile.birth_date, date);
+  // En un día que ya pasó, lo planeado y no hecho no se gastó.
   const planned =
-    workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso'
+    date >= userToday && workouts.length === 0 && todayPlan && todayPlan.activity !== 'descanso'
       ? { activity: todayPlan.activity, est: plannedExerciseEstimate(todayPlan, w.weight_kg) }
       : null;
   const baseTargets = dailyTargets({
@@ -444,7 +469,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     age,
     workouts: workouts.map((x) => ({
       kind: x.kind,
-      rpe: x.rpe ?? 5,
+      rpe: x.rpe ?? defaultRpe(x.activity),
       durationMin: x.duration_min,
       movingMin: x.moving_min,
       stroke: x.stroke,
@@ -457,7 +482,11 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
 
   let t = baseTargets;
   if (planned) {
-    const { est } = planned;
+    // Con el mismo ajuste por objetivo que recibirá el entreno al registrarse: así la meta no baja por anotarlo.
+    const est = {
+      ...planned.est,
+      kcal: Math.round(planned.est.kcal * (1 + Number(baseTargets.basis.goal_adjust ?? 0))),
+    };
     if (est.kcal > 0 || est.carbs_bonus > 0 || est.water_ml > 0) {
       const kcal = baseTargets.kcal + est.kcal;
       const carbs_g = baseTargets.carbs_g + est.carbs_bonus;
@@ -484,6 +513,9 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     }
   }
 
+  /** Meta guardada de un día anterior, sin la recarga ni el plan que no se cumplió. */
+  const settledKcal = (r: { local_date: string; kcal: number | null; basis: string | null }): number =>
+    r.kcal! - carbReloadKcal(r.basis) - (trainedDays.has(r.local_date) ? 0 : plannedKcal(r.basis));
   const targetRows = existingTargetRes.results as {
     local_date: string;
     kcal: number | null;
@@ -503,7 +535,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     energyDays.push({
       local_date: d.local_date,
       intake_kcal: d.kcal,
-      target_kcal: row.kcal - carbReloadKcal(row.basis),
+      target_kcal: settledKcal(row),
       intake_protein_g: d.protein_g,
       target_protein_g: row.protein_g,
     });
@@ -564,9 +596,7 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
     waterMl,
     waterTargetMl: t.water_ml,
   });
-  const targetByDate = new Map(
-    targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, r.kcal! - carbReloadKcal(r.basis)]),
-  );
+  const targetByDate = new Map(targetRows.filter((r) => r.kcal != null).map((r) => [r.local_date, settledKcal(r)]));
   const pastDays = perDay
     .filter((d) => d.local_date < date && d.kcal > 0 && completeDays.has(d.local_date))
     .sort((a, b) => a.local_date.localeCompare(b.local_date))
@@ -575,6 +605,14 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
       consumedKcal: d.kcal,
       targetKcal: targetByDate.get(d.local_date) ?? baseTargets.kcal,
     }));
+  // Donde no se permite déficit (embarazo, cribado, menor, bajo peso) tampoco se recortan kcal por la semana.
+  const deficitBlocked = goalBlockedReason('perder', {
+    age,
+    edScreenPositive: profile.ed_screen_positive === 1,
+    pregnantOrLactating: pregnant,
+    bmi: bmiOf(w.weight_kg, profile.height_cm),
+  });
+  if (deficitBlocked) return out;
   out.weekly_buffer = computeWeeklyBuffer({
     days: pastDays,
     todayTarget: { kcal: t.kcal, protein_g: t.protein_g, carbs_g: t.carbs_g, fat_g: t.fat_g },

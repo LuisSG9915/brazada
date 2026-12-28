@@ -96,7 +96,7 @@ import {
 } from '../../shared/starting-weight';
 import { swimZones } from '../../shared/css';
 import { loadCssHistory, loadSwimAnalyticsSessions } from '../benchmarks/css';
-import { carbReloadKcal } from '../../shared/targets';
+import { carbReloadKcal, plannedKcal } from '../../shared/targets';
 import { estimatePassiveCss, isCssTestStale } from '../../shared/swim-analytics';
 import {
   buildCoachFocus,
@@ -605,7 +605,10 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     energyBalance3d.push({
       local_date: row.local_date,
       intake_kcal: row.intake_kcal,
-      target_kcal: t.kcal - carbReloadKcal(t.basis),
+      target_kcal:
+        t.kcal -
+        carbReloadKcal(t.basis) -
+        (workouts28d.some((x) => x.local_date === t.local_date) ? 0 : plannedKcal(t.basis)),
       intake_protein_g: row.intake_protein_g,
       target_protein_g: t.protein_g,
     });

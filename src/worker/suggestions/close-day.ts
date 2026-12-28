@@ -18,6 +18,7 @@ import {
   type Nutrients,
 } from '../../shared/nutrition';
 import { type DayPlanEntry } from '../../shared/training-profile';
+import { matchesAllergens, mayContainAllergens, parseAllergies } from '../../shared/clinical';
 import { frequentFoods, ftsQuery, type FoodHit } from '../foods/routes';
 import { loadTrainingProfile } from '../training/routes';
 import { daySummary } from '../day/summary';
@@ -318,10 +319,11 @@ export async function closeDay(
     return { date, remaining: rem, options: [], reason: 'nada_que_cerrar' };
   }
 
-  const [frequent, userRecipes, tp] = await Promise.all([
+  const [frequent, userRecipes, tp, allergyRow] = await Promise.all([
     frequentFoods(env.DB, userId, addDays(date, -90), 30),
     loadUserRecipes(env.DB, userId),
     loadTrainingProfile(env.DB, userId),
+    scoped(env.DB, userId).first<{ allergies: string | null }>('SELECT allergies FROM profiles WHERE user_id = :uid'),
   ]);
   let usual = frequent;
   let recipes = userRecipes;
@@ -341,6 +343,12 @@ export async function closeDay(
     usual = [...mine, ...catalog.filter((f) => !mine.some((u) => u.id === f.id))];
     recipes = recipes.filter((r) => match(r.name));
   }
+  // Lo que lleva o puede llevar un alérgeno de la persona no se propone.
+  const allergies = parseAllergies(allergyRow?.allergies);
+  const safe = (name: string) =>
+    !matchesAllergens(name, allergies).length && !mayContainAllergens(name, allergies).length;
+  usual = usual.filter((x) => safe(x.name_es));
+  recipes = recipes.filter((r) => safe(r.name));
   if (usual.length === 0 && recipes.length === 0) return { error: 'sin_alimentos' };
 
   const rawTomorrow = dayEntryOf(await loadDayTraining(env.DB, userId, addDays(date, 1), tp));

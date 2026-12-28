@@ -6,6 +6,7 @@ import {
   computeMonotonyStrain,
   computeShoulderSubLoad,
   hooper,
+  defaultRpe,
   srpe,
   type HooperItems,
   type ShoulderGymEntry,
@@ -17,6 +18,7 @@ export { parsePainRegions, type PainEntry };
 export type WorkoutHistoryRow = {
   local_date: string;
   kind: 'swim' | 'gym' | 'other';
+  activity?: string | null;
   duration_min: number;
   distance_m?: number | null;
   rpe?: number | null;
@@ -169,7 +171,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 function workoutLoad(w: WorkoutHistoryRow): number {
   if (w.load_srpe != null && Number.isFinite(w.load_srpe) && w.load_srpe >= 0) return w.load_srpe;
-  return srpe(w.rpe ?? 5, w.duration_min);
+  return srpe(w.rpe ?? defaultRpe(w.activity), w.duration_min);
 }
 
 function daysBetween(fromDate: string, toDate: string): number {

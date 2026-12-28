@@ -161,48 +161,107 @@ export interface DayData {
 const SLEEP_MERGE_GAP_MS = 60 * 60_000;
 const spanMs = (s: HealthSample) => +new Date(s.endDate) - +new Date(s.startDate);
 
-/** Une sesiones de una misma noche (hueco <= 60 min) y devuelve la tanda con más sueño; ante empate, la primera. */
-export function pickNight(sessions: HealthSample[]): HealthSample | undefined {
-  const sorted = [...sessions].sort((a, b) => +new Date(a.startDate) - +new Date(b.startDate));
-  const groups: HealthSample[][] = [];
+const endMs = (s: HealthSample) => +new Date(s.endDate);
+const sumMs = (xs: HealthSample[]) => xs.reduce((a, s) => a + spanMs(s), 0);
+
+/** Tandas de sesiones separadas por 60 min o menos. Una sesión corta dentro de otra larga no acorta la tanda. */
+function sleepRuns(sessions: HealthSample[]): HealthSample[][] {
+  const sorted = [...sessions].sort((a, b) => +new Date(a.startDate) - +new Date(b.startDate) || endMs(b) - endMs(a));
+  const runs: HealthSample[][] = [];
+  let end = -Infinity;
   for (const s of sorted) {
-    const g = groups[groups.length - 1];
-    const prev = g?.[g.length - 1];
-    if (g && prev && +new Date(s.startDate) - +new Date(prev.endDate) <= SLEEP_MERGE_GAP_MS) g.push(s);
-    else groups.push([s]);
-  }
-  let best: HealthSample[] | undefined;
-  let bestMs = -1;
-  for (const g of groups) {
-    const ms = g.reduce((a, s) => a + spanMs(s), 0);
-    if (ms > bestMs) {
-      best = g;
-      bestMs = ms;
+    const run = runs[runs.length - 1];
+    if (run && +new Date(s.startDate) - end <= SLEEP_MERGE_GAP_MS) {
+      run.push(s);
+      end = Math.max(end, endMs(s));
+    } else {
+      runs.push([s]);
+      end = endMs(s);
     }
   }
-  if (!best) return undefined;
-  if (best.length === 1) return best[0];
-  const withStages = best.some((s) => (s.stages ?? []).length > 0);
+  return runs;
+}
+
+/** Quita lo que se encima dentro de una misma fuente: lo repetido no se suma dos veces. */
+function withoutOverlaps(run: HealthSample[]): HealthSample[] {
+  const out: HealthSample[] = [];
+  for (const s of run) {
+    const prev = out[out.length - 1];
+    if (!prev || +new Date(s.startDate) >= endMs(prev)) out.push(s);
+    else if (endMs(s) > endMs(prev))
+      out.push({
+        ...s,
+        startDate: prev.endDate,
+        ...(s.stages ? { stages: s.stages.filter((x) => +new Date(x.startDate) >= endMs(prev)) } : {}),
+      });
+  }
+  return out;
+}
+
+const hasStages = (xs: HealthSample[]) => xs.some((s) => (s.stages ?? []).length > 0);
+
+/**
+ * Noches posibles. Si varias apps anotaron el mismo sueño (reloj y teléfono), se usa una sola: la que trae fases,
+ * salvo que cubra menos de la mitad que la más larga. Misma regla en HcPayload.kt.
+ */
+function sleepCandidates(sessions: HealthSample[]): HealthSample[][] {
+  return sleepRuns(sessions).flatMap((run) => {
+    const bySource = new Map<string, HealthSample[]>();
+    for (const s of run) {
+      const k = s.sourceId ?? '';
+      bySource.set(k, [...(bySource.get(k) ?? []), s]);
+    }
+    const sources = [...bySource.values()].map(withoutOverlaps);
+    const top = Math.max(...sources.map(sumMs));
+    const usable = sources.filter((x) => sumMs(x) * 2 >= top);
+    const pool = usable.some(hasStages) ? usable.filter(hasStages) : usable;
+    return sleepRuns(pool.reduce((best, x) => (sumMs(x) > sumMs(best) ? x : best)));
+  });
+}
+
+/** Une las sesiones de una tanda; el hueco entre ellas cuenta como "awake". */
+function joinRun(run: HealthSample[]): HealthSample {
+  if (run.length === 1) return run[0]!;
+  const withStages = hasStages(run);
   const stages: NonNullable<HealthSample['stages']> = [];
-  best.forEach((s, i) => {
-    if (i > 0 && withStages) {
-      const a = best![i - 1]!.endDate,
-        b = s.startDate;
+  run.forEach((s, i) => {
+    const a = run[i - 1]?.endDate,
+      b = s.startDate;
+    if (a && withStages && +new Date(b) > +new Date(a))
       stages.push({
         stage: 'awake',
         startDate: a,
         endDate: b,
         durationMinutes: Math.trunc((+new Date(b) - +new Date(a)) / 60000),
       });
-    }
     stages.push(...(s.stages ?? []));
   });
-  return {
-    ...best[0]!,
-    startDate: best[0]!.startDate,
-    endDate: best[best.length - 1]!.endDate,
-    ...(withStages ? { stages } : {}),
-  };
+  return { ...run[0]!, endDate: run[run.length - 1]!.endDate, ...(withStages ? { stages } : {}) };
+}
+
+const hourIn = (ms: number, tz: string) =>
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)));
+
+/** Menos de 3 h y a mitad del día: es siesta, no la noche. */
+function isNap(run: HealthSample[], tz: string): boolean {
+  if (sumMs(run) >= RHR_MIN_NIGHT_MS) return false;
+  const h = hourIn((+new Date(run[0]!.startDate) + endMs(run[run.length - 1]!)) / 2, tz);
+  return h >= 8 && h < 22;
+}
+
+/**
+ * Noche de cada día local de despertar: la tanda con más sueño que termina ese día; ante empate, la primera. Se agrupa
+ * antes de asignar el día, para no partir una noche con un despertar antes de medianoche.
+ */
+export function nightsByDay(tz: string, sessions: HealthSample[]): Map<string, HealthSample> {
+  const best = new Map<string, HealthSample[]>();
+  for (const run of sleepCandidates(sessions)) {
+    if (isNap(run, tz)) continue;
+    const day = dayIn(run[run.length - 1]!.endDate, tz);
+    const cur = best.get(day);
+    if (!cur || sumMs(run) > sumMs(cur)) best.set(day, run);
+  }
+  return new Map([...best].map(([day, run]) => [day, joinRun(run)]));
 }
 
 const RHR_MIN_NIGHT_MS = 3 * 3_600_000; // menos es siesta
@@ -240,23 +299,23 @@ export function nightsToEstimate(
   restingHr: HealthSample[],
 ): [string, HealthSample][] {
   const measured = new Set(restingHr.map((x) => dayIn(x.startDate, tz)));
-  const byDay = new Map<string, HealthSample[]>();
-  for (const x of sleep) {
-    const day = dayIn(x.endDate, tz);
-    if (!measured.has(day)) byDay.set(day, [...(byDay.get(day) ?? []), x]);
-  }
-  return [...byDay]
-    .map(([day, xs]): [string, HealthSample] => [day, pickNight(xs)!])
-    .filter(([, n]) => spanMs(n) >= RHR_MIN_NIGHT_MS);
+  return [...nightsByDay(tz, sleep)].filter(([day, n]) => !measured.has(day) && spanMs(n) >= RHR_MIN_NIGHT_MS);
 }
+
+/** Valores que el servidor acepta (`ingestInput`). Uno imposible se omite: no debe tumbar el día entero. */
+const within = (v: number | null | undefined, lo: number, hi: number): v is number =>
+  v != null && Number.isFinite(v) && v >= lo && v <= hi;
+const MAX_NIGHT_MS = 16 * 3_600_000;
+const MAX_STAGES = 400;
+const HRV_AFTER_WAKE_MS = 2 * 3_600_000;
 
 /** Arma el payload de ingest de un día local. null si no hay datos. */
 export function buildPayload(date: string, tz: string, d: DayData) {
   const out: Record<string, unknown> = { date, source: 'health_connect' };
 
-  // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día. Los relojes parten una noche
-  // en varias sesiones cuando te levantas un rato: las separadas por <= 60 min se unen y el hueco cuenta como "awake".
-  const sleep = pickNight(d.sleep.filter((s) => dayIn(s.endDate, tz) === date));
+  // Sueño: la noche con más tiempo dormido entre las que terminan (despierta) ese día.
+  const night = nightsByDay(tz, d.sleep).get(date);
+  const sleep = night && spanMs(night) > 0 && spanMs(night) <= MAX_NIGHT_MS ? night : undefined;
   if (sleep) {
     const st = sleep.stages ?? [];
     const mins = (k: string) => Math.round(st.filter((x) => x.stage === k).reduce((a, x) => a + x.durationMinutes, 0));
@@ -278,16 +337,29 @@ export function buildPayload(date: string, tz: string, d: DayData) {
       ...(rem > 0 ? { rem_min: rem } : {}),
       ...(light > 0 ? { light_min: light } : {}),
       ...(awake > 0 ? { awake_min: awake } : {}),
-      ...(segs.length ? { awakenings, stages: segs.map((x) => [x.stage, x.startDate, x.endDate]) } : {}),
+      ...(segs.length && segs.length <= MAX_STAGES
+        ? { awakenings, stages: segs.map((x) => [x.stage, x.startDate, x.endDate]) }
+        : {}),
     };
   }
 
-  const rhr = d.restingHr.filter((s) => dayIn(s.startDate, tz) === date).map((s) => s.value);
+  const rhr = d.restingHr
+    .filter((s) => dayIn(s.startDate, tz) === date && within(s.value, 25, 140))
+    .map((s) => s.value);
   const estimated = !rhr.length && sleep ? estimateRestingHr(sleep, d.nightHr?.[date] ?? []) : null;
   if (rhr.length) out.resting_hr = Math.round(avg(rhr));
   else if (estimated != null) out.resting_hr = estimated;
 
-  const hrv = d.hrv.filter((s) => dayIn(s.startDate, tz) === date).map((s) => s.value);
+  // VFC: la medida durmiendo; la del día depende de lo que hacías y no se compara. Hay relojes que la escriben al despertar.
+  const hrvIn = (from: number, to: number) =>
+    d.hrv
+      .filter((s) => +new Date(s.startDate) >= from && +new Date(s.startDate) <= to && within(s.value, 1, 300))
+      .map((s) => s.value);
+  const hrv = sleep
+    ? ([hrvIn(+new Date(sleep.startDate), endMs(sleep)), hrvIn(endMs(sleep), endMs(sleep) + HRV_AFTER_WAKE_MS)].find(
+        (x) => x.length,
+      ) ?? [])
+    : d.hrv.filter((s) => dayIn(s.startDate, tz) === date && within(s.value, 1, 300)).map((s) => s.value);
   if (hrv.length) out.hrv_ms = Math.round(avg(hrv) * 10) / 10;
 
   // SpO₂: media de lo medido mientras dormía; fuera de 70-100 es error del sensor.
@@ -309,28 +381,29 @@ export function buildPayload(date: string, tz: string, d: DayData) {
       const hr = d.hr
         .filter((s) => {
           const t = +new Date(s.startDate);
-          return t >= t0 && t <= t1;
+          return t >= t0 && t <= t1 && within(s.value, 30, 250);
         })
         .map((s) => s.value);
       return {
-        external_id: w.platformId || `${w.sourceId ?? 'hc'}:${w.startDate}`,
-        type: bridgeType(w.workoutType),
+        external_id: (w.platformId || `${w.sourceId ?? 'hc'}:${w.startDate}`).slice(0, 100),
+        type: (bridgeType(w.workoutType) || 'otro').slice(0, 30),
         start: w.startDate,
         duration_s: w.duration,
-        ...(w.totalDistance != null ? { distance_m: Math.round(w.totalDistance) } : {}),
+        ...(within(w.totalDistance, 0, 500_000) ? { distance_m: Math.round(w.totalDistance) } : {}),
         ...(hr.length ? { avg_hr: Math.round(avg(hr)), max_hr: Math.round(Math.max(...hr)) } : {}),
-        ...(w.totalEnergyBurned != null ? { kcal: Math.round(w.totalEnergyBurned) } : {}),
+        ...(within(w.totalEnergyBurned, 0, 10_000) ? { kcal: Math.round(w.totalEnergyBurned) } : {}),
       };
     })
-    .filter((w) => w.duration_s > 0);
+    .filter((w) => within(w.duration_s, 1, 86_400))
+    .slice(0, 50);
   if (workouts.length) out.workouts = workouts;
 
-  const weight = (d.weight ?? []).filter((s) => dayIn(s.startDate, tz) === date).at(-1);
+  const weight = (d.weight ?? []).filter((s) => dayIn(s.startDate, tz) === date && within(s.value, 20, 400)).at(-1);
   if (weight) out.weight_kg = Math.round(weight.value * 100) / 100;
-  if (d.steps?.[date]) out.steps = Math.round(d.steps[date]);
+  if (d.steps?.[date] && within(d.steps[date], 0, 200_000)) out.steps = Math.round(d.steps[date]);
 
   const activeKcal = Math.round(d.activeKcal?.[date] ?? 0);
-  if (activeKcal > 0) out.active_kcal = activeKcal;
+  if (within(activeKcal, 1, 15_000)) out.active_kcal = activeKcal;
 
   return out.sleep ||
     out.resting_hr != null ||
@@ -539,6 +612,8 @@ export async function hcSync(tz: string): Promise<HcSyncResult> {
     }
     await inBatches(payloads, async (p) => {
       const res = await apiFetch('/api/integrations/health-sync', { method: 'POST', body: JSON.stringify(p) });
+      // Un día que el servidor no acepta nunca lo aceptará: se omite para no detener los demás.
+      if (res.status === 400) return;
       if (!res.ok) throw new Error(`health-sync ${res.status}`);
       days++;
     });

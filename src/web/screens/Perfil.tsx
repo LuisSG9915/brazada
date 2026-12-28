@@ -36,7 +36,7 @@ import { trainingProfileInput } from '../../shared/training-profile-schema';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { ReCribado } from '../components/ReCribado';
 import { isUxOn, setUxOn } from '../ux';
-import { cacheGentleMode, isGentleMode } from '../gentle-mode';
+import { cacheGentleMode, gentleProfile, isGentleMode } from '../gentle-mode';
 import {
   ageFromBirthDate,
   bmiOf,
@@ -299,7 +299,7 @@ export function Perfil({
           const pos = row.ed_screen_positive === 1 || row.ed_screen_positive === true;
           const conds = parseConditions(row.conditions);
           setScreeningPositive(pos);
-          cacheGentleMode(pos);
+          cacheGentleMode(gentleProfile(row));
           setAllergies(parseAllergies(row.allergies));
           setConditions(conds);
           setMedications(typeof row.medications === 'string' ? row.medications : '');
@@ -539,6 +539,7 @@ export function Perfil({
       setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
       return;
     }
+    cacheGentleMode(ctx.edScreenPositive || ctx.pregnantOrLactating === true);
     setP((cur) => ({
       ...cur,
       goal: goalBlockedReason(cur.goal, ctx) ? 'mantener' : cur.goal,

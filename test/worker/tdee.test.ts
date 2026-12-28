@@ -167,3 +167,9 @@ it('los días sin marcar como completos no cuentan ni bajan el promedio', async 
   await eat('u1', '2026-12-11', 2200);
   expect(await estimateTdeeWeek(env.DB, 'u1', W1)).toMatchObject({ status: 'ok', loggedDays: 5, intakeAvg: 2500 });
 });
+
+it('en embarazo no se estima el gasto ni se usa una estimación guardada', async () => {
+  await user('u1');
+  await env.DB.prepare("UPDATE profiles SET conditions = '[\"embarazo\"]' WHERE user_id = 'u1'").run();
+  expect(await estimateTdeeWeek(env.DB, 'u1', W1)).toEqual({ status: 'invalid', reason: 'embarazo' });
+});

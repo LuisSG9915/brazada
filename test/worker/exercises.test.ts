@@ -4,7 +4,7 @@ import { resetDb } from './helpers';
 import { strengthCatalog } from '../../src/shared/combined-session';
 import { isMobility, levelOf } from '../../src/shared/exercise-meta';
 import { deriveReadinessAndConstraints } from '../../src/shared/readiness';
-import { filterGymTemplates } from '../../src/shared/workout-templates';
+import { filterGymTemplates, isExerciseAllowed } from '../../src/shared/workout-templates';
 import { searchExercises } from '../../src/worker/exercises/routes';
 
 const NOW = '2026-12-09T12:00:00Z';
@@ -198,4 +198,25 @@ it('encuentra los ejercicios como los nombra la gente', async () => {
   expect(await searchExercises(env.DB, 'u1', 'press banca')).toEqual(
     expect.arrayContaining([expect.objectContaining({ name: 'Press de banca' })]),
   );
+});
+
+it('con dolor de hombro o rodilla, el catálogo no ofrece colgarse, cargas sobre la cabeza ni impacto', async () => {
+  const { results } = await env.DB.prepare('SELECT * FROM exercises WHERE owner_user_id IS NULL').all<any>();
+  const allowed = (code: string) =>
+    results
+      .map((e) => ({ ...e, name: e.name_es ?? e.name, muscle_groups: JSON.parse(e.muscle_groups) }))
+      .filter((e) => isExerciseAllowed(e, { codes: [code], volume_factor: 1 } as any))
+      .map((e) => e.name as string);
+  const shoulder = allowed('evitar_pecho_hombro');
+  expect(shoulder.length).toBeGreaterThan(100);
+  expect(
+    shoulder.filter((n) =>
+      /dominada|colga|sobre la cabeza|azote|turco|cubano|al ment[oó]n|elevaci[oó]n (lateral|frontal)|press (militar|de hombro|de banca)|lagartija|burpee/i.test(
+        n,
+      ),
+    ),
+  ).toEqual([]);
+  const knee = allowed('sin_impacto_pierna');
+  expect(knee.length).toBeGreaterThan(100);
+  expect(knee.filter((n) => /thruster|turco|escaladores|salto|sentadilla|zancada|sprint/i.test(n))).toEqual([]);
 });

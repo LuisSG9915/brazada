@@ -4,6 +4,7 @@ import { FoodSearch, type FoodLite } from './FoodSearch';
 import { portionCountLabel } from '../../shared/barcode';
 import { parsePortions, type FoodPortion, type PortionSource } from '../../shared/foods-api';
 import { useState } from 'preact/hooks';
+import { AllergenNote, useAllergies } from './AllergenNote';
 import { isWide, kcalLabel, mealError, toRange, type GramSource, type RangeItem } from '../../shared/kcal-range';
 
 export type EditItem = {
@@ -116,6 +117,7 @@ const rangeItem = (i: EditItem, n: Nutrients): RangeItem => ({
 type Props = { items: EditItem[]; onChange: (items: EditItem[]) => void; disabled?: boolean };
 
 export function ItemEditor({ items, onChange, disabled }: Props) {
+  const allergies = useAllergies();
   const [picking, setPicking] = useState<string | null>(null);
   // Texto en edición por ítem: permite vaciar y reescribir; se limita a 1–2000 al salir del campo.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -164,12 +166,25 @@ export function ItemEditor({ items, onChange, disabled }: Props) {
           {items.map((i) => (
             <li key={i.key} class={i.flag === 'sin_coincidencia' ? 'item item-enter unmatched' : 'item item-enter'}>
               <div class="item-name">{i.name_es}</div>
-              {i.food_name && fold(i.food_name) !== fold(i.name_es) && (
+              {i.flag === 'por_confirmar' && i.food_name && (
+                <p class="alert">
+                  No estamos seguros de que sea «{i.food_name}».{' '}
+                  <button
+                    type="button"
+                    class="link"
+                    onClick={() => update(i.key, { flag: undefined, food_picked: true })}
+                  >
+                    Sí es
+                  </button>
+                </p>
+              )}
+              {i.flag !== 'por_confirmar' && i.food_name && fold(i.food_name) !== fold(i.name_es) && (
                 <p class="muted">Calculado con: {i.food_name}</p>
               )}
               {i.flag === 'sin_coincidencia' && (
                 <p class="alert">No está en el catálogo. Elige el alimento más parecido.</p>
               )}
+              <AllergenNote name={i.name_es} also={i.food_name} allergies={allergies} />
               {i.flag === 'gramos_fuera_de_rango' && (
                 <p class="alert">Revisa los gramos: la estimación salió del rango normal.</p>
               )}

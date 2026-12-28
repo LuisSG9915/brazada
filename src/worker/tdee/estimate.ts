@@ -1,6 +1,8 @@
 import type { Env } from '../env';
 import { DAY_COMPLETE_SQL } from '../day/complete';
+import { hasPregnancyOrLactation, parseConditions } from '../../shared/clinical';
 import { addDays, ageOn, localDate } from '../../shared/dates';
+import { defaultRpe } from '../../shared/load';
 import { bmr, exerciseKcalNet, type Sex, type WorkoutKind } from '../../shared/targets';
 import {
   MIN_LOGGED_DAYS,
@@ -16,17 +18,22 @@ const LOOKBACK_DAYS = 90;
 
 export type WeekResult =
   | { status: 'ok'; tdee: number; measured: number; intakeAvg: number; loggedDays: number; trendEnd: number }
-  | { status: 'invalid'; reason: 'perfil_incompleto' | 'pocos_registros' | 'pocos_pesajes' | 'sin_tendencia_previa' };
+  | {
+      status: 'invalid';
+      reason: 'perfil_incompleto' | 'embarazo' | 'pocos_registros' | 'pocos_pesajes' | 'sin_tendencia_previa';
+    };
 
 /** Calcula y guarda el TDEE adaptativo de la semana lunes–domingo que empieza en `weekStart`. */
 export async function estimateTdeeWeek(db: Env['DB'], userId: string, weekStart: string): Promise<WeekResult> {
   const weekEnd = addDays(weekStart, 6);
   const profile = await db
-    .prepare('SELECT sex, birth_date, height_cm FROM profiles WHERE user_id = ?')
+    .prepare('SELECT sex, birth_date, height_cm, conditions FROM profiles WHERE user_id = ?')
     .bind(userId)
-    .first<{ sex: Sex | null; birth_date: string | null; height_cm: number | null }>();
+    .first<{ sex: Sex | null; birth_date: string | null; height_cm: number | null; conditions: string | null }>();
   if (!profile?.sex || !profile.birth_date || !profile.height_cm)
     return { status: 'invalid', reason: 'perfil_incompleto' };
+  // El peso que se gana en el embarazo no es exceso de comida: estimar con él bajaría la meta cada semana.
+  if (hasPregnancyOrLactation(parseConditions(profile.conditions))) return { status: 'invalid', reason: 'embarazo' };
 
   const intake = await db
     .prepare(
@@ -83,7 +90,7 @@ export async function estimateTdeeWeek(db: Env['DB'], userId: string, weekStart:
         exerciseKcalNet(
           {
             kind: w.kind,
-            rpe: w.rpe ?? 5,
+            rpe: w.rpe ?? defaultRpe(w.activity),
             durationMin: w.duration_min,
             movingMin: w.moving_min,
             stroke: w.stroke,
