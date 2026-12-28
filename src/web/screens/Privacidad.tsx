@@ -25,7 +25,7 @@ export function Privacidad() {
           <h1>Política de privacidad</h1>
         </div>
       </header>
-      <p class="muted">Última actualización: 25 de diciembre de 2026.</p>
+      <p class="muted">Última actualización: 28 de diciembre de 2026.</p>
 
       <section class="card" aria-label="Qué datos usamos">
         <h2>Qué datos usa Tali Fitness</h2>
@@ -88,10 +88,11 @@ export function Privacidad() {
           No vendemos tus datos, no los compartimos con terceros (salvo los proveedores que nos prestan el servicio,
           descritos más abajo), no los usamos para publicidad y no los usamos para entrenar modelos de terceros. Si
           activas la sincronización en segundo plano (opcional, desde Perfil → Salud → Health Connect), Tali Fitness lee
-          sueño, frecuencia cardíaca en reposo, variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos
-          días cada unas 6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect;
-          puedes apagarla en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier
-          momento desde Health Connect; dejamos de leer de inmediato.
+          sueño, frecuencia cardíaca en reposo, frecuencia cardíaca durante el sueño (para estimar la de reposo si tu
+          reloj no la comparte), variabilidad, oxígeno en sangre, pasos y calorías activas de los últimos días cada unas
+          6 horas aunque la app esté cerrada, con el permiso «leer en segundo plano» de Health Connect; puedes apagarla
+          en la app o revocar ese permiso cuando quieras. Puedes revocar cualquier permiso en cualquier momento desde
+          Health Connect; dejamos de leer de inmediato.
         </p>
       </section>
 
@@ -174,16 +175,8 @@ export function Privacidad() {
           Puedes exportar una copia de tus datos (JSON y CSV; las fotos de progreso se descargan una por una en Medidas)
           y eliminar tu cuenta y todos los datos de salud asociados desde la app, en Perfil → Datos y seguridad →
           Eliminar cuenta y datos. Al eliminarla borramos tus registros y fotos de inmediato; las copias de seguridad
-          pueden tardar hasta 30 días en purgarse. También puedes escribirnos
-          {CONTACTO ? (
-            <>
-              {' '}
-              a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a>
-            </>
-          ) : (
-            ''
-          )}
-          .
+          pueden tardar hasta 30 días en purgarse. Para ejercer tus derechos de acceso, rectificación, cancelación y
+          oposición (ARCO) o resolver dudas, escríbenos a <a href={`mailto:${CONTACTO}`}>{CONTACTO}</a>.
         </p>
       </section>
 

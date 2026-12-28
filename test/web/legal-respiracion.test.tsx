@@ -67,3 +67,27 @@ it('Aviso de salud y Privacidad explican las prácticas intensas', () => {
     'La hora de tu última práctica intensa se queda solo en tu teléfono, para no ofrecerte Apnea justo después.',
   );
 });
+
+it('la política pública dice, párrafo por párrafo, lo mismo que la pantalla', () => {
+  const flat = (s: string) =>
+    s
+      .replace(/\s+/g, ' ')
+      .replace(/ ([.,])/g, '$1')
+      .trim();
+  const page = new DOMParser().parseFromString(readFileSync('public/privacidad.html', 'utf8'), 'text/html');
+  const html = flat(page.body.textContent ?? '');
+  const { container } = render(<Privacidad />);
+  const missing = [...container.querySelectorAll('section p')]
+    .map((p) => flat(p.textContent ?? ''))
+    .filter((p) => !html.includes(p));
+  expect(missing).toEqual([]);
+});
+
+it('Aviso de salud: dice qué condiciones sí cambian las metas y cuáles no', () => {
+  render(<AvisoSalud />);
+  const text = screen.getByRole('region', { name: 'Qué es Tali Fitness' }).textContent!.replace(/\s+/g, ' ');
+  expect(text).toContain('Si marcas embarazo o lactancia en tu perfil, no calculamos metas para bajar de peso');
+  expect(text).toContain('si marcas enfermedad renal, limitamos la proteína y no ponemos meta de agua');
+  expect(text).toContain('no consideran medicamentos, alergias ni otras enfermedades');
+  expect(text).not.toMatch(/No consideran embarazo/);
+});
