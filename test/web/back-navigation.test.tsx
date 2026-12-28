@@ -147,6 +147,7 @@ describe('back navigation coordinator', () => {
       expect(routeSpy).toHaveBeenCalledWith(expected, true);
     }
     expect(parentRouteFor('/perfil')).toBe('/');
+    expect(parentRouteFor('/respiracion/intensas')).toBe('/respiracion');
     expect(parentRouteFor('/entreno/sugerido', '?date=2026-12-01&desde=plan')).toBe('/plan');
     expect(parentRouteFor('/entreno/sugerido')).toBe('/');
     expect(parentRouteFor('/entreno/editar/x', '?desde=historial')).toBe('/entreno/historial');

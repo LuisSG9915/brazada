@@ -887,3 +887,32 @@ it('el historial nombra las prácticas intensas', async () => {
   expect(screen.getByText('Kapalabhati', { selector: 'strong' })).toBeTruthy();
   expect(screen.getByText('Rondas con retención', { selector: 'strong' })).toBeTruthy();
 });
+
+it('la entrada a las prácticas intensas solo aparece con edad adulta confirmada', async () => {
+  vi.useRealTimers();
+  const link = () => screen.queryByRole('link', { name: /Prácticas intensas/ });
+  const r1 = render(<Respiracion />);
+  await new Promise((r) => setTimeout(r, 80));
+  expect(link()).toBeNull(); // sin fecha de nacimiento
+  r1.unmount();
+
+  await localDb.table('profile').put({ id: 'profile', birth_date: '2015-01-01' });
+  const r2 = render(<Respiracion />);
+  await new Promise((r) => setTimeout(r, 80));
+  expect(link()).toBeNull();
+  r2.unmount();
+
+  await localDb.table('profile').put({ id: 'profile', birth_date: '1990-01-01' });
+  careMock.value = { holds: 'evitar', hideActivation: true }; // la pantalla explica por qué no
+  render(<Respiracion />);
+  const a = await screen.findByRole('link', { name: /Prácticas intensas.*Solo adultos, con riesgos/ });
+  expect(a.getAttribute('href')).toBe('/respiracion/intensas');
+});
+
+it('un enlace a una práctica intensa abre Coherente sin empezar', async () => {
+  window.history.pushState({}, '', '/respiracion?p=rondas&t=sos&go=1');
+  render(<Respiracion />);
+  await flush();
+  expect(screen.getByRole('button', { name: /Coherente 5\.5/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
+});

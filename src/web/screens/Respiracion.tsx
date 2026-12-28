@@ -878,6 +878,12 @@ export function Respiracion() {
 
       <BreathHistoryCard refreshKey={historyRefreshKey} />
 
+      {adult === true && care && (
+        <a class="card intense-link" href="/respiracion/intensas">
+          <strong>Prácticas intensas</strong> <span class="muted">Solo adultos, con riesgos</span>
+        </a>
+      )}
+
       <BreathSettingsSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
