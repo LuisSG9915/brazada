@@ -10,6 +10,7 @@ import { InstallIosCard } from '../components/InstallIosCard';
 import { WeekGoalsCard } from '../components/WeekGoalsCard';
 import { SyncStatus } from '../components/SyncStatus';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
+import { hasCheckinData } from '../../shared/pain';
 import { PainFollowUp } from '../components/PainFollowUp';
 import { useLocation } from 'preact-iso';
 import { apiJson } from '../api';
@@ -445,7 +446,7 @@ export function Hoy() {
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
   const nextStep = pickNextStep({
     hasTargets: !!t || day.reason !== 'perfil_incompleto',
-    hasWellness: !!day.wellness,
+    hasWellness: hasCheckinData(day.wellness),
     mealCount: day.meals?.length ?? 0,
     workoutCount: day.workouts?.length ?? 0,
     hasPlan: !!plan && !restAdvised,

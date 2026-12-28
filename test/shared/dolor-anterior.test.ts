@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { needsLowImpact } from '../../src/shared/combined-session';
+import { programBlocked } from '../../src/shared/programs';
+import { withoutPain } from '../../src/shared/suggestion-state';
+import { needsLowImpact, strengthCatalog } from '../../src/shared/combined-session';
 import { buildSportWorkout } from '../../src/shared/day-builders';
 import { addDays } from '../../src/shared/dates';
-import { carriedPain, followUpPain, PAIN_REGIONS, withCarriedPain } from '../../src/shared/pain';
+import { carriedPain, followUpPain, hasCheckinData, PAIN_REGIONS, withCarriedPain } from '../../src/shared/pain';
 import { chooseAutoKind, deriveReadinessAndConstraints } from '../../src/shared/readiness';
-import { buildRationaleEs, isExerciseAllowed } from '../../src/shared/workout-templates';
+import {
+  buildDeterministicSuggestion,
+  buildRationaleEs,
+  isExerciseAllowed,
+  type CatalogExercise,
+} from '../../src/shared/workout-templates';
+import { seededCatalog } from '../helpers/catalog';
 
 const D = '2026-12-09';
 const row = (daysAgo: number, over: Record<string, unknown>) => ({ local_date: addDays(D, -daysAgo), ...over });
@@ -31,13 +39,15 @@ describe('dolor de días anteriores', () => {
     expect(chooseAutoKind(readiness, constraints, D, 'gym')).toBe('rest');
     expect(chooseAutoKind(derive(withCarriedPain(null, [back], D)).readiness, constraints, D, 'gym')).toBe('rest');
   });
+  it('la escala de dolor muscular es otra pregunta: no da por curada una zona', () => {
+    expect(carriedPain([row(0, { soreness: 2, pain_regions: null }), back], D)?.date).toBe('2026-12-08');
+  });
   it('cualquier respuesta de hoy manda', () => {
-    expect(carriedPain([row(0, { soreness: 2, pain_regions: null }), back], D)).toBeNull();
     expect(carriedPain([row(0, { pain_regions: '[]' }), back], D)).toBeNull();
     expect(carriedPain([row(0, { pain_regions: json('cuello', 3) }), back], D)).toBeNull();
   });
   it('manda la última respuesta: si antier dolía y ayer no, no se arrastra', () => {
-    expect(carriedPain([row(2, { pain_regions: json('cuello', 8) }), row(1, { soreness: 2 })], D)).toBeNull();
+    expect(carriedPain([row(2, { pain_regions: json('cuello', 8) }), row(1, { pain_regions: '[]' })], D)).toBeNull();
   });
   it('las molestias leves, lo borrado y lo de hace más de 14 días no se arrastran', () => {
     expect(carriedPain([row(1, { pain_regions: json('cuello', 3) })], D)).toBeNull();
@@ -53,6 +63,70 @@ describe('dolor de días anteriores', () => {
     expect([at(8, 'mejor'), at(5, 'mejor')]).toEqual([[5], [3]]);
     expect([at(8, 'igual'), at(5, 'peor'), at(9, 'peor')]).toEqual([[8], [7], [9]]);
   });
+});
+
+it('una fila que solo trae dolor no es un check-in; el reloj o el ánimo sí cuentan', () => {
+  expect(hasCheckinData({ local_date: D, pain_regions: '[]', source: 'manual', hooper: null })).toBe(false);
+  expect(hasCheckinData(null)).toBe(false);
+  expect(hasCheckinData({ sleep_h: 7 })).toBe(true);
+  expect(hasCheckinData({ mood: 3 })).toBe(true);
+});
+
+it('al pasar el dolor se quita lo que venía de él y quedan los límites que solo ve el servidor', () => {
+  const { constraints: c } = pain('espalda_baja', 8);
+  const server = {
+    ...c,
+    codes: [...c.codes, 'descarga' as const],
+    labels_es: [...c.labels_es, 'Semana de descarga'],
+    volume_factor: 0.6,
+  };
+  const left = withoutPain(server, [{ region: 'espalda_baja', level: 8 }]);
+  expect(left.codes).toEqual(['descarga']);
+  expect(left.labels_es).toEqual(['Semana de descarga']);
+  expect(left).toMatchObject({ volume_factor: 0.6, rpe_max: 6 });
+  expect(withoutPain(c, [{ region: 'espalda_baja', level: 8 }])).toMatchObject({
+    codes: [],
+    volume_factor: 1,
+    rpe_max: 9,
+  });
+  // Las señales del reloj no tienen código: con una nota queda un tope prudente.
+  const watch = withoutPain({ ...c, biofeedback_notes: ['Tu VFC amaneció baja.'] }, [
+    { region: 'espalda_baja', level: 8 },
+  ]);
+  expect(watch).toMatchObject({ volume_factor: 0.85, rpe_max: 6, biofeedback_notes: ['Tu VFC amaneció baja.'] });
+});
+
+it('el programa de dominada espera con dolor de muñeca o codo, y dice por qué', () => {
+  const blocked = (region: string) => programBlocked('primera_dominada', pain(region, 5).constraints, [region]);
+  expect(blocked('muneca_izq')).toMatch(/muñeca/);
+  expect(blocked('codo_der')).toMatch(/codo/);
+  expect(blocked('hombro_der')).toMatch(/hombro/);
+  expect(programBlocked('cero_a_5k', pain('espalda_baja', 5).constraints, ['espalda_baja'])).toMatch(/espalda/);
+});
+
+describe('rutina completa con dolor medio', () => {
+  const catalog = seededCatalog() as unknown as CatalogExercise[];
+  for (const mode of ['gym', 'casa'] as const)
+    for (const region of ['espalda_baja', 'muneca_izq', 'codo_der', 'cadera_izq'])
+      it(`${mode} con ${region}: sale una rutina de 3 ejercicios o más`, () => {
+        const d = pain(region, 5);
+        const w = buildDeterministicSuggestion({
+          date: D,
+          ...d,
+          prefs: {
+            mode,
+            duration_min: 45,
+            goal: 'recomposicion',
+            noSwimFallback: true,
+            ...(mode === 'casa' ? { allowedPlaces: new Set(['casa']) } : {}),
+          } as any,
+          poolLengthM: 25,
+          catalog: strengthCatalog(catalog, d.readiness, d.constraints, true),
+        });
+        if (process.env.VER) console.log(mode, region, w.gym_exercises?.map((e) => e.name).join('; '));
+        expect(w.kind).toBe('gym');
+        expect(w.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+      });
 });
 
 describe('dolor medio de espalda baja', () => {
@@ -90,6 +164,7 @@ describe('muñeca, codo y cadera', () => {
     expect(ok('codo_der', 'ex_curl_martillo', 'Curl martillo', 'bíceps')).toBe(false);
     expect(ok('codo_der', 'ex_ext_triceps', 'Extensión de tríceps en polea', 'tríceps')).toBe(false);
     expect(ok('codo_der', 'ex_dominadas', 'Dominadas', 'espalda')).toBe(false);
+    expect(ok('codo_der', 'ex_jalon_pecho', 'Jalón al pecho', 'espalda')).toBe(false);
     expect(ok('codo_der', 'fx_Bodyweight_Squat', 'Sentadilla sin peso', 'cuádriceps')).toBe(true);
     expect(pain('codo_der', 5).constraints.codes).toEqual(expect.arrayContaining(['sin_paletas', 'pull_limitado']));
   });

@@ -77,10 +77,28 @@ const CARRY_DAYS = 14;
 const CARRY_LEVEL = 4;
 
 /** Fila de bienestar; `unknown` porque el teléfono las guarda sin tipo. */
-export type PainRow = { local_date?: unknown; pain_regions?: unknown; soreness?: unknown; deleted_at?: unknown };
+export type PainRow = { local_date?: unknown; pain_regions?: unknown; deleted_at?: unknown };
 
-/** ¿La persona contestó sobre dolor? Una fila que solo trae datos del reloj o el ánimo no cuenta. */
-const answered = (w: PainRow) => !w.deleted_at && (w.pain_regions != null || w.soreness != null);
+/** Respuesta explícita de «no me duele nada»; sin respuesta es null. */
+export const NO_PAIN = '[]';
+/** ¿La persona contestó sobre dolor? Datos del reloj, ánimo o la escala de dolor muscular no cuentan. */
+const answered = (w: PainRow) => !w.deleted_at && w.pain_regions != null;
+
+const CHECKIN_FIELDS = [
+  'sleep_h',
+  'sleep_quality',
+  'fatigue',
+  'stress',
+  'soreness',
+  'hooper',
+  'mood',
+  'resting_hr',
+  'hrv_ms',
+  'spo2_pct',
+] as const;
+/** ¿Hay check-in o datos del reloj? Contestar solo cómo sigue un dolor no cuenta: aún falta preguntar lo demás. */
+export const hasCheckinData = (w: object | null | undefined): boolean =>
+  w != null && CHECKIN_FIELDS.some((k) => (w as Record<string, unknown>)[k] != null);
 
 /** Dolor de un día anterior que sigue sin respuesta hoy. Manda la última vez que contestó. */
 export function carriedPain(rows: readonly PainRow[], date: string): { date: string; regions: PainEntry[] } | null {

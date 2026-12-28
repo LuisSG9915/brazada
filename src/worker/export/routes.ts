@@ -280,7 +280,14 @@ ${table(
 ${table(
   'Sueño y recuperación por día',
   ['Día', 'Sueño (h)', 'FC reposo', 'VFC (ms)', 'Hooper', 'Dolor'],
-  body.map((r) => [day(r), r.sleep_h, r.resting_hr, r.hrv_ms, r.hooper, r.pain_regions]),
+  body.map((r) => [
+    day(r),
+    r.sleep_h,
+    r.resting_hr,
+    r.hrv_ms,
+    r.hooper,
+    r.pain_regions === '[]' ? null : r.pain_regions,
+  ]),
 )}
 </section>
 

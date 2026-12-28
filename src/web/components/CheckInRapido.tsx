@@ -7,7 +7,7 @@ import { getMascotName } from '../mascot-name';
 import { Mascot } from './Mascot';
 import { MOODS } from './MoodPicker';
 import { IconBack } from './Icons';
-import { PAIN_REGIONS, painLabel } from '../../shared/pain';
+import { NO_PAIN, PAIN_REGIONS, painLabel } from '../../shared/pain';
 import { PAIN_BACK_ZONES, PAIN_FRONT_ZONES, PainAnatomySvg } from './BodyAnatomySvg';
 import { checkinSummary, setCheckinResult } from '../checkin-result';
 
@@ -128,7 +128,7 @@ export function CheckInRapido({ onDone, onMore }: { onDone: () => void; onMore: 
     }
     if (next.sleep == null || next.energy == null || next.pain == null) return;
     if (next.pain === PAIN_YES) return;
-    await persist(next.sleep, next.energy, next.pain, null);
+    await persist(next.sleep, next.energy, next.pain, NO_PAIN);
   }
 
   function toggleZone(zoneId: string) {

@@ -1,4 +1,4 @@
-import { PAIN_REGIONS, painLabel } from '../../shared/pain';
+import { NO_PAIN, PAIN_REGIONS, painLabel } from '../../shared/pain';
 import { GLOSSARY } from '../glossary';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WeightField } from '../components/UnitFields';
@@ -248,7 +248,7 @@ export function CheckIn({ onDone = () => {}, detailed = false }: { onDone?: () =
     const painVal = regions.length
       ? JSON.stringify(regions)
       : ed.has('pain')
-        ? null
+        ? NO_PAIN
         : ((prev?.pain_regions as string | null | undefined) ?? null);
     await save('wellness', {
       local_date: date,

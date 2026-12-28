@@ -38,7 +38,7 @@ it('tres toques guardan el check-in en escala Hooper y terminan solos', async ()
       fatigue: 6,
       stress: 4,
       soreness: 2,
-      pain_regions: null,
+      pain_regions: '[]',
       source: 'manual',
       local_date: expect.any(String),
     }),

@@ -250,6 +250,18 @@ export function programBlocked(
   if (program === 'cero_a_5k' && (has('sin_impacto_pierna') || hurts('rodilla', 'tobillo', 'pantorrilla'))) {
     return 'Anotaste dolor de pierna: hoy no corras. Si no se quita en unos días, consulta a un profesional de la salud.';
   }
+  if (program === 'primera_dominada') {
+    for (const [code, part] of [
+      ['cuidar_muneca', 'Tu muñeca'],
+      ['cuidar_codo', 'Tu codo'],
+    ] as const) {
+      if (has(code))
+        return `${part} necesita descanso: hoy no te cuelgues. Si el dolor sigue, consulta a un profesional de la salud.`;
+    }
+  }
+  if (program === 'cero_a_5k' && has('sin_carga_axial')) {
+    return 'Tu espalda necesita descanso: hoy no corras. Si el dolor sigue, consulta a un profesional de la salud.';
+  }
   if (
     program === 'primera_dominada' &&
     (has('sin_empuje_hombro', 'evitar_pecho_hombro', 'pull_limitado') || hurts('hombro'))

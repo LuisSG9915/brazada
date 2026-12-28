@@ -13,7 +13,7 @@ import {
 } from '../../shared/plan';
 import { recentLoad } from '../../shared/recent-load';
 import { easeUpperBody, hasUpperWork, shoulderCare } from '../../shared/shoulder-care';
-import { withCarriedPain } from '../../shared/pain';
+import { hasCheckinData, withCarriedPain } from '../../shared/pain';
 import { parseConditions } from '../../shared/clinical';
 import { withProfileCare, withTodayTraining } from '../../shared/day-limits';
 import { ageFromBirthDate } from '../../shared/safety';
@@ -369,7 +369,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
       ),
       q.stmt(
         `SELECT local_date, sleep_h, sleep_quality, fatigue, stress, soreness, hooper, pain_regions,
-                resting_hr, hrv_ms, bed_time, sleep_stages
+                resting_hr, hrv_ms, mood, bed_time, sleep_stages
            FROM wellness
           WHERE user_id = :uid AND local_date BETWEEN ? AND ? AND deleted_at IS NULL
           ORDER BY local_date ASC`,
@@ -720,7 +720,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
       lifts: workouts28d.some((w) => w.kind === 'gym'),
       others: workouts28d.some((w) => w.kind === 'other'),
     }),
-    has_checkin: Boolean(wellness),
+    has_checkin: hasCheckinData(wellness),
     readiness,
     constraints: withTodayTraining(beforeToday, workouts28d, date),
     constraints_before_today: beforeToday,

@@ -202,3 +202,28 @@ it('el dolor de ayer sin contestar sigue contando sin conexión, y al decir cóm
   expect(row).toMatchObject({ pain_regions: '[]', sleep_h: 8, hrv_ms: 60, source: 'health_connect' });
   expect((await buildLocalFallback(today, { mode: 'auto', duration_min: 45 })).workout.kind).toBe('gym');
 });
+
+it('sin conexión, un «No» en el check-in rápido también termina el descanso y conserva la descarga del servidor', async () => {
+  const today = todayLocal();
+  const pain = [{ region: 'espalda_baja', level: 8 }];
+  await localDb.table('wellness').put({ id: today, local_date: today, pain_regions: JSON.stringify(pain) });
+  const rest = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  expect(rest.workout.kind).toBe('rest');
+  const constraints = {
+    ...rest.constraints,
+    codes: [...rest.constraints.codes, 'descarga' as const],
+    labels_es: [...rest.constraints.labels_es, 'Semana de descarga: 3 semanas seguidas de carga alta'],
+    volume_factor: 0.6,
+  };
+  await localDb.meta.put({
+    key: `suggestion:workout:${today}`,
+    value: { ...rest, constraints, requested: { mode: 'auto' } },
+  });
+  await localDb
+    .table('wellness')
+    .put({ id: today, local_date: today, pain_regions: '[]', sleep_quality: 2, fatigue: 2 });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/Semana de descarga/)).toBeTruthy();
+  expect(screen.queryByText('Descanso o recuperación activa')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/Dolor fuerte/);
+});

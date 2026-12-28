@@ -1098,7 +1098,7 @@ const WRIST_IDS = new Set([
 const ON_HANDS_NAME = /lagartija|fondos|dominada|\bcolg|rueda|gateo|renegado|gusano|escaladores/;
 /** Codo: además de lo que trabaja directo el brazo, jalar o empujar con el peso del cuerpo. */
 const ELBOW_NAME =
-  /\bcurl (de biceps|martillo|predicador|inclinado|concentrado|zottman|inverso|de muneca)|triceps|lagartijas? cerrada|fondos|dominada|\bcolg|remo invertido|parada de manos|renegado/;
+  /\bcurl (de biceps|martillo|predicador|inclinado|concentrado|zottman|inverso|de muneca)|triceps|lagartijas? cerrada|fondos|dominada|\bcolg|jalon al pecho|remo invertido|parada de manos|renegado/;
 const ELBOW_MUSCLES = new Set(['biceps', 'triceps', 'antebrazo']);
 /** Cadera: abrirla o cerrarla con carga, zancadas y flexión profunda; el impacto y las sentadillas ya salen con los de rodilla. */
 const HIP_IDS = new Set([

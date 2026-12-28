@@ -1,5 +1,11 @@
 import { needsLowImpact } from './combined-session';
-import type { DerivedConstraints, ReadinessSummary } from './readiness';
+import type { PainEntry } from './pain';
+import {
+  deriveReadinessAndConstraints,
+  type ConstraintCode,
+  type DerivedConstraints,
+  type ReadinessSummary,
+} from './readiness';
 import {
   isExerciseAllowed,
   isJumpExercise,
@@ -121,6 +127,36 @@ export function unsafeItems(
   return {
     exercise_ids: [...new Set(bad.map((e) => e.exercise_id))],
     swim_blocks: (w.swim_blocks ?? []).flatMap((b, i) => (swimBlockIssue(b, codes) ? [i] : [])),
+  };
+}
+
+/** Tope de cada límite que el teléfono no puede calcular; los mismos valores con que los pone el servidor. */
+const SERVER_CAPS: Partial<Record<ConstraintCode, { volume: number; rpe: number }>> = {
+  descarga: { volume: 0.6, rpe: 6 },
+  deuda_sueno: { volume: 0.85, rpe: 6 },
+  acwr_alto: { volume: 0.75, rpe: 7 },
+  monotonia_alta: { volume: 0.9, rpe: 7 },
+  recarga_carbs: { volume: 0.85, rpe: 7 },
+};
+/** Las señales del reloj solo dejan una nota. */
+const NOTE_CAP = { volume: 0.85, rpe: 6 };
+
+/** Límites guardados sin lo que venía de un dolor que ya bajó; lo que anota la persona se vuelve a calcular aparte. */
+export function withoutPain(c: DerivedConstraints, pain: readonly PainEntry[]): DerivedConstraints {
+  const { constraints: own } = deriveReadinessAndConstraints({
+    date: '2000-01-01',
+    wellness: { pain_regions: JSON.stringify(pain) },
+    workouts28d: [],
+    yesterdayGymMuscles: [],
+  });
+  const codes = c.codes.filter((x) => !own.codes.includes(x));
+  const caps = [...codes.flatMap((x) => SERVER_CAPS[x] ?? []), ...(c.biofeedback_notes?.length ? [NOTE_CAP] : [])];
+  return {
+    ...c,
+    codes,
+    labels_es: c.labels_es.filter((x) => !own.labels_es.includes(x)),
+    volume_factor: Math.min(1, ...caps.map((x) => x.volume)),
+    rpe_max: Math.min(9, ...caps.map((x) => x.rpe)),
   };
 }
 

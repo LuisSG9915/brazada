@@ -40,12 +40,13 @@ import {
   isSuggestionDone,
   stateWorsened,
   unsafeItems,
+  withoutPain,
   type UnsafeItems,
 } from '../../shared/suggestion-state';
 import { loadLocalContext, loadStartingContext, localAutoBase, localYesterdayMuscles } from '../local-context';
 import { withStartingWeights } from '../../shared/starting-weight';
 import { addDays } from '../../shared/dates';
-import { painLabel } from '../../shared/pain';
+import { hasCheckinData, painLabel } from '../../shared/pain';
 import { PainFollowUp } from '../components/PainFollowUp';
 import { DAY_CHANGED_EVENT } from '../components/QuickLog';
 import { formatHours } from '../../shared/sleep';
@@ -331,7 +332,7 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     cached.accepted !== 1 &&
     wellness?.pain_regions != null &&
     cached.readiness.pain.some((p) => p.level > (readiness.pain.find((x) => x.region === p.region)?.level ?? 0));
-  if (eased) return rebuild({ ...constraints, codes: [], labels_es: [], rpe_max: 9, volume_factor: 1 });
+  if (eased) return rebuild(withoutPain(cached.constraints, cached.readiness.pain));
   if ((!wellness || wellness.deleted_at) && !worse) return cached;
   if (worse && cached.accepted !== 1) return rebuild();
   const planned = withPlanDose(constraints, plan_dose);
@@ -557,7 +558,7 @@ export async function buildLocalFallback(
       accepted: null,
       source: 'deterministic',
       pool_length_m: poolLen,
-      has_checkin: Boolean(wellness && !wellness.deleted_at),
+      has_checkin: !wellness?.deleted_at && hasCheckinData(wellness),
       readiness,
       constraints,
       biofeedback_notes: constraints.biofeedback_notes,
@@ -611,7 +612,7 @@ export async function buildLocalFallback(
     accepted: null,
     source: 'deterministic',
     pool_length_m: poolLen,
-    has_checkin: Boolean(wellness && !wellness.deleted_at),
+    has_checkin: !wellness?.deleted_at && hasCheckinData(wellness),
     readiness,
     constraints,
     biofeedback_notes: constraints.biofeedback_notes,
