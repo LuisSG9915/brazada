@@ -115,7 +115,7 @@ export type CardioBlock = TimedExercise & {
   level: number;
   impact: boolean;
   /** Por qué no se sugiere la cuerda pedida. */
-  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'dolor' | 'fatiga' | 'sin_cuerda';
+  substitution?: 'dolor_pierna' | 'dolor_espalda' | 'dolor' | 'salud' | 'fatiga' | 'sin_cuerda';
   progression_note?: string;
 };
 
@@ -961,6 +961,62 @@ const NECK_STRAIN_IDS = new Set([
   'fx_Alternating_Deltoid_Raise',
   'fx_Cable_Seated_Lateral_Raise',
 ]);
+/** Embarazo: nada acostado, boca abajo, de cabeza, con riesgo de caída ni con mucho peso libre desde el piso. */
+const LYING_IDS = new Set([
+  'ex_press_banca',
+  'ex_aperturas',
+  'ex_press_frances',
+  'ex_hip_thrust',
+  'ex_superman',
+  'ex_curl_femoral',
+  'ex_peso_muerto',
+  'ex_kettlebell_swing',
+  'fx_Bent-Arm_Dumbbell_Pullover',
+  'fx_Straight-Arm_Dumbbell_Pullover',
+  'fx_Dumbbell_Floor_Press',
+  'fx_Dumbbell_Incline_Row',
+  'fx_Lying_T-Bar_Row',
+  'fx_Lying_Rear_Delt_Raise',
+  'fx_Close-Grip_Dumbbell_Press',
+  'fx_Close-Grip_Barbell_Bench_Press',
+  'fx_Smith_Machine_Bench_Press',
+  'fx_Barbell_Glute_Bridge',
+  'fx_Butt_Lift_Bridge',
+  'fx_Single_Leg_Glute_Bridge',
+  'fx_Hip_Lift_with_Band',
+  'fx_Physioball_Hip_Bridge',
+  'fx_Ball_Leg_Curl',
+  'fx_Flutter_Kicks',
+  'fx_Natural_Glute_Ham_Raise',
+  'fx_Hyperextensions_With_No_Hyperextension_Bench',
+  'fx_Isometric_Wipers',
+  'fx_Spider_Crawl',
+  'fx_Alternating_Renegade_Row',
+  'fx_Push_Up_to_Side_Plank',
+  'fx_Handstand_Push-Ups',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Windmill',
+  'fx_Overhead_Slam',
+  'fx_Bicycling',
+  'fx_90_90_Hamstring',
+  'fx_Ankle_On_The_Knee',
+  'fx_Hug_Knees_To_Chest',
+  'fx_Knee_Across_The_Body',
+  'fx_Leg-Up_Hamstring_Stretch',
+  'fx_One_Knee_To_Chest',
+  'fx_Pelvic_Tilt_Into_Bridge',
+]);
+const LYING_NAME = /press de pecho (con|a un brazo)|press declinado/;
+/** Del abdomen, lo único que no es acostado, boca abajo o con mucha presión. */
+const UPRIGHT_CORE_IDS = new Set(['ex_pallof', 'ex_bird_dog', 'ex_plancha_lateral', 'fx_Standing_Lateral_Stretch']);
+/** De cabeza o sosteniendo mucho rato por encima de ella: sube la presión. */
+const PRESSURE_IDS = new Set([
+  'fx_Handstand_Push-Ups',
+  'fx_Kettlebell_Turkish_Get-Up_Squat_style',
+  'fx_Kettlebell_Windmill',
+]);
+/** Se apoyan en el hombro aunque su músculo principal sea otro. */
+const LEANS_ON_SHOULDER = /plancha|lagartija|fondos|colg|rueda|gateo|renegado|gusano|escaladores|bird dog|superman/;
 const NECK_STRAIN_NAME =
   /press (militar|de hombro|arnold|cubano)|sobre la cabeza|\bdominadas?\b|\bcolgad[ao]\b|\bcolgarse\b|\bcrunch\b(?! inverso)|abdominales|bicicleta abdominal|elevacion en y/;
 
@@ -1036,6 +1092,19 @@ export function isExerciseAllowed(
       return false;
   }
 
+  if (codes.has('bajo_impacto') && isJumpExercise(ex)) return false;
+  if (codes.has('intensidad_moderada') && PRESSURE_IDS.has(ex.id)) return false;
+  if (codes.has('sin_acostarse')) {
+    if (muscles[0] === 'core' && !UPRIGHT_CORE_IDS.has(ex.id)) return false;
+    if (LYING_IDS.has(ex.id) || LYING_NAME.test(fold(ex.name))) return false;
+  }
+
+  // Con el hombro muy mal, ni los preventivos.
+  if (codes.has('dolor_fuerte') && codes.has('sin_empuje_hombro')) {
+    if (muscles.some((m) => m === 'hombro' || m === 'pecho' || m === 'espalda')) return false;
+    if (LEANS_ON_SHOULDER.test(fold(ex.name))) return false;
+  }
+
   if (protectShoulders === 'ligero' && !ALLOWED_SHOULDER_REHAB_IDS.has(ex.id)) {
     if (muscles[0] === 'hombro' || ex.id === 'fx_Overhead_Slam' || ex.id === 'fx_Kettlebell_Windmill') return false;
     if (ex.id === 'fx_Dumbbell_One-Arm_Triceps_Extension') return false;
@@ -1067,16 +1136,22 @@ export function scaleGymSets(baseSets: number, durationMin: number, constraints:
   return sets;
 }
 
+/** Con cualquiera de estos se dejan al menos 3 repeticiones en reserva. */
+export const GENTLE_CODES = [
+  'acwr_alto',
+  'solo_recuperacion',
+  'cuidar_cuello',
+  'dolor_general',
+  'cansancio',
+  'intensidad_moderada',
+  'progresivo',
+  'entreno_hoy',
+] as const;
+
 /** RIR mínimo permitido según el estado del día. */
 export function minRirFor(constraints: DerivedConstraints): number {
   const codes = new Set(constraints.codes);
-  return codes.has('acwr_alto') ||
-    codes.has('solo_recuperacion') ||
-    codes.has('descarga') ||
-    codes.has('cuidar_cuello') ||
-    codes.has('dolor_general')
-    ? 3
-    : 1;
+  return codes.has('descarga') || GENTLE_CODES.some((x) => codes.has(x)) ? 3 : 1;
 }
 
 /** Minutos estimados de una rutina de ejercicios según el total de series. */
@@ -1646,6 +1721,9 @@ export function buildRationaleEs(
   const reasons: string[] = [];
   if (readiness.sleep_h != null && readiness.sleep_h < 6) reasons.push(`dormiste ${readiness.sleep_h} h`);
   if (readiness.hooper != null && readiness.hooper >= 20) reasons.push('tu check-in muestra cansancio');
+  else if (constraints.codes.includes('cansancio')) reasons.push('marcaste mucho cansancio o dolor muscular');
+  if (constraints.codes.includes('entreno_fuerte_hoy')) reasons.push('hoy ya entrenaste fuerte');
+  if (constraints.codes.includes('entreno_hoy')) reasons.push('hoy ya entrenaste');
   if (readiness.acwr != null && readiness.acwr > 1.5)
     reasons.push('esta semana entrenaste bastante más de lo habitual');
   const shoulder = readiness.pain.find((p) => p.region === 'hombro_der' || p.region === 'hombro_izq');
@@ -1681,6 +1759,9 @@ export function buildRationaleEs(
     const why = reasons.join(', ');
     return `${why[0].toUpperCase()}${why.slice(1)}. ${adjustments || 'Ajustamos la intensidad'}.`;
   }
+  if (constraints.codes.includes('intensidad_moderada') || constraints.codes.includes('progresivo')) {
+    return `${constraints.labels_es.slice(0, 2).join('. ')}.`;
+  }
   if (readiness.sleep_h != null && readiness.hooper != null) {
     return `Dormiste ${readiness.sleep_h} h y tu check-in no muestra mucho cansancio: puedes trabajar con buen ritmo.`;
   }
@@ -1714,6 +1795,28 @@ function pickGymOption(
   return leastTrained(full.length > 1 ? full : strength, ids, date, recent) ?? options[0];
 }
 
+/** Con el hombro muy mal no se nada, ni pidiéndolo. */
+export const noShoulderToday = (c: DerivedConstraints): boolean =>
+  c.codes.includes('dolor_fuerte') && c.codes.includes('sin_empuje_hombro');
+
+function restActivities({ codes }: DerivedConstraints): string[] {
+  const sleep = 'Hidratación constante y prioridad al sueño de esta noche';
+  if (codes.includes('dolor_fuerte')) {
+    return [
+      codes.includes('sin_impacto_pierna')
+        ? 'Reposo de la pierna: evita cargarla y caminar de más'
+        : 'Si no lo empeora, camina suave 10–20 min',
+      sleep,
+      'Si el dolor no baja en unos días, o empeora, consulta a un profesional de la salud',
+    ];
+  }
+  return [
+    'Caminata suave de 20–30 min o movilidad articular de hombros y cadera',
+    sleep,
+    'Si entras al agua, haz solo 15–20 min de soltura suave sin reloj',
+  ];
+}
+
 export function buildDeterministicSuggestion(opts: {
   date: string;
   readiness: ReadinessSummary;
@@ -1730,7 +1833,7 @@ export function buildDeterministicSuggestion(opts: {
   const kind =
     opts.prefs.mode === 'auto' ? chooseAutoKind(opts.readiness, opts.constraints, opts.date) : opts.prefs.mode;
 
-  if (kind === 'rest') {
+  if (kind === 'rest' || (kind === 'swim' && noShoulderToday(opts.constraints))) {
     return {
       kind: 'rest',
       template_id: 'rest_active_01',
@@ -1739,11 +1842,7 @@ export function buildDeterministicSuggestion(opts: {
       estimated_duration_min: 20,
       target_rpe: 2,
       rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'rest'),
-      rest_activities: [
-        'Caminata suave de 20–30 min o movilidad articular de hombros y cadera',
-        'Hidratación constante y prioridad al sueño de esta noche',
-        'Si entras al agua, haz solo 15–20 min de soltura suave sin reloj',
-      ],
+      rest_activities: restActivities(opts.constraints),
     };
   }
 
@@ -1756,7 +1855,7 @@ export function buildDeterministicSuggestion(opts: {
         rationale_es: buildRationaleEs(opts.readiness, opts.constraints, 'gym'),
       };
     }
-    if (opts.prefs.noSwimFallback || opts.prefs.allowedPlaces) {
+    if (opts.prefs.noSwimFallback || opts.prefs.allowedPlaces || noShoulderToday(opts.constraints)) {
       return {
         kind: 'rest',
         template_id: 'rest_active_01',
@@ -1766,10 +1865,12 @@ export function buildDeterministicSuggestion(opts: {
         target_rpe: 2,
         rationale_es:
           'No hay suficientes ejercicios compatibles con tu equipo y estado de hoy; conviene descansar o hacer movilidad suave.',
-        rest_activities: [
-          'Caminata suave de 20–30 min o movilidad articular sin equipo',
-          'Hidratación constante y prioridad al sueño de esta noche',
-        ],
+        rest_activities: opts.constraints.codes.includes('dolor_fuerte')
+          ? restActivities(opts.constraints)
+          : [
+              'Caminata suave de 20–30 min o movilidad articular sin equipo',
+              'Hidratación constante y prioridad al sueño de esta noche',
+            ],
       };
     }
   }
@@ -1840,10 +1941,7 @@ export function validateSuggestedWorkout(
 
   const exercises = workout.gym_exercises ?? [];
   if (exercises.length === 0) return { ok: false, reason: 'sin_ejercicios_gym' };
-  const gentle = (['acwr_alto', 'solo_recuperacion', 'cuidar_cuello', 'dolor_general'] as const).some((x) =>
-    codes.has(x),
-  );
-  const minRir = gentle ? 3 : 0;
+  const minRir = GENTLE_CODES.some((x) => codes.has(x)) ? 3 : 0;
   for (const ex of exercises) {
     if (!ctx.allowedExerciseIds.has(ex.exercise_id)) return { ok: false, reason: 'ejercicio_no_permitido' };
     if (!Number.isInteger(ex.sets) || ex.sets < 1 || ex.sets > 6) return { ok: false, reason: 'series_invalidas' };

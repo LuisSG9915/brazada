@@ -1,6 +1,6 @@
 import { SPORT_ACTIVITIES, type Activity, type DayActivity, type DayPlanEntry } from './training-profile';
 import { nextWalkMinutes, type Goal } from './progression';
-import { shouldHoldProgress, type DerivedConstraints, type ReadinessSummary } from './readiness';
+import { shouldHoldProgress, type ConstraintCode, type DerivedConstraints, type ReadinessSummary } from './readiness';
 import type { SportSuggestion, SuggestedWorkout } from './workout-templates';
 
 const SPEED_KMH = { suave: 4, ligero: 5, rapido: 6 } as const;
@@ -21,7 +21,7 @@ export function buildWalkSuggestion(args: {
     lastWalks: args.lastWalks,
     holdProgress,
   });
-  const pace = codes.includes('sin_impacto_pierna') ? 'suave' : next.pace;
+  const pace = codes.includes('sin_impacto_pierna') || codes.includes('dolor_fuerte') ? 'suave' : next.pace;
   const distance_km = Math.round(((next.minutes * SPEED_KMH[pace]) / 60) * 10) / 10;
   const base = 'Caminata continua a un ritmo que te deje platicar.';
   return {
@@ -55,7 +55,9 @@ export function isSportActivity(a: DayActivity): a is (typeof SPORT_ACTIVITIES)[
   return (SPORT_ACTIVITIES as readonly string[]).includes(a);
 }
 
-const RPE_BICI_PIERNA = 4;
+/** En bici con dolor de pierna, o si por salud conviene poder platicar. */
+const RPE_SUAVE = 4;
+const RPE_PROGRESIVO = 5;
 
 /** Deporte del día ajustado al estado: sin impacto con dolor de pierna y con los minutos según `volume_factor`. */
 export function buildSportWorkout(
@@ -65,17 +67,27 @@ export function buildSportWorkout(
   walk: { goal: Goal; lastWalks: { duration_min: number; rpe: number | null }[] } = { goal: 'mantener', lastWalks: [] },
 ): SuggestedWorkout {
   const minutes = Math.max(15, Math.round((requestedMinutes * constraints.volume_factor) / 5) * 5);
-  const protectLeg = constraints.codes.includes('sin_impacto_pierna');
-  if (protectLeg && activity !== 'bici') {
+  const has = (code: ConstraintCode) => constraints.codes.includes(code);
+  const protectLeg = has('sin_impacto_pierna');
+  // Correr con un dolor fuerte, o un deporte de choque y caídas en el embarazo.
+  const strongPain = has('dolor_fuerte') && activity !== 'bici';
+  if ((protectLeg && activity !== 'bici') || strongPain || (has('sin_acostarse') && activity === 'futbol')) {
     return {
       ...buildWalkSuggestion({ ...walk, dayMinutes: minutes, constraints }),
-      rationale_es: 'Hoy mejor una caminata suave: cuida la pierna.',
+      rationale_es: protectLeg
+        ? 'Hoy mejor una caminata suave: cuida la pierna.'
+        : strongPain
+          ? 'Hoy mejor una caminata suave: marcaste un dolor fuerte. Si caminar lo empeora, descansa.'
+          : 'Mejor una caminata: por lo que marcaste en tu perfil, evita los choques y las caídas.',
     };
   }
   const sport = buildSport(
     activity,
     minutes,
-    protectLeg ? Math.min(RPE_BICI_PIERNA, constraints.rpe_max) : constraints.rpe_max,
+    Math.min(
+      constraints.rpe_max,
+      protectLeg || has('intensidad_moderada') ? RPE_SUAVE : has('progresivo') ? RPE_PROGRESIVO : 9,
+    ),
   );
   return {
     kind: 'sport',

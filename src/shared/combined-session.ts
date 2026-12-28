@@ -149,10 +149,11 @@ export function strengthCatalog(
 export function needsLowImpact(
   r: ReadinessSummary,
   c: DerivedConstraints,
-): 'dolor_pierna' | 'dolor_espalda' | 'dolor' | 'fatiga' | null {
+): 'dolor_pierna' | 'dolor_espalda' | 'dolor' | 'salud' | 'fatiga' | null {
   if (hasLegPain(r)) return 'dolor_pierna';
   if (hasPain(r, 'espalda_baja', 4)) return 'dolor_espalda';
   if (c.codes.includes('cuidar_cuello') || c.codes.includes('dolor_general')) return 'dolor';
+  if (c.codes.includes('bajo_impacto') || c.codes.includes('intensidad_moderada')) return 'salud';
   return isFatigued(c) ? 'fatiga' : null;
 }
 

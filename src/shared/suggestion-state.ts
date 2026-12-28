@@ -12,8 +12,8 @@ import {
 export type DayState = { readiness: ReadinessSummary; constraints: DerivedConstraints };
 export type UnsafeItems = { exercise_ids: string[]; swim_blocks: number[] };
 
-/** Límites que salen del dolor que anota la persona: cambian la rutina en los dos sentidos. */
-const PAIN_CODES = [
+/** Límites que salen de lo que la persona anota (dolor, cansancio, perfil, entrenos de hoy): cambian la rutina en los dos sentidos. */
+const NOTED_CODES = [
   'sin_paletas',
   'sin_mariposa',
   'pull_limitado',
@@ -26,16 +26,23 @@ const PAIN_CODES = [
   'cuidar_cuello',
   'dolor_general',
   'dolor_fuerte',
+  'cansancio',
+  'intensidad_moderada',
+  'sin_acostarse',
+  'bajo_impacto',
+  'progresivo',
+  'entreno_hoy',
+  'entreno_fuerte_hoy',
 ] as const;
 function tiredness(r: ReadinessSummary): number {
   if (r.sleep_h != null && r.sleep_h < 5 && r.hooper != null && r.hooper >= 22) return 2;
   return (r.sleep_h != null && r.sleep_h < 6) || (r.hooper != null && r.hooper >= 20) ? 1 : 0;
 }
-/** Dolor que de verdad limita algo; una molestia que no cambia ningún límite no aparece. */
-function painLimits({ readiness, constraints }: DayState): string[] {
+/** Lo anotado que de verdad limita algo; una molestia que no cambia ningún límite no aparece. */
+function notedLimits({ readiness, constraints }: DayState): string[] {
   const low = needsLowImpact(readiness, constraints);
   return [
-    ...PAIN_CODES.filter((c) => constraints.codes.includes(c)),
+    ...NOTED_CODES.filter((c) => constraints.codes.includes(c)),
     ...(low === 'dolor_pierna' || low === 'dolor_espalda' || low === 'dolor' ? ['sin_saltos'] : []),
   ];
 }
@@ -59,16 +66,16 @@ function tighter(before: DerivedConstraints, now: DerivedConstraints): boolean {
 export function stateChanged(before: Partial<DayState> | null | undefined, now: DayState): boolean {
   if (!known(before)) return false;
   return (
-    painLimits(before).join() !== painLimits(now).join() ||
+    notedLimits(before).join() !== notedLimits(now).join() ||
     tiredness(before.readiness) !== tiredness(now.readiness) ||
     tighter(before.constraints, now.constraints)
   );
 }
 
-/** ¿La persona anotó un dolor que limita, menos sueño o más cansancio que al armarla? */
+/** ¿La persona anotó algo que limita más (dolor, sueño, cansancio, perfil u otro entreno hoy) que al armarla? */
 export const checkinWorsened = (before: Partial<DayState> | null | undefined, now: DayState): boolean =>
   known(before) &&
-  (adds(painLimits(before), painLimits(now)) || tiredness(now.readiness) > tiredness(before.readiness));
+  (adds(notedLimits(before), notedLimits(now)) || tiredness(now.readiness) > tiredness(before.readiness));
 
 /** Igual, contando también los límites por carga y reloj. */
 export const stateWorsened = (before: Partial<DayState> | null | undefined, now: DayState): boolean =>

@@ -1545,3 +1545,82 @@ describe('la sugerencia sigue los días del plan, igual que Hoy', () => {
     expect((await get('2026-12-11')).suggestion!.workout.kind).toBe('rest');
   });
 });
+
+describe('perfil de salud y lo entrenado hoy', () => {
+  const profile = (cols: Record<string, unknown>) =>
+    env.DB.prepare(
+      `INSERT INTO profiles (user_id, goal, updated_at, ${Object.keys(cols).join(',')}) VALUES ('u1','ganar',?,${Object.keys(
+        cols,
+      )
+        .map(() => '?')
+        .join(',')})`,
+    )
+      .bind(NOW, ...Object.values(cols))
+      .run();
+  const gymDay = () =>
+    saveTraining({
+      activities: ['gimnasio', 'carrera'],
+      days: { 0: { activity: 'gimnasio', minutes: 45, coach: false } },
+    });
+  const workout = (kind: string, activity: string | null, min: number, rpe: number) =>
+    env.DB.prepare(
+      'INSERT INTO workouts (id,user_id,local_date,kind,activity,duration_min,rpe,load_srpe,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    )
+      .bind(`w_${kind}`, 'u1', MON, kind, activity, min, rpe, min * rpe, NOW)
+      .run();
+  const today = () => getTodayWorkoutSuggestion({ env, userId: 'u1', provider: failing, today: MON }, MON);
+
+  it('embarazo: rutina completa, moderada y sin nada acostado; la IA no recibe la condición', async () => {
+    await gymDay();
+    await profile({ conditions: '["embarazo"]', birth_date: '1992-01-01' });
+    let sent = '';
+    const spy: AiProvider = {
+      name: 'fake',
+      model: 'm',
+      async complete(req: unknown) {
+        sent += JSON.stringify(req);
+        throw new Error('upstream_down');
+      },
+    };
+    const { workout: w, constraints } = await gen({}, spy);
+    expect(w.kind).toBe('gym');
+    expect(w.target_rpe).toBeLessThanOrEqual(5);
+    expect(w.gym_exercises!.length).toBeGreaterThanOrEqual(3);
+    for (const e of w.gym_exercises!) {
+      expect(e.rir).toBeGreaterThanOrEqual(3);
+      expect(e.name).not.toMatch(/crunch|puente|hip thrust|^plancha$|superman|press de banca/i);
+    }
+    expect(constraints.health_notes!.join()).toMatch(/Embarazo/);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent).not.toMatch(/embaraz/i);
+  });
+
+  it('70 años: más repeticiones y reserva que a los 34', async () => {
+    await gymDay();
+    await profile({ birth_date: '1956-01-01' });
+    const { workout: w } = await gen({});
+    expect(w.kind).toBe('gym');
+    for (const e of w.gym_exercises!) {
+      expect(e.reps).toBeGreaterThanOrEqual(8);
+      expect(e.rir).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('correr muy duro después de armarla la cambia por descanso', async () => {
+    await gymDay();
+    expect((await gen({})).workout.kind).toBe('gym');
+    await workout('other', 'carrera', 90, 9);
+    const res = await today();
+    expect(res.suggestion!.workout.kind).toBe('rest');
+  });
+
+  it('hacer la rutina sugerida no la cambia ni la marca como de más', async () => {
+    await gymDay();
+    const before = await gen({});
+    await workout('gym', null, 60, 9);
+    const res = await today();
+    expect(res.suggestion!.id).toBe(before.id);
+    expect(res.suggestion!.state_change).toBeUndefined();
+    expect(res.constraints.codes).not.toContain('entreno_fuerte_hoy');
+  });
+});

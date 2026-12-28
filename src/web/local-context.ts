@@ -1,5 +1,8 @@
 import { activePlan, planDose, type PlanRow } from '../shared/plan';
 import { addDays } from '../shared/dates';
+import { parseConditions } from '../shared/clinical';
+import { withProfileCare, withTodayTraining } from '../shared/day-limits';
+import { ageFromBirthDate } from '../shared/safety';
 import { groupCardioSessions, isBeginner } from '../shared/combined-session';
 import { isMobility } from '../shared/exercise-meta';
 import {
@@ -151,11 +154,12 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
   const allWorkouts = rawWorkouts.map((w) => ({
     local_date: String(w.local_date),
     kind: (w.kind as 'swim' | 'gym' | 'other') ?? 'swim',
+    activity: w.activity == null ? null : String(w.activity),
     duration_min: Number(w.duration_min ?? 30),
     distance_m: w.distance_m == null ? null : Number(w.distance_m),
     rpe: w.rpe == null ? null : Number(w.rpe),
     load_srpe: w.load_srpe == null ? null : Number(w.load_srpe),
-  })) satisfies WorkoutHistoryRow[];
+  })) satisfies (WorkoutHistoryRow & { activity: string | null })[];
 
   const toCatalog = (e: Record<string, unknown>) =>
     ({
@@ -176,7 +180,14 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
     workouts28d: allWorkouts,
     yesterdayGymMuscles,
   });
-  const { readiness, constraints } = derived;
+  const { readiness } = derived;
+  const profile = await localDb.table('profile').get('profile');
+  const birth = typeof profile?.birth_date === 'string' ? profile.birth_date : null;
+  const constraints_before_today = withProfileCare(derived.constraints, {
+    conditions: parseConditions(profile?.conditions),
+    age: ageFromBirthDate(birth, date),
+  });
+  const constraints = withTodayTraining(constraints_before_today, allWorkouts, date);
   const plan_dose = planDose(activePlan((await localDb.table('plan').toArray()) as PlanRow[], date), date);
   const cardioSessions = await localCardioSessions(date);
   return {
@@ -185,6 +196,8 @@ export async function loadLocalContext(date: string, yesterdayGymMuscles: string
     catalog,
     readiness,
     constraints,
+    /** Sin contar lo entrenado hoy: para mostrar la rutina que ya se hizo. */
+    constraints_before_today,
     cardioSessions,
     plan_dose,
     ownExercises,

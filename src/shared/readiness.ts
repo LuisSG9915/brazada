@@ -43,8 +43,12 @@ export type EnergyBalanceDay = {
   target_protein_g?: number | null;
 };
 
-/** De cuello u «otro», a partir de aquí el día es de recuperación. */
+/** En cualquier zona, a partir de aquí el día es de descanso o recuperación. */
 const STRONG_PAIN = 7;
+/** Fatiga o dolor muscular (1 a 7) que por sí solos bajan el esfuerzo. */
+const VERY_TIRED = 6;
+/** Suma de los dos con la que solo toca recuperar: casi al máximo ambos. */
+const EXHAUSTED = 13;
 
 export type ConstraintCode =
   | 'solo_recuperacion'
@@ -67,7 +71,14 @@ export type ConstraintCode =
   | 'dolor_general'
   | 'dolor_fuerte'
   | 'sugerir_descanso'
-  | 'descarga';
+  | 'descarga'
+  | 'cansancio'
+  | 'intensidad_moderada'
+  | 'sin_acostarse'
+  | 'bajo_impacto'
+  | 'progresivo'
+  | 'entreno_hoy'
+  | 'entreno_fuerte_hoy';
 
 export type EnergyBalanceSummary = {
   days_counted: number;
@@ -114,6 +125,8 @@ export type DerivedConstraints = {
   volume_factor: number;
   rpe_max: number;
   biofeedback_notes: string[];
+  /** Avisos por condiciones de salud: solo para la pantalla, nunca para la IA. */
+  health_notes?: string[];
 };
 
 export type WellnessInput = HooperItems & {
@@ -446,6 +459,22 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
     addLabel('Solo técnica o recuperación, a ritmo suave');
   }
 
+  // La suma del check-in puede salir baja aunque una de estas esté al límite.
+  const fatigue = wellness?.fatigue ?? 0;
+  const soreness = wellness?.soreness ?? 0;
+  if (Math.max(fatigue, soreness) >= VERY_TIRED) {
+    codes.add('cansancio');
+    codes.add('hold_progress');
+    rpeMax = Math.min(rpeMax, 6);
+    volumeFactor = Math.min(volumeFactor, 0.8);
+    addLabel('Vamos más suave: menos series y sin subir pesos');
+    if (fatigue + soreness >= EXHAUSTED) {
+      codes.add('solo_recuperacion');
+      rpeMax = Math.min(rpeMax, 4);
+      volumeFactor = Math.min(volumeFactor, 0.7);
+    }
+  }
+
   const effectiveAcwr = ewma.acwr ?? acwr;
   if ((acwr != null && acwr > 1.5) || (ewma.acwr != null && ewma.acwr > 1.5)) {
     codes.add('acwr_alto');
@@ -506,8 +535,7 @@ export function deriveReadinessAndConstraints(input: ReadinessInput): {
 
   const neckPain = maxPain(['cuello']);
   const otherPain = maxPain(['otro']);
-  // Un dolor fuerte que no se sabe acotar a unos ejercicios: no es día de entrenar fuerte.
-  if (Math.max(neckPain, otherPain) >= STRONG_PAIN) {
+  if (Math.max(0, ...pain.map((p) => p.level)) >= STRONG_PAIN) {
     codes.add('dolor_fuerte');
     codes.add('solo_recuperacion');
     rpeMax = Math.min(rpeMax, 4);
@@ -654,7 +682,7 @@ export function chooseAutoKind(
   base: 'swim' | 'gym' | 'walk' = 'swim',
 ): 'swim' | 'gym' | 'walk' | 'rest' {
   if (
-    constraints.codes.includes('sugerir_descanso') ||
+    (['sugerir_descanso', 'dolor_fuerte', 'entreno_fuerte_hoy'] as const).some((x) => constraints.codes.includes(x)) ||
     (readiness.sleep_h != null && readiness.sleep_h < 5 && readiness.hooper != null && readiness.hooper >= 22)
   ) {
     return 'rest';

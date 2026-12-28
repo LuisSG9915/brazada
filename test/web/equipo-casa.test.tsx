@@ -156,3 +156,27 @@ it('al pasar de descanso a entreno sin conexión, conserva los límites que puso
   await waitFor(() => expect(document.body.textContent).toMatch(/dormido poco varios días/));
   expect(document.body.textContent).not.toMatch(/toca descanso/);
 });
+
+it('sin conexión y sin check-in, cuenta el perfil de salud y lo que ya entrenó hoy', async () => {
+  const today = todayLocal();
+  const first = await buildLocalFallback(today, { mode: 'auto', duration_min: 45 });
+  expect(first.workout.kind).toBe('gym');
+  await localDb.meta.put({ key: `suggestion:workout:${today}`, value: { ...first, requested: { mode: 'auto' } } });
+
+  await localDb.table('profile').put({ id: 'profile', conditions: '["embarazo"]', birth_date: '1992-01-01' });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/^Embarazo: pregunta a tu profesional/)).toBeTruthy();
+  expect(document.body.textContent).toMatch(/Por lo que marcaste en tu perfil/);
+  cleanup();
+
+  // Hacer la rutina sugerida no la cambia; otro entreno muy duro, sí.
+  const hard = { id: 'hoy', local_date: today, duration_min: 90, rpe: 9, load_srpe: 810 };
+  await localDb.table('workout').put({ ...hard, kind: 'gym' });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(first.workout.title)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ya entrenaste fuerte/);
+  cleanup();
+  await localDb.table('workout').put({ ...hard, kind: 'other', activity: 'carrera' });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText(/hoy ya entrenaste fuerte/)).toBeTruthy();
+});

@@ -241,6 +241,7 @@ const SUBSTITUTION_LABEL: Record<NonNullable<CardioBlock['substitution']>, strin
   dolor_pierna: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor en la pierna.',
   dolor_espalda: 'Cambiamos la cuerda por algo sin impacto para cuidar tu espalda.',
   dolor: 'Cambiamos la cuerda por algo sin impacto porque marcaste dolor.',
+  salud: 'Cambiamos la cuerda por algo sin impacto por lo que marcaste en tu perfil.',
   fatiga: 'Cambiamos la cuerda por algo suave y sin impacto porque tu cuerpo viene cansado.',
   sin_cuerda: 'Cambiamos la cuerda por otro cardio porque no la tienes en tu equipo de casa.',
 };
@@ -278,12 +279,15 @@ const strictest = (a: DerivedConstraints, b: DerivedConstraints): DerivedConstra
   volume_factor: Math.min(a.volume_factor, b.volume_factor),
   rpe_max: Math.min(a.rpe_max, b.rpe_max),
   biofeedback_notes: [...new Set([...(a.biofeedback_notes ?? []), ...(b.biofeedback_notes ?? [])])],
+  ...(a.health_notes || b.health_notes
+    ? { health_notes: [...new Set([...(a.health_notes ?? []), ...(b.health_notes ?? [])])] }
+    : {}),
 });
 
 /** Sin conexión: pone al día la rutina guardada con el dolor o la fatiga que se anotaron después. */
 async function refreshCached(date: string, cached: SuggestionApiResponse): Promise<SuggestionApiResponse> {
-  const { wellness, rawWorkouts, catalog, readiness, constraints, cardioSessions, plan_dose, beginner } =
-    await loadLocalContext(date, await localYesterdayMuscles(date));
+  const local = await loadLocalContext(date, await localYesterdayMuscles(date));
+  const { wellness, rawWorkouts, catalog, readiness, cardioSessions, plan_dose, beginner } = local;
   const minutes = cached.duration_min ?? cached.today_plan?.minutes ?? 45;
   // Cambió el plan o su semana: la rutina guardada ya no corresponde, salvo que se haya aceptado.
   if (cached.accepted !== 1 && (cached.plan_dose?.key ?? '') !== (plan_dose?.key ?? '')) {
@@ -293,6 +297,8 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
     cached.workout,
     rawWorkouts.filter((w) => w.local_date === date),
   );
+  // Lo entrenado hoy no cuenta contra la rutina si es justo la que se sugirió.
+  const constraints = done ? local.constraints_before_today : local.constraints;
   /** La misma petición, armada otra vez con lo de hoy. */
   const rebuild = async () => ({
     ...(await buildLocalFallback(
@@ -327,9 +333,9 @@ async function refreshCached(date: string, cached: SuggestionApiResponse): Promi
   const home = cached.workout.activity === 'casa';
   const gearChanged = home && cached.gear_key != null && cached.gear_key !== gearKey(tp);
   if (gearChanged && cached.accepted !== 1 && !done) return rebuild();
-  if (!wellness || wellness.deleted_at) return cached;
-  // Solo se compara el check-in: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
+  // Solo se compara lo que la persona anota: el teléfono no ve la descarga, la deuda de sueño ni el reloj.
   const worse = !done && checkinWorsened(cached, { readiness, constraints });
+  if ((!wellness || wellness.deleted_at) && !worse) return cached;
   if (worse && cached.accepted !== 1) return rebuild();
   const planned = withPlanDose(constraints, plan_dose);
   const starting = await loadStartingContext(date, { constraints: planned, readiness, beginner });
@@ -1155,6 +1161,11 @@ export function SugerenciaEntreno({
                   ))}
                 </div>
               )}
+              {data.constraints.health_notes?.map((n) => (
+                <p key={n} class="muted field-hint">
+                  {n}
+                </p>
+              ))}
             </section>
 
             <section class="card sugg-main" aria-label="Sesión sugerida">

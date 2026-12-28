@@ -15,7 +15,7 @@ export type StartingContext = {
   bodyKg: number | null;
   sex: 'M' | 'F' | null;
   beginner: boolean;
-  reduce: { hold: boolean; pain: boolean; shortSleep: boolean; deload: boolean };
+  reduce: { hold: boolean; pain: boolean; shortSleep: boolean; deload: boolean; careful?: boolean };
   /** Equipo de casa; solo se manda si la sesión es en casa. */
   gear?: ResolvedGear;
 };
@@ -244,6 +244,8 @@ const SIMILAR_CAP = 1.5;
 const EMPTY_BAR_KG = 20;
 /** La fuerza no crece en proporción con pesos corporales altos: a partir de aquí ya no suma. */
 const MAX_BODY_KG = 100;
+/** Por edad o salud, la fórmula pensada para un adulto joven se queda alta. */
+const CAREFUL_BODY = 0.8;
 
 export function startingReductions(
   constraints: DerivedConstraints,
@@ -254,6 +256,7 @@ export function startingReductions(
     pain: readiness.pain.length > 0,
     shortSleep: readiness.sleep_h != null && readiness.sleep_h < 6,
     deload: constraints.codes.includes('descarga'),
+    ...(constraints.codes.some((c) => c === 'intensidad_moderada' || c === 'progresivo') ? { careful: true } : {}),
   };
 }
 
@@ -267,7 +270,13 @@ const best1rm = (sets: LoggedSet[]) => Math.max(0, ...sets.filter((s) => (s.weig
 function from1rmOfBody(l: Load, ctx: StartingContext): number | null {
   if (!ctx.bodyKg || ctx.bodyKg <= 0) return null;
   const sex = ctx.sex === 'M' ? 1 : LOWER.has(l.family) ? 0.75 : 0.6;
-  return Math.min(ctx.bodyKg, MAX_BODY_KG) * l.ratio * sex * (ctx.beginner ? 1 : 1.15);
+  return (
+    Math.min(ctx.bodyKg, MAX_BODY_KG) *
+    l.ratio *
+    sex *
+    (ctx.beginner ? 1 : 1.15) *
+    (ctx.reduce.careful ? CAREFUL_BODY : 1)
+  );
 }
 
 /** Lo que daría un ejercicio parecido (1RM). Las series largas cuentan como de 12: con más, la fórmula infla el resultado. */
@@ -287,7 +296,9 @@ type Strength = { oneRm: number; care: number; own: { last: number; age: number 
 function strengthOf(id: string, ctx: StartingContext): Strength | null {
   const target = LOAD[id];
   if (!target) return null;
-  const active = Object.values(ctx.reduce).filter(Boolean).length;
+  // `careful` no cuenta aquí: solo corrige la fórmula por peso corporal, no lo que ya levanta.
+  const { careful: _careful, ...today } = ctx.reduce;
+  const active = Object.values(today).filter(Boolean).length;
   const care = Math.max(0.7, 0.9 ** active);
   const own = ctx.lifts.find((l) => l.exercise_id === id);
   if (own) {

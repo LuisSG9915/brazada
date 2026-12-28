@@ -13,6 +13,9 @@ import {
 } from '../../shared/plan';
 import { recentLoad } from '../../shared/recent-load';
 import { easeUpperBody, hasUpperWork, shoulderCare } from '../../shared/shoulder-care';
+import { parseConditions } from '../../shared/clinical';
+import { withProfileCare, withTodayTraining } from '../../shared/day-limits';
+import { ageFromBirthDate } from '../../shared/safety';
 import { DAY_COMPLETE_SQL } from '../day/complete';
 import { isMobility } from '../../shared/exercise-meta';
 import {
@@ -106,8 +109,10 @@ import {
   buildShoulderPrehabBlock,
   filterGymTemplates,
   filterSwimTemplates,
+  GENTLE_CODES,
   isExerciseAllowed,
   minRirFor,
+  noShoulderToday,
   scaleGymSets,
   scaleSwimTemplate,
   validateSuggestedWorkout,
@@ -276,7 +281,7 @@ Reglas:
 - "template_id" debe ser uno de los ids en "templates".
 - Cada "exercise_id" debe existir exactamente en "allowed_exercises". Nunca inventes IDs.
 - "target_rpe" debe ser <= "rpe_max".
-- Si "acwr_alto", "solo_recuperacion", "descarga", "cuidar_cuello" o "dolor_general" están en "constraints", usa "rir" >= 3.
+- Si "descarga" o alguno de ${GENTLE_CODES.map((c) => `"${c}"`).join(', ')} está en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
 - Si viene "light_upper_body_for_tomorrow_swim", mañana nada: máximo dos ejercicios de pecho o espalda, con 2 series y "rir" >= 3; el resto, piernas y core.
@@ -290,6 +295,8 @@ export type SuggestionContext = {
   has_checkin: boolean;
   readiness: ReadinessSummary;
   constraints: DerivedConstraints;
+  /** Sin contar lo entrenado hoy: para mostrar la rutina que ya se hizo. */
+  constraints_before_today: DerivedConstraints;
   catalog: CatalogExercise[];
   /** Perfil de entrenamiento configurado (con al menos una actividad); null = comportamiento clásico. */
   training: TrainingProfile | null;
@@ -356,7 +363,9 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
 
   const [batchRes, catalogHits, loaded, cssHistory, starting] = await Promise.all([
     db.batch([
-      q.stmt('SELECT pool_length_m, goal, sex, movement_profile FROM profiles WHERE user_id = :uid'),
+      q.stmt(
+        'SELECT pool_length_m, goal, sex, movement_profile, birth_date, conditions FROM profiles WHERE user_id = :uid',
+      ),
       q.stmt(
         `SELECT local_date, sleep_h, sleep_quality, fatigue, stress, soreness, hooper, pain_regions,
                 resting_hr, hrv_ms, bed_time, sleep_stages
@@ -436,7 +445,14 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
 
   const profile =
     (batchRes[0].results[0] as
-      | { pool_length_m: number | null; goal: string | null; sex: 'M' | 'F' | null; movement_profile: string | null }
+      | {
+          pool_length_m: number | null;
+          goal: string | null;
+          sex: 'M' | 'F' | null;
+          movement_profile: string | null;
+          birth_date: string | null;
+          conditions: string | null;
+        }
       | undefined) ?? null;
   type WellnessRow = {
     local_date: string;
@@ -653,6 +669,11 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
   const accNote = acceptanceNote(feedback.decisions);
   if (accNote) constraints.biofeedback_notes.push(accNote);
 
+  const beforeToday = withProfileCare(constraints, {
+    conditions: parseConditions(profile?.conditions),
+    age: ageFromBirthDate(profile?.birth_date, date),
+  });
+
   const plans = await scoped(db, userId).all<PlanRow>(
     'SELECT id, name, goal, start_date, weeks, days_per_week, status, program, program_days, deleted_at FROM plans WHERE user_id = :uid',
   );
@@ -698,7 +719,8 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     }),
     has_checkin: Boolean(wellness),
     readiness,
-    constraints,
+    constraints: withTodayTraining(beforeToday, workouts28d, date),
+    constraints_before_today: beforeToday,
     catalog,
     training,
     today_plan: training ? weekEntry(plans, training, date, planWorkouts) : null,
@@ -1052,7 +1074,7 @@ export async function getTodayWorkoutSuggestion(
 ) {
   const db = deps.env.DB;
   const q = scoped(db, deps.userId);
-  const [ctx, latest] = await Promise.all([
+  const [loaded, latest] = await Promise.all([
     loadSuggestionContext(db, deps.userId, date),
     q.first<{
       id: string;
@@ -1071,17 +1093,20 @@ export async function getTodayWorkoutSuggestion(
   ]);
   let suggestion = latest ? parseStoredSuggestion(latest) : null;
 
-  const input = readInput(latest?.input);
-  const now: DayState = { readiness: ctx.readiness, constraints: ctx.constraints };
-  // Dolor, mal sueño o carga distintos a los de cuando se armó. En un día pasado o con el entreno hecho ya no importa.
-  const isDone = async (w: SuggestedWorkout) =>
+  // Si lo entrenado hoy es lo que se sugirió, no cuenta contra esa misma rutina.
+  const done =
+    suggestion != null &&
     isSuggestionDone(
-      w,
+      suggestion.workout,
       await q.all<{ kind: string; activity: string | null }>(
         'SELECT kind, activity FROM workouts WHERE user_id = :uid AND local_date = ? AND deleted_at IS NULL',
         date,
       ),
     );
+  const ctx = done ? { ...loaded, constraints: loaded.constraints_before_today } : loaded;
+
+  const input = readInput(latest?.input);
+  const now: DayState = { readiness: ctx.readiness, constraints: ctx.constraints };
   const tz = await userTz(db, deps.userId);
   const today = deps.today ?? localDate(new Date().toISOString(), tz);
   // Se abrió días antes para planear: al llegar su día cuenta lo entrenado entre medio.
@@ -1101,11 +1126,9 @@ export async function getTodayWorkoutSuggestion(
         latest.created_at,
       ),
     );
+  // Dolor, mal sueño o carga distintos a los de cuando se armó. En un día pasado o con el entreno hecho ya no importa.
   const moved =
-    suggestion != null &&
-    (early || stateChanged(input, now) || (await corrected())) &&
-    date >= today &&
-    !(await isDone(suggestion.workout));
+    suggestion != null && (early || stateChanged(input, now) || (await corrected())) && date >= today && !done;
 
   // El perfil o la semana del plan cambiaron después de la sugerencia y no se aceptó: se rehace.
   const profileChanged =
@@ -1194,7 +1217,7 @@ export async function getTodayWorkoutSuggestion(
     if (safe !== suggestion.workout) {
       suggestion = { ...suggestion, workout: safe };
       // Con el entreno ya hecho solo cambia lo que se muestra: el registro guarda lo que se sugirió.
-      if (!(await isDone(safe)))
+      if (!done)
         await q.run(
           'UPDATE suggestions SET output = ? WHERE id = ? AND user_id = :uid',
           JSON.stringify({ source: suggestion.source, ai_run_id: suggestion.ai_run_id, workout: safe }),
@@ -1273,6 +1296,9 @@ export async function generateWorkoutSuggestion(
   } else {
     targetKind = effectiveMode;
   }
+
+  // Ni pidiéndolo: antes de gastar una consulta a la IA.
+  if (targetKind === 'swim' && noShoulderToday(ctx.constraints)) targetKind = 'rest';
 
   // Con perfil, el equipo de natación y los lugares de ejercicio salen de él (también en modos explícitos).
   let swimEquipment: string[] | undefined = rawInput.equipment;

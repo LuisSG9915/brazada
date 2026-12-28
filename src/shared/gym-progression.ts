@@ -80,6 +80,8 @@ const SMALL_MUSCLES = new Set([
   'cuello',
 ]);
 const ISOLATION_NAME = /\b(curl|elevacion(es)?|aperturas?|extension(es)?|patada|cruce)\b/;
+/** Por salud o edad: menos peso y más repeticiones, aunque el objetivo sea fuerza. */
+const LIGHT_MIN_REPS = 8;
 export const CAREFUL: RepRange = { min: 12, max: 15, sets: 3, rir: 3, rest_s: 45 };
 
 /** `rows` del entreno más reciente al más antiguo y, dentro de cada uno, en orden. */
@@ -234,6 +236,7 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
   const list = workout.gym_exercises ?? [];
   const minRir = minRirFor(a.constraints);
   const deload = (a.constraints.codes as string[]).includes('descarga');
+  const light = a.constraints.codes.includes('intensidad_moderada') || a.constraints.codes.includes('progresivo');
   const since = addDays(a.date, -RECENT_DAYS);
   const used = new Set(list.map((e) => e.exercise_id));
   const from = addDays(a.date, -HISTORY_DAYS);
@@ -245,7 +248,9 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
   let changed = false;
 
   const dose = (id: string, cat: CatalogExercise | undefined, ex: SuggestedGymExercise) => {
-    const range = rangeFor(a.goal, id, cat);
+    const base = rangeFor(a.goal, id, cat);
+    const range =
+      light && base.min < LIGHT_MIN_REPS ? { ...base, min: LIGHT_MIN_REPS, max: Math.max(base.max, 12) } : base;
     const careful = range === CAREFUL;
     const place = cat?.place ?? ex.place ?? 'casa';
     const avail = weights(id, place);
@@ -302,7 +307,11 @@ export function applyGymProgression(workout: SuggestedWorkout, a: Args): Suggest
   const exercises = list.map((ex): SuggestedGymExercise => {
     const cat = a.catalog.get(ex.exercise_id);
     const place = cat?.place ?? ex.place ?? 'casa';
-    if (a.onlyLogged && !recent(ex.exercise_id)) return ex;
+    if (a.onlyLogged && !recent(ex.exercise_id)) {
+      if (!light || ex.reps >= LIGHT_MIN_REPS) return ex;
+      changed = true;
+      return { ...ex, reps: LIGHT_MIN_REPS };
+    }
     changed = true;
     // Planchas: las "reps" son segundos; se conserva la prescripción de la plantilla o de la IA.
     if (isTimedExercise({ id: ex.exercise_id, name: cat?.name ?? ex.name }))
