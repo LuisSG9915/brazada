@@ -309,3 +309,65 @@ it('voz con audio bloqueado ofrece activarlo; todo en silencio no avisa', async 
   expect(screen.queryByText(/Audio bloqueado/)).toBeNull();
   sound.prepare.mockImplementation(async () => true);
 });
+
+const irAlFondo = (estado: 'hidden' | 'visible') => {
+  const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(estado);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  return vis;
+};
+
+it('Continuar vuelve a pedir el audio: el sistema pudo suspenderlo en segundo plano', async () => {
+  ajustar({ soundscape: 'silencio', voice: 'toda' });
+  abrir(/Suave 4-6/, '1 min');
+  empezar();
+  irAlFondo('hidden');
+  irAlFondo('visible').mockRestore();
+  sound.prepare.mockClear();
+  sound.prepare.mockImplementationOnce(async () => false);
+  click('Continuar');
+  await flush();
+  expect(sound.prepare).toHaveBeenCalled();
+  expect(screen.getByText(/Audio bloqueado/)).toBeTruthy();
+  // Si el audio vuelve solo, el aviso se quita en la fase siguiente.
+  tick(4000);
+  await flush();
+  expect(screen.queryByText(/Audio bloqueado/)).toBeNull();
+});
+
+it.each(['Listo', 'fondo'])('al terminar, %s corta la frase y la campana final', async (salida) => {
+  ajustar({ soundscape: 'oleaje', voice: 'inicio' });
+  abrir(/Suave 4-6/, '1 min');
+  empezar();
+  tick(60_000);
+  await flush();
+  voice.stop.mockClear();
+  if (salida === 'Listo') click('Listo');
+  else irAlFondo('hidden').mockRestore();
+  expect(voice.stop).toHaveBeenCalled();
+  tick(2000);
+  expect(sound.bell).not.toHaveBeenCalled();
+});
+
+it('al volver la conexión se descarga la voz que faltaba', async () => {
+  voice.download.mockImplementation(async () => false);
+  render(<Respiracion />);
+  fireEvent.click(vozAntes().getByRole('button', { name: 'Toda la sesión' }));
+  await flush();
+  expect(screen.getByText(/La voz aún no está en este teléfono/)).toBeTruthy();
+  voice.download.mockImplementation(async () => true);
+  act(() => void window.dispatchEvent(new Event('online')));
+  await flush();
+  expect(screen.queryByText(/La voz aún no está en este teléfono/)).toBeNull();
+});
+
+it('en el cierre, el lector sí dice la fase que la voz no nombra', () => {
+  ajustar({ soundscape: 'campana', voice: 'inicio' });
+  abrir(/Suave 4-6/, '3 min');
+  empezar();
+  tick(159_000);
+  sound.phaseChime.mockClear();
+  tick(1100);
+  expect(dicho().at(-1)).toBe('Vamos cerrando.');
+  expect(estado()).toContain('Cierre. Inhala');
+  expect(sound.phaseChime).not.toHaveBeenCalled();
+});

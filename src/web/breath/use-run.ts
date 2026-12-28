@@ -130,7 +130,12 @@ export function useBreathRun(opts: {
   const [view, setView] = useState<RunView>(EMPTY_VIEW);
   const [tempo, setTempo] = useState(0);
   const [soundscape, setSoundscapeState] = useState<SoundscapeId>(prefMode);
-  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [audioBlocked, setBlockedState] = useState(false);
+  const blockedRef = useRef(false);
+  const setAudioBlocked = (blocked: boolean) => {
+    blockedRef.current = blocked;
+    setBlockedState(blocked);
+  };
   const voicePref: VoiceMode = opts.voice ?? 'no';
   const [voiceMode, setVoiceState] = useState<VoiceMode>(voicePref);
   /** Falta algún clip en el teléfono y no se pudo traer. */
@@ -197,6 +202,12 @@ export function useBreathRun(opts: {
       haloRef.current.style.opacity = '';
     }
     if (phaseBarRef.current) phaseBarRef.current.style.transform = '';
+  };
+
+  /** Corta la frase y la campana del final. */
+  const stopEnding = () => {
+    clearTimeout(endBellRef.current);
+    voiceRef.current?.stop();
   };
 
   const finish = (completed: boolean) => {
@@ -285,9 +296,12 @@ export function useBreathRun(opts: {
           r.lastKey = key;
           playHaptic(st.phase.type, hapticsRef.current);
           const word = phaseWord(voiceModeRef.current, st);
-          r.spoken = word !== null && voice().say(word, st.phase.ms) > 0;
+          const said = word !== null && voice().say(word, st.phase.ms) > 0;
+          // «Vamos cerrando» no nombra la fase: esa sí la dice el lector.
+          r.spoken = said && word !== BREATH_WORDS.closing.text;
+          if (blockedRef.current) unlock(); // si el audio volvió solo, se quita el aviso
           // La campana cede su lugar solo si la voz de verdad habló.
-          if (!r.spoken && soundscapeRef.current !== 'silencio') {
+          if (!said && soundscapeRef.current !== 'silencio') {
             if (opening) sound().bell('start');
             else if (soundscapeRef.current === 'campana') sound().phaseChime(st.phase.type);
           }
@@ -329,6 +343,8 @@ export function useBreathRun(opts: {
           r.hiddenInCountdown = true;
           r.greeted = false;
           voiceRef.current?.stop();
+        } else if (r.stage === 'done') {
+          stopEnding();
         }
       } else if (r.hiddenInCountdown) {
         r.hiddenInCountdown = false;
@@ -366,8 +382,7 @@ export function useBreathRun(opts: {
       greeted: false,
       spoken: false,
     });
-    clearTimeout(endBellRef.current);
-    voiceRef.current?.stop();
+    stopEnding();
     soundscapeRef.current = mode;
     setSoundscapeState(mode);
     voiceModeRef.current = voicePrefRef.current;
@@ -394,6 +409,7 @@ export function useBreathRun(opts: {
   const resume = () => {
     if (e.current.stage !== 'paused') return;
     e.current.session?.resume();
+    unlock(); // en segundo plano el sistema pudo suspender el audio
     if (soundscapeRef.current !== 'silencio') {
       sound().setMuted(false);
       sound().start(soundscapeRef.current);
@@ -461,17 +477,28 @@ export function useBreathRun(opts: {
     };
   }, [voicePref]);
 
+  // La nota promete que la voz llegará con la conexión.
+  useEffect(() => {
+    if (!voiceMissing || (voiceMode === 'no' && voicePref === 'no')) return;
+    const retry = () => {
+      const idle = e.current.stage === 'idle' || e.current.stage === 'done';
+      void (idle ? voice().download() : voice().prepare()).then((ok) => setVoiceMissing(!ok));
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [voiceMissing, voiceMode, voicePref]);
+
   // Al salir de la pantalla no queda sonando nada.
   useEffect(
     () => () => {
-      clearTimeout(endBellRef.current);
-      voiceRef.current?.stop();
+      stopEnding();
       soundRef.current?.stop();
     },
     [],
   );
 
   const reset = () => {
+    stopEnding();
     e.current.session = null;
     setAudioBlocked(false);
     clearRefs();

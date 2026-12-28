@@ -7,7 +7,7 @@ import {
   type SoundscapeId,
 } from '../../shared/breath/sound';
 import type { PhaseType } from '../../shared/breath/phases';
-import { ensureResumed, getContext } from '../workout-audio';
+import { getContext } from '../workout-audio';
 
 /**
  * Sonido de la respiración con Web Audio, sin archivos:
@@ -34,6 +34,7 @@ export type BreathSound = {
 const FADE_IN_S = 0.8;
 const FADE_OUT_S = 0.6;
 const MUTE_S = 0.15;
+const RESUME_WAIT_MS = 500;
 const SMOOTH_TC = 0.12;
 const NOISE_SECONDS = 2;
 
@@ -239,7 +240,11 @@ export function createBreathSound(): BreathSound {
   return {
     async prepare() {
       const ctx = getContext();
-      return ctx ? ensureResumed(ctx) : false;
+      if (!ctx) return false;
+      // Sin un gesto, `resume()` puede quedar pendiente para siempre: pasado un momento cuenta como bloqueado.
+      if (ctx.state !== 'running')
+        await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, RESUME_WAIT_MS))]);
+      return (ctx.state as AudioContextState) === 'running';
     },
 
     start(nextMode: SoundscapeId = 'oleaje') {

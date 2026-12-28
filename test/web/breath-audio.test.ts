@@ -105,6 +105,16 @@ it('sin Web Audio todo es inofensivo', async () => {
   }).not.toThrow();
 });
 
+it.each([
+  ['queda pendiente hasta un gesto', () => new Promise<void>(() => {})],
+  ['termina sin reanudar', async () => {}],
+  ['falla', async () => Promise.reject(new Error('no'))],
+])('prepare avisa que el audio está bloqueado si resume %s', async (_n, resume) => {
+  installContext('suspended');
+  ctx.resume = vi.fn(resume);
+  expect(await createBreathSound().prepare()).toBe(false);
+});
+
 it('prepare reanuda un contexto suspendido (se llama desde el toque de Empezar)', async () => {
   installContext('suspended');
   expect(await createBreathSound().prepare()).toBe(true);
