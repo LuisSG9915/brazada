@@ -36,6 +36,9 @@ export const STRESS_HIGH = 6;
 export const MOOD_LOW = 2;
 export const SHORT_SLEEP_H = 6;
 
+/** Noche: de 21:00 a 4:59, hora local. */
+export const isNightHour = (hour: number): boolean => hour >= 21 || hour < 5;
+
 const inRange = (v: number | null, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -65,7 +68,7 @@ export function recommend(i: RecommenderInput): Recommendation {
     };
   }
   const hour = Number.isFinite(i.hour) ? i.hour : 12;
-  if (hour >= 21 || hour < 5) {
+  if (isNightHour(hour)) {
     return {
       patternId: '478',
       minutes: 3,

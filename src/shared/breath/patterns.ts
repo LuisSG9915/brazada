@@ -132,6 +132,11 @@ export const BREATH_PATTERNS: Record<CatalogPatternId, BreathPattern> = {
 export const PATTERN_IDS = ['caja', '478', 'suave', 'suspiro', 'coherente', 'bajar', 'activacion', 'libre'] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
 
+const DEFAULT_MINUTES: Partial<Record<PatternId, number>> = { coherente: 5, suspiro: 1.5, activacion: 1 };
+
+/** Duración con la que se ofrece un ritmo mientras la persona no elija otra. */
+export const defaultMinutes = (id: PatternId): number => DEFAULT_MINUTES[id] ?? 3;
+
 export function patternCycleMs(id: CatalogPatternId): number {
   return BREATH_PATTERNS[id].phases.reduce((s, p) => s + p.ms, 0);
 }

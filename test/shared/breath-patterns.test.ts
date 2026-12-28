@@ -14,6 +14,7 @@ import {
   PATTERN_IDS,
   airwayHint,
   boxPhases,
+  defaultMinutes,
   patternCycleMs,
   patternsByIntent,
   resolvePhases,
@@ -361,5 +362,18 @@ describe('applyTempo: ±0.5 s en inhalar y exhalar', () => {
         -500,
       ),
     ).toBeNull(); // ciclo de 3 s
+  });
+});
+
+it('duración inicial de cada ritmo', () => {
+  expect(Object.fromEntries(PATTERN_IDS.map((id) => [id, defaultMinutes(id)]))).toEqual({
+    caja: 3,
+    '478': 3,
+    suave: 3,
+    suspiro: 1.5,
+    coherente: 5,
+    bajar: 3,
+    activacion: 1,
+    libre: 3,
   });
 });
