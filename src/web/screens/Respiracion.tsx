@@ -119,7 +119,6 @@ export function Respiracion() {
   /** Se decide al empezar: el tema no cambia a media sesión. */
   const [night, setNight] = useState(false);
   const care = useBreathCare();
-  const suggestion = useSuggestion(care);
   const [prefs, setPrefs] = useState(() => loadPrefs());
   const [moodBefore, setMoodBefore] = useState<number | null>(null);
   const [moodAfter, setMoodAfter] = useState<number | null>(null);
@@ -131,6 +130,7 @@ export function Respiracion() {
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [saved, setSaved] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const suggestion = useSuggestion(care, { learn: prefs.learn, refreshKey: historyRefreshKey });
   const row = useRef<Record<string, unknown> | null>(null);
 
   useEffect(() => {

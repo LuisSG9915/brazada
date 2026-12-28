@@ -2,10 +2,20 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { useEnergy } from '../use-energy';
 import { hourInTz, todayLocal } from '../today';
-import { careSuggestion, type BreathCare } from '../../shared/breath/care';
+import type { BreathCare } from '../../shared/breath/care';
+import type { PracticeHistoryRow } from '../../shared/breath/history';
+import { learnFrom, withLearning } from '../../shared/breath/learning';
 import { recommend, type Recommendation } from '../../shared/breath/recommender';
 
-type Context = { lastWorkoutEndMs: number | null; sleepH: number | null; mood: number | null; stress: number | null };
+type Context = {
+  lastWorkoutEndMs: number | null;
+  sleepH: number | null;
+  mood: number | null;
+  stress: number | null;
+  sessions: PracticeHistoryRow[];
+};
+
+const hourOf = (iso: string) => hourInTz(undefined, new Date(iso));
 
 const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -30,8 +40,14 @@ export function minutesSinceLastWorkout(rows: WorkoutRow[], nowMs: number): numb
   return end === null || end > nowMs ? null : (nowMs - end) / 60_000;
 }
 
-/** «Sugerido ahora» con lo guardado en el teléfono (sin red). null mientras carga, también el cuidado del perfil. */
-export function useSuggestion(care: BreathCare | null): Recommendation | null {
+/**
+ * «Sugerido ahora» con lo guardado en el teléfono (sin red). null mientras carga, también el cuidado del perfil.
+ * `learn`: usa también el ánimo de sesiones anteriores. `refreshKey` cambia cuando se guarda una sesión.
+ */
+export function useSuggestion(
+  care: BreathCare | null,
+  { learn = true, refreshKey = 0 }: { learn?: boolean; refreshKey?: number } = {},
+): Recommendation | null {
   const date = todayLocal();
   const energy = useEnergy(date);
   const [ctx, setCtx] = useState<Context | null>(null);
@@ -55,7 +71,15 @@ export function useSuggestion(care: BreathCare | null): Recommendation | null {
         .equals(date)
         .toArray()
         .catch(() => []),
-    ]).then(([w, workouts]) => {
+      learn
+        ? localDb
+            .table('practice_log')
+            .where('local_date')
+            .aboveOrEqual(learnFrom(date))
+            .toArray()
+            .catch(() => [])
+        : [],
+    ]).then(([w, workouts, sessions]) => {
       if (!alive) return;
       const row = w && !w.deleted_at ? w : null;
       setCtx({
@@ -63,31 +87,26 @@ export function useSuggestion(care: BreathCare | null): Recommendation | null {
         mood: numOrNull(row?.mood),
         stress: numOrNull(row?.stress),
         lastWorkoutEndMs: lastWorkoutEnd(workouts),
+        sessions,
       });
     });
     return () => {
       alive = false;
     };
-  }, [date]);
+  }, [date, learn, refreshKey]);
 
-  return useMemo(
-    () =>
-      ctx && care
-        ? careSuggestion(
-            recommend({
-              sleepH: ctx.sleepH,
-              mood: ctx.mood,
-              stress: ctx.stress,
-              minutesSinceWorkout:
-                ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now
-                  ? null
-                  : (now - ctx.lastWorkoutEndMs) / 60_000,
-              hour: hourInTz(undefined, new Date(now)),
-              energyLevel: energy?.level ?? null,
-            }),
-            care,
-          )
-        : null,
-    [ctx, care, energy, now],
-  );
+  return useMemo(() => {
+    if (!ctx || !care) return null;
+    const hour = hourInTz(undefined, new Date(now));
+    const byRule = recommend({
+      sleepH: ctx.sleepH,
+      mood: ctx.mood,
+      stress: ctx.stress,
+      minutesSinceWorkout:
+        ctx.lastWorkoutEndMs === null || ctx.lastWorkoutEndMs > now ? null : (now - ctx.lastWorkoutEndMs) / 60_000,
+      hour,
+      energyLevel: energy?.level ?? null,
+    });
+    return withLearning(byRule, ctx.sessions, { today: date, hour, care, hourOf });
+  }, [ctx, care, energy, now, date]);
 }

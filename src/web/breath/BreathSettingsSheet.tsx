@@ -194,6 +194,19 @@ export function BreathSettingsSheet({
               onChange={(e) => onPrefChange({ guide: (e.target as HTMLInputElement).checked })}
             />
           </label>
+          <label class="breath-switch-row">
+            <span>Aprender de mis sesiones</span>
+            <input
+              type="checkbox"
+              role="switch"
+              class="breath-switch"
+              checked={prefs.learn}
+              onChange={(e) => onPrefChange({ learn: (e.target as HTMLInputElement).checked })}
+            />
+          </label>
+          <p class="muted breath-sheet-note">
+            «Sugerido ahora» compara cómo llegas y cómo terminas. Se calcula en tu teléfono; apagarlo no borra nada.
+          </p>
         </div>
 
         <div class="breath-sheet-foot">

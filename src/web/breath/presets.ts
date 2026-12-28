@@ -16,6 +16,8 @@ export type BreathPrefs = {
   sound: boolean;
   soundscape: SoundscapeId;
   voice: VoiceMode;
+  /** «Sugerido ahora» usa el ánimo de sesiones anteriores. */
+  learn: boolean;
 };
 export type BreathPreset = { id: string; name: string; phases: Phase[] };
 
@@ -52,6 +54,7 @@ export function loadPrefs(): BreathPrefs {
     sound: soundscape !== 'silencio',
     soundscape,
     voice: VOICE_MODES.find((m) => m === p?.voice) ?? 'no',
+    learn: p?.learn !== false,
   };
 }
 
@@ -67,6 +70,7 @@ export function savePrefs(prefs: BreathPrefs) {
     sound: soundscape !== 'silencio',
     soundscape,
     voice: prefs.voice,
+    learn: prefs.learn !== false,
   });
 }
 
