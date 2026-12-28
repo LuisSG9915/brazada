@@ -5533,6 +5533,19 @@ input[type='checkbox'].breath-switch:checked::before {
   font-size: 0.82rem;
   color: var(--muted);
 }
+.breath-offer {
+  margin: 1rem 0 0;
+  padding: 0.8rem;
+  border-radius: var(--r-md, 0.75rem);
+  background: var(--lane-soft);
+}
+.breath-offer p {
+  margin: 0 0 0.6rem;
+  font-weight: 700;
+}
+.breath-offer-done {
+  margin: 1rem 0 0;
+}
 .breath-voice-title {
   margin: 1rem 0 0.5rem;
 }

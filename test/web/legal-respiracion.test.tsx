@@ -36,7 +36,7 @@ const PRIVACY_PHRASES = [
   /«Sugerido ahora» se calcula en tu teléfono/,
   /con tu sueño, ánimo, estrés, energía, entrenos de hoy y las condiciones de salud de tu perfil/,
   /preferencias de sonido y vibración y tus ritmos guardados se quedan solo en tu teléfono/,
-  /paisajes sonoros, voz, guía de aire/,
+  /paisajes sonoros, voz, duraciones que aceptas, guía de aire/,
   /También compara cómo te sentías antes y después de tus sesiones de los últimos 90 días; puedes apagarlo en los Ajustes de Respiración/,
   /La voz es opcional y sintética: sus audios se descargan de nuestro servidor la primera vez\. No usamos el micrófono en Respiración/,
 ];

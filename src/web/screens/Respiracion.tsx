@@ -13,6 +13,9 @@ import { buildArc } from '../../shared/breath/arc';
 import { BREATH_DURATIONS, parseBreathLink } from '../../shared/breath/link';
 import { MOOD_LOW, SOS, isNightHour, type BreathTrigger, type Suggestion } from '../../shared/breath/recommender';
 import { useBreathCare } from '../breath/use-care';
+import type { PracticeHistoryRow } from '../../shared/breath/history';
+import { FiveMinutesOffer } from '../breath/FiveMinutesOffer';
+import { acceptFive, clearAccepted, loadProgress } from '../breath/progress-store';
 import { useSuggestion } from '../breath/use-suggestion';
 import {
   BREATH_PATTERNS,
@@ -128,9 +131,12 @@ export function Respiracion() {
   const [controls, setControls] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [summary, setSummary] = useState<RunSummary | null>(null);
-  const [saved, setSaved] = useState(false);
+  /** La sesión que acaba de terminar, ya guardada; null si fue muy corta. */
+  const [savedRow, setSavedRow] = useState<PracticeHistoryRow | null>(null);
+  /** Ritmos que la persona aceptó alargar a 5 minutos. */
+  const [accepted, setAccepted] = useState(() => loadProgress().minutes);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
-  const suggestion = useSuggestion(care, { learn: prefs.learn, refreshKey: historyRefreshKey });
+  const suggestion = useSuggestion(care, { learn: prefs.learn, refreshKey: historyRefreshKey, accepted });
   const row = useRef<Record<string, unknown> | null>(null);
 
   useEffect(() => {
@@ -152,7 +158,10 @@ export function Respiracion() {
   const maxMin = catalog?.maxMinutes;
   const durations = BREATH_DURATIONS.filter((m) => maxMin === undefined || m <= maxMin);
   // El tope del patrón (p. ej. activación: 1 min) vale venga la duración de un chip o de la URL.
-  const minutes = Math.min(offeredMinutes ?? chosenMinutes ?? defaultMinutes(patternId), maxMin ?? Infinity);
+  const minutes = Math.min(
+    offeredMinutes ?? chosenMinutes ?? accepted[patternId] ?? defaultMinutes(patternId),
+    maxMin ?? Infinity,
+  );
   const holds = hasHolds(phases);
   const holdsNeedAck = holds && care !== null && care.holds !== 'libre';
   const needsAck = !!catalog?.safety || holdsNeedAck;
@@ -177,13 +186,14 @@ export function Respiracion() {
   async function commitPracticeRow(next: Record<string, unknown>) {
     row.current = next;
     await save('practice_log', next);
+    setSavedRow(next as PracticeHistoryRow);
     setHistoryRefreshKey((k) => k + 1);
     void syncNow().catch(() => undefined);
   }
 
   async function persist(s: RunSummary) {
     row.current = null;
-    setSaved(false);
+    setSavedRow(null);
     if (s.activeMs < MIN_SAVE_MS) return;
     const cyclesDone = Math.max(0, s.cycles);
     const next: Record<string, unknown> = {
@@ -203,7 +213,6 @@ export function Respiracion() {
     if (moodBefore) next.mood_before = moodBefore;
     if (custom) next.custom_phases = serializePhases(phases);
     await commitPracticeRow(next);
-    setSaved(true);
   }
 
   async function pickMoodAfter(v: number | null) {
@@ -410,7 +419,22 @@ export function Respiracion() {
                   Ánimo {moodBefore} → {moodAfter}
                 </p>
               )}
-              {saved && <p class="muted">Guardada en tu teléfono.</p>}
+              {savedRow && (
+                <>
+                  <FiveMinutesOffer
+                    key={savedRow.id}
+                    session={savedRow}
+                    label={catalog?.label ?? 'este ritmo'}
+                    onAccept={() => {
+                      setAccepted(acceptFive(savedRow.pattern));
+                      // Lo que se eligió antes para esta sesión ya no manda.
+                      setChosenMinutes(null);
+                      setOfferedMinutes(null);
+                    }}
+                  />
+                  <p class="muted">Guardada en tu teléfono.</p>
+                </>
+              )}
             </>
           )}
           <div class="row breath-actions">
@@ -813,6 +837,7 @@ export function Respiracion() {
         prefs={prefs}
         onPrefChange={setPref}
         hapticsAvailable={hapticsOk}
+        onResetMinutes={Object.keys(accepted).length > 0 ? () => setAccepted(clearAccepted()) : null}
       />
     </main>
   );

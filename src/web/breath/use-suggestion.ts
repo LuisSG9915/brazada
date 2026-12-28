@@ -5,6 +5,7 @@ import { hourInTz, todayLocal } from '../today';
 import type { BreathCare } from '../../shared/breath/care';
 import type { PracticeHistoryRow } from '../../shared/breath/history';
 import { learnFrom, withLearning } from '../../shared/breath/learning';
+import { withAcceptedMinutes, type AcceptedMinutes } from '../../shared/breath/progress';
 import { recommend, type Recommendation } from '../../shared/breath/recommender';
 
 type Context = {
@@ -15,6 +16,7 @@ type Context = {
   sessions: PracticeHistoryRow[];
 };
 
+const NONE: AcceptedMinutes = {};
 const hourOf = (iso: string) => hourInTz(undefined, new Date(iso));
 
 const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -42,11 +44,15 @@ export function minutesSinceLastWorkout(rows: WorkoutRow[], nowMs: number): numb
 
 /**
  * «Sugerido ahora» con lo guardado en el teléfono (sin red). null mientras carga, también el cuidado del perfil.
- * `learn`: usa también el ánimo de sesiones anteriores. `refreshKey` cambia cuando se guarda una sesión.
+ * `accepted`: duraciones que la persona aceptó alargar. `learn`: usa también el ánimo de sesiones anteriores. `refreshKey` cambia cuando se guarda una sesión.
  */
 export function useSuggestion(
   care: BreathCare | null,
-  { learn = true, refreshKey = 0 }: { learn?: boolean; refreshKey?: number } = {},
+  {
+    learn = true,
+    refreshKey = 0,
+    accepted = NONE,
+  }: { learn?: boolean; refreshKey?: number; accepted?: AcceptedMinutes } = {},
 ): Recommendation | null {
   const date = todayLocal();
   const energy = useEnergy(date);
@@ -107,6 +113,6 @@ export function useSuggestion(
       hour,
       energyLevel: energy?.level ?? null,
     });
-    return withLearning(byRule, ctx.sessions, { today: date, hour, care, hourOf });
-  }, [ctx, care, energy, now, date]);
+    return withAcceptedMinutes(withLearning(byRule, ctx.sessions, { today: date, hour, care, hourOf }), accepted);
+  }, [ctx, care, energy, now, date, accepted]);
 }

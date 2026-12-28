@@ -43,12 +43,15 @@ export function BreathSettingsSheet({
   prefs,
   onPrefChange,
   hapticsAvailable,
+  onResetMinutes,
 }: {
   open: boolean;
   onClose: () => void;
   prefs: BreathPrefs;
   onPrefChange: (patch: Partial<BreathPrefs>) => void;
   hapticsAvailable: boolean;
+  /** null si ningún ritmo tiene una duración aceptada. */
+  onResetMinutes: (() => void) | null;
 }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pushedHistoryRef = useRef(false);
@@ -208,6 +211,12 @@ export function BreathSettingsSheet({
             «Sugerido ahora» compara cómo llegas y cómo terminas. Se calcula en tu teléfono; apagarlo no borra nada.
           </p>
         </div>
+
+        {onResetMinutes && (
+          <button type="button" class="btn" onClick={onResetMinutes}>
+            Volver a las duraciones iniciales
+          </button>
+        )}
 
         <div class="breath-sheet-foot">
           <button type="button" class="btn primary full" onClick={onClose}>
