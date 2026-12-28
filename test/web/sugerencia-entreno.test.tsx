@@ -1123,3 +1123,48 @@ it('una rutina aceptada avisa si ya no tienes ese peso', async () => {
   expect(await screen.findByText('Te falta: par de mancuernas de 12 kg')).toBeTruthy();
   expect(screen.getAllByText(/^Te falta/)).toHaveLength(1);
 });
+
+const shownToday = (workout: object) => ({
+  date: todayLocal(),
+  pool_length_m: 25,
+  has_checkin: true,
+  readiness: swimResponse.readiness,
+  constraints: swimResponse.constraints,
+  today_plan: null,
+  training_configured: false,
+  suggestion: { id: 'sug_h', accepted: 1, source: 'ai', created_at: 'x', workout, duration_min: 30 },
+});
+
+it('la rutina ya hecha hoy lo dice y no ofrece empezarla otra vez; otra opción sí se puede empezar', async () => {
+  const d = todayLocal();
+  await localDb
+    .table('workout')
+    .put({ id: 'w1', local_date: d, kind: 'gym', duration_min: 36, title: gymResponse.workout.title });
+  apiJson
+    .mockResolvedValueOnce(shownToday({ ...gymResponse.workout, warmup_block: { title: 'x', exercises: [] } }))
+    .mockResolvedValueOnce({ ...gymResponse, workout: { ...gymResponse.workout, title: 'Otra distinta' } });
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByText('Ya la hiciste hoy.')).toBeTruthy();
+  for (const name of [/Empezar rutina/, /Usar este entreno/, /Agregar c/, /No me convence/])
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Otra opción/ }));
+  expect(await screen.findByRole('button', { name: /Empezar rutina/ })).toBeTruthy();
+  expect(screen.queryByText('Ya la hiciste hoy.')).toBeNull();
+});
+
+it('otra rutina, una borrada o la de otro día no dan por hecha la de hoy', async () => {
+  const d = todayLocal();
+  const title = gymResponse.workout.title;
+  await localDb.table('workout').bulkPut([
+    { id: 'w1', local_date: d, kind: 'gym', duration_min: 36, title: 'Otra distinta' },
+    { id: 'w2', local_date: d, kind: 'gym', duration_min: 36, title, deleted_at: '2026-12-27T00:00:00Z' },
+    { id: 'w3', local_date: '2026-01-02', kind: 'gym', duration_min: 36, title },
+    { id: 'w4', local_date: d, kind: 'gym', duration_min: 36, title: null },
+  ]);
+  apiJson.mockResolvedValueOnce(shownToday(gymResponse.workout));
+  render(<SugerenciaEntreno />);
+  expect(await screen.findByRole('button', { name: /Empezar rutina/ })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByRole('button', { name: /Empezar rutina/ })).toBeTruthy();
+  expect(screen.queryByText('Ya la hiciste hoy.')).toBeNull();
+});

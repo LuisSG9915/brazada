@@ -37,6 +37,7 @@ import { StartingWeight } from '../components/StartingWeight';
 import {
   checkinWorsened,
   hasUnsafe,
+  isRoutineLogged,
   isSuggestionDone,
   stateWorsened,
   unsafeItems,
@@ -659,6 +660,8 @@ export function SugerenciaEntreno({
   const [showAdjust, setShowAdjust] = useState(false);
 
   const [data, setData] = useState<SuggestionApiResponse | null>(null);
+  /** La rutina en pantalla, si ya está registrada en su día. */
+  const [loggedWorkout, setLoggedWorkout] = useState<SuggestedWorkout | null>(null);
   const [program, setProgram] = useState<Extract<DayTraining, { kind: 'program' }> | null>(null);
   useEffect(() => {
     void localDayTraining(date)
@@ -933,6 +936,24 @@ export function SugerenciaEntreno({
     onUseDraft(nextHref);
   }
 
+  const shownWorkout = data?.workout;
+  useEffect(() => {
+    if (!shownWorkout) return;
+    let active = true;
+    void localDb
+      .table('workout')
+      .toArray()
+      .then((rows) => {
+        const ofDay = rows.filter((w) => w.local_date === date && !w.deleted_at);
+        if (active) setLoggedWorkout(isRoutineLogged(shownWorkout, ofDay) ? shownWorkout : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [shownWorkout, date]);
+  const alreadyDone = shownWorkout != null && loggedWorkout === shownWorkout;
+
   const guidedStart = useGuidedStart();
   function startGuided() {
     if (data) void guidedStart.start(data.workout, () => void acceptAndUse('guiado'));
@@ -1206,6 +1227,12 @@ export function SugerenciaEntreno({
               )}
               <p class="sugg-rationale">{data.workout.rationale_es}</p>
 
+              {alreadyDone && (
+                <div class="banner" role="status">
+                  <span>{date === today ? 'Ya la hiciste hoy.' : 'Ya la hiciste ese día.'}</span>
+                </div>
+              )}
+
               {change && (
                 <div class="banner" role="status">
                   <span>
@@ -1465,24 +1492,27 @@ export function SugerenciaEntreno({
 
               {data.workout.kind !== 'rest' && (
                 <div class="sugg-actions">
-                  {hasGuided(data.workout) && (
+                  {!alreadyDone && hasGuided(data.workout) && (
                     <button type="button" class="btn primary full" disabled={busy} onClick={startGuided}>
                       <IconPlay size={17} />
                       <span>{data.workout.kind === 'swim' ? 'Modo piscina' : 'Empezar rutina'}</span>
                     </button>
                   )}
-                  {data.workout.kind !== 'coach' && data.workout.kind !== 'walk' && data.workout.kind !== 'sport' && (
-                    <button
-                      type="button"
-                      class={hasGuided(data.workout) ? 'btn full' : 'btn primary full'}
-                      disabled={busy}
-                      onClick={() => void acceptAndUse()}
-                    >
-                      <IconCheck size={17} />
-                      <span>Usar este entreno</span>
-                    </button>
-                  )}
-                  {data.workout.kind === 'gym' && data.workout.warmup_block && !cardio && (
+                  {!alreadyDone &&
+                    data.workout.kind !== 'coach' &&
+                    data.workout.kind !== 'walk' &&
+                    data.workout.kind !== 'sport' && (
+                      <button
+                        type="button"
+                        class={hasGuided(data.workout) ? 'btn full' : 'btn primary full'}
+                        disabled={busy}
+                        onClick={() => void acceptAndUse()}
+                      >
+                        <IconCheck size={17} />
+                        <span>Usar este entreno</span>
+                      </button>
+                    )}
+                  {!alreadyDone && data.workout.kind === 'gym' && data.workout.warmup_block && !cardio && (
                     <button
                       type="button"
                       class="btn full"
@@ -1512,9 +1542,11 @@ export function SugerenciaEntreno({
                         <span>{busy ? 'Buscando…' : 'Otra opción'}</span>
                       </button>
                     )}
-                    <button type="button" class="link" onClick={() => void rejectSuggestion()}>
-                      No me convence
-                    </button>
+                    {!alreadyDone && (
+                      <button type="button" class="link" onClick={() => void rejectSuggestion()}>
+                        No me convence
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

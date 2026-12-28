@@ -103,6 +103,12 @@ export function isSuggestionDone(
   return kind !== 'rest' && rows.some((r) => r.kind === kind);
 }
 
+/** ¿Se registró hoy esta misma rutina de pesas o alberca? Se compara el nombre, que los reproductores guardan recortado a 120. */
+export function isRoutineLogged(w: SuggestedWorkout, rows: readonly { kind?: unknown; title?: unknown }[]): boolean {
+  const title = w.title.slice(0, 120);
+  return (w.kind === 'gym' || w.kind === 'swim') && rows.some((r) => r.kind === w.kind && r.title === title);
+}
+
 /** Partes de una rutina ya armada que hoy no convienen. */
 export function unsafeItems(
   w: SuggestedWorkout,
