@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSession, cycleMs, stateAt, plannedCycles } from '../../src/shared/breath/engine';
+import { cycleMs, stateAt, plannedCycles } from '../../src/shared/breath/engine';
 import type { Phase } from '../../src/shared/breath/phases';
 
 const CAJA: Phase[] = [
@@ -104,9 +104,6 @@ describe('ciclos planificados y cierre', () => {
   });
 
   it('termina al completar el último ciclo, sin corte brusco: nivel 0 y progreso 1', () => {
-    const s = createSession({ phases: SUAVE, totalMs: 30_000, now: () => 0 });
-    expect(s.cycles).toBe(3);
-    expect(s.plannedMs).toBe(30_000);
     const last = stateAt(SUAVE, 29_999, 3);
     expect(last).toMatchObject({ done: false, cycle: 2 });
     const end = stateAt(SUAVE, 30_000, 3);
@@ -118,87 +115,5 @@ describe('ciclos planificados y cierre', () => {
     const st = stateAt(SUAVE, 15_000, 3);
     expect(st.progress).toBeCloseTo(0.5);
     expect(st.remainingMs).toBe(15_000);
-  });
-});
-
-describe('createSession: reloj, pausa y extensión', () => {
-  const clock = () => {
-    let t = 1000;
-    return {
-      now: () => t,
-      advance: (ms: number) => {
-        t += ms;
-      },
-    };
-  };
-
-  it('mide con el reloj inyectado y no corre antes de empezar', () => {
-    const c = clock();
-    const s = createSession({ phases: SUAVE, totalMs: 60_000, now: c.now });
-    c.advance(5000);
-    expect(s.state().elapsedMs).toBe(0);
-    expect(s.running).toBe(false);
-    s.start();
-    c.advance(4000);
-    expect(s.state()).toMatchObject({ elapsedMs: 4000, phaseIdx: 1 });
-    expect(s.running).toBe(true);
-  });
-
-  it('pausa y reanuda sin perder ni ganar milisegundos', () => {
-    const c = clock();
-    const s = createSession({ phases: SUAVE, totalMs: 60_000, now: c.now });
-    s.start();
-    c.advance(1000);
-    s.pause();
-    c.advance(60_000); // tiempo en pausa no cuenta
-    expect(s.state().elapsedMs).toBe(1000);
-    expect(s.running).toBe(false);
-    s.resume();
-    c.advance(500);
-    expect(s.state().elapsedMs).toBe(1500);
-    s.pause();
-    s.pause(); // idempotente
-    s.resume();
-    s.resume(); // idempotente
-    c.advance(250);
-    expect(s.state().elapsedMs).toBe(1750);
-  });
-
-  it('resume sin start no arranca la sesión; start repetido no la reinicia', () => {
-    const c = clock();
-    const s = createSession({ phases: SUAVE, totalMs: 60_000, now: c.now });
-    s.resume();
-    c.advance(1000);
-    expect(s.state().elapsedMs).toBe(0);
-    s.start();
-    c.advance(1000);
-    s.start();
-    c.advance(1000);
-    expect(s.state().elapsedMs).toBe(2000);
-  });
-
-  it('extend añade ciclos y reabre una sesión terminada', () => {
-    const c = clock();
-    const s = createSession({ phases: SUAVE, totalMs: 20_000, now: c.now });
-    s.start();
-    c.advance(20_000);
-    expect(s.state().done).toBe(true);
-    s.extend(120_000); // +2 min = 12 ciclos de 10 s
-    expect(s.cycles).toBe(14);
-    expect(s.state().done).toBe(false);
-    expect(s.plannedMs).toBe(140_000);
-  });
-
-  it('extend rechaza duraciones no válidas y no corrompe la sesión', () => {
-    const s = createSession({ phases: SUAVE, totalMs: 20_000, now: () => 0 });
-    for (const bad of [Number.NaN, 0, -1000, Infinity]) expect(() => s.extend(bad)).toThrow(RangeError);
-    expect(s.cycles).toBe(2);
-    expect(Number.isFinite(s.plannedMs)).toBe(true);
-  });
-
-  it('rechaza fases inválidas', () => {
-    expect(() => createSession({ phases: [], totalMs: 60_000 })).toThrow(RangeError);
-    expect(() => createSession({ phases: SUAVE, totalMs: 0 })).toThrow(RangeError);
-    expect(() => createSession({ phases: SUAVE, totalMs: Number.NaN })).toThrow(RangeError);
   });
 });

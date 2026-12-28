@@ -281,7 +281,7 @@ it('+2 min alarga la sesión (también en pausa) y Más lento / Más rápido cam
   expect(screen.getByText('Ciclo 1 de 18')).toBeTruthy();
   click('Más lento (+0.5 s)');
   expect(screen.getByText('Ritmo +0.5 s por fase')).toBeTruthy();
-  expect(screen.getByText(/Ciclo 1 de ~18/)).toBeTruthy();
+  expect(screen.getByText('Ciclo 1 de 16')).toBeTruthy(); // 170 s que faltan entre 11 s, sin alargar la sesión
   tick(10_000);
   tick(3_000);
   expect(phaseText()).toBe('Inhala');
@@ -298,6 +298,7 @@ it('+2 min alarga la sesión (también en pausa) y Más lento / Más rápido cam
 it('Más rápido no se ofrece si el ciclo bajaría de 4 s', () => {
   render(<Respiracion />);
   click(/Suave 4-6/);
+  click('1 min');
   start();
   showControls();
   const faster = () => screen.getByRole('button', { name: 'Más rápido (−0.5 s)' }) as HTMLButtonElement;

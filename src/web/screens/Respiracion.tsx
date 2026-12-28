@@ -9,6 +9,7 @@ import { IconBack } from '../components/Icons';
 import { useWakeLock } from '../pool-shared';
 import { CRISIS_RESOURCES_LINE } from '../../shared/crisis';
 import { hasHolds, holdFreePattern, holdNote, swapNote, withoutHolds } from '../../shared/breath/care';
+import { buildArc } from '../../shared/breath/arc';
 import { BREATH_DURATIONS, parseBreathLink } from '../../shared/breath/link';
 import { MOOD_LOW, SOS, isNightHour, type BreathTrigger, type Suggestion } from '../../shared/breath/recommender';
 import { useBreathCare } from '../breath/use-care';
@@ -244,7 +245,7 @@ export function Respiracion() {
     setMoodAfter(null);
     setControls(false);
     setSheetOpen(false);
-    run.start(targetPhases, targetMin * 60_000);
+    run.start(buildArc(targetPattern, targetPhases, targetMin * 60_000));
   }
 
   /** Desde aquí manda lo que eligió la persona, no el enlace. */

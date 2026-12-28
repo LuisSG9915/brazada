@@ -1,9 +1,8 @@
 /**
- * Motor de respiración: función pura del tiempo activo + sesión con reloj inyectable.
- * Nada de setInterval acumulativo: el estado sale siempre de `now - inicio` (sin deriva),
- * y la pausa suma solo el tiempo en marcha.
+ * Motor de respiración: estado de un ritmo como función pura del tiempo activo.
+ * El reloj, la pausa y los tramos de una sesión están en `session.ts`.
  */
-import { isValidPhases, type Phase } from './phases';
+import type { Phase } from './phases';
 
 export type EngineState = {
   phaseIdx: number;
@@ -90,62 +89,5 @@ export function stateAt(phases: Phase[], activeMs: number, cycles?: number): Eng
     remainingMs: Number.isFinite(totalMs) ? totalMs - elapsed : Infinity,
     progress: Number.isFinite(totalMs) ? elapsed / totalMs : 0,
     done,
-  };
-}
-
-export type Session = {
-  start(): void;
-  pause(): void;
-  resume(): void;
-  /** Añade al menos un ciclo (p. ej. «+2 min») y reabre la sesión si había terminado. */
-  extend(ms: number): void;
-  state(): EngineState;
-  readonly running: boolean;
-  readonly cycles: number;
-  readonly plannedMs: number;
-};
-
-export function createSession(opts: { phases: Phase[]; totalMs: number; now?: () => number }): Session {
-  const { phases } = opts;
-  if (!isValidPhases(phases)) throw new RangeError('fases_invalidas');
-  if (!Number.isFinite(opts.totalMs) || opts.totalMs <= 0) throw new RangeError('duracion_invalida');
-  const now = opts.now ?? (() => performance.now());
-  const length = cycleMs(phases);
-  let cycles = plannedCycles(phases, opts.totalMs);
-  let acc = 0; // ms activos acumulados antes del último arranque
-  let since: number | null = null; // reloj al reanudar; null = en pausa o sin empezar
-  let started = false;
-
-  const active = () => acc + (since === null ? 0 : now() - since);
-
-  return {
-    start() {
-      if (started) return;
-      started = true;
-      since = now();
-    },
-    pause() {
-      if (since === null) return;
-      acc += now() - since;
-      since = null;
-    },
-    resume() {
-      if (!started || since !== null) return;
-      since = now();
-    },
-    extend(ms) {
-      if (!Number.isFinite(ms) || ms <= 0) throw new RangeError('extension_invalida');
-      cycles += Math.max(1, Math.round(ms / length));
-    },
-    state: () => stateAt(phases, active(), cycles),
-    get running() {
-      return since !== null;
-    },
-    get cycles() {
-      return cycles;
-    },
-    get plannedMs() {
-      return cycles * length;
-    },
   };
 }

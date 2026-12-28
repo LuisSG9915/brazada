@@ -1,3 +1,4 @@
+import type { ArcPart } from '../../shared/breath/arc';
 import type { PhaseType } from '../../shared/breath/phases';
 import { SOUNDSCAPE_LABEL, type SoundscapeId } from '../../shared/breath/sound';
 import { COUNTDOWN_MS, type useBreathRun } from './use-run';
@@ -10,6 +11,9 @@ export const PHASE_TEXT: Record<PhaseType, string> = {
   hold: 'Sostén',
   exhale: 'Exhala',
 };
+
+const PART_LABEL: Record<ArcPart, string> = { entrada: 'Entrada', principal: 'Principal', cierre: 'Cierre' };
+const PART_SPOKEN: Record<ArcPart, string> = { ...PART_LABEL, principal: 'Parte principal' };
 
 const ACTIVE_SOUNDSCAPES: readonly SoundscapeId[] = ['oleaje', 'acorde', 'campana'];
 
@@ -40,7 +44,12 @@ export function BreathSessionView({
   const { view } = run;
   const counting = run.stage === 'countdown';
   const paused = run.stage === 'paused';
-  const statusText = counting ? `Empieza en ${view.count}` : paused ? 'En pausa' : PHASE_TEXT[view.type];
+  const partStarts = view.part && view.cycle === 0 && view.phaseIdx === 0 ? `${PART_SPOKEN[view.part]}. ` : '';
+  const statusText = counting
+    ? `Empieza en ${view.count}`
+    : paused
+      ? 'En pausa'
+      : `${partStarts}${PHASE_TEXT[view.type]}`;
 
   return (
     <main class={night ? 'breath-run breath-night' : 'breath-run'}>
@@ -61,8 +70,7 @@ export function BreathSessionView({
           <div class="breath-meta">
             <span class="breath-pattern-pill">{patternLabel}</span>
             <span class="breath-cycle num">
-              Ciclo {view.cycle + 1} de {run.tempo !== 0 ? '~' : ''}
-              {view.totalCycles}
+              {view.part && `${PART_LABEL[view.part]} · `}Ciclo {view.cycle + 1} de {view.totalCycles}
             </span>
           </div>
         )}

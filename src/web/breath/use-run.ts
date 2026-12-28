@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { createSession, cycleMs, type Session } from '../../shared/breath/engine';
-import { applyTempo, isValidPhases, type Phase, type PhaseType } from '../../shared/breath/phases';
+import type { ArcPart, Segment } from '../../shared/breath/arc';
+import type { Phase, PhaseType } from '../../shared/breath/phases';
+import { createSession, type Session, type SessionState } from '../../shared/breath/session';
 import type { SoundscapeId } from '../../shared/breath/sound';
 import { createBreathSound, type BreathSound } from './audio';
 import { playHaptic } from './haptics';
@@ -26,6 +27,8 @@ export type RunView = {
   secondsLeft: number;
   phaseSecondsLeft: number;
   phaseProgressPct: number;
+  /** Parte de la sesión; null si es de un solo ritmo. Los ciclos se cuentan dentro de ella. */
+  part: ArcPart | null;
   cycle: number;
   totalCycles: number;
 };
@@ -37,21 +40,16 @@ const EMPTY_VIEW: RunView = {
   secondsLeft: 0,
   phaseSecondsLeft: 0,
   phaseProgressPct: 0,
+  part: null,
   cycle: 0,
   totalCycles: 0,
 };
 
 type Engine = {
   session: Session | null;
-  phases: Phase[];
-  base: Phase[];
-  doneMs: number;
-  doneCycles: number;
   countdownEnd: number;
   stage: RunStage;
   tempo: number;
-  pending: Phase[] | null;
-  pendingAfterCycle: number;
   lastKey: number;
   lastSoundAt: number;
   /** La app se ocultó durante la cuenta 3-2-1: se reinicia al volver. */
@@ -89,6 +87,21 @@ export function displayPhaseProgress(
   return { progress: clamped, remainingMs };
 }
 
+function viewOf(st: SessionState): RunView {
+  const phase = displayPhaseProgress(st.phases, st.phaseIdx, st.phaseProgress);
+  return {
+    count: 0,
+    phaseIdx: st.phaseIdx,
+    type: st.phase.type,
+    part: st.part,
+    cycle: st.partCycle,
+    totalCycles: st.partCycles,
+    secondsLeft: Math.ceil(st.remainingMs / 1000),
+    phaseSecondsLeft: Math.ceil(phase.remainingMs / 1000),
+    phaseProgressPct: Math.round(phase.progress * 100),
+  };
+}
+
 /**
  * Sesión de respiración en pantalla: cuenta 3-2-1, motor por timestamps y un solo bucle rAF.
  * El círculo, halo, anillo y barra de fase se mueven escribiendo estilos en sus refs (sin re-render
@@ -105,7 +118,6 @@ export function useBreathRun(opts: {
   const [stage, setStage] = useState<RunStage>('idle');
   const [view, setView] = useState<RunView>(EMPTY_VIEW);
   const [tempo, setTempo] = useState(0);
-  const [base, setBase] = useState<Phase[]>([]);
   const [soundscape, setSoundscapeState] = useState<SoundscapeId>(prefMode);
   const [audioBlocked, setAudioBlocked] = useState(false);
 
@@ -116,15 +128,9 @@ export function useBreathRun(opts: {
 
   const e = useRef<Engine>({
     session: null,
-    phases: [],
-    base: [],
-    doneMs: 0,
-    doneCycles: 0,
     countdownEnd: 0,
     stage: 'idle',
     tempo: 0,
-    pending: null,
-    pendingAfterCycle: 0,
     lastKey: -1,
     lastSoundAt: 0,
     hiddenInCountdown: false,
@@ -151,12 +157,11 @@ export function useBreathRun(opts: {
   const summarize = (completed: boolean): RunSummary => {
     const r = e.current;
     const st = r.session?.state();
-    const inSession = st ? (st.done ? r.session!.cycles : st.cycle) : 0;
     return {
-      cycles: r.doneCycles + inSession,
-      cycleMs: r.doneMs + inSession * cycleMs(r.phases),
-      activeMs: r.doneMs + (st?.elapsedMs ?? 0),
-      plannedMs: r.doneMs + (r.session?.plannedMs ?? 0),
+      cycles: st?.doneCycles ?? 0,
+      cycleMs: st?.doneMs ?? 0,
+      activeMs: st?.elapsedMs ?? 0,
+      plannedMs: r.session?.plannedMs ?? 0,
       completed,
     };
   };
@@ -189,29 +194,23 @@ export function useBreathRun(opts: {
       v.type === next.type &&
       v.secondsLeft === next.secondsLeft &&
       v.phaseSecondsLeft === next.phaseSecondsLeft &&
+      v.part === next.part &&
       v.cycle === next.cycle &&
       v.totalCycles === next.totalCycles
         ? v
         : next,
     );
 
-  const syncPausedView = () => {
-    const r = e.current;
-    if (!r.session) return;
-    const st = r.session.state();
-    const total = r.doneMs + r.session.plannedMs;
-    const disp = displayPhaseProgress(r.phases, st.phaseIdx, st.phaseProgress);
-    setView((v) => ({
-      ...v,
-      secondsLeft: Math.ceil((total - r.doneMs - st.elapsedMs) / 1000),
-      phaseSecondsLeft: Math.ceil(disp.remainingMs / 1000),
-      phaseProgressPct: Math.round(disp.progress * 100),
-      cycle: r.doneCycles + st.cycle,
-      totalCycles: r.doneCycles + r.session!.cycles,
-    }));
-    if (ringRef.current && total > 0) {
-      ringRef.current.style.strokeDashoffset = String(RING_LENGTH * (1 - (r.doneMs + st.elapsedMs) / total));
-    }
+  const drawRing = (st: SessionState) => {
+    if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING_LENGTH * (1 - st.progress));
+  };
+
+  /** +2 min y el ritmo se ven al instante, también en pausa, cuando no corre el bucle. */
+  const syncView = () => {
+    const st = e.current.session?.state();
+    if (!st) return;
+    showView(viewOf(st));
+    drawRing(st);
   };
 
   useEffect(() => {
@@ -234,11 +233,8 @@ export function useBreathRun(opts: {
           return;
         }
         showView({
-          ...EMPTY_VIEW,
+          ...viewOf(r.session!.state()),
           count,
-          type: r.phases[0].type,
-          secondsLeft: Math.ceil(r.session!.plannedMs / 1000),
-          totalCycles: r.session!.cycles,
         });
         if (circleRef.current) circleRef.current.style.transform = `scale(${MIN_SCALE})`;
         if (haloRef.current) {
@@ -247,19 +243,7 @@ export function useBreathRun(opts: {
         }
         if (phaseBarRef.current) phaseBarRef.current.style.transform = 'scaleX(0)';
       } else if (r.stage === 'running' && r.session) {
-        let st = r.session.state();
-        // El cambio de ritmo entra al empezar el siguiente ciclo: así el círculo no da saltos.
-        if (r.pending && st.cycle > r.pendingAfterCycle) {
-          const len = cycleMs(r.phases);
-          r.doneCycles += st.cycle;
-          r.doneMs += st.cycle * len;
-          const remaining = r.session.plannedMs - st.cycle * len;
-          r.phases = r.pending;
-          r.pending = null;
-          r.session = createSession({ phases: r.phases, totalMs: remaining });
-          r.session.start();
-          st = r.session.state();
-        }
+        const st = r.session.state();
         if (st.done) {
           finish(true);
           return;
@@ -274,7 +258,6 @@ export function useBreathRun(opts: {
             sound().phaseChime(st.phase.type);
           }
         }
-        const total = r.doneMs + r.session.plannedMs;
         if (
           (soundscapeRef.current === 'oleaje' || soundscapeRef.current === 'acorde') &&
           now - r.lastSoundAt >= SOUND_UPDATE_MS
@@ -282,28 +265,17 @@ export function useBreathRun(opts: {
           r.lastSoundAt = now;
           sound().update(st.level, st.phase.type);
         }
-        const disp = displayPhaseProgress(r.phases, st.phaseIdx, st.phaseProgress);
+        const next = viewOf(st);
         if (circleRef.current) circleRef.current.style.transform = `scale(${MIN_SCALE + SCALE_RANGE * st.level})`;
         if (haloRef.current) {
           haloRef.current.style.transform = `scale(${0.86 + 0.3 * st.level})`;
           haloRef.current.style.opacity = String(0.28 + 0.42 * st.level);
         }
-        if (ringRef.current && total > 0) {
-          ringRef.current.style.strokeDashoffset = String(RING_LENGTH * (1 - (r.doneMs + st.elapsedMs) / total));
-        }
+        drawRing(st);
         if (phaseBarRef.current) {
-          phaseBarRef.current.style.transform = `scaleX(${Math.min(1, Math.max(0, disp.progress))})`;
+          phaseBarRef.current.style.transform = `scaleX(${Math.min(1, Math.max(0, displayPhaseProgress(st.phases, st.phaseIdx, st.phaseProgress).progress))})`;
         }
-        showView({
-          count: 0,
-          phaseIdx: st.phaseIdx,
-          type: st.phase.type,
-          cycle: r.doneCycles + st.cycle,
-          totalCycles: r.doneCycles + r.session.cycles,
-          secondsLeft: Math.ceil((total - r.doneMs - st.elapsedMs) / 1000),
-          phaseSecondsLeft: Math.ceil(disp.remainingMs / 1000),
-          phaseProgressPct: Math.round(disp.progress * 100),
-        });
+        showView(next);
       }
       id = requestAnimationFrame(tick);
     };
@@ -331,19 +303,12 @@ export function useBreathRun(opts: {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  const start = useCallback((phases: Phase[], totalMs: number) => {
-    if (!isValidPhases(phases)) return;
+  const start = useCallback((segments: Segment[]) => {
     const r = e.current;
     const mode = soundPrefRef.current;
-    r.session = createSession({ phases, totalMs });
+    r.session = createSession({ segments });
     Object.assign(r, {
-      phases,
-      base: phases,
-      doneMs: 0,
-      doneCycles: 0,
       tempo: 0,
-      pending: null,
-      pendingAfterCycle: 0,
       lastKey: -1,
       lastSoundAt: 0,
       hiddenInCountdown: false,
@@ -364,14 +329,8 @@ export function useBreathRun(opts: {
         });
     }
     r.countdownEnd = performance.now() + COUNTDOWN_MS;
-    setBase(phases);
     setTempo(0);
-    setView({
-      ...EMPTY_VIEW,
-      type: phases[0].type,
-      secondsLeft: Math.ceil(r.session.plannedMs / 1000),
-      totalCycles: r.session.cycles,
-    });
+    setView({ ...viewOf(r.session.state()), count: EMPTY_VIEW.count });
     setStageBoth('countdown');
   }, []);
 
@@ -445,23 +404,22 @@ export function useBreathRun(opts: {
   const adjustTempo = (dir: 1 | -1) => {
     const r = e.current;
     const next = r.tempo + dir * TEMPO_STEP_MS;
-    const phases = applyTempo(r.base, next);
-    if (!phases) return;
+    if (!r.session?.canTempo(next)) return;
+    r.session.setTempo(next);
     r.tempo = next;
-    r.pending = phases;
-    r.pendingAfterCycle = r.session?.state().cycle ?? 0;
     setTempo(next);
+    syncView();
   };
-  const canTempo = (dir: 1 | -1) => base.length > 0 && applyTempo(base, tempo + dir * TEMPO_STEP_MS) !== null;
+  const canTempo = (dir: 1 | -1) => e.current.session?.canTempo(tempo + dir * TEMPO_STEP_MS) ?? false;
 
   const canExtend = () => {
     const r = e.current;
-    return !!r.session && r.doneMs + r.session.plannedMs + EXTEND_MS + 30_000 <= MAX_SESSION_MS; // +30 s: el redondeo a ciclos
+    return !!r.session && r.session.plannedMs + EXTEND_MS + 30_000 <= MAX_SESSION_MS; // +30 s: el redondeo a ciclos
   };
   const extend = () => {
     if (!canExtend()) return;
     e.current.session!.extend(EXTEND_MS);
-    if (e.current.stage === 'paused') syncPausedView();
+    syncView();
   };
 
   const soundOn = soundscape !== 'silencio';
