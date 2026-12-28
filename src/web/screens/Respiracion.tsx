@@ -250,6 +250,7 @@ export function Respiracion() {
   /** Desde aquí manda lo que eligió la persona, no el enlace. */
   function leaveLink() {
     setLinkChecked(true);
+    setUrlAutoGo(false);
     setLinkSwapped(false);
     setFromNight(false);
   }
@@ -293,6 +294,14 @@ export function Respiracion() {
     swapToHoldFree();
     setLinkSwapped(true);
   }, [linkChecked, care, holdsNeedAck]);
+
+  // `go=1` vale una vez: al recargar o volver a esta dirección no debe empezar otra sesión sola.
+  useEffect(() => {
+    if (!link.autoGo) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('go');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }, []);
 
   // Solo para enlaces con `go=1` (SOS y Buenas noches). SOS no lleva retención: no espera al perfil.
   useEffect(() => {

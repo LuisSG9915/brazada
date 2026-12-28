@@ -191,3 +191,55 @@ it('usar SOS tras un enlace sustituido no arrastra su aviso', () => {
   expect(phaseText()).toBe('Prepárate');
   expect(screen.queryByText(swapNote('evitar'))).toBeNull();
 });
+
+const nocturno = '/respiracion?p=478&t=night&m=3&go=1';
+
+it('go=1 se usa una sola vez: volver a abrir la misma dirección no reinicia la sesión', async () => {
+  window.history.pushState({}, '', nocturno);
+  const r = render(<Respiracion />);
+  await flush();
+  expect(phaseText()).toBe('Prepárate');
+  expect(window.location.search).toBe('?p=478&t=night&m=3');
+  r.unmount();
+  render(<Respiracion />);
+  await flush();
+  expect(empezar()).toBeTruthy();
+});
+
+it('elegir otro ritmo antes de leer el perfil cancela el arranque automático', async () => {
+  careMock.value = null;
+  window.history.pushState({}, '', nocturno);
+  const r = render(<Respiracion />);
+  click(/Coherente 5\.5/);
+  careMock.value = { holds: 'libre', hideActivation: false };
+  r.rerender(<Respiracion />);
+  await flush();
+  expect(phaseText()).toBe('');
+});
+
+it('tras un SOS, el enlace nocturno pendiente no arranca otro ritmo', async () => {
+  careMock.value = null;
+  window.history.pushState({}, '', nocturno);
+  const r = render(<Respiracion />);
+  click('SOS · 90 s');
+  tick(3200);
+  showControls();
+  click('Terminar');
+  careMock.value = { holds: 'libre', hideActivation: false };
+  r.rerender(<Respiracion />);
+  await flush();
+  click('Listo');
+  click(/Caja 4-4-4-4/);
+  await flush();
+  expect(phaseText()).toBe('');
+});
+
+it('el lector de pantalla también recibe el aviso de sustitución', async () => {
+  careMock.value = evitar;
+  window.history.pushState({}, '', nocturno);
+  render(<Respiracion />);
+  await flush();
+  tick(1200);
+  const avisos = screen.getAllByRole('status').map((e) => e.textContent);
+  expect(avisos).toContain(swapNote('evitar'));
+});

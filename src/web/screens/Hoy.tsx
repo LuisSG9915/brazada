@@ -845,7 +845,7 @@ export function Hoy() {
         </details>
         <a class="card week-link night-invite" href="/buenas-noches">
           <strong>Ritual de buenas noches</strong>
-          <span class="muted">Respiración 4-7-8 y luz ámbar →</span>
+          <span class="muted">Respiración guiada y luz ámbar →</span>
         </a>
         <a class="card week-link" href="/coach">
           <strong>Preguntar a Tali</strong>

@@ -38,7 +38,7 @@ export function coachActionsFor(question: string, answer: string): CoachAction[]
   };
 
   if (/sueno|dorm|noche|cansad|fatig/.test(hay)) {
-    push({ href: '/buenas-noches', label: 'Ritual de buenas noches', hint: 'Respiración 4-7-8 en luz ámbar' });
+    push({ href: '/buenas-noches', label: 'Ritual de buenas noches', hint: 'Respiración guiada en luz ámbar' });
     push({ href: '/sueno', label: 'Ver tu sueño', hint: 'Fases y horas recientes' });
   }
   if (/respir|estres|ansie|calm|descans/.test(hay)) {

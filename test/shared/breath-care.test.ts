@@ -9,7 +9,8 @@ it('lee las condiciones sin confundir datos dañados con ninguna condición', ()
     expect(care.breathCareFrom(raw)).toEqual(libre);
   expect(care.breathCareFrom('["embarazo"]')).toEqual({ holds: 'evitar', hideActivation: true });
   expect(care.breathCareFrom('["hipertension"]')).toEqual({ holds: 'evitar', hideActivation: false });
-  for (const raw of ['{mal', '{}', '"embarazo"', 7]) expect(care.breathCareFrom(raw)).toEqual(care.CARE_UNREADABLE);
+  for (const raw of ['{mal', '{}', '"embarazo"', 7, '["Embarazo"]', [5]])
+    expect(care.breathCareFrom(raw)).toEqual(care.CARE_UNREADABLE);
 });
 
 it('detecta y quita retenciones', () => {

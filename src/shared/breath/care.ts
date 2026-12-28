@@ -24,6 +24,8 @@ export function breathCareFrom(rawConditions: unknown): BreathCare {
   }
   if (!Array.isArray(list)) return CARE_UNREADABLE;
   const conditions = parseConditions(list);
+  // Una entrada que no se reconoce podría ser justo la que importa.
+  if (conditions.length !== new Set(list).size) return CARE_UNREADABLE;
   const pregnant = conditions.includes('embarazo');
   return {
     holds: pregnant || conditions.includes('hipertension') ? 'evitar' : 'libre',

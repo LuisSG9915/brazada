@@ -1,6 +1,6 @@
 import type { PhaseType } from '../../shared/breath/phases';
 import { SOUNDSCAPE_LABEL, type SoundscapeId } from '../../shared/breath/sound';
-import type { useBreathRun } from './use-run';
+import { COUNTDOWN_MS, type useBreathRun } from './use-run';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -80,7 +80,11 @@ export function BreathSessionView({
           <>
             <span class="breath-phase">Prepárate</span>
             <span class="num breath-count">{view.count}</span>
-            {notice && <p class="breath-notice">{notice}</p>}
+            {notice && (
+              <p class="breath-notice" aria-hidden="true">
+                {notice}
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -107,6 +111,11 @@ export function BreathSessionView({
       {/* Solo transiciones discretas: nunca contadores por segundo para no saturar TalkBack/VoiceOver. */}
       <p class="sr" role="status">
         {statusText}
+      </p>
+
+      {/* Dentro del botón de pantalla completa no se lee: aquí sí. Entra tras montar para que se anuncie. */}
+      <p class="sr" role="status">
+        {counting && view.count < COUNTDOWN_MS / 1000 ? notice : null}
       </p>
 
       {run.audioBlocked && (

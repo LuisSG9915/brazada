@@ -24,7 +24,7 @@ const CHECK_ITEMS: readonly { id: string; label: string }[] = [
 const MOOD_CHIPS = ['En calma', 'Cansancio rico', 'Mente inquieta'] as const;
 type NightMood = (typeof MOOD_CHIPS)[number];
 
-type SavedRitual = { date: string; checks: string[]; mood: NightMood | null };
+type SavedRitual = { date: string; checks: string[]; mood: NightMood | null; closed?: boolean };
 
 function readRitual(date: string): SavedRitual | null {
   try {
@@ -55,22 +55,25 @@ export function BuenasNoches() {
 
   const [checks, setChecks] = useState<string[]>(initial?.checks ?? []);
   const [nightMood, setNightMood] = useState<NightMood | null>(initial?.mood ?? null);
-  const [savedNotice, setSavedNotice] = useState(initial ? 'Ritual guardado para esta noche.' : '');
+  /** «Cerrar la noche» ya se tocó. Lo guardado por versiones anteriores siempre venía de ese botón. */
+  const [closed, setClosed] = useState(!!initial && initial.closed !== false);
+  const [savedNotice, setSavedNotice] = useState(closed ? 'Ritual guardado para esta noche.' : '');
 
   function toggleCheck(id: string) {
     setChecks((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
-  const persistRitual = () => saveRitual({ date: today, checks, mood: nightMood });
+  const persistRitual = (isClosed: boolean) => saveRitual({ date: today, checks, mood: nightMood, closed: isClosed });
 
   function handleSaveNight() {
-    persistRitual();
+    persistRitual(true);
+    setClosed(true);
     setSavedNotice('Buenas noches. Que descanses con calma.');
   }
 
   /** El navegador solo deja arrancar el audio dentro de un toque: se prepara aquí para la sesión que sigue. */
   function handleBreathe() {
-    persistRitual();
+    persistRitual(closed);
     const ctx = loadPrefs().soundscape === 'silencio' ? null : getContext();
     if (ctx) void ensureResumed(ctx);
   }

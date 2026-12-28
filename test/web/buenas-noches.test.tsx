@@ -123,3 +123,22 @@ it('el toque prepara el audio solo si hay un sonido elegido', () => {
   expect(resume).toHaveBeenCalledTimes(1);
   vi.unstubAllGlobals();
 });
+
+it('salir a respirar no dice que la noche ya se cerró', () => {
+  const pantalla = () =>
+    render(
+      <LocationProvider>
+        <BuenasNoches />
+      </LocationProvider>,
+    );
+  pantalla();
+  fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
+  cleanup();
+  pantalla();
+  expect(screen.queryByText('Ritual guardado para esta noche.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar la noche' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Empezar' }));
+  cleanup();
+  pantalla();
+  expect(screen.getByText('Ritual guardado para esta noche.')).toBeTruthy();
+});
