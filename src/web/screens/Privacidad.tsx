@@ -48,7 +48,8 @@ export function Privacidad() {
           vibración y tus ritmos guardados se quedan solo en tu teléfono (paisajes sonoros, voz, duraciones que aceptas
           y cuándo te lo preguntamos, guía de aire y hasta 6 ritmos propios con nombre, sin sincronizarse en tu cuenta);
           el sonido de fondo se genera en el dispositivo. La voz es opcional y sintética: sus audios se descargan de
-          nuestro servidor la primera vez. No usamos el micrófono en Respiración.
+          nuestro servidor la primera vez. No usamos el micrófono en Respiración. La hora de tu última práctica intensa
+          se queda solo en tu teléfono, para no ofrecerte Apnea justo después.
         </p>
         <p>
           Si conectas una banda o un reloj de pulso por Bluetooth durante una rutina (Android, opcional), la app muestra

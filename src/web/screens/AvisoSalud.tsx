@@ -82,6 +82,13 @@ export function AvisoSalud() {
           estás en embarazo o tienes epilepsia o problemas del corazón.
         </p>
         <p>
+          Las prácticas intensas (Rondas con retención, Apnea en seco, Kapalabhati y Respiración conectada) son
+          opcionales y solo para personas adultas. Pueden causar mareo, calambres o pérdida del conocimiento sin aviso.
+          En el agua o manejando pueden ser mortales. No las hagas a solas ni con problemas del corazón o pulmonares,
+          presión alta, epilepsia, glaucoma, pánico, embarazo, cirugía reciente o desmayos previos. Los límites de la
+          app son prudentes, pero no eliminan el riesgo.
+        </p>
+        <p>
           El botón SOS de 90 segundos es un ejercicio para soltar la tensión; no sustituye la ayuda en una crisis.{' '}
           {CRISIS_RESOURCES_LINE}
         </p>

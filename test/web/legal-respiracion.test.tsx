@@ -54,3 +54,16 @@ it('Privacidad (página pública): mismo texto que la pantalla', () => {
   for (const p of PRIVACY_PHRASES) expect(html).toMatch(p);
   expect(html).toMatch(/no se envía a la inteligencia artificial/i);
 });
+
+it('Aviso de salud y Privacidad explican las prácticas intensas', () => {
+  const flat = () => document.body.textContent!.replace(/\s+/g, ' ');
+  const r = render(<AvisoSalud />);
+  expect(flat()).toContain(
+    'Las prácticas intensas (Rondas con retención, Apnea en seco, Kapalabhati y Respiración conectada) son opcionales y solo para personas adultas. Pueden causar mareo, calambres o pérdida del conocimiento sin aviso. En el agua o manejando pueden ser mortales. No las hagas a solas ni con problemas del corazón o pulmonares, presión alta, epilepsia, glaucoma, pánico, embarazo, cirugía reciente o desmayos previos. Los límites de la app son prudentes, pero no eliminan el riesgo.',
+  );
+  r.unmount();
+  render(<Privacidad />);
+  expect(flat()).toContain(
+    'La hora de tu última práctica intensa se queda solo en tu teléfono, para no ofrecerte Apnea justo después.',
+  );
+});

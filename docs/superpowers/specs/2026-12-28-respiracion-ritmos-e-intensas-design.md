@@ -249,6 +249,15 @@ Luis no las había visto antes de este documento:
 5. La retención vuelve siempre a 30 s y no se guarda.
 6. Los tiempos exactos de cada práctica.
 
+Añadidas en el plan de la entrega 2, que Luis aprobó:
+
+7. En Apnea, los últimos 4 s de cada descanso guían la toma de aire.
+8. «Respirar ya» también corta la retención de 15 s con aire de Rondas.
+9. Atrás durante una práctica equivale a «Parar».
+10. Con sonido y vibración apagados se avisa que no se cierren los ojos.
+11. La cuenta 3-2-1 no cuenta en el total; al pasar al fondo durante ella, se cancela.
+12. El ánimo solo se pregunta al terminar.
+
 ## 12. A criterio de quien construya
 
 División de archivos, detalles visuales dentro del estilo actual y sonido exacto de los pulsos de Kapalabhati.
