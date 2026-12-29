@@ -185,6 +185,7 @@ Pruebas automáticas de cada parte, más esto en un teléfono Android antes de d
 - Música, voz y cuenta atrás juntas, con y sin audífonos.
 - Pausar y seguir desde los audífonos y la pantalla bloqueada, con música y sin ella.
 - Música con la pantalla bloqueada durante un descanso: no está garantizado que el WebView siga sonando. Si se corta, se decide antes de publicar.
+- Una llamada u otra app con sonido a media rutina: ver si la música vuelve sola. Hoy la app no la reanuda ni avisa.
 - Las 22 frases, oídas una por una.
 
 No hay migraciones. Generar clips, subir pistas y desplegar piden permiso aparte.
