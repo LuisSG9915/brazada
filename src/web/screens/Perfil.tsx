@@ -253,6 +253,8 @@ export function Perfil({
       cierre: c.cierre ?? '21:00',
       entrenoOn: Boolean(c.entreno),
       entreno: c.entreno ?? '18:00',
+      revisionOn: Boolean(c.revision),
+      revision: c.revision ?? '20:00',
     };
   });
   const [localOn, setLocalOn] = useState(() => native && getLocalReminders().on);
@@ -584,6 +586,7 @@ export function Perfil({
     checkin: extra.checkinOn ? extra.checkin : null,
     cierre: extra.cierreOn ? extra.cierre : null,
     entreno: extra.entrenoOn ? extra.entreno : null,
+    revision: extra.revisionOn ? extra.revision : null,
   });
 
   async function enableLocal() {
@@ -1350,6 +1353,23 @@ export function Perfil({
                         disabled={!extra.cierreOn}
                         value={extra.cierre}
                         onInput={(e) => setExtra({ ...extra, cierre: (e.target as HTMLInputElement).value })}
+                      />
+                    </div>
+                    <div class="reminder-row">
+                      <label class="reminder-check">
+                        <input
+                          type="checkbox"
+                          checked={extra.revisionOn}
+                          onChange={(e) => setExtra({ ...extra, revisionOn: (e.target as HTMLInputElement).checked })}
+                        />
+                        <span>Revisión del domingo</span>
+                      </label>
+                      <input
+                        aria-label="Hora recordatorio revisión del domingo"
+                        type="time"
+                        disabled={!extra.revisionOn}
+                        value={extra.revision}
+                        onInput={(e) => setExtra({ ...extra, revision: (e.target as HTMLInputElement).value })}
                       />
                     </div>
                   </>

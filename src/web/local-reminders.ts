@@ -5,6 +5,7 @@ import { addDays } from '../shared/dates';
 import { dayEntryOf } from '../shared/plan';
 import { localDb } from './db/local';
 import { todayLocal } from './today';
+import { weekReviewDue } from './week-review-seen';
 
 /**
  * Recordatorios de comidas en la app nativa de Android: notificaciones locales (el WebView no tiene Web Push).
@@ -17,7 +18,11 @@ export type ReminderSlot = (typeof REMINDER_SLOTS)[number];
 export const EXTRA_REMINDERS = ['checkin', 'cierre', 'entreno'] as const;
 export type ExtraReminder = (typeof EXTRA_REMINDERS)[number];
 
-export type LocalReminderConfig = { on: boolean } & Record<ReminderSlot | ExtraReminder, string | null>;
+/** `revision`: la del domingo. Aparte de los extras, que se avisan a diario. */
+export type LocalReminderConfig = { on: boolean; revision: string | null } & Record<
+  ReminderSlot | ExtraReminder,
+  string | null
+>;
 
 const KEY = 'brazada.local_reminders';
 const ID_BASE = 9000;
@@ -29,8 +34,10 @@ export const DEFAULT_LOCAL_REMINDERS: LocalReminderConfig = {
   checkin: null,
   cierre: null,
   entreno: null,
+  revision: null,
 };
 
+const REVIEW_COPY = { title: 'Tali Fitness', body: 'Tu semana está lista para revisar.', url: '/revision' };
 const GENTLE_COPY = { title: 'Tali Fitness', body: '¿Cómo vas hoy? Toca para abrir tu espacio.' };
 
 const EXTRA_COPY: Record<ExtraReminder, { title: string; body: string; url: string }> = {
@@ -118,6 +125,7 @@ export function getLocalReminders(): LocalReminderConfig {
         checkin: pickX('checkin'),
         cierre: pickX('cierre'),
         entreno: pickX('entreno'),
+        revision: typeof raw.revision === 'string' && HHMM.test(raw.revision) ? raw.revision : null,
       };
     }
   } catch {
@@ -199,6 +207,26 @@ async function trainingSchedules(hhmm: string): Promise<{ schedule: Schedule; pr
   }
 }
 
+const REVIEW_WEEKS = 4;
+
+/**
+ * Los próximos domingos, sueltos: una alarma semanal repetida no permite saltarse la semana que ya se revisó.
+ * Como los de entreno, se acaban si la app no se abre en ese tiempo.
+ */
+function sundaySchedules(hhmm: string): Schedule[] {
+  const [hour, minute] = hhmm.split(':').map(Number);
+  const today = todayLocal();
+  const [y, m, d] = today.split('-').map(Number);
+  const toSunday = (7 - new Date(y, m - 1, d).getDay()) % 7;
+  const out: Schedule[] = [];
+  for (let day = toSunday; out.length < REVIEW_WEEKS; day += 7) {
+    const at = new Date(y, m - 1, d + day, hour, minute, 0, 0);
+    if (at.getTime() <= Date.now() || (day === 0 && !weekReviewDue(today))) continue;
+    out.push({ at, allowWhileIdle: true });
+  }
+  return out;
+}
+
 async function loggedSlotsToday(): Promise<Set<string>> {
   try {
     const meals = await localDb.table('meal').where('local_date').equals(todayLocal()).toArray();
@@ -246,7 +274,15 @@ export function refreshLocalReminders(): Promise<void> {
       schedule,
       extra: { url: program ? '/plan' : EXTRA_COPY.entreno.url },
     }));
-    return [...daily, ...training];
+    const copy = gentle ? { ...GENTLE_COPY, url: '/' } : REVIEW_COPY;
+    const review = (cfg.revision ? sundaySchedules(cfg.revision) : []).map((schedule, k) => ({
+      id: ID_BASE + k * 10 + 6,
+      title: copy.title,
+      body: copy.body,
+      schedule,
+      extra: { url: copy.url },
+    }));
+    return [...daily, ...training, ...review];
   });
 }
 

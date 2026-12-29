@@ -30,6 +30,8 @@ vi.mock('../../src/web/db/local', () => ({
   },
 }));
 
+import { markWeekReviewSeen } from '../../src/web/week-review-seen';
+
 let mod: typeof import('../../src/web/local-reminders');
 const saveLocalReminders = (c: Parameters<typeof mod.saveLocalReminders>[0]) => mod.saveLocalReminders(c);
 const refreshLocalReminders = () => mod.refreshLocalReminders();
@@ -68,6 +70,7 @@ describe('recordatorios locales', () => {
       checkin: null,
       cierre: null,
       entreno: null,
+      revision: null,
     });
     expect(cancel).toHaveBeenCalledWith({ notifications: [{ id: 9011 }] });
     expect(scheduled().map((n) => n.schedule.on)).toEqual([
@@ -87,6 +90,7 @@ describe('recordatorios locales', () => {
       checkin: null,
       cierre: null,
       entreno: null,
+      revision: null,
     });
     const n = scheduled(); // 18 dic 2026 es viernes (6 en Android)
     expect(n.flatMap((x) => x.schedule.on?.weekday ?? []).sort()).toEqual([1, 2, 3, 4, 5, 7]);
@@ -107,6 +111,7 @@ describe('recordatorios locales', () => {
       checkin: null,
       cierre: null,
       entreno: null,
+      revision: null,
     });
     await refreshLocalReminders();
     expect(schedule).not.toHaveBeenCalled();
@@ -123,6 +128,7 @@ describe('recordatorios locales', () => {
       checkin: '08:30',
       cierre: '21:00',
       entreno: null,
+      revision: null,
     });
     const calls = schedule.mock.calls as unknown as [{ notifications: { id: number; extra: { url: string } }[] }][];
     const n = calls[0][0].notifications;
@@ -144,6 +150,7 @@ describe('recordatorios locales', () => {
       checkin: '08:30',
       cierre: null,
       entreno: null,
+      revision: null,
     });
     expect(scheduled().some((x) => x.schedule.on && !x.schedule.on.weekday)).toBe(false);
     expect(scheduled()).toHaveLength(10);
@@ -169,6 +176,7 @@ describe('recordatorios locales', () => {
       checkin: null,
       cierre: '21:00',
       entreno: null,
+      revision: null,
     });
     const calls = schedule.mock.calls as unknown as [{ notifications: { extra: { url: string } }[] }][];
     expect(calls[0][0].notifications.every((x) => x.extra.url === '/')).toBe(true);
@@ -246,7 +254,16 @@ it('entreno: solo los próximos días con entreno, sueltos y con ids propios; ho
   }));
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 18, 6, 0));
-  const cfg = { on: true, desayuno: null, comida: null, cena: null, checkin: null, cierre: null, entreno: '18:00' };
+  const cfg = {
+    on: true,
+    desayuno: null,
+    comida: null,
+    cena: null,
+    checkin: null,
+    cierre: null,
+    entreno: '18:00',
+    revision: null,
+  };
   await saveLocalReminders(cfg);
   const first = scheduled();
   expect(first).toHaveLength(9);
@@ -259,4 +276,75 @@ it('entreno: solo los próximos días con entreno, sueltos y con ids propios; ho
   await saveLocalReminders(cfg);
   expect(scheduled()[0]!.schedule.at!.getDate()).toBe(20);
   vi.doUnmock('../../src/web/db/programs');
+});
+
+describe('revisión del domingo', () => {
+  const OFF = { desayuno: null, comida: null, cena: null, checkin: null, cierre: null, entreno: null };
+  const sunday = { on: true, ...OFF, revision: '20:00' };
+  const at = async (day: number, hour: number) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, day, hour, 0));
+    await saveLocalReminders(sunday);
+    return scheduled().map((n) => n.schedule.at!);
+  };
+  const days = (...list: number[]) => list.map((d) => new Date(2027, 0, d, 20, 0));
+
+  it('avisa los próximos 4 domingos a la hora elegida y abre la revisión', async () => {
+    expect(await at(6, 12)).toEqual(days(10, 17, 24, 31));
+    expect(scheduled().map((n) => n.id)).toEqual([9006, 9016, 9026, 9036]);
+    expect(scheduled()[0]).toMatchObject({
+      body: 'Tu semana está lista para revisar.',
+      extra: { url: '/revision' },
+    });
+  });
+
+  it('el mismo domingo avisa si falta la hora y no la ha abierto', async () => {
+    expect((await at(10, 19))[0]).toEqual(days(10)[0]);
+  });
+
+  it('si ya la abrió, o ya pasó la hora, el siguiente es el otro domingo', async () => {
+    markWeekReviewSeen('2027-01-10');
+    expect((await at(10, 19))[0]).toEqual(days(17)[0]);
+    localStorage.clear();
+    schedule.mockClear();
+    vi.resetModules();
+    mod = await import('../../src/web/local-reminders');
+    expect((await at(10, 21))[0]).toEqual(days(17)[0]);
+  });
+
+  it('en modo suave, el aviso neutro', async () => {
+    localStorage.setItem('brazada.gentle_mode', '1');
+    await at(6, 12);
+    expect(scheduled()[0]).toMatchObject({
+      body: '¿Cómo vas hoy? Toca para abrir tu espacio.',
+      extra: { url: '/' },
+    });
+  });
+
+  it('quien ya tenía recordatorios la recibe apagada', async () => {
+    localStorage.setItem('brazada.local_reminders', JSON.stringify({ on: true, desayuno: '11:00' }));
+    expect(getLocalReminders().revision).toBeNull();
+    await refreshLocalReminders();
+    expect(scheduled()).toHaveLength(1);
+  });
+
+  it('con todo encendido ningún id se repite ni es el de prueba', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 10, 23, 50));
+    state.meals = [{ slot: 'desayuno' }, { slot: 'comida' }, { slot: 'cena' }];
+    state.wellness = { sleep_quality: 3, fatigue: 2 };
+    await saveLocalReminders({
+      ...sunday,
+      desayuno: '08:00',
+      comida: '14:00',
+      cena: '20:00',
+      checkin: '07:00',
+      cierre: '21:00',
+      entreno: '18:00',
+    });
+    const ids = scheduled().map((n) => n.id);
+    expect(ids).toContain(9006);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).not.toContain(9099);
+  });
 });
