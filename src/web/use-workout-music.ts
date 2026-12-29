@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { tracksOf, type AudioTrack } from '../shared/audio-tracks';
+import { getAudioEngine } from './audio-engine';
+import { attachDucking, type Ducking } from './audio-engine/ducking';
+import type { AudioEngineState } from './audio-engine/types';
+import { startMediaKeepAlive } from './workout-audio';
+
+const MUSIC_KEY = 'brazada.player_music';
+const VOLUME_KEY = 'brazada.player_music_volume';
+const END_FADE_MS = 4000;
+
+const read = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const write = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* sin almacenamiento */
+  }
+};
+function savedVolume(): number {
+  const v = Number.parseFloat(read(VOLUME_KEY) ?? '');
+  return v >= 0 && v <= 1 ? v : 0.5;
+}
+
+const problemOf = (s: AudioEngineState): string | null =>
+  s.status !== 'error'
+    ? null
+    : s.error === 'bloqueado'
+      ? 'Toca la pista para que empiece a sonar.'
+      : 'No se pudo cargar la música. Tu rutina sigue.';
+
+export type WorkoutMusicControls = {
+  tracks: AudioTrack[];
+  trackId: string | null;
+  choose(id: string | null): void;
+  volume: number;
+  setVolume(v: number): void;
+  problem: string | null;
+};
+
+/** Música de fondo de la rutina: suena mientras corre, se pausa con ella y baja cuando habla la voz. */
+export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaKeys: boolean }): WorkoutMusicControls {
+  const [tracks] = useState(() => tracksOf('workout'));
+  const [trackId, setTrackId] = useState<string | null>(() => {
+    const id = read(MUSIC_KEY);
+    return tracks.some((t) => t.id === id) ? id : null;
+  });
+  const [volume, setVolumeState] = useState(savedVolume);
+  const [problem, setProblem] = useState<string | null>(null);
+  const live = useRef({ ...o, volume });
+  live.current = { ...o, volume };
+  const duck = useRef<Ducking | null>(null);
+  const engine = getAudioEngine('workout');
+
+  const release = () => {
+    duck.current?.detach();
+    duck.current = null;
+  };
+  /** Sin pista, los botones de los audífonos vuelven a depender del audio silencioso. */
+  const holdKeys = () => {
+    if (live.current.mediaKeys && !live.current.finished) startMediaKeepAlive();
+  };
+
+  async function start(track: AudioTrack) {
+    duck.current ??= attachDucking(engine, live.current.volume);
+    const now = await engine.getState();
+    const s =
+      now.trackId === track.id && now.status === 'paused'
+        ? await engine.resume()
+        : now.trackId === track.id && now.status === 'playing'
+          ? now
+          : await engine.play({ track, loop: true, volume: duck.current?.volumeNow() ?? volume, sleepMs: null });
+    setProblem(problemOf(s));
+  }
+
+  // Un sonido para dormir no acompaña el entreno. Al salir, la música tampoco se queda.
+  useEffect(() => {
+    void engine.stop();
+    const off = engine.subscribe((s) => {
+      if (s.status !== 'error') return;
+      setProblem(problemOf(s));
+      release();
+      holdKeys();
+    });
+    return () => {
+      off();
+      release();
+      void engine.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const track = tracks.find((t) => t.id === trackId);
+    if (!track || o.finished) return;
+    if (o.running) void start(track);
+    else void engine.pause();
+  }, [o.running, o.finished, trackId]);
+
+  useEffect(() => {
+    if (!o.finished) return;
+    // Primero se suelta: si no, al acabar la voz subiría el volumen a media bajada.
+    release();
+    void engine.stop({ fadeMs: END_FADE_MS });
+  }, [o.finished]);
+
+  return {
+    tracks,
+    trackId,
+    choose(id) {
+      write(MUSIC_KEY, id ?? '');
+      setProblem(null);
+      setTrackId(id);
+      if (id == null) {
+        release();
+        void engine.stop().then(holdKeys);
+        return;
+      }
+      // Tocar la misma pista reintenta; una distinta la pone el efecto.
+      const same = id === trackId && tracks.find((t) => t.id === id);
+      if (same && live.current.running) void start(same);
+    },
+    volume,
+    setVolume(v) {
+      write(VOLUME_KEY, String(v));
+      setVolumeState(v);
+      duck.current?.setBase(v);
+    },
+    problem,
+  };
+}

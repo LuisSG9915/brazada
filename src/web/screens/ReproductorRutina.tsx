@@ -82,6 +82,8 @@ import {
 } from '../workout-audio';
 import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
+import { useWorkoutMusic } from '../use-workout-music';
+import { WorkoutMusic } from '../components/WorkoutMusic';
 import { prefetchClips } from '../voz-clips';
 import { prefetchVideos } from '../video-cache';
 import { navigateBack, useBackHandler } from '../back';
@@ -352,6 +354,11 @@ export function ReproductorRutina({
   const timed = ex ? isTimedStep(ex) : false;
   const sides = ex ? sidesOf(ex) : null;
   const hr = useHeartRate(Boolean(draft && ex && !swimDraft && phase !== 'summary'), !paused && startedAtMs != null);
+  const music = useWorkoutMusic({
+    running: Boolean(draft && ex && !swimDraft) && phase !== 'summary' && !paused && startedAtMs != null,
+    finished: phase === 'summary',
+    mediaKeys,
+  });
   /** Pulso más alto del descanso en curso, para mostrar cuánto ha bajado. */
   const restPeak = useRef({ rest: -1, bpm: 0 });
 
@@ -2051,6 +2058,7 @@ export function ReproductorRutina({
                 ? 'Necesita «Voz» y un ritmo de conteo.'
                 : 'Dice «bajamos», «subimos» y muestra la figura en vez del video mientras cuenta.'}
             </p>
+            <WorkoutMusic music={music} />
             {hapticsSupported() ? (
               <label class="switch-row">
                 <input type="checkbox" checked={vibrates} onChange={toggleVibrate} /> Vibrar
@@ -2077,6 +2085,12 @@ export function ReproductorRutina({
       <div class="sr" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
+
+      {music.problem && phase !== 'summary' && (
+        <p class="banner" role="status">
+          {music.problem}
+        </p>
+      )}
 
       {phase !== 'summary' && <HeartRatePill hr={hr} />}
 
