@@ -1,6 +1,6 @@
 # Bloque 2: sonidos para dormir y controles nativos en Android
 
-Fecha: 2026-12-28. Estado: propuesta, sin implementar. Sigue el contrato del [Bloque 1](2026-12-28-bloque-1-audio-design.md), apartado 8.
+Fecha: 2026-12-28. Estado: aprobado por Luis, con sus tres ajustes. Sin implementar. Sigue el contrato del [Bloque 1](2026-12-28-bloque-1-audio-design.md), apartado 8.
 
 ## Por qué
 
@@ -30,13 +30,14 @@ Cuatro dudas pueden cambiar el diseño. Se responden antes de construir lo demá
 
 1. Con música nativa sonando, ¿los botones llegan a Tali y no a la otra app de música?
 2. Con «Ninguna» y solo voz o pitidos de la web, ¿también llegan?
-3. ¿La voz de la web suena encima de la pista nativa sin pausarla, y con la pantalla bloqueada?
+3. ¿La voz de la web suena encima de la pista nativa sin pausarla? Se mide con la pantalla encendida y otra vez **entre los minutos 2 y 3 con la pantalla
+   bloqueada**, por si Android suspende el WebView pasado el primer minuto. Cuenta si cada clip suena a su hora, con menos de 1 s de retraso.
 4. ¿Un sonido sigue una hora con el teléfono bloqueado y sin cargador?
 
 - Se hace con una **app aparte**, `app.brazada.prueba` («Tali Prueba»), que convive con la real y no comparte datos, cuenta ni recordatorios. No depende de con
   qué llave esté firmada la app instalada. Se desinstala al terminar.
 - Abre una página local mínima, sin cuenta, que usa el plugin y reproduce clips de voz.
-- Instalarla pide permiso de Luis. Si falla la 1 o la 3, se detiene el bloque y se decide de nuevo. Si falla la 2, el control se ofrece solo con música.
+- Instalarla pide permiso de Luis. Si falla la 1 o la 3, en cualquiera de sus dos mediciones, se detiene el bloque y se decide de nuevo. Si falla la 2, el control se ofrece solo con música.
 
 ## 1. Plugin nativo
 
@@ -60,8 +61,13 @@ onCommand(fn: (c: 'play' | 'pause' | 'next' | 'previous') => void): () => void;
 - **«Ninguna» con «Controlar con audífonos»:** el plugin mantiene la sesión con silencio y toma el foco, como hace hoy la web en el navegador. Por eso el
   ajuste sigue avisando que pausa la música de otras apps, y sigue apagado al inicio.
 - **Foco de audio:** lo maneja ExoPlayer. Una llamada o alarma pausa la pista y al terminar vuelve sola. Otra app de música la pausa y no vuelve: la rutina
-  muestra el aviso que ya existe.
-- **Dormir:** la bajada de 30 s y la hora de apagado corren en el servicio. Mantiene la CPU despierta solo mientras suena.
+  muestra el aviso que ya existe, con un texto que vale también para los audífonos: «Se pausó la música».
+- **Dormir:** la bajada de 30 s y la hora de apagado corren en el servicio.
+- **Tope de 8 horas:** «Toda la noche» se apaga a las 8 horas, con la misma bajada. El servicio lo aplica por su cuenta a cualquier sonido para dormir sin hora,
+  aunque la web no la mande.
+- **Batería:** la CPU se mantiene despierta solo mientras suena. Al pausar se suelta en ese momento, el servicio deja de estar en primer plano y, si pasan 10
+  minutos en pausa, se cierra. Ese margen permite seguir desde los audífonos.
+- **Audífonos desconectados:** `setHandleAudioBecomingNoisy(true)`. La pista se pausa y no sigue por el altavoz. Al entrenar se pausa la música, no la rutina.
 - **Volumen con la voz:** la rampa corre en el servicio; la web manda dos órdenes por voz.
 - **Rutas:** solo acepta `^/audio/[a-z0-9-]+-[a-f0-9]{8}\\.m4a$` y la une al dominio de la app. Cualquier otra cosa da `no_disponible`.
 - **Caché propio** de 80 MB en `cacheDir`, que borra lo menos usado. La primera vez necesita conexión; después, no.
@@ -91,7 +97,7 @@ Se apaga a las 23:45, bajando poco a poco.
 ```
 
 - Tocar un sonido lo pone; tocar otro lo cambia sin reiniciar el temporizador. Tocar el que suena lo pausa.
-- Empieza en 30 min y 50 %, y recuerda lo último elegido. «Toda la noche» no se apaga solo.
+- Empieza en 30 min y 50 %, y recuerda lo último elegido. «Toda la noche» se apaga a las 8 horas, y lo dice.
 - Cambiar el tiempo a media noche cuenta desde ese momento. Durante la bajada, elegir más tiempo devuelve el volumen.
 - Al volver a abrir la app muestra lo que está sonando. Hoy enseña una línea, «Sonando: Olas · se apaga a las 23:45», que lleva a la pantalla.
 - Empezar una rutina, alberca o respiración para el sonido, como ya está definido.
@@ -102,18 +108,25 @@ Se apaga a las 23:45, bajando poco a poco.
 
 ## 4. Publicación
 
+La app sigue en uso personal y círculo cerrado: el APK 1.12 se instala directo, sin Google Play.
+
 1. La web primero: funciona igual con el APK 1.11.
-2. Después, el APK 1.12 firmado. Subirlo a Google Play lo hace Luis, que además debe declarar en Play Console el uso de `mediaPlayback`.
+2. Después, el APK 1.12 firmado con la llave de siempre (la de los APK 1.1 a 1.4 del archivo). Se instala encima, sin borrar datos, solo si la app instalada tiene
+   esa misma firma; se comprueba antes. Si no coincide, **no se desinstala nada**: se perderían los datos sin sincronizar. Se decide con Luis.
 3. Sin migraciones, sin permisos nuevos que aceptar y sin datos personales nuevos.
+
+**Nota para una publicación futura en Google Play:** habrá que declarar en Play Console el uso del servicio en primer plano `mediaPlayback` (y revisar la
+declaración de `health`, que ya se usa). No bloquea la instalación directa.
 
 ## Cómo se comprueba
 
-- **JVM:** bajada para dormir, validación de rutas y decisión de botones (a la web o al reproductor).
+- **JVM:** bajada para dormir, tope de 8 horas, validación de rutas y decisión de botones (a la web o al reproductor).
 - **Web:** contrato del motor nativo con un plugin simulado, elección de motor, APK anterior, pantalla y línea de Hoy.
 - **CI:** compila con R8 y corre las pruebas JVM, como hoy.
 - **Teléfono de Luis, antes de publicar:**
   - Las cuatro preguntas del apartado 0, ya con la app completa.
-  - Ocho horas de «Toda la noche», con la batería gastada anotada.
+  - «Toda la noche» hasta que se apague solo a las 8 horas, con la batería gastada anotada.
+  - Desconectar los audífonos, al dormir y al entrenar. Pausar y comprobar que la CPU queda libre.
   - Pausar, seguir y saltar desde audífonos y pantalla bloqueada, con y sin música.
   - Una llamada, una alarma y otra app de música.
   - Quitar la app de recientes al dormir y al entrenar.
