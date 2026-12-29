@@ -52,6 +52,7 @@ const PLAN_WORKOUT: Record<Exclude<DayActivity, 'descanso'>, string> = {
   bici: 'bici',
   futbol: 'futbol',
 };
+export const workoutActivityOf = (a: Exclude<DayActivity, 'descanso'>): string => PLAN_WORKOUT[a];
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from: string, to: string) =>
@@ -132,7 +133,8 @@ export function planWeek(
       session != null &&
       session.activity !== 'descanso' &&
       workouts.some(
-        (w) => w.local_date === d && w.activity === PLAN_WORKOUT[session.activity as Exclude<DayActivity, 'descanso'>],
+        (w) =>
+          w.local_date === d && w.activity === workoutActivityOf(session.activity as Exclude<DayActivity, 'descanso'>),
       );
     return { date: d, session, done };
   });
