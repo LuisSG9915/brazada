@@ -1,5 +1,6 @@
 package app.brazada
 
+import androidx.media3.common.PlaybackException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -31,5 +32,14 @@ class AudioRulesTest {
     @Test fun con_controles_de_rutina_los_botones_van_a_la_web_y_sin_ellos_al_reproductor() {
         assertEquals(Target.WEB, buttonTarget(controls = true))
         assertEquals(Target.PLAYER, buttonTarget(controls = false))
+    }
+
+    @Test fun distingue_la_falta_de_red_de_una_pista_que_no_se_puede_usar() {
+        assertEquals("sin_conexion", audioError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+        assertEquals("sin_conexion", audioError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
+        for (code in listOf(
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_UNSPECIFIED,
+        )) assertEquals("no_disponible", audioError(code))
     }
 }

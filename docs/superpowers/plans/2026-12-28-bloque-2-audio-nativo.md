@@ -178,8 +178,9 @@ fun buttonTarget(controls: Boolean): Target
 - [ ] **Step 2:** Comprobar paquete, versión y firma (`5d6afa11…`) del APK. Copiarlo a `~/brazada-archivo/brazada-1.12.apk`.
 - [ ] **Step 3: Alto.** Con la firma de la app instalada igual (tarea 1), pedir permiso para `adb install -r`, que conserva los datos. Si es distinta, no instalar y decidir con Luis.
 - [ ] **Step 4:** Confirmar que la sesión, la rutina guardada, los recordatorios y el widget siguen igual.
-- [ ] **Step 5: Lista del teléfono** del diseño, completa. Lo que falle se corrige antes de repartir el APK al círculo cerrado.
-- [ ] **Step 6:** Commit `chore(android): versionCode 13, versionName 1.12` y anotar los resultados en el diseño.
+- [ ] **Step 5: Servicio de la tarea 4**, que solo se probó compilando. Siguiente y anterior llegan a la web; pausar 15 minutos cierra el servicio y volver a dar «sonar» lo abre; seguir desde los audífonos con la pantalla bloqueada tras 5 minutos en pausa; una llamada de más de 10 minutos no cierra el sonido; cambiar de pista no muestra «Se pausó la música».
+- [ ] **Step 6: Lista del teléfono** del diseño, completa. Lo que falle se corrige antes de repartir el APK al círculo cerrado.
+- [ ] **Step 7:** Commit `chore(android): versionCode 13, versionName 1.12` y anotar los resultados en el diseño.
 
 ## Orden
 

@@ -37,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RestTimerPlugin.class);
         registerPlugin(HeartRatePlugin.class);
         registerPlugin(VibrationPlugin.class);
+        registerPlugin(AudioEnginePlugin.class);
         super.onCreate(savedInstanceState);
         handleShareIntent(getIntent());
         // Passkeys dentro del WebView: el dominio debe listar esta app en /.well-known/assetlinks.json.

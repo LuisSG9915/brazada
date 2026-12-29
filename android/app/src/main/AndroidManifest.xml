@@ -59,6 +59,17 @@
             android:exported="false"
             android:foregroundServiceType="health" />
 
+        <!-- Sonidos para dormir y música de rutinas, con los controles del sistema. Exportado porque el sistema se conecta a su
+             sesión; solo admite los controles comunes de un reproductor. -->
+        <service
+            android:name=".AudioEngineService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -77,6 +88,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Android 14+ exige uno de los permisos de actividad para el servicio de tipo health; este no pide nada a la persona. -->
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

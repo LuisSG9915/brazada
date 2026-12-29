@@ -1,5 +1,7 @@
 package app.brazada
 
+import androidx.media3.common.PlaybackException
+
 /** El mismo patrón que AUDIO_FILE_RE en src/worker/audio/routes.ts. */
 private val AUDIO_PATH = Regex("/audio/[a-z0-9-]+-[a-f0-9]{8}\\.m4a")
 private val HTTPS_ORIGIN = Regex("https://[^/]+/?")
@@ -15,3 +17,10 @@ enum class Target { WEB, PLAYER }
 
 /** En una rutina decide la web, que pausa la rutina completa; al dormir, el reproductor, aunque la web ya no exista. */
 fun buttonTarget(controls: Boolean): Target = if (controls) Target.WEB else Target.PLAYER
+
+/** El motivo que entiende la web (AudioEngineState.error). */
+fun audioError(code: Int): String = when (code) {
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "sin_conexion"
+    else -> "no_disponible"
+}
