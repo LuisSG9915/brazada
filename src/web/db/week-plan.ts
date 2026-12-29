@@ -3,10 +3,19 @@ import { activePlan, dayEntryOf, programOf, weekNumberFor, type PlanRow } from '
 import { mondayOf } from '../../shared/tdee';
 import { weekdayIndex, type DayPlanEntry } from '../../shared/training-profile';
 import { countsWalks, type WeekWorkout } from '../../shared/training-week';
-import { planVsDone, weekAdjustment, type PlanVsDone, type WeekAdjustment } from '../../shared/week-plan';
+import {
+  adjustedDays,
+  planVsDone,
+  sameEntry,
+  weekAdjustment,
+  withAdjustment,
+  type PlanVsDone,
+  type WeekAdjustment,
+} from '../../shared/week-plan';
 import { isGentleMode } from '../gentle-mode';
 import { loadLocalContext } from '../local-context';
-import { cachedTrainingProfile } from '../training-profile';
+import { refreshLocalReminders } from '../local-reminders';
+import { cachedTrainingProfile, fetchFreshTrainingProfile, saveTrainingProfile } from '../training-profile';
 import { reviewEnd } from '../week-review-seen';
 import { localDb } from './local';
 import { localTrainings } from './programs';
@@ -118,4 +127,60 @@ export async function weekHasActivity(today: string): Promise<boolean> {
     ),
   );
   return rows.some((list, i) => list.some((r) => !r.deleted_at && (i < 2 || r.sleep_h != null)));
+}
+
+export type UndoResult = 'ok' | 'cambio' | 'sin_red';
+export type ApplyResult = { ok: true; undo: () => Promise<UndoResult> } | { ok: false; reason: 'cambio' | 'sin_red' };
+
+/**
+ * Pone `to` en esos días si en el servidor siguen como en `from`. Parte del perfil del servidor, para no borrar lo que se
+ * haya cambiado en otro teléfono.
+ */
+async function changeDays(
+  days: number[],
+  from: DayPlanEntry[],
+  to: DayPlanEntry[],
+  today: string,
+): Promise<UndoResult> {
+  const fresh = await fetchFreshTrainingProfile();
+  if (!fresh) return 'sin_red';
+  if (!days.every((d) => sameEntry(fresh.week[d], from[d]))) return 'cambio';
+  const { updated_at: _u, ...rest } = fresh;
+  try {
+    await saveTrainingProfile({ ...rest, week: fresh.week.map((e, i) => (days.includes(i) ? to[i]! : e)) });
+  } catch {
+    return 'sin_red';
+  }
+  await rememberWeekPlans(today);
+  // Solo reprograma con la configuración guardada; nunca la reescribe.
+  void refreshLocalReminders();
+  return 'ok';
+}
+
+/** Aplica el ajuste a la semana del perfil. `base`: la semana con la que se propuso. */
+export async function applyAdjustment(base: DayPlanEntry[], a: WeekAdjustment, today: string): Promise<ApplyResult> {
+  const days = adjustedDays(a);
+  const next = withAdjustment(base, a);
+  const result = await changeDays(days, base, next, today);
+  return result === 'ok'
+    ? { ok: true, undo: () => changeDays(days, next, base, today) }
+    : { ok: false, reason: result };
+}
+
+const DISMISSED_KEY = 'brazada.week_adjust_dismissed';
+
+/** «Ahora no»: no se vuelve a proponer al revisar la semana que empezó ese lunes. */
+export function dismissAdjustment(monday: string): void {
+  try {
+    localStorage.setItem(DISMISSED_KEY, monday);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+export function adjustmentDismissed(monday: string): boolean {
+  try {
+    return localStorage.getItem(DISMISSED_KEY) === monday;
+  } catch {
+    return false;
+  }
 }
