@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Step } from '../../shared/breath/intense';
 import { createIntenseSession, type IntenseSession, type IntenseState } from '../../shared/breath/intense-session';
 import type { PhaseType } from '../../shared/breath/phases';
+import { stopTracks } from '../audio-engine';
 import { useBackHandler } from '../back';
 import { useWakeLock } from '../pool-shared';
 import { createBreathSound, type BreathSound } from './audio';
@@ -174,6 +175,7 @@ export function useIntenseRun(o: { bell: boolean; haptics: boolean; onFinish: (s
   };
 
   const start = (steps: Step[]) => {
+    void stopTracks();
     Object.assign(e.current, {
       session: createIntenseSession({ steps }),
       steps,

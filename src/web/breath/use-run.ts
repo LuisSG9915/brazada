@@ -4,6 +4,7 @@ import type { Phase, PhaseType } from '../../shared/breath/phases';
 import { createSession, type Session, type SessionState } from '../../shared/breath/session';
 import type { SoundscapeId } from '../../shared/breath/sound';
 import { BREATH_WORDS, phaseWord, type VoiceMode } from '../../shared/breath/voice';
+import { stopTracks } from '../audio-engine';
 import { createBreathSound, type BreathSound } from './audio';
 import { playHaptic } from './haptics';
 import { createBreathVoice, type BreathVoice } from './voice';
@@ -371,6 +372,7 @@ export function useBreathRun(opts: {
   };
 
   const start = useCallback((segments: Segment[]) => {
+    void stopTracks();
     const r = e.current;
     const mode = soundPrefRef.current;
     r.session = createSession({ segments });

@@ -10,6 +10,7 @@ import type { SuggestedSwimBlock, SuggestedWorkout } from '../../shared/workout-
 import { EffortPicker } from '../components/EffortPicker';
 import { HoldButton } from '../components/HoldButton';
 import { POOL_SOUND_LABEL, POOL_SOUND_ORDER, mmss, olympicSec, useWakeLock } from '../pool-shared';
+import { stopTracks } from '../audio-engine';
 import { useBackHandler } from '../back';
 import { useDialogFocus } from '../a11y';
 import { getUserTz, queryDate, todayLocal } from '../today';
@@ -170,6 +171,11 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
     dirtyRef.current = true;
     setS(next);
   };
+
+  // En la alberca solo suenan los avisos.
+  useEffect(() => {
+    void stopTracks();
+  }, []);
 
   // Hidrata el estado persistido en IndexedDB (Dexie localDb.meta) para sobrevivir reinicios de WebView.
   useEffect(() => {

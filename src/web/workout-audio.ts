@@ -1,3 +1,4 @@
+import { isTrackActive } from './audio-engine/active';
 import { buzz } from './vibration';
 import { clipsFor, playClips, playCue, stopClips } from './voz-clips';
 
@@ -345,6 +346,8 @@ function silentWav(): string {
 
 /** Arranca el audio silencioso que ancla la Media Session (llamar idealmente desde un toque). */
 export function startMediaKeepAlive(): void {
+  // Con una pista cargada, ella sostiene los botones; otro audio le quitaría el foco en Android.
+  if (isTrackActive()) return;
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
   try {
     if (!keepAliveAudio) {
