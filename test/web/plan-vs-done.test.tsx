@@ -110,7 +110,7 @@ describe('propuesta', () => {
   it.each<[WeekAdjustment, string]>([
     [MOVE, 'Pasar natación del miércoles al jueves'],
     [{ kind: 'bajar', day: 4, entry: WEEK[4]!, before: 5, after: 4 }, 'Pasar de 5 a 4 días: descansar el viernes'],
-    [{ kind: 'subir', day: 5, entry: WEEK[5]!, minutes: 40 }, '10 minutos más el sábado'],
+    [{ kind: 'subir', day: 5, entry: WEEK[5]!, minutes: 45 }, '15 minutos más el sábado'],
   ])('%o', (adjustment, text) => {
     show({ adjustment });
     expect(screen.getByText(text)).toBeTruthy();
@@ -187,6 +187,15 @@ describe('propuesta', () => {
     expect(card()).toContain('Necesitas conexión para cambiar tu semana.');
     await tap('Deshacer');
     expect(card()).toContain('Tu semana quedó como estaba');
+  });
+
+  it('un error del servidor no culpa a la conexión', async () => {
+    apply.mockResolvedValue({ ok: false, reason: 'error' });
+    show();
+    await tap('Aplicar a mi semana');
+    expect(card()).toContain('No se pudo cambiar tu semana. Inténtalo de nuevo.');
+    expect(card()).not.toContain('conexión');
+    expect(onChanged).not.toHaveBeenCalled();
   });
 
   it('al deshacer, si cambió en otro teléfono, no dice que quedó como estaba', async () => {

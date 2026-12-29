@@ -4,7 +4,12 @@ import { addDays } from '../../src/shared/dates';
 import { defaultTrainingProfile, type DayActivity, type DayPlanEntry } from '../../src/shared/training-profile';
 import type { WeekAdjustment } from '../../src/shared/week-plan';
 
-const server = vi.hoisted(() => ({ profile: null as any, puts: [] as any[], failGet: false, failPut: false }));
+const server = vi.hoisted(() => ({
+  profile: null as any,
+  puts: [] as any[],
+  failGet: false,
+  failPut: false as boolean | 'respuesta' | number,
+}));
 vi.mock('../../src/web/api', () => ({
   apiFetch: vi.fn(),
   apiJson: async (path: string, init?: RequestInit) => {
@@ -13,10 +18,13 @@ vi.mock('../../src/web/api', () => ({
       if (server.failGet) throw new TypeError('sin red');
       return structuredClone(server.profile);
     }
-    if (server.failPut) throw new TypeError('sin red');
+    if (server.failPut === true) throw new TypeError('sin red');
+    if (typeof server.failPut === 'number') throw Object.assign(new Error('api'), { status: server.failPut });
     const body = JSON.parse(String(init.body));
     server.puts.push(body);
     server.profile = { ...server.profile, ...body, updated_at: 'y' };
+    // Guardó, pero la respuesta se perdió en el camino.
+    if (server.failPut === 'respuesta') throw new TypeError('sin red');
     return structuredClone(server.profile);
   },
 }));
@@ -105,6 +113,22 @@ describe('aplicar', () => {
   });
 });
 
+describe('si el servidor falla', () => {
+  it('un rechazo no se disfraza de falta de conexión', async () => {
+    server.failPut = 400;
+    expect(await apply()).toEqual({ ok: false, reason: 'error' });
+  });
+
+  it('si guardó y solo se perdió la respuesta, cuenta como hecho y se puede deshacer', async () => {
+    server.failPut = 'respuesta';
+    const undo = undoOf(await apply());
+    expect(server.profile.week).toEqual(MOVED);
+    server.failPut = false;
+    expect(await undo()).toBe('ok');
+    expect(server.profile.week).toEqual(WEEK);
+  });
+});
+
 describe('deshacer', () => {
   it('devuelve solo esos días', async () => {
     const undo = undoOf(await apply());
@@ -175,6 +199,34 @@ it('aplicar el domingo no cambia lo que tocaba en la semana, y ya no se vuelve a
   expect(after.view).toEqual(before.view);
   expect(after.adjustment).toBeNull();
   expect((await loadWeekCheck('2027-01-18')).adjustment).toBeNull();
+});
+
+it('tras aplicar uno, esa semana ya no propone otro; deshacer lo permite de nuevo', async () => {
+  const five = [e('gimnasio'), e('carrera', 30), e('natacion'), REST, e('gimnasio'), REST, e('natacion')];
+  server.profile.week = structuredClone(five);
+  localStorage.setItem('brazada.training_profile', JSON.stringify(server.profile));
+  let n = 0;
+  const train = (monday: string, d: number, activity: string) =>
+    localDb.table('workout').put({
+      id: `f${++n}`,
+      local_date: addDays(monday, d),
+      kind: 'sport',
+      activity,
+      duration_min: 45,
+      source: 'manual',
+    });
+  for (const monday of ['2027-01-04', '2027-01-11']) {
+    await rememberWeekPlans(monday);
+    await train(monday, 0, 'fuerza');
+    await train(monday, 1, 'carrera');
+  }
+  const sunday = await loadWeekCheck(SUNDAY);
+  expect(sunday.adjustment).toMatchObject({ kind: 'bajar', day: 4 });
+  const undo = undoOf(await applyAdjustment(sunday.week, sunday.adjustment!, SUNDAY));
+  // El lunes el domingo también faltó dos semanas, pero la semana ya se ajustó.
+  expect((await loadWeekCheck('2027-01-18')).adjustment).toBeNull();
+  await undo();
+  expect((await loadWeekCheck('2027-01-18')).adjustment).toMatchObject({ kind: 'bajar' });
 });
 
 it('«Ahora no» oculta solo esa semana', () => {

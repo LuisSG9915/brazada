@@ -1,7 +1,7 @@
 import { addDays } from '../../shared/dates';
 import { activePlan, dayEntryOf, programOf, weekNumberFor, type PlanRow } from '../../shared/plan';
 import { mondayOf } from '../../shared/tdee';
-import { weekdayIndex, type DayPlanEntry } from '../../shared/training-profile';
+import { planForDate, weekdayIndex, type DayPlanEntry } from '../../shared/training-profile';
 import { countsWalks, type WeekWorkout } from '../../shared/training-week';
 import {
   adjustedDays,
@@ -15,7 +15,12 @@ import {
 import { isGentleMode } from '../gentle-mode';
 import { loadLocalContext } from '../local-context';
 import { refreshLocalReminders } from '../local-reminders';
-import { cachedTrainingProfile, fetchFreshTrainingProfile, saveTrainingProfile } from '../training-profile';
+import {
+  cachedTrainingProfile,
+  fetchFreshTrainingProfile,
+  fetchTrainingProfile,
+  saveTrainingProfile,
+} from '../training-profile';
 import { reviewEnd } from '../week-review-seen';
 import { localDb } from './local';
 import { localTrainings } from './programs';
@@ -71,6 +76,8 @@ async function canRaise(today: string): Promise<boolean> {
 
 /** Planeado y hecho de la semana que se revisa, y el ajuste que pide si lo hay. */
 export async function loadWeekCheck(today: string): Promise<WeekCheck> {
+  // Se puede entrar directo desde el aviso, sin pasar por Hoy.
+  if (!cachedTrainingProfile()) await fetchTrainingProfile();
   await rememberWeekPlans(today);
   const monday = mondayOf(reviewEnd(today));
   const lastMonday = addDays(monday, -7);
@@ -103,7 +110,8 @@ export async function loadWeekCheck(today: string): Promise<WeekCheck> {
   const plan = activePlan(plans, today);
   const planned = plan != null && (programOf(plan) != null || weekNumberFor(plan, today) != null);
   const reviewDay = weekdayIndex(today) === 6 || weekdayIndex(today) === 0;
-  if (!profile || !base.view || !current.exact || planned || !reviewDay) return base;
+  if (!profile || !base.view || !current.exact || planned || !reviewDay || weekMarked(ADJUSTED_KEY, monday))
+    return base;
   const previous = await compare(lastMonday);
   if (!previous.exact) return base;
   return {
@@ -111,7 +119,7 @@ export async function loadWeekCheck(today: string): Promise<WeekCheck> {
     adjustment: weekAdjustment({
       current: current.view,
       previous: previous.view,
-      week: profile.week,
+      week: range(monday, 7).map((d) => planForDate(profile, d)),
       today,
       canRaise: await canRaise(today).catch(() => false),
     }),
@@ -132,8 +140,10 @@ export async function weekHasActivity(today: string): Promise<boolean> {
   return rows.some((list, i) => list.some((r) => !r.deleted_at && (i < 2 || r.sleep_h != null)));
 }
 
-export type UndoResult = 'ok' | 'cambio' | 'sin_red';
-export type ApplyResult = { ok: true; undo: () => Promise<UndoResult> } | { ok: false; reason: 'cambio' | 'sin_red' };
+/** `error`: el servidor lo rechazó; no es falta de conexión. */
+export type ChangeFailure = 'cambio' | 'sin_red' | 'error';
+export type UndoResult = 'ok' | ChangeFailure;
+export type ApplyResult = { ok: true; undo: () => Promise<UndoResult> } | { ok: false; reason: ChangeFailure };
 
 /**
  * Pone `to` en esos días si en el servidor siguen como en `from`. Parte del perfil del servidor, para no borrar lo que se
@@ -151,8 +161,11 @@ async function changeDays(
   const { updated_at: _u, ...rest } = fresh;
   try {
     await saveTrainingProfile({ ...rest, week: fresh.week.map((e, i) => (days.includes(i) ? to[i]! : e)) });
-  } catch {
-    return 'sin_red';
+  } catch (e) {
+    // Pudo guardarse y perderse solo la respuesta: manda lo que diga el servidor.
+    const now = await fetchFreshTrainingProfile();
+    if (!now || !days.every((d) => sameEntry(now.week[d], to[d])))
+      return (e as { status?: number }).status ? 'error' : 'sin_red';
   }
   await rememberWeekPlans(today);
   // Solo reprograma con la configuración guardada; nunca la reescribe.
@@ -165,25 +178,39 @@ export async function applyAdjustment(base: DayPlanEntry[], a: WeekAdjustment, t
   const days = adjustedDays(a);
   const next = withAdjustment(base, a);
   const result = await changeDays(days, base, next, today);
-  return result === 'ok'
-    ? { ok: true, undo: () => changeDays(days, next, base, today) }
-    : { ok: false, reason: result };
+  if (result !== 'ok') return { ok: false, reason: result };
+  const monday = mondayOf(reviewEnd(today));
+  setWeekMark(ADJUSTED_KEY, monday);
+  return {
+    ok: true,
+    undo: async () => {
+      const undone = await changeDays(days, next, base, today);
+      if (undone === 'ok') setWeekMark(ADJUSTED_KEY, null);
+      return undone;
+    },
+  };
 }
 
 const DISMISSED_KEY = 'brazada.week_adjust_dismissed';
+/** Semana que ya se ajustó: el lunes no se propone otro cambio sobre el del domingo. */
+const ADJUSTED_KEY = 'brazada.week_adjust_applied';
 
-/** «Ahora no»: no se vuelve a proponer al revisar la semana que empezó ese lunes. */
-export function dismissAdjustment(monday: string): void {
+function setWeekMark(key: string, monday: string | null): void {
   try {
-    localStorage.setItem(DISMISSED_KEY, monday);
+    if (monday) localStorage.setItem(key, monday);
+    else localStorage.removeItem(key);
   } catch {
     /* sin almacenamiento */
   }
 }
-export function adjustmentDismissed(monday: string): boolean {
+function weekMarked(key: string, monday: string): boolean {
   try {
-    return localStorage.getItem(DISMISSED_KEY) === monday;
+    return localStorage.getItem(key) === monday;
   } catch {
     return false;
   }
 }
+
+/** «Ahora no»: no se vuelve a proponer al revisar la semana que empezó ese lunes. */
+export const dismissAdjustment = (monday: string): void => setWeekMark(DISMISSED_KEY, monday);
+export const adjustmentDismissed = (monday: string): boolean => weekMarked(DISMISSED_KEY, monday);

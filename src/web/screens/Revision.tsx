@@ -14,6 +14,7 @@ import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
 import { markWeekReviewSeen, reviewEnd } from '../week-review-seen';
 import { loadWeekCheck, type WeekCheck } from '../db/week-plan';
 import { PlanVsDone } from '../components/PlanVsDone';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { weekKey, getReflection, saveReflection } from '../week-notes';
 import { WeekGoalsEditor } from '../components/WeekGoalsCard';
 import { IconBack } from '../components/Icons';
@@ -86,7 +87,12 @@ export function Revision() {
     void loadWeekCheck(today)
       .then(setCheck)
       .catch(() => setCheck(null));
-  useEffect(readWeek, []);
+  useEffect(() => {
+    readWeek();
+    // Al entrar desde el aviso, los entrenos del reloj o de otro teléfono pueden llegar después.
+    window.addEventListener(DATA_PULLED_EVENT, readWeek);
+    return () => window.removeEventListener(DATA_PULLED_EVENT, readWeek);
+  }, []);
 
   useEffect(() => {
     let off = false;
@@ -223,6 +229,8 @@ export function Revision() {
             </p>
           ) : r.empty ? (
             check !== undefined && <p>Todavía no hay nada de esta semana. Tus metas y tu reflexión siguen aquí.</p>
+          ) : r.highlights.length === 0 && r.avg_sleep_h != null ? (
+            <p>Dormiste {formatHours(r.avg_sleep_h)} en promedio</p>
           ) : (
             <ul class="week-highlights">
               {r.highlights.map((h) => (

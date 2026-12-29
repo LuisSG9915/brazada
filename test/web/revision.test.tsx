@@ -211,6 +211,38 @@ describe('fechas y semanas sin comida', () => {
     expect(screen.queryByText(/Agenda un entreno corto/)).toBeNull();
   });
 
+  it('si llegan entrenos con la pantalla abierta, vuelve a comparar', async () => {
+    at('2026-12-27');
+    serve(['2026-12-21']);
+    localStorage.setItem(
+      'brazada.training_profile',
+      JSON.stringify({
+        activities: ['gimnasio'],
+        equipment: { natacion: [], gimnasio: [], casa: [] },
+        week: Array.from({ length: 7 }, (_, i) => ({
+          activity: i === 0 ? 'gimnasio' : 'descanso',
+          minutes: 60,
+          coach: false,
+        })),
+      }),
+    );
+    render(<Revision />);
+    expect(await section('Planeado y hecho')).toContain('No se hizo');
+    await localDb
+      .table('workout')
+      .put({ id: 'w1', local_date: '2026-12-21', kind: 'gym', activity: 'fuerza', duration_min: 40 });
+    window.dispatchEvent(new Event('brazada:data-pulled'));
+    expect(await screen.findByText('✓ Hecho')).toBeTruthy();
+  });
+
+  it('una semana con solo sueño lo cuenta en el resumen', async () => {
+    at('2026-12-27');
+    serve();
+    await localDb.table('wellness').put({ id: '2026-12-26', local_date: '2026-12-26', sleep_h: 7 });
+    render(<Revision />);
+    expect(await screen.findByText('Dormiste 7 h en promedio')).toBeTruthy();
+  });
+
   it('una semana vacía lo dice, y deja metas y reflexión', async () => {
     at('2026-12-27');
     serve();

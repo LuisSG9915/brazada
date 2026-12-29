@@ -6,6 +6,7 @@ import {
   adjustmentDismissed,
   applyAdjustment,
   dismissAdjustment,
+  type ChangeFailure,
   type UndoResult,
   type WeekCheck,
 } from '../db/week-plan';
@@ -29,7 +30,9 @@ const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const dayName = (date: string) => DAYS[weekdayIndex(date)]!;
 
 const OFFLINE = 'Necesitas conexión para cambiar tu semana.';
+const FAILED = 'No se pudo cambiar tu semana. Inténtalo de nuevo.';
 const CHANGED = 'Tu semana cambió en otro teléfono. La volvimos a revisar.';
+const FAILURE: Record<ChangeFailure, string> = { cambio: CHANGED, sin_red: OFFLINE, error: FAILED };
 
 function statusText(r: SessionRow, today: string): string {
   switch (r.status) {
@@ -76,8 +79,8 @@ function Adjustment({ check, today, onChanged }: { check: WeekCheck; today: stri
   const [settled, setSettled] = useState(false);
 
   /** Solo si cambió en otro teléfono hay que releer: hacerlo tras aplicar quitaría «Deshacer». */
-  function failed(reason: 'cambio' | 'sin_red') {
-    setMessage(reason === 'cambio' ? CHANGED : OFFLINE);
+  function failed(reason: ChangeFailure) {
+    setMessage(FAILURE[reason]);
     if (reason === 'cambio') {
       setUndo(null);
       onChanged();
@@ -91,7 +94,7 @@ function Adjustment({ check, today, onChanged }: { check: WeekCheck; today: stri
     try {
       await job();
     } catch {
-      setMessage('No se pudo cambiar tu semana. Inténtalo de nuevo.');
+      setMessage(FAILED);
     } finally {
       setBusy(false);
     }

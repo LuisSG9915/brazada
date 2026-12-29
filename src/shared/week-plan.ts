@@ -25,6 +25,15 @@ function withoutRepeats(workouts: WeekWorkout[]): WeekWorkout[] {
     const kept = byKey.get(key);
     if (!kept || (kept.rpe == null && w.rpe != null)) byKey.set(key, w);
   }
+  // El reloj no distingue el entreno en casa del gimnasio: anota «fuerza» lo que la persona apuntó como «casa».
+  const byHand = (w: WeekWorkout) => !w.source || w.source === 'manual' || w.source === 'screenshot';
+  for (const w of [...byKey.values()]) {
+    const other = w.activity === 'casa' ? byKey.get(`${w.local_date}|fuerza`) : undefined;
+    if (!other || byHand(w) === byHand(other)) continue;
+    const [kept, extra] = byHand(w) ? [w, other] : [other, w];
+    byKey.set(`${kept.local_date}|${kept.activity}`, { ...kept, rpe: kept.rpe ?? extra.rpe });
+    byKey.delete(`${extra.local_date}|${extra.activity}`);
+  }
   return [...byKey.values()].sort((a, b) => a.local_date.localeCompare(b.local_date));
 }
 
@@ -52,7 +61,8 @@ export function planVsDone(o: {
     sessions.some((s) => s.date === date && s.activity === activity);
 
   const found = new Map<string, { status: SessionStatus; w: WeekWorkout }>();
-  const pass = (status: SessionStatus, matches: (s: (typeof sessions)[number], w: WeekWorkout) => boolean) => {
+  type Match = (s: (typeof sessions)[number], w: WeekWorkout) => boolean;
+  const pass = (status: SessionStatus, matches: Match) => {
     // Primero las parejas más cercanas; en empate, las de antes.
     const pairs = sessions
       .flatMap((s) => [...free].filter((w) => matches(s, w)).map((w) => ({ s, w, gap: dayGap(w.local_date, s.date) })))
@@ -63,9 +73,15 @@ export function planVsDone(o: {
       free.delete(w);
     }
   };
+  const moved: Match = (s, w) => w.activity === s.activity && !plannedHere(w.local_date, w.activity);
+  const other: Match = (s, w) => w.local_date === s.date;
+  const past: Match = (s) => s.date < o.today;
   pass('hecho', (s, w) => w.local_date === s.date && w.activity === s.activity);
-  pass('movido', (s, w) => w.activity === s.activity && !plannedHere(w.local_date, w.activity));
-  pass('otra', (s, w) => w.local_date === s.date);
+  // Primero los días que ya pasaron: una sesión pendiente no les quita su entreno.
+  pass('movido', (s, w) => past(s, w) && moved(s, w));
+  pass('otra', (s, w) => past(s, w) && other(s, w));
+  pass('movido', moved);
+  pass('otra', other);
 
   const rows: SessionRow[] = sessions.map(({ date, entry }) => {
     const f = found.get(date);
@@ -90,7 +106,8 @@ const MISSED_TO_LOWER = 2;
 const MIN_DAYS = 2;
 const EASY_RPE = 6;
 const MIN_RATED = 2;
-const STEP_MIN = 10;
+/** El perfil solo acepta minutos de 15 en 15. */
+const STEP_MIN = 15;
 const MAX_MIN = 90;
 
 export const sameEntry = (a: DayPlanEntry | undefined, b: DayPlanEntry | undefined): boolean =>
@@ -110,7 +127,7 @@ function ratedEfforts(v: PlanVsDone): number[] | null {
 }
 
 /** El cambio que piden dos semanas seguidas, sin mirar si aún se puede. */
-function findAdjustment(current: PlanVsDone, previous: PlanVsDone, canRaise: boolean): WeekAdjustment {
+function findAdjustment(current: PlanVsDone, previous: PlanVsDone, days: number, canRaise: boolean): WeekAdjustment {
   const before = new Map(previous.rows.map((r) => [weekdayIndex(r.date), r]));
   for (const r of current.rows) {
     const day = weekdayIndex(r.date);
@@ -121,15 +138,17 @@ function findAdjustment(current: PlanVsDone, previous: PlanVsDone, canRaise: boo
   }
 
   const lost = missed(current);
-  if (lost.length >= MISSED_TO_LOWER && missed(previous).length >= MISSED_TO_LOWER && current.total > MIN_DAYS) {
+  // Con menos días que los que se revisan, la persona ya recortó su semana.
+  const canLower = days > MIN_DAYS && days >= current.total;
+  if (lost.length >= MISSED_TO_LOWER && missed(previous).length >= MISSED_TO_LOWER && canLower) {
     const twice = lost.filter((r) => before.get(weekdayIndex(r.date))?.status === 'falta');
     const r = (twice.length ? twice : lost).at(-1)!;
     return {
       kind: 'bajar',
       day: weekdayIndex(r.date),
       entry: r.entry,
-      before: current.total,
-      after: current.total - 1,
+      before: days,
+      after: days - 1,
     };
   }
 
@@ -165,7 +184,7 @@ export function weekAdjustment(o: {
 }): WeekAdjustment | null {
   const weekday = weekdayIndex(o.today);
   if (!o.current || !o.previous || (weekday !== 6 && weekday !== 0)) return null;
-  const a = findAdjustment(o.current, o.previous, o.canRaise);
+  const a = findAdjustment(o.current, o.previous, o.week.filter((d) => d.activity !== 'descanso').length, o.canRaise);
   if (a.kind === 'nada') return a;
   const days = adjustedDays(a);
   if (weekday === 6 && days.includes(6)) return null;

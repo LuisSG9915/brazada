@@ -75,13 +75,15 @@ Gana la primera que aplique:
 | --- | --- | --- |
 | 1. Mover | Dos semanas seguidas no se hizo un día, pero sí la misma actividad en el mismo día de descanso | «Pasar natación del miércoles al jueves» |
 | 2. Bajar | En cada una de las dos últimas semanas faltaron 2 o más sesiones | «Pasar de 5 a 4 días: descansar el viernes», el día que más faltó |
-| 3. Subir | Dos semanas completas, esfuerzo registrado suficiente y promedio de 6 o menos, sin dolor y sin límites de recuperación | «10 minutos más el sábado», en la sesión más corta y hasta 90 min |
+| 3. Subir | Dos semanas completas, esfuerzo registrado suficiente y promedio de 6 o menos, sin dolor y sin límites de recuperación | «15 minutos más el sábado», en la sesión más corta y hasta 90 min |
 | 4. Nada | Lo demás | «Tu semana te está funcionando. Sin cambios.» |
 
 - **Esfuerzo suficiente:** en cada una de las dos semanas, al menos 2 sesiones cumplidas tienen esfuerzo registrado, y son por lo menos la mitad. Un
   entreno sin esfuerzo (como los del reloj) nunca cuenta como fácil: se excluye del promedio. Si no alcanza, queda en «Sin cambios».
 - «Bajar» nunca deja menos de 2 días. En modo suave no se propone «Subir».
-- Una sesión pendiente no cuenta como faltante. Si el domingo es el día que se cambiaría, la propuesta sale el lunes.
+- Son 15 minutos y no 10 porque el perfil solo acepta duraciones de 15 en 15.
+- Una vez aplicado un ajuste, no se propone otro hasta la semana siguiente. «Deshacer» lo permite de nuevo.
+- Una sesión pendiente no cuenta como faltante ni usa un entreno que le sirve a un día que ya pasó. Si el domingo es el día que se cambiaría, la propuesta sale el lunes.
 - **Un toque aplica:** botón «Aplicar a mi semana». Después muestra «Listo, desde esta semana» o «desde mañana» y **«Deshacer»**, mientras la pantalla siga
   abierta. «Ahora no» la oculta esa semana.
 - Antes de guardar se lee el perfil del servidor. Si esos días cambiaron en otro teléfono, no pisa nada: lo dice y vuelve a calcular.

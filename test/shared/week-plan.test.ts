@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/shared/dates';
 import type { WeekWorkout } from '../../src/shared/training-week';
-import type { DayActivity, DayPlanEntry } from '../../src/shared/training-profile';
+import { defaultTrainingProfile, type DayActivity, type DayPlanEntry } from '../../src/shared/training-profile';
+import { trainingProfileInput } from '../../src/shared/training-profile-schema';
 import { planVsDone, weekAdjustment, withAdjustment, type PlannedDay } from '../../src/shared/week-plan';
 
 const MONDAY = '2026-12-21';
@@ -58,6 +59,15 @@ describe('planVsDone', () => {
     expect(r.rows[0]!.workout!.rpe).toBe(6);
     expect(r.extras).toEqual([]);
     expect(check([w(3, 'natacion'), w(3, 'natacion')]).extras).toEqual([]);
+  });
+
+  it('en casa a mano y fuerza del reloj el mismo día son el mismo entreno', () => {
+    const week = [e('casa'), REST, REST, REST, e('gimnasio'), REST, REST];
+    const r = check([w(0, 'casa', { rpe: 6 }), w(0, 'fuerza', { source: 'health_connect' })], { week });
+    expect(status(r)).toEqual(['hecho', 'falta']);
+    expect(r.extras).toEqual([]);
+    // Los dos a mano sí son dos.
+    expect(status(check([w(0, 'casa'), w(0, 'fuerza')], { week }))).toEqual(['hecho', 'movido']);
   });
 
   it('lo de un día que ya tenía esa actividad no tapa otro que faltó', () => {
@@ -225,15 +235,15 @@ describe('weekAdjustment', () => {
   });
 
   it('el domingo no propone cambiar el domingo; el lunes sí', () => {
-    const week = WEEK.with(6, e('natacion', 20));
+    const week = WEEK.with(6, e('natacion', 15));
     const data: [number, string, number | null][] = [...all, [6, 'natacion', 5]];
     expect(adjust({ ...both(data, week), week, today: SUNDAY })).toBeNull();
     expect(adjust({ ...both(data, week), week })).toMatchObject({ kind: 'subir', day: 6, minutes: 30 });
   });
 
-  it('subir: la sesión más corta, 10 minutos más y hasta 90', () => {
-    expect(adjust(both(all))).toEqual({ kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 40 });
-    const long = [e('gimnasio', 90), REST, e('natacion', 85), REST, e('gimnasio', 90), e('carrera', 90), REST];
+  it('subir: la sesión más corta, 15 minutos más y hasta 90', () => {
+    expect(adjust(both(all))).toEqual({ kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 45 });
+    const long = [e('gimnasio', 90), REST, e('natacion', 75), REST, e('gimnasio', 90), e('carrera', 90), REST];
     expect(adjust({ ...both(all, long), week: long })).toMatchObject({ kind: 'subir', day: 2, minutes: 90 });
     const max = long.with(2, e('natacion', 90));
     expect(adjust({ ...both(all, max), week: max })).toEqual({ kind: 'nada' });
@@ -264,8 +274,55 @@ describe('weekAdjustment', () => {
   });
 
   it('si la persona ya cambió ese día, no insiste', () => {
-    expect(adjust({ ...both(all), week: WEEK.with(5, e('carrera', 40)) })).toBeNull();
+    expect(adjust({ ...both(all), week: WEEK.with(5, e('carrera', 45)) })).toBeNull();
     expect(adjust({ ...both(moved), week: WEEK.with(2, REST).with(3, e('natacion')) })).toBeNull();
+  });
+
+  it('lo que propone siempre lo acepta el servidor', () => {
+    const profile = {
+      ...defaultTrainingProfile(),
+      activities: ['gimnasio', 'natacion', 'carrera'],
+      onboarding_state: 'done',
+    };
+    for (const minutes of [15, 30, 45, 60, 75]) {
+      const week = WEEK.with(5, e('carrera', minutes));
+      const a = adjust({ ...both(all, week), week })!;
+      expect(a.kind).toBe('subir');
+      expect(trainingProfileInput.safeParse({ ...profile, week: withAdjustment(week, a) }).success).toBe(true);
+    }
+    const a = adjust(both(moved))!;
+    expect(trainingProfileInput.safeParse({ ...profile, week: withAdjustment(WEEK, a) }).success).toBe(true);
+  });
+
+  it('una sesión pendiente no le quita el entreno a una que ya pasó', () => {
+    const week = [e('gimnasio'), REST, e('natacion'), REST, e('gimnasio'), REST, e('carrera')];
+    // Corrió el miércoles en vez de nadar; el domingo aún no corre.
+    const current = view(
+      MONDAY,
+      [
+        [0, 'fuerza', 5],
+        [2, 'carrera', 5],
+      ],
+      week,
+      SUNDAY,
+    );
+    expect(current.rows.map((r) => r.status)).toEqual(['hecho', 'otra', 'falta', 'pendiente']);
+    const previous = view(
+      PREV,
+      [
+        [0, 'fuerza', 5],
+        [6, 'carrera', 5],
+      ],
+      week,
+    );
+    expect(adjust({ current, previous, week, today: SUNDAY })).toEqual({ kind: 'nada' });
+  });
+
+  it('bajar cuenta los días de la semana de ahora: si ya la recortó, no insiste', () => {
+    const three = [e('gimnasio'), REST, e('natacion'), REST, e('gimnasio'), REST, REST];
+    const data = both([[0, 'fuerza', 5]], three);
+    expect(adjust({ ...data, week: three })).toMatchObject({ kind: 'bajar', before: 3, after: 2 });
+    expect(adjust({ ...data, week: three.with(2, REST) })).toEqual({ kind: 'nada' });
   });
 
   it('withAdjustment cambia solo lo suyo y no toca la original', () => {
@@ -275,8 +332,8 @@ describe('weekAdjustment', () => {
     expect(withAdjustment(WEEK, { kind: 'bajar', day: 5, entry: e('carrera', 30), before: 4, after: 3 })).toEqual(
       WEEK.with(5, { activity: 'descanso', minutes: 30, coach: false }),
     );
-    expect(withAdjustment(WEEK, { kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 40 })).toEqual(
-      WEEK.with(5, e('carrera', 40)),
+    expect(withAdjustment(WEEK, { kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 45 })).toEqual(
+      WEEK.with(5, e('carrera', 45)),
     );
     expect(withAdjustment(WEEK, { kind: 'nada' })).toEqual(WEEK);
     expect(WEEK).toEqual(before);
