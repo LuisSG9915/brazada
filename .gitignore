@@ -13,3 +13,7 @@ android/.idea/
 android/local.properties
 .openchamber/
 data/ex-video/
+.venv-voz/
+.venv-audio/
+data/audio/
+__pycache__/
