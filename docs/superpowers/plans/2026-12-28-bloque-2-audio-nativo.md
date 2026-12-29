@@ -17,7 +17,7 @@
 - **Nunca** se desinstala, se borran datos ni se fuerza la detención de `app.brazada`. Si la firma no coincide, se para.
 - Media3 `1.11.2`, declarado en `android/variables.gradle` como `media3Version`.
 - Bajada para dormir: 30 s. Tope de un sonido para dormir: 8 horas. En pausa: CPU libre al momento y servicio cerrado a los 10 minutos.
-- Rutas nativas: `^/audio/[a-z0-9-]+-[a-f0-9]{8}\\.m4a$`, unidas al dominio de la app.
+- Rutas nativas: `^/audio/[a-z0-9-]+-[a-f0-9]{8}\.m4a$`, unidas al dominio de la app.
 - El código web tolera un APK sin el plugin: con el 1.11 todo queda como hoy.
 - `RestTimerService` no cambia.
 - Cada tarea de la web termina con `npm run check && npm run lint && npm run fmt:check`; cada tarea nativa, con `./gradlew :app:testDebugUnitTest :app:assembleRelease` en `android/`.

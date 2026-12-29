@@ -69,7 +69,7 @@ onCommand(fn: (c: 'play' | 'pause' | 'next' | 'previous') => void): () => void;
   minutos en pausa, se cierra. Ese margen permite seguir desde los audífonos.
 - **Audífonos desconectados:** `setHandleAudioBecomingNoisy(true)`. La pista se pausa y no sigue por el altavoz. Al entrenar se pausa la música, no la rutina.
 - **Volumen con la voz:** la rampa corre en el servicio; la web manda dos órdenes por voz.
-- **Rutas:** solo acepta `^/audio/[a-z0-9-]+-[a-f0-9]{8}\\.m4a$` y la une al dominio de la app. Cualquier otra cosa da `no_disponible`.
+- **Rutas:** solo acepta `^/audio/[a-z0-9-]+-[a-f0-9]{8}\.m4a$` y la une al dominio de la app. Cualquier otra cosa da `no_disponible`.
 - **Caché propio** de 80 MB en `cacheDir`, que borra lo menos usado. La primera vez necesita conexión; después, no.
 - **Cierre:** al quitar la app de recientes, un sonido para dormir sigue y una rutina termina. Cerrar sesión para todo.
 - **Descanso:** `RestTimerService` no cambia. En una rutina con música puede haber dos avisos: el del descanso y el de los controles.
