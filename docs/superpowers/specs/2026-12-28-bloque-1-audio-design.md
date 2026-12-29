@@ -1,6 +1,7 @@
 # Bloque 1: contrato de audio, música en rutinas, voz motivadora y aviso del domingo
 
-Fecha: 2026-12-28. Estado: segunda versión, con los ajustes de Luis. Sin implementar.
+Fecha: 2026-12-28. Estado: Bloque 1 implementado. Los apartados 1, 3, 4 y 8 recogen lo medido en el teléfono de Luis
+(Android 16, WebView 159) el mismo día.
 
 ## Por qué
 
@@ -59,8 +60,8 @@ export interface AudioEngineAdapter {
 ```
 
 - Los métodos no lanzan: un fallo llega como `status: 'error'`. `play` reemplaza lo que suene.
-- `getAudioEngine(kind)` elige el motor. `workout` usa **siempre** el web: comparte los botones de audífonos con la rutina y baja el volumen
-  sin pasar por el puente. `sleep` usará el nativo si `isPluginAvailable('AudioEngine')`; en el Bloque 1 también devuelve el web.
+- `getAudioEngine(kind)` elige el motor. En el Bloque 1 siempre devuelve el web. En el Bloque 2, `sleep` y `workout` usan el nativo si
+  `isPluginAvailable('AudioEngine')` (apartado 8).
 - **Temporizador de sueño:** vive dentro del motor. El volumen baja durante los últimos **30 s** y llega a cero en `sleepAt`. Si quedan
   menos de 30 s, baja en lo que quede. Cambiar o quitar el temporizador a media bajada devuelve el volumen.
 - `getState()` permite a la pantalla ponerse al día si el WebView se recarga mientras suena el motor nativo.
@@ -103,6 +104,7 @@ export interface AudioEngineAdapter {
 - Con una pista cargada no se llama a `startMediaKeepAlive()`: tomaría el foco en Android. La propia pista ancla los botones de audífonos. Al
   quitarla, si «Controlar con audífonos» está activo, vuelve el audio silencioso.
 - Si la pista falla, lo dice una nota y la rutina sigue.
+- Si otra app o una llamada corta la música, la nota lo dice y trae «Reanudar música». Se quita sola si el sistema la devuelve.
 
 ## 4. Audífonos y pantalla bloqueada
 
@@ -111,6 +113,10 @@ error se ignora, así que el ajuste no funciona en producción.
 
 **Arreglo:** el mismo WAV como `Blob`, con `URL.createObjectURL`, creado una vez y reutilizado. La CSP no cambia. Una prueba exige que la fuente
 empiece con `blob:` y otra, que `src/web` no use `data:audio`.
+
+**Solo sirve en el navegador.** En la app de Android, con «Marea» sonando, el sistema no registró ninguna sesión multimedia de Tali, y las teclas
+de pausa y reproducir llegaron a otra app de música. Allí el ajuste no se muestra ni se carga el audio silencioso, hasta que existan los
+controles nativos.
 
 ## 5. Voz motivadora
 
@@ -172,20 +178,36 @@ En `src/web/local-reminders.ts`:
 
 ## 8. Lo que recibe el Bloque 2
 
+**Plugin**
+
 - `AudioEnginePlugin.kt` (`@CapacitorPlugin(name = "AudioEngine")`) y `AudioEngineService.kt` en `app.brazada`, registrados en `MainActivity` antes
-  de `super.onCreate()`. Mismos métodos; emite `state`. Solo para pistas `sleep`.
+  de `super.onCreate()`. Cumple el mismo contrato y emite `state`.
 - `media3-exoplayer` y `media3-session`, permiso `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, servicio de tipo `mediaPlayback` y nueva versión del APK.
 - Solo acepta rutas `/audio/…` válidas y las une al dominio de la app: nunca una URL completa que mande la web.
-- No copiar `RestTimerPlugin.handleOnDestroy`, que para el servicio al cerrarse la actividad: los sonidos deben seguir.
+
+**Pistas para dormir:** siguen al cerrarse la actividad. No copiar `RestTimerPlugin.handleOnDestroy`, que para el servicio.
+
+**Rutinas, con controles nativos.** Cambia lo previsto antes: la música de entreno también pasa por el plugin, porque es la única forma de tener
+controles en Android.
+
+- El plugin crea la sesión multimedia de la rutina, con el ejercicio como título. Los botones de audífonos y de la pantalla bloqueada llegan a la
+  web como evento `command`: `play`, `pause`, `next` o `previous`. La web decide, igual que hoy con `setupWorkoutMediaSession`: pausar es pausar
+  la rutina, no solo la música.
+- Con «Ninguna» y «Controlar con audífonos» activo, la sesión existe sin música. Comprobar primero en el teléfono si Android le entrega los
+  botones; si exige audio sonando, el silencio lo pone el plugin.
+- La música baja con la voz por `setVolume(volumen, ms)`: la rampa corre en el lado nativo, así el puente solo lleva dos órdenes por voz.
+- La voz sigue en Web Audio. Comprobar que no le quita el foco de audio a la pista nativa.
+- Al salir de la rutina, la sesión y la música terminan. Si se cierra la actividad, también: solo dormir sigue.
+- `canUseMediaKeys()` pasa a ser verdadero si el plugin está disponible. Un APK anterior conserva el motor web, sin ese ajuste.
 
 ## Cómo se comprueba
 
 Pruebas automáticas de cada parte, más esto en un teléfono Android antes de darlo por bueno:
 
 - Música, voz y cuenta atrás juntas, con y sin audífonos.
-- Pausar y seguir desde los audífonos y la pantalla bloqueada, con música y sin ella.
-- Música con la pantalla bloqueada durante un descanso: no está garantizado que el WebView siga sonando. Si se corta, se decide antes de publicar.
-- Una llamada u otra app con sonido a media rutina: ver si la música vuelve sola. Hoy la app no la reanuda ni avisa.
+- Pausar y seguir desde los audífonos y la pantalla bloqueada, con música y sin ella: **no funciona en Android**; pasa al Bloque 2.
+- Música con la pantalla bloqueada: durante una serie siguió sonando 70 s, sin silenciarse. Falta comprobarlo en un descanso.
+- Una llamada u otra app con sonido a media rutina: otra app de música sí la corta. Ver si vuelve sola tras una llamada.
 - Las 22 frases, oídas una por una.
 
 No hay migraciones. Generar clips, subir pistas y desplegar piden permiso aparte.
