@@ -1,3 +1,5 @@
+import { effortRep } from '../../shared/motivation';
+import { whenQuiet } from '../motivation';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { videoOf, type ExerciseVideo } from '../../shared/exercise-videos';
@@ -239,6 +241,7 @@ export function RepStage({
   onBegin,
   onPause,
   onMilestone,
+  onEffort,
 }: {
   id: string;
   name: string;
@@ -251,6 +254,8 @@ export function RepStage({
   onPause: () => void;
   /** Hitos para el lector de pantalla. */
   onMilestone: (text: string) => void;
+  /** A media serie, justo después de un número, cabe una frase corta. */
+  onEffort?: () => void;
   /** Cómo entra: espera un toque, cuenta 3-2-1 o arranca (la cuenta ya se dio en el descanso). */
   start: 'idle' | 'count' | 'run';
   /** Cambia para empezar desde fuera (audífonos). */
@@ -297,6 +302,19 @@ export function RepStage({
   const setArc = (part: number) =>
     arc.current?.setAttribute('stroke-dashoffset', String(LENGTH * (1 - Math.max(0, Math.min(1, part)))));
 
+  const repSeconds = rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo];
+  const half = rhythm.sides === 'half' ? Math.ceil(target / 2) : 0;
+  const effortAt =
+    counting && sound === 'voice' && onEffort
+      ? effortRep({
+          target,
+          repSeconds,
+          namesNext: (n) => naming && isGuided(moveVoice, half && n >= half ? n - half : n),
+        })
+      : null;
+  const cancelEffort = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancelEffort.current?.(), []);
+
   /** Dice la palabra de la fase que acaba de empezar. */
   function nameMove(done: number) {
     const loops = Math.floor(time.current / rhythm.cycle + 1e-9);
@@ -305,7 +323,6 @@ export function RepStage({
     if (passed <= named.current) return;
     named.current = passed;
     // Con el cambio a la mitad, el segundo lado también empieza con palabras.
-    const half = rhythm.sides === 'half' ? Math.ceil(target / 2) : 0;
     const cue = cues[(passed - 1) % cues.length]!;
     if (naming && canSay(cue) && isGuided(moveVoice, half && done >= half ? done - half : done))
       speakCue(cue.word, profile);
@@ -379,20 +396,14 @@ export function RepStage({
     }
     go({ rep: Math.min(done, target) });
     if (done < target) {
-      const half = Math.ceil(target / 2);
-      if (rhythm.sides === 'half' && done === half) {
+      if (half && done === half) {
         sideCue(sound, profile);
         onMilestone('Cambia de lado.');
       } else {
-        const before = rhythm.sides === 'half' && done > half ? done - half : done;
-        repCue(
-          done,
-          target,
-          rhythm.cycle / rhythm.ends.length / TEMPO_RATE[tempo],
-          sound,
-          profile,
-          naming && isGuided(moveVoice, before - 1),
-        );
+        const before = half && done > half ? done - half : done;
+        repCue(done, target, repSeconds, sound, profile, naming && isGuided(moveVoice, before - 1));
+        // El número dura cerca de un segundo: la frase espera a que acabe.
+        if (done === effortAt) cancelEffort.current = whenQuiet(() => onEffort?.(), 150, 1500);
       }
       nameMove(done);
       return;

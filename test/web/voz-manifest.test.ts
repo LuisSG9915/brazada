@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { BREATH_WORDS } from '../../src/shared/breath/voice';
+import { MOTIVATION, MOTIVATION_MAX_S, type Moment } from '../../src/shared/motivation';
 
 const manifest = (): Record<string, string> => JSON.parse(readFileSync('src/web/voz-manifest.json', 'utf8'));
 
@@ -73,4 +74,14 @@ it('cada palabra de respiración existe y cabe en su momento', () => {
     expect(s, text).toBeGreaterThan(0.3);
     expect(s, text).toBeLessThanOrEqual(maxS);
   }
+});
+
+it('las frases motivadoras están en el generador con el mismo máximo, y las ya grabadas lo respetan', () => {
+  const m = manifest();
+  const generator = readFileSync('scripts/voz/generar.py', 'utf8');
+  for (const moment of Object.keys(MOTIVATION) as Moment[])
+    for (const text of MOTIVATION[moment]) {
+      expect(generator).toContain(`"${text}": ${MOTIVATION_MAX_S[moment]}`);
+      if (m[text]) expect(clipSeconds(m[text]), text).toBeLessThanOrEqual(MOTIVATION_MAX_S[moment]);
+    }
 });

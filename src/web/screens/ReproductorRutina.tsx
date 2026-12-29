@@ -84,6 +84,15 @@ import { isTimedExercise } from '../../shared/progression';
 import { programWorkoutId, spanEs } from '../../shared/programs';
 import { useWorkoutMusic } from '../use-workout-music';
 import { WorkoutMusic } from '../components/WorkoutMusic';
+import { effortSecond, restAllows } from '../../shared/motivation';
+import {
+  MOTIVATION_PHRASES,
+  createMotivator,
+  loadMotivation,
+  motivationReady,
+  saveMotivation,
+  whenQuiet,
+} from '../motivation';
 import { prefetchClips } from '../voz-clips';
 import { prefetchVideos } from '../video-cache';
 import { navigateBack, useBackHandler } from '../back';
@@ -362,6 +371,26 @@ export function ReproductorRutina({
   /** Pulso más alto del descanso en curso, para mostrar cuánto ha bajado. */
   const restPeak = useRef({ rest: -1, bpm: 0 });
 
+  const [motivation, setMotivation] = useState(loadMotivation);
+  const canMotivate = motivationReady() && !isGentleMode();
+  const motivates = canMotivate && motivation && sound === 'voice' && audioProfile !== 'pool';
+  const mayMotivate = useRef(false);
+  mayMotivate.current = motivates && !paused && !confirmExit;
+  const [motivator] = useState(() =>
+    createMotivator(() => mayMotivate.current && document.visibilityState === 'visible'),
+  );
+  /** Rutina recién abierta, no una que se recupera. */
+  const [fresh, setFresh] = useState(false);
+  /** Se llegó al resumen por completarla, no por terminar antes ni al recargar. */
+  const completed = useRef(false);
+  useEffect(() => {
+    if (fresh) void motivator.say('arranque');
+  }, [fresh]);
+  useEffect(() => motivator.newSet(), [exIdx, setIdx]);
+  useEffect(() => {
+    if (phase === 'rest') motivator.newRest();
+  }, [phase, exIdx, setIdx]);
+
   // La voz se descarga aquí, solo con las frases de esta rutina y si está activada.
   useEffect(() => {
     if (sound !== 'voice' || exercises.length === 0) return;
@@ -372,6 +401,7 @@ export function ReproductorRutina({
       '¡Vamos!',
       ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []),
       'Rutina terminada. Buen trabajo.',
+      ...(motivates ? MOTIVATION_PHRASES : []),
       ...(exercises.some((s) => sidesOf(s)) ? [CHANGE_SIDE] : []),
       ...exercises
         .filter((s) => s.block !== 'intervalo')
@@ -386,7 +416,7 @@ export function ReproductorRutina({
           `Sigue ${s.name}.`,
         ]),
     ]);
-  }, [exercises, sound, tempo, moveVoice]);
+  }, [exercises, sound, tempo, moveVoice, motivates]);
 
   useEffect(() => {
     if (exercises.length > 0) void prefetchVideos(exercises.map((s) => s.exercise_id));
@@ -568,6 +598,7 @@ export function ReproductorRutina({
           setElapsedSec(0);
           setRpe(nearestEffort(d.workout.target_rpe));
           loadInputsFor(steps[0], []);
+          setFresh(true);
         }
       }
       setLoaded(true);
@@ -737,6 +768,8 @@ export function ReproductorRutina({
         // Al volver de segundo plano la serie ya va en marcha: el aviso de salida llegaría tarde.
         if (left >= goal - 1) startCueRef.current(goal);
       }
+      const effortAt = effortSecond(goal);
+      if (effortAt != null && goal - left === effortAt) void motivator.say('esfuerzo');
       const { side, sides: how, total } = sideRef.current;
       const halfLeft = halfLeftOf(total);
       if (how === 'half' && halfLeft != null && !halfCuedRef.current && left <= halfLeft) {
@@ -787,6 +820,7 @@ export function ReproductorRutina({
         restSpokenRef.current = null;
         return;
       }
+      if (restAllows({ totalS: restTotal, leftS: left })) void motivator.say('descanso');
       if (left > 0 && left <= 3 && restSpokenRef.current !== left) {
         restSpokenRef.current = left;
         playTick(sound, audioProfile);
@@ -864,7 +898,12 @@ export function ReproductorRutina({
     void localDb.meta.put({ key: 'workout_draft', value: changed }).catch(() => undefined);
   }
 
-  function enterSummary(from: 'work' | 'rest' = phase === 'rest' ? 'rest' : 'work', totalMs = getCurrentElapsedMs()) {
+  function enterSummary(
+    from: 'work' | 'rest' = phase === 'rest' ? 'rest' : 'work',
+    totalMs = getCurrentElapsedMs(),
+    whole = true,
+  ) {
+    completed.current = whole;
     setSummaryFrom(from);
     setConfirmExit(false);
     const finalMs = totalMs;
@@ -895,7 +934,7 @@ export function ReproductorRutina({
       setLogged([...logged, blockEntry(ex, setIdx, sec)]);
       setRestLeft(0);
     }
-    enterSummary(sec > 0 ? 'rest' : undefined);
+    enterSummary(sec > 0 ? 'rest' : undefined, undefined, false);
   }
 
   /** Del resumen a donde se estaba, en pausa. Con la última serie ya registrada, a su descanso: así no se repite. */
@@ -1502,6 +1541,13 @@ export function ReproductorRutina({
       logged.reduce((a, l) => a + (l.duration_s ?? 0), 0) >= 0.7 * exercises.reduce((a, s) => a + s.reps, 0)
     : draft != null && sessionDone(draft, logged);
 
+  // Después de «Rutina terminada. Buen trabajo.», y solo si se hizo casi toda.
+  useEffect(() => {
+    if (phase !== 'summary' || !completed.current || !programDone) return;
+    completed.current = false;
+    return whenQuiet(() => void motivator.say('cierre'), 300, 8000);
+  }, [phase]);
+
   async function saveWorkout(e: Event) {
     e.preventDefault();
     if (!draft || saving.current) return;
@@ -2058,6 +2104,26 @@ export function ReproductorRutina({
                 ? 'Necesita «Voz» y un ritmo de conteo.'
                 : 'Dice «bajamos», «subimos» y muestra la figura en vez del video mientras cuenta.'}
             </p>
+            {canMotivate && (
+              <>
+                <label class="switch-row">
+                  <input
+                    type="checkbox"
+                    checked={motivation}
+                    onChange={() => {
+                      setMotivation(!motivation);
+                      saveMotivation(!motivation);
+                    }}
+                  />{' '}
+                  Voz motivadora
+                </label>
+                <p class="muted field-hint">
+                  {sound !== 'voice' || audioProfile === 'pool'
+                    ? 'Necesita «Voz» y no suena con «Silbato fuerte».'
+                    : 'Frases cortas de ánimo que no tapan las instrucciones.'}
+                </p>
+              </>
+            )}
             <WorkoutMusic music={music} />
             {hapticsSupported() ? (
               <label class="switch-row">
@@ -2273,6 +2339,7 @@ export function ReproductorRutina({
               }}
               onPause={togglePause}
               onMilestone={setAnnouncement}
+              onEffort={motivates ? () => void motivator.say('esfuerzo') : undefined}
             />
           )}
 

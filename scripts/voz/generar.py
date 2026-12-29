@@ -21,6 +21,18 @@ CUE_MAX_S = 1.15
 # Voz de respiración: las mismas frases y límites (segundos) que src/shared/breath/voice.ts.
 BREATH = {"Busca una postura cómoda.": 2.5, "Inhala.": 1.15, "Y más.": 0.8, "Sostén.": 1.15, "Exhala.": 1.15,
           "Vamos cerrando.": 1.5, "Listo. Respira normal.": 3}
+# Voz motivadora: las mismas frases y límites (segundos) que src/shared/motivation.ts.
+MOTIVATION = {
+    "Qué bueno que estás aquí.": 3.5, "Vamos a empezar con calma.": 3.5, "Hoy también cuenta.": 3.5,
+    "Este rato es para ti.": 3.5, "Vamos, a tu ritmo.": 3.5,
+    "Vas bien.": 1.2, "Sigue así.": 1.2, "Con control.": 1.2, "Tú puedes.": 1.2, "Eso es.": 1.2, "Ánimo.": 1.2,
+    "Buen trabajo.": 3.5, "Vas muy bien.": 3.5, "Una serie a la vez.": 3.5, "Respira y suelta los hombros.": 3.5,
+    "Vas a tu ritmo.": 3.5, "Ya falta menos.": 3.5, "Toma aire con calma.": 3.5,
+    "Lo lograste.": 3.5, "Qué buena sesión.": 3.5, "Gracias por darte este tiempo.": 3.5,
+    "Bien hecho. Ahora, a descansar.": 3.5,
+}
+# Se recortan los silencios y se revisa su duración.
+LIMITS = BREATH | MOTIVATION
 
 UNITS = ("cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
          "dieciséis diecisiete dieciocho diecinueve veinte veintiuno veintidós veintitrés veinticuatro "
@@ -54,7 +66,7 @@ def phrases() -> dict[str, str]:
     # Conteo de repeticiones: el reproductor lo dice con voz solo si están todos los números.
     out |= {str(n): f"{words(n).capitalize()}." for n in range(4, 31)}
     out |= {"Dos más.": "¡Dos más!", "Cambia de lado.": "Cambia de lado."}
-    out |= {w: w for w in (*CUES, *BREATH)}
+    out |= {w: w for w in (*CUES, *LIMITS)}
     for n in range(5, 301, 5):
         out[f"Empieza, {n} segundos"] = f"Empieza, {words(n)} segundos."
         out[f"Descansa {n} segundos."] = f"Descansa {words(n)} segundos."
@@ -95,7 +107,7 @@ def main() -> None:
             for i, (file, text) in enumerate(pending.items(), 1):
                 wav = Path(tmp) / "clip.wav"
                 audio = model.generate(text, voice=VOICE)
-                sf.write(wav, trim(audio, model.sample_rate) if text in CUES or text in BREATH else audio, model.sample_rate)
+                sf.write(wav, trim(audio, model.sample_rate) if text in CUES or text in LIMITS else audio, model.sample_rate)
                 part = Path(tmp) / file
                 subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "32000", str(wav), str(part)], check=True)
                 part.replace(OUT / file) if part.stat().st_dev == OUT.stat().st_dev else (OUT / file).write_bytes(part.read_bytes())
@@ -106,7 +118,7 @@ def main() -> None:
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for key, file in sorted(manifest.items()):
         length = seconds(OUT / file)
-        if not 0.3 <= length <= (CUE_MAX_S if key in CUES else BREATH.get(key, 8)):
+        if not 0.3 <= length <= (CUE_MAX_S if key in CUES else LIMITS.get(key, 8)):
             print(f"REVISAR {length:.2f}s {file} {key}")
 
 
