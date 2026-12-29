@@ -214,7 +214,7 @@ export function adjustmentDismissed(monday: string): boolean;
   - `exact: false`: «Según tu semana de ahora». Sin semana: «Elige tus días y aquí verás cómo te fue», con enlace a `/perfil/entrenamiento`.
   - Textos de cada propuesta: «Pasar natación del miércoles al jueves», «Pasar de 5 a 4 días: descansar el viernes», «10 minutos más el sábado» y «Tu semana te está funcionando. Sin cambios.» Con `adjustment: null` no hay bloque de propuesta.
   - Un toque en «Aplicar a mi semana»: botón desactivado mientras guarda; dos toques seguidos hacen un solo cambio. Después, «Listo, desde mañana» el domingo o «Listo, desde esta semana» el lunes, y «Deshacer».
-  - Tras aplicar, la tarjeta de planeado y hecho no cambia.
+  - Tras aplicar bien, la tarjeta de planeado y hecho no cambia, **no se llama a `onChanged`**, y el mensaje y «Deshacer» siguen visibles aunque el padre vuelva a renderizar con `adjustment: null`. `onChanged` queda solo para `'cambio'`.
   - `'cambio'`: «Tu semana cambió en otro teléfono. La volvimos a revisar.» y llama a `onChanged`. `'sin_red'`: «Necesitas conexión para cambiar tu semana.», y se puede reintentar. Lo mismo al deshacer.
   - Sin conexión al abrir, el botón sale desactivado con ese texto. «Ahora no» la oculta y sigue oculta al volver.
   - Los estados se anuncian con `role="status"`, y ninguna fila usa la clase de alerta.
