@@ -99,6 +99,30 @@ it('pausar mientras carga: no empieza a sonar después', async () => {
   expect((await engine.getState()).status).toBe('paused');
 });
 
+it('pausar mientras vuelve a cargar tras «seguir»: tampoco suena después', async () => {
+  await engine.play(opts());
+  await engine.pause();
+  let ready!: () => void;
+  playResult = () => new Promise((r) => (ready = r));
+  const resuming = engine.resume();
+  await engine.pause();
+  ready();
+  await resuming;
+  expect(sounding.size).toBe(0);
+  expect((await engine.getState()).status).toBe('paused');
+});
+
+it('seguir mientras se apaga cancela el apagado sin reiniciar la pista', async () => {
+  await engine.play(opts());
+  void engine.stop({ fadeMs: 4000 });
+  await vi.advanceTimersByTimeAsync(2000);
+  await engine.resume();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect((await engine.getState()).status).toBe('playing');
+  expect(last.volume).toBeCloseTo(0.8);
+  expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+});
+
 it('pausar y seguir conserva la pista; si el sistema la pausa, el estado lo dice', async () => {
   await engine.play(opts());
   expect((await engine.pause()).status).toBe('paused');

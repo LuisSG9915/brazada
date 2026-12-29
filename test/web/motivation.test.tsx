@@ -184,6 +184,19 @@ it('en el esfuerzo una descarga lenta la descarta: sonaría fuera de lugar', asy
   expect(await done(motivator.say('esfuerzo'), 2100)).toBe(false);
 });
 
+it('sin señal no insiste cuatro veces por segundo durante todo el descanso', async () => {
+  const net = vi.fn(async () => {
+    throw new TypeError('sin red');
+  });
+  vi.stubGlobal('fetch', net);
+  for (let i = 0; i < 40 * 4; i++) {
+    void motivator.say('descanso');
+    await wait(250);
+  }
+  // Cada intento pide el clip como mucho dos veces: al guardarlo y al decirlo.
+  expect(net.mock.calls.length).toBeLessThanOrEqual(16);
+});
+
 it('con el audio sin desbloquear no habla ni cuenta como voz', async () => {
   ctx.state = 'suspended';
   ctx.resume = () => new Promise(() => {});

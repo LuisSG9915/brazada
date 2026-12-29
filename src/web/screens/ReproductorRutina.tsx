@@ -401,7 +401,6 @@ export function ReproductorRutina({
       '¡Vamos!',
       ...(exercises.some((s) => !s.block && isTimedStep(s)) ? ['5', '4'] : []),
       'Rutina terminada. Buen trabajo.',
-      ...(motivates ? MOTIVATION_PHRASES : []),
       ...(exercises.some((s) => sidesOf(s)) ? [CHANGE_SIDE] : []),
       ...exercises
         .filter((s) => s.block !== 'intervalo')
@@ -415,6 +414,8 @@ export function ReproductorRutina({
           ...(s.superset_next ? ['Descansa 15 segundos.'] : []),
           `Sigue ${s.name}.`,
         ]),
+      // Al final: con poca señal, primero las instrucciones.
+      ...(motivates ? MOTIVATION_PHRASES : []),
     ]);
   }, [exercises, sound, tempo, moveVoice, motivates]);
 

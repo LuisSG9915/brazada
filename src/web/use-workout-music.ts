@@ -70,12 +70,13 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
   async function start(track: AudioTrack) {
     duck.current ??= attachDucking(engine, live.current.volume);
     const now = await engine.getState();
-    const s =
-      now.trackId === track.id && now.status === 'paused'
-        ? await engine.resume()
-        : now.trackId === track.id && now.status === 'playing'
-          ? now
-          : await engine.play({ track, loop: true, volume: duck.current?.volumeNow() ?? volume, sleepMs: null });
+    const level = duck.current?.volumeNow() ?? live.current.volume;
+    let s: AudioEngineState;
+    if (now.trackId === track.id && (now.status === 'paused' || now.status === 'playing')) {
+      // Si se estaba apagando por el resumen, vuelve; y recupera el volumen que tenía si la voz la había bajado.
+      s = await engine.resume();
+      if (s.status === 'playing') await engine.setVolume(level, 500);
+    } else s = await engine.play({ track, loop: true, volume: level, sleepMs: null });
     setProblem(problemOf(s));
   }
 

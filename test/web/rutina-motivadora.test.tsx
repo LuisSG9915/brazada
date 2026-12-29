@@ -18,6 +18,13 @@ vi.mock('../../src/web/motivation', async (orig) => ({
 }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
+const prefetched = vi.hoisted(() => [] as string[][]);
+vi.mock('../../src/web/voz-clips', async (orig) => ({
+  ...(await orig<any>()),
+  prefetchClips: async (t: string[]) => void prefetched.push(t),
+}));
+
+import { MOTIVATION } from '../../src/shared/motivation';
 import { localDb } from '../../src/web/db/local';
 import { ReproductorRutina } from '../../src/web/screens/ReproductorRutina';
 
@@ -166,4 +173,15 @@ it('el ajuste empieza apagado, se recuerda, y no aparece en modo suave ni sin cl
   localStorage.setItem('brazada.gentle_mode', '1');
   await open();
   expect(screen.queryByRole('checkbox', { name: 'Voz motivadora' })).toBeNull();
+});
+
+it('las instrucciones se descargan antes que las frases de ánimo', async () => {
+  prefetched.length = 0;
+  await open();
+  await vi.waitFor(() => expect(prefetched.length).toBeGreaterThan(0));
+  const list = prefetched.at(-1)!;
+  const phrases: string[] = Object.values(MOTIVATION).flat();
+  const first = list.findIndex((t) => phrases.includes(t));
+  expect(first).toBeGreaterThan(list.indexOf('Sigue Plancha.'));
+  expect(list.slice(first)).toEqual(phrases);
 });

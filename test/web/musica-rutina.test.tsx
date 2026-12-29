@@ -174,6 +174,21 @@ it('del resumen a la rutina: al seguir vuelve la música y vuelve a bajar con la
   end();
 });
 
+it('agregar una serie antes de que la música se apague: sigue sonando, a su volumen', async () => {
+  remember('marea');
+  const h = mount({ running: true });
+  await flush();
+  const end = beginVoice();
+  await flush(500);
+  h.set({ running: false, finished: true });
+  await flush(1500);
+  end();
+  h.set({ running: true, finished: false });
+  await flush(8000);
+  expect(now()).toEqual(['marea-1234abcd.m4a']);
+  expect([...sounding][0]!.volume).toBeCloseTo(0.5);
+});
+
 it('salir de la rutina la para y suelta la voz', async () => {
   remember('marea');
   const h = mount({ running: true });

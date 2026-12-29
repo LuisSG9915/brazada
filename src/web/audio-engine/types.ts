@@ -16,6 +16,7 @@ export interface AudioEngineAdapter {
   /** Llamar dentro de un toque o poco después. Reemplaza lo que suene. */
   play(o: { track: AudioTrack; loop: boolean; volume: number; sleepMs: number | null }): Promise<AudioEngineState>;
   pause(): Promise<AudioEngineState>;
+  /** También cancela un `stop` que todavía está bajando. */
   resume(): Promise<AudioEngineState>;
   /** Con `fadeMs` baja poco a poco y se resuelve al quedar en silencio. */
   stop(o?: { fadeMs?: number }): Promise<AudioEngineState>;

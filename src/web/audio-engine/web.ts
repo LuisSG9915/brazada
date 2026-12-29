@@ -142,7 +142,15 @@ export function createWebAudioEngine(): AudioEngineAdapter {
       return state;
     },
     async resume() {
-      if (state.status === 'paused') await sound(++order);
+      if (stopping) {
+        endStopping();
+        update();
+      } else if (state.status === 'paused') {
+        // «Cargando» y no «en pausa»: así una pausa que llegue antes de que suene sí la detiene.
+        const mine = ++order;
+        set({ status: 'loading' });
+        await sound(mine);
+      }
       return state;
     },
     async stop({ fadeMs = 0 } = {}) {
