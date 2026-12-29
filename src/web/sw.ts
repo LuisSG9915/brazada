@@ -3,6 +3,7 @@ import { precacheAndRoute, createHandlerBoundToURL, cleanupOutdatedCaches } from
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { syncNow } from './db/sync';
 import { VIDEO_CACHE, handleVideoFetch } from './video-cache';
+import { AUDIO_CACHE, handleAudioFetch } from './audio-cache';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
@@ -11,7 +12,7 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//, /^\/ex-video\//],
+    denylist: [/^\/api\//, /^\/privacidad\.html(?:\?|$)/, /^\/voz\//, /^\/ex-video\//, /^\/audio\//],
   }),
 );
 
@@ -80,6 +81,19 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(VIDEO_CACHE).then(
       (cache) => handleVideoFetch(event.request, cache),
+      () => fetch(event.request),
+    ),
+  );
+});
+
+// Pistas largas: las guardadas suenan sin conexión; las demás pasan de largo para empezar pronto.
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/audio/'))
+    return;
+  event.respondWith(
+    caches.open(AUDIO_CACHE).then(
+      (cache) => handleAudioFetch(event.request, cache),
       () => fetch(event.request),
     ),
   );

@@ -7,7 +7,7 @@ export type Env = {
   PHOTOS: R2Bucket;
   /** Copia de seguridad de `PHOTOS`, privada. Sin ella no se copia nada. Ver photo-copy.ts. */
   PHOTOS_COPY?: R2Bucket;
-  /** Videos públicos de ejercicios en R2 (`brazada-videos`); nunca se mezclan con `PHOTOS`. */
+  /** Videos públicos de ejercicios y, en `audio/`, pistas de fondo (R2 `brazada-videos`); nunca se mezclan con `PHOTOS`. */
   EXERCISE_VIDEOS?: R2Bucket;
   AI_MODEL: string;
   AI_GATEWAY_ID: string;

@@ -10,7 +10,7 @@ const PREFETCH_BATCH_SIZE = 4;
 const isVideoResponse = (res: Response): boolean =>
   (res.headers.get('content-type') ?? '').toLowerCase().startsWith('video/');
 
-function cacheKeyFor(url: string): string {
+export function cacheKeyFor(url: string): string {
   const base =
     typeof self !== 'undefined' && self.location?.origin && self.location.origin !== 'null'
       ? self.location.origin
@@ -19,7 +19,7 @@ function cacheKeyFor(url: string): string {
   return `${parsed.origin}${parsed.pathname}`;
 }
 
-async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
+export async function trimCache(cache: Cache, maxEntries: number): Promise<void> {
   const keys = await cache.keys();
   if (keys.length <= maxEntries) return;
   await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));

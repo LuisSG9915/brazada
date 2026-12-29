@@ -7,7 +7,7 @@
   "routes": [{ "pattern": "brazada.lectal.app", "custom_domain": true }],
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/.well-known/assetlinks.json", "/ex-video/*"],
+    "run_worker_first": ["/api/*", "/.well-known/assetlinks.json", "/ex-video/*", "/audio/*"],
   },
   "d1_databases": [
     {
