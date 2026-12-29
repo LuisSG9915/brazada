@@ -76,12 +76,13 @@ it('cada palabra de respiración existe y cabe en su momento', () => {
   }
 });
 
-it('las frases motivadoras están en el generador con el mismo máximo, y las ya grabadas lo respetan', () => {
+it('las frases motivadoras están en el generador con el mismo máximo, y sus clips lo respetan', () => {
   const m = manifest();
   const generator = readFileSync('scripts/voz/generar.py', 'utf8');
   for (const moment of Object.keys(MOTIVATION) as Moment[])
     for (const text of MOTIVATION[moment]) {
       expect(generator).toContain(`"${text}": ${MOTIVATION_MAX_S[moment]}`);
-      if (m[text]) expect(clipSeconds(m[text]), text).toBeLessThanOrEqual(MOTIVATION_MAX_S[moment]);
+      expect(m).toHaveProperty([text]);
+      expect(clipSeconds(m[text]), text).toBeLessThanOrEqual(MOTIVATION_MAX_S[moment]);
     }
 });
