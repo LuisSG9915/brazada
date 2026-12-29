@@ -175,3 +175,15 @@ it('modo suave: el aviso semanal no lleva conteos', async () => {
   expect(sent).toHaveLength(1);
   expect(sent[0].p.body).not.toMatch(/\d/);
 });
+
+it('sin comidas pero con entrenos también avisa, y no habla de comida', async () => {
+  await user('u1');
+  await env.DB.prepare(
+    `INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,source,updated_at)
+     VALUES ('w1','u1','2026-12-10',?,'gym',40,'manual',?)`,
+  )
+    .bind(NOW, NOW)
+    .run();
+  expect(await runWeeklyReview(testEnv(), SUN, send)).toEqual({ sent: 1, pruned: 0 });
+  expect(sent[0]!.p.body).toBe('1 entreno. Toca para ver tu revisión.');
+});

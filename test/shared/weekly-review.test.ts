@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { weekReview, weekPushBody } from '../../src/shared/weekly-review';
 import { addDays } from '../../src/shared/dates';
 import type { Progress, ProgressDay } from '../../src/shared/progress';
@@ -33,11 +33,44 @@ it('promedia solo los días con registro y cuenta proteína lograda (≥90 % de 
   expect(r.highlights).toContain('Llegaste a tu proteína 3 días');
 });
 
-it('semana vacía: sin promedios y consejo de empezar con una comida', () => {
+it('semana vacía: sin promedios, y lo dice', () => {
   const r = weekReview(prog(mk(() => ({}))));
   expect(r).toMatchObject({ loggedDays: 0, avgKcal: null, avgProtein: null, proteinDaysHit: null, workouts: 0 });
-  expect(r.tip).toMatch(/no registraste comidas/);
-  expect(r.highlights).toContain('Sin entrenos registrados');
+  expect(r.empty).toBe(true);
+});
+
+describe('sin comidas', () => {
+  const FOOD = /comida|registra|proteína|calor|kcal|cena/i;
+  const texts = (r: ReturnType<typeof weekReview>) => [...r.highlights, r.tip, r.next_week_action].join(' ');
+  const trained = prog(mk((i) => (i === 22 || i === 24 ? { workouts: 1 } : {})));
+
+  it('con entrenos habla de ellos', () => {
+    const r = weekReview(trained, { avg_sleep_h: 7 });
+    expect(r.highlights).toEqual(['2 entrenos en 2 días']);
+    expect(r.tip).toBe('Mantuviste tu entreno. Repite el ritmo la próxima semana.');
+    expect(r.next_week_action).toBe('Repite tus días de entreno de esta semana.');
+    expect(texts(r)).not.toMatch(FOOD);
+    expect(r.empty).toBe(false);
+  });
+
+  it('con solo sueño invita a entrenar, sin reclamar nada', () => {
+    const r = weekReview(prog(mk(() => ({}))), { avg_sleep_h: 7 });
+    expect(r.highlights).toEqual([]);
+    expect(r.tip).toMatch(/Agenda un entreno corto/);
+    expect(r.next_week_action).toMatch(/2 sesiones cortas de 25 minutos/);
+    expect(texts(r)).not.toMatch(FOOD);
+    expect(r.empty).toBe(false);
+  });
+
+  it('si durmió poco, la acción es dormir', () => {
+    const r = weekReview(trained, { avg_sleep_h: 6 });
+    expect(r.next_week_action).toMatch(/Acuéstate 30 minutos antes/);
+    expect(texts(r)).not.toMatch(FOOD);
+  });
+
+  it('el aviso empieza por los entrenos', () => {
+    expect(weekPushBody(weekReview(trained, { swim_m: 1500 }))).toBe('2 entrenos · 1500 m. Toca para ver tu revisión.');
+  });
 });
 
 it('cuenta entrenos y días con entreno; compara con la semana anterior', () => {

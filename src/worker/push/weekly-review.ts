@@ -62,6 +62,9 @@ export async function loadWeeklyReview(db: D1Database, userId: string, end: stri
   return weekReview(progress, extras);
 }
 
+/** Hay algo que contar: comidas o entrenos. */
+const hasWeekData = (r: WeekReview): boolean => r.loggedDays > 0 || r.workouts > 0;
+
 const narrativeSchema = z.object({ lines: z.array(z.string().trim().min(1).max(220)).length(3) });
 
 const NARRATIVE_SYSTEM = `Eres el coach de una app de natación, fuerza y nutrición en México. Con los datos de la semana escribe EXACTAMENTE 3 líneas accionables en español, cálidas y concretas, sin culpar.
@@ -97,16 +100,16 @@ async function narrativeData(db: D1Database, userId: string, end: string) {
     return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
   };
   return {
-    loggedDays: review.loggedDays,
+    hasData: hasWeekData(review),
     data: {
-      dias_registrados: review.loggedDays,
+      dias_registrados: review.loggedDays || null,
       entrenos: review.workouts,
       metros_nadados: review.swim_m,
       kcal_promedio: review.avgKcal,
       proteina_promedio_g: review.avgProtein,
       peso_tendencia_kg: review.weight_ema_kg,
       cambio_peso_kg: review.weight_delta_kg,
-      gasto_estimado_kcal: progress.tdee_status?.tdee_kcal ?? null,
+      gasto_estimado_kcal: review.loggedDays ? (progress.tdee_status?.tdee_kcal ?? null) : null,
       sueno_promedio_h: review.avg_sleep_h,
       vfc_semana_ms: hrv?.week != null ? Math.round(hrv.week) : null,
       vfc_base_ms: hrv?.base != null ? Math.round(hrv.base) : null,
@@ -158,8 +161,8 @@ export async function aiWeeklyReview(
   if (cached !== undefined) return cached;
   if ((sunday !== end && weekdayIndex(end) !== 0) || (await aiQuota(env, userId)).exceeded) return null;
 
-  const { loggedDays, data } = await narrativeData(env.DB, userId, sunday);
-  if (loggedDays === 0) return null;
+  const { hasData, data } = await narrativeData(env.DB, userId, sunday);
+  if (!hasData) return null;
   // El id fijo por usuario y semana hace que dos aperturas simultáneas solo llamen una vez.
   const id = `wr_${userId}_${sunday}`;
   const nowMs = Date.now();
@@ -279,7 +282,7 @@ export async function runWeeklyReview(
       continue;
 
     const review = await loadWeeklyReview(env.DB, userId, today);
-    if (review.loggedDays === 0) continue;
+    if (!hasWeekData(review)) continue;
     const body = (await edPositive(env.DB, userId))
       ? 'Tu resumen está listo. Ábrelo cuando quieras.'
       : weekPushBody(review);

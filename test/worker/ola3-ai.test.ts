@@ -103,6 +103,27 @@ describe('IA de la Ola 3', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('sin comidas pero con entrenos hay resumen, y los datos de comida van vacíos; sin nada no se llama', async () => {
+    const userId = await user('wr_gym');
+    const { provider, calls } = fake({ lines: ['a', 'b', 'c'] });
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', provider)).toBeNull();
+    expect(calls).toHaveLength(0);
+    await env.DB.prepare(
+      `INSERT INTO workouts (id,user_id,local_date,started_at,kind,duration_min,source,updated_at)
+       VALUES ('w_gym', ?, '2026-12-12', '2026-12-12T18:00:00Z', 'gym', 40, 'manual', '2026-12-12T18:00:00Z')`,
+    )
+      .bind(userId)
+      .run();
+    expect(await aiWeeklyReview(env, userId, '2026-12-13', provider)).toEqual(['a', 'b', 'c']);
+    expect(JSON.parse(calls[0]!.slice('strong:'.length))).toMatchObject({
+      entrenos: 1,
+      dias_registrados: null,
+      kcal_promedio: null,
+      proteina_promedio_g: null,
+      gasto_estimado_kcal: null,
+    });
+  });
+
   it('si la IA falla, la revisión dominical se reintenta en la siguiente apertura', async () => {
     const userId = await user('wr2');
     await env.DB.prepare(

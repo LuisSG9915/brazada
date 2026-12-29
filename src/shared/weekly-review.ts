@@ -17,6 +17,9 @@ export type WeeklyReviewExtras = {
 export type WeekReview = {
   start: string;
   end: string;
+  /** Ni comidas, ni entrenos, ni sueño. */
+  empty: boolean;
+  /** 0: la persona no registra comida, y la revisión no la menciona. */
   loggedDays: number;
   avgKcal: number | null;
   avgProtein: number | null;
@@ -93,20 +96,18 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
 
   // Lo que ya va con su comparación en «Los números» (natación, sueño, peso) no se repite aquí.
   const highlights: string[] = [];
-  highlights.push(`Registraste comida ${loggedDays} de 7 días`);
+  const food = loggedDays > 0;
+  if (food) highlights.push(`Registraste comida ${loggedDays} de 7 días`);
   if (proteinDaysHit) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
-  highlights.push(
-    workouts
-      ? `${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}`
-      : 'Sin entrenos registrados',
-  );
+  if (workouts) highlights.push(`${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}`);
+  else if (food) highlights.push('Sin entrenos registrados');
   if (recomposition_signal) {
     highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
   }
 
   let tip: string;
-  if (loggedDays === 0) tip = 'Esta semana no registraste comidas. Empieza mañana con una sola: ya cuenta.';
-  else if (loggedDays < 5)
+  if (!food && workouts) tip = 'Mantuviste tu entreno. Repite el ritmo la próxima semana.';
+  else if (food && loggedDays < 5)
     tip =
       'Apunta aunque sea una comida al día. Cuando registres todo, marca el día como completo: con 5 se afinan tus metas.';
   else if (proteinDaysHit != null && proteinDaysHit < 4)
@@ -117,7 +118,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   else tip = 'Vas muy bien. Mantén el ritmo la próxima semana.';
 
   let next_week_action: string;
-  if (loggedDays < 5) {
+  if (food && loggedDays < 5) {
     next_week_action = 'Registra todo lo que comes durante 5 días y marca cada uno como completo.';
   } else if (avg_sleep_h != null && avg_sleep_h < 6.5) {
     next_week_action = 'Acuéstate 30 minutos antes al menos 3 noches para mejorar tu recuperación.';
@@ -125,6 +126,8 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
     next_week_action = 'Usa "Cierra tu día" por la tarde para sumar 25–30 g de proteína en tu cena.';
   } else if (workouts === 0) {
     next_week_action = 'Bloquea 2 sesiones cortas de 25 minutos en tu calendario de la próxima semana.';
+  } else if (!food) {
+    next_week_action = 'Repite tus días de entreno de esta semana.';
   } else if (swim_m != null && swim_m > 0) {
     next_week_action = 'Mantén tus metros de natación y añade 2 pesajes en la semana para afinar tus metas.';
   } else {
@@ -134,6 +137,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   return {
     start,
     end: p.end,
+    empty: !food && !workouts && avg_sleep_h == null,
     loggedDays,
     avgKcal,
     avgProtein,
@@ -157,7 +161,7 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
 
 /** Texto corto para la notificación del domingo. */
 export function weekPushBody(r: WeekReview): string {
-  const parts = [`${r.loggedDays}/7 días registrados`];
+  const parts = r.loggedDays ? [`${r.loggedDays}/7 días registrados`] : [];
   if (r.workouts) parts.push(plural(r.workouts, 'entreno', 'entrenos'));
   if (r.swim_m != null && r.swim_m > 0) parts.push(`${r.swim_m} m`);
   // Sin peso: la notificación se lee en la pantalla de bloqueo (dispositivo compartido) y puede detonar a quien tiene TCA.
