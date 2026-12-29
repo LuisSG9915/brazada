@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/shared/dates';
 import type { WeekWorkout } from '../../src/shared/training-week';
 import type { DayActivity, DayPlanEntry } from '../../src/shared/training-profile';
-import { planVsDone, type PlannedDay } from '../../src/shared/week-plan';
+import { planVsDone, weekAdjustment, withAdjustment, type PlannedDay } from '../../src/shared/week-plan';
 
 const MONDAY = '2026-12-21';
 const e = (activity: DayActivity, minutes = 60): DayPlanEntry => ({ activity, minutes, coach: false });
@@ -94,5 +94,191 @@ describe('planVsDone', () => {
     const r = check([], { week: [null, REST, e('natacion'), null, REST, REST, REST] });
     expect(r.rows.map((x) => x.date)).toEqual(['2026-12-23']);
     expect(r.total).toBe(1);
+  });
+});
+
+describe('weekAdjustment', () => {
+  const PREV = '2026-12-14';
+  const SUNDAY = '2026-12-27';
+  const NEXT_MONDAY = '2026-12-28';
+  /** Una semana ya comparada, con el esfuerzo de cada entreno. */
+  const view = (
+    monday: string,
+    workouts: [number, string, number | null][],
+    week: DayPlanEntry[] = WEEK,
+    today = addDays(monday, 7),
+  ) =>
+    planVsDone({
+      planned: planned(week, monday),
+      workouts: workouts.map(([d, activity, rpe]) => w(d, activity, { rpe }, monday)),
+      walks: false,
+      today,
+    });
+  const both = (workouts: [number, string, number | null][], week: DayPlanEntry[] = WEEK) => ({
+    current: view(MONDAY, workouts, week),
+    previous: view(PREV, workouts, week),
+  });
+  const adjust = (o: Partial<Parameters<typeof weekAdjustment>[0]>) =>
+    weekAdjustment({ current: null, previous: null, week: WEEK, today: NEXT_MONDAY, canRaise: true, ...o });
+
+  const moved: [number, string, number | null][] = [
+    [0, 'fuerza', 5],
+    [3, 'natacion', 5],
+    [4, 'fuerza', 5],
+    [5, 'carrera', 5],
+  ];
+  const all: [number, string, number | null][] = moved.map(([d, a, r]) => [d === 3 ? 2 : d, a, r]);
+  const efforts = (list: (number | null)[]) =>
+    all.map(([d, a], i) => [d, a, list[i] ?? null] as [number, string, number | null]);
+
+  it('sin dos semanas reales no dice nada, aunque los datos cumplan una regla', () => {
+    for (const data of [moved, all, []]) {
+      expect(adjust({ current: view(MONDAY, data) })).toBeNull();
+      expect(adjust({ previous: view(PREV, data) })).toBeNull();
+    }
+  });
+
+  it('solo domingo y lunes', () => {
+    for (const today of ['2026-12-29', '2027-01-02']) expect(adjust({ ...both(moved), today })).toBeNull();
+    expect(adjust({ ...both(moved), today: SUNDAY })?.kind).toBe('mover');
+    expect(adjust({ ...both(moved) })?.kind).toBe('mover');
+  });
+
+  it('mover: el mismo cambio dos semanas seguidas', () => {
+    expect(adjust(both(moved))).toEqual({ kind: 'mover', from: 2, to: 3, entry: e('natacion') });
+    expect(adjust({ current: view(MONDAY, moved), previous: view(PREV, all) })?.kind).not.toBe('mover');
+    const friday = moved.map(([d, a, r]) => [d === 3 ? 1 : d, a, r] as [number, string, number | null]);
+    expect(adjust({ current: view(MONDAY, moved), previous: view(PREV, friday) })?.kind).not.toBe('mover');
+  });
+
+  it('mover: no si ese día ya no es descanso', () => {
+    const week = WEEK.with(3, e('bici'));
+    expect(adjust({ ...both(moved), week })?.kind).not.toBe('mover');
+  });
+
+  const FIVE = [e('gimnasio'), e('bici'), e('natacion'), REST, e('gimnasio'), e('carrera', 30), REST];
+  it('bajar: dos faltas o más en cada semana, el día que más faltó y de los últimos', () => {
+    const data = both(
+      [
+        [0, 'fuerza', 5],
+        [2, 'natacion', 5],
+        [1, 'bici', 5],
+      ],
+      FIVE,
+    );
+    expect(adjust({ ...data, week: FIVE })).toEqual({
+      kind: 'bajar',
+      day: 5,
+      entry: e('carrera', 30),
+      before: 5,
+      after: 4,
+    });
+    const once = view(
+      PREV,
+      [
+        [0, 'fuerza', 5],
+        [1, 'bici', 5],
+        [2, 'natacion', 5],
+        [5, 'carrera', 5],
+      ],
+      FIVE,
+    );
+    expect(adjust({ current: data.current, previous: once, week: FIVE })?.kind).toBe('nada');
+  });
+
+  it('bajar: prefiere el día que faltó las dos semanas', () => {
+    const current = view(
+      MONDAY,
+      [
+        [0, 'fuerza', 5],
+        [1, 'bici', 5],
+        [5, 'carrera', 5],
+      ],
+      FIVE,
+    ); // miércoles y viernes
+    const previous = view(
+      PREV,
+      [
+        [0, 'fuerza', 5],
+        [1, 'bici', 5],
+        [4, 'fuerza', 5],
+      ],
+      FIVE,
+    ); // miércoles y sábado
+    expect(adjust({ current, previous, week: FIVE })).toMatchObject({ kind: 'bajar', day: 2 });
+  });
+
+  it('bajar: nunca deja menos de dos días', () => {
+    const TWO = [e('gimnasio'), REST, REST, e('natacion'), REST, REST, REST];
+    expect(adjust({ ...both([], TWO), week: TWO })).toEqual({ kind: 'nada' });
+  });
+
+  it('el domingo, la sesión de ese día está pendiente y no es una falta', () => {
+    const week = WEEK.with(6, e('bici'));
+    const data: [number, string, number | null][] = [
+      [0, 'fuerza', 5],
+      [2, 'natacion', 5],
+      [4, 'fuerza', 5],
+    ];
+    const current = view(MONDAY, data, week, SUNDAY); // faltó el sábado; el domingo sigue pendiente
+    expect(adjust({ current, previous: view(PREV, [], week), week, today: SUNDAY })).toEqual({ kind: 'nada' });
+  });
+
+  it('el domingo no propone cambiar el domingo; el lunes sí', () => {
+    const week = WEEK.with(6, e('natacion', 20));
+    const data: [number, string, number | null][] = [...all, [6, 'natacion', 5]];
+    expect(adjust({ ...both(data, week), week, today: SUNDAY })).toBeNull();
+    expect(adjust({ ...both(data, week), week })).toMatchObject({ kind: 'subir', day: 6, minutes: 30 });
+  });
+
+  it('subir: la sesión más corta, 10 minutos más y hasta 90', () => {
+    expect(adjust(both(all))).toEqual({ kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 40 });
+    const long = [e('gimnasio', 90), REST, e('natacion', 85), REST, e('gimnasio', 90), e('carrera', 90), REST];
+    expect(adjust({ ...both(all, long), week: long })).toMatchObject({ kind: 'subir', day: 2, minutes: 90 });
+    const max = long.with(2, e('natacion', 90));
+    expect(adjust({ ...both(all, max), week: max })).toEqual({ kind: 'nada' });
+    const coach = WEEK.with(5, { ...e('carrera', 30), coach: true });
+    expect(adjust({ ...both(all, coach), week: coach })).toMatchObject({ kind: 'subir', day: 0 });
+  });
+
+  it('subir: un esfuerzo ausente nunca cuenta como fácil', () => {
+    const kind = (now: (number | null)[], before = now) =>
+      adjust({ current: view(MONDAY, efforts(now)), previous: view(PREV, efforts(before)) })?.kind;
+    expect(kind([null, null, null, null])).toBe('nada');
+    expect(kind([5, null, null, null])).toBe('nada');
+    expect(kind([5, 6, null, null])).toBe('subir');
+    // Suficiente en una semana y no en la otra.
+    expect(kind([5, 5, 5, 5], [5, null, null, null])).toBe('nada');
+    // El promedio solo usa los que hay: con nulos como cero saldría 3.5.
+    expect(kind([7, 7, null, null])).toBe('nada');
+    expect(kind([6, 7, null, null])).toBe('nada');
+  });
+
+  it('subir: no si algo lo desaconseja', () => {
+    expect(adjust({ ...both(all), canRaise: false })).toEqual({ kind: 'nada' });
+  });
+
+  it('mover gana a bajar', () => {
+    const data: [number, string, number | null][] = [[3, 'natacion', 5]];
+    expect(adjust(both(data))?.kind).toBe('mover');
+  });
+
+  it('si la persona ya cambió ese día, no insiste', () => {
+    expect(adjust({ ...both(all), week: WEEK.with(5, e('carrera', 40)) })).toBeNull();
+    expect(adjust({ ...both(moved), week: WEEK.with(2, REST).with(3, e('natacion')) })).toBeNull();
+  });
+
+  it('withAdjustment cambia solo lo suyo y no toca la original', () => {
+    const before = structuredClone(WEEK);
+    const move = withAdjustment(WEEK, { kind: 'mover', from: 2, to: 3, entry: e('natacion') });
+    expect(move).toEqual(WEEK.with(2, REST).with(3, e('natacion')));
+    expect(withAdjustment(WEEK, { kind: 'bajar', day: 5, entry: e('carrera', 30), before: 4, after: 3 })).toEqual(
+      WEEK.with(5, { activity: 'descanso', minutes: 30, coach: false }),
+    );
+    expect(withAdjustment(WEEK, { kind: 'subir', day: 5, entry: e('carrera', 30), minutes: 40 })).toEqual(
+      WEEK.with(5, e('carrera', 40)),
+    );
+    expect(withAdjustment(WEEK, { kind: 'nada' })).toEqual(WEEK);
+    expect(WEEK).toEqual(before);
   });
 });

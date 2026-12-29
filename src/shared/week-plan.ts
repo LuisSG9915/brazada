@@ -1,6 +1,6 @@
 import { workoutActivityOf } from './plan';
 import { countsForWeek, type WeekWorkout } from './training-week';
-import type { Activity, DayPlanEntry } from './training-profile';
+import { weekdayIndex, type Activity, type DayPlanEntry } from './training-profile';
 
 /** Lo que tocaba un día; null si no se sabe. */
 export type PlannedDay = { date: string; entry: DayPlanEntry | null };
@@ -77,4 +77,115 @@ export function planVsDone(o: {
     };
   });
   return { rows, extras: [...free], done: found.size, total: rows.length };
+}
+
+/** Días: 0 = lunes. `entry`: la sesión que se cambia, tal como estaba planeada. */
+export type WeekAdjustment =
+  | { kind: 'mover'; from: number; to: number; entry: DayPlanEntry }
+  | { kind: 'bajar'; day: number; entry: DayPlanEntry; before: number; after: number }
+  | { kind: 'subir'; day: number; entry: DayPlanEntry; minutes: number }
+  | { kind: 'nada' };
+
+const MISSED_TO_LOWER = 2;
+const MIN_DAYS = 2;
+const EASY_RPE = 6;
+const MIN_RATED = 2;
+const STEP_MIN = 10;
+const MAX_MIN = 90;
+
+export const sameEntry = (a: DayPlanEntry | undefined, b: DayPlanEntry | undefined): boolean =>
+  a != null &&
+  b != null &&
+  a.activity === b.activity &&
+  a.minutes === b.minutes &&
+  a.coach === b.coach &&
+  (a.combine ?? null) === (b.combine ?? null);
+
+const missed = (v: PlanVsDone) => v.rows.filter((r) => r.status === 'falta');
+const complete = (v: PlanVsDone) => v.total > 0 && v.done === v.total;
+/** Esfuerzos registrados, si alcanzan para saber cómo se sintió la semana. Uno ausente no es fácil: no se sabe. */
+function ratedEfforts(v: PlanVsDone): number[] | null {
+  const rated = v.rows.flatMap((r) => (r.workout?.rpe != null ? [r.workout.rpe] : []));
+  return rated.length >= MIN_RATED && rated.length * 2 >= v.done ? rated : null;
+}
+
+/** El cambio que piden dos semanas seguidas, sin mirar si aún se puede. */
+function findAdjustment(current: PlanVsDone, previous: PlanVsDone, canRaise: boolean): WeekAdjustment {
+  const before = new Map(previous.rows.map((r) => [weekdayIndex(r.date), r]));
+  for (const r of current.rows) {
+    const day = weekdayIndex(r.date);
+    const old = before.get(day);
+    if (r.status !== 'movido' || old?.status !== 'movido' || old.entry.activity !== r.entry.activity) continue;
+    const to = weekdayIndex(r.workout!.date);
+    if (to === weekdayIndex(old.workout!.date)) return { kind: 'mover', from: day, to, entry: r.entry };
+  }
+
+  const lost = missed(current);
+  if (lost.length >= MISSED_TO_LOWER && missed(previous).length >= MISSED_TO_LOWER && current.total > MIN_DAYS) {
+    const twice = lost.filter((r) => before.get(weekdayIndex(r.date))?.status === 'falta');
+    const r = (twice.length ? twice : lost).at(-1)!;
+    return {
+      kind: 'bajar',
+      day: weekdayIndex(r.date),
+      entry: r.entry,
+      before: current.total,
+      after: current.total - 1,
+    };
+  }
+
+  const now = ratedEfforts(current),
+    then = ratedEfforts(previous);
+  if (canRaise && complete(current) && complete(previous) && now && then) {
+    const efforts = [...now, ...then];
+    const easy = efforts.reduce((a, b) => a + b, 0) / efforts.length <= EASY_RPE;
+    const [r] = current.rows
+      .filter((x) => !x.entry.coach && x.entry.minutes < MAX_MIN)
+      .sort((a, b) => a.entry.minutes - b.entry.minutes);
+    if (easy && r)
+      return {
+        kind: 'subir',
+        day: weekdayIndex(r.date),
+        entry: r.entry,
+        minutes: Math.min(MAX_MIN, r.entry.minutes + STEP_MIN),
+      };
+  }
+  return { kind: 'nada' };
+}
+
+/**
+ * Un solo ajuste, domingo o lunes. null si no hay nada que decir: falta la copia completa de alguna de las dos semanas
+ * (`current` o `previous` en null), es otro día, la persona ya cambió ese día o el cambio tocaría el domingo en curso.
+ */
+export function weekAdjustment(o: {
+  current: PlanVsDone | null;
+  previous: PlanVsDone | null;
+  week: DayPlanEntry[];
+  today: string;
+  canRaise: boolean;
+}): WeekAdjustment | null {
+  const weekday = weekdayIndex(o.today);
+  if (!o.current || !o.previous || (weekday !== 6 && weekday !== 0)) return null;
+  const a = findAdjustment(o.current, o.previous, o.canRaise);
+  if (a.kind === 'nada') return a;
+  const days = adjustedDays(a);
+  if (weekday === 6 && days.includes(6)) return null;
+  if (!sameEntry(o.week[days[0]!], a.entry)) return null;
+  // Si ese día ya tiene otra cosa, no hay a dónde moverla.
+  if (a.kind === 'mover' && o.week[a.to]?.activity !== 'descanso') return { kind: 'nada' };
+  return a;
+}
+
+/** Los días que toca un ajuste; el primero es el de la sesión. */
+export const adjustedDays = (a: WeekAdjustment): number[] =>
+  a.kind === 'nada' ? [] : a.kind === 'mover' ? [a.from, a.to] : [a.day];
+
+/** La semana con el ajuste puesto; no modifica la que recibe. */
+export function withAdjustment(week: DayPlanEntry[], a: WeekAdjustment): DayPlanEntry[] {
+  const out = [...week];
+  if (a.kind === 'mover') {
+    out[a.from] = week[a.to]!;
+    out[a.to] = week[a.from]!;
+  } else if (a.kind === 'bajar') out[a.day] = { activity: 'descanso', minutes: week[a.day]!.minutes, coach: false };
+  else if (a.kind === 'subir') out[a.day] = { ...week[a.day]!, minutes: a.minutes };
+  return out;
 }
