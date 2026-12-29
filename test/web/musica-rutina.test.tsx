@@ -4,7 +4,11 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import type { AudioTrack } from '../../src/shared/audio-tracks';
 
 const tracks = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock('../../src/shared/audio-tracks', () => ({ AUDIO_TRACKS: tracks.list, tracksOf: () => tracks.list }));
+vi.mock('../../src/shared/audio-tracks', async (orig) => ({
+  ...(await orig<any>()),
+  AUDIO_TRACKS: tracks.list,
+  tracksOf: () => tracks.list,
+}));
 vi.mock('../../src/web/audio-cache', () => ({ prefetchTrack: async () => {} }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
@@ -245,7 +249,7 @@ it('si otra app corta la música lo dice, y se puede reanudar donde iba', async 
   const h = mount({ running: true });
   await flush();
   await interrupt();
-  expect(h.result.current.problem).toBe('Otra app o una llamada pausó la música.');
+  expect(h.result.current.problem).toBe('Se pausó la música.');
   await act(async () => h.result.current.retry());
   await flush();
   expect(h.result.current.problem).toBeNull();
@@ -327,7 +331,7 @@ it('en la pantalla, el aviso trae un botón para reanudar', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
   await vi.waitFor(() => expect(now()).toEqual(['marea-1234abcd.m4a']));
   await interrupt();
-  expect(screen.getByText('Otra app o una llamada pausó la música.')).toBeTruthy();
+  expect(screen.getByText('Se pausó la música.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Reanudar música' }));
   await vi.waitFor(() => expect(now()).toEqual(['marea-1234abcd.m4a']));
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Reanudar música' })).toBeNull());

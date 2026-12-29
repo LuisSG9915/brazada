@@ -1,3 +1,4 @@
+import { sleepLimit, type AudioTrackKind } from '../../shared/audio-tracks';
 import { prefetchTrack } from '../audio-cache';
 import { stopMediaKeepAlive } from '../workout-audio';
 import { setTrackActive } from './active';
@@ -22,6 +23,7 @@ export function createWebAudioEngine(): AudioEngineAdapter {
   /** Cambia con cada orden: lo que siga cargando de antes ya no suena. */
   let order = 0;
   let volume: Ramp = { from: 1, to: 1, at: 0, ms: 0 };
+  let kind: AudioTrackKind = 'sleep';
   let sleep: Ramp | null = null;
   let stopping: { ramp: Ramp; done: Promise<void>; finish: () => void } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -78,7 +80,8 @@ export function createWebAudioEngine(): AudioEngineAdapter {
     else if (sleep) timer = setTimeout(update, sleep.at - now);
   };
 
-  const armSleep = (ms: number | null) => {
+  const armSleep = (wanted: number | null) => {
+    const ms = sleepLimit(kind, wanted);
     if (ms == null) {
       sleep = null;
       return null;
@@ -122,6 +125,7 @@ export function createWebAudioEngine(): AudioEngineAdapter {
     kind: 'web',
     async play({ track, loop, volume: v, sleepMs }) {
       const mine = ++order;
+      kind = track.kind;
       endStopping();
       stopMediaKeepAlive();
       const audio = element();

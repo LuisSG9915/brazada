@@ -86,8 +86,8 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
   useEffect(() => {
     void engine.stop();
     const off = engine.subscribe((s) => {
-      // Con la rutina en marcha nadie pidió pausa: la cortó el sistema, y a veces la devuelve solo.
-      if (s.status === 'paused' && live.current.running) setProblem('Otra app o una llamada pausó la música.');
+      // Con la rutina en marcha nadie pidió pausa: fue otra app, una llamada o los audífonos al desconectarse. A veces vuelve sola.
+      if (s.status === 'paused' && live.current.running) setProblem('Se pausó la música.');
       if (s.status === 'playing') setProblem(null);
       if (s.status !== 'error') return;
       setProblem(problemOf(s));

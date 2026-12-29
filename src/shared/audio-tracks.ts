@@ -14,3 +14,9 @@ export const AUDIO_TRACKS: readonly AudioTrack[] = [
 ];
 
 export const tracksOf = (kind: AudioTrackKind): AudioTrack[] => AUDIO_TRACKS.filter((t) => t.kind === kind);
+
+/** «Toda la noche»: un sonido olvidado no se queda para siempre. El servicio de Android aplica el mismo tope. */
+export const MAX_SLEEP_MS = 8 * 3_600_000;
+/** Cuánto puede sonar una pista; null sin límite. */
+export const sleepLimit = (kind: AudioTrackKind, ms: number | null): number | null =>
+  kind === 'sleep' ? Math.min(ms ?? MAX_SLEEP_MS, MAX_SLEEP_MS) : ms;

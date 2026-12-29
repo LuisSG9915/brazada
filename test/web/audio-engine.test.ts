@@ -56,7 +56,7 @@ it('reproduce en bucle al volumen pedido y guarda la pista para después', async
   const seen: AudioEngineState['status'][] = [];
   engine.subscribe((s) => seen.push(s.status));
   const s = await engine.play(opts());
-  expect(s).toEqual({ status: 'playing', trackId: 'olas', volume: 0.8, sleepAt: null, error: null });
+  expect(s).toMatchObject({ status: 'playing', trackId: 'olas', volume: 0.8, error: null });
   expect(seen).toEqual(['loading', 'playing']);
   expect(last.src).toContain(OLAS.url);
   expect(last.loop).toBe(true);
@@ -150,10 +150,22 @@ it('con menos de 30 s baja en lo que queda; quitarlo devuelve el volumen', async
   await engine.play(opts({ sleepMs: 10_000 }));
   await vi.advanceTimersByTimeAsync(5_000);
   expect(Math.abs(last.volume - 0.4)).toBeLessThan(0.05);
-  expect((await engine.setSleepTimer(null)).sleepAt).toBeNull();
+  expect((await engine.setSleepTimer(null)).sleepAt).toBe(Date.now() + 8 * 3_600_000);
   expect(last.volume).toBeCloseTo(0.8);
   await vi.advanceTimersByTimeAsync(20_000);
   expect((await engine.getState()).status).toBe('playing');
+});
+
+it('sin hora, un sonido para dormir se apaga a las 8 horas con su bajada; la música de entreno no', async () => {
+  const s = await engine.play(opts());
+  expect(s.sleepAt).toBe(Date.now() + 8 * 3_600_000);
+  vi.setSystemTime(Date.now() + 8 * 3_600_000 - 15_000);
+  last.dispatchEvent(new Event('timeupdate'));
+  expect(Math.abs(last.volume - 0.4)).toBeLessThan(0.05);
+  vi.setSystemTime(Date.now() + 15_000);
+  last.dispatchEvent(new Event('timeupdate'));
+  expect((await engine.getState()).status).toBe('idle');
+  expect((await engine.play(opts({ track: MAREA }))).sleepAt).toBeNull();
 });
 
 it('con los temporizadores atrasados, timeupdate la apaga a su hora', async () => {

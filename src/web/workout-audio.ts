@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { beginVoice } from './voice-activity';
-import { isTrackActive } from './audio-engine/active';
+import { isTrackActive, onTrackActive } from './audio-engine/active';
+import { hasNativeAudio, onNativeCommand, setNativeControls } from './audio-engine/native';
 import { buzz } from './vibration';
 import { clipsFor, playClips, playCue, stopClips } from './voz-clips';
 
@@ -312,10 +313,10 @@ let keepAliveAudio: HTMLAudioElement | null = null;
 let silentWavUri: string | null = null;
 
 /**
- * En la app de Android la web no aparece entre los controles multimedia del sistema: los botones le llegan a otra app.
- * Allí harán falta los controles nativos (Bloque 2 de docs/superpowers/specs/2026-12-28-bloque-1-audio-design.md).
+ * En la app de Android la página no aparece entre los controles multimedia del sistema: los pone el reproductor nativo.
+ * Un APK sin él no puede ofrecerlos, porque los botones le llegarían a otra app.
  */
-export const canUseMediaKeys = (): boolean => !Capacitor.isNativePlatform();
+export const canUseMediaKeys = (): boolean => !Capacitor.isNativePlatform() || hasNativeAudio();
 
 export function loadMediaKeys(): boolean {
   if (!canUseMediaKeys()) return false;
@@ -365,6 +366,7 @@ function silentWav(): string {
 
 /** Arranca el audio silencioso que ancla la Media Session (llamar idealmente desde un toque). */
 export function startMediaKeepAlive(): void {
+  if (hasNativeAudio()) return showNativeControls();
   // Con una pista cargada, ella sostiene los botones; otro audio le quitaría el foco en Android.
   if (isTrackActive()) return;
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
@@ -384,6 +386,7 @@ export function startMediaKeepAlive(): void {
 }
 
 export function stopMediaKeepAlive(): void {
+  if (hasNativeAudio()) return showNativeControls();
   if (!keepAliveAudio) return;
   try {
     keepAliveAudio.pause();
@@ -439,7 +442,47 @@ function safeSetActionHandler(
   }
 }
 
+/** Rutina o alberca abierta en la app de Android: qué muestran los controles y cómo soltarlos. */
+let nativeSession: { playing: boolean; close: () => void } | null = null;
+
+/** Con música, o con «Controlar con audífonos», los botones son de la rutina; si no, se dejan a las demás apps. */
+function showNativeControls(): void {
+  const meta = currentMediaMeta;
+  setNativeControls(
+    nativeSession && meta && (isTrackActive() || loadMediaKeys())
+      ? { title: meta.title, subtitle: meta.artist, playing: nativeSession.playing }
+      : null,
+  );
+}
+
+function openNativeSession(opts: WorkoutMediaSessionOptions): void {
+  nativeSession?.close();
+  const actions = { play: opts.onPlay, pause: opts.onPause, next: opts.onNext, previous: opts.onPrev };
+  const offCommand = onNativeCommand((c) => actions[c]?.());
+  const offTrack = onTrackActive(showNativeControls);
+  nativeSession = {
+    playing: (opts.playbackState ?? 'playing') === 'playing',
+    close: () => {
+      offCommand();
+      offTrack();
+    },
+  };
+}
+
 export function setupWorkoutMediaSession(opts: WorkoutMediaSessionOptions): () => void {
+  if (hasNativeAudio()) {
+    const mine = ++mediaSessionToken;
+    currentMediaMeta = {
+      title: opts.title,
+      artist: opts.artist ?? 'Tali Fitness',
+      album: opts.album ?? 'Entreno guiado',
+    };
+    openNativeSession(opts);
+    showNativeControls();
+    return () => {
+      if (mediaSessionToken === mine) clearWorkoutMediaSession();
+    };
+  }
   const ms = getMediaSession();
   if (!ms) return () => {};
 
@@ -466,6 +509,16 @@ export function setupWorkoutMediaSession(opts: WorkoutMediaSessionOptions): () =
 }
 
 export function updateWorkoutMediaSession(update: WorkoutMediaMetadataUpdate): void {
+  if (nativeSession && currentMediaMeta) {
+    const { title, artist, album } = currentMediaMeta;
+    currentMediaMeta = {
+      title: update.title ?? title,
+      artist: update.artist ?? artist,
+      album: update.album ?? album,
+    };
+    if (update.playbackState !== undefined) nativeSession.playing = update.playbackState === 'playing';
+    return showNativeControls();
+  }
   const ms = getMediaSession();
   if (!ms) return;
 
@@ -485,6 +538,8 @@ export function updateWorkoutMediaSession(update: WorkoutMediaMetadataUpdate): v
 export function clearWorkoutMediaSession(): void {
   const ms = getMediaSession();
   currentMediaMeta = null;
+  nativeSession?.close();
+  nativeSession = null;
   stopMediaKeepAlive();
   if (!ms) return;
 

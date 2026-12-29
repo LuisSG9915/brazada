@@ -2,12 +2,16 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/preact';
 
-const native = vi.hoisted(() => ({ on: true }));
+const native = vi.hoisted(() => ({ on: true, audio: false }));
 vi.mock('@capacitor/core', async (orig) => {
   const real = await orig<any>();
   return {
     ...real,
-    Capacitor: { ...real.Capacitor, isNativePlatform: () => native.on, isPluginAvailable: () => false },
+    Capacitor: {
+      ...real.Capacitor,
+      isNativePlatform: () => native.on,
+      isPluginAvailable: (n: string) => n === 'AudioEngine' && native.audio,
+    },
   };
 });
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
@@ -39,6 +43,7 @@ const swim = {
 } as unknown as SwimDraft;
 
 beforeEach(async () => {
+  native.audio = false;
   localStorage.clear();
   await localDb.meta.clear();
   await localDb.meta.put({ key: 'workout_draft', value: { date: '2026-12-10', workout: gym } });
@@ -62,4 +67,14 @@ it('quien ya lo tenía activado en Android no carga el audio silencioso, que pau
   expect(loadMediaKeys()).toBe(false);
   native.on = false;
   expect(loadMediaKeys()).toBe(true);
+});
+
+it('en Android con el reproductor nativo sí se ofrece, en rutinas y en alberca', async () => {
+  Object.assign(native, { on: true, audio: true });
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Plancha' });
+  expect(screen.getByRole('checkbox', { name: NAME })).toBeTruthy();
+  cleanup();
+  render(<ReproductorPiscina draft={swim} onDone={() => {}} />);
+  expect(screen.getByRole('button', { name: NAME })).toBeTruthy();
 });
