@@ -338,9 +338,8 @@ function silentWav(): string {
   str(36, 'data');
   view.setUint32(40, samples, true);
   bytes.fill(128, 44);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  silentWavUri = `data:audio/wav;base64,${btoa(bin)}`;
+  // blob: y no data:, que la CSP (media-src) bloquea. No se revoca: se reutiliza mientras viva la página.
+  silentWavUri = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
   return silentWavUri;
 }
 
