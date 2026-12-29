@@ -2300,7 +2300,16 @@ details.more[open] summary::after {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  padding: 0.8rem 0 0.2rem;
+  /* El encabezado es fijo: sin tope, las opciones taparían la rutina y las últimas quedarían fuera de la pantalla. */
+  max-height: 45dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Espacio para el borde de foco, que el desplazamiento recortaría. */
+  margin-inline: -0.4rem;
+  padding: 0.8rem 0.4rem 0.4rem;
+}
+.player-menu-body > * {
+  flex-shrink: 0;
 }
 .player-menu-body .sublabel {
   margin: 0.2rem 0 0;
