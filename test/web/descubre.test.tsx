@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/preact';
 import { Descubre } from '../../src/web/screens/Descubre';
 
 const LINKS: [string, string][] = [
+  ['Sonidos para dormir Ruido, olas o lluvia que se apagan solos →', '/sonidos-dormir?desde=descubre'],
   ['Cierra tu día', '/cerrar-dia'],
   ['Preguntar a Tali', '/coach'],
   ['Prueba de ritmo en alberca', '/prueba-css'],

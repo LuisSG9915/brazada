@@ -221,3 +221,10 @@ describe('tendencias', () => {
     expect(next.getAttribute('href')).toBe('/sueno?view=semana&date=2026-12-12');
   });
 });
+
+it('lleva a los sonidos para dormir, también sin datos y en una noche pasada', async () => {
+  window.history.replaceState({}, '', '/sueno?date=2026-12-02');
+  render(<Sueno />);
+  const link = await screen.findByRole('link', { name: /Sonidos para dormir/ });
+  expect(link.getAttribute('href')).toBe('/sonidos-dormir?desde=sueno&date=2026-12-02');
+});

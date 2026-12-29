@@ -332,6 +332,14 @@ export function Sueno() {
       )}
 
       {night !== undefined && <WeekNights nights={week} selected={date} today={today} />}
+
+      <a
+        class="card week-link night-invite"
+        href={`/sonidos-dormir?desde=sueno${date === today ? '' : `&date=${date}`}`}
+      >
+        <strong>Sonidos para dormir</strong>
+        <span class="muted">Ruido, olas o lluvia que se apagan solos →</span>
+      </a>
     </main>
   );
 }

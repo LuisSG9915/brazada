@@ -95,6 +95,9 @@ export function Descubre() {
         <strong>Tus hábitos</strong>
         <span class="muted">Pasos, sueño, alcohol, pantallas o los que elijas →</span>
       </a>
+      <a class="card week-link" href="/sonidos-dormir?desde=descubre">
+        <strong>Sonidos para dormir</strong> <span class="muted">Ruido, olas o lluvia que se apagan solos →</span>
+      </a>
       {groups.map((g, gi) => (
         <section key={g.title} class="discover-group" aria-labelledby={`dg-${gi}`}>
           <h2 id={`dg-${gi}`}>{g.title}</h2>

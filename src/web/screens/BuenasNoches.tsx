@@ -118,6 +118,14 @@ export function BuenasNoches() {
         </a>
       </section>
 
+      <section class="night-card" aria-label="Sonidos para dormir">
+        <h2>Sonidos para dormir</h2>
+        <p class="night-copy">Ruido, olas o lluvia de fondo que se apagan solos.</p>
+        <a class="night-btn full" href="/sonidos-dormir" onClick={() => persistRitual(closed)}>
+          Elegir un sonido
+        </a>
+      </section>
+
       <section class="night-card" aria-label="Cierre tranquilo">
         <h2>Antes de apagar</h2>
         <ul class="night-checks" role="list">

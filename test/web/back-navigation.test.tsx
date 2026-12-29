@@ -136,6 +136,12 @@ describe('back navigation coordinator', () => {
       ['/entreno/ejercicio/ex_plancha?ver=pesas&date=2026-12-10', '/entreno/sugerido?ver=pesas&date=2026-12-10'],
       ['/progreso', '/'],
       ['/buenas-noches', '/'],
+      ['/sonidos-dormir', '/buenas-noches'],
+      ['/sonidos-dormir?desde=otra', '/buenas-noches'],
+      ['/sonidos-dormir?desde=descubre', '/descubre'],
+      ['/sonidos-dormir?desde=hoy', '/'],
+      ['/sonidos-dormir?desde=sueno', '/sueno'],
+      ['/sonidos-dormir?desde=sueno&date=2025-03-01', '/sueno?date=2025-03-01'],
       ['/comida/nueva', '/'],
       ['/sueno?date=2025-03-01', '/?date=2025-03-01'],
     ];

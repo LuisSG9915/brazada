@@ -61,6 +61,7 @@ const Metas = lazyScreen(() => import('./screens/Metas').then((m) => m.Metas));
 const Medicamentos = lazyScreen(() => import('./screens/Medicamentos').then((m) => m.Medicamentos));
 const Respiracion = lazyScreen(() => import('./screens/Respiracion').then((m) => m.Respiracion));
 const RespiracionIntensa = lazyScreen(() => import('./screens/RespiracionIntensa').then((m) => m.RespiracionIntensa));
+const SonidosDormir = lazyScreen(() => import('./screens/SonidosDormir').then((m) => m.SonidosDormir));
 const BuenasNoches = lazyScreen(() => import('./screens/BuenasNoches').then((m) => m.BuenasNoches));
 const Estado = lazyScreen(() => import('./screens/Estado').then((m) => m.Estado));
 const Ayuda = lazyScreen(() => import('./screens/Ayuda').then((m) => m.Ayuda));
@@ -421,6 +422,7 @@ export function App() {
               <Route path="/respiracion" component={Respiracion} />
               <Route path="/respiracion/intensas" component={RespiracionIntensa} />
               <Route path="/buenas-noches" component={BuenasNoches} />
+              <Route path="/sonidos-dormir" component={SonidosDormir} />
               <Route default component={NotFound} />
             </Router>
           </div>

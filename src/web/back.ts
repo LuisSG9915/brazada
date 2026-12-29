@@ -142,6 +142,15 @@ export function parentRouteFor(pathname: string, search = ''): string {
     return '/progreso';
   if (clean === '/habitos') return '/descubre';
   if (clean === '/respiracion/intensas') return '/respiracion';
+  if (clean === '/sonidos-dormir') {
+    const q = new URLSearchParams(search);
+    const from = q.get('desde');
+    const date = q.get('date');
+    if (from === 'hoy') return '/';
+    if (from === 'descubre') return '/descubre';
+    if (from === 'sueno') return date && isLocalDate(date) ? `/sueno?date=${date}` : '/sueno';
+    return '/buenas-noches';
+  }
   if (
     clean.startsWith('/perfil/') ||
     clean === '/revisar' ||

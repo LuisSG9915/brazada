@@ -145,3 +145,19 @@ it('salir a respirar no dice que la noche ya se cerró', () => {
   pantalla();
   expect(screen.getByText('Ritual guardado para esta noche.')).toBeTruthy();
 });
+
+it('ir a los sonidos para dormir guarda lo marcado', () => {
+  render(
+    <LocationProvider>
+      <BuenasNoches />
+    </LocationProvider>,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Bajé la luz del cuarto' }));
+  const link = screen.getByRole('link', { name: 'Elegir un sonido' });
+  expect(link.getAttribute('href')).toBe('/sonidos-dormir');
+  fireEvent.click(link);
+  expect(JSON.parse(localStorage.getItem('brazada.night_ritual') ?? '{}')).toMatchObject({
+    checks: ['lights'],
+    closed: false,
+  });
+});

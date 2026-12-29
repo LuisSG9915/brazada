@@ -7571,6 +7571,31 @@ details.more code {
   border-color: #d9a05b;
   color: #f9ecdd;
 }
+.night-sounds {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+}
+.night-sound {
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--r-md);
+  font-size: 0.9375rem;
+}
+.night-volume {
+  display: grid;
+  gap: 0.35rem;
+  color: #e8d7c3;
+  font-size: 0.9375rem;
+}
+.night-volume input {
+  width: 100%;
+  min-height: 2.75rem;
+  accent-color: #d9a05b;
+}
 .night-saved {
   margin: 0;
   font-size: 0.9rem;
