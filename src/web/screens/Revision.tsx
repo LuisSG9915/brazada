@@ -80,11 +80,12 @@ export function Revision() {
   const [coach, setCoach] = useState<string[] | null>(null);
   const today = todayLocal();
   const end = reviewEnd(today);
-  const [check, setCheck] = useState<WeekCheck | null>(null);
+  /** undefined mientras se lee; null si no se pudo. */
+  const [check, setCheck] = useState<WeekCheck | null | undefined>(undefined);
   const readWeek = () =>
     void loadWeekCheck(today)
       .then(setCheck)
-      .catch(() => undefined);
+      .catch(() => setCheck(null));
   useEffect(readWeek, []);
 
   useEffect(() => {
@@ -198,6 +199,8 @@ export function Revision() {
   }
   const mood = r.loggedDays >= 5 ? 'happy' : r.loggedDays > 0 ? 'swim' : 'rest';
   const weightDelta = r.weight_delta_kg ?? r.weightDeltaKg;
+  /** Los entrenos están en el teléfono y todavía no en el servidor. */
+  const pending = r.empty && check?.view && check.view.done + check.view.extras.length > 0 ? check.view : null;
   /** Domingo o lunes: los 7 días son la semana de calendario. */
   const weekClosed = weekKey(end) === r.start;
   return (
@@ -214,8 +217,12 @@ export function Revision() {
           <p class="muted">
             {formatShortDateEs(r.start)} – {formatShortDateEs(r.end)}
           </p>
-          {r.empty ? (
-            <p>Todavía no hay nada de esta semana. Tus metas y tu reflexión siguen aquí.</p>
+          {pending ? (
+            <p>
+              Hiciste {pending.done} de {pending.total} sesiones de tu semana
+            </p>
+          ) : r.empty ? (
+            check !== undefined && <p>Todavía no hay nada de esta semana. Tus metas y tu reflexión siguen aquí.</p>
           ) : (
             <ul class="week-highlights">
               {r.highlights.map((h) => (
@@ -338,15 +345,17 @@ export function Revision() {
           );
         })()}
       <section class="card next-card" aria-label="Para la próxima semana">
-        <div>
-          <p>
-            <strong>Para la próxima semana:</strong> {r.tip}
-          </p>
-          <p class="muted">
-            <strong>Acción sugerida:</strong> {r.next_week_action}
-          </p>
-        </div>
-        <WeekPlanner action={r.next_week_action} today={todayLocal()} />
+        {!pending && (
+          <div>
+            <p>
+              <strong>Para la próxima semana:</strong> {r.tip}
+            </p>
+            <p class="muted">
+              <strong>Acción sugerida:</strong> {r.next_week_action}
+            </p>
+          </div>
+        )}
+        <WeekPlanner action={pending ? '' : r.next_week_action} today={todayLocal()} />
       </section>
     </main>
   );

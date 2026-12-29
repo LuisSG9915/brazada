@@ -187,6 +187,30 @@ describe('fechas y semanas sin comida', () => {
     expect(container.textContent).not.toMatch(/comida|proteína|calorías|kcal|días registrados/i);
   });
 
+  it('si los entrenos están en el teléfono y aún no en el servidor, no dice que no hay nada', async () => {
+    at('2026-12-27');
+    serve();
+    localStorage.setItem(
+      'brazada.training_profile',
+      JSON.stringify({
+        activities: ['gimnasio'],
+        equipment: { natacion: [], gimnasio: [], casa: [] },
+        week: days.slice(0, 7).map((_, i) => ({
+          activity: i === 0 || i === 2 ? 'gimnasio' : 'descanso',
+          minutes: 60,
+          coach: false,
+        })),
+      }),
+    );
+    await localDb
+      .table('workout')
+      .put({ id: 'w1', local_date: '2026-12-21', kind: 'gym', activity: 'fuerza', duration_min: 40 });
+    render(<Revision />);
+    expect(await screen.findByText('Hiciste 1 de 2 sesiones de tu semana')).toBeTruthy();
+    expect(screen.queryByText(/Todavía no hay nada/)).toBeNull();
+    expect(screen.queryByText(/Agenda un entreno corto/)).toBeNull();
+  });
+
   it('una semana vacía lo dice, y deja metas y reflexión', async () => {
     at('2026-12-27');
     serve();

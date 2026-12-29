@@ -3996,7 +3996,7 @@ main > .card h2 {
 /* Planeado y hecho: día, sesión y cómo quedó. */
 .plan-vs-done {
   list-style: none;
-  margin: 0;
+  margin: 0.6rem 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
