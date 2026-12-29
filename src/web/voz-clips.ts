@@ -1,3 +1,4 @@
+import { beginVoice, isVoiceActive } from './voice-activity';
 import manifestJson from './voz-manifest.json';
 
 const manifest: Record<string, string> = manifestJson;
@@ -8,6 +9,16 @@ let generation = 0;
 let playing: AudioBufferSourceNode[] = [];
 /** Cuándo termina lo último que se programó, en el reloj del audio. */
 let busyUntil = 0;
+/** Cómo dar por terminada cada voz pedida o sonando. */
+let endings: (() => void)[] = [];
+const track = (maxMs?: number) => {
+  const end = beginVoice(maxMs);
+  endings.push(end);
+  return () => {
+    end();
+    endings = endings.filter((e) => e !== end);
+  };
+};
 
 export function clipsFor(text: string): string[] | null {
   const whole = clip(text);
@@ -89,6 +100,8 @@ export function stopClips(): void {
   }
   playing = [];
   busyUntil = 0;
+  for (const end of endings) end();
+  endings = [];
 }
 
 /** Los clips ya van casi al máximo: sin limitador, subir la ganancia en alberca los satura. */
@@ -106,6 +119,7 @@ function limiter(ctx: AudioContext): AudioNode {
 
 export function playClips(ctx: AudioContext, urls: string[], gain: number, onFail: () => void): void {
   const mine = generation;
+  const end = track();
   const load = async (url: string) => ctx.decodeAudioData(await clipBytes(url));
   void (async () => {
     try {
@@ -125,8 +139,11 @@ export function playClips(ctx: AudioContext, urls: string[], gain: number, onFai
         at += buffer.duration;
       }
       busyUntil = at;
+      setTimeout(end, (at - ctx.currentTime) * 1000);
     } catch {
+      // Primero la voz del sistema y luego `end`: entre una y otra no hay silencio.
       if (mine === generation) onFail();
+      end();
     }
   })();
 }
@@ -136,27 +153,33 @@ const CUE_LATE_MS = 300;
 /** Lo que puede esperar a que acabe un número o un «¡Vamos!». */
 const CUE_WAIT_S = 0.5;
 
-/** Palabra de movimiento: no corta lo que se está diciendo y, si no llega a tiempo, se calla. */
-export function playCue(ctx: AudioContext, url: string, gain: number): void {
+/**
+ * Palabra de movimiento: no corta lo que se está diciendo y, si no llega a tiempo, se calla. Con `onlyIfIdle` se calla
+ * también si hay otra voz pedida o sonando. Devuelve los segundos que sonará; 0 si se calló.
+ */
+export async function playCue(ctx: AudioContext, url: string, gain: number, onlyIfIdle = false): Promise<number> {
   const mine = generation;
   const asked = Date.now();
-  void (async () => {
-    try {
-      if (ctx.state === 'suspended') await ctx.resume();
-      const buffer = await ctx.decodeAudioData(await clipBytes(url));
-      const wait = Math.max(0, busyUntil - ctx.currentTime);
-      if (mine !== generation || Date.now() - asked > CUE_LATE_MS || wait > CUE_WAIT_S) return;
-      const volume = ctx.createGain();
-      volume.gain.value = gain;
-      volume.connect(gain > 1 ? limiter(ctx) : ctx.destination);
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(volume);
-      source.start(ctx.currentTime + wait);
-      playing.push(source);
-      busyUntil = ctx.currentTime + wait + buffer.duration;
-    } catch {
-      /* sin audio: la figura y el texto siguen marcando la fase */
-    }
-  })();
+  if (onlyIfIdle && isVoiceActive()) return 0;
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+    const buffer = await ctx.decodeAudioData(await clipBytes(url));
+    const wait = Math.max(0, busyUntil - ctx.currentTime);
+    if (mine !== generation || Date.now() - asked > CUE_LATE_MS || wait > CUE_WAIT_S) return 0;
+    if (onlyIfIdle && isVoiceActive()) return 0;
+    const volume = ctx.createGain();
+    volume.gain.value = gain;
+    volume.connect(gain > 1 ? limiter(ctx) : ctx.destination);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(volume);
+    source.start(ctx.currentTime + wait);
+    playing.push(source);
+    busyUntil = ctx.currentTime + wait + buffer.duration;
+    setTimeout(track(), (wait + buffer.duration) * 1000);
+    return buffer.duration;
+  } catch {
+    /* sin audio: la figura y el texto siguen marcando la fase */
+    return 0;
+  }
 }

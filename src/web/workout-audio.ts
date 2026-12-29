@@ -1,3 +1,4 @@
+import { beginVoice } from './voice-activity';
 import { isTrackActive } from './audio-engine/active';
 import { buzz } from './vibration';
 import { clipsFor, playClips, playCue, stopClips } from './voz-clips';
@@ -34,6 +35,8 @@ type ToneOptions = {
 
 let audioCtx: AudioContext | null = null;
 let speechTimer: ReturnType<typeof setTimeout> | null = null;
+/** Da por terminada la frase de la voz del sistema. */
+let endSynth: (() => void) | null = null;
 let mediaSessionToken = 0;
 let currentMediaMeta: { title: string; artist: string; album: string } | null = null;
 
@@ -229,7 +232,7 @@ export function speakCue(word: string, profile: AudioProfile = loadAudioProfile(
   const url = clipsFor(word)?.[0];
   const ctx = url ? getContext() : null;
   if (!url || !ctx || typeof ctx.createBufferSource !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
-  playCue(ctx, url, profile === 'pool' ? 1.6 : 1);
+  void playCue(ctx, url, profile === 'pool' ? 1.6 : 1);
 }
 
 function speakSynth(text: string, profile: AudioProfile): void {
@@ -245,6 +248,9 @@ function speakSynth(text: string, profile: AudioProfile): void {
       speechTimer = null;
     }
     const synth = window.speechSynthesis;
+    const end = beginVoice();
+    endSynth?.();
+    endSynth = end;
     const run = () => {
       speechTimer = null;
       try {
@@ -255,8 +261,11 @@ function speakSynth(text: string, profile: AudioProfile): void {
           u.volume = 1;
           u.pitch = 1.05;
         }
+        u.onend = end;
+        u.onerror = end;
         synth.speak(u);
       } catch {
+        end();
         // síntesis de voz no disponible
       }
     };
@@ -277,6 +286,8 @@ export function stopSpeech(): void {
 }
 
 function stopSynth(): void {
+  endSynth?.();
+  endSynth = null;
   if (speechTimer !== null) {
     clearTimeout(speechTimer);
     speechTimer = null;
