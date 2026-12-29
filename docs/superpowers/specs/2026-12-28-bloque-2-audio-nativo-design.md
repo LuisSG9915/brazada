@@ -39,6 +39,23 @@ Cuatro dudas pueden cambiar el diseño. Se responden antes de construir lo demá
 - Abre una página local mínima, sin cuenta, que usa el plugin y reproduce clips de voz.
 - Instalarla pide permiso de Luis. Si falla la 1 o la 3, en cualquiera de sus dos mediciones, se detiene el bloque y se decide de nuevo. Si falla la 2, el control se ofrece solo con música.
 
+### Resultados (29 de diciembre de 2026)
+
+Teléfono de Luis, Android 16, WebView 159, Media3 1.11.2. **Las cuatro pasan: el diseño sigue.**
+
+| Pregunta | Resultado |
+| --- | --- |
+| 1. Botones con música, bloqueado | Pausa, seguir, siguiente y anterior llegaron a la página. La otra app de música no cambió |
+| 2. Botones con silencio y voz, bloqueado | Pausa, seguir y siguiente llegaron |
+| 3. Voz encima, pantalla encendida | 6 clips en 1 minuto, 2 ms de retraso máximo, sin pausas |
+| 3. Voz encima, bloqueado | 25 clips en 4 minutos, 40 ms de retraso máximo, sin pausas. Luis oyó música y voz a la vez |
+| 4. Una hora bloqueado | Sonando en las 12 mediciones, una cada 5 minutos |
+
+- Al pausar se soltó el wake lock de ExoPlayer. El servicio siguió en primer plano unos segundos después: hay que sacarlo y cerrarlo como dice el apartado 1.
+- Al desconectarse unos audífonos Bluetooth, la pista se pausó y a la página le llegó una pausa, como si se tocara el botón.
+- La app 1.11 instalada tiene la firma de la llave local: la 1.12 se puede instalar encima.
+- El teléfono estaba en el cargador, con Android en modo «sin cargador» simulado. Falta medir la batería de verdad, en la noche de 8 horas.
+
 ## 1. Plugin nativo
 
 Kotlin, en `android/app/src/main/java/app/brazada/`, con la misma convención que `RestTimer`:
@@ -67,7 +84,8 @@ onCommand(fn: (c: 'play' | 'pause' | 'next' | 'previous') => void): () => void;
   aunque la web no la mande.
 - **Batería:** la CPU se mantiene despierta solo mientras suena. Al pausar se suelta en ese momento, el servicio deja de estar en primer plano y, si pasan 10
   minutos en pausa, se cierra. Ese margen permite seguir desde los audífonos.
-- **Audífonos desconectados:** `setHandleAudioBecomingNoisy(true)`. La pista se pausa y no sigue por el altavoz. Al entrenar se pausa la música, no la rutina.
+- **Audífonos desconectados:** `setHandleAudioBecomingNoisy(true)`. La pista se pausa y no sigue por el altavoz. Al entrenar, unos audífonos
+  Bluetooth pueden mandar además una pausa como la del botón, y entonces se pausa la rutina completa. Se deja así: no se distingue de un toque.
 - **Volumen con la voz:** la rampa corre en el servicio; la web manda dos órdenes por voz.
 - **Rutas:** solo acepta `^/audio/[a-z0-9-]+-[a-f0-9]{8}\.m4a$` y la une al dominio de la app. Cualquier otra cosa da `no_disponible`.
 - **Caché propio** de 80 MB en `cacheDir`, que borra lo menos usado. La primera vez necesita conexión; después, no.
