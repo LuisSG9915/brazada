@@ -18,6 +18,7 @@ import { scheduleWatchMerge } from '../health-connect';
 import {
   clearWorkoutMediaSession,
   loadAudioProfile,
+  canUseMediaKeys,
   loadMediaKeys,
   loadSoundMode,
   loadVibrate,
@@ -729,16 +730,18 @@ export function ReproductorPiscina({ draft, onDone }: { draft: SwimDraft; onDone
             {vibrates ? 'Vibrar: sí' : 'Vibrar'}
           </button>
         )}
-        <button
-          type="button"
-          class={`pool-toggle${mediaKeys ? ' is-on' : ''}`}
-          aria-pressed={mediaKeys}
-          aria-label="Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)"
-          title="Pausa la música de otras apps"
-          onClick={toggleMediaKeys}
-        >
-          {mediaKeys ? 'Audífonos: sí' : 'Audífonos'}
-        </button>
+        {canUseMediaKeys() && (
+          <button
+            type="button"
+            class={`pool-toggle${mediaKeys ? ' is-on' : ''}`}
+            aria-pressed={mediaKeys}
+            aria-label="Controlar con audífonos y pantalla bloqueada (pausa la música de otras apps)"
+            title="Pausa la música de otras apps"
+            onClick={toggleMediaKeys}
+          >
+            {mediaKeys ? 'Audífonos: sí' : 'Audífonos'}
+          </button>
+        )}
       </div>
 
       {splashLock && (

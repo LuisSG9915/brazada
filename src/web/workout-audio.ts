@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { beginVoice } from './voice-activity';
 import { isTrackActive } from './audio-engine/active';
 import { buzz } from './vibration';
@@ -310,7 +311,14 @@ function stopSynth(): void {
 let keepAliveAudio: HTMLAudioElement | null = null;
 let silentWavUri: string | null = null;
 
+/**
+ * En la app de Android la web no aparece entre los controles multimedia del sistema: los botones le llegan a otra app.
+ * Allí harán falta los controles nativos (Bloque 2 de docs/superpowers/specs/2026-12-28-bloque-1-audio-design.md).
+ */
+export const canUseMediaKeys = (): boolean => !Capacitor.isNativePlatform();
+
 export function loadMediaKeys(): boolean {
+  if (!canUseMediaKeys()) return false;
   try {
     return localStorage.getItem(PLAYER_MEDIA_KEYS_KEY) === '1';
   } catch {

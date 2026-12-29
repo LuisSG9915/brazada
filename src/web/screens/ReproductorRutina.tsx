@@ -58,6 +58,7 @@ import { ReproductorPiscina } from './ReproductorPiscina';
 import {
   clearWorkoutMediaSession,
   loadAudioProfile,
+  canUseMediaKeys,
   loadMediaKeys,
   REST_END,
   REST_START,
@@ -2137,10 +2138,12 @@ export function ReproductorRutina({
               <input type="checkbox" checked={audioProfile === 'pool'} onChange={toggleAudioProfile} /> Silbato fuerte,
               para alberca o lugares ruidosos
             </label>
-            <label class="switch-row">
-              <input type="checkbox" checked={mediaKeys} onChange={toggleMediaKeys} /> Controlar con audífonos y
-              pantalla bloqueada (pausa la música de otras apps)
-            </label>
+            {canUseMediaKeys() && (
+              <label class="switch-row">
+                <input type="checkbox" checked={mediaKeys} onChange={toggleMediaKeys} /> Controlar con audífonos y
+                pantalla bloqueada (pausa la música de otras apps)
+              </label>
+            )}
           </div>
         </details>
       </header>
@@ -2154,9 +2157,12 @@ export function ReproductorRutina({
       </div>
 
       {music.problem && phase !== 'summary' && (
-        <p class="banner" role="status">
-          {music.problem}
-        </p>
+        <div class="banner" role="status">
+          <p>{music.problem}</p>
+          <button type="button" class="btn" onClick={music.retry}>
+            Reanudar música
+          </button>
+        </div>
       )}
 
       {phase !== 'summary' && <HeartRatePill hr={hr} />}

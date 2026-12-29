@@ -42,6 +42,8 @@ export type WorkoutMusicControls = {
   volume: number;
   setVolume(v: number): void;
   problem: string | null;
+  /** Pone la pista elegida desde donde iba. */
+  retry(): void;
 };
 
 /** Música de fondo de la rutina: suena mientras corre, se pausa con ella y baja cuando habla la voz. */
@@ -84,6 +86,9 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
   useEffect(() => {
     void engine.stop();
     const off = engine.subscribe((s) => {
+      // Con la rutina en marcha nadie pidió pausa: la cortó el sistema, y a veces la devuelve solo.
+      if (s.status === 'paused' && live.current.running) setProblem('Otra app o una llamada pausó la música.');
+      if (s.status === 'playing') setProblem(null);
       if (s.status !== 'error') return;
       setProblem(problemOf(s));
       release();
@@ -110,6 +115,11 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
     void engine.stop({ fadeMs: END_FADE_MS });
   }, [o.finished]);
 
+  const retry = () => {
+    const track = tracks.find((t) => t.id === trackId);
+    if (track && live.current.running) void start(track);
+  };
+
   return {
     tracks,
     trackId,
@@ -123,8 +133,7 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
         return;
       }
       // Tocar la misma pista reintenta; una distinta la pone el efecto.
-      const same = id === trackId && tracks.find((t) => t.id === id);
-      if (same && live.current.running) void start(same);
+      if (id === trackId) retry();
     },
     volume,
     setVolume(v) {
@@ -133,5 +142,6 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
       duck.current?.setBase(v);
     },
     problem,
+    retry,
   };
 }

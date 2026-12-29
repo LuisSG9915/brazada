@@ -232,6 +232,43 @@ it('si el navegador pide un toque, lo explica', async () => {
   expect(h.result.current.problem).toBe('Toca la pista para que empiece a sonar.');
 });
 
+/** Una llamada u otra app con sonido: el sistema pausa el audio sin avisar a la rutina. */
+const interrupt = () =>
+  act(async () => {
+    const [el] = sounding;
+    sounding.delete(el!);
+    el!.dispatchEvent(new Event('pause'));
+  });
+
+it('si otra app corta la música lo dice, y se puede reanudar donde iba', async () => {
+  remember('marea');
+  const h = mount({ running: true });
+  await flush();
+  await interrupt();
+  expect(h.result.current.problem).toBe('Otra app o una llamada pausó la música.');
+  await act(async () => h.result.current.retry());
+  await flush();
+  expect(h.result.current.problem).toBeNull();
+  expect(now()).toEqual(['marea-1234abcd.m4a']);
+  expect((await engine.getState()).status).toBe('playing');
+});
+
+it('si vuelve sola, el aviso se quita; y pausar la rutina no lo muestra', async () => {
+  remember('marea');
+  const h = mount({ running: true });
+  await flush();
+  const [el] = sounding;
+  await interrupt();
+  sounding.add(el!);
+  Object.defineProperty(el!, 'paused', { configurable: true, value: false });
+  await act(async () => void el!.dispatchEvent(new Event('playing')));
+  expect(h.result.current.problem).toBeNull();
+  h.set({ running: false });
+  await flush();
+  expect(h.result.current.problem).toBeNull();
+  delete (el as { paused?: boolean }).paused;
+});
+
 const draft = {
   date: '2026-12-10',
   workout: {
@@ -282,4 +319,16 @@ it('en la rutina: empezar la pone, pausar la pausa y si falla se puede seguir en
   fireEvent.click(screen.getByRole('button', { name: /Seguir|Continuar|Reanudar/ }));
   expect(await screen.findByText('No se pudo cargar la música. Tu rutina sigue.')).toBeTruthy();
   expect(screen.getByRole('button', { name: /Pausar/ })).toBeTruthy();
+});
+
+it('en la pantalla, el aviso trae un botón para reanudar', async () => {
+  remember('marea');
+  await openPlayer();
+  fireEvent.click(screen.getByRole('button', { name: /Empezar 40 s/ }));
+  await vi.waitFor(() => expect(now()).toEqual(['marea-1234abcd.m4a']));
+  await interrupt();
+  expect(screen.getByText('Otra app o una llamada pausó la música.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Reanudar música' }));
+  await vi.waitFor(() => expect(now()).toEqual(['marea-1234abcd.m4a']));
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Reanudar música' })).toBeNull());
 });
