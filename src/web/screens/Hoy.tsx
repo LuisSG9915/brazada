@@ -53,6 +53,7 @@ import { updateWidget } from '../widget';
 import { widgetPayload } from '../../shared/widget';
 import { StreakBadge, WeekStreakBadge } from '../components/StreakBadge';
 import { loadTrainingWeek, type TrainingWeek } from '../db/training-week';
+import { rememberWeekPlans, weekHasActivity } from '../db/week-plan';
 import { isGentleMode } from '../gentle-mode';
 import { MoodSupportCard } from '../components/MoodSupportCard';
 import { ReCribado } from '../components/ReCribado';
@@ -221,6 +222,15 @@ export function Hoy() {
       .then(setTrainingWeek)
       .catch(() => undefined);
   }, [day, tp]);
+  useEffect(() => {
+    void rememberWeekPlans(todayLocal());
+  }, [tp]);
+  const [weekActive, setWeekActive] = useState(false);
+  useEffect(() => {
+    void weekHasActivity(todayLocal())
+      .then(setWeekActive)
+      .catch(() => undefined);
+  }, [day]);
   const tali = useTali();
   useEffect(() => {
     if (settled) void refreshTali();
@@ -701,7 +711,7 @@ export function Hoy() {
           <MoodSupportCard />
           <ReCribado onlyWhenDue />
 
-          {date === today && day.avg7.kcal > 0 && weekReviewDue(today) && (
+          {date === today && (day.avg7.kcal > 0 || weekActive) && weekReviewDue(today) && (
             <a class="card week-link" href="/revision">
               <strong>Tu resumen semanal está listo</strong>
               <span class="muted">Mira tu semana y elige tus metas →</span>

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 import { mondayOf } from '../../src/shared/tdee';
@@ -1322,5 +1322,33 @@ describe('la fecha que se ve es la fecha en la que se registra', () => {
     const n = calls();
     window.dispatchEvent(new Event('brazada:data-pulled'));
     await waitFor(() => expect(calls()).toBeGreaterThan(n));
+  });
+});
+
+describe('tarjeta del resumen semanal', () => {
+  const SUNDAY = '2026-12-13';
+  const open = async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${SUNDAY}T12:00:00`));
+    apiJson.mockResolvedValue({ ...day, date: SUNDAY, avg7: { kcal: 0, protein_g: 0 } });
+    render(<Hoy />);
+    await screen.findByText('Faltan 38 g de proteína');
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sale sin comidas si hubo un entreno', async () => {
+    await localDb
+      .table('workout')
+      .put({ id: 'w1', local_date: '2026-12-10', kind: 'gym', activity: 'fuerza', duration_min: 40 });
+    await open();
+    expect(await screen.findByText('Tu resumen semanal está listo')).toBeTruthy();
+  });
+
+  it('no sale si la semana está vacía', async () => {
+    await open();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Tu resumen semanal está listo')).toBeNull();
   });
 });
