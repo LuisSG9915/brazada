@@ -11,7 +11,9 @@ import { formatHours } from '../../shared/sleep';
 import { Mascot } from '../components/Mascot';
 import { getMascotName } from '../mascot-name';
 import { notifyTali, PROGRESS_CACHE_KEY as CACHE_KEY } from '../tali';
-import { markWeekReviewSeen } from '../week-review-seen';
+import { markWeekReviewSeen, reviewEnd } from '../week-review-seen';
+import { loadWeekCheck, type WeekCheck } from '../db/week-plan';
+import { PlanVsDone } from '../components/PlanVsDone';
 import { weekKey, getReflection, saveReflection } from '../week-notes';
 import { WeekGoalsEditor } from '../components/WeekGoalsCard';
 import { IconBack } from '../components/Icons';
@@ -60,6 +62,14 @@ async function localWeeklyExtras(end: string): Promise<WeeklyReviewExtras> {
   }
 }
 
+type SavedProgress = Progress & WeeklyReviewExtras;
+/** Lo guardado, sin los días posteriores a `end`. Los promedios del servidor eran de otra semana: se recalculan. */
+function until(saved: SavedProgress | undefined, end: string): SavedProgress | undefined {
+  if (!saved || saved.end <= end) return saved;
+  const { avg_sleep_h: _s, swim_m: _m, waist_delta_cm: _w, ...rest } = saved;
+  return { ...rest, end, days: saved.days.filter((d) => d.date <= end) };
+}
+
 export function Revision() {
   const gentle = isGentleMode();
   const units = getUnits();
@@ -68,6 +78,14 @@ export function Revision() {
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [coach, setCoach] = useState<string[] | null>(null);
+  const today = todayLocal();
+  const end = reviewEnd(today);
+  const [check, setCheck] = useState<WeekCheck | null>(null);
+  const readWeek = () =>
+    void loadWeekCheck(today)
+      .then(setCheck)
+      .catch(() => undefined);
+  useEffect(readWeek, []);
 
   useEffect(() => {
     let off = false;
@@ -85,9 +103,12 @@ export function Revision() {
     let off = false;
     (async () => {
       try {
-        const p = await apiJson<Progress & WeeklyReviewExtras>(`/api/progress/${todayLocal()}`);
-        await localDb.meta.put({ key: CACHE_KEY, value: p });
-        notifyTali();
+        const p = await apiJson<Progress & WeeklyReviewExtras>(`/api/progress/${end}`);
+        // Lo guardado es «hasta hoy» para Progreso y Tali: la semana pasada no lo reemplaza.
+        if (end === today) {
+          await localDb.meta.put({ key: CACHE_KEY, value: p });
+          notifyTali();
+        }
         const localExtras = await localWeeklyExtras(p.end);
         const extras: WeeklyReviewExtras = {
           avg_sleep_h: p.avg_sleep_h ?? localExtras.avg_sleep_h ?? null,
@@ -100,7 +121,7 @@ export function Revision() {
           setTdeeStatus(p.tdee_status ?? null);
         }
       } catch {
-        const cached = (await localDb.meta.get(CACHE_KEY))?.value as (Progress & WeeklyReviewExtras) | undefined;
+        const cached = until((await localDb.meta.get(CACHE_KEY))?.value as SavedProgress | undefined, end);
         const localExtras = cached ? await localWeeklyExtras(cached.end) : {};
         const extras: WeeklyReviewExtras = cached
           ? {
@@ -177,6 +198,8 @@ export function Revision() {
   }
   const mood = r.loggedDays >= 5 ? 'happy' : r.loggedDays > 0 ? 'swim' : 'rest';
   const weightDelta = r.weight_delta_kg ?? r.weightDeltaKg;
+  /** Domingo o lunes: los 7 días son la semana de calendario. */
+  const weekClosed = weekKey(end) === r.start;
   return (
     <main class="screen-enter">
       {head}
@@ -191,13 +214,18 @@ export function Revision() {
           <p class="muted">
             {formatShortDateEs(r.start)} – {formatShortDateEs(r.end)}
           </p>
-          <ul class="week-highlights">
-            {r.highlights.map((h) => (
-              <li key={h}>{h}</li>
-            ))}
-          </ul>
+          {r.empty ? (
+            <p>Todavía no hay nada de esta semana. Tus metas y tu reflexión siguen aquí.</p>
+          ) : (
+            <ul class="week-highlights">
+              {r.highlights.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
+      {check && <PlanVsDone check={check} today={today} onChanged={readWeek} />}
       {coach && (
         <section class="card" aria-label="Resumen del coach">
           <h2>Resumen del coach</h2>
@@ -208,79 +236,89 @@ export function Revision() {
           </ul>
         </section>
       )}
-      <section class="card" aria-label="Números">
-        <h2>Los números</h2>
-        <dl class="week-stats">
-          <dt>Días registrados</dt>
-          <dd>
-            <span class="num">{r.loggedDays}</span>/7
-            <Delta now={r.loggedDays} before={r.prev?.loggedDays} />
-          </dd>
-          {!gentle && r.avgKcal != null && (
-            <>
-              <dt>Calorías por día</dt>
-              <dd>
-                <span class="num">{r.avgKcal}</span> kcal
-                {r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}
-              </dd>
-            </>
-          )}
-          {r.avgProtein != null && (
-            <>
-              <dt>Proteína por día</dt>
-              <dd>
-                <span class="num">{Math.round(r.avgProtein)}</span> g
-                {r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}
-              </dd>
-            </>
-          )}
-          <dt>Entrenos</dt>
-          <dd>
-            <span class="num">{r.workouts}</span>
-            <Delta now={r.workouts} before={r.prev?.workouts} />
-          </dd>
-          {r.swim_m != null && r.swim_m > 0 && (
-            <>
-              <dt>Natación</dt>
-              <dd>
-                <span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}
-              </dd>
-            </>
-          )}
-          {r.avg_sleep_h != null && (
-            <>
-              <dt>Sueño promedio</dt>
-              <dd>
-                <span class="num">{formatHours(r.avg_sleep_h)}</span>
-              </dd>
-            </>
-          )}
-          {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (
-            <>
-              <dt>Tendencia de peso</dt>
-              <dd>
-                {r.weight_ema_kg != null && (
-                  <>
-                    <span class="num">{weightOut(r.weight_ema_kg, units)}</span> {weightUnit(units)}
-                  </>
-                )}
-                {weightDelta != null && (
-                  <span class={r.weight_ema_kg != null ? 'muted' : ''}>
-                    {r.weight_ema_kg != null ? ' (' : ''}
-                    <span class="num">
-                      {weightDelta > 0 ? '+' : ''}
-                      {weightOut(weightDelta, units)}
-                    </span>{' '}
-                    {weightUnit(units)}
-                    {r.weight_ema_kg != null ? ')' : ''}
-                  </span>
-                )}
-              </dd>
-            </>
-          )}
-        </dl>
-      </section>
+      {!r.empty && (
+        <section class="card" aria-label="Números">
+          <h2>Los números</h2>
+          <p class="muted">
+            {weekClosed ? 'Semana' : 'Últimos 7 días'} · {formatShortDateEs(r.start)} – {formatShortDateEs(r.end)}
+          </p>
+          <dl class="week-stats">
+            {r.loggedDays > 0 && (
+              <>
+                <dt>Días registrados</dt>
+                <dd>
+                  <span class="num">{r.loggedDays}</span>/7
+                  <Delta now={r.loggedDays} before={r.prev?.loggedDays} />
+                </dd>
+              </>
+            )}
+            {!gentle && r.avgKcal != null && (
+              <>
+                <dt>Calorías por día</dt>
+                <dd>
+                  <span class="num">{r.avgKcal}</span> kcal
+                  {r.targets && <span class="muted"> · meta {Math.round(r.targets.kcal)}</span>}
+                </dd>
+              </>
+            )}
+            {r.avgProtein != null && (
+              <>
+                <dt>Proteína por día</dt>
+                <dd>
+                  <span class="num">{Math.round(r.avgProtein)}</span> g
+                  {r.targets && <span class="muted"> · meta {Math.round(r.targets.protein_g)}</span>}
+                </dd>
+              </>
+            )}
+            <dt>Entrenos</dt>
+            <dd>
+              <span class="num">{r.workouts}</span>
+              <Delta now={r.workouts} before={r.prev?.workouts} />
+            </dd>
+            {r.swim_m != null && r.swim_m > 0 && (
+              <>
+                <dt>Natación</dt>
+                <dd>
+                  <span class="num">{mToSwim(r.swim_m)}</span> {swimUnit()}
+                </dd>
+              </>
+            )}
+            {r.avg_sleep_h != null && (
+              <>
+                <dt>Sueño promedio</dt>
+                <dd>
+                  <span class="num">{formatHours(r.avg_sleep_h)}</span>
+                </dd>
+              </>
+            )}
+            {!gentle && (r.weight_ema_kg != null || weightDelta != null) && (
+              <>
+                <dt>Tendencia de peso</dt>
+                <dd>
+                  {r.weight_ema_kg != null && (
+                    <>
+                      <span class="num">{weightOut(r.weight_ema_kg, units)}</span> {weightUnit(units)}
+                    </>
+                  )}
+                  {weightDelta != null && (
+                    <span class={r.weight_ema_kg != null ? 'muted' : ''}>
+                      {r.weight_ema_kg != null ? ' (' : ''}
+                      <span class="num">
+                        {weightDelta > 0 ? '+' : ''}
+                        {weightOut(weightDelta, units)}
+                      </span>{' '}
+                      {weightUnit(units)}
+                      {r.weight_ema_kg != null ? ')' : ''}
+                    </span>
+                  )}
+                </dd>
+              </>
+            )}
+          </dl>
+        </section>
+      )}
       {!gentle &&
+        r.loggedDays > 0 &&
         tdeeStatus &&
         (() => {
           const copy = tdeeStatusCopy(tdeeStatus);

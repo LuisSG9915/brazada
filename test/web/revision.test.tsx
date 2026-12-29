@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 
@@ -18,8 +18,15 @@ const progress = {
   weights: [],
   totals: { logged_days: 14, workouts: 1, swim_m: 0 },
 };
-let reply: () => Promise<any>;
-vi.mock('../../src/web/api', () => ({ apiJson: () => reply(), apiFetch: vi.fn() }));
+let reply: (path: string) => Promise<any>;
+const asked: string[] = [];
+vi.mock('../../src/web/api', () => ({
+  apiJson: (path: string) => {
+    asked.push(path);
+    return reply(path);
+  },
+  apiFetch: vi.fn(),
+}));
 import { Revision } from '../../src/web/screens/Revision';
 import { localDb } from '../../src/web/db/local';
 
@@ -92,4 +99,103 @@ it('muestra sueño promedio, metros nadados, tendencia de peso EMA y acción sug
   const next = screen.getByLabelText('Para la próxima semana');
   expect(next.textContent).toMatch(/Acción sugerida:/);
   expect(next.textContent).toMatch(/Acuéstate 30 minutos antes/);
+});
+
+describe('fechas y semanas sin comida', () => {
+  const at = (date: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${date}T12:00:00`));
+    asked.length = 0;
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    setOnline(true);
+    localStorage.clear();
+  });
+  /** 28 días hasta `end`; los entrenos, por fecha. */
+  const until = (end: string, workouts: string[] = [], meals = 0) => ({
+    ...progress,
+    end,
+    days: Array.from({ length: 28 }, (_, i) => {
+      const date = addDays(end, i - 27);
+      return { date, kcal: 0, protein_g: 0, meals, workouts: workouts.includes(date) ? 1 : 0 };
+    }),
+  });
+  const serve = (workouts: string[] = [], meals = 0) => {
+    reply = async (path) => {
+      const end = /progress\/(.+)$/.exec(path)?.[1];
+      return end ? until(end, workouts, meals) : { lines: null };
+    };
+  };
+  const section = async (name: string) => (await screen.findByLabelText(name)).textContent!;
+
+  it.each([
+    ['2026-12-29', 'Últimos 7 días · 23 dic – 29 dic', 'Lunes a domingo · 28 dic – 3 ene · en curso'],
+    ['2026-12-27', 'Semana · 21 dic – 27 dic', 'Lunes a domingo · 21 dic – 27 dic'],
+    ['2026-12-28', 'Semana · 21 dic – 27 dic', 'Lunes a domingo · 21 dic – 27 dic'],
+  ])('%s: cada bloque dice sus fechas', async (today, numbers, plan) => {
+    at(today);
+    serve(['2026-12-24']);
+    render(<Revision />);
+    expect(await section('Números')).toContain(numbers);
+    expect(await section('Planeado y hecho')).toContain(plan);
+  });
+
+  it('el lunes pide la semana que terminó y no la guarda como la última', async () => {
+    at('2026-12-28');
+    serve(['2026-12-21']);
+    render(<Revision />);
+    expect(await screen.findByText('1 entreno en 1 día')).toBeTruthy();
+    expect(asked).toContain('/api/progress/2026-12-27');
+    expect(await localDb.meta.get('progress:last')).toBeUndefined();
+  });
+
+  it('el lunes sin conexión usa lo guardado, sin contar hoy', async () => {
+    at('2026-12-28');
+    await localDb.meta.put({ key: 'progress:last', value: until('2026-12-28', ['2026-12-21', '2026-12-28']) });
+    reply = async () => {
+      throw new Error('offline');
+    };
+    render(<Revision />);
+    expect(await screen.findByText('1 entreno en 1 día')).toBeTruthy();
+    expect(await section('Números')).toContain('21 dic – 27 dic');
+  });
+
+  it('sin comidas no habla de comida', async () => {
+    at('2026-12-27');
+    reply = async (path) => {
+      const end = /progress\/(.+)$/.exec(path)?.[1];
+      return end
+        ? {
+            ...until(end, ['2026-12-22', '2026-12-24']),
+            tdee_status: {
+              confidence: 'baja',
+              valid_weeks: 0,
+              is_adaptive: false,
+              tdee_kcal: 2300,
+              week_logged_days: 0,
+              week_weigh_ins: 0,
+              min_logged_days: 5,
+              min_weigh_ins: 2,
+            },
+          }
+        : { lines: null };
+    };
+    const { container } = render(<Revision />);
+    expect(await screen.findByText('2 entrenos en 2 días')).toBeTruthy();
+    container.querySelector('.week-planner')!.remove(); // el editor de metas sí ofrece metas de comida
+    expect(container.textContent).not.toMatch(/comida|proteína|calorías|kcal|días registrados/i);
+  });
+
+  it('una semana vacía lo dice, y deja metas y reflexión', async () => {
+    at('2026-12-27');
+    serve();
+    render(<Revision />);
+    expect(
+      await screen.findByText('Todavía no hay nada de esta semana. Tus metas y tu reflexión siguen aquí.'),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Números')).toBeNull();
+    expect(screen.getByText('Tu reflexión')).toBeTruthy();
+    expect(screen.getByText('Tus metas para la próxima semana')).toBeTruthy();
+  });
 });

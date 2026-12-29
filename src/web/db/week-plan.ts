@@ -57,6 +57,8 @@ export type WeekCheck = {
   view: PlanVsDone | null;
   /** Se sabe qué tocaba los 7 días; si no, los que faltan salen de la semana actual. */
   exact: boolean;
+  /** La semana del perfil con la que se propone el ajuste. */
+  week: DayPlanEntry[];
   adjustment: WeekAdjustment | null;
 };
 
@@ -94,6 +96,7 @@ export async function loadWeekCheck(today: string): Promise<WeekCheck> {
     sunday: addDays(monday, 6),
     view: current.view.total > 0 ? current.view : null,
     exact: current.exact,
+    week: profile?.week ?? [],
     adjustment: null,
   };
   // Un plan o programa tiene su propia progresión: aquí solo se ajusta la semana del perfil.

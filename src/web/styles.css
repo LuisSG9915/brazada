@@ -3993,6 +3993,40 @@ main > .card h2 {
   flex-direction: column;
   gap: 0.25rem;
 }
+/* Planeado y hecho: día, sesión y cómo quedó. */
+.plan-vs-done {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.plan-vs-done li {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr auto;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.plan-vs-done li > :last-child {
+  text-align: right;
+}
+.week-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+}
+.week-adjust p {
+  margin: 0;
+}
+.week-adjust-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
 .week-stats {
   display: grid;
   grid-template-columns: max-content 1fr;
