@@ -143,9 +143,20 @@ declaración de `health`, que ya se usa). No bloquea la instalación directa.
 - **CI:** compila con R8 y corre las pruebas JVM, como hoy.
 - **Teléfono de Luis, antes de publicar:**
   - Las cuatro preguntas del apartado 0, ya con la app completa.
-  - «Toda la noche» hasta que se apague solo a las 8 horas, con la batería gastada anotada.
+  - 10 minutos sonando con la pantalla bloqueada, con la batería gastada anotada. Luis descartó la prueba de 8 horas por larga; el tope de 8 horas queda
+    comprobado solo con pruebas JVM.
   - Desconectar los audífonos, al dormir y al entrenar. Pausar y comprobar que la CPU queda libre.
   - Pausar, seguir y saltar desde audífonos y pantalla bloqueada, con y sin música.
   - Una llamada, una alarma y otra app de música.
   - Quitar la app de recientes al dormir y al entrenar.
   - Repetición de cada pista sin corte audible.
+
+### Resultados del APK 1.12 (29 de diciembre de 2026, Samsung SM-F731B, Android 17)
+
+- Se instaló sobre la 1.9 con la misma firma. La sesión y los permisos se conservaron.
+- **Fallo encontrado y corregido:** la app se cerraba al pausar un sonido con los botones del sistema (`Facade` se llamaba a sí misma sin fin).
+- Tres sonidos tocados seguidos: suena solo el último.
+- Pantalla bloqueada: 10 minutos sin corte, incluido el paso del final al principio de la pista. Pausa de 5 minutos con la CPU libre y el servicio en
+  primer plano; se reanudó sin desbloquear. Se apagó solo a la hora elegida (30 minutos) y el servicio se cerró. Teléfono con cable: no se midió la batería.
+- «Olas» suena sintético, según Luis. Se cambiará por una grabación real CC0, igual que «Lluvia».
+- Falta: rutina con botones, audífonos Bluetooth, llamada, otra app de música, quitar de recientes y cierre a los 10 minutos en pausa.

@@ -99,7 +99,9 @@ class AudioEngineService : MediaSessionService() {
                 if (playWhenReady && silent && controls?.playing == true) exo.play()
                 return send(if (playWhenReady) "play" else "pause")
             }
-            if (playWhenReady) resume {} else pause()
+            // `pause()` a secas sería el de esta fachada, que vuelve a llamar aquí sin fin.
+            val service = this@AudioEngineService
+            if (playWhenReady) service.resume {} else service.pause()
             return Futures.immediateVoidFuture()
         }
 
@@ -112,7 +114,7 @@ class AudioEngineService : MediaSessionService() {
 
         override fun handleStop(): ListenableFuture<*> {
             if (toWeb) return send("pause")
-            stop(0) {}
+            this@AudioEngineService.stop(0) {}
             return Futures.immediateVoidFuture()
         }
 
