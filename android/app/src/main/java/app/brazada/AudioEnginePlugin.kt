@@ -1,13 +1,17 @@
 package app.brazada
 
 import android.content.ComponentName
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.WebViewListener
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
@@ -17,7 +21,7 @@ import org.json.JSONObject
 class AudioEnginePlugin : Plugin() {
     /** La conexión arranca el servicio y lo sostiene mientras la app está abierta. */
     private var controller: ListenableFuture<MediaController>? = null
-    private val waiting = mutableListOf<(AudioEngineService?) -> Unit>()
+    private val orders = ServiceOrders({ AudioEngineService.instance }) { connect() }
 
     private val onState = { s: AudioEngineService.Snapshot -> notifyListeners("state", json(s)) }
     private val onCommand = { c: String -> notifyListeners("command", JSObject().put("action", c)) }
@@ -35,37 +39,33 @@ class AudioEnginePlugin : Plugin() {
         val id = call.getString("id")
         if (url == null || id == null) return@main call.resolve(json(FAILED))
         val track = AudioEngineService.Track(id, call.getString("title") ?: "", url, call.getString("kind") == "sleep")
-        withService { s ->
+        orders.run(opens = true) { s ->
             if (s == null) call.resolve(json(FAILED))
             else s.play(track, call.getBoolean("loop", true) ?: true, volume(call), ms(call.data, "sleepMs")) { answer(call) }
         }
     }
 
     @PluginMethod
-    fun pause(call: PluginCall) = main { AudioEngineService.instance?.pause(); answer(call) }
+    fun pause(call: PluginCall) = main { orders.run { it?.pause(); answer(call) } }
 
     @PluginMethod
     fun resume(call: PluginCall) = main {
-        val s = AudioEngineService.instance
-        if (s == null) answer(call) else s.resume { answer(call) }
+        orders.run { s -> if (s == null) answer(call) else s.resume { answer(call) } }
     }
 
     @PluginMethod
     fun stop(call: PluginCall) = main {
-        val s = AudioEngineService.instance
-        if (s == null) answer(call) else s.stop(ms(call.data, "fadeMs") ?: 0) { answer(call) }
+        orders.run { s -> if (s == null) answer(call) else s.stop(ms(call.data, "fadeMs") ?: 0) { answer(call) } }
     }
 
     @PluginMethod
     fun setVolume(call: PluginCall) = main {
-        AudioEngineService.instance?.setVolume(volume(call), ms(call.data, "fadeMs") ?: 0)
-        answer(call)
+        orders.run { it?.setVolume(volume(call), ms(call.data, "fadeMs") ?: 0); answer(call) }
     }
 
     @PluginMethod
     fun setSleepTimer(call: PluginCall) = main {
-        AudioEngineService.instance?.setSleepTimer(ms(call.data, "ms"))
-        answer(call)
+        orders.run { it?.setSleepTimer(ms(call.data, "ms")); answer(call) }
     }
 
     @PluginMethod
@@ -75,15 +75,32 @@ class AudioEnginePlugin : Plugin() {
     @PluginMethod
     fun setControls(call: PluginCall) = main {
         if (call.getBoolean("off", false) == true) {
-            AudioEngineService.instance?.setControls(null)
-            return@main call.resolve()
+            return@main orders.run { it?.setControls(null); call.resolve() }
         }
         val c = AudioEngineService.Controls(
             call.getString("title") ?: "", call.getString("subtitle") ?: "", call.getBoolean("playing", false) ?: false,
         )
         // Sin nada sonando no hace falta abrir el servicio solo para decir que está en pausa.
-        if (AudioEngineService.instance == null && !c.playing) return@main call.resolve()
-        withService { it?.setControls(c); call.resolve() }
+        orders.run(opens = c.playing) { it?.setControls(c); call.resolve() }
+    }
+
+    /** Aquí y no en `load`, porque Capacitor reemplaza la lista de avisos después de cargar los plugins. */
+    override fun handleOnStart() {
+        bridge.removeWebViewListener(page)
+        bridge.addWebViewListener(page)
+    }
+
+    private val page = object : WebViewListener() {
+        /** Se carga otra página (la sesión venció, se recargó): la rutina de la anterior ya no existe. */
+        override fun onPageStarted(webView: WebView) = main { orders.run { it?.endRoutine() } }
+
+        /** Android mató la página, por memoria casi siempre. Sin esto cerraría la app entera, con el sonido para dormir. */
+        override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
+            val a = activity ?: return false
+            // A la vista se abre de nuevo; de fondo espera a que la persona vuelva, para no gastar memoria otra vez.
+            if (a.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) a.recreate() else a.finish()
+            return true
+        }
     }
 
     /** La pantalla se cerró: la rutina termina y un sonido para dormir sigue. */
@@ -101,26 +118,21 @@ class AudioEnginePlugin : Plugin() {
         disconnect()
     }
 
-    private fun withService(use: (AudioEngineService?) -> Unit) {
-        AudioEngineService.instance?.let { return use(it) }
-        waiting += use
-        if (controller != null) return
+    private fun connect() {
         val token = SessionToken(context, ComponentName(context, AudioEngineService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         controller = future
         future.addListener({
             if (controller !== future) return@addListener
-            val service = if (runCatching { future.get() }.isSuccess) AudioEngineService.instance else null
-            if (service == null) disconnect()
-            val pending = waiting.toList()
-            waiting.clear()
-            pending.forEach { it(service) }
+            val ok = runCatching { future.get() }.isSuccess && AudioEngineService.instance != null
+            if (ok) orders.opened(true) else disconnect()
         }, ContextCompat.getMainExecutor(context))
     }
 
     private fun disconnect() {
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
+        orders.closed()
     }
 
     private fun main(run: () -> Unit) { bridge.executeOnMainThread(run) }

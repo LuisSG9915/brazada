@@ -1817,6 +1817,9 @@ export function ReproductorRutina({
         togglePause();
       } else if (phase === 'work' && timed && !timedRunning) {
         startTimedExercise();
+      } else if (music.problem) {
+        // La rutina sigue y solo se cortó la música.
+        music.retry();
       } else if (phase === 'work' && !timed) {
         setKick((k) => k + 1);
       }

@@ -59,6 +59,8 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
   live.current = { ...o, volume };
   const duck = useRef<Ducking | null>(null);
   const engine = getAudioEngine('workout');
+  /** Cambia con cada orden: lo que aún espera respuesta del reproductor ya no se aplica. */
+  const order = useRef(0);
 
   const release = () => {
     duck.current?.detach();
@@ -70,16 +72,19 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
   };
 
   async function start(track: AudioTrack) {
+    const mine = ++order.current;
     duck.current ??= attachDucking(engine, live.current.volume);
     const now = await engine.getState();
+    if (mine !== order.current) return;
     const level = duck.current?.volumeNow() ?? live.current.volume;
     let s: AudioEngineState;
     if (now.trackId === track.id && (now.status === 'paused' || now.status === 'playing')) {
       // Si se estaba apagando por el resumen, vuelve; y recupera el volumen que tenía si la voz la había bajado.
       s = await engine.resume();
+      if (mine !== order.current) return;
       if (s.status === 'playing') await engine.setVolume(level, 500);
     } else s = await engine.play({ track, loop: true, volume: level, sleepMs: null });
-    setProblem(problemOf(s));
+    if (mine === order.current) setProblem(problemOf(s));
   }
 
   // Un sonido para dormir no acompaña el entreno. Al salir, la música tampoco se queda.
@@ -96,6 +101,7 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
     });
     return () => {
       off();
+      order.current += 1;
       release();
       void engine.stop();
     };
@@ -105,11 +111,15 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
     const track = tracks.find((t) => t.id === trackId);
     if (!track || o.finished) return;
     if (o.running) void start(track);
-    else void engine.pause();
+    else {
+      order.current += 1;
+      void engine.pause();
+    }
   }, [o.running, o.finished, trackId]);
 
   useEffect(() => {
     if (!o.finished) return;
+    order.current += 1;
     // Primero se suelta: si no, al acabar la voz subiría el volumen a media bajada.
     release();
     void engine.stop({ fadeMs: END_FADE_MS });
@@ -128,6 +138,7 @@ export function useWorkoutMusic(o: { running: boolean; finished: boolean; mediaK
       setProblem(null);
       setTrackId(id);
       if (id == null) {
+        order.current += 1;
         release();
         void engine.stop().then(holdKeys);
         return;

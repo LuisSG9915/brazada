@@ -8,6 +8,8 @@ const h = vi.hoisted(() => {
     state: { status: 'idle', trackId: null as string | null, volume: 1, sleepAt: null, error: null },
     on: {} as Record<string, Set<(v: any) => void>>,
     controls: [] as any[],
+    /** Lo que tarda el puente en contestar qué suena. */
+    delay: 0,
     set(change: object) {
       x.state = { ...x.state, ...change };
       x.on.state?.forEach((fn) => fn(x.state));
@@ -37,7 +39,10 @@ vi.mock('@capacitor/core', async (orig) => ({
           stop: async () => h.set({ status: 'idle', trackId: null }),
           setVolume: async (o: any) => h.set({ volume: o.volume }),
           setSleepTimer: async () => h.state,
-          getState: async () => h.state,
+          getState: async () => {
+            if (h.delay) await new Promise((r) => setTimeout(r, h.delay));
+            return h.state;
+          },
           setControls: async (c: any) => void h.controls.push(c),
         },
 }));
@@ -52,6 +57,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   localStorage.setItem('brazada.player_music', 'marea');
   h.controls.length = 0;
+  h.delay = 0;
   h.set({ status: 'idle', trackId: null });
   await Promise.all(localDb.tables.map((t) => t.clear()));
   await localDb.meta.put({
@@ -104,4 +110,42 @@ it('al salir de la rutina suelta los botones y la música', async () => {
   v.unmount();
   await vi.waitFor(() => expect(h.state.status).toBe('idle'));
   await vi.waitFor(() => expect(h.controls.at(-1)).toEqual({ off: true }));
+});
+
+const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+
+it('salir mientras el reproductor contesta no deja la música sonando', async () => {
+  h.delay = 80;
+  const v = render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla' });
+  await wait(20);
+  v.unmount();
+  await wait(200);
+  expect(h.state.status).toBe('idle');
+});
+
+it('pausar mientras el reproductor contesta no deja la música sonando', async () => {
+  h.delay = 80;
+  render(<ReproductorRutina />);
+  await screen.findByRole('heading', { level: 2, name: 'Sentadilla' });
+  await wait(20);
+  await press('pause');
+  await wait(200);
+  expect(h.state.status).not.toBe('playing');
+  await press('play');
+  await wait(200);
+  expect(h.state.status).toBe('playing');
+});
+
+it('si otra app cortó la música, «sonar» desde los audífonos la reanuda sin pausar el descanso', async () => {
+  render(<ReproductorRutina />);
+  await vi.waitFor(() => expect(h.state.status).toBe('playing'));
+  fireEvent.click(await screen.findByRole('button', { name: /Terminé la serie/ }));
+  await screen.findByText('Descanso');
+  await act(async () => void h.set({ status: 'paused' }));
+  expect(screen.getByText('Se pausó la música.')).toBeTruthy();
+  await press('play');
+  await vi.waitFor(() => expect(h.state.status).toBe('playing'));
+  expect(h.controls.at(-1)).toMatchObject({ playing: true });
+  expect(screen.queryByText('Se pausó la música.')).toBeNull();
 });

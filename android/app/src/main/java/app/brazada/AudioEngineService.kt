@@ -70,6 +70,8 @@ class AudioEngineService : MediaSessionService() {
     /** A media orden: los pasos intermedios del reproductor no se cuentan a la web. */
     private var changing = false
     private var last = Snapshot()
+    /** Ya avisó de que se cierra. Una orden nueva lo vuelve a usar si Android aún no lo destruye. */
+    private var closed = false
 
     private val tick = Runnable { update() }
     private val close = Runnable { shutdown() }
@@ -92,7 +94,11 @@ class AudioEngineService : MediaSessionService() {
         }
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-            if (toWeb) return send(if (playWhenReady) "play" else "pause")
+            if (toWeb) {
+                // Otra app cortó el silencio con la rutina en marcha: se recupera, para que el botón siguiente sea «pausa».
+                if (playWhenReady && silent && controls?.playing == true) exo.play()
+                return send(if (playWhenReady) "play" else "pause")
+            }
             if (playWhenReady) resume {} else pause()
             return Futures.immediateVoidFuture()
         }
@@ -161,6 +167,7 @@ class AudioEngineService : MediaSessionService() {
     // ---- Órdenes de la web ----
 
     fun play(t: Track, loop: Boolean, volume: Float, sleepMs: Long?, done: () -> Unit) {
+        closed = false
         endStopping()
         settle()
         track = t
@@ -221,11 +228,19 @@ class AudioEngineService : MediaSessionService() {
 
     fun setControls(c: Controls?) {
         if (controls == c) return
+        closed = false
+        val toggled = controls?.playing != c?.playing
         controls = c
-        syncSilence()
+        syncSilence(toggled)
         showMetadata()
         facade.refresh()
         publish()
+    }
+
+    /** La página que llevaba la rutina ya no está. Un sonido para dormir no depende de ella. */
+    fun endRoutine() {
+        setControls(null)
+        if (track?.sleep == false) stop(0) {}
     }
 
     fun snapshot(): Snapshot = last
@@ -260,9 +275,12 @@ class AudioEngineService : MediaSessionService() {
         handler.removeCallbacks(tick)
         exo.stop()
         exo.clearMediaItems()
-        endStopping()
+        silent = false
         syncSilence()
+        stopping = null
         publish()
+        // Después de publicar: quien pidió parar recibe ya el estado en reposo.
+        endStopping()
     }
 
     private fun fail(reason: String) {
@@ -285,7 +303,7 @@ class AudioEngineService : MediaSessionService() {
     }
 
     /** Sin pista, Android solo entrega los botones a quien está sonando: en una rutina suena silencio. */
-    private fun syncSilence() {
+    private fun syncSilence(toggled: Boolean = true) {
         if (track != null) return
         val c = controls
         if (c == null) {
@@ -293,7 +311,8 @@ class AudioEngineService : MediaSessionService() {
             silent = false
             return
         }
-        if (!silent) {
+        val fresh = !silent
+        if (fresh) {
             silent = true
             exo.repeatMode = Player.REPEAT_MODE_ONE
             exo.setMediaSource(SilenceMediaSource.Factory().setDurationUs(SILENCE_US).createMediaSource())
@@ -301,7 +320,8 @@ class AudioEngineService : MediaSessionService() {
             exo.prepare()
             showMetadata()
         }
-        exo.playWhenReady = c.playing
+        // Si solo cambió el título no se toca: otra app pudo tomar el audio y no hay que quitárselo.
+        if (fresh || toggled) exo.playWhenReady = c.playing
     }
 
     private fun metadata(): MediaMetadata {
@@ -348,11 +368,11 @@ class AudioEngineService : MediaSessionService() {
     }
 
     private fun shutdown() {
-        // Primero deja de ser el servicio en uso: una orden que llegue ahora abrirá otro.
-        if (instance === this) instance = null
         controls = null
         if (track != null) release() else syncSilence()
         handler.removeCallbacksAndMessages(null)
+        closed = true
+        // Suelta la conexión: la orden siguiente se conecta de nuevo, a este servicio o a otro.
         onClosed?.invoke()
         stopSelf()
     }
@@ -363,12 +383,13 @@ class AudioEngineService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        val mine = instance === this
+        if (mine) instance = null
         handler.removeCallbacksAndMessages(null)
         settle()
         endStopping()
         // Si lo cerró el sistema, quien estaba conectado tiene que volver a abrirlo.
-        onClosed?.invoke()
+        if (mine && !closed) onClosed?.invoke()
         session?.release()
         session = null
         exo.release()
