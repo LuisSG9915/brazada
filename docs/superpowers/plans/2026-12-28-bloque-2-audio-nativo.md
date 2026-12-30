@@ -180,7 +180,7 @@ fun buttonTarget(controls: Boolean): Target
 - [ ] **Step 4:** Confirmar que la sesión, la rutina guardada, los recordatorios y el widget siguen igual.
 - [ ] **Step 5: Servicio de la tarea 4**, que solo se probó compilando. Siguiente y anterior llegan a la web; pausar 15 minutos cierra el servicio y volver a dar «sonar» lo abre; seguir desde los audífonos con la pantalla bloqueada tras 5 minutos en pausa; una llamada de más de 10 minutos no cierra el sonido; cambiar de pista no muestra «Se pausó la música».
   De la revisión: otra app corta la música y «sonar» la reanuda; con «Ninguna», cambiar de ejercicio no pausa la música de otra app; `chrome://crash` con un sonido para dormir no lo corta (en un APK de pruebas); recargar la página a media rutina apaga la música.
-  Decisión pendiente antes de compilar: al pausar, el servicio deja el primer plano enseguida (así lo pide el diseño). Android puede cerrarlo antes de los 10 minutos o impedir que los audífonos lo reanuden. La alternativa es conservarlo en primer plano esos 10 minutos, con la CPU libre igual.
+  Decidido con Luis: en pausa el servicio conserva el primer plano 10 minutos y luego se cierra. La CPU queda libre desde la pausa.
 - [ ] **Step 6: Lista del teléfono** del diseño, completa. Lo que falle se corrige antes de repartir el APK al círculo cerrado.
 - [ ] **Step 7:** Commit `chore(android): versionCode 13, versionName 1.12` y anotar los resultados en el diseño.
 

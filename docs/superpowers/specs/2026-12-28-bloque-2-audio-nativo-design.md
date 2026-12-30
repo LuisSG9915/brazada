@@ -82,8 +82,8 @@ onCommand(fn: (c: 'play' | 'pause' | 'next' | 'previous') => void): () => void;
 - **Dormir:** la bajada de 30 s y la hora de apagado corren en el servicio.
 - **Tope de 8 horas:** «Toda la noche» se apaga a las 8 horas, con la misma bajada. El servicio lo aplica por su cuenta a cualquier sonido para dormir sin hora,
   aunque la web no la mande.
-- **Batería:** la CPU se mantiene despierta solo mientras suena. Al pausar se suelta en ese momento, el servicio deja de estar en primer plano y, si pasan 10
-  minutos en pausa, se cierra. Ese margen permite seguir desde los audífonos.
+- **Batería:** la CPU se mantiene despierta solo mientras suena; al pausar se suelta en ese momento. El servicio conserva el primer plano 10 minutos
+  en pausa, para que los audífonos puedan reanudar, y después se cierra. (Cambiado el 29 de diciembre de 2026, tras la revisión: antes lo dejaba enseguida.)
 - **Audífonos desconectados:** `setHandleAudioBecomingNoisy(true)`. La pista se pausa y no sigue por el altavoz. Al entrenar, unos audífonos
   Bluetooth pueden mandar además una pausa como la del botón, y entonces se pausa la rutina completa. Se deja así: no se distingue de un toque.
 - **Volumen con la voz:** la rampa corre en el servicio; la web manda dos órdenes por voz.

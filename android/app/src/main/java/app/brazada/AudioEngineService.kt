@@ -148,8 +148,9 @@ class AudioEngineService : MediaSessionService() {
             DefaultMediaNotificationProvider.Builder(this).setChannelId(CHANNEL).setChannelName(R.string.audio_channel).build()
                 .apply { setSmallIcon(R.drawable.ic_stat_music) },
         )
-        // En pausa deja el primer plano enseguida: el margen de 10 minutos lo lleva `close`.
-        setForegroundServiceTimeoutMs(0)
+        // En pausa conserva el primer plano hasta que `close` lo cierra: sin él, Android podría matarlo antes o impedir
+        // que los audífonos lo reanuden. La CPU ya la soltó ExoPlayer.
+        setForegroundServiceTimeoutMs(PAUSED_CLOSE_MS)
         session = MediaSession.Builder(this, facade)
             .setSessionActivity(
                 PendingIntent.getActivity(
