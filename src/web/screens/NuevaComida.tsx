@@ -35,6 +35,7 @@ import {
 } from '../components/ItemEditor';
 import { mergeRefined, correctionNeedsPhoto, type RefinedItem } from '../refine-merge';
 import { FoodSearch, cacheFoods, type FoodLite } from '../components/FoodSearch';
+import { useActionToast } from '../components/ActionToast';
 import { IconBack, IconBarcode, IconCamera, IconMic, IconWifiOff } from '../components/Icons';
 import { SLOT_LABEL, type Slot } from '../slots';
 import { getUserTz, queryDate, todayLocal } from '../today';
@@ -113,6 +114,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   const [compressing, setCompressing] = useState(false);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('ninguno');
   const [items, setItems] = useState<EditItem[]>([]);
+  const toast = useActionToast();
   const [mode, setMode] = useState<'text' | 'voice' | 'photo' | 'favorite' | 'manual'>('manual');
   const [viaVoice, setViaVoice] = useState(false);
   const [aiRunId, setAiRunId] = useState<string | null>(null);
@@ -747,7 +749,11 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
   }
 
   const add = (f: FoodLite) => {
-    setItems([...items, fromFood(f)]);
+    const added = fromFood(f);
+    setItems([...items, added]);
+    // La lista de la comida puede quedar fuera de la vista: sin aviso se agrega dos veces sin querer.
+    const times = items.filter((i) => i.food_id === added.food_id).length + 1;
+    toast.show(`Agregado: ${added.name_es}${times > 1 ? ` (${times} en esta comida)` : ''}`);
     if (mode !== 'text' && mode !== 'voice' && mode !== 'photo') setMode('manual');
   };
   const hasRecipeItem = items.some((i) => !!i.recipe_id);
@@ -1285,6 +1291,7 @@ export function NuevaComida({ onDone = () => {}, editId }: { onDone?: () => void
           </button>
         </section>
       )}
+      {toast.node}
     </main>
   );
 }

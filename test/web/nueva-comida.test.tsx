@@ -1254,3 +1254,15 @@ it('lo escrito sigue ahí al salir y volver', () => {
   render(<NuevaComida />);
   expect((screen.getByLabelText('¿Qué comiste?') as HTMLTextAreaElement).value).toBe('dos quesadillas');
 });
+
+it('al agregar desde Buscar avisa qué se agregó y cuántas veces va', async () => {
+  foodsResult = [{ id: 'f1', name_es: 'Huevo cocido', kcal: 155, protein_g: 12.6, carbs_g: 1.1, fat_g: 10.6 }];
+  render(<NuevaComida />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Buscar' }));
+  fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'huevo' } });
+  const hit = await screen.findByRole('button', { name: /^Huevo cocido/ });
+  fireEvent.click(hit);
+  expect(await screen.findByText('Agregado: Huevo cocido')).toBeTruthy();
+  fireEvent.click(hit);
+  expect(await screen.findByText('Agregado: Huevo cocido (2 en esta comida)')).toBeTruthy();
+});
