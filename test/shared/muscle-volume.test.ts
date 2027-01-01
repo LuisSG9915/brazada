@@ -29,7 +29,7 @@ describe('muscle-volume', () => {
     expect([0, 5, 20, 30].map((n) => heatLevelFor(n, 'month'))).toEqual([0, 1, 2, 3]);
   });
 
-  it('agrega pesas (primario + secundario), natación por estilo y cardio en la semana actual', () => {
+  it('las series son solo de pesas y en el músculo principal; el resto colorea el mapa', () => {
     const snap = computeMuscleSnapshot({
       today: '2026-12-26',
       period: 'week',
@@ -58,12 +58,16 @@ describe('muscle-volume', () => {
       ],
     });
 
-    expect(snap.muscles.espalda.series).toBeGreaterThanOrEqual(5);
+    expect(snap.muscles.espalda.series).toBe(4);
+    expect(snap.muscles.brazo.series).toBe(0);
+    expect(snap.muscles.brazo.level).toBeGreaterThan(0);
+    expect(snap.muscles.pierna.series).toBe(0);
+    expect(snap.muscles.gluteo.series).toBe(0);
+    expect(snap.muscles.gluteo.level).toBeGreaterThan(0);
+    expect(snap.totalSeries).toBe(5);
     expect(snap.muscles.espalda.sessions).toBe(2);
     expect(snap.muscles.espalda.exercises.some((c) => c.includes('Remo con mancuerna'))).toBe(true);
     expect(snap.muscles.pecho.series).toBe(1);
-    expect(snap.muscles.pierna.series).toBeGreaterThanOrEqual(3);
-    expect(snap.muscles.gluteo.series).toBeGreaterThanOrEqual(1);
     expect(snap.touchedGroups).toBe(7);
     expect(snap.pace).toBe('Equilibrado');
   });
@@ -95,7 +99,12 @@ describe('muscle-volume', () => {
       exercises: [],
       workouts: [{ id: 'e', local_date: '2026-12-26', kind: 'other', activity: 'cardio', duration_min: 36 }],
     });
-    expect(snap.muscles.pierna.series).toBe(3);
+    expect(snap.muscles.pierna.series).toBe(0);
+    expect(snap.muscles.pierna.level).toBe(2);
+    expect(snap.totalSeries).toBe(0);
+    expect(snap.touchedGroups).toBe(3);
+    expect(snap.pace).toBe('En ritmo');
+    expect(snap.taliBubble).not.toMatch(/Sin sesiones/);
     expect(snap.muscles.pierna.exercises).toEqual(['Cardio · 36 min']);
   });
 });

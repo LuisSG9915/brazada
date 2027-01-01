@@ -1,5 +1,6 @@
 import { addDays, formatShortDateEs, weekOf } from './dates';
-import { MUSCLE_GROUPS, type MuscleGroup, type WorkoutRow } from './exercise-library';
+import { MUSCLE_GROUPS, muscleOf, type MuscleGroup, type WorkoutRow } from './exercise-library';
+import { isStrengthSet } from './strength';
 
 export type MusclePeriod = 'day' | 'week' | 'month';
 export type HeatLevel = 0 | 1 | 2 | 3;
@@ -31,7 +32,10 @@ export type ExerciseInfo = {
 export type MuscleEntry = {
   id: MuscleGroup;
   label: string;
+  /** Series de pesas hechas, cada una en el músculo principal de su ejercicio (igual que en Progreso). */
   series: number;
+  /** Trabajo equivalente (pesas, natación y cardio, también músculos de apoyo): color y proporción del mapa. */
+  load: number;
   sessions: number;
   level: HeatLevel;
   lastDate: string | null;
@@ -45,7 +49,10 @@ export type MuscleSnapshot = {
   label: string;
   from: string;
   to: string;
+  /** Todas las series de pesas, incluidas las de `otherSets`. */
   totalSeries: number;
+  /** Series cuyo músculo principal no es ninguno de los siete (Progreso las llama «Otros»). */
+  otherSets: number;
   touchedGroups: number;
   pace: string;
   taliBubble: string;
@@ -97,7 +104,7 @@ const GROUP_MAP: Record<string, MuscleGroup> = {
   oblicuos: 'core',
 };
 
-export function normalizeMuscleGroups(raw: string[] | string | null | undefined): MuscleGroup[] {
+function rawGroups(raw: string[] | string | null | undefined): string[] {
   let list: string[] = [];
   if (Array.isArray(raw)) {
     list = raw.filter((item): item is string => typeof item === 'string');
@@ -110,8 +117,12 @@ export function normalizeMuscleGroups(raw: string[] | string | null | undefined)
       list = raw.split(',');
     }
   }
+  return list;
+}
+
+export function normalizeMuscleGroups(raw: string[] | string | null | undefined): MuscleGroup[] {
   const seen = new Set<MuscleGroup>();
-  for (const name of list) {
+  for (const name of rawGroups(raw)) {
     const mapped = GROUP_MAP[fold(name)];
     if (mapped) seen.add(mapped);
   }
@@ -217,19 +228,14 @@ function calmNote(
   return `${when ? `${when} ` : ''}bastante presente en ${label.toLowerCase()}. Un día tranquilo o de movilidad le va muy bien.`;
 }
 
-function buildPace(totalSeries: number, touched: number): string {
-  if (totalSeries === 0) return 'En pausa';
+function buildPace(touched: number): string {
+  if (touched === 0) return 'En pausa';
   if (touched >= 5) return 'Equilibrado';
   if (touched >= 3) return 'En ritmo';
   return 'Tranquilo';
 }
 
-function buildBubble(
-  period: MusclePeriod,
-  offset: 0 | 1,
-  totalSeries: number,
-  muscles: Record<MuscleGroup, MuscleEntry>,
-): string {
+function buildBubble(period: MusclePeriod, offset: 0 | 1, muscles: Record<MuscleGroup, MuscleEntry>): string {
   const periodPhrase =
     period === 'day'
       ? offset === 0
@@ -243,13 +249,13 @@ function buildBubble(
           ? 'este mes'
           : 'el mes pasado';
 
-  if (totalSeries === 0) {
+  if (MUSCLE_GROUPS.every(([id]) => muscles[id].load === 0)) {
     return `Sin sesiones registradas ${periodPhrase}. Descansar también es parte del ritmo; cuando te apetezca, aquí te acompaño.`;
   }
 
-  const ranked = MUSCLE_GROUPS.map(([id]) => muscles[id]).sort((a, b) => b.series - a.series);
-  const top = ranked.filter((m) => m.series > 0).slice(0, 2);
-  const quiet = ranked.filter((m) => m.series === 0).slice(0, 2);
+  const ranked = MUSCLE_GROUPS.map(([id]) => muscles[id]).sort((a, b) => b.load - a.load);
+  const top = ranked.filter((m) => m.load > 0).slice(0, 2);
+  const quiet = ranked.filter((m) => m.load === 0).slice(0, 2);
 
   if (quiet.length >= 2) {
     const topTxt = top.map((m) => m.label).join(' y ');
@@ -281,28 +287,31 @@ export function computeMuscleSnapshot(input: {
     MuscleGroup,
     {
       weight: number;
+      sets: number;
       sessions: Set<string>;
       lastDate: string | null;
       chips: Map<string, number>;
     }
   > = {
-    pecho: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    espalda: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    hombro: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    brazo: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    pierna: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    gluteo: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
-    core: { weight: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    pecho: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    espalda: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    hombro: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    brazo: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    pierna: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    gluteo: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
+    core: { weight: 0, sets: 0, sessions: new Set(), lastDate: null, chips: new Map() },
   };
 
-  const addContribution = (group: MuscleGroup, amount: number, w: WorkoutRow, chip: string) => {
+  const addContribution = (group: MuscleGroup, amount: number, w: WorkoutRow, chip: string, sets = 0) => {
     const slot = raw[group];
     slot.weight += amount;
     slot.sessions.add(w.id);
     if (!slot.lastDate || w.local_date > slot.lastDate) slot.lastDate = w.local_date;
-    slot.chips.set(chip, (slot.chips.get(chip) ?? 0) + 1);
+    slot.sets += sets;
+    slot.chips.set(chip, (slot.chips.get(chip) ?? 0) + sets);
   };
 
+  let otherSets = 0;
   const gymByWorkout = new Map<string, GymSetLike[]>();
   for (const s of gymSets) {
     if (s.deleted_at || !byId.has(s.workout_id)) continue;
@@ -333,8 +342,12 @@ export function computeMuscleSnapshot(input: {
       for (const s of sets) {
         const ex = exMap.get(s.exercise_id);
         const groups = normalizeMuscleGroups(ex?.muscle_groups);
+        const main = muscleOf({ muscle_groups: rawGroups(ex?.muscle_groups) });
+        const counts = isStrengthSet(s);
+        if (counts && !main) otherSets += 1;
         if (groups.length === 0) continue;
         const chip = ex?.name || 'Ejercicio';
+        if (counts && main) addContribution(main, 0, w, chip, 1);
         addContribution(groups[0], 1, w, chip);
         for (let i = 1; i < groups.length; i++) {
           addContribution(groups[i], 0.5, w, chip);
@@ -389,24 +402,26 @@ export function computeMuscleSnapshot(input: {
   }
 
   const muscles = {} as Record<MuscleGroup, MuscleEntry>;
-  let totalSeries = 0;
+  let totalSeries = otherSets;
   let touchedGroups = 0;
 
   for (const [id, label] of MUSCLE_GROUPS) {
     const slot = raw[id];
-    const series = slot.weight > 0 ? Math.max(1, Math.round(slot.weight)) : 0;
-    const level = heatLevelFor(series, period);
+    const load = slot.weight > 0 ? Math.max(1, Math.round(slot.weight)) : 0;
+    const series = slot.sets;
+    const level = heatLevelFor(load, period);
     const exercisesList = [...slot.chips.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
       .map(([name, count]) => (count > 1 && !name.includes('·') ? `${name} · ${count} series` : name));
 
     totalSeries += series;
-    if (series > 0) touchedGroups += 1;
+    if (load > 0) touchedGroups += 1;
     muscles[id] = {
       id,
       label,
       series,
+      load,
       sessions: slot.sessions.size,
       level,
       lastDate: slot.lastDate,
@@ -422,9 +437,10 @@ export function computeMuscleSnapshot(input: {
     from: win.from,
     to: win.to,
     totalSeries,
+    otherSets,
     touchedGroups,
-    pace: buildPace(totalSeries, touchedGroups),
-    taliBubble: buildBubble(period, offset, totalSeries, muscles),
+    pace: buildPace(touchedGroups),
+    taliBubble: buildBubble(period, offset, muscles),
     muscles,
   };
 }

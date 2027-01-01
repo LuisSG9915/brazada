@@ -49,11 +49,11 @@ function BalanceFlower({
   selected,
   onSelect,
 }: {
-  entries: { id: MuscleGroup; label: string; series: number; level: HeatLevel }[];
+  entries: { id: MuscleGroup; label: string; series: number; load: number; level: HeatLevel }[];
   selected: MuscleGroup;
   onSelect: (m: MuscleGroup) => void;
 }) {
-  const maxSeries = Math.max(1, ...entries.map((e) => e.series));
+  const maxLoad = Math.max(1, ...entries.map((e) => e.load));
   const cx = 140;
   const cy = 140;
   const count = entries.length;
@@ -65,7 +65,7 @@ function BalanceFlower({
       {entries.map((e, i) => {
         const angleDeg = (i * 360) / count - 90;
         const rad = (angleDeg * Math.PI) / 180;
-        const ratio = e.series > 0 ? Math.max(0.28, e.series / maxSeries) : 0.16;
+        const ratio = e.load > 0 ? Math.max(0.28, e.load / maxLoad) : 0.16;
         const len = 36 + ratio * 56;
         const w = 18 + ratio * 9;
         const isOn = selected === e.id;
@@ -80,7 +80,7 @@ function BalanceFlower({
               role="button"
               tabIndex={0}
               aria-pressed={isOn}
-              aria-label={`${e.label}: ${e.series} ${e.series === 1 ? 'serie' : 'series'}`}
+              aria-label={`${e.label}: ${e.series} ${e.series === 1 ? 'serie' : 'series'}, ${HEAT_LEVEL_LABELS[e.level]}`}
               data-muscle={e.id}
               data-level={String(e.level)}
               transform={`translate(${cx}, ${cy}) rotate(${angleDeg + 90})`}
@@ -145,6 +145,10 @@ export function Musculatura() {
     void (async () => {
       await load();
       await refreshExerciseCatalog();
+      // Un ejercicio que falte en el teléfono perdería sus series y no cuadraría con Progreso.
+      const known = new Set((await localDb.exercises.toCollection().primaryKeys()).map(String));
+      const sets = await localDb.table('gym_set').toArray();
+      if (sets.some((s) => !known.has(String(s.exercise_id)))) await refreshExerciseCatalog(true);
       if (alive) await load();
     })().catch(() => {
       if (alive) setFailed(true);
@@ -170,8 +174,8 @@ export function Musculatura() {
   const activeMuscle: MuscleGroup = useMemo(() => {
     if (selected) return selected;
     if (!snap) return 'espalda';
-    const top = MUSCLE_GROUPS.map(([id]) => snap.muscles[id]).sort((a, b) => b.series - a.series)[0];
-    return top && top.series > 0 ? top.id : 'espalda';
+    const top = MUSCLE_GROUPS.map(([id]) => snap.muscles[id]).sort((a, b) => b.load - a.load)[0];
+    return top && top.load > 0 ? top.id : 'espalda';
   }, [selected, snap]);
 
   if (failed) {
@@ -232,7 +236,7 @@ export function Musculatura() {
   >;
   const entry = snap.muscles[activeMuscle];
   const listEntries = MUSCLE_GROUPS.map(([id]) => snap.muscles[id]);
-  const maxSeries = Math.max(1, ...listEntries.map((m) => m.series));
+  const maxLoad = Math.max(1, ...listEntries.map((m) => m.load));
   const name = getMascotName();
 
   return (
@@ -259,7 +263,7 @@ export function Musculatura() {
 
       <section class="card musc-companion" aria-label={`Acompañamiento de ${name}`}>
         <div class="hero-top">
-          <Mascot mood={snap.totalSeries > 0 ? 'happy' : 'rest'} size={52} name={name} />
+          <Mascot mood={snap.touchedGroups > 0 ? 'happy' : 'rest'} size={52} name={name} />
           <p class="mascot-bubble" aria-live="polite">
             {snap.taliBubble}
           </p>
@@ -273,6 +277,11 @@ export function Musculatura() {
           </span>
           <span>{snap.pace}</span>
         </div>
+        <p class="muted">
+          Las series son de pesas y cuentan en su músculo principal
+          {snap.otherSets > 0 ? ` (${snap.otherSets} en otros)` : ''}. La natación, el cardio y los músculos de apoyo se
+          ven en el mapa.
+        </p>
       </section>
 
       <section class="musc-controls" aria-label="Periodo">
@@ -381,7 +390,7 @@ export function Musculatura() {
         <BalanceFlower entries={listEntries} selected={activeMuscle} onSelect={setSelected} />
         <ul class="musc-group-list" role="list">
           {listEntries.map((m) => {
-            const pct = m.series > 0 ? Math.max(10, Math.round((m.series / maxSeries) * 100)) : 0;
+            const pct = m.load > 0 ? Math.max(10, Math.round((m.load / maxLoad) * 100)) : 0;
             const isOn = activeMuscle === m.id;
             return (
               <li key={m.id}>
