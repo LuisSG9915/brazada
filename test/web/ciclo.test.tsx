@@ -69,7 +69,8 @@ it('guardar un día envía flujo, síntomas y notas reutilizando el id del regis
 it('un día nuevo se guarda con id propio y el sangrado se puede quitar', async () => {
   render(<Ciclo />);
   const today = todayLocal();
-  await screen.findByRole('button', { name: new RegExp(`${formatShortDateEs(today)}: sin registro`) });
+  // Nombre exacto: como regex, «1 ene» también coincide con «11 ene», «21 ene» y «31 ene».
+  await screen.findByRole('button', { name: `${formatShortDateEs(today)}: sin registro` });
   fireEvent.click(screen.getByRole('button', { name: 'Mucho más' })); // flujo 4
   fireEvent.click(screen.getByRole('button', { name: 'Guardar día' }));
   await waitFor(() =>
