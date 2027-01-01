@@ -188,6 +188,42 @@ it('IA válida para ejercicios en casa devuelve ejercicios reales con nombre e i
   expect(res.workout.gym_exercises![0].images.length).toBeGreaterThan(0);
 });
 
+it('IA que inventa un entreno de ayer pierde su explicación', async () => {
+  await login('u1');
+  let prompt = '';
+  const provider: AiProvider = {
+    name: 'fake',
+    model: 'm',
+    async complete(req) {
+      prompt = JSON.stringify(req);
+      return {
+        text: JSON.stringify({
+          template_id: 'gym_casa_fuerza_core',
+          title: 'Fuerza en casa',
+          target_rpe: 5,
+          rationale_es: 'Ayer hiciste gimnasio, hoy algo ligero.',
+          exercises: [
+            { exercise_id: 'ex_lagartijas', sets: 3, reps: 12, rir: 2, rest_s: 60, notes: null },
+            { exercise_id: 'ex_plancha', sets: 3, reps: 40, rir: 2, rest_s: 45, notes: null },
+            { exercise_id: 'fx_Dead_Bug', sets: 3, reps: 12, rir: 3, rest_s: 45, notes: null },
+          ],
+        }),
+        inputTokens: 100,
+        outputTokens: 80,
+      };
+    },
+  };
+
+  const res = await generateWorkoutSuggestion(
+    { env, userId: 'u1', provider },
+    { date: D, mode: 'gym', duration_min: 30, focus: 'auto', place: 'casa' },
+  );
+
+  expect(prompt).toContain('entrenos_de_ayer');
+  expect(res.source).toBe('ai');
+  expect(res.workout.rationale_es).not.toMatch(/ayer/i);
+});
+
 it('si falla la IA o hay error de proveedor hace fallback determinístico sin error HTTP', async () => {
   await login('u1');
   const failingProvider: AiProvider = {

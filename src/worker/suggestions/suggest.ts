@@ -124,7 +124,7 @@ import {
   type SuggestedSwimBlock,
   type SuggestedWorkout,
   buildRationaleEs,
-  plainRationale,
+  honestRationale,
 } from '../../shared/workout-templates';
 
 const DEFAULT_TZ = 'America/Mexico_City';
@@ -269,7 +269,8 @@ Reglas:
 - Nunca uses "pecho" si "sin_pecho_patada_fuerte" está en "constraints".
 - "target_rpe" debe ser <= "rpe_max".
 - La suma de reps * distance_m no debe exceder "volumen_max_m".
-- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."`;
+- "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
+- "entrenos_de_ayer" son los únicos entrenos de ayer. No afirmes que entrenó algo que no esté en los datos.`;
 
 /** Una nota de la IA que propone un peso («usa 20 kg»): el peso lo calcula la app. */
 const NAMES_WEIGHT = /\d\s*(kgs?|kilos?|kilogramos?|lbs?|libras?)\b/i;
@@ -284,6 +285,7 @@ Reglas:
 - "target_rpe" debe ser <= "rpe_max".
 - Si "descarga" o alguno de ${GENTLE_CODES.map((c) => `"${c}"`).join(', ')} está en "constraints", usa "rir" >= 3.
 - "rationale_es" explica brevemente (1-2 frases en español) por qué se eligió esta sesión según sueño, cansancio, dolor o cuánto ha entrenado. Háblale de tú, como a alguien sin conocimientos técnicos: nada de RPE, RIR, ACWR, strain, monotonía, Hooper, VFC, CSS, carga aguda o crónica, ni sus números. Bien: "Esta semana entrenaste más de lo habitual; hoy conviene algo suave de técnica."
+- "entrenos_de_ayer" son los únicos entrenos de ayer. No afirmes que entrenó algo que no esté en los datos.
 - Si viene "weekly_effective_sets" (series efectivas por músculo en 7 días), prioriza grupos con < 10 y evita sumar a grupos con >= 20.
 - Si viene "light_upper_body_for_tomorrow_swim", mañana nada: máximo dos ejercicios de pecho o espalda, con 2 series y "rir" >= 3; el resto, piernas y core.
 - La app agrega el calentamiento y el cardio; no los incluyas.
@@ -298,6 +300,8 @@ export type SuggestionContext = {
   constraints: DerivedConstraints;
   /** Sin contar lo entrenado hoy: para mostrar la rutina que ya se hizo. */
   constraints_before_today: DerivedConstraints;
+  /** `kind` de los entrenos de ayer. */
+  yesterday_kinds: string[];
   catalog: CatalogExercise[];
   /** Perfil de entrenamiento configurado (con al menos una actividad); null = comportamiento clásico. */
   training: TrainingProfile | null;
@@ -727,6 +731,7 @@ export async function loadSuggestionContext(db: D1Database, userId: string, date
     readiness,
     constraints: withTodayTraining(beforeToday, workouts28d, date),
     constraints_before_today: beforeToday,
+    yesterday_kinds: workouts28d.filter((w) => w.local_date === yesterday).map((w) => w.kind),
     catalog,
     training,
     today_plan: training ? weekEntry(plans, training, date, planWorkouts) : null,
@@ -1421,6 +1426,7 @@ export async function generateWorkoutSuggestion(
       focus: prefs.focus ?? 'auto',
       note: prefs.note ?? null,
       readiness: ctx.readiness,
+      entrenos_de_ayer: ctx.yesterday_kinds,
       constraints: dose.codes,
       ...(dose.biofeedback_notes.length > 0 ? { biofeedback_notes: dose.biofeedback_notes } : {}),
       rpe_max: dose.rpe_max,
@@ -1478,7 +1484,11 @@ export async function generateWorkoutSuggestion(
         estimated_duration_min: est?.durationMin ?? prefs.duration_min,
         target_rpe: aiRes.data.target_rpe,
         total_distance_m: totalDist,
-        rationale_es: plainRationale(aiRes.data.rationale_es, buildRationaleEs(ctx.readiness, dose, 'swim')),
+        rationale_es: honestRationale(
+          aiRes.data.rationale_es,
+          buildRationaleEs(ctx.readiness, dose, 'swim'),
+          ctx.yesterday_kinds,
+        ),
         swim_blocks: blocks,
       };
       const check = validateSuggestedWorkout(candidate, {
@@ -1523,6 +1533,7 @@ export async function generateWorkoutSuggestion(
         ...(protectShoulders === 'completo' ? { protect_shoulders_for_tomorrow_swim: true } : {}),
         ...(protectShoulders === 'ligero' ? { light_upper_body_for_tomorrow_swim: true } : {}),
         readiness: ctx.readiness,
+        entrenos_de_ayer: ctx.yesterday_kinds,
         constraints: dose.codes,
         ...(dose.biofeedback_notes.length > 0 ? { biofeedback_notes: dose.biofeedback_notes } : {}),
         rpe_max: dose.rpe_max,
@@ -1618,7 +1629,11 @@ export async function generateWorkoutSuggestion(
           focus: tplMatch?.template.focus ?? 'completo',
           estimated_duration_min: Math.max(15, Math.min(75, Math.round(totalSets * 2.2))),
           target_rpe: aiRes.data.target_rpe,
-          rationale_es: plainRationale(aiRes.data.rationale_es, buildRationaleEs(ctx.readiness, dose, 'gym')),
+          rationale_es: honestRationale(
+            aiRes.data.rationale_es,
+            buildRationaleEs(ctx.readiness, dose, 'gym'),
+            ctx.yesterday_kinds,
+          ),
           gym_exercises: hydrated,
           ...(short_note ? { short_note } : {}),
         };

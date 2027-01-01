@@ -1939,6 +1939,24 @@ export function plainRationale(text: string, fallback: string): string {
   return JARGON.test(text) ? fallback : text;
 }
 
+/**
+ * El modelo solo recibe la fecha del último entreno y a veces afirma que fue ayer: si habla de un entreno de «ayer»
+ * que no está en los registros, se usa el texto propio. `yesterday` son los `kind` de los entrenos de ayer.
+ */
+export function honestRationale(text: string, fallback: string, yesterday: readonly string[]): string {
+  // Por frase corta: en «Ayer nadaste, hoy toca fuerza» la fuerza no es de ayer.
+  const invented = text.split(/[.;:,!?]|\bhoy\b/i).some((s) => {
+    if (!/\bayer\b/i.test(s) || /\b(descansaste|no (entrenaste|nadaste|hiciste|tuviste))\b/i.test(s)) return false;
+    const gym = /gimnasio|pesas|fuerza/i.test(s);
+    const swim = /\b(nadaste|nadar|nado|alberca|nataci)/i.test(s);
+    if (gym && !yesterday.includes('gym')) return true;
+    if (swim && !yesterday.includes('swim')) return true;
+    const any = /entren|sesi[oó]n|trabajaste|hiciste|ejercit|corriste|caminaste/i.test(s);
+    return !gym && !swim && any && yesterday.length === 0;
+  });
+  return invented ? fallback : plainRationale(text, fallback);
+}
+
 /** Preventivo y movilidad: para días de cuidado, no entran a la rotación. */
 const GENTLE_TEMPLATES = new Set(['gym_hombro_core', 'gym_core_movilidad']);
 /** Pensadas para entrenar sin gimnasio: ahí solo salen si no hay de dónde escoger. */
