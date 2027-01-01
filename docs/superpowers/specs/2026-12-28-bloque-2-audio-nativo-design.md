@@ -159,4 +159,10 @@ declaración de `health`, que ya se usa). No bloquea la instalación directa.
 - Pantalla bloqueada: 10 minutos sin corte, incluido el paso del final al principio de la pista. Pausa de 5 minutos con la CPU libre y el servicio en
   primer plano; se reanudó sin desbloquear. Se apagó solo a la hora elegida (30 minutos) y el servicio se cerró. Teléfono con cable: no se midió la batería.
 - «Olas» suena sintético, según Luis. Se cambiará por una grabación real CC0, igual que «Lluvia».
-- Falta: rutina con botones, audífonos Bluetooth, llamada, otra app de música, quitar de recientes y cierre a los 10 minutos en pausa.
+- Rutina, con botones simulados por adb: con música, pausar detiene la cuenta y la música, seguir las reanuda, y siguiente y anterior cambian de paso. Con
+  «Ninguna» y «Controlar con audífonos» se probaron pausar y seguir.
+- Otra app con sonido (Chrome): la música se pausa con aviso y vuelve desde la pantalla o con el botón de sonar. Con «Ninguna», cambiar de paso no le quita
+  el audio a la otra app.
+- Quitar de recientes: la rutina termina; un sonido para dormir sigue, y Hoy lo muestra al volver.
+- Sin concluir: el cierre a los 10 minutos en pausa. A los 5 minutos seguía activo, y el cable se desconectó antes de los 10.
+- Falta: audífonos Bluetooth reales, una llamada, `chrome://crash` y recargar la página a media rutina.
