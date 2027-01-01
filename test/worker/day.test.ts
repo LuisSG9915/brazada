@@ -1,6 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { it, expect, beforeEach } from 'vitest';
 import { resetDb } from './helpers';
+import { addDays, localDate } from '../../src/shared/dates';
 
 const NOW = '2026-12-09T12:00:00Z';
 const D = '2026-12-09';
@@ -226,4 +227,13 @@ it('devuelve water_logs ordenados y excluye los borrados', async () => {
   const j: any = await (await get(`/api/day/${D}`, h)).json();
   expect(j.water_ml).toBe(750);
   expect(j.water_logs.map((x: any) => x.id)).toEqual(['w1', 'w2']);
+});
+
+it('avg7 de hoy no cuenta el día en curso', async () => {
+  const h = await login('u1');
+  const today = localDate(new Date().toISOString(), 'America/Mexico_City');
+  await meal('u1', today, 300, 10);
+  await meal('u1', addDays(today, -1), 2000, 100);
+  const j: any = await (await get(`/api/day/${today}`, h)).json();
+  expect(j.avg7).toEqual({ kcal: 2000, protein_g: 100 });
 });

@@ -122,6 +122,7 @@ export function Revision() {
           swim_m: p.swim_m ?? localExtras.swim_m ?? null,
           waist_delta_cm: p.waist_delta_cm ?? localExtras.waist_delta_cm ?? null,
           gentle,
+          today,
         };
         if (!off) {
           setR(weekReview(p, extras));
@@ -138,7 +139,7 @@ export function Revision() {
             }
           : {};
         if (!off) {
-          setR(cached ? weekReview(cached, { ...extras, gentle }) : null);
+          setR(cached ? weekReview(cached, { ...extras, gentle, today }) : null);
           setTdeeStatus(cached?.tdee_status ?? null);
           setOffline(true);
         }

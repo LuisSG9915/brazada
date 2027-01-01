@@ -25,8 +25,9 @@ export function TrendLine({ title, view, buckets, fmt, color, label }: Props) {
     hi = Math.max(...vals),
     mid = (lo + hi) / 2;
   const span = Math.max(hi - lo, Math.abs(mid) * 0.1, 1) * 1.3;
-  const min = mid - span / 2,
-    max = mid + span / 2;
+  const max = mid + span / 2;
+  // Con datos sin negativos (minutos, kcal), el eje no baja de cero.
+  const min = lo >= 0 ? Math.max(0, mid - span / 2) : mid - span / 2;
   const n = buckets.length,
     slot = (W - PAD_L) / n;
   const x = (i: number) => PAD_L + i * slot + slot / 2;
@@ -57,7 +58,7 @@ export function TrendLine({ title, view, buckets, fmt, color, label }: Props) {
           .map((b) => `${b.key} ${fmt(b.value as number)}`)
           .join(', ')}`}
       >
-        {[max, mid, min].map((v, i) => (
+        {[max, (min + max) / 2, min].map((v, i) => (
           <g key={i}>
             <line class="trend-grid" x1={PAD_L} x2={W} y1={y(v)} y2={y(v)} />
             <text class="trend-tick" x={PAD_L - 4} y={y(v) + 3} text-anchor="end">

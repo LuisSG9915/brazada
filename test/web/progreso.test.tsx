@@ -282,3 +282,23 @@ it('Travesías solo sale para quien nada', async () => {
   expect(screen.getByRole('region', { name: 'Travesías' })).toBeTruthy();
   localStorage.clear();
 });
+
+it('el promedio de comida no cuenta el día en curso y lo dice', async () => {
+  const d = data();
+  d.days[27] = { ...d.days[27], kcal: 300 };
+  apiJson.mockResolvedValue(d);
+  const { container } = render(<Progreso />);
+  await waitFor(() => expect(container.querySelector('.week-bars figcaption')).toBeTruthy());
+  expect(container.querySelector('.week-bars figcaption')?.textContent).toMatch(/promedio sin hoy 2000 kcal/);
+});
+
+it('con datos guardados de ayer, ese día ya cuenta en el promedio', async () => {
+  const d = data();
+  d.days = d.days.map((x) => ({ ...x, date: addDays(x.date, -1) }));
+  d.end = addDays(d.end, -1);
+  d.days[27] = { ...d.days[27], kcal: 300 };
+  apiJson.mockResolvedValue(d);
+  const { container } = render(<Progreso />);
+  await waitFor(() => expect(container.querySelector('.week-bars figcaption')).toBeTruthy());
+  expect(container.querySelector('.week-bars figcaption')?.textContent).toMatch(/promedio 1575 kcal/);
+});

@@ -1,4 +1,5 @@
 import { dayEntryOf } from '../../shared/plan';
+import { finishedDays } from '../../shared/progress';
 import { loadDayTraining } from '../training/day-plan';
 import { scoped } from '../db/scoped';
 import { SODIUM_UNKNOWN } from '../foods/queries';
@@ -317,10 +318,11 @@ export async function daySummary(db: D1Database, userId: string, date: string): 
   const perDay = perDayRes.results as (Nutrients & { local_date: string })[];
   const today = perDay.find((d) => d.local_date === date);
   const consumed = sumNutrients(today ? [today] : []);
-  const avg7 = perDay.length
+  const averaged = finishedDays(perDay, (d) => d.local_date === userToday);
+  const avg7 = averaged.length
     ? {
-        kcal: Math.round(perDay.reduce((s, d) => s + d.kcal, 0) / perDay.length),
-        protein_g: round1(perDay.reduce((s, d) => s + d.protein_g, 0) / perDay.length),
+        kcal: Math.round(averaged.reduce((s, d) => s + d.kcal, 0) / averaged.length),
+        protein_g: round1(averaged.reduce((s, d) => s + d.protein_g, 0) / averaged.length),
       }
     : { kcal: 0, protein_g: 0 };
 

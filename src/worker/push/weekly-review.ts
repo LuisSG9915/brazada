@@ -59,7 +59,7 @@ export async function loadWeeklyReview(db: D1Database, userId: string, end: stri
     loadProgress(db, userId, end),
     loadWeeklyReviewExtras(db, userId, end),
   ]);
-  return weekReview(progress, extras);
+  return weekReview(progress, { ...extras, today: end });
 }
 
 /** Hay algo que contar: comidas o entrenos. */
@@ -79,7 +79,9 @@ async function narrativeData(db: D1Database, userId: string, end: string) {
     loadProgress(db, userId, end),
     loadWeeklyReviewExtras(db, userId, end),
   ]);
-  const review = weekReview(progress, extras);
+  const tz = await q.first<{ tz: string }>('SELECT tz FROM users WHERE id = :uid');
+  const today = localDate(new Date().toISOString(), tz?.tz ?? 'America/Mexico_City');
+  const review = weekReview(progress, { ...extras, today });
   const hrv = await q.first<{ week: number | null; base: number | null }>(
     `SELECT AVG(CASE WHEN local_date >= ? THEN hrv_ms END) AS week, AVG(hrv_ms) AS base FROM wellness
       WHERE user_id = :uid AND deleted_at IS NULL AND local_date BETWEEN ? AND ?`,

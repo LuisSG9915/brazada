@@ -85,6 +85,28 @@ describe('IA de la Ola 3', () => {
     expect(calls[0].startsWith('strong:')).toBe(true);
   });
 
+  it('la narrativa promedia también el domingo: esa semana ya terminó', async () => {
+    const userId = await user('wr_avg');
+    for (const [day, kcal] of [
+      ['2026-12-12', 2000],
+      ['2026-12-13', 1000],
+    ] as const) {
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO meals (id,user_id,local_date,eaten_at,slot,input_mode,updated_at)
+           VALUES (?, ?, ?, ?, 'comida', 'manual', ?)`,
+        ).bind(`m_${day}`, userId, day, `${day}T18:00:00Z`, `${day}T18:00:00Z`),
+        env.DB.prepare(
+          `INSERT INTO meal_items (id,meal_id,user_id,grams,kcal,protein_g,carbs_g,fat_g,updated_at)
+           VALUES (?, ?, ?, 100, ?, 50, 10, 5, ?)`,
+        ).bind(`i_${day}`, `m_${day}`, userId, kcal, `${day}T18:00:00Z`),
+      ]);
+    }
+    const { provider, calls } = fake({ lines: ['a', 'b', 'c'] });
+    await aiWeeklyReview(env, userId, '2026-12-13', provider);
+    expect(calls[0]).toContain('"kcal_promedio":1500');
+  });
+
   it('sin consentimiento de salud o con tamizaje alimentario positivo no se llama a la IA', async () => {
     const userId = await user('wr_gate');
     await env.DB.prepare(

@@ -2,6 +2,14 @@ import { addDays } from './dates';
 import { mondayOf } from './tdee';
 
 export type ProgressDay = { date: string; kcal: number; protein_g: number; meals: number; workouts: number };
+/**
+ * Días para promediar comida: el día en curso va incompleto y bajaría el promedio,
+ * así que solo cuenta si no hay otro con registro.
+ */
+export function finishedDays<T>(logged: T[], isCurrent: (d: T) => boolean): T[] {
+  const done = logged.filter((d) => !isCurrent(d));
+  return done.length ? done : logged;
+}
 export type TdeeStatus = {
   confidence: 'baja' | 'media' | 'alta';
   valid_weeks: number;

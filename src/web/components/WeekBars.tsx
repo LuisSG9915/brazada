@@ -1,4 +1,6 @@
-import type { ProgressDay } from '../../shared/progress';
+import { finishedDays, type ProgressDay } from '../../shared/progress';
+
+import { todayLocal } from '../today';
 
 const DOW = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 export const dowLabel = (date: string) => DOW[new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -12,13 +14,16 @@ type Props = {
   color: string;
 };
 
-/** Barras de los últimos 7 días contra la meta (línea punteada). El promedio va en texto. */
+/** Barras de los últimos 7 días contra la meta (línea punteada). El promedio va en texto, sin el día en curso. */
 export function WeekBars({ title, unit, days, pick, target, color }: Props) {
   const week = days.slice(-7);
   const values = week.map(pick);
   const max = Math.max(target ?? 0, ...values, 1) * 1.12;
   const logged = week.filter((d) => d.meals > 0);
-  const avg = logged.length ? Math.round(logged.reduce((s, d) => s + pick(d), 0) / logged.length) : 0;
+  // Con datos guardados de otro día, el último ya terminó y sí cuenta.
+  const today = todayLocal();
+  const averaged = finishedDays(logged, (d) => d.date === today);
+  const avg = averaged.length ? Math.round(averaged.reduce((s, d) => s + pick(d), 0) / averaged.length) : 0;
   const W = 280,
     H = 110,
     gap = 10,
@@ -31,7 +36,7 @@ export function WeekBars({ title, unit, days, pick, target, color }: Props) {
         <span class="muted">
           {logged.length ? (
             <>
-              promedio <span class="num">{avg}</span> {unit}
+              promedio{averaged.length < logged.length ? ' sin hoy' : ''} <span class="num">{avg}</span> {unit}
             </>
           ) : (
             'sin registros esta semana'

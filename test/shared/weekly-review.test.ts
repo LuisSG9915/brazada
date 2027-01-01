@@ -30,7 +30,7 @@ it('promedia solo los días con registro y cuenta proteína lograda (≥90 % de 
   expect(r.avgProtein).toBeCloseTo(124, 0);
   expect(r.start).toBe('2026-12-07');
   expect(r.highlights).toContain('Registraste comida 5 de 7 días');
-  expect(r.highlights).toContain('Llegaste a tu proteína 3 días');
+  expect(r.highlights).toContain('Llegaste al 90 % o más de tu proteína 3 días');
 });
 
 it('semana vacía: sin promedios, y lo dice', () => {
@@ -157,4 +157,72 @@ it('cuerpo del push', () => {
     ),
   );
   expect(weekPushBody(r)).toBe('7/7 días registrados · 7 entrenos. Toca para ver tu revisión.');
+});
+
+describe('consejo y promedios honestos', () => {
+  /** Seis días completos y el de hoy apenas empezado. */
+  const week = (kcal: number) =>
+    prog(
+      mk((i) => {
+        if (i < 21) return {};
+        const today = i === 27;
+        return {
+          meals: today ? 1 : 3,
+          kcal: today ? 300 : kcal,
+          protein_g: today ? 20 : 140,
+          workouts: i === 23 ? 1 : 0,
+        };
+      }),
+    );
+
+  it('el día en curso no baja el promedio', () => {
+    const r = weekReview(week(1900), { today: END });
+    expect(r.loggedDays).toBe(7);
+    expect(r.avgKcal).toBe(1900);
+    expect(r.avgProtein).toBe(140);
+  });
+
+  it('si hoy es el único día con registro, se promedia', () => {
+    const r = weekReview(prog(mk((i) => (i === 27 ? { meals: 1, kcal: 300, protein_g: 20 } : {}))), { today: END });
+    expect(r.avgKcal).toBe(300);
+  });
+
+  it('no felicita con las calorías lejos de la meta, por debajo o por encima', () => {
+    for (const kcal of [1200, 2700]) {
+      expect(weekReview(week(kcal), { today: END }).tip).toBe(
+        'Tus calorías promedio quedaron lejos de tu meta. Revisa si faltó apuntar algo.',
+      );
+    }
+  });
+
+  it('cerca de la meta sí felicita', () => {
+    expect(weekReview(week(1900), { today: END }).tip).toMatch(/Vas muy bien/);
+  });
+
+  it('en modo suave no habla de calorías', () => {
+    expect(weekReview(week(1200), { gentle: true, today: END }).tip).not.toMatch(/calor/i);
+  });
+
+  it('la frase de proteína dice desde cuánto cuenta', () => {
+    expect(weekReview(week(1900)).highlights).toContain('Llegaste al 90 % o más de tu proteína 6 días');
+  });
+
+  it('con el periodo ya terminado, su último día también cuenta', () => {
+    const r = weekReview(week(1900), { today: addDays(END, 1) });
+    expect(r.avgKcal).toBe(1671);
+  });
+
+  it('lejos de la meta, la acción no pide repetir las comidas', () => {
+    for (const kcal of [1200, 2700]) {
+      expect(weekReview(week(kcal), { today: END, swim_m: 1500 }).next_week_action).toBe(
+        'Registra todo lo que comes y marca cada día como completo.',
+      );
+    }
+  });
+
+  it('en modo suave y lejos de la meta, ni elogia ni pide repetir', () => {
+    const r = weekReview(week(1200), { gentle: true, today: END });
+    expect(r.tip).toBe('Gracias por cuidarte esta semana.');
+    expect(r.next_week_action).toBe('Haz espacio para algo que te haga bien esta semana.');
+  });
 });

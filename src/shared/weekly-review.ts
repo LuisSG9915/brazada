@@ -1,15 +1,19 @@
 import { addDays } from './dates';
-import type { Progress, ProgressDay } from './progress';
+import { finishedDays, type Progress, type ProgressDay } from './progress';
 import { trendSeries } from './tdee';
 
 /** Un día cuenta como "proteína lograda" si llegó a esta fracción de la meta. */
 export const PROTEIN_HIT = 0.9;
+/** A partir de esta distancia relativa entre el promedio y la meta de calorías, la revisión no felicita. */
+const KCAL_FAR = 0.2;
 
 export type WeeklyReviewExtras = {
   avg_sleep_h?: number | null;
   swim_m?: number | null;
   /** Cambio de cintura (cm) respecto a la medición previa a la semana; negativo = bajó. */
   waist_delta_cm?: number | null;
+  /** Fecha local de hoy: ese día va incompleto y no entra en los promedios. */
+  today?: string;
   /** Modo suave: la revisión no menciona cambios de peso. */
   gentle?: boolean;
 };
@@ -53,8 +57,9 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   const loggedDays = logged.length;
   const workouts = sum(days.map((d) => d.workouts));
   const workoutDays = days.filter((d) => d.workouts > 0).length;
-  const avgKcal = loggedDays ? Math.round(sum(logged.map((d) => d.kcal)) / loggedDays) : null;
-  const avgProtein = loggedDays ? round1(sum(logged.map((d) => d.protein_g)) / loggedDays) : null;
+  const averaged = finishedDays(logged, (d) => d.date === extras?.today);
+  const avgKcal = loggedDays ? Math.round(sum(averaged.map((d) => d.kcal)) / averaged.length) : null;
+  const avgProtein = loggedDays ? round1(sum(averaged.map((d) => d.protein_g)) / averaged.length) : null;
   const proteinDaysHit =
     p.targets && loggedDays ? logged.filter((d) => d.protein_g >= PROTEIN_HIT * p.targets!.protein_g).length : null;
 
@@ -98,12 +103,15 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   const highlights: string[] = [];
   const food = loggedDays > 0;
   if (food) highlights.push(`Registraste comida ${loggedDays} de 7 días`);
-  if (proteinDaysHit) highlights.push(`Llegaste a tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
+  if (proteinDaysHit)
+    highlights.push(`Llegaste al ${PROTEIN_HIT * 100} % o más de tu proteína ${plural(proteinDaysHit, 'día', 'días')}`);
   if (workouts) highlights.push(`${plural(workouts, 'entreno', 'entrenos')} en ${plural(workoutDays, 'día', 'días')}`);
   else if (food) highlights.push('Sin entrenos registrados');
   if (recomposition_signal) {
     highlights.push(`Recomposición corporal: cintura ${waist_delta_cm} cm con peso tendencia estable y buena proteína`);
   }
+
+  const kcalFar = p.targets != null && avgKcal != null && Math.abs(avgKcal / p.targets.kcal - 1) > KCAL_FAR;
 
   let tip: string;
   if (!food && workouts) tip = 'Mantuviste tu entreno. Repite el ritmo la próxima semana.';
@@ -115,6 +123,9 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
   else if (workouts === 0) tip = 'Agenda un entreno corto para la semana que viene, aunque sean 20 minutos.';
   else if (recomposition_signal)
     tip = 'Señal de recomposición corporal: mantienes peso mientras bajas cintura con buena proteína. Sigue así.';
+  // Modo suave y lejos de la meta: ni elogio ni calorías.
+  else if (kcalFar && extras?.gentle) tip = 'Gracias por cuidarte esta semana.';
+  else if (kcalFar) tip = 'Tus calorías promedio quedaron lejos de tu meta. Revisa si faltó apuntar algo.';
   else tip = 'Vas muy bien. Mantén el ritmo la próxima semana.';
 
   let next_week_action: string;
@@ -128,6 +139,10 @@ export function weekReview(p: Progress, extras?: WeeklyReviewExtras): WeekReview
     next_week_action = 'Bloquea 2 sesiones cortas de 25 minutos en tu calendario de la próxima semana.';
   } else if (!food) {
     next_week_action = 'Repite tus días de entreno de esta semana.';
+  } else if (kcalFar) {
+    next_week_action = extras?.gentle
+      ? 'Haz espacio para algo que te haga bien esta semana.'
+      : 'Registra todo lo que comes y marca cada día como completo.';
   } else if (swim_m != null && swim_m > 0) {
     next_week_action = 'Mantén tus metros de natación y añade 2 pesajes en la semana para afinar tus metas.';
   } else {
