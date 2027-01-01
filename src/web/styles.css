@@ -658,6 +658,18 @@ button,
   font: 700 0.9rem var(--num);
 }
 
+/* Una etiqueta larga baja de renglón, y con letra grande se parte, en lugar de ensanchar la página. */
+.section-head:has(> .count-pill) {
+  flex-wrap: wrap;
+}
+
+.section-head > .count-pill {
+  flex-shrink: 1;
+  white-space: normal;
+  height: auto;
+  min-height: 1.55rem;
+}
+
 /* Botones */
 .btn {
   display: inline-flex;
@@ -3481,7 +3493,8 @@ main > .card h2 {
 .cal-head,
 .cal {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  /* minmax: con letra grande los círculos se encogen en vez de ensanchar la página. */
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.4rem;
   justify-items: center;
 }
@@ -3497,8 +3510,9 @@ main > .card h2 {
   padding: 0;
 }
 .cal-day {
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 100%;
+  max-width: 1.9rem;
+  aspect-ratio: 1;
   border-radius: 50%;
   background: var(--tile-deep);
 }
