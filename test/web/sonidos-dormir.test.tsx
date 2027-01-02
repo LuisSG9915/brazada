@@ -80,7 +80,10 @@ vi.mock('../../src/web/audio-engine', () => {
 
 import { SonidosDormir } from '../../src/web/screens/SonidosDormir';
 import { SleepSoundLine } from '../../src/web/components/SleepSoundLine';
-import { loadSleepPrefs, SLEEP_OPTIONS } from '../../src/web/sleep-sounds';
+import { NightInviteCard } from '../../src/web/components/NightInviteCard';
+import { NightEnd } from '../../src/web/components/NightEnd';
+import { loadSleepPrefs, saveSleepPrefs, SLEEP_OPTIONS, timeLeft } from '../../src/web/sleep-sounds';
+import { todayLocal } from '../../src/web/today';
 
 const btn = (name: string | RegExp) => screen.getByRole('button', { name });
 const tap = (name: string | RegExp) => act(async () => void fireEvent.click(btn(name)));
@@ -107,7 +110,7 @@ afterEach(() => {
 it('ofrece cuatro sonidos y empieza en 30 min y 50 %', async () => {
   await open();
   for (const t of ['Ruido rosa', 'Ruido café', 'Olas', 'Lluvia']) expect(pressed(t)).toBe(false);
-  expect(SLEEP_OPTIONS.map((o) => o.label)).toEqual(['15 min', '30 min', '1 h', '2 h', 'Toda la noche']);
+  expect(SLEEP_OPTIONS.map((o) => o.label)).toEqual(['15 min', '30 min', '1 h', '2 h', '8 h']);
   expect(pressed('30 min')).toBe(true);
   expect((screen.getByRole('slider', { name: 'Volumen' }) as HTMLInputElement).value).toBe('50');
 });
@@ -158,9 +161,9 @@ it('si el reproductor se cerró en pausa, seguir vuelve a ponerlo', async () => 
   expect(pressed('Olas')).toBe(true);
 });
 
-it('«Toda la noche» son 8 horas, y lo dice', async () => {
+it('«8 h» son 8 horas, y lo dice', async () => {
   await open();
-  await tap('Toda la noche');
+  await tap('8 h');
   expect(h.sent('setSleepTimer')).toEqual([]);
   expect(screen.getByText(/Tope de 8 horas/)).toBeTruthy();
   await tap('Olas');
@@ -255,7 +258,7 @@ it('un error que quedó de la rutina no se muestra aquí', async () => {
 it('no promete dormir mejor', async () => {
   h.kind = 'web';
   await open();
-  await tap('Toda la noche');
+  await tap('8 h');
   await tap('Olas');
   expect(document.body.textContent).not.toMatch(/insomnio|\bcura|mejora tu sueño|garantiza/i);
   expect(document.querySelector('[style]')).toBeNull();
@@ -286,4 +289,101 @@ it('Hoy muestra la línea solo con un sonido para dormir en marcha', async () =>
   expect(screen.getByRole('link').getAttribute('href')).toBe('/sonidos-dormir?desde=hoy');
   act(() => void h.set({ status: 'paused' }));
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('dice cuánto queda, sin bajar de cero', () => {
+  const now = Date.now();
+  expect(timeLeft(now + 24 * MIN - 1000, now)).toBe('Quedan 24 min');
+  expect(timeLeft(now + 30_000, now)).toBe('Queda 1 min');
+  expect(timeLeft(now + 80 * MIN, now)).toBe('Quedan 1 h 20 min');
+  expect(timeLeft(now + 120 * MIN, now)).toBe('Quedan 2 h');
+  expect(timeLeft(now - MIN, now)).toBe('Queda 0 min');
+});
+
+it('con algo sonando: quedan, +15 min y Apagar; ningún tiempo queda marcado', async () => {
+  await open();
+  expect(screen.queryByRole('button', { name: 'Apagar' })).toBeNull();
+  await tap('Olas');
+  expect(screen.getByText('Quedan 30 min')).toBeTruthy();
+  expect(pressed('30 min')).toBe(false);
+  await tap('+15 min');
+  expect(h.sent('setSleepTimer')).toEqual([45 * MIN]);
+  expect(screen.getByText('Quedan 45 min')).toBeTruthy();
+  expect(loadSleepPrefs().ms).toBe(30 * MIN);
+  await tap('Apagar');
+  expect(h.sent('stop')).toHaveLength(1);
+  expect(btn('Poner Olas')).toBeTruthy();
+});
+
+it('+15 min no pasa de 8 horas, y cada sonido trae su descripción', async () => {
+  await open();
+  await tap('8 h');
+  await tap('Olas');
+  await tap('+15 min');
+  expect(h.sent('setSleepTimer')).toEqual([480 * MIN]);
+  const about = btn('Olas').getAttribute('aria-describedby')!;
+  expect(document.getElementById(about)?.textContent).toBe('Va y viene, despacio');
+});
+
+/** `bun test` corre en UTC; la persona está en Ciudad de México (UTC−6). */
+const mexico = (hh: number, mm: number) => vi.setSystemTime(new Date(Date.UTC(2026, 11, 29, hh + 6, mm)));
+
+const invite = async () => {
+  render(<NightInviteCard date={todayLocal()} />);
+  await act(async () => {});
+};
+
+it.each([
+  [20, 59, false],
+  [21, 0, true],
+  [0, 30, true],
+  [5, 0, false],
+])('en Hoy a las %i:%i la invitación aparece: %s', async (hh, mm, shown) => {
+  mexico(hh, mm);
+  await invite();
+  expect(screen.queryByText('¿Ya vas a dormir?') !== null).toBe(shown);
+});
+
+it('la invitación de Hoy pone lo último sin salir, y sin último deja elegir', async () => {
+  mexico(22, 0);
+  await invite();
+  expect(screen.getByRole('link', { name: 'Elegir un sonido' }).getAttribute('href')).toBe('/sonidos-dormir?desde=hoy');
+  expect(screen.getByRole('link', { name: 'Respirar 3 min' }).getAttribute('href')).toContain('t=night');
+  cleanup();
+  saveSleepPrefs({ sound: 'lluvia', ms: 30 * MIN, volume: 0.35 });
+  await invite();
+  expect(screen.getByText('Lo último: Lluvia, 30 min.')).toBeTruthy();
+  await tap('Poner Lluvia');
+  expect(h.sent('play')[0]).toMatchObject({ track: { id: 'lluvia' }, volume: 0.35, sleepMs: 30 * MIN });
+  expect(screen.queryByText('¿Ya vas a dormir?')).toBeNull();
+});
+
+const end = async (saved = true) => {
+  history.replaceState(null, '', '/respiracion');
+  render(<NightEnd short={!saved} />);
+  await act(async () => {});
+};
+
+it('al terminar de respirar de noche se pone el último sonido y se abre el reproductor', async () => {
+  saveSleepPrefs({ sound: 'lluvia', ms: 30 * MIN, volume: 0.5 });
+  await end();
+  expect(screen.getByText('Tu respiración quedó guardada.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Terminar en silencio' }).getAttribute('href')).toBe('/');
+  await tap('Poner Lluvia · 30 min');
+  expect(h.sent('play')).toHaveLength(1);
+  expect(location.pathname).toBe('/sonidos-dormir');
+});
+
+it('si no se puede poner lo dice ahí; sin guardado no presume; sin último sonido deja elegir', async () => {
+  saveSleepPrefs({ sound: 'lluvia', ms: 30 * MIN, volume: 0.5 });
+  h.fail = 'sin_conexion';
+  await end(false);
+  expect(screen.queryByText(/quedó guardada/)).toBeNull();
+  await tap('Poner Lluvia · 30 min');
+  expect(screen.getByRole('alert').textContent).toMatch(/Necesitas conexión/);
+  expect(location.pathname).toBe('/respiracion');
+  cleanup();
+  localStorage.clear();
+  await end();
+  expect(screen.getByRole('link', { name: 'Elegir un sonido' }).getAttribute('href')).toBe('/sonidos-dormir');
 });

@@ -6,14 +6,12 @@ import { IconBack } from '../components/Icons';
 import { Mascot } from '../components/Mascot';
 import { holdFreePattern } from '../../shared/breath/care';
 import { BREATH_PATTERNS } from '../../shared/breath/patterns';
-import { loadPrefs } from '../breath/presets';
 import { RhythmDiagram } from '../breath/RhythmDiagram';
 import { useBreathCare } from '../breath/use-care';
-import { ensureResumed, getContext } from '../workout-audio';
+import { BREATH_HREF, prepareBreathAudio } from '../sleep-sounds';
+import { useNightPage } from '../night-page';
 
 const RITUAL_KEY = 'brazada.night_ritual';
-/** La sesión común de Respiración: empieza sola y, según el perfil, cambia a un ritmo sin retención. */
-const BREATH_HREF = '/respiracion?p=478&t=night&m=3&go=1';
 
 const CHECK_ITEMS: readonly { id: string; label: string }[] = [
   { id: 'phone', label: 'Dejé el celular en silencio' },
@@ -46,6 +44,7 @@ function saveRitual(entry: SavedRitual): void {
 }
 
 export function BuenasNoches() {
+  useNightPage();
   const today = todayLocal();
   const initial = readRitual(today);
   const name = getMascotName();
@@ -71,12 +70,9 @@ export function BuenasNoches() {
     setSavedNotice('Buenas noches. Que descanses con calma.');
   }
 
-  /** El navegador solo deja arrancar el audio dentro de un toque: se prepara aquí para la sesión que sigue. */
   function handleBreathe() {
     persistRitual(closed);
-    const { soundscape, voice } = loadPrefs();
-    const ctx = soundscape === 'silencio' && voice === 'no' ? null : getContext();
-    if (ctx) void ensureResumed(ctx);
+    prepareBreathAudio();
   }
 
   return (

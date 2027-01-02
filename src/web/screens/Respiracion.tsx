@@ -5,6 +5,10 @@ import { save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
 import { hourInTz, todayLocal } from '../today';
+import type { AudioTrack } from '../../shared/audio-tracks';
+import { getAudioEngine } from '../audio-engine';
+import { NightEnd } from '../components/NightEnd';
+import { playSleep, SLEEP_PROBLEM, sleepTrackOf } from '../sleep-sounds';
 import { isConfirmedAdultProfile } from '../consent-gate';
 import { IconBack } from '../components/Icons';
 import { useWakeLock } from '../pool-shared';
@@ -133,6 +137,11 @@ export function Respiracion() {
   const [linkChecked, setLinkChecked] = useState(link.patternId === null);
   /** El ritmo del enlace se cambió por uno sin retención: se le explica. */
   const [linkSwapped, setLinkSwapped] = useState(false);
+  /** Empezada desde Buenas noches o la invitación de Hoy: al terminar sigue el ritual. */
+  const [ritual, setRitual] = useState(() => new URLSearchParams(location.search).get('t') === 'night');
+  /** Sonido para dormir que la sesión cortó, para ofrecer reponerlo. */
+  const [cut, setCut] = useState<AudioTrack | null>(null);
+  const [cutProblem, setCutProblem] = useState('');
   /** Viene de sustituir 4-7-8: conserva el tema nocturno. */
   const [fromNight, setFromNight] = useState(false);
   /** Se decide al empezar: el tema no cambia a media sesión. */
@@ -273,6 +282,11 @@ export function Respiracion() {
     setMoodAfter(null);
     setControls(false);
     setSheetOpen(false);
+    // Se pregunta antes de empezar: al arrancar, la sesión apaga las pistas.
+    void getAudioEngine('sleep')
+      .getState()
+      .then((s) => s.status === 'playing' && setCut(sleepTrackOf(s)))
+      .catch(() => undefined);
     run.start(buildArc(targetPattern, targetPhases, targetMin * 60_000));
   }
 
@@ -282,6 +296,7 @@ export function Respiracion() {
     setUrlAutoGo(false);
     setLinkSwapped(false);
     setFromNight(false);
+    setRitual(false);
   }
 
   function resetMinutes() {
@@ -403,6 +418,7 @@ export function Respiracion() {
   // ─── Post ───────────────────────────────────────────────────────────────────
   if (run.stage === 'done' && summary) {
     const short = summary.activeMs < MIN_SAVE_MS;
+    if (ritual) return <NightEnd short={short} />;
     const mins = Math.round(summary.activeMs / 6000) / 10;
     const rate =
       summary.cycles > 0 && summary.cycleMs > 0
@@ -462,11 +478,33 @@ export function Respiracion() {
               )}
             </>
           )}
+          {cut && (
+            <button
+              type="button"
+              class="btn full"
+              onClick={() => {
+                setCutProblem('');
+                void playSleep(cut).then((s) => {
+                  if (s.status === 'error' && s.error) setCutProblem(SLEEP_PROBLEM[s.error]);
+                  else setCut(null);
+                });
+              }}
+            >
+              Volver a poner {cut.title}
+            </button>
+          )}
+          {cut && cutProblem && (
+            <p class="error" role="alert">
+              {cutProblem}
+            </p>
+          )}
           <div class="row breath-actions">
             <button
               type="button"
               class="btn primary"
               onClick={() => {
+                setCutProblem('');
+                setCut(null);
                 run.reset();
                 setMoodBefore(null);
                 setTrigger('manual');

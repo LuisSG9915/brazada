@@ -28,6 +28,7 @@ vi.mock('../../src/web/today', async (orig) => ({ ...(await orig<any>()), hourIn
 
 import { Respiracion } from '../../src/web/screens/Respiracion';
 import { localDb } from '../../src/web/db/local';
+import { getAudioEngine } from '../../src/web/audio-engine';
 import { todayLocal } from '../../src/web/today';
 import { displayPhaseProgress } from '../../src/web/breath/use-run';
 
@@ -766,7 +767,9 @@ it('cambiar la duración conserva el origen; cambiar el ritmo no', async () => {
   click('Terminar');
   await flush();
   expect(save.mock.calls[0][1]).toMatchObject({ trigger_context: 'night' });
-  click('Listo');
+  cleanup();
+  window.history.pushState({}, '', '/respiracion?p=suave&t=night&m=3');
+  render(<Respiracion />);
   click(/Coherente 5\.5/);
   start();
   tick(40_000);
@@ -915,4 +918,71 @@ it('un enlace a una práctica intensa abre Coherente sin empezar', async () => {
   await flush();
   expect(screen.getByRole('button', { name: /Coherente 5\.5/ }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Empezar' })).toBeTruthy();
+});
+
+const endSession = async () => {
+  start();
+  tick(40_000);
+  showControls();
+  click('Terminar');
+  await flush();
+};
+
+it('desde Buenas noches (t=night) el final es el de la noche', async () => {
+  window.history.replaceState({}, '', '/respiracion?p=coherente&t=night&m=3');
+  render(<Respiracion />);
+  await endSession();
+  expect(screen.getByRole('heading', { name: 'Listo por hoy' })).toBeTruthy();
+  expect(screen.queryByText('¿Cómo te sientes ahora?')).toBeNull();
+});
+
+it('si respirar cortó un sonido para dormir, el resumen ofrece reponerlo', async () => {
+  const engine = getAudioEngine('sleep');
+  const idle = await engine.getState();
+  const spy = vi.spyOn(engine, 'getState').mockResolvedValueOnce({ ...idle, status: 'playing', trackId: 'olas' });
+  const play = vi.spyOn(engine, 'play').mockResolvedValue({ ...idle, status: 'playing', trackId: 'olas' });
+  render(<Respiracion />);
+  await endSession();
+  await act(async () => {
+    click('Volver a poner Olas');
+  });
+  expect(play).toHaveBeenCalledWith(expect.objectContaining({ track: expect.objectContaining({ id: 'olas' }) }));
+  spy.mockRestore();
+  play.mockRestore();
+});
+
+it('con el ritmo cambiado a uno sin retención, el final sigue siendo el de la noche', async () => {
+  careMock.value = { holds: 'no', hideActivation: false };
+  window.history.replaceState({}, '', '/respiracion?p=478&t=night&m=3');
+  render(<Respiracion />);
+  await flush();
+  await endSession();
+  expect(screen.getByRole('heading', { name: 'Listo por hoy' })).toBeTruthy();
+});
+
+it('de noche, una sesión muy corta dice que no se guardó', async () => {
+  window.history.replaceState({}, '', '/respiracion?p=coherente&t=night&m=3');
+  render(<Respiracion />);
+  start();
+  tick(10_000);
+  showControls();
+  click('Terminar');
+  await flush();
+  expect(screen.getByText('Menos de 30 segundos: no se guardó.')).toBeTruthy();
+});
+
+it('si reponer el sonido falla, lo dice y el botón sigue', async () => {
+  const engine = getAudioEngine('sleep');
+  const idle = await engine.getState();
+  const spy = vi.spyOn(engine, 'getState').mockResolvedValueOnce({ ...idle, status: 'playing', trackId: 'olas' });
+  const play = vi.spyOn(engine, 'play').mockResolvedValue({ ...idle, status: 'error', error: 'sin_conexion' });
+  render(<Respiracion />);
+  await endSession();
+  await act(async () => {
+    click('Volver a poner Olas');
+  });
+  expect(screen.getByRole('alert').textContent).toMatch(/Necesitas conexión/);
+  expect(screen.getByRole('button', { name: 'Volver a poner Olas' })).toBeTruthy();
+  spy.mockRestore();
+  play.mockRestore();
 });

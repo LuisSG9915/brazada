@@ -56,6 +56,7 @@ import { loadTrainingWeek, type TrainingWeek } from '../db/training-week';
 import { rememberWeekPlans, weekHasActivity } from '../db/week-plan';
 import { isGentleMode } from '../gentle-mode';
 import { SleepSoundLine } from '../components/SleepSoundLine';
+import { NightInviteCard } from '../components/NightInviteCard';
 import { MoodSupportCard } from '../components/MoodSupportCard';
 import { ReCribado } from '../components/ReCribado';
 import { addWater, WATER_EVENT, type WaterAdded } from '../water';
@@ -703,6 +704,7 @@ export function Hoy() {
           )}
           {date === today && <ContinuarRutina />}
           {date === today && <SleepSoundLine />}
+          <NightInviteCard date={date} />
           <NextStepCard step={nextStep} fuelingTip={day.fueling_tip} date={date} />
           <VitalsStrip date={date} night={day.sleep_night} wellness={day.wellness} />
           {date === today && <PainFollowUp date={date} />}

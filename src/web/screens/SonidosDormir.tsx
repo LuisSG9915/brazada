@@ -1,28 +1,28 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Capacitor } from '@capacitor/core';
 import { MAX_SLEEP_MS, tracksOf, type AudioTrack } from '../../shared/audio-tracks';
 import { getAudioEngine } from '../audio-engine';
-import type { AudioEngineState } from '../audio-engine/types';
 import { navigateBack, parentRouteFor } from '../back';
 import { IconBack, IconPause, IconPlay } from '../components/Icons';
+import { SoundArt } from '../components/SoundArt';
+import { useNightPage } from '../night-page';
 import {
   clockAt,
   loadSleepPrefs,
+  playSleep,
   saveSleepPrefs,
   SLEEP_OPTIONS,
+  SLEEP_PROBLEM,
   sleepTrackOf,
+  SOUND_ABOUT,
+  timeLeft,
   useAudioEngineState,
   type SleepPrefs,
 } from '../sleep-sounds';
 
-const PROBLEM: Record<NonNullable<AudioEngineState['error']>, string> = {
-  sin_conexion: 'Necesitas conexión la primera vez que uses este sonido.',
-  bloqueado: 'Toca el sonido otra vez para que empiece.',
-  no_disponible: 'No se pudo poner el sonido. Inténtalo otra vez.',
-};
-
 /** Sonido de fondo que se apaga solo. Sigue sonando al salir de la pantalla. */
 export function SonidosDormir() {
+  useNightPage();
   const engine = getAudioEngine('sleep');
   const state = useAudioEngineState();
   const [prefs, setPrefs] = useState(loadSleepPrefs);
@@ -34,6 +34,14 @@ export function SonidosDormir() {
   const sounding = track != null && (state.status === 'playing' || state.status === 'loading');
   const last = sounds.find((t) => t.id === prefs.sound);
   const back = parentRouteFor('/sonidos-dormir', location.search);
+
+  // Lo que queda se recalcula solo: el motor no avisa cada minuto.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!track) return;
+    const id = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(id);
+  }, [track]);
 
   const change = (p: Partial<SleepPrefs>) => {
     const next = { ...prefs, ...p };
@@ -53,7 +61,7 @@ export function SonidosDormir() {
       if ((await engine.resume()).status !== 'idle') return;
     }
     const left = current && current.id !== t.id && now.sleepAt != null ? now.sleepAt - Date.now() : 0;
-    await engine.play({ track: t, loop: true, volume: prefs.volume, sleepMs: left > 0 ? left : prefs.ms });
+    await playSleep(t, left > 0 ? left : undefined);
   }
 
   function chooseTime(ms: number) {
@@ -64,6 +72,12 @@ export function SonidosDormir() {
   function chooseVolume(volume: number) {
     change({ volume });
     if (track) void engine.setVolume(volume);
+  }
+
+  /** Alarga lo que está sonando sin cambiar el tiempo preferido. */
+  function addTime() {
+    if (state.sleepAt == null) return;
+    void engine.setSleepTimer(Math.min(state.sleepAt - Date.now() + 15 * 60_000, MAX_SLEEP_MS));
   }
 
   const off = track && state.sleepAt != null ? `Se apaga a las ${clockAt(state.sleepAt)}, bajando poco a poco.` : '';
@@ -89,58 +103,14 @@ export function SonidosDormir() {
         </div>
       </header>
 
-      <section class="night-card" aria-label="Elegir sonido">
-        <div class="night-sounds" role="group" aria-label="Sonidos">
-          {sounds.map((t) => {
-            const on = sounding && track?.id === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                class={`night-chip night-sound${track?.id === t.id ? ' on' : ''}`}
-                aria-pressed={on}
-                onClick={() => void toggle(t)}
-              >
-                {on ? <IconPause size={18} /> : <IconPlay size={18} />}
-                {t.title}
-              </button>
-            );
-          })}
-        </div>
-
-        <h2 id="sd-time">Se apaga en</h2>
-        <div class="night-moods" role="group" aria-labelledby="sd-time">
-          {SLEEP_OPTIONS.map((o) => (
-            <button
-              key={o.ms}
-              type="button"
-              class={`night-chip${prefs.ms === o.ms ? ' on' : ''}`}
-              aria-pressed={prefs.ms === o.ms}
-              onClick={() => chooseTime(o.ms)}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        {prefs.ms === MAX_SLEEP_MS && <p class="night-copy">Tope de 8 horas.</p>}
-
-        <label class="night-volume">
-          <span>Volumen</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(prefs.volume * 100)}
-            onInput={(e) => chooseVolume(Number(e.currentTarget.value) / 100)}
-          />
-        </label>
-
+      <section class="sound-now" aria-label="Reproductor">
         {target && (
-          <button type="button" class="night-btn primary full" onClick={() => void toggle(target)}>
-            {sounding ? 'Pausar' : track ? 'Seguir' : `Poner ${target.title}`}
-          </button>
+          <div class="sound-scene">
+            <SoundArt id={target.id} />
+          </div>
         )}
+        <h2>{target ? target.title : 'Elige un sonido'}</h2>
+        {track && state.sleepAt != null && <p class="sound-left">{timeLeft(state.sleepAt)}</p>}
         <p class="night-copy" role="status">
           {track && state.status === 'loading' && 'Cargando… '}
           {track && state.status === 'paused' && 'En pausa. '}
@@ -148,10 +118,92 @@ export function SonidosDormir() {
         </p>
         {tried && state.status === 'error' && state.error && (
           <p class="night-saved" role="alert">
-            {PROBLEM[state.error]}
+            {SLEEP_PROBLEM[state.error]}
           </p>
         )}
+        {target && (
+          <div class="sound-controls">
+            {track && (
+              <button type="button" class="night-btn sound-off" onClick={() => void engine.stop()}>
+                Apagar
+              </button>
+            )}
+            <button
+              type="button"
+              class="sound-big"
+              aria-label={sounding ? 'Pausar' : track ? 'Seguir' : `Poner ${target.title}`}
+              onClick={() => void toggle(target)}
+            >
+              {sounding ? <IconPause size={32} /> : <IconPlay size={32} />}
+            </button>
+            {track && (
+              <button type="button" class="night-btn sound-more" onClick={addTime}>
+                +15 min
+              </button>
+            )}
+          </div>
+        )}
       </section>
+
+      <h2 class="night-title" id="sd-sounds">
+        Sonidos
+      </h2>
+      <div class="night-sounds" role="group" aria-labelledby="sd-sounds">
+        {sounds.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            class={`night-sound${target?.id === t.id ? ' on' : ''}`}
+            aria-label={t.title}
+            aria-describedby={`sound-${t.id}`}
+            aria-pressed={sounding && track?.id === t.id}
+            onClick={() => void toggle(t)}
+          >
+            <SoundArt id={t.id} />
+            <strong>{t.title}</strong>
+            <span id={`sound-${t.id}`}>{SOUND_ABOUT[t.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <h2 class="night-title" id="sd-time">
+        Apagar dentro de
+      </h2>
+      <div class="sound-times" role="group" aria-labelledby="sd-time">
+        {SLEEP_OPTIONS.map((o) => {
+          // Con algo sonando son acciones: lo que manda es «Quedan».
+          const on = !track && prefs.ms === o.ms;
+          return (
+            <button
+              key={o.ms}
+              type="button"
+              class={`night-chip${on ? ' on' : ''}`}
+              aria-pressed={on}
+              onClick={() => chooseTime(o.ms)}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {prefs.ms === MAX_SLEEP_MS && <p class="night-copy">Tope de 8 horas.</p>}
+
+      <label class="night-volume">
+        <span class="night-title">Volumen</span>
+        <span class="sound-range">
+          <span aria-hidden="true">Bajo</span>
+          <input
+            type="range"
+            aria-label="Volumen"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(prefs.volume * 100)}
+            onInput={(e) => chooseVolume(Number(e.currentTarget.value) / 100)}
+          />
+          <span aria-hidden="true">Alto</span>
+        </span>
+      </label>
 
       {engine.kind === 'web' && (
         <p class="night-copy">

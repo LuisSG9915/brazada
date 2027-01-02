@@ -7713,22 +7713,127 @@ details.more code {
   gap: 0.6rem;
 }
 .night-sound {
-  min-height: 3.5rem;
+  position: relative;
+  overflow: hidden;
+  min-height: 6.75rem;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0.7rem 0.8rem;
   border-radius: var(--r-md);
+  border: 1px solid #3f3025;
+  background: #1c1511;
+  color: #f3e7d8;
+  font: 400 0.8125rem/1.25 var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.night-sound strong {
   font-size: 0.9375rem;
+}
+.night-sound::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 28%, #1c1511 70%);
+}
+.night-sound strong,
+.night-sound span {
+  position: relative;
+  z-index: 1;
+}
+.night-sound span {
+  color: #d2bea8;
+}
+.night-sound svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #8a6440;
+  opacity: 0.45;
+}
+.night-sound.on {
+  border-color: #d9a05b;
+  box-shadow: inset 0 0 0 1px #d9a05b;
+}
+.night-title {
+  margin: 0.35rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #f3e7d8;
+}
+.sound-now {
+  text-align: center;
+}
+.sound-now h2 {
+  margin: 0.25rem 0 0;
+  font-size: 2rem;
+  color: #f3e7d8;
+}
+.sound-scene {
+  height: 9rem;
+  overflow: hidden;
+  color: #8a6440;
+}
+.sound-scene svg {
+  width: 100%;
+  height: 100%;
+}
+.sound-left {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+}
+.sound-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.sound-off {
+  grid-column: 1;
+}
+.sound-big {
+  grid-column: 2;
+  width: 5.25rem;
+  height: 5.25rem;
+  border-radius: 50%;
+  border: 0;
+  background: #d9a05b;
+  color: #1b140f;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.sound-more {
+  grid-column: 3;
+}
+.sound-big svg {
+  fill: currentColor;
+}
+.sound-times {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+.sound-times .night-chip {
+  padding: 0;
 }
 .night-volume {
   display: grid;
   gap: 0.35rem;
-  color: #e8d7c3;
+  color: #d2bea8;
   font-size: 0.9375rem;
 }
+.sound-range {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
 .night-volume input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 2.75rem;
   accent-color: #d9a05b;
 }
@@ -7736,6 +7841,36 @@ details.more code {
   margin: 0;
   font-size: 0.9rem;
   color: #e8bc82;
+}
+.night-end {
+  justify-content: center;
+  min-height: 80dvh;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  padding-block: 2rem;
+}
+.night-end h1 {
+  margin: 0;
+  color: #f3e7d8;
+}
+.night-end .night-link {
+  justify-content: center;
+}
+html.night-page,
+html.night-page body {
+  background: #17120f;
+}
+.night-invite h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: inherit;
+}
+.night-invite p {
+  margin: 0.25rem 0 0.75rem;
+}
+.night-invite .night-btn {
+  text-align: center;
 }
 .night-ritual :focus-visible {
   outline: 2px solid #d9a05b;
