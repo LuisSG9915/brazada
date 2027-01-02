@@ -1,9 +1,8 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { HABIT_NAME_MAX, HABIT_UNIT_MAX, type Habit, type HabitKind, type HabitPreset } from '../../shared/habits';
-import { useBackHandler } from '../back';
 import { deleteHabit, setHabitStatus, updateHabit, type HabitInput } from '../db/habits';
 import { habitGoal } from './HabitControl';
+import { Sheet } from './Sheet';
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -12,37 +11,6 @@ const KINDS: [HabitKind, string][] = [
   ['min', 'Al menos'],
   ['max', 'Máximo'],
 ];
-
-/** Hoja modal nativa; Atrás la cierra antes que la pantalla. Solo se monta mientras está abierta. */
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
-  const ref = useRef<HTMLDialogElement | null>(null);
-  useBackHandler(true, onClose);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof el.showModal === 'function') el.showModal();
-    else el.setAttribute('open', '');
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      class="breath-sheet"
-      aria-label={title}
-      onClose={onClose}
-      {...({ closedby: 'any' } as Record<string, unknown>)}
-    >
-      <div class="breath-sheet-inner">
-        <div class="breath-sheet-head">
-          <h2>{title}</h2>
-          <button type="button" class="icon-btn" aria-label="Cerrar" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  );
-}
 
 const Problem = ({ text }: { text: string }) =>
   text ? (

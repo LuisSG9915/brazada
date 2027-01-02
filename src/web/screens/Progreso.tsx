@@ -8,7 +8,7 @@ import { todayLocal } from '../today';
 import { getMascotName } from '../mascot-name';
 import { Mascot } from '../components/Mascot';
 import { WeekBars, dowLabel } from '../components/WeekBars';
-import { IconDrop, IconSparkles, IconUtensils, IconWave, IconWifiOff } from '../components/Icons';
+import { IconWifiOff } from '../components/Icons';
 import {
   badgesFor,
   currentStreak,
@@ -30,7 +30,7 @@ import { isDetailMode } from '../detail-mode';
 import { isGentleMode } from '../gentle-mode';
 import { TrainingWeekCard } from '../components/TrainingWeekCard';
 import { TravesiaMap } from '../components/TravesiaMap';
-import { PostalesCard } from '../components/PostalesCard';
+import { PostcardsCard } from '../components/Postcards';
 import { cachedTrainingProfile } from '../training-profile';
 import { TrendLine } from '../components/TrendLine';
 import { formatShortDateEs } from '../../shared/dates';
@@ -48,13 +48,6 @@ function isSwimAnalyticsReport(v: unknown): v is SwimAnalyticsReport {
     (v as SwimAnalyticsReport).passive_css != null,
   );
 }
-const BADGE_ICON: Record<string, typeof IconDrop> = {
-  'first-meal': IconUtensils,
-  'first-workout': IconWave,
-  'workouts-10': IconWave,
-  'swim-1k': IconDrop,
-};
-
 function WeightLine({ weights }: { weights: Progress['weights'] }) {
   if (weights.length === 1)
     return (
@@ -413,8 +406,6 @@ export function Progreso() {
   }
 
   const streak = currentStreak(data.days);
-  const badges = badgesFor(data);
-  const earned = badges.filter((b) => b.earned).length;
   const trav = travesiaProgress(data.totals.swim_m);
   const swims = data.totals.swim_m > 0 || Boolean(cachedTrainingProfile()?.activities.includes('natacion'));
   const weekStreak = data.totals.week_streak ?? 0;
@@ -539,19 +530,10 @@ export function Progreso() {
           ) : (
             <p class="muted">¡Cruzaste todas las travesías!</p>
           )}
-          {trav.done.length > 0 && (
-            <ul class="travesia-done-list">
-              {trav.done.map((t) => (
-                <li key={t.id}>
-                  ✓ {t.label} ({t.km} km)
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
       )}
 
-      <PostalesCard totals={data.totals} />
+      <PostcardsCard totals={data.totals} />
 
       {swimAnalytics && swimAnalytics.sessions_analyzed > 0 && (
         <RitmoInvisible analytics={swimAnalytics} detail={isDetailMode()} />
@@ -612,29 +594,6 @@ export function Progreso() {
         <button type="button" class="btn full" onClick={() => setDressing(true)}>
           Abrir vestidor
         </button>
-        <h3>
-          Insignias{' '}
-          <span class="count-pill">
-            {earned}/{badges.length}
-          </span>
-        </h3>
-        <ul class="badges">
-          {badges.map((b) => {
-            const Icon = BADGE_ICON[b.id] ?? IconSparkles;
-            return (
-              <li
-                key={b.id}
-                class={b.earned ? 'badge earned' : 'badge'}
-                aria-label={`${b.label}: ${b.earned ? 'lograda' : b.hint}`}
-              >
-                <span class="badge-ico">
-                  <Icon size={22} />
-                </span>
-                <span class="badge-name">{b.label}</span>
-              </li>
-            );
-          })}
-        </ul>
       </section>
       <Vestidor open={dressing} onClose={() => setDressing(false)} />
     </main>

@@ -3574,42 +3574,6 @@ main > .card h2 {
   font-size: 1.8rem;
   font-weight: 700;
 }
-.badges {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
-  gap: 0.7rem;
-}
-.badge {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  text-align: center;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-.badge-ico {
-  display: grid;
-  place-items: center;
-  width: 3.2rem;
-  height: 3.2rem;
-  border-radius: 50%;
-  background: var(--tile-deep);
-  opacity: 0.6;
-}
-.badge.earned {
-  color: var(--ink);
-}
-.badge.earned .badge-ico {
-  background: var(--float-soft);
-  color: var(--float-deep);
-  opacity: 1;
-  box-shadow: 0 0 0 2px var(--float);
-}
 
 /* ── Check-in rápido ────────────────────────────────────── */
 .quick-steps {
@@ -7985,13 +7949,6 @@ html.night-page body {
   border-color: var(--lane);
   color: var(--ink);
 }
-.travesia-done-list {
-  list-style: none;
-  padding: 0;
-  margin: 0.35rem 0 0;
-  display: grid;
-  gap: 0.25rem;
-}
 .stop-pill:focus-visible {
   outline: 2px solid var(--lane);
   outline-offset: 2px;
@@ -8003,52 +7960,6 @@ html.night-page body {
   padding: 0.55rem 0.75rem;
   font-size: 0.875rem;
   color: var(--ink-2);
-}
-.postcards-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.postcard {
-  background: var(--foam-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: hidden;
-}
-.postcard-art {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.postcard-art-text {
-  font: 600 13px/1 var(--display);
-  fill: #1d2b24;
-}
-.postcard-body {
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-.postcard-title {
-  margin: 0;
-  font: 600 1rem/1.2 var(--display);
-  color: var(--ink);
-}
-.postcard-sub {
-  margin: 0;
-  font-size: 0.82rem;
-}
-.postcard-detail {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--ink-2);
-}
-.postcard-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.15rem;
 }
 .coach-actions {
   display: grid;
@@ -8234,4 +8145,112 @@ html.night-page body {
 .rest-preview p {
   margin: 0;
   text-align: center;
+}
+
+/* Postales: papel claro en ambos temas, como un objeto impreso. */
+.postal-print {
+  display: block;
+  padding: 0.4rem;
+  border-radius: 0.3rem;
+  background: #fffdf9;
+  box-shadow:
+    0 1px 2px rgba(45, 42, 38, 0.14),
+    0 10px 22px -12px rgba(45, 42, 38, 0.38);
+}
+:root[data-theme='dark'] .postal-print {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.35),
+    0 12px 24px -12px rgba(0, 0, 0, 0.7);
+}
+.postal-print svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.12rem;
+}
+.postal-stamp-value {
+  font-family: var(--display);
+  font-weight: 600;
+  fill: #2f4a33;
+}
+.postal-stamp-date {
+  font-family: var(--text);
+  font-weight: 700;
+  fill: #2b2e47;
+}
+.postal-open {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.postal-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.postal-previous,
+.postal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: start;
+  gap: 0.7rem;
+}
+.postal-previous {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.postal-grid {
+  grid-template-columns: repeat(2, 1fr);
+  margin: 0.5rem 0 1.25rem;
+}
+.postal-mini strong,
+.postal-mini .muted {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.postal-mini strong {
+  margin-top: 0.4rem;
+}
+.postal-mini .postal-print {
+  padding: 0.22rem;
+}
+.postal-blank {
+  position: relative;
+  aspect-ratio: 320 / 120;
+  margin-bottom: 0.75rem;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 0.4rem;
+}
+.postal-blank i {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  width: 2.6rem;
+  height: 3.1rem;
+  border: 1.5px dashed var(--border-strong);
+}
+.postal-blank u {
+  position: absolute;
+  top: 45%;
+  right: 42%;
+  left: 1rem;
+  border-bottom: 1.5px solid var(--border-strong);
+}
+.postal-blank u:nth-of-type(2) {
+  top: 60%;
+}
+.postal-blank u:nth-of-type(3) {
+  top: 75%;
 }

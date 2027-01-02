@@ -40,6 +40,7 @@ const BienvenidaSemana = lazyScreen(() => import('./screens/BienvenidaSemana').t
 const RevisarAlimentos = lazyScreen(() => import('./screens/RevisarAlimentos').then((m) => m.RevisarAlimentos));
 const Progreso = lazyScreen(() => import('./screens/Progreso').then((m) => m.Progreso));
 const Musculatura = lazyScreen(() => import('./screens/Musculatura').then((m) => m.Musculatura));
+const Postales = lazyScreen(() => import('./components/Postcards').then((m) => m.PostcardsAlbum));
 const CerrarDia = lazyScreen(() => import('./screens/CerrarDia').then((m) => m.CerrarDia));
 const Revision = lazyScreen(() => import('./screens/Revision').then((m) => m.Revision));
 const PruebaCSS = lazyScreen(() => import('./screens/PruebaCSS').then((m) => m.PruebaCSS));
@@ -401,6 +402,7 @@ export function App() {
               <Route path="/descubre" component={Descubre} />
               <Route path="/progreso" component={Progreso} />
               <Route path="/progreso/musculatura" component={Musculatura} />
+              <Route path="/progreso/postales" component={Postales} />
               <Route path="/cerrar-dia" component={CerrarDiaRoute} />
               <Route path="/revision" component={Revision} />
               <Route path="/prueba-css" component={PruebaCSS} />
