@@ -14,7 +14,8 @@ export function parseMeasure(m: (typeof MEASURES)[number], raw: string): number 
   const t = raw.trim().replace(',', '.');
   if (!t) return null;
   const n = Number(t);
-  if (!Number.isFinite(n) || n < m.min || n > m.max) throw new Error(`${m.label}: entre ${m.min} y ${m.max} cm`);
+  if (!Number.isFinite(n)) throw new Error(`${m.label}: escribe un número, como 82.5`);
+  if (n < m.min || n > m.max) throw new Error(`${m.label}: entre ${m.min} y ${m.max} cm`);
   return Math.round(n * 10) / 10;
 }
 

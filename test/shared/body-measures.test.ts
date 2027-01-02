@@ -12,7 +12,8 @@ describe('parseMeasure', () => {
   it('fuera de rango o texto inválido lanza con la etiqueta', () => {
     expect(() => parseMeasure(waist, '10')).toThrow(/Cintura/);
     expect(() => parseMeasure(MEASURES[3], '500')).toThrow(/Brazo/);
-    expect(() => parseMeasure(waist, 'abc')).toThrow();
+    expect(() => parseMeasure(waist, 'abc')).toThrow('Cintura: escribe un número, como 82.5');
+    expect(() => parseMeasure(waist, '88,,5')).toThrow('Cintura: escribe un número, como 82.5');
   });
 });
 
