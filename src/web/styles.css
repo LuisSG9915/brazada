@@ -4053,6 +4053,80 @@ main > .card h2 {
   margin: 0;
   text-align: right;
 }
+.week-state {
+  font-size: 1.25rem;
+}
+.day-bar {
+  fill: var(--lane);
+}
+.day-bar.descanso {
+  fill: var(--border);
+}
+.day-name {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.day-name.now {
+  fill: currentColor;
+  font-weight: 800;
+}
+.week-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+  margin: 0;
+}
+.week-totals dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.week-totals dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.muscle-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.muscle-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.4rem;
+}
+.muscle-list li > span:first-child {
+  margin-right: auto;
+}
+.muscle-bar {
+  width: 100%;
+  height: 0.85rem;
+}
+.muscle-track {
+  fill: var(--foam-soft);
+}
+.muscle-fill {
+  fill: var(--lane);
+}
+.muscle-usual {
+  fill: var(--ink-2);
+}
+.spark {
+  width: 5rem;
+  height: 1.4rem;
+  margin-left: auto;
+  fill: var(--lane);
+}
+.spark polyline {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 .week-link {
   display: flex;
   flex-direction: column;

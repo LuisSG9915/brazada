@@ -147,8 +147,10 @@ export type MuscleSets = {
   sets: number;
   /** Series por semana de costumbre; 0 sin historial. */ usual: number;
 };
+export type WeekDay = { date: string; sessions: number; minutes: number };
 export type WeekSummary = {
   now: WeekTotals;
+  /** De lunes a domingo. */ days: WeekDay[];
   /** Sesiones de pesas de la semana que no tienen ninguna serie guardada. */ bare: number;
   usual: WeekTotals | null;
   distances: [WeekDistance, number][];
@@ -215,8 +217,13 @@ export function weekSummary(
       ['bici', meters((w) => w.activity === 'bici')],
     ] as [WeekDistance, number][]
   ).filter(([, m]) => m > 0);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(thisWeek, i);
+    return { date, ...totals(current.filter((w) => w.local_date === date)) };
+  });
   return {
     now: totals(current),
+    days,
     bare: current.filter((w) => w.kind === 'gym' && !sets.some((s) => s.workout_id === w.id && !s.deleted_at)).length,
     usual,
     distances,
