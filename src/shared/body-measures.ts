@@ -18,22 +18,38 @@ export function parseMeasure(m: (typeof MEASURES)[number], raw: string): number 
   return Math.round(n * 10) / 10;
 }
 
-type Row = { local_date: string; deleted_at?: string | null } & Partial<Record<MeasureKey, number | null>>;
+type Row = { local_date: string; updated_at?: string; deleted_at?: string | null } & Partial<
+  Record<MeasureKey, number | null>
+>;
 
-/** Última medida de cada clave y su diferencia contra la anterior (null si solo hay una). Orden: más reciente primero. */
+export type MeasureDay = { date: string; values: Partial<Record<MeasureKey, number>> };
+
+/** Un registro por día, del más reciente al más antiguo. Si hay varios el mismo día, gana el más nuevo de cada medida. */
+export function measureDays(rows: Row[]): MeasureDay[] {
+  const byDay = new Map<string, MeasureDay['values']>();
+  const oldestFirst = rows
+    .filter((r) => !r.deleted_at)
+    .sort((a, b) => (a.updated_at ?? '').localeCompare(b.updated_at ?? ''));
+  for (const r of oldestFirst) {
+    for (const { key } of MEASURES) {
+      const v = r[key];
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      byDay.set(r.local_date, { ...byDay.get(r.local_date), [key]: v });
+    }
+  }
+  return [...byDay].map(([date, values]) => ({ date, values })).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Última medida de cada clave y su diferencia contra la del día anterior con dato (null si solo hay una). */
 export function latestWithChange(
   rows: Row[],
   key: MeasureKey,
 ): { value: number; date: string; change: number | null } | null {
-  const vals = rows
-    .filter((r) => !r.deleted_at && typeof r[key] === 'number' && Number.isFinite(r[key] as number))
-    .sort((a, b) => b.local_date.localeCompare(a.local_date));
-  if (vals.length === 0) return null;
-  const cur = vals[0]!;
-  const prev = vals[1];
+  const [cur, prev] = measureDays(rows).filter((d) => d.values[key] != null);
+  if (!cur) return null;
   return {
-    value: cur[key] as number,
-    date: cur.local_date,
-    change: prev ? Math.round(((cur[key] as number) - (prev[key] as number)) * 10) / 10 : null,
+    value: cur.values[key]!,
+    date: cur.date,
+    change: prev ? Math.round((cur.values[key]! - prev.values[key]!) * 10) / 10 : null,
   };
 }

@@ -8254,3 +8254,45 @@ html.night-page body {
 .postal-blank u:nth-of-type(3) {
   top: 75%;
 }
+
+/* Medidas: primero lo guardado. */
+.measure-list,
+.measure-history {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+.measure-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.measure-list li > .muted {
+  grid-column: 1 / -1;
+  font-size: 0.9rem;
+}
+.measure-value {
+  font-size: 1.15rem;
+}
+.measure-value > span {
+  font: 600 1.4rem/1.2 var(--display);
+}
+.measure-history li + li {
+  border-top: 1px solid var(--border);
+}
+.measure-history button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

@@ -1248,6 +1248,24 @@ it('body_metric: acepta cadera, pecho, brazo y muslo y rechaza valores fuera de 
   });
 });
 
+it('body_metric: una medida mandada en null se borra y el peso se queda', async () => {
+  await mkUser('u1');
+  const bm = (updated_at: string, extra: Record<string, unknown>): Mutation => ({
+    id: 'bm1',
+    entity: 'body_metric',
+    op: 'upsert',
+    updated_at,
+    data: { id: 'bm1', local_date: '2026-12-09', weight_kg: 70, source: 'manual', updated_at, ...extra } as any,
+  });
+  await applyMutations(env.DB, 'u1', [bm(T1, { waist_cm: 80, hip_cm: 95 })]);
+  await applyMutations(env.DB, 'u1', [bm(T2, { waist_cm: 79, hip_cm: null })]);
+  expect(await row('SELECT waist_cm, hip_cm, weight_kg FROM body_metrics WHERE id=?', 'bm1')).toEqual({
+    waist_cm: 79,
+    hip_cm: null,
+    weight_kg: 70,
+  });
+});
+
 it('día completo: cada persona marca la misma fecha, se puede deshacer y volver a marcar', async () => {
   await mkUser('u1');
   await mkUser('u2');

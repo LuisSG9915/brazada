@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MEASURES, latestWithChange, parseMeasure } from '../../src/shared/body-measures';
+import { MEASURES, latestWithChange, measureDays, parseMeasure } from '../../src/shared/body-measures';
 import { weekReview } from '../../src/shared/weekly-review';
 import { addDays } from '../../src/shared/dates';
 
@@ -30,6 +30,29 @@ describe('latestWithChange', () => {
   it('sin datos es null; con un solo valor no hay cambio', () => {
     expect(latestWithChange(rows, 'chest_cm')).toBeNull();
     expect(latestWithChange([{ local_date: '2026-12-01', arm_cm: 30 }], 'arm_cm')?.change).toBeNull();
+  });
+});
+
+describe('varias mediciones el mismo día', () => {
+  const rows = [
+    { local_date: '2026-12-01', waist_cm: 90, updated_at: '2026-12-01T10:00:00Z' },
+    { local_date: '2026-12-08', waist_cm: 88, hip_cm: 99, updated_at: '2026-12-08T11:00:00Z' },
+    { local_date: '2026-12-08', waist_cm: 89, updated_at: '2026-12-08T09:00:00Z' },
+    { local_date: '2026-12-08', waist_cm: null, arm_cm: 30, updated_at: '2026-12-08T12:00:00Z' },
+  ];
+  it('cuenta un valor por día, el más nuevo, y compara con el día anterior', () => {
+    for (const list of [rows, [...rows].reverse()])
+      expect(latestWithChange(list, 'waist_cm')).toEqual({ value: 88, date: '2026-12-08', change: -2 });
+  });
+  it('el historial junta cada día, sin borradas ni filas que solo tienen peso', () => {
+    const extra = [
+      { local_date: '2026-12-09', weight_kg: 70 },
+      { local_date: '2026-12-10', waist_cm: 70, deleted_at: 'x' },
+    ];
+    expect(measureDays([...rows, ...extra])).toEqual([
+      { date: '2026-12-08', values: { waist_cm: 88, hip_cm: 99, arm_cm: 30 } },
+      { date: '2026-12-01', values: { waist_cm: 90 } },
+    ]);
   });
 });
 
