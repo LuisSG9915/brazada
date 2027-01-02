@@ -15,6 +15,10 @@ export type NextStep =
   | { kind: 'entreno'; href: string; suggestion: { title: string; summary: string } | null }
   /** El entreno planeado para hoy, aún sin hacer. */
   | { kind: 'toca'; href: string; text: string }
+  /** Nada urgente, pero algo de hoy sigue abierto. */
+  | { kind: 'falta'; href: string; proteinG: number | null; meds: number }
+  /** Aún no se sabe si falta algo: mejor no decir nada que decir «Todo al día». */
+  | { kind: 'espera' }
   | { kind: 'listo' };
 
 /** Elige el único paso que se muestra, por prioridad. `plan` evita duplicar la línea del plan del día. */
@@ -30,6 +34,8 @@ export function pickNextStep(a: {
   closeProteinG?: number | null;
   /** Entreno planeado para hoy y sin hacer; null si no hay, ya se hizo o es otro día. */
   planned?: { text: string; href: string } | null;
+  /** Proteína y tomas de hoy sin cubrir; `meds: null` mientras se leen. Sin él (otro día), no se miran. */
+  pending?: { proteinG: number | null; meds: number | null } | null;
 }): NextStep {
   if (!a.hasTargets) return { kind: 'perfil' };
   if (!a.hasWellness) return { kind: 'checkin', href: `/checkin${a.suffix}` };
@@ -38,6 +44,12 @@ export function pickNextStep(a: {
   if (a.planned) return { kind: 'toca', ...a.planned };
   if (a.workoutCount === 0 && !a.hasPlan)
     return { kind: 'entreno', href: `/entreno/sugerido${a.suffix}`, suggestion: a.suggestion };
+  if (a.pending) {
+    const { proteinG, meds } = a.pending;
+    if (meds == null) return { kind: 'espera' };
+    if (meds || proteinG != null)
+      return { kind: 'falta', href: meds ? '/medicamentos' : `/cerrar-dia${a.suffix}`, proteinG, meds };
+  }
   return { kind: 'listo' };
 }
 
@@ -149,6 +161,22 @@ export function NextStepCard({
           <strong>Hoy toca:</strong> {step.text}
         </Shell>
       );
+      break;
+    case 'falta':
+      card = (
+        <Shell href={step.href} icon={<IconSparkles size={22} />}>
+          <strong>Vas bien.</strong> Hoy falta:{' '}
+          {[
+            step.proteinG != null && `${step.proteinG} g de proteína`,
+            step.meds && `${step.meds} ${step.meds === 1 ? 'toma' : 'tomas'} por marcar`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Shell>
+      );
+      break;
+    case 'espera':
+      card = null;
       break;
     default:
       card = (

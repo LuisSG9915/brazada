@@ -33,6 +33,7 @@ import { Diorama } from '../components/Diorama';
 import { DayBand } from '../components/DayBand';
 import { NutritionCard } from '../components/NutritionCard';
 import { MedsTodayCard } from '../components/MedsTodayCard';
+import { usePendingMeds } from '../use-pending-meds';
 import { VitalsStrip } from '../components/VitalsStrip';
 import { ContinuarRutina } from '../components/RutinaPendiente';
 import { TrainingCard } from '../components/TrainingCard';
@@ -238,6 +239,7 @@ export function Hoy() {
     if (settled) void refreshTali();
   }, [settled]);
   const energy = useEnergy(date, day);
+  const medsPending = usePendingMeds(date);
   useEffect(() => {
     let off = false;
     void fetchFreshTrainingProfile()
@@ -526,7 +528,12 @@ export function Hoy() {
   // Rango solo si todas las comidas traen su error y es ancho; si no, los textos de siempre.
   const dayKcalRange = dayRange(day.meals ?? []);
   const kcalRange = dayKcalRange && isWide(dayKcalRange) ? dayKcalRange : null;
+  const proteinLeft =
+    !isGentleMode() && day.remaining && day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
+      ? Math.round(day.remaining.protein_g)
+      : null;
   const nextStep = pickNextStep({
+    pending: date === today ? { proteinG: proteinLeft, meds: medsPending } : null,
     hasTargets: !!t || day.reason !== 'perfil_incompleto',
     hasWellness: hasCheckinData(day.wellness),
     mealCount: day.meals?.length ?? 0,
@@ -541,10 +548,8 @@ export function Hoy() {
     closeProteinG:
       !isGentleMode() &&
       date === today &&
-      new Date().getHours() >= (planned ? CLOSE_DAY_IF_TRAINING_HOUR : CLOSE_DAY_FROM_HOUR) &&
-      day.remaining &&
-      day.remaining.protein_g >= CLOSE_DAY_MIN_PROTEIN_G
-        ? Math.round(day.remaining.protein_g)
+      new Date().getHours() >= (planned ? CLOSE_DAY_IF_TRAINING_HOUR : CLOSE_DAY_FROM_HOUR)
+        ? proteinLeft
         : null,
   });
   // Tali invita a lo mismo que pide la tarjeta de siguiente paso.

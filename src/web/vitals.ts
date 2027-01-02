@@ -1,3 +1,5 @@
+import { formatHours } from '../shared/sleep';
+
 /** Reglas de «Tu cuerpo hoy»: qué anillos se muestran y con qué valores. Sin diagnósticos ni metas. */
 export type VitalId = 'sueno' | 'fc' | 'respiracion' | 'medicinas' | 'ciclo';
 
@@ -13,6 +15,8 @@ export interface VitalSpec {
 export interface VitalsInput {
   sleepScore: number | null;
   restingHr: number | null;
+  /** Horas dormidas; cubren el anillo cuando la noche no trae fases y no hay puntuación. */
+  sleepHours?: number | null;
   breathMinutes: number;
   medsActive: number;
   medsTaken: number;
@@ -29,24 +33,34 @@ export function buildVitals(i: VitalsInput): VitalSpec[] {
   const out: VitalSpec[] = [];
   const sleepHref = i.isToday ? '/sueno' : `/sueno?date=${i.date}`;
   // FC, respiración y ciclo no tienen meta: sin arco, para que no se lean como «objetivo cumplido».
+  const hours = i.sleepScore == null && i.sleepHours != null ? Math.round(i.sleepHours * 60) : null;
   out.push(
-    i.sleepScore != null
+    hours != null
       ? {
           id: 'sueno',
           label: 'Sueño',
-          value: String(i.sleepScore),
-          pct: i.sleepScore,
-          href: sleepHref,
-          aria: `Sueño, puntuación ${i.sleepScore}, ver detalle`,
-        }
-      : {
-          id: 'sueno',
-          label: 'Sueño',
-          value: '—',
+          value: `${Math.floor(hours / 60)}:${String(hours % 60).padStart(2, '0')}`,
           pct: 0,
           href: sleepHref,
-          aria: 'Sueño, sin datos de anoche, ver detalle',
-        },
+          aria: `Sueño, ${formatHours(hours / 60)}, ver detalle`,
+        }
+      : i.sleepScore != null
+        ? {
+            id: 'sueno',
+            label: 'Sueño',
+            value: String(i.sleepScore),
+            pct: i.sleepScore,
+            href: sleepHref,
+            aria: `Sueño, puntuación ${i.sleepScore}, ver detalle`,
+          }
+        : {
+            id: 'sueno',
+            label: 'Sueño',
+            value: '—',
+            pct: 0,
+            href: sleepHref,
+            aria: 'Sueño, sin datos de anoche, ver detalle',
+          },
   );
   out.push(
     i.restingHr != null

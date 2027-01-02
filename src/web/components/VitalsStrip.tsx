@@ -85,6 +85,7 @@ export function VitalsStrip({
   const specs = buildVitals({
     sleepScore: night?.score ?? null,
     restingHr: wellness?.resting_hr ?? null,
+    sleepHours: wellness?.sleep_h ?? null,
     isToday,
     date,
     ...data,

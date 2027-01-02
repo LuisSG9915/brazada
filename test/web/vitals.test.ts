@@ -94,3 +94,16 @@ describe('buildVitals', () => {
     expect(find({ ...base, cycleHasLogs: false }, 'ciclo')).toBeUndefined();
   });
 });
+
+describe('anillo de sueño sin fases', () => {
+  it('con horas pero sin puntuación muestra las horas, sin arco', () => {
+    expect(find({ ...base, sleepScore: null, sleepHours: 7.5 }, 'sueno')).toMatchObject({
+      value: '7:30',
+      pct: 0,
+      aria: 'Sueño, 7 h 30 min, ver detalle',
+    });
+  });
+  it('con puntuación manda la puntuación', () => {
+    expect(find({ ...base, sleepHours: 7.5 }, 'sueno')).toMatchObject({ value: '90' });
+  });
+});

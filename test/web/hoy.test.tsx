@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/preact';
 import { addDays } from '../../src/shared/dates';
 import { mondayOf } from '../../src/shared/tdee';
 import { defaultTrainingProfile } from '../../src/shared/training-profile';
 import { todayLocal } from '../../src/web/today';
 import { WATER_EVENT } from '../../src/web/water';
+import { cacheGentleMode } from '../../src/web/gentle-mode';
+import { MEDS_EVENT } from '../../src/web/meds';
 
 const day = {
   date: '2026-12-09',
@@ -40,7 +42,8 @@ vi.mock('../../src/web/db/local', async (orig) => ({
   save: (...a: any[]) => (save as any)(...a),
   remove: (...a: any[]) => (remove as any)(...a),
 }));
-vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false, isMinorProfile: async () => false }));
+const minor = vi.fn(async () => false);
+vi.mock('../../src/web/consent-gate', () => ({ needsConsent: async () => false, isMinorProfile: () => minor() }));
 vi.mock('../../src/web/db/sync', () => ({ syncNow: vi.fn(async () => ({ sent: 0, received: 0 })) }));
 
 const updateWidget = vi.fn(async (_p: { date: string; water_ml: number; [k: string]: unknown }) => {});
@@ -1096,11 +1099,71 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
   const gym = planProfile(['gimnasio'], { activity: 'gimnasio', minutes: 60, coach: false });
   const step = () => document.querySelector('.next-card')?.textContent ?? '';
   const open = async (p: unknown, d: unknown) => {
+    // Sin esto `step()` leería la tarjeta que dejó la prueba anterior.
+    cleanup();
     localStorage.clear();
     withProfile(p, d);
     render(<Hoy />);
     await waitFor(() => expect(step()).not.toBe(''));
   };
+
+  const noPlan = planProfile(['gimnasio'], { activity: 'descanso', minutes: 60, coach: false });
+  const short = { ...ready, remaining: { kcal: 600, protein_g: 45 } };
+  const med = () =>
+    localDb.table('medication').put({ id: 'med1', name: 'Hierro', kind: 'suplemento', status: 'activo' });
+  const atNoon = async (fn: () => Promise<void>) => {
+    const spy = vi.spyOn(Date.prototype, 'getHours').mockReturnValue(12);
+    try {
+      await fn();
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it('con proteína pendiente y una toma sin marcar no dice «Todo al día»', () =>
+    atNoon(async () => {
+      await med();
+      await open(noPlan, short);
+      await waitFor(() => expect(step()).toContain('Vas bien. Hoy falta: 45 g de proteína · 1 toma por marcar'));
+      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/medicamentos');
+    }));
+
+  it('al marcar la última toma pasa a «Todo al día» sin recargar', () =>
+    atNoon(async () => {
+      await med();
+      await open(noPlan, ready);
+      await waitFor(() => expect(step()).toContain('1 toma por marcar'));
+      // `save` está simulado en este archivo: la toma se escribe en la tabla y se avisa como lo hace la app.
+      const d = todayLocal();
+      await localDb.table('medication_log').put({ id: `med1_${d}`, medication_id: 'med1', local_date: d });
+      window.dispatchEvent(new Event(MEDS_EVENT));
+      await waitFor(() => expect(step()).toContain('Todo al día'));
+    }));
+
+  it('solo proteína lleva a cerrar el día; en modo suave no se menciona', () =>
+    atNoon(async () => {
+      await open(noPlan, short);
+      await waitFor(() => expect(step()).toContain('Hoy falta: 45 g de proteína'));
+      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/cerrar-dia');
+      cleanup();
+      localStorage.clear();
+      withProfile(noPlan, short);
+      cacheGentleMode(true);
+      render(<Hoy />);
+      await waitFor(() => expect(step()).toContain('Todo al día'));
+    }));
+
+  it('a una persona menor no se le cuentan tomas', () =>
+    atNoon(async () => {
+      await med();
+      minor.mockResolvedValue(true);
+      try {
+        await open(noPlan, ready);
+        await waitFor(() => expect(step()).toContain('Todo al día'));
+      } finally {
+        minor.mockResolvedValue(false);
+      }
+    }));
 
   it('lo ofrece con su enlace en vez de «Todo al día»', async () => {
     await open(gym, ready);
