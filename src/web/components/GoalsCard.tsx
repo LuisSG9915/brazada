@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import type { GoalsState, GoalView } from '../db/goals';
 import { loadGoals } from '../db/goals';
 import { fmtGoalDate, fmtGoalValue, goalEnd, goalStatus, goalTitle } from '../goal-format';
@@ -19,7 +20,8 @@ export function useGoals(version?: unknown): {
       const next = await loadGoals(todayLocal());
       setState(next);
       if (next.justReached.length) {
-        setReached((cur) => [...cur, ...next.justReached]);
+        // Dos lecturas a la vez no celebran dos veces.
+        setReached((cur) => [...cur, ...next.justReached.filter((n) => !cur.some((c) => c.goal.id === n.goal.id))]);
         void syncNow().catch(() => undefined);
       }
     } catch {
@@ -32,7 +34,11 @@ export function useGoals(version?: unknown): {
   useEffect(() => {
     const on = () => void reload();
     window.addEventListener(WEIGHT_EVENT, on);
-    return () => window.removeEventListener(WEIGHT_EVENT, on);
+    window.addEventListener(DATA_PULLED_EVENT, on);
+    return () => {
+      window.removeEventListener(WEIGHT_EVENT, on);
+      window.removeEventListener(DATA_PULLED_EVENT, on);
+    };
   }, []);
   return { state, reached, reload };
 }
@@ -98,7 +104,7 @@ export function GoalsCard({ compact = false, version }: { compact?: boolean; ver
       {!state.active.length && !reached.length && (
         <p class="muted">Ponte una meta con cifra y mira cómo avanzas con lo que ya registras.</p>
       )}
-      <a class="btn full" href="/metas">
+      <a class="btn full" href={compact ? '/metas?desde=hoy' : '/metas'}>
         {state.active.length || state.done.length ? 'Ver y cambiar metas' : 'Crear una meta'}
       </a>
     </section>

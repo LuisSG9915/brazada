@@ -31,7 +31,9 @@ function DayBars({ days, today }: { days: WeekDay[]; today: string }) {
       ? String(d.minutes)
       : d.sessions
         ? `${d.sessions} ${d.sessions === 1 ? 'sesión' : 'sesiones'} sin duración`
-        : 'descanso';
+        : d.date === today
+          ? 'aún sin entreno'
+          : 'descanso';
     return [`${DAY_NAMES[i]} ${what}`];
   });
   return (
@@ -39,7 +41,7 @@ function DayBars({ days, today }: { days: WeekDay[]; today: string }) {
       <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={`Minutos por día: ${label.join(', ')}`}>
         {days.map((d, i) => {
           const x = i * (bw + gap);
-          const state = d.sessions ? 'si' : d.date > today ? 'futuro' : 'descanso';
+          const state = d.sessions ? 'si' : d.date > today ? 'futuro' : d.date === today ? 'pendiente' : 'descanso';
           const h = state === 'si' ? Math.max(8, (d.minutes / max) * H) : state === 'descanso' ? 3 : 0;
           return (
             <g key={d.date} data-day={state}>

@@ -172,7 +172,9 @@ export function parentRouteFor(pathname: string, search = ''): string {
     return '/perfil';
   if (clean === '/prueba-css') return '/perfil/entrenamiento';
   if (clean === '/privacidad') return '/perfil/datos';
-  if (clean === '/medidas') return '/perfil/cuerpo';
+  if (clean === '/medidas')
+    return new URLSearchParams(search).get('desde') === 'descubre' ? '/descubre' : '/perfil/cuerpo';
+  if (clean === '/metas') return new URLSearchParams(search).get('desde') === 'hoy' ? '/' : '/progreso';
   if (clean === '/medicamentos') {
     const q = new URLSearchParams(search);
     const date = q.get('date');

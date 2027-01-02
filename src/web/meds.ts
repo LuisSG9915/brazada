@@ -16,15 +16,15 @@ export const MEDS_EVENT = 'brazada:meds-changed';
 /** Id del registro de una toma: único por medicamento y día, así dos dispositivos convergen sin duplicar. */
 export const medLogId = (medId: string, date: string) => `${medId}_${date}`;
 
+/** Por hora (sin hora, al final) y luego por nombre: el mismo orden en Hoy y en Medicamentos. */
+export const compareMeds = (a: Med, b: Med) =>
+  (a.time_hhmm ?? '99:99').localeCompare(b.time_hhmm ?? '99:99') || a.name.localeCompare(b.name, 'es');
+
 /** Medicamentos activos (sin borrar), ordenados por hora y luego por nombre. Nunca lanza. */
 export async function activeMeds(): Promise<Med[]> {
   try {
     const rows = (await localDb.table('medication').toArray()) as Med[];
-    return rows
-      .filter((m) => !m.deleted_at && (m.status ?? 'activo') === 'activo')
-      .sort(
-        (a, b) => (a.time_hhmm ?? '99:99').localeCompare(b.time_hhmm ?? '99:99') || a.name.localeCompare(b.name, 'es'),
-      );
+    return rows.filter((m) => !m.deleted_at && (m.status ?? 'activo') === 'activo').sort(compareMeds);
   } catch {
     return [];
   }

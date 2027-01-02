@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { cmToIn, inToCm, lengthOut, lengthUnit } from '../../shared/units';
+import { inToCm, lengthOut, lengthUnit } from '../../shared/units';
 import { getUnits } from '../units';
-import { navigateBack } from '../back';
+import { parentRouteFor, navigateBack } from '../back';
 import { localDb, remove, save } from '../db/local';
 import { DATA_PULLED_EVENT } from '../sync-status';
 import { Sheet } from '../components/Sheet';
@@ -129,11 +129,9 @@ function MeasureSheet({
             </label>
             <input
               id={`ms-${m.key}`}
-              type="number"
+              // De texto: uno numérico entrega vacío si no entiende algo, y vacío borra la medida.
+              type="text"
               inputMode="decimal"
-              step="any"
-              min={units === 'imperial' ? Math.round(cmToIn(m.min)) : m.min}
-              max={units === 'imperial' ? Math.round(cmToIn(m.max)) : m.max}
               value={vals[m.key]}
               onInput={(e) => setVals({ ...vals, [m.key]: (e.target as HTMLInputElement).value })}
             />
@@ -151,15 +149,15 @@ function MeasureSheet({
       {day &&
         (confirming ? (
           <div class="item-row">
-            <button type="button" class="link alert" onClick={() => void del()}>
+            <button type="button" class="link alert tap" onClick={() => void del()}>
               Sí, borrar
             </button>
-            <button type="button" class="link" onClick={() => setConfirming(false)}>
+            <button type="button" class="link tap" onClick={() => setConfirming(false)}>
               Cancelar
             </button>
           </div>
         ) : (
-          <button type="button" class="link alert" onClick={() => setConfirming(true)}>
+          <button type="button" class="link alert tap" onClick={() => setConfirming(true)}>
             Borrar
           </button>
         ))}
@@ -189,8 +187,16 @@ export function Medidas() {
     void load();
     void isMinorProfile().then(setMinor);
     const reload = () => void load();
+    // Al volver a la app puede ser otro día: el botón tiene que decirlo.
+    const onVisible = () => {
+      if (document.visibilityState !== 'hidden') void load();
+    };
     window.addEventListener(DATA_PULLED_EVENT, reload);
-    return () => window.removeEventListener(DATA_PULLED_EVENT, reload);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(DATA_PULLED_EVENT, reload);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   const days = measureDays(rows ?? []);
@@ -210,11 +216,11 @@ export function Medidas() {
     <header class="subbar">
       <a
         class="back-btn"
-        href="/perfil/cuerpo"
+        href={parentRouteFor('/medidas', location.search)}
         aria-label="Volver"
         onClick={(e) => {
           e.preventDefault();
-          navigateBack('/perfil/cuerpo');
+          navigateBack(parentRouteFor('/medidas', location.search));
         }}
       >
         <IconBack size={20} />
@@ -272,7 +278,7 @@ export function Medidas() {
           </p>
         )}
         {rows && (
-          <button type="button" class="btn primary full" onClick={() => open(today)}>
+          <button type="button" class="btn primary full" onClick={() => open(todayLocal())}>
             {days[0]?.date === today ? 'Corregir las de hoy' : 'Agregar medidas'}
           </button>
         )}
@@ -298,7 +304,7 @@ export function Medidas() {
             ))}
           </ul>
           {!allDays && days.length > RECENT_DAYS && (
-            <button type="button" class="link" onClick={() => setAllDays(true)}>
+            <button type="button" class="link tap" onClick={() => setAllDays(true)}>
               Ver los {days.length} días
             </button>
           )}

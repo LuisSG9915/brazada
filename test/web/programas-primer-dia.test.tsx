@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { waitFor, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextProgramDate, programSteps, programWorkoutId } from '../../src/shared/programs';
 import { localDb } from '../../src/web/db/local';
@@ -95,4 +95,26 @@ it('el programa y su avance aparecen al sincronizar, sin salir de la pantalla', 
     .put({ id: programWorkoutId('p1', 1, 'a'), local_date: '2026-12-16', activity: 'carrera', rpe: 5 });
   window.dispatchEvent(new Event(DATA_PULLED_EVENT));
   expect(await screen.findByRole('button', { name: 'Empezar sesión 2' })).toBeTruthy();
+});
+
+it('los días cambiados en otro teléfono llegan y no se pisan al tocar uno', async () => {
+  await programPlan();
+  render(<Plan />);
+  await screen.findByText(/Toca el lunes 21 dic/);
+  await programPlan({ program_days: '24', name: 'Nombre nuevo' });
+  window.dispatchEvent(new Event(DATA_PULLED_EVENT));
+  expect(await screen.findByText(/Toca el martes 22 dic/)).toBeTruthy();
+});
+
+it('cambiar los días no pisa lo que ya cambió en la base', async () => {
+  await programPlan();
+  render(<Plan />);
+  await screen.findByText(/Toca el lunes 21 dic/);
+  await programPlan({ name: 'Nombre nuevo' });
+  fireEvent.click(screen.getAllByRole('button', { pressed: false }).find((b) => b.classList.contains('chip'))!);
+  await waitFor(async () => {
+    const row = await localDb.table('plan').get('p1');
+    expect(row.program_days).not.toBe('135');
+    expect(row.name).toBe('Nombre nuevo');
+  });
 });

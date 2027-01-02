@@ -12,8 +12,10 @@ import { localDb } from '../../src/web/db/local';
 import { isMinorProfile } from '../../src/web/consent-gate';
 import { MedsTodayCard } from '../../src/web/components/MedsTodayCard';
 import { Medicamentos } from '../../src/web/screens/Medicamentos';
-import { medLogId } from '../../src/web/meds';
+import { medLogId, MEDS_EVENT } from '../../src/web/meds';
+import { DATA_PULLED_EVENT } from '../../src/web/sync-status';
 import { todayLocal } from '../../src/web/today';
+import { addDays } from '../../src/shared/dates';
 
 const D = '2026-12-18';
 const at = '2026-12-18T00:00:00.000Z';
@@ -71,7 +73,7 @@ const med = (id: string, name: string, extra: object = {}) =>
 const sheet = () => within(screen.getByRole('dialog'));
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 const edit = async (name: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: `Editar ${name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Editar ${name}`) }));
   return sheet();
 };
 
@@ -139,7 +141,7 @@ describe('Medicamentos', () => {
     fireEvent.click(await screen.findByText('Hierro'));
     await waitFor(async () => expect(await localDb.table('medication_log').count()).toBe(1));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Editar Hierro' }).textContent).toBe('Editar');
+    expect(screen.getByRole('button', { name: /^Editar Hierro/ }).textContent).toBe('Editar');
   });
 
   it('guardar dos veces seguidas no duplica', async () => {
@@ -214,4 +216,53 @@ it('«Volver» regresa a Hoy cuando se llegó desde ahí', () => {
   } finally {
     history.replaceState(null, '', '/');
   }
+});
+
+describe('MedsTodayCard al día', () => {
+  it.each([DATA_PULLED_EVENT, MEDS_EVENT])('relee con %s', async (event) => {
+    await localDb.table('medication').put({ id: 'm1', name: 'Hierro', kind: 'suplemento', status: 'activo' });
+    render(<MedsTodayCard date={D} />);
+    const box = (await screen.findByRole('checkbox')) as HTMLInputElement;
+    await localDb.table('medication_log').put({ id: medLogId('m1', D), medication_id: 'm1', local_date: D });
+    window.dispatchEvent(new Event(event));
+    await waitFor(() => expect(box.checked).toBe(true));
+  });
+});
+
+describe('Medicamentos: otro día y dos tomas', () => {
+  const put = (id: string, time_hhmm: string) =>
+    localDb
+      .table('medication')
+      .put({ id, name: 'Metformina', dose: '500 mg', time_hhmm, kind: 'medicamento', status: 'activo' });
+
+  it('cada toma se distingue por su dosis y hora', async () => {
+    await put('a', '08:00');
+    await put('b', '20:00');
+    render(<Medicamentos />);
+    expect(await screen.findByRole('checkbox', { name: 'Tomado hoy: Metformina, 500 mg, 08:00' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Editar Metformina, 500 mg, 20:00' })).toBeTruthy();
+  });
+
+  it('llegando desde un día pasado, marca ese día y no hoy', async () => {
+    const past = addDays(todayLocal(), -1);
+    await put('a', '08:00');
+    history.replaceState(null, '', `/medicamentos?desde=hoy&date=${past}`);
+    try {
+      render(<Medicamentos />);
+      fireEvent.click(await screen.findByRole('checkbox', { name: /^Tomado el .*: Metformina/ }));
+      await waitFor(async () =>
+        expect((await localDb.table('medication_log').get(medLogId('a', past)))?.local_date).toBe(past),
+      );
+      expect(await localDb.table('medication_log').get(medLogId('a', todayLocal()))).toBeUndefined();
+      expect(screen.getByText(/Marca lo que tomaste el /)).toBeTruthy();
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
+
+  it('en un día pasado la tarjeta de Hoy lo dice', async () => {
+    await put('a', '08:00');
+    render(<MedsTodayCard date={addDays(todayLocal(), -1)} />);
+    expect((await screen.findByRole('heading')).textContent).toMatch(/^Medicamentos del /);
+  });
 });

@@ -10,6 +10,7 @@ import { createGoal, loadGoals, moveGoalDate } from '../../src/web/db/goals';
 import { localDb } from '../../src/web/db/local';
 import { syncNow } from '../../src/web/db/sync';
 import { cacheGentleMode } from '../../src/web/gentle-mode';
+import { DATA_PULLED_EVENT } from '../../src/web/sync-status';
 import { Metas } from '../../src/web/screens/Metas';
 import { todayLocal } from '../../src/web/today';
 
@@ -192,4 +193,26 @@ it('semanal: la semana ya cumplida lleva su palomita', async () => {
   await localDb.table('workout').put({ id: 'w9', local_date: T, kind: 'gym', updated_at: at });
   render(<Metas />);
   expect(await screen.findByText(/Esta semana: ✓ \d de 1/)).toBeTruthy();
+});
+
+it('las metas principales se releen al llegar datos, y la celebración no se repite', async () => {
+  render(<Metas />);
+  await screen.findByText(/Aún no tienes metas activas/);
+  await createGoal(strength, T);
+  await lift(80);
+  window.dispatchEvent(new Event(DATA_PULLED_EVENT));
+  window.dispatchEvent(new Event(DATA_PULLED_EVENT));
+  await screen.findByText('¡Meta cumplida!');
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.getAllByText('¡Meta cumplida!')).toHaveLength(1);
+});
+
+it('desde Hoy, «Volver» regresa a Hoy', () => {
+  history.replaceState(null, '', '/metas?desde=hoy');
+  try {
+    render(<Metas />);
+    expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/');
+  } finally {
+    history.replaceState(null, '', '/');
+  }
 });

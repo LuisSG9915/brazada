@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { formatShortDateEs, isLocalDate } from '../../shared/dates';
 import { navigateBack, parentRouteFor } from '../back';
 import { localDb, remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -14,7 +15,7 @@ import {
   refreshMedReminders,
   setMedRemindersOn,
 } from '../local-reminders';
-import { setTaken, takenIds, type Med } from '../meds';
+import { compareMeds, setTaken, takenIds, type Med } from '../meds';
 import { Sheet } from '../components/Sheet';
 import { DATA_PULLED_EVENT } from '../sync-status';
 import { todayLocal } from '../today';
@@ -133,16 +134,16 @@ function MedSheet({ med, onClose, onDone }: { med?: Med; onClose: () => void; on
                 Al eliminarlo se borran también sus tomas. Para conservarlas, archívalo.
               </p>
               <div class="item-row" ref={confirmRow}>
-                <button type="button" class="link alert" onClick={() => void write(() => del(med))}>
+                <button type="button" class="link alert tap" onClick={() => void write(() => del(med))}>
                   Sí, eliminar
                 </button>
-                <button type="button" class="link" onClick={() => setConfirming(false)}>
+                <button type="button" class="link tap" onClick={() => setConfirming(false)}>
                   Cancelar
                 </button>
               </div>
             </>
           ) : (
-            <button type="button" class="link alert" onClick={() => setConfirming(true)}>
+            <button type="button" class="link alert tap" onClick={() => setConfirming(true)}>
               Eliminar
             </button>
           )}
@@ -180,20 +181,17 @@ export function Medicamentos() {
     return () => document.removeEventListener('visibilitychange', check);
   }, [native, remOn]);
 
+  // Al llegar desde un día pasado de Hoy se marca ese día.
+  const asked = new URLSearchParams(location.search).get('date');
+  const past = asked && isLocalDate(asked) && asked < todayLocal() ? asked : null;
+  const day = () => past ?? todayLocal();
+
   async function load() {
     try {
       const rows = (await localDb.table('medication').toArray()) as Med[];
-      const date = todayLocal();
+      const date = day();
       setTakenDay({ date, ids: await takenIds(date) });
-      // Mismo orden que en Hoy: por hora y luego por nombre.
-      setMeds(
-        rows
-          .filter((m) => !m.deleted_at)
-          .sort(
-            (a, b) =>
-              (a.time_hhmm ?? '99:99').localeCompare(b.time_hhmm ?? '99:99') || a.name.localeCompare(b.name, 'es'),
-          ),
-      );
+      setMeds(rows.filter((m) => !m.deleted_at).sort(compareMeds));
     } catch {
       setMeds([]);
     }
@@ -222,7 +220,7 @@ export function Medicamentos() {
 
   async function toggle(m: Med) {
     // Cambió el día con la pantalla abierta: primero se muestra el de hoy.
-    if (taken.date !== todayLocal()) return load();
+    if (taken.date !== day()) return load();
     const now = !taken.ids.has(m.id);
     setError('');
     try {
@@ -246,6 +244,8 @@ export function Medicamentos() {
   const active = (meds ?? []).filter((m) => (m.status ?? 'activo') === 'activo');
   const archived = (meds ?? []).filter((m) => m.status === 'archivado');
   const row = (m: Med, arch: boolean) => {
+    // Dos tomas del mismo medicamento se distinguen por dosis y hora.
+    const spoken = [m.name, m.dose, m.time_hhmm].filter(Boolean).join(', ');
     const text = (
       <span class="med-text">
         <strong>{m.name}</strong>
@@ -260,14 +260,14 @@ export function Medicamentos() {
           <label class="med-check">
             <input
               type="checkbox"
-              aria-label={`Tomado hoy: ${m.name}`}
+              aria-label={`Tomado ${past ? `el ${formatShortDateEs(past)}` : 'hoy'}: ${spoken}`}
               checked={taken.ids.has(m.id)}
               onChange={() => void toggle(m)}
             />
             {text}
           </label>
         )}
-        <button type="button" class="link" aria-label={`Editar ${m.name}`} onClick={() => setEditing(m.id)}>
+        <button type="button" class="link tap" aria-label={`Editar ${spoken}`} onClick={() => setEditing(m.id)}>
           Editar
         </button>
       </li>
@@ -314,7 +314,9 @@ export function Medicamentos() {
               meds && <p class="muted meds-empty">Aún no agregas ninguno.</p>
             ) : (
               <>
-                <p class="muted">Marca lo que ya tomaste hoy.</p>
+                <p class="muted">
+                  {past ? `Marca lo que tomaste el ${formatShortDateEs(past)}.` : 'Marca lo que ya tomaste hoy.'}
+                </p>
                 <ul class="meds-manage">{active.map((m) => row(m, false))}</ul>
               </>
             )}
@@ -367,7 +369,7 @@ export function Medicamentos() {
               {remOn && problem === 'exactas' && (
                 <p class="muted" role="note">
                   Android puede retrasar estos avisos varios minutos.{' '}
-                  <button type="button" class="link" onClick={() => void allowExactReminders()}>
+                  <button type="button" class="link tap" onClick={() => void allowExactReminders()}>
                     Permitir avisos a la hora exacta
                   </button>
                 </p>

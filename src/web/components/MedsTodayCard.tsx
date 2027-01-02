@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { syncNow } from '../db/sync';
 import { isMinorProfile } from '../consent-gate';
+import { formatShortDateEs } from '../../shared/dates';
 import { todayLocal } from '../today';
-import { activeMeds, setTaken as logTaken, takenIds, type Med } from '../meds';
+import { MEDS_EVENT, activeMeds, setTaken as logTaken, takenIds, type Med } from '../meds';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { refreshMedReminders } from '../local-reminders';
 
 /**
@@ -14,14 +16,25 @@ export function MedsTodayCard({ date }: { date: string }) {
   const [taken, setTaken] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState(false);
 
-  async function load() {
-    const [m, t, minor] = await Promise.all([activeMeds(), takenIds(date), isMinorProfile()]);
-    setMeds(m);
-    setTaken(t);
-    setHidden(minor);
-  }
   useEffect(() => {
-    void load();
+    let off = false;
+    const load = () =>
+      void Promise.all([activeMeds(), takenIds(date), isMinorProfile()])
+        .then(([m, t, minor]) => {
+          if (off) return;
+          setMeds(m);
+          setTaken(t);
+          setHidden(minor);
+        })
+        .catch(() => undefined);
+    load();
+    window.addEventListener(MEDS_EVENT, load);
+    window.addEventListener(DATA_PULLED_EVENT, load);
+    return () => {
+      off = true;
+      window.removeEventListener(MEDS_EVENT, load);
+      window.removeEventListener(DATA_PULLED_EVENT, load);
+    };
   }, [date]);
 
   async function toggle(m: Med) {
@@ -35,9 +48,10 @@ export function MedsTodayCard({ date }: { date: string }) {
   }
 
   if (hidden || meds.length === 0) return null;
+  const title = date === todayLocal() ? 'Medicamentos de hoy' : `Medicamentos del ${formatShortDateEs(date)}`;
   return (
-    <section class="card meds-today" aria-label="Medicamentos de hoy">
-      <h2>Medicamentos de hoy</h2>
+    <section class="card meds-today" aria-label={title}>
+      <h2>{title}</h2>
       <ul class="meds-list">
         {meds.map((m) => (
           <li key={m.id}>

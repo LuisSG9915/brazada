@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { localDb } from '../db/local';
 import { activeMeds, takenIds, MEDS_EVENT } from '../meds';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { DAY_CHANGED_EVENT } from './QuickLog';
 import { todayLocal } from '../today';
 import { isMinorProfile } from '../consent-gate';
@@ -74,8 +75,10 @@ export function VitalsStrip({
     reload();
     window.addEventListener(MEDS_EVENT, reload);
     window.addEventListener(DAY_CHANGED_EVENT, reload);
+    window.addEventListener(DATA_PULLED_EVENT, reload);
     return () => {
       off = true;
+      window.removeEventListener(DATA_PULLED_EVENT, reload);
       window.removeEventListener(MEDS_EVENT, reload);
       window.removeEventListener(DAY_CHANGED_EVENT, reload);
     };

@@ -9,7 +9,7 @@ const LINKS: [string, string][] = [
   ['Prueba de ritmo en alberca', '/prueba-css'],
   ['Ciclo menstrual', '/ciclo'],
   ['Medicamentos y suplementos', '/medicamentos?desde=descubre'],
-  ['Medidas y fotos', '/medidas'],
+  ['Medidas y fotos', '/medidas?desde=descubre'],
 ];
 
 it('muestra el título y los dos grupos', () => {

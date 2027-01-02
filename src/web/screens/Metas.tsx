@@ -5,7 +5,7 @@ import { addDays, formatShortDateEs, localDate } from '../../shared/dates';
 import { MAX_ACTIVE_GOALS, isBodyGoal, type GoalKind } from '../../shared/goals';
 import { isTimedExercise } from '../../shared/progression';
 import { lengthIn, lengthUnit, weightIn, weightUnit } from '../../shared/units';
-import { navigateBack } from '../back';
+import { parentRouteFor, navigateBack } from '../back';
 import { GoalRow, GoalsReached, useGoals } from '../components/GoalsCard';
 import { WeekGoalsEditor } from '../components/WeekGoalsCard';
 import { mondayOf } from '../../shared/tdee';
@@ -352,12 +352,12 @@ export function Metas() {
       <header class="subbar">
         <a
           class="back-btn"
-          href="/progreso"
+          href={parentRouteFor('/metas', location.search)}
           aria-label="Volver"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            navigateBack('/progreso');
+            navigateBack(parentRouteFor('/metas', location.search));
           }}
         >
           <IconBack size={20} />

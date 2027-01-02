@@ -107,3 +107,13 @@ it('fuerza: una serie sin cambios sale plana, y lo descargado aparece sin reabri
   expect(ys[0]).toBe(ys[1]);
   expect(line()!.getAttribute('points')).not.toContain('NaN');
 });
+
+it('hoy sin entreno todavía no es descanso', async () => {
+  await W('2026-12-14', { duration_min: 45 });
+  render(<TrainingWeekCard />);
+  const chart = await bars();
+  expect(chart.getAttribute('aria-label')).toBe(
+    'Minutos por día: lunes 45, martes descanso, miércoles aún sin entreno',
+  );
+  expect(chart.querySelectorAll('[data-day]')[2]!.getAttribute('data-day')).toBe('pendiente');
+});

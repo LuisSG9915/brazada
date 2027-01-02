@@ -7,6 +7,7 @@ import { medLogId, MEDS_EVENT } from '../../src/web/meds';
 import { DAY_CHANGED_EVENT } from '../../src/web/components/QuickLog';
 import { addDays } from '../../src/shared/dates';
 import { todayLocal } from '../../src/web/today';
+import { DATA_PULLED_EVENT } from '../../src/web/sync-status';
 
 const today = todayLocal();
 const yesterday = addDays(today, -1);
@@ -93,4 +94,13 @@ it('en un día pasado el encabezado y los textos no dicen «hoy»', async () => 
   render(<VitalsStrip date={yesterday} night={null} wellness={null} />);
   expect(await screen.findByRole('heading', { name: 'Tu cuerpo ese día' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Respiración, 0 minutos ese día, abrir' })).toBeTruthy();
+});
+
+it('medicinas: relee cuando llegan datos de otro teléfono', async () => {
+  await localDb.table('medication').put({ id: 'm1', name: 'Vitamina D', kind: 'suplemento', status: 'activo' });
+  render(<VitalsStrip date={today} night={null} wellness={null} />);
+  await screen.findByRole('link', { name: 'Medicinas, 0 de 1 tomadas hoy' });
+  await localDb.table('medication_log').put({ id: medLogId('m1', today), medication_id: 'm1', local_date: today });
+  window.dispatchEvent(new Event(DATA_PULLED_EVENT));
+  expect(await screen.findByRole('link', { name: 'Medicinas, 1 de 1 tomadas hoy' })).toBeTruthy();
 });

@@ -16,7 +16,7 @@ import {
 } from '../../shared/programs';
 import { weekdayIndex } from '../../shared/training-profile';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
-import { save } from '../db/local';
+import { localDb, save } from '../db/local';
 import {
   loadProgramSession,
   planWorkouts,
@@ -79,6 +79,8 @@ export function ActiveProgram({
     info = PROGRAMS[program];
   const [workouts, setWorkouts] = useState<WorkoutLite[] | null>(null);
   const [days, setDays] = useState(plan.program_days || DEFAULT_PROGRAM_DAYS);
+  // Los días cambiados en otro teléfono llegan por la sincronización.
+  useEffect(() => setDays(plan.program_days || DEFAULT_PROGRAM_DAYS), [plan.program_days]);
   const [picked, setPicked] = useState<number | null>(null);
   const [data, setData] = useState<{ workout: SuggestedWorkout; blocked: string | null } | null>(null);
   useEffect(() => {
@@ -113,7 +115,9 @@ export function ActiveProgram({
   async function changeDays(v: string) {
     setDays(v);
     if (!v) return;
-    await save('plan', { ...plan, program_days: v, days_per_week: v.length });
+    // Sobre la fila de ahora: la de pantalla puede ir atrasada.
+    const current = await localDb.table('plan').get(plan.id);
+    await save('plan', { ...plan, ...current, program_days: v, days_per_week: v.length });
     void refreshLocalReminders();
     sync();
   }

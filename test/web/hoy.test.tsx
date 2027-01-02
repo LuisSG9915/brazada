@@ -1144,7 +1144,7 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
     atNoon(async () => {
       await open(noPlan, short);
       await waitFor(() => expect(step()).toContain('Hoy falta: 45 g de proteína'));
-      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/cerrar-dia');
+      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/comida/nueva');
       cleanup();
       localStorage.clear();
       withProfile(noPlan, short);

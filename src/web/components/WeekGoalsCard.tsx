@@ -144,7 +144,7 @@ export function WeekGoalsCard({ today, version }: { today: string; version?: unk
           {done} de {views.length} cumplidas
         </p>
       )}
-      <a class="btn full" href="/metas#semana">
+      <a class="btn full" href="/metas?desde=hoy#semana">
         Cambiar metas de la semana
       </a>
     </section>

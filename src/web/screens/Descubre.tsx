@@ -75,7 +75,7 @@ export function Descubre() {
           ? []
           : [
               {
-                href: '/medidas',
+                href: '/medidas?desde=descubre',
                 icon: <IconChart size={44} />,
                 title: 'Medidas y fotos',
                 desc: 'Cintura, cadera, pecho, brazo, muslo y fotos de progreso.',

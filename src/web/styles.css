@@ -734,6 +734,12 @@ button,
     background-color var(--dur-fast) ease;
 }
 
+/* Acciones sueltas: alto de dedo. */
+.link.tap {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
 .link:active {
   transform: scale(0.96);
   background: var(--lane-soft);

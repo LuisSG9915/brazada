@@ -146,3 +146,43 @@ describe('Medidas', () => {
     expect(screen.queryByRole('button', { name: /medidas/i })).toBeNull();
   });
 });
+
+describe('Medidas: pantalla abierta y texto libre', () => {
+  it('pasada la medianoche no corrige las de ayer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T20:00:00Z') });
+    try {
+      await put('a', '2027-01-01', { waist_cm: 88 });
+      render(<Medidas />);
+      await screen.findByRole('button', { name: 'Corregir las de hoy' });
+      vi.setSystemTime(new Date('2027-01-02T08:00:00Z'));
+      fireEvent.click(screen.getByRole('button', { name: 'Corregir las de hoy' }));
+      const sheet = within(screen.getByRole('dialog'));
+      expect((sheet.getByLabelText('Cintura (cm)') as HTMLInputElement).value).toBe('');
+      fireEvent.click(sheet.getByRole('button', { name: 'Cerrar' }));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(await screen.findByRole('button', { name: 'Agregar medidas' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['abc', '88..5'])('«%s» avisa y no borra lo guardado', async (bad) => {
+    await put('a', todayLocal(), { waist_cm: 88, hip_cm: 100 });
+    render(<Medidas />);
+    await screen.findByRole('button', { name: 'Corregir las de hoy' });
+    const sheet = await add();
+    type(sheet, 'Cintura (cm)', bad);
+    fireEvent.click(sheet.getByRole('button', { name: 'Guardar' }));
+    expect(await sheet.findByRole('alert')).toBeTruthy();
+    expect((await rows())[0].waist_cm).toBe(88);
+  });
+
+  it('acepta coma decimal', async () => {
+    render(<Medidas />);
+    const sheet = await add();
+    expect((sheet.getByLabelText('Cintura (cm)') as HTMLInputElement).type).toBe('text');
+    type(sheet, 'Cintura (cm)', '88,5');
+    fireEvent.click(sheet.getByRole('button', { name: 'Guardar' }));
+    await waitFor(async () => expect((await rows())[0]?.waist_cm).toBe(88.5));
+  });
+});
