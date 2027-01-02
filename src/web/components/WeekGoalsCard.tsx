@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { mondayOf } from '../../shared/tdee';
 import { fmtVolume } from '../../shared/units';
 import {
@@ -41,26 +41,32 @@ export function weekGoalTitle(g: WeekGoal): string {
   return g.text ?? '';
 }
 
-function useWeekGoals(week: string, today: string, version?: unknown): WeekGoalView[] | null {
+/** Las metas de la semana y cómo releerlas: quien acaba de cambiar algo puede esperar a verlo. */
+function useWeekGoals(week: string, today: string, version?: unknown): [WeekGoalView[] | null, () => Promise<void>] {
   const [views, setViews] = useState<WeekGoalView[] | null>(null);
+  // Solo vale la última lectura pedida: una anterior que tarde no la pisa.
+  const asked = useRef(0);
+  const reload = useCallback(async () => {
+    const mine = ++asked.current;
+    try {
+      const v = await loadWeekGoals(week, today);
+      if (mine === asked.current) setViews(v);
+    } catch {
+      /* base local no disponible: se queda lo último leído */
+    }
+  }, [week, today]);
   useEffect(() => {
-    let off = false;
-    const read = () =>
-      void loadWeekGoals(week, today)
-        .then((v) => {
-          if (!off) setViews(v);
-        })
-        .catch(() => undefined);
+    const read = () => void reload();
     read();
     window.addEventListener(WEEK_GOALS_EVENT, read);
     window.addEventListener(DATA_PULLED_EVENT, read);
     return () => {
-      off = true;
+      asked.current++;
       window.removeEventListener(WEEK_GOALS_EVENT, read);
       window.removeEventListener(DATA_PULLED_EVENT, read);
     };
-  }, [week, today, version]);
-  return views;
+  }, [reload, version]);
+  return [views, reload];
 }
 
 /** Metas que versiones anteriores guardaban solo en el teléfono. Se pregunta: pueden ser de otra persona que lo usó. */
@@ -100,7 +106,7 @@ function LegacyGoals({ today }: { today: string }) {
 
 /** Metas de esta semana en Hoy: las medibles se cuentan solas; las de texto llevan casilla. Sin metas, no se pinta. */
 export function WeekGoalsCard({ today, version }: { today: string; version?: unknown }) {
-  const views = useWeekGoals(mondayOf(today), today, version);
+  const [views] = useWeekGoals(mondayOf(today), today, version);
   const [hasLegacy] = useState(() => legacyGoals(mondayOf(today)).length > 0);
   if (!views || (!views.length && !hasLegacy)) return null;
   const done = views.filter((v) => v.reached).length;
@@ -291,8 +297,7 @@ function NewWeekGoal({ onAdd }: { onAdd: (input: WeekGoalInput) => Promise<strin
 
 /** Lista y alta de las metas de una semana. `suggestion`: acción que propone la revisión semanal. */
 export function WeekGoalsEditor({ week, today, suggestion }: { week: string; today: string; suggestion?: string }) {
-  const [version, setVersion] = useState(0);
-  const views = useWeekGoals(week, today, version);
+  const [views, reload] = useWeekGoals(week, today);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
 
@@ -303,7 +308,6 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
     } catch (e) {
       return e instanceof Error ? e.message : 'No se pudo guardar. Intenta de nuevo.';
     }
-    setVersion((v) => v + 1);
     sync();
     return '';
   }
@@ -368,7 +372,7 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
             onAdd={async (input) => {
               const failed = await add(input);
               if (!failed) {
-                await loadWeekGoals(week, today).catch(() => undefined);
+                await reload();
                 setAdding(false);
               }
               return failed;
