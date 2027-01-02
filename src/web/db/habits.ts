@@ -88,8 +88,17 @@ export async function habitViews(
 
 export type HabitInput = Pick<Habit, 'name' | 'kind' | 'source'> & { target?: number | null; unit?: string | null };
 
-/** Crea un hábito. Lanza Error con un texto para la persona si no se puede. */
-export async function addHabit(input: HabitInput): Promise<void> {
+const DUPLICATE = 'Ya tienes un hábito con ese nombre.';
+const FULL = `Máximo ${MAX_HABITS} hábitos activos. Archiva uno para agregar otro.`;
+
+const sameName = (habits: Habit[], name: string, except?: string) =>
+  habits.some((h) => h.id !== except && h.name.toLowerCase() === name.toLowerCase());
+
+/** Lee y escribe en una transacción: dos toques seguidos no crean dos iguales. */
+const inTransaction = (f: () => Promise<void>) => localDb.transaction('rw', localDb.table('habit'), localDb.outbox, f);
+
+/** Crea un hábito y devuelve su id. Lanza Error con un texto para la persona si no se puede. */
+export async function addHabit(input: HabitInput): Promise<string> {
   const name = input.name.trim().slice(0, HABIT_NAME_MAX);
   if (!name) throw new Error('Escribe el nombre del hábito.');
   const habit: Habit = {
@@ -102,27 +111,38 @@ export async function addHabit(input: HabitInput): Promise<void> {
     unit: input.kind === 'check' ? null : input.unit?.trim().slice(0, HABIT_UNIT_MAX) || null,
   };
   if (!habitValid(habit)) throw new Error('Revisa la cantidad.');
-  await localDb.transaction('rw', localDb.table('habit'), localDb.outbox, async () => {
+  await inTransaction(async () => {
     const cur = await loadHabits();
-    if (cur.some((h) => h.name.toLowerCase() === name.toLowerCase()))
-      throw new Error('Ya tienes un hábito con ese nombre.');
-    if (cur.length >= MAX_HABITS)
-      throw new Error(`Máximo ${MAX_HABITS} hábitos activos. Archiva uno para agregar otro.`);
+    if (sameName(cur, name)) throw new Error(DUPLICATE);
+    if (cur.length >= MAX_HABITS) throw new Error(FULL);
     await save('habit', habit);
+  });
+  changed();
+  return habit.id;
+}
+
+export async function setHabitStatus(h: Habit, status: Habit['status']): Promise<void> {
+  await inTransaction(async () => {
+    if (status === 'activo') {
+      const cur = await loadHabits();
+      if (sameName(cur, h.name, h.id)) throw new Error(DUPLICATE);
+      if (cur.length >= MAX_HABITS) throw new Error(FULL);
+    }
+    await save('habit', { ...h, status });
   });
   changed();
 }
 
-export async function setHabitStatus(h: Habit, status: Habit['status']): Promise<void> {
-  if (status === 'activo' && (await loadHabits()).length >= MAX_HABITS)
-    throw new Error(`Máximo ${MAX_HABITS} hábitos activos. Archiva uno para agregar otro.`);
-  await save('habit', { ...h, status });
-  changed();
-}
-
-export async function setHabitTarget(h: Habit, target: number | null): Promise<void> {
-  if (!habitValid({ ...h, target })) throw new Error('Revisa la cantidad.');
-  await save('habit', { ...h, target });
+/** Cambia nombre y cantidad. La cantidad nueva también vale para los días pasados. */
+export async function updateHabit(h: Habit, patch: { name: string; target: number | null }): Promise<void> {
+  const name = patch.name.trim().slice(0, HABIT_NAME_MAX);
+  if (!name) throw new Error('Escribe el nombre del hábito.');
+  const next = { ...h, name, target: h.kind === 'check' ? null : patch.target };
+  if (!habitValid(next)) throw new Error('Revisa la cantidad.');
+  await inTransaction(async () => {
+    if (sameName(await loadHabits(), name, h.id)) throw new Error(DUPLICATE);
+    await save('habit', next);
+  });
   changed();
 }
 

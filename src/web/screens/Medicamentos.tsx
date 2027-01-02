@@ -96,6 +96,8 @@ export function Medicamentos() {
     await afterChange();
   }
 
+  const [confirmId, setConfirmId] = useState('');
+
   async function del(m: Med) {
     const logs = (await localDb.table('medication_log').where('medication_id').equals(m.id).toArray()) as {
       id: string;
@@ -130,10 +132,26 @@ export function Medicamentos() {
         <button type="button" class="btn" onClick={() => void setStatus(m, arch ? 'activo' : 'archivado')}>
           {arch ? 'Reactivar' : 'Archivar'}
         </button>
-        <button type="button" class="link alert" aria-label={`Eliminar ${m.name}`} onClick={() => void del(m)}>
-          Eliminar
-        </button>
+        {confirmId === m.id ? (
+          <>
+            <button type="button" class="link alert" onClick={() => void del(m)}>
+              Sí, eliminar
+            </button>
+            <button type="button" class="link" onClick={() => setConfirmId('')}>
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <button type="button" class="link alert" aria-label={`Eliminar ${m.name}`} onClick={() => setConfirmId(m.id)}>
+            Eliminar
+          </button>
+        )}
       </span>
+      {confirmId === m.id && (
+        <p class="muted" role="status">
+          Al eliminarlo se borran también sus tomas. Para conservarlas, archívalo.
+        </p>
+      )}
     </li>
   );
 

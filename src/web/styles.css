@@ -6732,56 +6732,178 @@ h2 + .sport-chips,
   padding: 0;
   margin: 0;
 }
-.week-goals-list .habit-row {
+/* Hábitos: semana, control por hábito y marcas. */
+.habit-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+.habit-week button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 3.25rem;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.habit-week button span {
+  font-size: 0.75rem;
+}
+.habit-week button.on {
+  background: var(--lane);
+  color: var(--foam);
+}
+.habit-viewing {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.habit-list,
+.habit-today,
+.habit-marks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.habit-list > li.card {
+  margin-bottom: 0.75rem;
+}
+.habit-today > li + li {
+  border-top: 1px solid var(--border);
+}
+.habit-today > li {
+  padding: 0.5rem 0;
+}
+.habit-head {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
-.habit-row p,
-.habit-item p {
-  margin: 0;
-}
-.habit-row > div:first-child {
-  flex: 1 1 8rem;
+.habit-title {
+  flex: 1;
   min-width: 0;
+  min-height: 2.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-.habit-row > .btn {
+button.habit-title {
+  cursor: pointer;
+}
+input[type='checkbox'].habit-check {
   flex: none;
+  appearance: none;
+  width: 3rem;
+  height: 3rem;
+  margin: 0;
+  border: 2px solid var(--lane);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+input[type='checkbox'].habit-check:checked {
+  background: var(--lane);
+}
+input[type='checkbox'].habit-check:checked::after {
+  content: '✓';
+  color: var(--foam);
+  font-size: 1.4rem;
+  font-weight: 700;
 }
 .habit-count {
+  flex: none;
   display: flex;
   gap: 0.35rem;
   align-items: center;
 }
-.habit-count input {
-  width: 5rem;
+.habit-count .habit-value {
+  width: 4rem;
+  padding-inline: 0.25rem;
   text-align: center;
 }
-.habit-count .btn {
+.habit-count .habit-step {
   min-width: 2.75rem;
   padding-inline: 0;
 }
-.habit-dots {
-  list-style: none;
+.habit-auto {
   display: flex;
-  gap: 0.35rem;
-  padding: 0;
-  margin: 0.4rem 0;
+  flex-direction: column;
+  align-items: flex-end;
 }
-.habit-dots li {
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 50%;
+.habit-marks {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: 0.5rem;
+}
+.habit-marks li {
+  height: 1.75rem;
   display: grid;
   place-items: center;
+  border-radius: var(--r-md);
+}
+.habit-marks li.selected {
   background: var(--tile-deep);
+}
+.habit-marks li::before,
+.habit-legend span::before {
+  content: '';
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 2px solid var(--lane);
+}
+.habit-marks li.met::before,
+.habit-legend .met::before {
+  background: var(--lane);
+}
+.habit-marks li.none::before,
+.habit-legend .none::before {
+  width: 0.65rem;
+  height: 0;
+  border-width: 1px 0 0;
+}
+.habit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+.habit-legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.habit-kinds {
+  margin: 0.75rem 0;
+}
+.habit-kinds-label {
+  margin: 0.75rem 0 0;
   font-weight: 700;
 }
-.habit-dots li.met {
-  background: var(--lane);
-  color: var(--foam);
+.habit-kinds-label + .habit-kinds {
+  margin-top: 0.4rem;
+}
+.habit-empty .chips {
+  margin-bottom: 0.75rem;
 }
 .cal-day a {
   display: grid;

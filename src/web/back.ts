@@ -140,7 +140,12 @@ export function parentRouteFor(pathname: string, search = ''): string {
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   if (clean === '/hallazgos' || clean === '/revision' || clean === '/historial' || clean === '/progreso/musculatura')
     return '/progreso';
-  if (clean === '/habitos') return '/descubre';
+  if (clean === '/habitos') {
+    const q = new URLSearchParams(search);
+    const date = q.get('date');
+    if (q.get('desde') !== 'hoy') return '/descubre';
+    return date && isLocalDate(date) && date !== todayLocal() ? `/?date=${date}` : '/';
+  }
   if (clean === '/respiracion/intensas') return '/respiracion';
   if (clean === '/sonidos-dormir') {
     const q = new URLSearchParams(search);

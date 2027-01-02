@@ -1,117 +1,55 @@
 import { useEffect, useState } from 'preact/hooks';
 import { formatShortDateEs } from '../../shared/dates';
-import {
-  HABIT_NAME_MAX,
-  HABIT_PRESETS,
-  HABIT_UNIT_MAX,
-  lastDays,
-  type Habit,
-  type HabitKind,
-} from '../../shared/habits';
-import { navigateBack } from '../back';
+import { HABIT_PRESETS, lastDays, type Habit } from '../../shared/habits';
+import { navigateBack, parentRouteFor } from '../back';
+import { useActionToast } from '../components/ActionToast';
 import { ConsentCard } from '../components/ConsentCard';
-import { habitGoal } from '../components/HabitsCard';
+import { HabitControl, habitGoal } from '../components/HabitControl';
+import { AddHabitSheet, EditHabitSheet, PresetChips } from '../components/HabitSheets';
 import { IconBack } from '../components/Icons';
+import { dowLabel } from '../components/WeekBars';
 import { isMinorProfile, needsConsent } from '../consent-gate';
 import {
   HABITS_EVENT,
   addHabit,
-  deleteHabit,
   habitViews,
   loadHabits,
   refreshSteps,
   setHabitStatus,
-  setHabitTarget,
   type HabitInput,
   type HabitView,
 } from '../db/habits';
 import { syncNow } from '../db/sync';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { todayLocal } from '../today';
 
-const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
-const num = (v: string) => (v.trim() === '' ? null : Number(v));
-const DOT = { true: 'met', false: 'missed', null: '' } as const;
-const SAID = { true: 'cumplido', false: 'no cumplido', null: 'sin registro' } as const;
+const MARK = { true: 'met', false: 'noted', null: 'none' } as const;
+const SAID = { true: 'cumplido', false: 'anotado', null: 'sin registro' } as const;
+const push = () => void syncNow().catch(() => undefined);
 
-function HabitItem({ view: { habit: h, days }, run }: { view: HabitView; run: (f: () => Promise<void>) => void }) {
-  const [target, setTarget] = useState(String(h.target ?? ''));
-  const [confirm, setConfirm] = useState(false);
-  const done = days.filter((d) => d.met).length;
-  return (
-    <li class="habit-item">
-      <h3>{h.name}</h3>
-      <p class="muted">
-        {habitGoal(h)} · {done} de {days.length} días
-      </p>
-      <ul class="habit-dots" aria-label="Últimos 7 días">
-        {days.map((d) => (
-          <li key={d.date} class={DOT[`${d.met}`]} aria-label={`${formatShortDateEs(d.date)}: ${SAID[`${d.met}`]}`}>
-            {d.met ? '✓' : d.met === false ? '·' : ''}
-          </li>
-        ))}
-      </ul>
-      <details class="more">
-        <summary>Cambiar</summary>
-        {h.kind !== 'check' && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(() => setHabitTarget(h, num(target)));
-            }}
-          >
-            <label for={`t-${h.id}`}>
-              {h.kind === 'max' ? 'Máximo' : 'Mínimo'} por día{h.unit ? ` (${h.unit})` : ''}
-            </label>
-            <input
-              id={`t-${h.id}`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={target}
-              onInput={(e) => setTarget(val(e))}
-            />
-            <button class="btn full">Guardar cantidad</button>
-          </form>
-        )}
-        <div class="goal-actions">
-          <button type="button" class="btn" onClick={() => run(() => setHabitStatus(h, 'archivado'))}>
-            Archivar
-          </button>
-          {confirm ? (
-            <button type="button" class="link alert" onClick={() => run(() => deleteHabit(h))}>
-              Sí, eliminar con sus registros
-            </button>
-          ) : (
-            <button type="button" class="link alert" onClick={() => setConfirm(true)}>
-              Eliminar
-            </button>
-          )}
-        </div>
-      </details>
-    </li>
-  );
-}
-
-/** Hábitos propios: elegir, crear y ver los últimos 7 días. */
+/** Hábitos propios: la semana, anotar cualquiera de sus días, agregar y editar. */
 export function Habitos() {
   const today = todayLocal();
+  const dates = lastDays(today, 7);
+  const [date, setDate] = useState(() => {
+    const asked = new URLSearchParams(location.search).get('date');
+    return asked && dates.includes(asked) ? asked : today;
+  });
   const [views, setViews] = useState<HabitView[] | null>(null);
   const [archived, setArchived] = useState<Habit[]>([]);
   const [blocked, setBlocked] = useState<'' | 'menor' | 'permiso'>('');
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<HabitKind>('check');
-  const [target, setTarget] = useState('');
-  const [unit, setUnit] = useState('');
+  const [sheet, setSheet] = useState<'' | 'add' | Habit>('');
+  const [added, setAdded] = useState('');
   const [error, setError] = useState('');
-  const [errorAt, setErrorAt] = useState<'lista' | 'crear'>('lista');
+  const [archivedError, setArchivedError] = useState('');
+  const toast = useActionToast();
 
   useEffect(() => {
     let off = false;
-    const dates = lastDays(today, 7);
+    const week = lastDays(today, 7);
     const read = async () => {
       const [act, arch] = await Promise.all([loadHabits(), loadHabits('archivado')]);
-      const v = await habitViews(act, dates);
+      const v = await habitViews(act, week);
       if (!off) {
         setViews(v);
         setArchived(arch);
@@ -120,8 +58,9 @@ export function Habitos() {
     };
     const again = () => void read().catch(() => undefined);
     window.addEventListener(HABITS_EVENT, again);
+    window.addEventListener(DATA_PULLED_EVENT, again);
     void read()
-      .then((act) => (act.some((h) => h.source === 'steps') ? refreshSteps(dates[0]!, today) : undefined))
+      .then((act) => (act.some((h) => h.source === 'steps') ? refreshSteps(week[0]!, today) : undefined))
       .catch(() => {
         if (!off) setViews([]);
       });
@@ -131,39 +70,49 @@ export function Habitos() {
     return () => {
       off = true;
       window.removeEventListener(HABITS_EVENT, again);
+      window.removeEventListener(DATA_PULLED_EVENT, again);
     };
   }, [today]);
 
-  /** `at`: dónde se muestra el error, junto al botón que se tocó. */
-  const run = (f: () => Promise<void>, at: 'lista' | 'crear' = 'lista') => {
-    setErrorAt(at);
+  // El recién agregado suele quedar abajo: se lleva a la vista.
+  useEffect(() => {
+    if (added) document.getElementById(`habit-${added}`)?.scrollIntoView?.({ block: 'center' });
+  }, [added, views]);
+
+  const add = async (input: HabitInput) => {
+    const id = await addHabit(input);
+    setSheet('');
+    setAdded(id);
     setError('');
-    void f()
-      .then(() => {
-        void syncNow().catch(() => undefined);
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No se pudo guardar.'));
+    toast.show(`Agregado: ${input.name.trim()}`);
+    push();
+    if (input.source === 'steps') void refreshSteps(dates[0]!, today);
   };
-  const add = (input: HabitInput, at: 'lista' | 'crear' = 'lista') =>
-    run(async () => {
-      await addHabit(input);
-      setName('');
-      setTarget('');
-      setUnit('');
-      if (input.source === 'steps') void refreshSteps(lastDays(today, 7)[0]!, today);
-    }, at);
+  const addOrTell = (input: HabitInput) => void add(input).catch((e: unknown) => setError((e as Error).message));
+  const shown = dates.includes(date) ? date : today;
   const names = new Set((views ?? []).map((v) => v.habit.name));
   const presets = HABIT_PRESETS.filter((p) => !names.has(p.name));
+  const open = !blocked && views;
 
   return (
     <main class="screen-enter">
       <header class="subbar">
-        <button type="button" class="back-btn" onClick={() => navigateBack('/descubre')} aria-label="Volver">
+        <button
+          type="button"
+          class="back-btn"
+          onClick={() => navigateBack(parentRouteFor('/habitos', location.search))}
+          aria-label="Volver"
+        >
           <IconBack size={20} />
         </button>
         <div class="subbar-title">
           <h1>Hábitos</h1>
         </div>
+        {open && views.length > 0 && (
+          <button type="button" class="btn primary" onClick={() => setSheet('add')}>
+            + Agregar
+          </button>
+        )}
       </header>
       {blocked === 'menor' && (
         <p class="banner banner-alert" role="note">
@@ -178,114 +127,107 @@ export function Habitos() {
           <ConsentCard />
         </>
       )}
-      {!blocked && views && (
+      {open && (
         <>
-          {error && errorAt === 'lista' && (
+          {error && (
             <p class="error" role="alert">
               {error}
             </p>
           )}
-          {views.length > 0 && (
-            <section class="card" aria-label="Últimos 7 días">
-              <h2>Últimos 7 días</h2>
-              <ul class="week-goals-list">
-                {views.map((v) => (
-                  <HabitItem key={v.habit.id} view={v} run={run} />
-                ))}
-              </ul>
-              <p class="muted">Márcalos en Hoy. Para corregir otro día, usa las flechas de Hoy.</p>
+          {views.length === 0 ? (
+            <section class="card habit-empty" aria-label="Ideas">
+              <h2>Empieza con uno</h2>
+              <p class="muted">Toca una idea o crea el tuyo.</p>
+              <PresetChips presets={presets} onPick={addOrTell} />
+              <button type="button" class="btn primary full" onClick={() => setSheet('add')}>
+                Crear el tuyo
+              </button>
             </section>
-          )}
-          {presets.length > 0 && (
-            <section class="card" aria-label="Ideas">
-              <h2>{views.length ? 'Agregar otro' : 'Empieza con uno'}</h2>
-              <ul class="week-goals-list">
-                {presets.map((p) => (
-                  <li key={p.name} class="habit-row">
-                    <div>
-                      <strong>{p.name}</strong>
-                      <p class="muted">{habitGoal({ ...p, id: '', status: 'activo' })}</p>
+          ) : (
+            <>
+              <div class="habit-week" role="group" aria-label="Día">
+                {dates.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    class={d === shown ? 'on' : ''}
+                    aria-pressed={d === shown}
+                    aria-label={formatShortDateEs(d)}
+                    onClick={() => setDate(d)}
+                  >
+                    <span>{dowLabel(d)}</span>
+                    <strong class="num">{Number(d.slice(8))}</strong>
+                  </button>
+                ))}
+              </div>
+              {shown !== today && (
+                <p class="habit-viewing">
+                  Estás viendo el {formatShortDateEs(shown)}
+                  <button type="button" class="link" onClick={() => setDate(today)}>
+                    Ir a hoy
+                  </button>
+                </p>
+              )}
+              <ul class="habit-list">
+                {views.map(({ habit: h, days }) => (
+                  <li key={h.id} id={`habit-${h.id}`} class="card habit-card">
+                    <div class="habit-head">
+                      <button
+                        type="button"
+                        class="habit-title"
+                        aria-label={`Editar ${h.name}`}
+                        onClick={() => setSheet(h)}
+                      >
+                        <strong>{h.name}</strong>
+                        <span class="muted">{habitGoal(h)}</span>
+                      </button>
+                      {days
+                        .filter((d) => d.date === shown)
+                        .map((d) => (
+                          <HabitControl key={`${h.id}:${d.date}`} habit={h} day={d} />
+                        ))}
                     </div>
-                    <button type="button" class="btn" aria-label={`Agregar ${p.name}`} onClick={() => add(p)}>
-                      Agregar
-                    </button>
+                    <ul class="habit-marks" aria-label={`Últimos 7 días de ${h.name}`}>
+                      {days.map((d) => (
+                        <li
+                          key={d.date}
+                          class={`${MARK[`${d.met}`]}${d.date === shown ? ' selected' : ''}`}
+                          aria-label={`${formatShortDateEs(d.date)}: ${SAID[`${d.met}`]}`}
+                        />
+                      ))}
+                    </ul>
                   </li>
                 ))}
               </ul>
-              <p class="muted">
-                Los pasos llegan de tu teléfono o reloj; si no hay, los escribes tú. El sueño sale de tu check-in o tu
-                reloj.
+              <p class="habit-legend muted" aria-hidden="true">
+                <span class="met">cumplido</span>
+                <span class="noted">anotado</span>
+                <span class="none">sin registro</span>
               </p>
-            </section>
+            </>
           )}
-          <form
-            class="card"
-            aria-label="Crear hábito"
-            onSubmit={(e) => {
-              e.preventDefault();
-              add({ name, kind, target: num(target), unit, source: 'manual' }, 'crear');
-            }}
-          >
-            <h2>Crear el tuyo</h2>
-            <label for="hab-name">Nombre</label>
-            <input
-              id="hab-name"
-              maxLength={HABIT_NAME_MAX}
-              value={name}
-              placeholder="Leer, meditar, tiempo en redes…"
-              onInput={(e) => setName(val(e))}
-            />
-            <label for="hab-kind">Cómo se mide</label>
-            <select id="hab-kind" value={kind} onChange={(e) => setKind(val(e) as HabitKind)}>
-              <option value="check">Sí o no</option>
-              <option value="min">Al menos una cantidad al día</option>
-              <option value="max">Como máximo una cantidad al día</option>
-            </select>
-            {kind !== 'check' && (
-              <div class="grid2">
-                <div>
-                  <label for="hab-target">Cantidad</label>
-                  <input
-                    id="hab-target"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    step="any"
-                    value={target}
-                    onInput={(e) => setTarget(val(e))}
-                  />
-                </div>
-                <div>
-                  <label for="hab-unit">Unidad</label>
-                  <input
-                    id="hab-unit"
-                    maxLength={HABIT_UNIT_MAX}
-                    value={unit}
-                    placeholder="min, vasos…"
-                    onInput={(e) => setUnit(val(e))}
-                  />
-                </div>
-              </div>
-            )}
-            {error && errorAt === 'crear' && (
-              <p class="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button class="btn primary full">Crear hábito</button>
-          </form>
           {archived.length > 0 && (
             <section class="card" aria-label="Archivados">
               <h2>Archivados</h2>
+              {archivedError && (
+                <p class="error" role="alert">
+                  {archivedError}
+                </p>
+              )}
               <ul class="week-goals-list">
                 {archived.map((h) => (
-                  <li key={h.id} class="habit-row">
-                    <span>{h.name}</span>
+                  <li key={h.id} class="habit-head">
+                    <span class="habit-title">{h.name}</span>
                     <button
                       type="button"
                       class="btn"
                       aria-label={`Reactivar ${h.name}`}
-                      onClick={() => run(() => setHabitStatus(h, 'activo'))}
+                      onClick={() => {
+                        setArchivedError('');
+                        void setHabitStatus(h, 'activo')
+                          .then(push)
+                          .catch((e: unknown) => setArchivedError((e as Error).message));
+                      }}
                     >
                       Reactivar
                     </button>
@@ -295,8 +237,13 @@ export function Habitos() {
             </section>
           )}
           <p class="muted">Tus hábitos no se envían al Coach ni a la inteligencia artificial.</p>
+          {sheet === 'add' && <AddHabitSheet presets={presets} onAdd={add} onClose={() => setSheet('')} />}
+          {typeof sheet === 'object' && (
+            <EditHabitSheet key={sheet.id} habit={sheet} onSaved={push} onClose={() => setSheet('')} />
+          )}
         </>
       )}
+      {toast.node}
     </main>
   );
 }

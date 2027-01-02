@@ -80,6 +80,7 @@ describe('Medicamentos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Archivar' }));
     await waitFor(async () => expect((await localDb.table('medication').get(row.id))?.status).toBe('archivado'));
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar Omega 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
     await waitFor(async () => expect((await localDb.table('medication').get(row.id))?.deleted_at).toBeTruthy());
     expect((await localDb.table('medication_log').get(medLogId(row.id, D)))?.deleted_at).toBeTruthy();
   });
@@ -90,4 +91,21 @@ describe('Medicamentos', () => {
     await screen.findByText(/mayores de 18/);
     expect(screen.queryByLabelText('Nombre')).toBeNull();
   });
+});
+
+it('eliminar un medicamento pide confirmación: borra también sus tomas', async () => {
+  await localDb
+    .table('medication')
+    .put({ id: 'm9', name: 'Hierro', kind: 'suplemento', status: 'activo', updated_at: at });
+  await localDb
+    .table('medication_log')
+    .put({ id: medLogId('m9', D), medication_id: 'm9', local_date: D, taken_at: at, updated_at: at });
+  render(<Medicamentos />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Eliminar Hierro' }));
+  expect(screen.getByText(/se borran también sus tomas/)).toBeTruthy();
+  expect((await localDb.table('medication').get('m9'))?.deleted_at).toBeFalsy();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar Hierro' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+  await waitFor(async () => expect((await localDb.table('medication').get('m9'))?.deleted_at).toBeTruthy());
 });

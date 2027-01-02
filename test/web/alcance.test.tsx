@@ -38,22 +38,25 @@ afterEach(() => {
 it('agregar un hábito sugerido y uno propio; no se repiten', async () => {
   render(<Habitos />);
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar Alcohol' }));
-  expect(await screen.findByText(/0 de 7 días/)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Editar Alcohol' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Agregar Alcohol' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '+ Agregar' }));
   fireEvent.input(screen.getByLabelText('Nombre'), { target: { value: 'Alcohol' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Crear hábito' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar a mis hábitos' }));
   expect((await screen.findByRole('alert')).textContent).toMatch(/Ya tienes/);
   const [h] = await loadHabits();
   expect(habitSchema.safeParse(h).success).toBe(true);
 });
 
-it('Hoy: + suma, «Nada hoy» guarda 0 y desmarcar quita el registro', async () => {
+it('Hoy: + suma, «Nada» guarda 0 y desmarcar quita el registro', async () => {
   await addHabit({ name: 'Alcohol', kind: 'max', target: 0, unit: 'copas', source: 'manual' });
   await addHabit({ name: 'Leer', kind: 'check', source: 'manual' });
   render(<HabitsCard date={T} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Nada hoy' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Nada de Alcohol' }));
   await waitFor(async () => expect((await logs())[0]).toMatchObject({ value: 0, local_date: T }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Nada hoy' })).toBeNull());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Nada de Alcohol' }).getAttribute('aria-pressed')).toBe('true'),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Sumar 1 a Alcohol' }));
   await waitFor(async () => expect((await logs())[0].value).toBe(1));
   expect(habitLogSchema.safeParse((await logs())[0]).success).toBe(true);
@@ -79,7 +82,8 @@ it('pasos y sueño salen solos; sin dato se pueden escribir', async () => {
   expect(walk!.days[0]).toMatchObject({ value: 8000, met: true, auto: true });
   expect(sleep!.days[0]).toMatchObject({ value: 6, met: false, auto: true });
   render(<HabitsCard date={T} steps={null} />);
-  expect(await screen.findByLabelText('Caminar, pasos')).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Anotar Caminar' }));
+  expect(screen.getByLabelText('Caminar, pasos')).toBeTruthy();
 });
 
 it('historial: peso de hace dos años, calendario que retrocede y sin peso en modo suave', async () => {
