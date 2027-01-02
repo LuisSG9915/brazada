@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   COMBINE_LABEL,
   COMBINE_OPTIONS,
@@ -12,6 +12,7 @@ import {
   type DayActivity,
   type TrainingProfile,
 } from '../../shared/training-profile';
+import { IconChevronRight } from './Icons';
 import { availableModes } from '../../shared/day-builders';
 import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
 
@@ -49,6 +50,20 @@ const MINUTES = Array.from({ length: 8 }, (_, i) => (i + 1) * 15);
 const POOL_LINE = 'Suponemos que tu alberca tiene aletas, paletas, pull buoy, snorkel y tabla. ¿Falta algo?';
 const GYM_LINE =
   'Suponemos que tu gimnasio tiene barra y discos, máquinas, poleas, mancuernas, kettlebell, ligas y pelota. ¿Falta algo?';
+
+/** Lo que se hace ese día, en una línea. */
+function daySummary(d: Value['week'][number]): string {
+  if (d.activity === 'descanso') return ACTIVITY_LABEL.descanso;
+  const combine = canCombine(d) && d.minutes >= COMBINE_MIN_MINUTES ? d.combine : undefined;
+  return [
+    ACTIVITY_LABEL[d.activity],
+    `${d.minutes} min`,
+    d.coach && 'con entrenador',
+    combine && `pesas + ${COMBINE_LABEL[combine].toLowerCase()}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 const toggle = <T,>(list: readonly T[], item: T) =>
   list.includes(item) ? list.filter((i) => i !== item) : [...list, item];
@@ -105,6 +120,13 @@ export function TrainingProfileForm({
       value.onboarding_state !== 'pending' && value.activities.includes('casa') && value.equipment.casa.length === 0,
   );
   const show = (n: 1 | 2 | 3) => step === undefined || step === n;
+  /** Un día abierto a la vez: la semana entera a la vista, sin una pila de controles. */
+  const [openDay, setOpenDay] = useState(-1);
+  const opened = useRef<HTMLLIElement>(null);
+  // Al cerrarse el día de arriba todo sube: el recién abierto no debe quedar bajo la cabecera.
+  useEffect(() => {
+    opened.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [openDay]);
 
   function toggleActivity(a: Activity) {
     const activities = ALL_ACTIVITIES.filter((x) =>
@@ -200,58 +222,78 @@ export function TrainingProfileForm({
           {value.activities.length === 0 && (
             <p class="muted field-hint">Marca al menos una actividad para armar tu semana.</p>
           )}
-          {value.week.map((d, i) => (
-            <div class="week-day" key={i}>
-              <strong class="week-name">{DAY_LABEL[i]}</strong>
-              <select
-                aria-label={`${DAY_LABEL[i]}: actividad`}
-                value={d.activity}
-                onChange={(e) => setDayActivity(i, (e.target as HTMLSelectElement).value as DayActivity)}
-              >
-                {modes.map((m) => (
-                  <option value={m}>{ACTIVITY_LABEL[m]}</option>
-                ))}
-              </select>
-              {d.activity !== 'descanso' && (
-                <select
-                  aria-label={`${DAY_LABEL[i]}: minutos`}
-                  value={String(d.minutes)}
-                  onChange={(e) => setDay(i, { minutes: Number((e.target as HTMLSelectElement).value) })}
+          {value.activities.length > 0 && <p class="muted field-hint">Toca un día para cambiarlo.</p>}
+          <ul class="week-list">
+            {value.week.map((d, i) => (
+              <li key={i} ref={openDay === i ? opened : undefined}>
+                <button
+                  type="button"
+                  class="week-row"
+                  aria-expanded={openDay === i}
+                  onClick={() => setOpenDay(openDay === i ? -1 : i)}
                 >
-                  {MINUTES.map((m) => (
-                    <option value={String(m)}>{m} min</option>
-                  ))}
-                </select>
-              )}
-              {(d.activity === 'natacion' || d.activity === 'gimnasio') && (
-                <label class="week-coach">
-                  <input
-                    type="checkbox"
-                    checked={d.coach}
-                    aria-label={`${DAY_LABEL[i]}: con entrenador`}
-                    onChange={(e) => setDay(i, { coach: (e.target as HTMLInputElement).checked })}
-                  />
-                  Con entrenador
-                </label>
-              )}
-              {canCombine(d) && d.minutes >= COMBINE_MIN_MINUTES && (
-                <select
-                  aria-label={`${DAY_LABEL[i]}: combinar con`}
-                  value={d.combine ?? ''}
-                  onChange={(e) =>
-                    setDay(i, { combine: ((e.target as HTMLSelectElement).value || undefined) as Combine | undefined })
-                  }
-                >
-                  <option value="">Solo pesas</option>
-                  {COMBINE_OPTIONS.map((c) => (
-                    <option key={c} value={c}>
-                      Pesas + {COMBINE_LABEL[c].toLowerCase()}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          ))}
+                  <strong class="week-name">{DAY_LABEL[i]}</strong>
+                  <span class={d.activity === 'descanso' ? 'muted' : ''}>{daySummary(d)}</span>
+                  <span class="week-arrow" aria-hidden="true">
+                    <IconChevronRight />
+                  </span>
+                </button>
+                {openDay === i && (
+                  <div class="week-day">
+                    <select
+                      aria-label={`${DAY_LABEL[i]}: actividad`}
+                      value={d.activity}
+                      onChange={(e) => setDayActivity(i, (e.target as HTMLSelectElement).value as DayActivity)}
+                    >
+                      {modes.map((m) => (
+                        <option value={m}>{ACTIVITY_LABEL[m]}</option>
+                      ))}
+                    </select>
+                    {d.activity !== 'descanso' && (
+                      <select
+                        aria-label={`${DAY_LABEL[i]}: minutos`}
+                        value={String(d.minutes)}
+                        onChange={(e) => setDay(i, { minutes: Number((e.target as HTMLSelectElement).value) })}
+                      >
+                        {MINUTES.map((m) => (
+                          <option value={String(m)}>{m} min</option>
+                        ))}
+                      </select>
+                    )}
+                    {(d.activity === 'natacion' || d.activity === 'gimnasio') && (
+                      <label class="week-coach">
+                        <input
+                          type="checkbox"
+                          checked={d.coach}
+                          aria-label={`${DAY_LABEL[i]}: con entrenador`}
+                          onChange={(e) => setDay(i, { coach: (e.target as HTMLInputElement).checked })}
+                        />
+                        Con entrenador
+                      </label>
+                    )}
+                    {canCombine(d) && d.minutes >= COMBINE_MIN_MINUTES && (
+                      <select
+                        aria-label={`${DAY_LABEL[i]}: combinar con`}
+                        value={d.combine ?? ''}
+                        onChange={(e) =>
+                          setDay(i, {
+                            combine: ((e.target as HTMLSelectElement).value || undefined) as Combine | undefined,
+                          })
+                        }
+                      >
+                        <option value="">Solo pesas</option>
+                        {COMBINE_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            Pesas + {COMBINE_LABEL[c].toLowerCase()}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

@@ -528,6 +528,7 @@ it('el perfil ofrece combinar y lo quita al cambiar de actividad o marcar entren
     return <TrainingProfileForm value={v} onChange={setV} />;
   };
   render(<Host />);
+  fireEvent.click(screen.getByRole('button', { name: /^Lunes/ }));
   const combine = () => screen.queryByLabelText('Lunes: combinar con') as HTMLSelectElement | null;
   const pick = () => fireEvent.change(combine()!, { target: { value: 'cuerda' } });
   pick();

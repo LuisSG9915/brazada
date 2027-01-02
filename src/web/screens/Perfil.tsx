@@ -1180,6 +1180,7 @@ export function Perfil({
                 value={tp}
                 onChange={(v) => {
                   mark('entrenamiento');
+                  setTpMsg('');
                   setTp(v);
                 }}
               />

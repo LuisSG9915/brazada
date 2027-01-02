@@ -47,6 +47,7 @@ it('paso 1 → Caminata y En casa; paso 2 equipo de casa; paso 3 semana; Guardar
   for (const l of ['Ligas', 'Mancuernas', 'Kettlebell', 'Pelota', 'Tapete', 'Nada, solo mi cuerpo']) chip(l);
   fireEvent.click(chip('Ligas'));
   next();
+  openDay('Lunes');
   const sel = screen.getByLabelText('Lunes: actividad') as unknown as HTMLSelectElement;
   expect([...sel.options].map((o) => o.text)).toEqual(['En casa', 'Caminata', 'Descanso']);
   fireEvent.change(sel, { target: { value: 'casa' } });
@@ -95,6 +96,7 @@ it('"Con entrenador" solo aparece en días de natación o gimnasio', () => {
   fireEvent.click(chip('Caminata'));
   next();
   next();
+  openDay('Lunes');
   expect(screen.queryAllByLabelText('Lunes: con entrenador')).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'natacion' } });
   fireEvent.click(screen.getByLabelText('Lunes: con entrenador'));
@@ -131,6 +133,18 @@ it('Perfil muestra Entrenamiento y avisa si no hay día de descanso', async () =
   ).toBeTruthy();
 });
 
+it('Perfil quita «guardado» en cuanto se vuelve a cambiar la semana', async () => {
+  apiJson.mockImplementation(async (path: string) =>
+    path === '/api/training-profile' ? { ...pending, activities: ['caminata'], onboarding_state: 'done' } : undefined,
+  );
+  render(<Perfil seccion="entrenamiento" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Guardar entrenamiento' }));
+  await screen.findByText('Entrenamiento guardado.');
+  openDay('Lunes');
+  fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'caminata' } });
+  expect(screen.queryByText('Entrenamiento guardado.')).toBeNull();
+});
+
 it('Hoy redirige a /bienvenida cuando el perfil está pending, y no sin red', async () => {
   render(<Hoy />);
   await waitFor(() => expect(route).toHaveBeenCalledWith('/bienvenida', true));
@@ -165,12 +179,14 @@ it('desmarcar una actividad pasa sus días a descanso', async () => {
   fireEvent.click(chip('En casa'));
   next();
   next();
+  openDay('Lunes');
   fireEvent.change(screen.getByLabelText('Lunes: actividad'), { target: { value: 'caminata' } });
   fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
   fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
   fireEvent.click(chip('Caminata'));
   next();
   next();
+  openDay('Lunes');
   expect((screen.getByLabelText('Lunes: actividad') as unknown as HTMLSelectElement).value).toBe('descanso');
 });
 
@@ -214,8 +230,13 @@ it('Perfil: el interruptor de modo detalle se guarda y se lee', async () => {
   expect(localStorage.getItem('brazada.detail_mode')).toBeNull();
 });
 
+const openDay = (d: string) => {
+  const row = screen.getByRole('button', { name: new RegExp(`^${d}`) });
+  if (row.getAttribute('aria-expanded') !== 'true') fireEvent.click(row);
+};
 const weekOf = () =>
   (['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const).map((d) => {
+    openDay(d);
     const act = (screen.getByLabelText(`${d}: actividad`) as unknown as HTMLSelectElement).value;
     return {
       act,

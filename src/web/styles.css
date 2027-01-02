@@ -2267,12 +2267,47 @@ details.more[open] summary::after {
 .plan-setup .grid2 {
   margin: 0.75rem 0;
 }
+.week-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.week-list li {
+  /* Libra la cabecera fija y la barra de abajo al desplazarse. */
+  scroll-margin: 5rem 0 6rem;
+}
+.week-list li + li {
+  border-top: 1px solid var(--border);
+}
+.week-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.week-arrow {
+  display: flex;
+  margin-left: auto;
+  color: var(--muted);
+  transform: rotate(90deg);
+}
+.week-row[aria-expanded='true'] .week-arrow {
+  transform: rotate(-90deg);
+}
 .week-day {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.5rem 0;
+  margin: 0 0 0.75rem;
 }
 .week-name {
   flex: 0 0 5.5rem;
