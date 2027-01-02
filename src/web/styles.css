@@ -6820,7 +6820,20 @@ h2 + .sport-chips,
 #semana {
   scroll-margin-top: 6rem;
 }
+.program-first {
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--r-sm);
+  background: var(--foam-soft);
+}
+.program-first ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+.program-when {
+  font-weight: 700;
+}
 .program-option {
+  scroll-margin: 5rem 0 6rem;
   display: grid;
   gap: 0.5rem;
   padding: 0.8rem 0;

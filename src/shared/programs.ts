@@ -1,3 +1,4 @@
+import { addDays } from './dates';
 import { weekdayIndex } from './training-profile';
 import type { DerivedConstraints } from './readiness';
 import type { SuggestedGymExercise, SuggestedWorkout, TimedExercise } from './workout-templates';
@@ -16,7 +17,7 @@ export const SESSIONS_PER_WEEK = 3;
 export type ProgramInfo = {
   id: ProgramId;
   name: string;
-  summary: string;
+  /** Adónde llegas, en una línea. */ goal: string;
   needs: string;
   weeks: number;
   activity: 'carrera' | 'fuerza';
@@ -28,8 +29,7 @@ export const PROGRAMS: Record<ProgramId, ProgramInfo> = {
     name: 'De cero a correr 30 minutos',
     weeks: 9,
     activity: 'carrera',
-    summary:
-      'Alternas correr y caminar, y cada semana corres un poco más. Al final corres 30 minutos seguidos: cerca de 5 km, según tu ritmo.',
+    goal: 'Correr 30 minutos seguidos: cerca de 5 km, según tu ritmo.',
     needs: 'Tenis cómodos y poder caminar 30 minutos sin molestias.',
   },
   primera_dominada: {
@@ -37,7 +37,7 @@ export const PROGRAMS: Record<ProgramId, ProgramInfo> = {
     name: 'Tu primera dominada',
     weeks: 8,
     activity: 'fuerza',
-    summary: 'Ganas fuerza para colgarte, jalar y bajar con control hasta intentar tu primera dominada.',
+    goal: 'Hacer tu primera dominada, ganando fuerza para colgarte, jalar y bajar con control.',
     needs: 'Una barra firme que aguante tu peso y algo para subirte a ella.',
   },
 };
@@ -229,6 +229,32 @@ export function programSession(program: ProgramId, session: number): SuggestedWo
     rationale_es:
       'Deja siempre un par de repeticiones guardadas: con buena técnica avanzas más que llegando al límite.',
   };
+}
+
+/** Lo que se hace en una sesión, paso por paso. */
+export function programSteps(program: ProgramId, session: number): string[] {
+  const week = programWeek(session);
+  if (program === 'cero_a_5k') {
+    const [reps, run, walk] = RUN_WEEKS[week - 1]!;
+    const warm = `Camina ${spanEs(WALK_S)}`;
+    const middle =
+      reps === 1 ? `Corre ${spanEs(run)} seguidos` : `${reps} veces: corre ${spanEs(run)} y camina ${spanEs(walk)}`;
+    return [warm, middle, warm];
+  }
+  // Colgarse cuenta segundos, no repeticiones.
+  return PULL_WEEKS[week - 1]!.map(
+    ([id, name, sets, reps]) => `${name}: ${sets} × ${id === 'ex_colgarse' ? spanEs(reps) : reps}`,
+  );
+}
+
+/** Primer día de programa desde `from`, incluido; null sin días marcados. */
+export function nextProgramDate(days: string, from: string): string | null {
+  if (!days) return null;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(from, i);
+    if (isProgramDay(days, date)) return date;
+  }
+  return null;
 }
 
 /** Motivo para no hacer hoy la sesión, según el check-in y la carga; null si se puede. */

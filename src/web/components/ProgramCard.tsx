@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'preact/hooks';
-import { formatShortDateEs } from '../../shared/dates';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { addDays, formatShortDateEs } from '../../shared/dates';
 import type { PlanRow } from '../../shared/plan';
 import {
   DEFAULT_PROGRAM_DAYS,
   PROGRAMS,
   PROGRAM_IDS,
   isProgramDay,
+  nextProgramDate,
   programProgress,
+  programSession,
+  programSteps,
   programWeek,
   spanEs,
   type ProgramId,
 } from '../../shared/programs';
+import { weekdayIndex } from '../../shared/training-profile';
 import type { SuggestedWorkout } from '../../shared/workout-templates';
 import { save } from '../db/local';
 import {
@@ -22,6 +26,7 @@ import {
 } from '../db/programs';
 import { syncNow } from '../db/sync';
 import { refreshLocalReminders } from '../local-reminders';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { todayLocal } from '../today';
 import { ExerciseImages } from './ExerciseImages';
 import { HowToSteps } from './HowToSteps';
@@ -30,6 +35,10 @@ import { useGuidedStart } from './RutinaPendiente';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const sync = () => void syncNow().catch(() => undefined);
+
+/** «hoy» o «el lunes 21 dic». */
+const when = (date: string, today: string) =>
+  date === today ? 'hoy' : `el ${DAYS[weekdayIndex(date)]!.toLowerCase()} ${formatShortDateEs(date)}`;
 
 function DayPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const toggle = (d: string) => onChange(value.includes(d) ? value.replace(d, '') : [...value, d].sort().join(''));
@@ -73,9 +82,14 @@ export function ActiveProgram({
   const [picked, setPicked] = useState<number | null>(null);
   const [data, setData] = useState<{ workout: SuggestedWorkout; blocked: string | null } | null>(null);
   useEffect(() => {
-    void planWorkouts(plan, today)
-      .then(setWorkouts)
-      .catch(() => setWorkouts([]));
+    const read = () =>
+      void planWorkouts(plan, today)
+        .then(setWorkouts)
+        .catch(() => setWorkouts([]));
+    read();
+    // Los entrenos hechos en otro teléfono llegan después de pintar.
+    window.addEventListener(DATA_PULLED_EVENT, read);
+    return () => window.removeEventListener(DATA_PULLED_EVENT, read);
   }, [plan.id, today]);
   const progress = workouts && programProgress(plan.id, program, workouts);
   const session = progress ? (picked ?? progress.next) : null;
@@ -95,6 +109,7 @@ export function ActiveProgram({
   if (!progress) return null;
 
   const doneToday = workouts.some((w) => !w.deleted_at && w.local_date === today && w.id.startsWith(`${plan.id}_s`));
+  const nextDate = nextProgramDate(days, doneToday ? addDays(today, 1) : today);
   async function changeDays(v: string) {
     setDays(v);
     if (!v) return;
@@ -136,10 +151,16 @@ export function ActiveProgram({
             Sesión {session} · ~{data.workout.estimated_duration_min} min
           </h3>
           {doneToday ? (
-            <p>✓ Ya hiciste la sesión de hoy. Descansa antes de la siguiente.</p>
+            <p>
+              ✓ Ya hiciste la sesión de hoy.{' '}
+              {nextDate ? `La siguiente toca ${when(nextDate, today)}.` : 'Descansa antes de la siguiente.'}
+            </p>
           ) : (
             !isProgramDay(days, today) && (
-              <p class="muted">Hoy no es día de programa. Puedes adelantarla si ayer descansaste.</p>
+              <p class="muted">
+                Hoy no es día de programa.{nextDate ? ` Toca ${when(nextDate, today)}.` : ''} Puedes adelantarla si ayer
+                descansaste.
+              </p>
             )
           )}
           {progress.repeat && picked == null && (
@@ -221,6 +242,13 @@ export function ProgramPicker({ hasPlan, onStarted }: { hasPlan: boolean; onStar
   const [days, setDays] = useState(DEFAULT_PROGRAM_DAYS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const opened = useRef<HTMLDivElement>(null);
+  // Lo que se abre arriba empuja: lo elegido no debe quedar bajo la cabecera.
+  useEffect(() => {
+    opened.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [chosen]);
+  const today = todayLocal(),
+    first = nextProgramDate(days, today);
   async function start() {
     if (!chosen || !days || busy) return;
     setBusy(true);
@@ -242,15 +270,24 @@ export function ProgramPicker({ hasPlan, onStarted }: { hasPlan: boolean; onStar
       {PROGRAM_IDS.map((id) => {
         const p = PROGRAMS[id];
         return (
-          <div key={id} class="program-option">
+          <div key={id} class="program-option" ref={chosen === id ? opened : undefined}>
             <h3>{p.name}</h3>
-            <p>{p.summary}</p>
+            <p>{p.goal}</p>
             <p class="muted">
               {p.weeks} semanas · 3 sesiones por semana · Necesitas: {p.needs}
             </p>
+            <div class="program-first">
+              <strong>Tu primer día · ~{programSession(id, 1).estimated_duration_min} min</strong>
+              <ul>
+                {programSteps(id, 1).map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ul>
+            </div>
             {chosen === id ? (
               <>
                 <DayPicker value={days} onChange={setDays} />
+                {first && <p class="program-when">Empiezas {when(first, today)}.</p>}
                 <p class="muted">
                   Si tienes una enfermedad del corazón, estás embarazada o llevas mucho sin moverte, consulta antes a un
                   profesional de la salud.

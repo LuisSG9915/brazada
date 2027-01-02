@@ -20,6 +20,7 @@ import { COMBINE_MIN_MINUTES } from '../../shared/combined-session';
 import { PlanDays, hasSessions } from '../components/PlanDays';
 import { ActiveProgram, ProgramPicker } from '../components/ProgramCard';
 import { refreshLocalReminders } from '../local-reminders';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { IconBack } from '../components/Icons';
 import { dowLabel } from '../components/WeekBars';
 
@@ -79,6 +80,10 @@ export function Plan({
       })
       .catch(() => undefined)
       .finally(() => setProfileReady(true));
+    // En un teléfono nuevo el plan llega después de pintar.
+    const pulled = () => void reload().catch(() => undefined);
+    window.addEventListener(DATA_PULLED_EVENT, pulled);
+    return () => window.removeEventListener(DATA_PULLED_EVENT, pulled);
   }, []);
 
   const date = todayLocal();
@@ -103,7 +108,7 @@ export function Plan({
         ),
       )
       .catch(() => undefined);
-  }, [plan?.id, plan?.start_date, date]);
+  }, [plan?.id, plan?.start_date, date, plans]);
 
   const view = plan && !program ? planWeek(profile, plan, date, weekDone) : null;
 
