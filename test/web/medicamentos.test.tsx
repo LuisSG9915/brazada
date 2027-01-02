@@ -205,3 +205,13 @@ describe('Medicamentos', () => {
     expect(screen.queryByRole('button', { name: 'Agregar' })).toBeNull();
   });
 });
+
+it('«Volver» regresa a Hoy cuando se llegó desde ahí', () => {
+  history.replaceState(null, '', '/medicamentos?desde=hoy');
+  try {
+    render(<Medicamentos />);
+    expect(screen.getByRole('link', { name: 'Volver' }).getAttribute('href')).toBe('/');
+  } finally {
+    history.replaceState(null, '', '/');
+  }
+});

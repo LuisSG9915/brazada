@@ -66,7 +66,7 @@ export function Descubre() {
           desc: 'Registro y estimación orientativa.',
         },
         {
-          href: '/medicamentos',
+          href: '/medicamentos?desde=descubre',
           icon: <IconPill size={44} />,
           title: 'Medicamentos y suplementos',
           desc: 'Registro diario y aviso opcional.',

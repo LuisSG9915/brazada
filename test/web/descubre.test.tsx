@@ -8,7 +8,7 @@ const LINKS: [string, string][] = [
   ['Preguntar a Tali', '/coach'],
   ['Prueba de ritmo en alberca', '/prueba-css'],
   ['Ciclo menstrual', '/ciclo'],
-  ['Medicamentos y suplementos', '/medicamentos'],
+  ['Medicamentos y suplementos', '/medicamentos?desde=descubre'],
   ['Medidas y fotos', '/medidas'],
 ];
 

@@ -48,7 +48,7 @@ export function pickNextStep(a: {
     const { proteinG, meds } = a.pending;
     if (meds == null) return { kind: 'espera' };
     if (meds || proteinG != null)
-      return { kind: 'falta', href: meds ? '/medicamentos' : `/cerrar-dia${a.suffix}`, proteinG, meds };
+      return { kind: 'falta', href: meds ? '/medicamentos?desde=hoy' : `/cerrar-dia${a.suffix}`, proteinG, meds };
   }
   return { kind: 'listo' };
 }

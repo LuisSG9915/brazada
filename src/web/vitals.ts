@@ -99,7 +99,7 @@ export function buildVitals(i: VitalsInput): VitalSpec[] {
       label: 'Medicinas',
       value: `${i.medsTaken}/${i.medsActive}`,
       pct: (i.medsTaken / i.medsActive) * 100,
-      href: '/medicamentos',
+      href: i.isToday ? '/medicamentos?desde=hoy' : `/medicamentos?desde=hoy&date=${i.date}`,
       aria: `Medicinas, ${i.medsTaken} de ${i.medsActive} tomadas ${i.isToday ? 'hoy' : 'ese día'}`,
     });
   }

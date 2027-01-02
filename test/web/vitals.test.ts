@@ -77,7 +77,7 @@ describe('buildVitals', () => {
     expect(find(base, 'medicinas')).toMatchObject({
       value: '1/2',
       pct: 50,
-      href: '/medicamentos',
+      href: '/medicamentos?desde=hoy',
       aria: 'Medicinas, 1 de 2 tomadas hoy',
     });
     expect(find({ ...base, medsActive: 0, medsTaken: 0 }, 'medicinas')).toBeUndefined();

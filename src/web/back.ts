@@ -173,7 +173,14 @@ export function parentRouteFor(pathname: string, search = ''): string {
   if (clean === '/prueba-css') return '/perfil/entrenamiento';
   if (clean === '/privacidad') return '/perfil/datos';
   if (clean === '/medidas') return '/perfil/cuerpo';
-  if (clean === '/medicamentos' || clean === '/salud') return '/perfil/salud';
+  if (clean === '/medicamentos') {
+    const q = new URLSearchParams(search);
+    const date = q.get('date');
+    if (q.get('desde') === 'descubre') return '/descubre';
+    if (q.get('desde') !== 'hoy') return '/perfil/salud';
+    return date && isLocalDate(date) && date !== todayLocal() ? `/?date=${date}` : '/';
+  }
+  if (clean === '/salud') return '/perfil/salud';
   if (clean.startsWith('/entreno/editar/')) {
     const from = new URLSearchParams(search).get('desde');
     if (from === 'historial') return '/entreno/historial';

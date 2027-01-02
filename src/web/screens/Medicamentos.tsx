@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { navigateBack } from '../back';
+import { navigateBack, parentRouteFor } from '../back';
 import { localDb, remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { newId } from '../../shared/ids';
@@ -274,16 +274,18 @@ export function Medicamentos() {
     );
   };
 
+  const back = parentRouteFor('/medicamentos', location.search);
+
   return (
     <main class="screen-enter">
       <header class="subbar">
         <a
           class="back-btn"
-          href="/perfil/salud"
+          href={back}
           aria-label="Volver"
           onClick={(e) => {
             e.preventDefault();
-            navigateBack('/perfil/salud');
+            navigateBack(back);
           }}
         >
           <IconBack size={20} />

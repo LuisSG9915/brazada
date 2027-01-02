@@ -1125,7 +1125,7 @@ describe('«Hoy toca»: el entreno planeado sin hacer', () => {
       await med();
       await open(noPlan, short);
       await waitFor(() => expect(step()).toContain('Vas bien. Hoy falta: 45 g de proteína · 1 toma por marcar'));
-      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/medicamentos');
+      expect(document.querySelector('a.next-card')?.getAttribute('href')).toBe('/medicamentos?desde=hoy');
     }));
 
   it('al marcar la última toma pasa a «Todo al día» sin recargar', () =>

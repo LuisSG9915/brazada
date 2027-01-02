@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { syncNow } from '../db/sync';
 import { isMinorProfile } from '../consent-gate';
+import { todayLocal } from '../today';
 import { activeMeds, setTaken as logTaken, takenIds, type Med } from '../meds';
 import { refreshMedReminders } from '../local-reminders';
 
@@ -52,7 +53,9 @@ export function MedsTodayCard({ date }: { date: string }) {
         ))}
       </ul>
       <p class="muted">
-        <a href="/medicamentos">Gestionar</a>
+        <a href={date === todayLocal() ? '/medicamentos?desde=hoy' : `/medicamentos?desde=hoy&date=${date}`}>
+          Gestionar
+        </a>
       </p>
     </section>
   );
