@@ -1,4 +1,4 @@
-import { localDb } from './db/local';
+import { localDb, remove, save } from './db/local';
 
 export interface Med {
   id: string;
@@ -41,4 +41,13 @@ export async function takenIds(date: string): Promise<Set<string>> {
   } catch {
     return new Set();
   }
+}
+
+/** Marca o desmarca la toma de un día y avisa a las demás vistas. */
+export async function setTaken(medId: string, date: string, taken: boolean): Promise<void> {
+  const id = medLogId(medId, date);
+  if (taken)
+    await save('medication_log', { id, medication_id: medId, local_date: date, taken_at: new Date().toISOString() });
+  else await remove('medication_log', id);
+  window.dispatchEvent(new Event(MEDS_EVENT));
 }

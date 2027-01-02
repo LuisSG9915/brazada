@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
 import { isMinorProfile } from '../consent-gate';
-import { activeMeds, medLogId, takenIds, MEDS_EVENT, type Med } from '../meds';
+import { activeMeds, setTaken as logTaken, takenIds, type Med } from '../meds';
 import { refreshMedReminders } from '../local-reminders';
 
 /**
@@ -25,18 +24,11 @@ export function MedsTodayCard({ date }: { date: string }) {
   }, [date]);
 
   async function toggle(m: Med) {
-    const id = medLogId(m.id, date);
     const next = new Set(taken);
-    if (taken.has(m.id)) {
-      next.delete(m.id);
-      setTaken(next);
-      await remove('medication_log', id);
-    } else {
-      next.add(m.id);
-      setTaken(next);
-      await save('medication_log', { id, medication_id: m.id, local_date: date, taken_at: new Date().toISOString() });
-    }
-    window.dispatchEvent(new Event(MEDS_EVENT));
+    const now = !next.delete(m.id);
+    if (now) next.add(m.id);
+    setTaken(next);
+    await logTaken(m.id, date, now);
     void refreshMedReminders();
     void syncNow().catch(() => undefined);
   }

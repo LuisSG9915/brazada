@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigateBack } from '../back';
 import { localDb, remove, save } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -14,20 +14,155 @@ import {
   refreshMedReminders,
   setMedRemindersOn,
 } from '../local-reminders';
-import type { Med } from '../meds';
+import { setTaken, takenIds, type Med } from '../meds';
+import { Sheet } from '../components/Sheet';
+import { DATA_PULLED_EVENT } from '../sync-status';
+import { todayLocal } from '../today';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+function MedSheet({ med, onClose, onDone }: { med?: Med; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(med?.name ?? '');
+  const [dose, setDose] = useState(med?.dose ?? '');
+  const [kind, setKind] = useState<Med['kind']>(med?.kind ?? 'medicamento');
+  const [time, setTime] = useState(med?.time_hhmm ?? '');
+  const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  // Un solo id por hoja: dos envíos seguidos no crean dos.
+  const [id] = useState(() => med?.id ?? newId());
+  const confirmRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    confirmRow.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [confirming]);
+  const archived = med?.status === 'archivado';
+
+  async function write(action: () => Promise<unknown>) {
+    try {
+      await action();
+    } catch {
+      setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
+      return;
+    }
+    onDone();
+  }
+
+  function submit(e: Event) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return setError('Escribe el nombre.');
+    if (time && !HHMM.test(time)) return setError('La hora no es válida.');
+    setError('');
+    void write(() =>
+      save('medication', {
+        status: 'activo',
+        ...med,
+        id,
+        name: n.slice(0, 80),
+        dose: dose.trim().slice(0, 60) || null,
+        kind,
+        time_hhmm: time || null,
+      }),
+    );
+  }
+
+  async function del(m: Med) {
+    const logs = (await localDb.table('medication_log').where('medication_id').equals(m.id).toArray()) as {
+      id: string;
+      deleted_at?: string | null;
+    }[];
+    for (const l of logs) if (!l.deleted_at) await remove('medication_log', l.id);
+    await remove('medication', m.id);
+  }
+
+  return (
+    <Sheet title={med ? med.name : 'Agregar'} onClose={onClose}>
+      <form noValidate onSubmit={submit}>
+        <label for="med-name">Nombre</label>
+        <input
+          id="med-name"
+          type="text"
+          maxLength={80}
+          value={name}
+          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+        />
+        <label for="med-dose">Dosis (opcional)</label>
+        <input
+          id="med-dose"
+          type="text"
+          maxLength={60}
+          value={dose}
+          placeholder="Ej. 1 tableta, 500 mg"
+          onInput={(e) => setDose((e.target as HTMLInputElement).value)}
+        />
+        <div class="chips" role="group" aria-label="Tipo">
+          {(['medicamento', 'suplemento'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              class={kind === k ? 'chip solid' : 'chip'}
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+            >
+              {k === 'medicamento' ? 'Medicamento' : 'Suplemento'}
+            </button>
+          ))}
+        </div>
+        <label for="med-time">Hora (opcional)</label>
+        <input id="med-time" type="time" value={time} onInput={(e) => setTime((e.target as HTMLInputElement).value)} />
+        {error && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" class="btn primary full">
+          Guardar
+        </button>
+      </form>
+      {med && (
+        <>
+          <button
+            type="button"
+            class="btn full"
+            onClick={() => void write(() => save('medication', { ...med, status: archived ? 'activo' : 'archivado' }))}
+          >
+            {archived ? 'Reactivar' : 'Archivar'}
+          </button>
+          {confirming ? (
+            <>
+              <p class="muted" role="status">
+                Al eliminarlo se borran también sus tomas. Para conservarlas, archívalo.
+              </p>
+              <div class="item-row" ref={confirmRow}>
+                <button type="button" class="link alert" onClick={() => void write(() => del(med))}>
+                  Sí, eliminar
+                </button>
+                <button type="button" class="link" onClick={() => setConfirming(false)}>
+                  Cancelar
+                </button>
+              </div>
+            </>
+          ) : (
+            <button type="button" class="link alert" onClick={() => setConfirming(true)}>
+              Eliminar
+            </button>
+          )}
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 /** Medicamentos y suplementos propios: lista, archivo y aviso opcional. No revisa interacciones ni sustituye indicación médica. */
 export function Medicamentos() {
-  const [meds, setMeds] = useState<Med[]>([]);
+  const [meds, setMeds] = useState<Med[] | null>(null);
   const [minor, setMinor] = useState(false);
   const [noConsent, setNoConsent] = useState(false);
-  const [name, setName] = useState('');
-  const [dose, setDose] = useState('');
-  const [kind, setKind] = useState<Med['kind']>('medicamento');
-  const [time, setTime] = useState('');
+  /** Las tomas valen para el día en que se leyeron. */
+  const [taken, setTakenDay] = useState<{ date: string; ids: Set<string> }>({ date: '', ids: new Set() });
+  /** null: hoja cerrada; 'nuevo' o el id del que se edita. */
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [remError, setRemError] = useState('');
   const [remOn, setRemOn] = useState(() => getMedRemindersOn());
   const [problem, setProblem] = useState<Awaited<ReturnType<typeof medReminderProblem>>>(null);
   const native = isNativeReminders();
@@ -48,7 +183,17 @@ export function Medicamentos() {
   async function load() {
     try {
       const rows = (await localDb.table('medication').toArray()) as Med[];
-      setMeds(rows.filter((m) => !m.deleted_at).sort((a, b) => a.name.localeCompare(b.name, 'es')));
+      const date = todayLocal();
+      setTakenDay({ date, ids: await takenIds(date) });
+      // Mismo orden que en Hoy: por hora y luego por nombre.
+      setMeds(
+        rows
+          .filter((m) => !m.deleted_at)
+          .sort(
+            (a, b) =>
+              (a.time_hhmm ?? '99:99').localeCompare(b.time_hhmm ?? '99:99') || a.name.localeCompare(b.name, 'es'),
+          ),
+      );
     } catch {
       setMeds([]);
     }
@@ -57,6 +202,16 @@ export function Medicamentos() {
     void load();
     void isMinorProfile().then(setMinor);
     void needsConsent().then(setNoConsent);
+    const reload = () => void load();
+    const onVisible = () => {
+      if (document.visibilityState !== 'hidden') void load();
+    };
+    window.addEventListener(DATA_PULLED_EVENT, reload);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(DATA_PULLED_EVENT, reload);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   async function afterChange() {
@@ -65,95 +220,59 @@ export function Medicamentos() {
     void syncNow().catch(() => undefined);
   }
 
-  async function add(e: Event) {
-    e.preventDefault();
-    const n = name.trim();
-    if (!n) {
-      setError('Escribe el nombre.');
-      return;
-    }
-    if (time && !HHMM.test(time)) {
-      setError('La hora no es válida.');
-      return;
-    }
+  async function toggle(m: Med) {
+    // Cambió el día con la pantalla abierta: primero se muestra el de hoy.
+    if (taken.date !== todayLocal()) return load();
+    const now = !taken.ids.has(m.id);
     setError('');
-    await save('medication', {
-      id: newId(),
-      name: n.slice(0, 80),
-      dose: dose.trim().slice(0, 60) || null,
-      kind,
-      time_hhmm: time || null,
-      status: 'activo',
-    });
-    setName('');
-    setDose('');
-    setTime('');
-    await afterChange();
-  }
-
-  async function setStatus(m: Med, status: 'activo' | 'archivado') {
-    await save('medication', { ...m, status });
-    await afterChange();
-  }
-
-  const [confirmId, setConfirmId] = useState('');
-
-  async function del(m: Med) {
-    const logs = (await localDb.table('medication_log').where('medication_id').equals(m.id).toArray()) as {
-      id: string;
-      deleted_at?: string | null;
-    }[];
-    for (const l of logs) if (!l.deleted_at) await remove('medication_log', l.id);
-    await remove('medication', m.id);
+    try {
+      await setTaken(m.id, taken.date, now);
+    } catch {
+      setError('No se pudo guardar en este teléfono. Inténtalo de nuevo.');
+    }
     await afterChange();
   }
 
   async function toggleReminders(on: boolean) {
     const ok = await setMedRemindersOn(on);
     if (!ok) {
-      setError('No diste permiso para notificaciones. Actívalo en los ajustes de Android.');
+      setRemError('No diste permiso para notificaciones. Actívalo en los ajustes de Android.');
       return;
     }
-    setError('');
+    setRemError('');
     setRemOn(on);
   }
 
-  const active = meds.filter((m) => (m.status ?? 'activo') === 'activo');
-  const archived = meds.filter((m) => m.status === 'archivado');
-  const row = (m: Med, arch: boolean) => (
-    <li key={m.id}>
-      <span>
+  const active = (meds ?? []).filter((m) => (m.status ?? 'activo') === 'activo');
+  const archived = (meds ?? []).filter((m) => m.status === 'archivado');
+  const row = (m: Med, arch: boolean) => {
+    const text = (
+      <span class="med-text">
         <strong>{m.name}</strong>
-        {m.dose ? ` · ${m.dose}` : ''}
-        {m.time_hhmm ? ` · ${m.time_hhmm}` : ''}
-        <span class="muted"> · {m.kind}</span>
+        <span class="muted">{[m.dose, m.time_hhmm, m.kind].filter(Boolean).join(' · ')}</span>
       </span>
-      <span class="item-row">
-        <button type="button" class="btn" onClick={() => void setStatus(m, arch ? 'activo' : 'archivado')}>
-          {arch ? 'Reactivar' : 'Archivar'}
-        </button>
-        {confirmId === m.id ? (
-          <>
-            <button type="button" class="link alert" onClick={() => void del(m)}>
-              Sí, eliminar
-            </button>
-            <button type="button" class="link" onClick={() => setConfirmId('')}>
-              Cancelar
-            </button>
-          </>
+    );
+    return (
+      <li key={m.id}>
+        {arch ? (
+          <div class="med-check">{text}</div>
         ) : (
-          <button type="button" class="link alert" aria-label={`Eliminar ${m.name}`} onClick={() => setConfirmId(m.id)}>
-            Eliminar
-          </button>
+          <label class="med-check">
+            <input
+              type="checkbox"
+              aria-label={`Tomado hoy: ${m.name}`}
+              checked={taken.ids.has(m.id)}
+              onChange={() => void toggle(m)}
+            />
+            {text}
+          </label>
         )}
-      </span>
-      {confirmId === m.id && (
-        <p class="muted" role="status">
-          Al eliminarlo se borran también sus tomas. Para conservarlas, archívalo.
-        </p>
-      )}
-    </li>
-  );
+        <button type="button" class="link" aria-label={`Editar ${m.name}`} onClick={() => setEditing(m.id)}>
+          Editar
+        </button>
+      </li>
+    );
+  };
 
   return (
     <main class="screen-enter">
@@ -174,11 +293,6 @@ export function Medicamentos() {
         </div>
       </header>
 
-      <p class="muted card">
-        Para llevar tu registro. La app no revisa interacciones ni sustituye la indicación de tu médico o médica. Esta
-        información no se envía al Coach.
-      </p>
-
       {minor ? (
         <p class="banner banner-alert" role="note">
           Tali Fitness es para mayores de 18 años: no guarda datos de salud con la fecha de nacimiento de tu perfil.
@@ -192,62 +306,24 @@ export function Medicamentos() {
         </>
       ) : (
         <>
-          <form class="card" onSubmit={(e) => void add(e)} aria-label="Agregar">
-            <h2>Agregar</h2>
-            <label for="med-name">Nombre</label>
-            <input
-              id="med-name"
-              type="text"
-              maxLength={80}
-              value={name}
-              onInput={(e) => setName((e.target as HTMLInputElement).value)}
-            />
-            <label for="med-dose">Dosis (opcional)</label>
-            <input
-              id="med-dose"
-              type="text"
-              maxLength={60}
-              value={dose}
-              placeholder="Ej. 1 tableta, 500 mg"
-              onInput={(e) => setDose((e.target as HTMLInputElement).value)}
-            />
-            <div class="chips" role="group" aria-label="Tipo">
-              {(['medicamento', 'suplemento'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  class={kind === k ? 'chip solid' : 'chip'}
-                  aria-pressed={kind === k}
-                  onClick={() => setKind(k)}
-                >
-                  {k === 'medicamento' ? 'Medicamento' : 'Suplemento'}
-                </button>
-              ))}
-            </div>
-            <label for="med-time">Hora (opcional)</label>
-            <input
-              id="med-time"
-              type="time"
-              value={time}
-              onInput={(e) => setTime((e.target as HTMLInputElement).value)}
-            />
+          <section class="card" aria-label="Activos">
+            <h2>Activos</h2>
+            {active.length === 0 ? (
+              meds && <p class="muted meds-empty">Aún no agregas ninguno.</p>
+            ) : (
+              <>
+                <p class="muted">Marca lo que ya tomaste hoy.</p>
+                <ul class="meds-manage">{active.map((m) => row(m, false))}</ul>
+              </>
+            )}
             {error && (
               <p class="error" role="alert">
                 {error}
               </p>
             )}
-            <button type="submit" class="btn primary full">
-              Guardar
+            <button type="button" class="btn primary full" onClick={() => setEditing('nuevo')}>
+              Agregar
             </button>
-          </form>
-
-          <section class="card" aria-label="Activos">
-            <h2>Activos</h2>
-            {active.length === 0 ? (
-              <p class="muted">Aún no agregas ninguno.</p>
-            ) : (
-              <ul class="meds-manage">{active.map((m) => row(m, false))}</ul>
-            )}
           </section>
 
           {archived.length > 0 && (
@@ -275,6 +351,11 @@ export function Medicamentos() {
                   <span class="muted">El aviso no muestra el nombre, para que no se vea en la pantalla bloqueada.</span>
                 </span>
               </label>
+              {remError && (
+                <p class="error" role="alert">
+                  {remError}
+                </p>
+              )}
               {remOn && problem === 'notificaciones' && (
                 <p class="error" role="alert">
                   Las notificaciones de Tali Fitness están apagadas en Android: estos avisos no van a llegar. Actívalas
@@ -292,6 +373,17 @@ export function Medicamentos() {
             </section>
           )}
         </>
+      )}
+      <p class="muted card">
+        Para llevar tu registro. La app no revisa interacciones ni sustituye la indicación de tu médico o médica. Esta
+        información no se envía al Coach.
+      </p>
+      {editing && (
+        <MedSheet
+          med={meds?.find((m) => m.id === editing)}
+          onClose={() => setEditing(null)}
+          onDone={() => void afterChange().then(() => setEditing(null))}
+        />
       )}
     </main>
   );

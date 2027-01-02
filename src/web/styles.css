@@ -6269,10 +6269,30 @@ input[type='checkbox'].breath-switch:checked::before {
 }
 .meds-manage li {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.meds-manage li + li {
+  border-top: 1px solid var(--border);
+}
+.med-check {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.5rem 0;
+}
+.med-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meds-empty {
+  margin-bottom: 0.9rem;
 }
 
 /* Accesos de Progreso arriba, en cuadrícula: antes quedaban escondidos al final. */
