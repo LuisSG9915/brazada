@@ -6206,6 +6206,14 @@ input[type='checkbox'].breath-switch:checked::before {
   align-items: center;
   min-height: 2.75rem;
 }
+.week-goal-item .muted,
+.week-reached {
+  display: block;
+}
+.week-reached {
+  color: var(--lane);
+  font-weight: 700;
+}
 .week-goals-list .done {
   text-decoration: line-through;
   opacity: 0.7;

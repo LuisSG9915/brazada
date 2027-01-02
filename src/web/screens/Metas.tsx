@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { MEASURES } from '../../shared/body-measures';
 import { parseMmSs } from '../../shared/css';
 import { addDays, formatShortDateEs, localDate } from '../../shared/dates';
@@ -10,6 +10,7 @@ import { GoalRow, GoalsReached, useGoals } from '../components/GoalsCard';
 import { WeekGoalsEditor } from '../components/WeekGoalsCard';
 import { mondayOf } from '../../shared/tdee';
 import { IconBack } from '../components/Icons';
+import { Sheet } from '../components/Sheet';
 import { createGoal, moveGoalDate, previewStart, type GoalInput, type GoalView } from '../db/goals';
 import { localDb, remove } from '../db/local';
 import { syncNow } from '../db/sync';
@@ -48,7 +49,7 @@ function toStored(kind: GoalKind, text: string): number | null {
   return kind === 'swim_distance' ? swimToM(n) : n;
 }
 
-function NewGoal({ onCreated }: { onCreated: () => void }) {
+function NewGoal({ onCreated }: { onCreated: () => Promise<void> }) {
   const units = getUnits();
   const kinds = isGentleMode() ? KINDS.filter(([k]) => !isBodyGoal(k)) : KINDS;
   const [kind, setKind] = useState<GoalKind>('strength');
@@ -65,6 +66,8 @@ function NewGoal({ onCreated }: { onCreated: () => void }) {
   const [start, setStart] = useState<string>('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // El estado llega tarde para un segundo toque seguido.
+  const sending = useRef(false);
 
   useEffect(() => {
     let off = false;
@@ -122,7 +125,7 @@ function NewGoal({ onCreated }: { onCreated: () => void }) {
 
   async function submit(e: Event) {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     setError('');
     if (kind === 'strength' && !exercise) {
       setError('Elige un ejercicio.');
@@ -132,15 +135,14 @@ function NewGoal({ onCreated }: { onCreated: () => void }) {
       setError(kind === 'swim_pace' ? 'Escribe el ritmo como 2:05.' : 'Escribe la cifra de tu meta.');
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       await createGoal(input, todayLocal());
-      setValue('');
-      setDate('');
-      onCreated();
+      await onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar. Intenta de nuevo.');
-    } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -161,104 +163,95 @@ function NewGoal({ onCreated }: { onCreated: () => void }) {
     ));
 
   return (
-    <section class="card" aria-label="Nueva meta">
-      <h2>Nueva meta</h2>
-      <form noValidate onSubmit={(e) => void submit(e)}>
-        <label for="goal-kind">Qué quieres lograr</label>
-        <select
-          id="goal-kind"
-          value={kind}
-          onChange={(e) => {
-            setKind(val(e) as GoalKind);
-            setValue('');
-            setError('');
-          }}
-        >
-          {kinds.map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </select>
-        {kind === 'measure' && (
-          <>
-            <label for="goal-metric">Medida</label>
-            <select id="goal-metric" value={metric} onChange={(e) => setMetric(val(e))}>
-              {MEASURES.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        {kind === 'strength' && (
-          <>
-            <label for="goal-exercise">Ejercicio</label>
-            <select id="goal-exercise" value={exercise} onChange={(e) => setExercise(val(e))}>
-              <option value="">Elige un ejercicio</option>
-              {exercises.mine.length > 0 && <optgroup label="Los que ya registras">{options(exercises.mine)}</optgroup>}
-              <optgroup label={exercises.mine.length ? 'Los demás' : 'Ejercicios'}>{options(exercises.rest)}</optgroup>
-            </select>
-          </>
-        )}
-        <label for="goal-value">{valueLabel[kind]}</label>
-        <input
-          id="goal-value"
-          type="text"
-          inputMode={kind === 'swim_pace' ? 'text' : 'decimal'}
-          autocomplete="off"
-          value={value}
-          placeholder={kind === 'swim_pace' ? '2:05' : undefined}
-          onInput={(e) => setValue(val(e))}
-        />
-        {kind === 'strength' && (
-          <>
-            <label for="goal-reps">Repeticiones seguidas</label>
-            <input
-              id="goal-reps"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={100}
-              value={reps}
-              onInput={(e) => setReps(val(e))}
-            />
-          </>
-        )}
-        {kind === 'weekly' && (
-          <>
-            <label for="goal-weeks">Durante cuántas semanas</label>
-            <input
-              id="goal-weeks"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={52}
-              value={weeks}
-              onInput={(e) => setWeeks(val(e))}
-            />
-          </>
-        )}
-        {start && <p class="muted">{start}</p>}
-        <label for="goal-date">Fecha (opcional)</label>
-        <input
-          id="goal-date"
-          type="date"
-          min={addDays(todayLocal(), 1)}
-          value={date}
-          onInput={(e) => setDate(val(e))}
-        />
-        {error && (
-          <p class="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" class="btn primary full" disabled={busy}>
-          Crear meta
-        </button>
-      </form>
-    </section>
+    <form noValidate onSubmit={(e) => void submit(e)}>
+      <label for="goal-kind">Qué quieres lograr</label>
+      <select
+        id="goal-kind"
+        value={kind}
+        onChange={(e) => {
+          setKind(val(e) as GoalKind);
+          setValue('');
+          setError('');
+        }}
+      >
+        {kinds.map(([k, l]) => (
+          <option key={k} value={k}>
+            {l}
+          </option>
+        ))}
+      </select>
+      {kind === 'measure' && (
+        <>
+          <label for="goal-metric">Medida</label>
+          <select id="goal-metric" value={metric} onChange={(e) => setMetric(val(e))}>
+            {MEASURES.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {kind === 'strength' && (
+        <>
+          <label for="goal-exercise">Ejercicio</label>
+          <select id="goal-exercise" value={exercise} onChange={(e) => setExercise(val(e))}>
+            <option value="">Elige un ejercicio</option>
+            {exercises.mine.length > 0 && <optgroup label="Los que ya registras">{options(exercises.mine)}</optgroup>}
+            <optgroup label={exercises.mine.length ? 'Los demás' : 'Ejercicios'}>{options(exercises.rest)}</optgroup>
+          </select>
+        </>
+      )}
+      <label for="goal-value">{valueLabel[kind]}</label>
+      <input
+        id="goal-value"
+        type="text"
+        inputMode={kind === 'swim_pace' ? 'text' : 'decimal'}
+        autocomplete="off"
+        value={value}
+        placeholder={kind === 'swim_pace' ? '2:05' : undefined}
+        onInput={(e) => setValue(val(e))}
+      />
+      {kind === 'strength' && (
+        <>
+          <label for="goal-reps">Repeticiones seguidas</label>
+          <input
+            id="goal-reps"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100}
+            value={reps}
+            onInput={(e) => setReps(val(e))}
+          />
+        </>
+      )}
+      {kind === 'weekly' && (
+        <>
+          <label for="goal-weeks">Durante cuántas semanas</label>
+          <input
+            id="goal-weeks"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={52}
+            value={weeks}
+            onInput={(e) => setWeeks(val(e))}
+          />
+        </>
+      )}
+      {start && <p class="muted">{start}</p>}
+      <label for="goal-date">Fecha (opcional)</label>
+      <input id="goal-date" type="date" min={addDays(todayLocal(), 1)} value={date} onInput={(e) => setDate(val(e))} />
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" class="btn primary full" disabled={busy}>
+        Crear meta
+      </button>
+    </form>
   );
 }
 
@@ -349,6 +342,7 @@ export function Metas() {
   useEffect(() => {
     if (ready && location.hash === '#semana') document.getElementById('semana')?.scrollIntoView?.({ block: 'start' });
   }, [ready]);
+  const [creating, setCreating] = useState(false);
   const changed = () => {
     void reload();
     sync();
@@ -375,20 +369,25 @@ export function Metas() {
       <GoalsReached goals={reached} />
       {state && (
         <>
+          {!state.active.length && (
+            <p class="card muted">Aún no tienes metas activas. Ponte una con cifra y mira cómo avanzas.</p>
+          )}
           {state.active.map((v) => (
             <ActiveGoal key={v.goal.id} view={v} week={state.week} onChange={changed} />
           ))}
-          <section id="semana" class="card" aria-label="Metas de esta semana">
-            <h2>Esta semana</h2>
-            <WeekGoalsEditor week={mondayOf(todayLocal())} today={todayLocal()} />
-          </section>
           {state.active.length < MAX_ACTIVE_GOALS ? (
-            <NewGoal onCreated={changed} />
+            <button type="button" class="btn primary full" onClick={() => setCreating(true)}>
+              Nueva meta
+            </button>
           ) : (
             <p class="card muted">
               Tienes {MAX_ACTIVE_GOALS} metas activas, el máximo. Quita una o cúmplela para crear otra.
             </p>
           )}
+          <section id="semana" class="card" aria-label="Metas de esta semana">
+            <h2>Esta semana</h2>
+            <WeekGoalsEditor week={mondayOf(todayLocal())} today={todayLocal()} />
+          </section>
           {state.done.length > 0 && (
             <section class="card" aria-label="Metas cumplidas">
               <h2>Cumplidas</h2>
@@ -401,6 +400,17 @@ export function Metas() {
                 ))}
               </ul>
             </section>
+          )}
+          {creating && (
+            <Sheet title="Nueva meta" onClose={() => setCreating(false)}>
+              <NewGoal
+                onCreated={async () => {
+                  await reload();
+                  sync();
+                  setCreating(false);
+                }}
+              />
+            </Sheet>
           )}
         </>
       )}

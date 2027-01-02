@@ -35,7 +35,7 @@ export const goalEnd = (g: Goal) => (g.kind === 'weekly' ? (g.target_weeks ?? 1)
 /** «Vas en 70 kg · Faltan 10 kg». */
 export function goalStatus({ goal: g, progress: p }: GoalView, week: number): string {
   if (g.kind === 'weekly')
-    return `${p.current} de ${fmtGoalValue('weekly', goalEnd(g))} · Esta semana: ${week} de ${g.target_value}`;
+    return `${p.current} de ${fmtGoalValue('weekly', goalEnd(g))} · Esta semana: ${week >= g.target_value ? '✓ ' : ''}${week} de ${g.target_value}`;
   const left = Math.abs(g.target_value - p.current);
   const gap =
     g.kind === 'swim_pace'

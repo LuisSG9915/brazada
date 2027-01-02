@@ -1,3 +1,4 @@
+import { DATA_PULLED_EVENT } from '../../src/web/sync-status';
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -116,6 +117,7 @@ it('editor: propone el mínimo de la última meta diaria y lo pide si no hay', a
   await localDb.meta.put({ key: 'day:2026-12-17', value: { targets: null } });
   expect(await suggestedThreshold('water_days')).toBe(2400);
   render(<WeekGoalsEditor week={WEEK} today={T} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar meta de la semana' }));
   fireEvent.change(await screen.findByLabelText('Meta de la semana'), { target: { value: 'protein_days' } });
   await waitFor(() => expect((screen.getByLabelText('Proteína por día (g)') as HTMLInputElement).value).toBe('132'));
   fireEvent.click(screen.getByRole('button', { name: 'Añadir meta de la semana' }));
@@ -137,4 +139,20 @@ it('fuerza: tarjeta y ficha con récord, 1RM y sesiones', async () => {
   await screen.findByText('Tu progreso');
   expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/72 kg.*84 kg/);
   expect(screen.getAllByRole('listitem')).toHaveLength(2);
+});
+
+it('editor: muestra lo que llega al sincronizar, sin salir de la pantalla', async () => {
+  render(<WeekGoalsEditor week={WEEK} today={T} />);
+  await screen.findByRole('button', { name: 'Agregar meta de la semana' });
+  // Como lo deja la descarga: en la base, sin el aviso de un cambio local.
+  await localDb.table('week_goal').put({
+    id: 'remota',
+    week_start: WEEK,
+    kind: 'text',
+    text: 'Desde otro teléfono',
+    done: 0,
+    updated_at: '2026-12-16T00:00:00.000Z',
+  });
+  window.dispatchEvent(new Event(DATA_PULLED_EVENT));
+  await screen.findByText('Desde otro teléfono');
 });

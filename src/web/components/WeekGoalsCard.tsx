@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { mondayOf } from '../../shared/tdee';
 import { fmtVolume } from '../../shared/units';
 import {
@@ -22,7 +22,9 @@ import {
 } from '../db/week-goals';
 import { isGentleMode } from '../gentle-mode';
 import { getUnits } from '../units';
+import { DATA_PULLED_EVENT } from '../sync-status';
 import { WEEK_GOALS_EVENT, legacyGoals, takeLegacyGoals } from '../week-notes';
+import { Sheet } from './Sheet';
 
 const sync = () => void syncNow().catch(() => undefined);
 const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
@@ -51,9 +53,11 @@ function useWeekGoals(week: string, today: string, version?: unknown): WeekGoalV
         .catch(() => undefined);
     read();
     window.addEventListener(WEEK_GOALS_EVENT, read);
+    window.addEventListener(DATA_PULLED_EVENT, read);
     return () => {
       off = true;
       window.removeEventListener(WEEK_GOALS_EVENT, read);
+      window.removeEventListener(DATA_PULLED_EVENT, read);
     };
   }, [week, today, version]);
   return views;
@@ -162,9 +166,8 @@ const DEFAULT_TARGET: Partial<Record<WeekGoalKind, string>> = {
   complete_days: '5',
 };
 
-/** Lista y alta de las metas de una semana. `suggestion`: acción que propone la revisión semanal. */
-export function WeekGoalsEditor({ week, today, suggestion }: { week: string; today: string; suggestion?: string }) {
-  const views = useWeekGoals(week, today);
+/** Alta de una meta semanal, dentro de su hoja. */
+function NewWeekGoal({ onAdd }: { onAdd: (input: WeekGoalInput) => Promise<string> }) {
   const kinds = isGentleMode() ? KINDS.filter(([k]) => !isFoodWeekGoal(k)) : KINDS;
   const [kind, setKind] = useState<WeekGoalKind>('workouts');
   const [target, setTarget] = useState('3');
@@ -186,14 +189,17 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
     };
   }, [kind]);
 
+  const busy = useRef(false);
+
   async function add(input: WeekGoalInput) {
+    if (busy.current) return;
+    busy.current = true;
     setError('');
-    try {
-      await addWeekGoal(week, input);
-      setText('');
-      sync();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar. Intenta de nuevo.');
+    // Con éxito la hoja se cierra; con error se queda con lo escrito.
+    const failed = await onAdd(input);
+    if (failed) {
+      setError(failed);
+      busy.current = false;
     }
   }
   function submit(e: Event) {
@@ -217,33 +223,120 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
     void add({ kind, target: n, threshold: range ? min : null });
   }
 
+  return (
+    <form noValidate onSubmit={submit}>
+      <label for="wg-kind">Meta de la semana</label>
+      <select id="wg-kind" value={kind} onChange={(e) => setKind(val(e) as WeekGoalKind)}>
+        {kinds.map(([k, l]) => (
+          <option key={k} value={k}>
+            {l}
+          </option>
+        ))}
+      </select>
+      {kind === 'text' ? (
+        <>
+          <label for="wg-text">Tu propia meta</label>
+          <input
+            id="wg-text"
+            type="text"
+            maxLength={WEEK_GOAL_TEXT_MAX}
+            value={text}
+            onInput={(e) => setText(val(e))}
+          />
+        </>
+      ) : (
+        <>
+          <label for="wg-target">
+            {kind === 'workouts'
+              ? 'Entrenos en la semana'
+              : kind === 'sleep_nights'
+                ? 'Noches en la semana'
+                : 'Días en la semana'}
+          </label>
+          <input
+            id="wg-target"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={kind === 'workouts' ? 14 : 7}
+            value={target}
+            onInput={(e) => setTarget(val(e))}
+          />
+          {THRESHOLD_LABEL[kind] && (
+            <>
+              <label for="wg-min">{THRESHOLD_LABEL[kind]}</label>
+              <input
+                id="wg-min"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                value={threshold}
+                onInput={(e) => setThreshold(val(e))}
+              />
+            </>
+          )}
+        </>
+      )}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" class="btn primary full">
+        Añadir meta de la semana
+      </button>
+    </form>
+  );
+}
+
+/** Lista y alta de las metas de una semana. `suggestion`: acción que propone la revisión semanal. */
+export function WeekGoalsEditor({ week, today, suggestion }: { week: string; today: string; suggestion?: string }) {
+  const [version, setVersion] = useState(0);
+  const views = useWeekGoals(week, today, version);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState('');
+
+  /** Devuelve el mensaje de error, o '' si quedó guardada. */
+  async function add(input: WeekGoalInput): Promise<string> {
+    try {
+      await addWeekGoal(week, input);
+    } catch (e) {
+      return e instanceof Error ? e.message : 'No se pudo guardar. Intenta de nuevo.';
+    }
+    setVersion((v) => v + 1);
+    sync();
+    return '';
+  }
+
   if (!views) return null;
   return (
     <div class="week-goals-editor">
       <LegacyGoals today={today} />
       {views.length > 0 && (
         <ul class="week-goals-list">
-          {views.map(({ goal, count }) => (
-            <li key={goal.id} class="week-goal-item">
-              <span>
-                {weekGoalTitle(goal)}
-                {count != null && today >= week && (
-                  <span class="muted">
-                    {' '}
-                    · {count} de {goal.target}
-                  </span>
-                )}
-              </span>
-              <button
-                type="button"
-                class="btn"
-                aria-label={`Quitar: ${weekGoalTitle(goal)}`}
-                onClick={() => void removeWeekGoal(goal.id).then(sync)}
-              >
-                Quitar
-              </button>
-            </li>
-          ))}
+          {views.map(({ goal, count, reached }) => {
+            const measured = count != null && today >= week;
+            return (
+              <li key={goal.id} class="week-goal-item">
+                <span>
+                  {weekGoalTitle(goal)}
+                  {(reached || measured) && (
+                    <span class={reached ? 'week-reached' : 'muted'}>
+                      {[reached && '✓ Cumplida', measured && `${count} de ${goal.target}`].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  class="btn"
+                  aria-label={`Quitar: ${weekGoalTitle(goal)}`}
+                  onClick={() => void removeWeekGoal(goal.id).then(sync)}
+                >
+                  Quitar
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {views.length >= MAX_WEEK_GOALS ? (
@@ -251,73 +344,37 @@ export function WeekGoalsEditor({ week, today, suggestion }: { week: string; tod
       ) : (
         <>
           {suggestion && (
-            <button type="button" class="btn" onClick={() => void add({ kind: 'text', text: suggestion })}>
+            <button
+              type="button"
+              class="btn"
+              onClick={() => void add({ kind: 'text', text: suggestion }).then(setError)}
+            >
               Usar la acción sugerida como meta
             </button>
           )}
-          <form noValidate onSubmit={submit}>
-            <label for="wg-kind">Meta de la semana</label>
-            <select id="wg-kind" value={kind} onChange={(e) => setKind(val(e) as WeekGoalKind)}>
-              {kinds.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            {kind === 'text' ? (
-              <>
-                <label for="wg-text">Tu propia meta</label>
-                <input
-                  id="wg-text"
-                  type="text"
-                  maxLength={WEEK_GOAL_TEXT_MAX}
-                  value={text}
-                  onInput={(e) => setText(val(e))}
-                />
-              </>
-            ) : (
-              <>
-                <label for="wg-target">
-                  {kind === 'workouts'
-                    ? 'Entrenos en la semana'
-                    : kind === 'sleep_nights'
-                      ? 'Noches en la semana'
-                      : 'Días en la semana'}
-                </label>
-                <input
-                  id="wg-target"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={kind === 'workouts' ? 14 : 7}
-                  value={target}
-                  onInput={(e) => setTarget(val(e))}
-                />
-                {THRESHOLD_LABEL[kind] && (
-                  <>
-                    <label for="wg-min">{THRESHOLD_LABEL[kind]}</label>
-                    <input
-                      id="wg-min"
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      value={threshold}
-                      onInput={(e) => setThreshold(val(e))}
-                    />
-                  </>
-                )}
-              </>
-            )}
-            {error && (
-              <p class="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button type="submit" class="btn full">
-              Añadir meta de la semana
-            </button>
-          </form>
+          {error && (
+            <p class="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="button" class="btn full" onClick={() => setAdding(true)}>
+            Agregar meta de la semana
+          </button>
         </>
+      )}
+      {adding && (
+        <Sheet title="Nueva meta semanal" onClose={() => setAdding(false)}>
+          <NewWeekGoal
+            onAdd={async (input) => {
+              const failed = await add(input);
+              if (!failed) {
+                await loadWeekGoals(week, today).catch(() => undefined);
+                setAdding(false);
+              }
+              return failed;
+            }}
+          />
+        </Sheet>
       )}
     </div>
   );

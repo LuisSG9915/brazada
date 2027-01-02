@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { goalSchema } from '../../src/shared/entities';
 import { addDays } from '../../src/shared/dates';
 import { GoalsCard } from '../../src/web/components/GoalsCard';
+import { addWeekGoal } from '../../src/web/db/week-goals';
+import { mondayOf } from '../../src/shared/tdee';
 import { createGoal, loadGoals, moveGoalDate } from '../../src/web/db/goals';
 import { localDb } from '../../src/web/db/local';
 import { syncNow } from '../../src/web/db/sync';
@@ -43,12 +45,14 @@ const lift = async (kg: number) => {
 
 it('crea una meta de fuerza desde la pantalla, con su punto de partida', async () => {
   render(<Metas />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Nueva meta' }));
   await screen.findByRole('option', { name: 'Sentadilla' });
   fireEvent.change(screen.getByLabelText('Ejercicio'), { target: { value: 'sq' } });
   await screen.findByText(/Partes de 60 kg/);
   fireEvent.input(screen.getByLabelText('Peso (kg)'), { target: { value: '80' } });
   fireEvent.click(screen.getByRole('button', { name: 'Crear meta' }));
-  await screen.findByText('Sentadilla 80 kg × 5');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByText('Sentadilla 80 kg × 5')).toBeTruthy();
   const [m] = await localDb.outbox.where('id').above('').toArray();
   expect(m!.entity).toBe('goal');
   expect(goalSchema.safeParse(m!.data).success).toBe(true);
@@ -140,4 +144,52 @@ it('quitar pide confirmación', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sí, quitar meta' }));
   await waitFor(() => expect(screen.queryByText('Sentadilla 80 kg × 5')).toBeNull());
   expect((await localDb.outbox.toArray()).at(-1)).toMatchObject({ entity: 'goal', op: 'delete' });
+});
+
+it('al entrar no hay formularios abiertos; cada alta va en su hoja', async () => {
+  render(<Metas />);
+  await screen.findByRole('button', { name: 'Nueva meta' });
+  expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+  expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+  expect(screen.getByText(/Aún no tienes metas/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar meta de la semana' }));
+  expect(screen.getByRole('dialog', { name: 'Nueva meta semanal' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Añadir meta de la semana' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByText(/3 entrenos/)).toBeTruthy();
+});
+
+it('una meta de la semana superada se ve cumplida', async () => {
+  await localDb.table('workout').put({ id: 'w9', local_date: T, kind: 'gym', updated_at: at });
+  await localDb.table('workout').put({ id: 'w8', local_date: T, kind: 'swim', updated_at: at });
+  await addWeekGoal(mondayOf(T), { kind: 'workouts', target: 1 });
+  render(<Metas />);
+  expect(await screen.findByText(/✓ Cumplida · \d de 1/)).toBeTruthy();
+});
+
+it('un error deja la hoja abierta con lo escrito; dos envíos crean una sola meta', async () => {
+  render(<Metas />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Nueva meta' }));
+  await screen.findByRole('option', { name: 'Sentadilla' });
+  fireEvent.change(screen.getByLabelText('Ejercicio'), { target: { value: 'sq' } });
+  const peso = screen.getByLabelText('Peso (kg)') as HTMLInputElement;
+  fireEvent.input(peso, { target: { value: '50' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Crear meta' }));
+  await screen.findByText(/Ya llegaste/);
+  expect(screen.getByRole('dialog', { name: 'Nueva meta' })).toBeTruthy();
+  expect(peso.value).toBe('50');
+  fireEvent.input(peso, { target: { value: '80' } });
+  const crear = screen.getByRole('button', { name: 'Crear meta' });
+  fireEvent.click(crear);
+  fireEvent.click(crear);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(await localDb.table('goal').count()).toBe(1);
+});
+
+it('semanal: la semana ya cumplida lleva su palomita', async () => {
+  await createGoal({ kind: 'weekly', target_value: 1, target_weeks: 4 }, T);
+  await localDb.table('workout').put({ id: 'w9', local_date: T, kind: 'gym', updated_at: at });
+  render(<Metas />);
+  expect(await screen.findByText(/Esta semana: ✓ \d de 1/)).toBeTruthy();
 });
